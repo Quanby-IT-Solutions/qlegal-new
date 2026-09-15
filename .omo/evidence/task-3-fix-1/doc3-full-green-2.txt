@@ -1,0 +1,122 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart
+test/features/documents/doc3_test.dart:37:5: Error: Setter not found: 'threePages'.
+    threePages = PreviewDocument(
+    ^^^^^^^^^^
+test/features/documents/doc3_test.dart:37:5: Error: Local variable 'threePages' can't be referenced before it is declared.
+    threePages = PreviewDocument(
+    ^^^^^^^^^^
+test/features/documents/doc3_test.dart:45:24: Context: This is the declaration of the variable 'threePages'.
+  late PreviewDocument threePages;
+                       ^^^^^^^^^^
+test/features/documents/doc3_test.dart:75:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:153:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:170:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:219:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:245:38: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages, onDelete: () => deleted++));
+                                     ^^^^^^^^^^
+test/features/documents/doc3_test.dart:281:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages, onDelete: () => deleted++));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:297:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages, onDelete: () => deleted++));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:313:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:332:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:351:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages, onRename: renamed.add));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:373:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages, onRename: renamed.add));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:399:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages, onRename: renamed.add));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:437:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:520:36: Error: Undefined name 'threePages'.
+      await tester.pumpWidget(wrap(threePages));
+                                   ^^^^^^^^^^
+test/features/documents/doc3_test.dart:537:21: Error: Undefined name 'threePages'.
+          document: threePages,
+                    ^^^^^^^^^^
+test/features/documents/doc3_test.dart:553:21: Error: Undefined name 'threePages'.
+          document: threePages,
+                    ^^^^^^^^^^
+00:00 +0 -1: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart [E]
+  Failed to load "/Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart":
+  Compilation failed for testPath=/Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: test/features/documents/doc3_test.dart:37:5: Error: Setter not found: 'threePages'.
+      threePages = PreviewDocument(
+      ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:37:5: Error: Local variable 'threePages' can't be referenced before it is declared.
+      threePages = PreviewDocument(
+      ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:45:24: Context: This is the declaration of the variable 'threePages'.
+    late PreviewDocument threePages;
+                         ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:75:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:153:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:170:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:219:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:245:38: Error: Undefined name 'threePages'.
+          await tester.pumpWidget(wrap(threePages, onDelete: () => deleted++));
+                                       ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:281:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages, onDelete: () => deleted++));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:297:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages, onDelete: () => deleted++));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:313:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:332:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:351:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages, onRename: renamed.add));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:373:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages, onRename: renamed.add));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:399:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages, onRename: renamed.add));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:437:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:520:36: Error: Undefined name 'threePages'.
+        await tester.pumpWidget(wrap(threePages));
+                                     ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:537:21: Error: Undefined name 'threePages'.
+            document: threePages,
+                      ^^^^^^^^^^
+  test/features/documents/doc3_test.dart:553:21: Error: Undefined name 'threePages'.
+            document: threePages,
+                      ^^^^^^^^^^
+  .
+00:00 +0 -1: Some tests failed.
+
+Failing tests:
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart

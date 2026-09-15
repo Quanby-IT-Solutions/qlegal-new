@@ -1,0 +1,13 @@
+head=04c89b4a
+candidate=/tmp/notarioph-task7-definitive.6HcukL/current-run
+focused_tests=14_passed_0_failed
+tablet_tests=7_passed_0_failed
+full_tests_current_head=2455_passed_0_failed
+onboarding_tests_current_head=340_passed_0_failed
+png_files=65
+rgba_780x1688=65
+unique_sha256=65
+directly_reopened=frames_07_45_64
+unchanged_sha_lineage=62_frames
+publication=withheld
+commit=none_pending_independent_visual_approval

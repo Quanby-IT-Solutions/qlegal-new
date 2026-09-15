@@ -1,0 +1,3 @@
+build/evidence/doc-3/document-preview-missing-raster@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+build/evidence/doc-3/document-preview-missing-raster@150.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+build/evidence/doc-3/document-preview-missing-raster@200.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced

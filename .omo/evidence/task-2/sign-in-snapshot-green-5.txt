@@ -1,0 +1,9 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart
+00:00 +0: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:00 +1: AUTH1-T28 — the form does not invent a rule the server lacks 390x844 keeps sign-in heading and final prompt above the action
+00:00 +2: AUTH1-T28 — the form does not invent a rule the server lacks a seven-character password is refused before it is sent
+00:00 +3: AUTH1-T24 — a refused sign-in says what was refused a 401 is about the credentials, not about a session
+00:00 +4: AUTH1-T24 — a refused sign-in says what was refused every refusal reads the same, whatever was wrong with it
+00:00 +5: AUTH1-T24 — a refused sign-in says what was refused a rate limit says wait, not that the server broke
+00:00 +6: AUTH1-T24 — a refused sign-in says what was refused a real outage still gets the shell's words and its code
+00:00 +7: All tests passed!

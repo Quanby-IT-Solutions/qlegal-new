@@ -1,0 +1,26 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart
+00:00 +0: DOC3-T01 — pinch-zoom, with a tap equivalent (AC 1, SF-14) pinch is available, and so are labelled buttons
+00:00 +1: DOC3-T01 — pinch-zoom, with a tap equivalent (AC 1, SF-14) zoom steps multiplicatively and stays in range
+00:00 +2: DOC3-T01 — pinch-zoom, with a tap equivalent (AC 1, SF-14) zooming out never goes below fitting
+00:00 +3: DOC3-T01 — pinch-zoom, with a tap equivalent (AC 1, SF-14) a zoom change is announced
+00:00 +4: DOC3-T02 — page navigation by tap (AC 1, SF-14) the indicator, and both directions
+00:00 +5: DOC3-T02 — page navigation by tap (AC 1, SF-14) paging never wraps
+00:00 +6: DOC3-T02 — page navigation by tap (AC 1, SF-14) a document with no pages cannot be positioned
+00:00 +7: DOC3-T02 — page navigation by tap (AC 1, SF-14) the page indicator is announced when it changes
+00:00 +8: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) names the document, states irreversibility, safe option first
+00:00 +9: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) keeping it deletes nothing
+00:00 +10: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) confirming deletes exactly once
+00:00 +11: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) it is FND-1's component, not a hand-rolled dialog
+00:00 +12: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) the destructive control is separated from its neighbour
+00:00 +13: DOC3-T04 — rename shows up immediately (AC 3, FR-DOC-08) a new name is reported to the caller
+00:00 +14: DOC3-T04 — rename shows up immediately (AC 3, FR-DOC-08) an empty name is refused before anything is sent
+00:00 +15: DOC3-T04 — rename shows up immediately (AC 3, FR-DOC-08) saving the same name says so rather than pretending
+00:00 +16: DOC3-T04 — rename shows up immediately (AC 3, FR-DOC-08) the name is trimmed but never otherwise rewritten
+00:00 +17: DOC3-T04 — rename shows up immediately (AC 3, FR-DOC-08) cancelling restores the original name
+00:00 +18: DOC3-T05 — an unfetchable document says so (SF-26) non-empty missing raster paths show recovery, not fake page controls
+00:00 +19: DOC3-T05 — an unfetchable document says so (SF-26) no page controls, and a way to a human
+00:00 +20: DOC3-T06 — the funnel, and every scale preview reports itself
+00:00 +21: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +22: DOC3-T06 — the funnel, and every scale missing raster recovery at exactly 390 by 844
+00:01 +23: DOC3-T06 — the funnel, and every scale and at +40% message length
+00:01 +24: All tests passed!

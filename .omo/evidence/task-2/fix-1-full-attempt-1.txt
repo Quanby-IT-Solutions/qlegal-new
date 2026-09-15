@@ -1,0 +1,615 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/onboarding_resume_test.dart
+00:00 +0: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +5: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +6: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +7: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +8: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +9: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +10: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +11: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +12: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +13: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +14: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +15: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +16: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +17: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +18: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +19: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +20: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +21: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +22: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +23: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +24: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +25: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +26: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +27: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +28: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +29: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +30: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +31: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +32: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_route_test.dart: ONB4-T07 — a Keychain read is never an unexplained blank screen the loading state carries words while the draft is read
+00:00 +33: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_back_test.dart: pushed from elsewhere, back returns there
+00:00 +34: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_route_test.dart: ONB6-T08 — the flow resumes here after a relaunch (AC 6) the address comes from the draft, not from the route
+00:00 +35: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_route_test.dart: ONB6-T08 — the flow resumes here after a relaunch (AC 6) the address comes from the draft, not from the route
+00:00 +36: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_route_test.dart: ONB6-T08 — the flow resumes here after a relaunch (AC 6) the address comes from the draft, not from the route
+00:00 +37: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_route_test.dart: ONB6-T08 — the flow resumes here after a relaunch (AC 6) the address comes from the draft, not from the route
+00:00 +38: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_route_test.dart: ONB6-T08 — the flow resumes here after a relaunch (AC 6) the address comes from the draft, not from the route
+00:00 +39: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T02 — the screen matches Annex A (AC 1) two labelled single-column fields, verbatim
+00:00 +40: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T02 — the screen matches Annex A (AC 1) two labelled single-column fields, verbatim
+00:00 +41: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T02 — the screen matches Annex A (AC 1) two labelled single-column fields, verbatim
+00:00 +42: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T02 — the screen matches Annex A (AC 1) two labelled single-column fields, verbatim
+00:01 +43: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T02 — the screen matches Annex A (AC 1) two labelled single-column fields, verbatim
+00:01 +44: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T06 — the screen matches the campaign intro reference the campaign photograph, protected copy and actions are present
+00:01 +45: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T06 — the screen matches the campaign intro reference the campaign photograph, protected copy and actions are present
+00:01 +46: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T06 — the screen matches the campaign intro reference the campaign photograph, protected copy and actions are present
+00:01 +47: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T02 — the screen matches Annex A (AC 1) middle name and suffix, optional — a recorded deviation
+00:01 +48: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T02 — the screen matches Annex A (AC 1) middle name and suffix, optional — a recorded deviation
+00:01 +49: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T06 — the screen matches the campaign intro reference the campaign intro does not reuse an operational illustration
+00:01 +50: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T02 — the screen matches Annex A (AC 1) the keyboard is configured for names (AC 2)
+00:01 +51: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T02 — the screen matches Annex A (AC 1) the keyboard is configured for names (AC 2)
+00:01 +52: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T07 — no OS permission is requested on first launch (SEC-10) nothing touches a permission channel while it is mounted
+00:01 +53: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T03 — validated on submit, never per keystroke (AC 3) typing rubbish shows nothing until Continue is pressed
+00:01 +54: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T08 — the sign-in entry (AC 4), both branches a returning user gets it, at full touch-target size
+00:01 +55: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T03 — validated on submit, never per keystroke (AC 3) empty submit shows a plain-language error beneath the field
+00:01 +56: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T03 — validated on submit, never per keystroke (AC 3) empty submit shows a plain-language error beneath the field
+00:01 +57: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T03 — validated on submit, never per keystroke (AC 3) empty submit shows a plain-language error beneath the field
+00:01 +58: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T11 — the primary action is not covered by the help affordance the pinned action clears FND-4's reserved gutter
+00:01 +59: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T03 — validated on submit, never per keystroke (AC 3) the error carries an icon, not colour alone (SF-06, SF-07)
+00:01 +60: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T03 — validated on submit, never per keystroke (AC 3) the error carries an icon, not colour alone (SF-06, SF-07)
+00:01 +61: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +62: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +63: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +64: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +65: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +66: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +67: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +68: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +69: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +70: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +70: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/google_shortcut_test.dart: GS-T02 — the three outcomes stay distinct a rejected token fails, and stores no name
+[google] the shortcut failed after the exchange: Bad state: rejected
+[google] at: #0      _Auth.exchangeGoogleIdToken (file:///[redacted]:35:21) | #1      [redacted] (package:[redacted]:68:53) | <asynchronous suspension> | #2      main.<anonymous closure>.<anonymous closure> (file:///[redacted]:149:39)
+00:01 +71: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +72: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +73: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +74: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +75: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +76: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +77: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:01 +78: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:02 +79: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:02 +80: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T08 — the draft survives (FR-ON-RES-02) an edit reaches the store and comes back
+00:02 +81: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+00:02 +82: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+00:02 +83: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+00:02 +84: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+00:02 +85: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+00:02 +86: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds 100 / 150 / 200 %
+00:02 +87: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T09 — each outcome leads where the ticket says accepted → the next onboarding step
+00:02 +88: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T09 — each outcome leads where the ticket says accepted → the next onboarding step
+00:02 +89: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_route_test.dart: ONB5-T09 — each outcome leads where the ticket says accepted → the next onboarding step
+00:02 +90: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+00:02 +91: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+00:02 +92: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+00:02 +93: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+00:02 +94: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds and at +40% message length
+00:02 +95: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds and at +40% message length
+00:02 +96: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds and at +40% message length
+00:02 +97: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds and at +40% message length
+00:02 +98: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds and at +40% message length
+00:02 +99: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds and at +40% message length
+00:02 +100: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds and at +40% message length
+00:02 +101: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds and at +40% message length
+00:02 +102: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds and at +40% message length
+00:02 +103: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds and at +40% message length
+00:02 +104: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds and at +40% message length
+00:03 +105: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/blocker_tripwires_test.dart: BEN3-T02 — the intent gap reports its own closure no onboarding step carries the client intent
+00:03 +106: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/blocker_tripwires_test.dart: VID2-T13 — the disclosure gap has a second door, and it is watched no route records a recording disclosure
+00:03 +107: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/blocker_tripwires_test.dart: INV1-T09 — the invitation gap reports its own closure no route resolves an invitation to sign a document
+00:03 +108: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/blocker_tripwires_test.dart: BEN3-T01 — the consent gap reports its own closure no route records a consent, so both recorders still refuse
+00:03 +109: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +110: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +111: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +112: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +113: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +114: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +115: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +116: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +117: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +118: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +119: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +120: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +121: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +122: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +123: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +124: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +125: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +126: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +127: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +128: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +129: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +130: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +131: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +132: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_screen_test.dart: ONB8-T01 — the approved tips, exactly (AC 1) all three, verbatim, in the annex's order
+00:03 +133: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the exact address, the instruction and both recovery links
+00:03 +134: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the exact address, the instruction and both recovery links
+00:03 +135: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the exact address, the instruction and both recovery links
+00:03 +136: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the exact address, the instruction and both recovery links
+00:03 +137: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the exact address, the instruction and both recovery links
+00:03 +138: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/wir25_test.dart: WIR25-T05 — the duplicate carries its address all the way (ONB-5 AC 3) sign-in opens with the address already filled in
+00:03 +139: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/wir25_test.dart: WIR25-T05 — the duplicate carries its address all the way (ONB-5 AC 3) sign-in opens with the address already filled in
+00:03 +140: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/wir25_test.dart: WIR25-T05 — the duplicate carries its address all the way (ONB-5 AC 3) sign-in opens with the address already filled in
+00:03 +141: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/wir25_test.dart: WIR25-T05 — the duplicate carries its address all the way (ONB-5 AC 3) sign-in opens with the address already filled in
+00:03 +142: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/wir25_test.dart: WIR25-T05 — the duplicate carries its address all the way (ONB-5 AC 3) sign-in opens with the address already filled in
+00:03 +143: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:03 +144: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:03 +145: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:03 +146: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +147: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +148: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +149: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +150: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +151: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +152: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +153: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +154: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +155: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +156: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +157: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +158: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +159: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +160: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +161: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +162: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +163: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +164: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +165: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_route_test.dart: ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01) screen 7 mounts at its route
+00:04 +166: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:04 +167: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:04 +168: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:04 +169: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:04 +170: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:04 +171: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:04 +172: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:04 +173: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:04 +174: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:04 +175: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:04 +176: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:04 +177: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:04 +178: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:04 +179: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:04 +180: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:04 +181: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:04 +182: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:04 +183: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:04 +184: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:04 +185: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:05 +186: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:05 +187: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:05 +188: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:05 +189: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:05 +189: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds 100 / 150 / 200 %
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: Text contrast should follow WCAG guidelines
+  Actual: <Instance of 'WidgetTester'>
+   Which: SemanticsNode#47(Rect.fromLTRB(24.0, 80.0, 350.0, 264.0), label: "Open your email and
+enter the 6-digit code to continue.", textDirection: ltr):
+          Expected contrast ratio of at least 4.5 but found 4.37 for a font size of 14.0.
+          The computed colors was:
+          light - Color(alpha: 1.0000, red: 0.9098, green: 0.9451, blue: 1.0000, colorSpace:
+ColorSpace.sRGB), dark - Color(alpha: 1.0000, red: 0.4000, green: 0.4392, blue: 0.5216, colorSpace:
+ColorSpace.sRGB)
+          See also: https://www.w3.org/TR/UNDERSTANDING-WCAG20/visual-audio-contrast-contrast.html
+
+When the exception was thrown, this was the stack:
+#0      fail (package:matcher/src/expect/expect.dart:187:31)
+#1      _expect.<anonymous closure> (package:matcher/src/expect/expect.dart:155:13)
+<asynchronous suspension>
+<asynchronous suspension>
+#8      expectLater.<anonymous closure> (package:flutter_test/src/widget_tester.dart:508:19)
+<asynchronous suspension>
+#9      SnapshotHarness._renderAndCheck (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:250:7)
+<asynchronous suspension>
+#10     SnapshotHarness.verify (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:119:36)
+<asynchronous suspension>
+#11     main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart:381:7)
+<asynchronous suspension>
+#12     testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#13     TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided 7 frames from dart:async and package:stack_trace)
+
+The test description was:
+  100 / 150 / 200 %
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:05 +189 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:05 +189 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds 100 / 150 / 200 % [E]
+  Test failed. See exception logs above.
+  The test description was: 100 / 150 / 200 %
+  
+00:05 +190 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:05 +191 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:05 +192 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_route_test.dart: ONB10-T06 — the route reads ONB-3's intent (AC 4) each intent labels the button and reaches its destination
+00:05 +193 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/camera_permission_screens_test.dart: ONB7-T04 — the explanation precedes the prompt (AC 3) the explanation precedes the prompt, on its own screen (AC 3)
+00:05 +194 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/camera_permission_screens_test.dart: ONB7-T04 — the explanation precedes the prompt (AC 3) the explanation precedes the prompt, on its own screen (AC 3)
+00:05 +195 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/camera_permission_screens_test.dart: ONB7-T04 — the explanation precedes the prompt (AC 3) the explanation precedes the prompt, on its own screen (AC 3)
+00:05 +196 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/camera_permission_screens_test.dart: ONB7-T04 — the explanation precedes the prompt (AC 3) the explanation precedes the prompt, on its own screen (AC 3)
+00:05 +197 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/camera_permission_screens_test.dart: ONB7-T04 — the explanation precedes the prompt (AC 3) the explanation precedes the prompt, on its own screen (AC 3)
+00:05 +198 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/camera_permission_screens_test.dart: ONB7-T04 — the explanation precedes the prompt (AC 3) the explanation precedes the prompt, on its own screen (AC 3)
+00:05 +199 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/camera_permission_screens_test.dart: ONB7-T04 — the explanation precedes the prompt (AC 3) the explanation precedes the prompt, on its own screen (AC 3)
+00:05 +200 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/camera_permission_screens_test.dart: ONB7-T04 — the explanation precedes the prompt (AC 3) the explanation precedes the prompt, on its own screen (AC 3)
+00:05 +201 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/camera_permission_screens_test.dart: ONB7-T04 — the explanation precedes the prompt (AC 3) the explanation precedes the prompt, on its own screen (AC 3)
+00:05 +202 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/camera_permission_screens_test.dart: ONB7-T04 — the explanation precedes the prompt (AC 3) the explanation precedes the prompt, on its own screen (AC 3)
+00:05 +203 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds and at +40% message length
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: Text contrast should follow WCAG guidelines
+  Actual: <Instance of 'WidgetTester'>
+   Which: SemanticsNode#32(Rect.fromLTRB(24.0, 84.0, 335.0, 238.0), label: "«Ôpéñ ÿôûř émáîļ áñð
+éñţéř ţĥé 6-ðîğîţ çôðé ţô çôñţîñûé. ng ang mga sa ay at ito»", textDirection: ltr):
+          Expected contrast ratio of at least 4.5 but found 4.37 for a font size of 14.0.
+          The computed colors was:
+          light - Color(alpha: 1.0000, red: 0.9098, green: 0.9451, blue: 1.0000, colorSpace:
+ColorSpace.sRGB), dark - Color(alpha: 1.0000, red: 0.4000, green: 0.4392, blue: 0.5216, colorSpace:
+ColorSpace.sRGB)
+          See also: https://www.w3.org/TR/UNDERSTANDING-WCAG20/visual-audio-contrast-contrast.html
+
+When the exception was thrown, this was the stack:
+#0      fail (package:matcher/src/expect/expect.dart:187:31)
+#1      _expect.<anonymous closure> (package:matcher/src/expect/expect.dart:155:13)
+<asynchronous suspension>
+<asynchronous suspension>
+#8      expectLater.<anonymous closure> (package:flutter_test/src/widget_tester.dart:508:19)
+<asynchronous suspension>
+#9      SnapshotHarness._renderAndCheck (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:250:7)
+<asynchronous suspension>
+#10     SnapshotHarness.verify (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:119:36)
+<asynchronous suspension>
+#11     main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart:430:7)
+<asynchronous suspension>
+#12     testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#13     TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided 7 frames from dart:async and package:stack_trace)
+
+The test description was:
+  and at +40% message length
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:05 +203 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T01 — exactly four options, as attached (AC 1) all four, verbatim, and no fifth
+00:05 +203 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds and at +40% message length [E]
+  Test failed. See exception logs above.
+  The test description was: and at +40% message length
+  
+00:05 +204 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T01 — exactly four options, as attached (AC 1) all four, verbatim, and no fifth
+00:05 +205 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T01 — exactly four options, as attached (AC 1) all four, verbatim, and no fifth
+00:05 +206 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T01 — exactly four options, as attached (AC 1) all four, verbatim, and no fifth
+00:05 +207 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T01 — exactly four options, as attached (AC 1) all four, verbatim, and no fifth
+00:05 +208 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T01 — exactly four options, as attached (AC 1) all four, verbatim, and no fifth
+00:05 +209 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T01 — exactly four options, as attached (AC 1) all four, verbatim, and no fifth
+00:06 +210 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +211 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +212 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +213 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +214 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +215 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +216 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +217 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +218 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +219 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +220 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +221 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +222 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +223 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +224 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +225 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +226 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +227 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +228 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +229 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +230 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +231 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +232 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:06 +233 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T04 — each option is individually focusable and announced (AC 4) tapping reports the intent to the caller
+00:06 +234 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_sdk_test.dart: WIR10-T01 — the provider is handed what the server minted the token, workflow and transaction travel unchanged
+00:06 +235 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T05 — the funnel records step 3 mounting reports; choosing reports which option
+00:06 +236 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T05 — the funnel records step 3 mounting reports; choosing reports which option
+00:06 +237 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T05 — the funnel records step 3 mounting reports; choosing reports which option
+00:06 +238 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T05 — the funnel records step 3 mounting reports; choosing reports which option
+00:06 +239 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_sdk_test.dart: WIR10-T02 — what each verdict means for the user declined is a rejection with no invented reason
+00:06 +240 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T06 — every scale, and the pseudo-locale 390x844 keeps title and final option in the viewport
+00:06 +241 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T06 — every scale, and the pseudo-locale 390x844 keeps title and final option in the viewport
+00:06 +242 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T06 — every scale, and the pseudo-locale 390x844 keeps title and final option in the viewport
+00:06 +242 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_sdk_test.dart: WIR10-T02 — what each verdict means for the user the provider's own error code survives to be acted on
+[kyc] no verdict: status=error code=101 module=null message=null
+00:06 +243 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T06 — every scale, and the pseudo-locale 390x844 keeps title and final option in the viewport
+00:06 +243 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_sdk_test.dart: WIR10-T02 — what each verdict means for the user an SDK error is a failure, not a rejected ID
+[kyc] no verdict: status=error code=null module=null message=null
+[kyc] no verdict: status=none code=null module=null message=null
+00:06 +244 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T06 — every scale, and the pseudo-locale 390x844 keeps title and final option in the viewport
+00:06 +244 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_sdk_test.dart: WIR10-T04 — the camera failing is not the server failing the observed camera code is told apart from any other failure
+[kyc] no verdict: status=error code=107 module=null message=null
+00:06 +245 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T06 — every scale, and the pseudo-locale 390x844 keeps title and final option in the viewport
+00:06 +245 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_sdk_test.dart: WIR10-T04 — the camera failing is not the server failing an unrelated provider error is still a general failure
+[kyc] no verdict: status=error code=104 module=null message=null
+00:06 +246 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T06 — every scale, and the pseudo-locale 390x844 keeps title and final option in the viewport
+00:06 +247 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_capture_sdk_test.dart: WIR10-T03 — a server with no credentials draws no shutter availability is assumed until the server says otherwise
+00:06 +248 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T06 — every scale, and the pseudo-locale 100 / 150 / 200 %
+00:06 +249 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T06 — every scale, and the pseudo-locale 100 / 150 / 200 %
+00:06 +250 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/liveness_screen_test.dart: ONB9-T01 — the screen matches Annex A (AC 1) heading, intro, face circle and the annex's own instruction
+00:06 +251 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/liveness_screen_test.dart: ONB9-T01 — the screen matches Annex A (AC 1) heading, intro, face circle and the annex's own instruction
+00:06 +252 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/liveness_screen_test.dart: ONB9-T01 — the screen matches Annex A (AC 1) heading, intro, face circle and the annex's own instruction
+00:06 +253 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +254 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +255 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +256 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +257 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +258 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +259 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +260 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +261 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +262 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +263 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +264 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +265 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +266 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +267 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +268 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +269 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T01 — the approved state matches Annex A (AC 1) heading, confirmation and next-steps copy, verbatim
+00:07 +270 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T01 — the four steps match Annex A (AC 1) all four, in order, one short sentence each
+00:07 +271 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T01 — the four steps match Annex A (AC 1) all four, in order, one short sentence each
+00:07 +272 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T01 — the screen matches Annex A (AC 1) 390x844 keeps the pinned action clear of visible copy
+00:07 +273 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T01 — the screen matches Annex A (AC 1) 390x844 keeps the pinned action clear of visible copy
+00:07 +274 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T01 — the screen matches Annex A (AC 1) 390x844 keeps the pinned action clear of visible copy
+00:07 +275 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T01 — the screen matches Annex A (AC 1) 390x844 keeps the pinned action clear of visible copy
+00:07 +276 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +277 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +278 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +279 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +280 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +281 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +282 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +283 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +284 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +285 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +286 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +287 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +288 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +289 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +290 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +291 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +292 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +293 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T08 — neither choice is nudged (AC 3) both are present, and both work
+00:07 +294 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+00:07 +295 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+00:07 +296 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+00:07 +297 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+00:07 +298 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+00:07 +299 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+00:07 +300 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+00:07 +301 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+00:07 +302 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+00:07 +303 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+00:07 +304 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+00:07 +305 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: exactly one matching candidate
+  Actual: _TextWidgetFinder:<Found 2 widgets with text "Please agree above so we can verify your
+identity.": [
+            Text("Please agree above so we can verify your identity.", debugLabel: ((englishLike
+bodySmall 2021).merge((((blackMountainView bodySmall).apply).apply).merge(unknown))).copyWith,
+inherit: false, color: Color(alpha: 1.0000, red: 0.1765, green: 0.2157, blue: 0.2824, colorSpace:
+ColorSpace.sRGB), family: Plus Jakarta Sans, size: 14.0, weight: 400, letterSpacing: 0.0, baseline:
+alphabetic, height: 1.4x, leadingDistribution: even, decoration: Color(alpha: 1.0000, red: 0.1765,
+green: 0.2157, blue: 0.2824, colorSpace: ColorSpace.sRGB) TextDecoration.none, dependencies:
+[DefaultSelectionStyle, DefaultTextStyle, MediaQuery]),
+            Text("Please agree above so we can verify your identity.", debugLabel: ((englishLike
+bodySmall 2021).merge((((blackMountainView bodySmall).apply).apply).merge(unknown))).copyWith,
+inherit: false, color: Color(alpha: 1.0000, red: 0.4000, green: 0.4392, blue: 0.5216, colorSpace:
+ColorSpace.sRGB), family: Plus Jakarta Sans, size: 14.0, weight: 400, letterSpacing: 0.0, baseline:
+alphabetic, height: 1.4x, leadingDistribution: even, decoration: Color(alpha: 1.0000, red: 0.1765,
+green: 0.2157, blue: 0.2824, colorSpace: ColorSpace.sRGB) TextDecoration.none, textAlign: start,
+dependencies: [DefaultSelectionStyle, DefaultTextStyle, MediaQuery]),
+          ]>
+   Which: is too many
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart:161:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart line 161
+The test description was:
+  it starts unticked, and Continue says why it is unavailable
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:07 +305 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/liveness_screen_test.dart: ONB9-T07 — the funnel records step 9, and every scale holds and at +40% message length
+00:07 +305 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable [E]
+  Test failed. See exception logs above.
+  The test description was: it starts unticked, and Continue says why it is unavailable
+  
+00:07 +306 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/liveness_screen_test.dart: ONB9-T07 — the funnel records step 9, and every scale holds and at +40% message length
+00:07 +307 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/liveness_screen_test.dart: ONB9-T07 — the funnel records step 9, and every scale holds and at +40% message length
+00:07 +308 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/liveness_screen_test.dart: ONB9-T07 — the funnel records step 9, and every scale holds and at +40% message length
+00:08 +309 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/liveness_screen_test.dart: ONB9-T07 — the funnel records step 9, and every scale holds and at +40% message length
+00:08 +310 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/liveness_screen_test.dart: ONB9-T07 — the funnel records step 9, and every scale holds and at +40% message length
+00:08 +311 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T09 — it survives every scale 100 / 150 / 200 %
+00:08 +312 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T09 — it survives every scale 100 / 150 / 200 %
+00:08 +313 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T09 — it survives every scale 100 / 150 / 200 %
+00:08 +314 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T09 — it survives every scale 100 / 150 / 200 %
+00:08 +315 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T09 — it survives every scale 100 / 150 / 200 %
+00:08 +316 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T09 — it survives every scale 100 / 150 / 200 %
+00:08 +317 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T09 — it survives every scale 100 / 150 / 200 %
+00:08 +318 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/id_review_screen_test.dart: ONB8-T09 — it survives every scale 100 / 150 / 200 %
+00:08 +319 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) through the FND-2 harness, all three scales
+00:08 +320 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) through the FND-2 harness, all three scales
+00:08 +321 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) through the FND-2 harness, all three scales
+00:08 +322 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: Text contrast should follow WCAG guidelines
+  Actual: <Instance of 'WidgetTester'>
+   Which: SemanticsNode#19(Rect.fromLTRB(24.0, 16.0, 350.0, 120.0), label: "Please agree above so we
+can verify your identity.", textDirection: ltr):
+          Expected contrast ratio of at least 4.5 but found 4.37 for a font size of 14.0.
+          The computed colors was:
+          light - Color(alpha: 1.0000, red: 0.9098, green: 0.9451, blue: 1.0000, colorSpace:
+ColorSpace.sRGB), dark - Color(alpha: 1.0000, red: 0.4000, green: 0.4392, blue: 0.5216, colorSpace:
+ColorSpace.sRGB)
+          See also: https://www.w3.org/TR/UNDERSTANDING-WCAG20/visual-audio-contrast-contrast.html
+
+When the exception was thrown, this was the stack:
+#0      fail (package:matcher/src/expect/expect.dart:187:31)
+#1      _expect.<anonymous closure> (package:matcher/src/expect/expect.dart:155:13)
+<asynchronous suspension>
+<asynchronous suspension>
+#8      expectLater.<anonymous closure> (package:flutter_test/src/widget_tester.dart:508:19)
+<asynchronous suspension>
+#9      SnapshotHarness._renderAndCheck (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:250:7)
+<asynchronous suspension>
+#10     SnapshotHarness.verify (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:119:36)
+<asynchronous suspension>
+#11     main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart:375:7)
+<asynchronous suspension>
+#12     testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#13     TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided 7 frames from dart:async and package:stack_trace)
+
+The test description was:
+  100 / 150 / 200 %
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:08 +322 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T05 — every scale, and the pseudo-locale the pending state too
+00:08 +322 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 % [E]
+  Test failed. See exception logs above.
+  The test description was: 100 / 150 / 200 %
+  
+00:08 +323 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+00:08 +324 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+00:08 +325 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+00:08 +326 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds and at +40% message length
+00:08 +327 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T05 — every scale, and the pseudo-locale and at +40% message length
+00:08 +328 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/account_established_test.dart: WN121-T01 — signing out leads to sign-in, not to Welcome the flag is what decides it
+00:08 +329 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/account_established_test.dart: WN121-T02 — every way in records that the device has an account (setUpAll)
+00:08 +329 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/account_established_test.dart: WN121-T02 — every way in records that the device has an account password and Google sign-in, on the sign-in screen
+00:08 +330 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/account_established_test.dart: WN121-T02 — every way in records that the device has an account the one-time code route
+00:08 +331 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/account_established_test.dart: WN121-T02 — every way in records that the device has an account and onboarding does not, or it would eject the user mid-flow
+00:08 +332 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/account_established_test.dart: WN121-T02 — every way in records that the device has an account (tearDownAll)
+00:09 +332 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T01 — the exchange speaks the native dialect the id token is nested, not sent as a bare string
+00:09 +333 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T01 — the exchange speaks the native dialect a 2xx with no token is refused, not treated as a session
+00:09 +334 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_code_test.dart: WN089-T02 — the redirect still lets the code screen through a user mid-onboarding reaching it is not bounced to Welcome
+00:09 +335 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_code_test.dart: WN089-T02 — the redirect still lets the code screen through a user mid-onboarding reaching it is not bounced to Welcome
+00:09 +336 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_code_test.dart: WN089-T02 — the redirect still lets the code screen through a user mid-onboarding reaching it is not bounced to Welcome
+00:09 +337 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T02 — an unconfigured build offers nothing so the button is absent rather than present and broken
+00:09 +338 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T02 — an unconfigured build offers nothing so the button is absent rather than present and broken
+00:09 +339 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T02 — an unconfigured build offers nothing so the button is absent rather than present and broken
+00:09 +340 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T02 — an unconfigured build offers nothing so the button is absent rather than present and broken
+00:09 +341 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T02 — an unconfigured build offers nothing so the button is absent rather than present and broken
+00:09 +342 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T02 — an unconfigured build offers nothing so the button is absent rather than present and broken
+00:09 +343 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T02 — an unconfigured build offers nothing so the button is absent rather than present and broken
+00:09 +344 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T02 — an unconfigured build offers nothing so the button is absent rather than present and broken
+00:09 +345 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T02 — an unconfigured build offers nothing so the button is absent rather than present and broken
+00:09 +346 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T02 — an unconfigured build offers nothing so the button is absent rather than present and broken
+00:09 +347 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/wir26_test.dart: WIR26-T02 — an unconfigured build offers nothing so the button is absent rather than present and broken
+00:09 +348 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T01 — the screen matches the proposed design (AC 1) heading, the exact address, countdown and one action
+00:09 +349 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T01 — the screen matches the proposed design (AC 1) heading, the exact address, countdown and one action
+00:09 +350 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T01 — the screen matches the proposed design (AC 1) heading, the exact address, countdown and one action
+00:09 +351 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T01 — the screen matches the proposed design (AC 1) heading, the exact address, countdown and one action
+00:09 +352 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T01 — the screen matches the proposed design (AC 1) heading, the exact address, countdown and one action
+00:10 +353 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T01 — the screen matches the proposed design (AC 1) heading, the exact address, countdown and one action
+00:10 +354 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T01 — the screen matches the proposed design (AC 1) heading, the exact address, countdown and one action
+00:10 +354 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+[analytics] {event: step_viewed, release: 1.0.0+1-development, flow: onboarding, step: welcome, step_index: 1, step_count: 10}
+00:10 +355 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T01 — the screen matches the proposed design (AC 1) heading, the exact address, countdown and one action
+00:10 +356 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T01 — the screen matches the proposed design (AC 1) heading, the exact address, countdown and one action
+00:10 +357 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T01 — the screen matches the proposed design (AC 1) heading, the exact address, countdown and one action
+00:10 +358 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T01 — the screen matches the proposed design (AC 1) heading, the exact address, countdown and one action
+00:10 +359 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+00:10 +360 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+00:10 +361 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+00:10 +362 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+[analytics] {event: step_abandoned, release: 1.0.0+1-development, flow: onboarding, step: welcome, step_index: 1, step_count: 10, duration_millis: 315, outcome: abandoned}
+00:10 +363 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+00:10 +364 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+00:10 +365 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+00:10 +366 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+00:10 +367 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+00:10 +368 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+00:10 +369 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+00:10 +370 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+[analytics] {event: action_tapped, release: 1.0.0+1-development, role: primary, action: sign_in}
+00:10 +371 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it lies inside the viewport
+00:10 +372 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:10 +373 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:10 +373 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it is still there a minute later
+[analytics] {event: step_viewed, release: 1.0.0+1-development, flow: onboarding, step: welcome, step_index: 1, step_count: 10}
+00:10 +374 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:10 +374 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree it is still there a minute later
+[analytics] {event: step_abandoned, release: 1.0.0+1-development, flow: onboarding, step: welcome, step_index: 1, step_count: 10, duration_millis: 74, outcome: abandoned}
+[analytics] {event: action_tapped, release: 1.0.0+1-development, role: primary, action: sign_in}
+00:10 +375 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:10 +376 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:10 +376 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree a fresh attempt clears the last refusal
+[analytics] {event: step_viewed, release: 1.0.0+1-development, flow: onboarding, step: welcome, step_index: 1, step_count: 10}
+00:10 +377 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:10 +377 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree a fresh attempt clears the last refusal
+[analytics] {event: step_abandoned, release: 1.0.0+1-development, flow: onboarding, step: welcome, step_index: 1, step_count: 10, duration_millis: 50, outcome: abandoned}
+00:10 +378 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:10 +378 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree a fresh attempt clears the last refusal
+[analytics] {event: action_tapped, release: 1.0.0+1-development, role: primary, action: sign_in}
+00:10 +379 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:10 +379 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_visible_test.dart: AUTH1-T27 — the refusal is on the screen, not merely in the tree a fresh attempt clears the last refusal
+[analytics] {event: action_tapped, release: 1.0.0+1-development, role: primary, action: sign_in}
+00:10 +380 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +381 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +382 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +383 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +384 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +385 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +386 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +387 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +388 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +389 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +390 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +391 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +392 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +393 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +394 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +395 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +396 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +397 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +398 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+00:11 +399 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/recovery_test.dart: AUTH3-T06 — the funnel, and every scale and at +40% message length
+00:11 +400 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/recovery_test.dart: AUTH3-T06 — the funnel, and every scale and at +40% message length
+00:11 +401 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/recovery_test.dart: AUTH3-T06 — the funnel, and every scale and at +40% message length
+00:11 +402 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T09 — the funnel, and every scale 100 / 150 / 200 %
+00:11 +403 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T09 — the funnel, and every scale 100 / 150 / 200 %
+00:11 +404 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T09 — the funnel, and every scale 100 / 150 / 200 %
+00:11 +405 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T09 — the funnel, and every scale 100 / 150 / 200 %
+00:11 +406 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T09 — the funnel, and every scale 100 / 150 / 200 %
+00:11 +407 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T24 — a refused sign-in says what was refused a real outage still gets the shell's words and its code
+00:11 +408 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T24 — a refused sign-in says what was refused a real outage still gets the shell's words and its code
+00:11 +409 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T09 — the funnel, and every scale and at +40% message length
+00:11 +410 -4: Some tests failed.
+
+Failing tests:
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) it starts unticked, and Continue says why it is unavailable
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds 100 / 150 / 200 %
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds and at +40% message length

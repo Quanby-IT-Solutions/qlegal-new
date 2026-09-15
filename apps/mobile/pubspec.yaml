@@ -143,6 +143,18 @@ flutter:
   # and `flutter test` need no pre-step.
   generate: true
 
+  fonts:
+    - family: Plus Jakarta Sans
+      fonts:
+        - asset: assets/fonts/plus-jakarta-sans/PlusJakartaSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/plus-jakarta-sans/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/plus-jakarta-sans/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/plus-jakarta-sans/PlusJakartaSans-Bold.ttf
+          weight: 700
+
   # No `.env` asset: bundling it would ship its contents inside the binary, where they are
   # trivially extractable. Configuration is injected at build time instead (TS-08) —
   # see config/README.md and lib/core/config/app_config.dart.
@@ -174,6 +186,7 @@ flutter:
     - assets/illustrations/
     # DES-11 — the two domain icons. Flat directory, so one entry bundles it.
     - assets/icons/
+    - assets/icons/notarioph/
     - assets/brand/qee/images/qee-envelope/
     - assets/brand/qee/images/qee-sent/
     - assets/brand/qee/images/qee-head_turn/

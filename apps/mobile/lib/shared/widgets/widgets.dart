@@ -11,6 +11,7 @@ library;
 export 'package:mobile/shared/widgets/google_sign_in_button.dart';
 export 'package:mobile/shared/widgets/q_back_control.dart';
 export 'package:mobile/shared/widgets/q_button.dart';
+export 'package:mobile/shared/widgets/q_campaign_strip.dart';
 export 'package:mobile/shared/widgets/q_card.dart';
 export 'package:mobile/shared/widgets/q_checkmark_list.dart';
 export 'package:mobile/shared/widgets/q_confirmation_dialog.dart';

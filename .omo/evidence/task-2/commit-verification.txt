@@ -1,0 +1,29 @@
+8c31f114 refactor(mobile): align onboarding and auth with NotarioPH
+ .../auth/presentation/screens/login_screen.dart    | 456 ++++++++++-----------
+ .../auth/presentation/screens/otp_screen.dart      |  14 +-
+ .../auth/presentation/screens/recovery_screen.dart |  11 -
+ .../presentation/screens/choose_option_screen.dart |  78 ++--
+ .../presentation/screens/how_it_works_screen.dart  |  54 ++-
+ .../presentation/screens/id_capture_screen.dart    |  34 +-
+ .../screens/identity_intro_screen.dart             |  58 +--
+ .../presentation/screens/liveness_screen.dart      |  48 +--
+ .../presentation/screens/success_screen.dart       |  12 +-
+ .../presentation/screens/verify_email_screen.dart  | 139 +++----
+ .../presentation/screens/welcome_screen.dart       | 304 ++++++--------
+ .../presentation/screens/your_email_screen.dart    |  89 ++--
+ .../presentation/screens/your_name_screen.dart     |  65 ++-
+ .../mobile/test/features/auth/otp_screen_test.dart |  33 ++
+ apps/mobile/test/features/auth/recovery_test.dart  |   6 +-
+ .../test/features/auth/sign_in_error_test.dart     |  51 +++
+ .../onboarding/choose_option_screen_test.dart      |  50 +--
+ .../onboarding/how_it_works_screen_test.dart       |  24 +-
+ .../onboarding/id_capture_screen_test.dart         |  23 ++
+ .../features/onboarding/id_review_screen_test.dart |   1 +
+ .../onboarding/identity_intro_screen_test.dart     |  18 +-
+ .../features/onboarding/liveness_screen_test.dart  |  29 ++
+ .../features/onboarding/success_screen_test.dart   |  80 ++--
+ .../onboarding/verify_email_screen_test.dart       |  29 ++
+ .../features/onboarding/welcome_screen_test.dart   |  99 +++--
+ .../onboarding/your_email_screen_test.dart         |  36 ++
+ .../features/onboarding/your_name_screen_test.dart |  29 ++
+ 27 files changed, 990 insertions(+), 880 deletions(-)

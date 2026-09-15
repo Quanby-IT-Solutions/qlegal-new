@@ -1,0 +1,3 @@
+780x1688  66a96fe910edebd0e9e0798f162d8fe8932a3565ffb106c1fc8e255c763682f3  .omo/evidence/notarioph-mobile-redesign/task-4/renders-fix-2/quote-ready@100.png
+780x1688  bac0f442490135cf2284c45111f37c447292f259870e53cb5b4ef844e7e33560  .omo/evidence/notarioph-mobile-redesign/task-4/renders-fix-2/quote-waiting@100.png
+780x1688  cc9609d952b66a73454d8c1e91869eedda55fe29bfd7967f0741747228d51cbe  .omo/evidence/notarioph-mobile-redesign/task-4/renders-fix-2/quote-accepted@100.png

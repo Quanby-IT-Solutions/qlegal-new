@@ -1,0 +1,4 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart
+00:00 +0: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) disabled Continue retains an explanation
+00:00 +1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds disabled open-email action retains an explanation
+00:00 +2: All tests passed!

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
@@ -45,7 +46,7 @@ void main() {
       );
     });
 
-    testWidgets('the hero card carries white copy on the brand gradient', (
+    testWidgets('the hero card carries white copy on the authority surface', (
       WidgetTester tester,
     ) async {
       await pumpComponent(
@@ -58,6 +59,41 @@ void main() {
       );
       expect(style.style.color, AppPalette.white);
     });
+
+    testWidgets(
+      'surface roles expose white, light-blue and warm-gray variants',
+      (WidgetTester tester) async {
+        await pumpComponent(
+          tester,
+          const Column(
+            children: <Widget>[
+              QCard(child: Text('White')),
+              QCard(tone: QCardTone.tinted, child: Text('Information')),
+              QCard(tone: QCardTone.neutral, child: Text('Neutral')),
+            ],
+          ),
+        );
+
+        final ThemeData theme = Theme.of(tester.element(find.text('White')));
+        final List<BoxDecoration> decorations = tester
+            .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+            .map((DecoratedBox box) => box.decoration)
+            .whereType<BoxDecoration>()
+            .where(
+              (BoxDecoration decoration) =>
+                  decoration.borderRadius == AppRadius.cardAll,
+            )
+            .toList();
+        expect(
+          decorations.map((BoxDecoration decoration) => decoration.color),
+          containsAll(<Color>[
+            theme.colorScheme.surfaceContainerLowest,
+            theme.colorScheme.primaryContainer,
+            theme.colorScheme.surface,
+          ]),
+        );
+      },
+    );
   });
 
   group('QCheckmarkList', () {
@@ -159,6 +195,26 @@ void main() {
       expect(
         () => QStatusBadge(label: '', tone: QStatusTone.success),
         throwsAssertionError,
+      );
+    });
+
+    testWidgets('uses the status-only pill radius', (
+      WidgetTester tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        const QStatusBadge(label: 'Completed', tone: QStatusTone.success),
+      );
+
+      final Container container = tester.widget<Container>(
+        find.descendant(
+          of: find.byType(QStatusBadge),
+          matching: find.byType(Container),
+        ),
+      );
+      expect(
+        (container.decoration! as BoxDecoration).borderRadius,
+        AppRadius.pillAll,
       );
     });
   });

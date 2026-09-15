@@ -1,0 +1,12 @@
+ 217 apps/mobile/test/support/snapshot_harness.dart
+  80 apps/mobile/test/support/snapshot_harness_support.dart
+ 150 apps/mobile/test/design/notario_reference_screen_pack_test.dart
+ 216 apps/mobile/test/design/support/notario_core_support_screens.dart
+ 230 apps/mobile/test/design/support/notario_onboarding_auth_screens.dart
+ 218 apps/mobile/test/design/support/notario_request_payment_screens.dart
+  11 apps/mobile/test/design/support/notario_screen_entry.dart
+  17 apps/mobile/test/design/support/notario_screen_manifest.dart
+  89 apps/mobile/test/design/support/notario_screen_pack_capture.dart
+ 103 apps/mobile/test/design/support/notario_screen_pack_validation.dart
+ 136 apps/mobile/test/design/support/notario_session_delivery_screens.dart
+ 215 apps/mobile/test/design/support/notario_settings_state_screens.dart

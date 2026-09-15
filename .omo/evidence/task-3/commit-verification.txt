@@ -1,0 +1,20 @@
+043eb18a refactor(mobile): align core app surfaces with NotarioPH
+ .../presentation/screens/add_document_screen.dart  |  80 +++++--
+ .../presentation/screens/document_list_screen.dart |  56 ++---
+ .../help/presentation/screens/help_screen.dart     | 122 +++--------
+ .../home/presentation/screens/home_dashboard.dart  | 189 ++++------------
+ .../screens/notification_centre_screen.dart        | 229 +++++++++++++-------
+ apps/mobile/test/features/documents/doc1_test.dart |  55 +++--
+ apps/mobile/test/features/documents/doc2_test.dart |  23 +-
+ apps/mobile/test/features/documents/doc3_test.dart |   2 +
+ .../documents/wn220_upload_visible_test.dart       |   2 +-
+ apps/mobile/test/features/help/sup1_test.dart      |   5 +
+ apps/mobile/test/features/help/wir19_test.dart     |   2 +
+ apps/mobile/test/features/help/wir4_test.dart      |   5 +
+ .../test/features/home/home_dashboard_test.dart    | 238 +++++++++++++--------
+ .../test/features/notifications/not1_test.dart     |  32 +++
+ 14 files changed, 558 insertions(+), 482 deletions(-)
+
+CACHED FILES AFTER COMMIT
+
+TASK 3 OWNED DIRTY FILES AFTER COMMIT

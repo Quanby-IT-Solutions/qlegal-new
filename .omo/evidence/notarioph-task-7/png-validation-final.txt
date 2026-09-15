@@ -1,0 +1,72 @@
+pack=/tmp/notarioph-task7-pack.399edt
+count=65
+
+/tmp/notarioph-task7-pack.399edt/01-onboarding-welcome-final.png:             PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/02-onboarding-how-it-works-final.png:        PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/03-onboarding-choose-option-final.png:       PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/04-onboarding-your-name-final.png:           PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/05-onboarding-your-email-final.png:          PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/06-onboarding-verify-email-final.png:        PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/07-onboarding-identity-intro-final.png:      PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/08-onboarding-id-capture-final.png:          PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/09-onboarding-id-review-final.png:           PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/10-onboarding-liveness-final.png:            PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/11-onboarding-success-final.png:             PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/12-onboarding-pending-review-final.png:      PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/13-auth-sign-in-final.png:                   PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/14-auth-login-code-final.png:                PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/15-auth-mfa-verification-final.png:          PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/16-auth-account-recovery-final.png:          PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/17-auth-recovery-email-final.png:            PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/18-main-home-dashboard-final.png:            PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/19-main-home-empty-final.png:                PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/20-documents-list-final.png:                 PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/21-documents-list-offline-final.png:         PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/22-documents-preview-final.png:              PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/23-notifications-centre-final.png:           PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/24-help-centre-final.png:                    PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/25-help-topic-final.png:                     PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/26-help-support-chat-final.png:              PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/27-help-support-ticket-final.png:            PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/28-request-document-step-final.png:          PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/29-request-add-document-final.png:           PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/30-request-capture-pages-final.png:          PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/31-request-notarial-act-step-final.png:      PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/32-request-session-mode-step-final.png:      PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/33-request-review-step-final.png:            PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/34-request-sent-final.png:                   PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/35-request-notary-quote-final.png:           PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/36-payment-handoff-final.png:                PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/37-payment-success-final.png:                PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/38-booking-link-ready-final.png:             PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/39-booking-link-expired-final.png:           PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/40-booking-link-unavailable-final.png:       PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/41-signing-invitation-ready-final.png:       PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/42-signing-invitation-mismatch-final.png:    PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/43-signing-holding-final.png:                PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/44-session-lobby-final.png:                  PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/45-session-live-final.png:                   PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/46-session-review-and-sign-final.png:        PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/47-session-ended-final.png:                  PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/48-delivery-completed-final.png:             PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/49-delivery-notarized-document-final.png:    PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/50-settings-main-final.png:                  PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/51-settings-appearance-final.png:            PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/52-settings-language-final.png:              PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/53-settings-notifications-final.png:         PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/54-settings-privacy-final.png:               PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/55-state-camera-permission-denied-final.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/56-state-id-capture-rejected-final.png:      PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/57-state-loading-final.png:                  PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/58-state-error-final.png:                    PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/59-state-connection-required-final.png:      PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/60-state-timeout-warning-final.png:          PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/61-state-timeout-expired-final.png:          PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/62-state-feature-unavailable-final.png:      PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/63-state-maintenance-final.png:              PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/64-state-security-notice-final.png:          PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+/tmp/notarioph-task7-pack.399edt/65-state-security-explainer-final.png:       PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+duplicate_sha256=0
+unexpected_files=0
+
+continuous_numbering=1

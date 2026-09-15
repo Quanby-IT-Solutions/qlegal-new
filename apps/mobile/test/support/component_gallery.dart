@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -38,7 +39,9 @@ class ComponentGallery {
     GallerySection(name: 'inputs', build: _inputs),
     GallerySection(name: 'guidance', build: _guidance),
     GallerySection(name: 'status', build: _status),
+    GallerySection(name: 'icons', build: _icons),
     GallerySection(name: 'navigation', build: _navigation),
+    GallerySection(name: 'form-layout', build: _formLayout),
     GallerySection(name: 'confirmation', build: _confirmation),
     GallerySection(name: 'signature', build: _signature),
   ];
@@ -101,12 +104,17 @@ class ComponentGallery {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         const QCard(
-          child: Text('A white card on the lavender page background.'),
+          child: Text('A white card on the warm-gray page background.'),
         ),
         const SizedBox(height: AppSpacing.md),
         const QCard(
           tone: QCardTone.tinted,
-          child: Text('A tinted card, for secondary groupings.'),
+          child: Text('A light-blue card for information.'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        const QCard(
+          tone: QCardTone.neutral,
+          child: Text('A warm-gray card for a neutral grouping.'),
         ),
         const SizedBox(height: AppSpacing.md),
         const QCard(
@@ -120,6 +128,29 @@ class ComponentGallery {
           icon: Icons.description_outlined,
           semanticLabel: 'Notarize a document. Upload a file from your device.',
           onTap: _noop,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        QCard(
+          tone: QCardTone.neutral,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const QIllustration(
+                QIllustrations.addDocument,
+                height: AppSizing.illustrationSm,
+                semantics: QImageSemantics.decorative(),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'No documents yet',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              const Text('Add a document when you are ready to begin.'),
+              const SizedBox(height: AppSpacing.md),
+              QButton.primary(label: 'Add document', onPressed: _noop),
+            ],
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
         QOptionTile(
@@ -174,6 +205,8 @@ class ComponentGallery {
           controller: TextEditingController(),
           hintText: 'Enter your first name',
         ),
+        const SizedBox(height: AppSpacing.lg),
+        const _FocusedFieldPreview(),
         const SizedBox(height: AppSpacing.lg),
         QTextField(
           label: 'Email address',
@@ -248,6 +281,23 @@ class ComponentGallery {
     );
   }
 
+  static Widget _icons(BuildContext context) {
+    return const Wrap(
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.md,
+      children: <Widget>[
+        _IconPreview(asset: QIcons.home, label: 'Home outline'),
+        _IconPreview(asset: QIcons.homeFilled, label: 'Home filled'),
+        _IconPreview(asset: QIcons.documents, label: 'Documents outline'),
+        _IconPreview(asset: QIcons.documentsFilled, label: 'Documents filled'),
+        _IconPreview(asset: QIcons.notifications, label: 'Notifications'),
+        _IconPreview(asset: QIcons.help, label: 'Help'),
+        _IconPreview(asset: QIcons.notary, label: 'Notary'),
+        _IconPreview(asset: QIcons.signedDocument, label: 'Signed document'),
+      ],
+    );
+  }
+
   /// The Annex A-2 destination set. Open item #25 may add a fifth; see [QNavBar].
   static List<QNavDestination> annexA2Destinations() => const <QNavDestination>[
     QNavDestination(
@@ -281,6 +331,30 @@ class ComponentGallery {
       destinations: annexA2Destinations(),
       selectedIndex: 0,
       onDestinationSelected: (int _) {},
+    );
+  }
+
+  static Widget _formLayout(BuildContext context) {
+    return SizedBox(
+      height: AppLayout.maxContentWidth,
+      child: QFormLayout(
+        primaryAction: QButton.primary(label: 'Continue', onPressed: _noop),
+        secondaryAction: QButton.tertiary(
+          label: 'Go back',
+          onPressed: _noop,
+          fullWidth: true,
+        ),
+        children: <Widget>[
+          Text(
+            'Review your details',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          const Text(
+            'Form content remains scrollable while both actions stay reachable.',
+          ),
+        ],
+      ),
     );
   }
 
@@ -323,6 +397,69 @@ class _SectionHeading extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Text(name, style: Theme.of(context).textTheme.headlineSmall),
+    );
+  }
+}
+
+class _FocusedFieldPreview extends StatefulWidget {
+  const _FocusedFieldPreview();
+
+  @override
+  State<_FocusedFieldPreview> createState() => _FocusedFieldPreviewState();
+}
+
+class _FocusedFieldPreviewState extends State<_FocusedFieldPreview> {
+  final TextEditingController _controller = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+      if (mounted) _focusNode.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return QTextField(
+      label: 'Focused email address',
+      controller: _controller,
+      focusNode: _focusNode,
+      helperText: 'The focus boundary remains visible around the field.',
+    );
+  }
+}
+
+class _IconPreview extends StatelessWidget {
+  const _IconPreview({required this.asset, required this.label});
+
+  final String asset;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: AppSizing.illustrationMd,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          QIcon(asset, size: AppSizing.iconLg),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
     );
   }
 }

@@ -85,7 +85,7 @@ class DeviceNotificationPresenter implements NotificationPresenter {
     // The one colour Android lets a notification carry: it tints the small icon and the
     // app name in the shade. FND-1's token, so the shade matches the app rather than
     // approximating it (`WN-157`).
-    color: AppPalette.royalPurple,
+    color: AppPalette.royalBlue,
     // FR-NOT-06: the banner carries the redacted preview, and nothing else. No big
     // text, no inbox style — both would expand to show more than the lock screen may.
     styleInformation: null,

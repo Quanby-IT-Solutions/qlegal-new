@@ -1,0 +1,1 @@
+disabledForeground #667085 on wrapper surface #FFFFFF: 4.975:1 (WCAG AA normal-text threshold 4.5:1)

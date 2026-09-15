@@ -1,0 +1,31 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart
+00:00 +0: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: exactly one matching candidate
+  Actual: _KeyWidgetFinder:<Found 0 widgets with key [<'notification-filters'>]: []>
+   Which: means none were found but one was expected
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart:1002:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart line 1002
+The test description was:
+  compact all and unread filters narrow the visible entries
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +0 -1: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries [E]
+  Test failed. See exception logs above.
+  The test description was: compact all and unread filters narrow the visible entries
+  
+00:00 +0 -1: Some tests failed.
+
+Failing tests:
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries

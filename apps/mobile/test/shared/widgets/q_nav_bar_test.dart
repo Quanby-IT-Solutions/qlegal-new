@@ -52,16 +52,42 @@ void main() {
     );
   });
 
-  testWidgets('selection is carried by icon shape, not colour alone (SF-07)', (
+  testWidgets(
+    'selection is carried by the supplied filled SVG, not colour alone (SF-07)',
+    (WidgetTester tester) async {
+      await pumpComponent(tester, bar(selectedIndex: 1));
+
+      // The selected destination shows its filled icon; the others show outlines. A
+      // greyscale render therefore still identifies where the user is.
+      final List<String> assets = tester
+          .widgetList<QIcon>(find.byType(QIcon))
+          .map((QIcon icon) => icon.asset)
+          .toList();
+      expect(assets, contains(QIcons.documentsFilled));
+      expect(assets, contains(QIcons.home));
+      expect(assets, isNot(contains(QIcons.documents)));
+    },
+  );
+
+  testWidgets('the four routes map to the approved outline and filled pairs', (
     WidgetTester tester,
   ) async {
-    await pumpComponent(tester, bar(selectedIndex: 1));
+    const List<(String, String)> expectedBySelection = <(String, String)>[
+      (QIcons.homeFilled, QIcons.home),
+      (QIcons.documentsFilled, QIcons.documents),
+      (QIcons.notificationsFilled, QIcons.notifications),
+      (QIcons.help, QIcons.help),
+    ];
 
-    // The selected destination shows its filled icon; the others show outlines. A
-    // greyscale render therefore still identifies where the user is.
-    expect(find.byIcon(Icons.description), findsOneWidget);
-    expect(find.byIcon(Icons.home_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.description_outlined), findsNothing);
+    for (int selected = 0; selected < expectedBySelection.length; selected++) {
+      await pumpComponent(tester, bar(selectedIndex: selected));
+      final List<String> assets = tester
+          .widgetList<QIcon>(find.byType(QIcon))
+          .map((QIcon icon) => icon.asset)
+          .toList();
+      expect(assets[selected], expectedBySelection[selected].$1);
+      expect(assets, hasLength(4));
+    }
   });
 
   testWidgets('selection is announced to the screen reader', (

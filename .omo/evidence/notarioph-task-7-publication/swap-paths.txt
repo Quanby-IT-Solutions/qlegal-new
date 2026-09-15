@@ -1,0 +1,6 @@
+workspace_container=/Users/sean/PROJECTS/qlegal-new/.notario-screen-publication.Cy7Kkd
+staging=/Users/sean/PROJECTS/qlegal-new/.notario-screen-publication.Cy7Kkd/staging
+backup_parent=/tmp/notarioph-screen-backup.CceoDe
+backup=/tmp/notarioph-screen-backup.CceoDe/notario screen-pre-publication
+STAGING_VALIDATION=PASS
+staging_candidate_byte_identity=PASS

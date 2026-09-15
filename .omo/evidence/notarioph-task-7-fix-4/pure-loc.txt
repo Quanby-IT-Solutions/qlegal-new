@@ -1,0 +1,6 @@
+apps/mobile/test/design/notario_screen_fixture_contract_test.dart: 121
+apps/mobile/test/design/support/notario_core_support_screens.dart: 232
+apps/mobile/test/design/support/notario_settings_state_screens.dart: 234
+apps/mobile/test/design/support/notario_session_delivery_screens.dart: 143
+apps/mobile/test/design/support/notario_session_visual_fixtures.dart: 107
+apps/mobile/test/design/support/notario_shell_fixture.dart: 7

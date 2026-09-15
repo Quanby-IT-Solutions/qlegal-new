@@ -1,0 +1,32 @@
+4c5f3306 feat(mobile): redesign session and delivery flows
+apps/mobile/lib/features/delivery/presentation/screens/completion_screen.dart
+apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart
+apps/mobile/lib/features/session/presentation/screens/notarial_session_screen.dart
+apps/mobile/lib/features/session/presentation/screens/review_and_sign_screen.dart
+apps/mobile/lib/features/session/presentation/screens/session_lobby_screen.dart
+apps/mobile/test/features/delivery/del1_test.dart
+apps/mobile/test/features/session/vid1_test.dart
+apps/mobile/test/features/session/vid2_test.dart
+
+00:07 +361: All tests passed!
+Analyzing 8 items...                                            
+No issues found! (ran in 1.6s)
+
+.omo/evidence/notarioph-task-5/renders/completed@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/connected@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/ended@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/lobby-checking@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/lobby-failed@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/lobby-unavailable@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/lobby@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/notarized-document-checking@100-scrolled.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/notarized-document-checking@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/notarized-document-not-verified@100-scrolled.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/notarized-document-not-verified@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/notarized-document-without-verification-code@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/notarized-document@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/reconnect-failed@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/reconnecting@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/review-and-sign@100-scrolled.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/review-and-sign@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-task-5/renders/unavailable@100.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced

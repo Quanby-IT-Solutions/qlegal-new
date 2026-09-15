@@ -19,10 +19,14 @@ class QSemanticColors extends ThemeExtension<QSemanticColors> {
     required this.warning,
     required this.onWarning,
     required this.warningContainer,
+    this.info = AppSemanticColors.info,
+    this.infoContainer = AppSemanticColors.infoContainer,
     required this.disabledForeground,
     required this.disabledSurface,
     required this.borderStrong,
     required this.borderSubtle,
+    this.focusRing = AppSemanticColors.focusRing,
+    this.scrim = AppSemanticColors.scrim,
   });
 
   /// Light appearance — the shipped set.
@@ -33,24 +37,32 @@ class QSemanticColors extends ThemeExtension<QSemanticColors> {
     warning: AppSemanticColors.warning,
     onWarning: AppPalette.white,
     warningContainer: AppSemanticColors.warningContainer,
+    info: AppSemanticColors.info,
+    infoContainer: AppSemanticColors.infoContainer,
     disabledForeground: AppSemanticColors.disabledForeground,
     disabledSurface: AppSemanticColors.disabledSurface,
     borderStrong: AppSemanticColors.borderStrong,
     borderSubtle: AppSemanticColors.borderSubtle,
+    focusRing: AppSemanticColors.focusRing,
+    scrim: AppSemanticColors.scrim,
   );
 
   /// Dark appearance — legibility check only; not shipped (open item #11, `WN-008`).
   factory QSemanticColors.dark() => const QSemanticColors(
     success: AppDarkColors.success,
-    onSuccess: AppPalette.deepPurple,
+    onSuccess: AppPalette.navy,
     successContainer: AppDarkColors.surfaceElevated,
     warning: AppDarkColors.warning,
-    onWarning: AppPalette.deepPurple,
+    onWarning: AppPalette.navy,
     warningContainer: AppDarkColors.surfaceElevated,
+    info: AppDarkColors.info,
+    infoContainer: AppDarkColors.surfaceElevated,
     disabledForeground: AppDarkColors.onSurfaceMuted,
     disabledSurface: AppDarkColors.surfaceElevated,
     borderStrong: AppDarkColors.borderStrong,
     borderSubtle: AppDarkColors.borderStrong,
+    focusRing: AppDarkColors.info,
+    scrim: AppSemanticColors.scrim,
   );
 
   /// Completed, verified, delivered.
@@ -72,6 +84,10 @@ class QSemanticColors extends ThemeExtension<QSemanticColors> {
 
   final Color warningContainer;
 
+  /// Guidance, progress and explanation.
+  final Color info;
+  final Color infoContainer;
+
   /// SF-08: disabled controls stay legible and are accompanied by an explanation.
   final Color disabledForeground;
   final Color disabledSurface;
@@ -79,6 +95,8 @@ class QSemanticColors extends ThemeExtension<QSemanticColors> {
   /// Borders that carry meaning (≥ 3:1, SF-06) versus decorative hairlines.
   final Color borderStrong;
   final Color borderSubtle;
+  final Color focusRing;
+  final Color scrim;
 
   @override
   QSemanticColors copyWith({
@@ -88,10 +106,14 @@ class QSemanticColors extends ThemeExtension<QSemanticColors> {
     Color? warning,
     Color? onWarning,
     Color? warningContainer,
+    Color? info,
+    Color? infoContainer,
     Color? disabledForeground,
     Color? disabledSurface,
     Color? borderStrong,
     Color? borderSubtle,
+    Color? focusRing,
+    Color? scrim,
   }) {
     return QSemanticColors(
       success: success ?? this.success,
@@ -100,10 +122,14 @@ class QSemanticColors extends ThemeExtension<QSemanticColors> {
       warning: warning ?? this.warning,
       onWarning: onWarning ?? this.onWarning,
       warningContainer: warningContainer ?? this.warningContainer,
+      info: info ?? this.info,
+      infoContainer: infoContainer ?? this.infoContainer,
       disabledForeground: disabledForeground ?? this.disabledForeground,
       disabledSurface: disabledSurface ?? this.disabledSurface,
       borderStrong: borderStrong ?? this.borderStrong,
       borderSubtle: borderSubtle ?? this.borderSubtle,
+      focusRing: focusRing ?? this.focusRing,
+      scrim: scrim ?? this.scrim,
     );
   }
 
@@ -125,6 +151,8 @@ class QSemanticColors extends ThemeExtension<QSemanticColors> {
         other.warningContainer,
         t,
       )!,
+      info: Color.lerp(info, other.info, t)!,
+      infoContainer: Color.lerp(infoContainer, other.infoContainer, t)!,
       disabledForeground: Color.lerp(
         disabledForeground,
         other.disabledForeground,
@@ -133,6 +161,8 @@ class QSemanticColors extends ThemeExtension<QSemanticColors> {
       disabledSurface: Color.lerp(disabledSurface, other.disabledSurface, t)!,
       borderStrong: Color.lerp(borderStrong, other.borderStrong, t)!,
       borderSubtle: Color.lerp(borderSubtle, other.borderSubtle, t)!,
+      focusRing: Color.lerp(focusRing, other.focusRing, t)!,
+      scrim: Color.lerp(scrim, other.scrim, t)!,
     );
   }
 }

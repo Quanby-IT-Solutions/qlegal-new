@@ -1,0 +1,61 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart
+00:00 +0: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T01 — FR-SUP-04: the screen they came from, and nothing more the route is the anonymous one whose handler reads only the body
+00:00 +1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T01 — FR-SUP-04: the screen they came from, and nothing more the help topic is carried in the subject, not an invented field
+00:00 +2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T01 — FR-SUP-04: the screen they came from, and nothing more a topic-less message still has a subject
+00:00 +3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T01 — FR-SUP-04: the screen they came from, and nothing more nothing personal is attached that the user did not type
+00:00 +4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T01 — FR-SUP-04: the screen they came from, and nothing more every published help topic is a legal subject suffix
+00:00 +5: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one a numeric id becomes the reference
+00:00 +6: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one a 2xx with no readable reference is reported as a failure
+00:00 +7: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the receipt parser refuses a blank or absent id
+00:00 +8: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:00 +9: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:00 +10: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:00 +11: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:00 +12: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:00 +13: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:00 +14: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T01 — INT-09 without a vendor the chat card is absent when nobody is on chat
+00:00 +15: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T01 — INT-09 without a vendor the chat card is absent when nobody is on chat
+00:00 +16: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T01 — INT-09 without a vendor the chat card is absent when nobody is on chat
+00:00 +17: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T01 — INT-09 without a vendor the chat card is absent when nobody is on chat
+00:00 +18: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +19: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +20: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +21: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +22: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +23: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +24: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +25: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +26: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +27: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +28: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +29: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +30: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +31: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +32: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +33: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +34: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +35: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:00 +36: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:00 +37: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:00 +38: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:00 +39: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:00 +40: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:00 +41: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:00 +42: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:00 +43: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:00 +44: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:00 +45: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:00 +46: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:00 +47: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:01 +48: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:01 +49: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:01 +50: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:01 +51: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:01 +52: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:01 +53: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:01 +54: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 and the failure survives pseudo-localisation
+00:01 +55: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 and the failure survives pseudo-localisation
+00:01 +56: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the confirmation survives pseudo-localisation
+00:01 +57: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 Help survives 100/150/200% and the guard rail
+00:01 +58: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 a help answer survives pseudo-localisation
+00:01 +59: All tests passed!

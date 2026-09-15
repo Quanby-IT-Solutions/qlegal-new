@@ -50,9 +50,9 @@ class MaintenanceNoticeBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Icon(
+            QIcon(
               // An icon as well as the words — never colour alone (SF-07).
-              Icons.schedule_outlined,
+              QIcons.clock,
               color: theme.colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: AppSpacing.xs),

@@ -1,0 +1,7 @@
+REPORT_DIFF_CHECK=PASS
+empty_final_candidate_sha_diff=PASS
+empty_backup_old_sha_diff=PASS
+empty_final_name_diff=PASS
+empty_staging_candidate_sha_diff=PASS
+final_target_exists=PASS
+backup_exists=PASS

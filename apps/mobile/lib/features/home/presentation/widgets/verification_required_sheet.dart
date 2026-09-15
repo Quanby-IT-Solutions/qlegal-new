@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:mobile/core/a11y/semantics_defaults.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -57,11 +55,19 @@ class VerificationRequiredSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            const Center(
-              child: QMascotSlot(
-                pose: QeePose.holdingId,
-                height: 96,
-                semantics: QImageSemantics.decorative(),
+            Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primaryContainer,
+                  borderRadius: AppRadius.cardAll,
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.all(AppSpacing.md),
+                  child: QIcon(
+                    QIcons.faceVerification,
+                    size: AppSizing.illustrationSm,
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: AppSpacing.md),

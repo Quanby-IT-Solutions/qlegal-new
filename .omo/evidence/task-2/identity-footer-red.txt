@@ -1,0 +1,3 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart
+00:00 +0: ONB7-T01 — the screen matches Annex A (AC 1) 390x844 keeps the pinned action clear of visible copy
+00:00 +1: All tests passed!

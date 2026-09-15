@@ -5,27 +5,29 @@ import 'package:mobile/core/theme/app_tokens.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 
-/// The Client's brand assets, as shipped (DES-06, DES-07, DES-10).
+/// The NotarioPH brand assets, as shipped (`apps/mobile/DESIGN.md` §1, §8).
 ///
-/// **Sourced, not drawn.** DES-06 requires the Quanby Legal logo "MUST be used exactly as
-/// supplied, together with the QUANBY LEGAL wordmark", and DES-10 forbids redrawing. These
-/// files are copied unmodified from `apps/web/public/` — the Client's own production web
-/// app — and downscaled into Flutter's resolution buckets. Downscaling is not redrawing:
-/// no pixel is re-authored, no colour is changed, nothing is re-composed.
+/// **Sourced, not drawn.** The guide's logo-integrity rule — "Never redraw, simplify,
+/// recolor, or regenerate the NotarioPH, QLegal, or legal-partner marks" — is the same
+/// discipline the previous identity shipped under. These files are copied unmodified from
+/// `apps/web/public/` — the Client's own production web app — and downscaled into
+/// Flutter's resolution buckets. Downscaling is not redrawing: no pixel is re-authored,
+/// no colour is changed, nothing is re-composed.
 ///
-/// **What is still missing is Qee.** The mascot appears in eight distinct poses across
-/// Annex A and Annex A-2 and exists nowhere in this repository. DES-10 forbids drawing
-/// one, so no stand-in is provided: [QMascotSlot] reserves the space and draws nothing
-/// until the pack lands. See `onb-brand-asset-manifest.md`, open item #13 and `WN-025`.
+/// The guide marks the current logo files as working raster references until the official
+/// vector master package is supplied; when it lands, these files are replaced in place and
+/// nothing else changes.
 class BrandAssets {
   const BrandAssets._();
 
-  /// The horizontal lockup: mark, "QUANBY SOLUTIONS, INC." and the "QUANBY LEGAL"
-  /// wordmark. This is the arrangement Annex A screen 1 uses.
-  static const String lockup = 'assets/brand/quanby-legal-lockup.png';
+  /// The primary horizontal lockup: mark, "NotarioPH" wordmark and the subordinate
+  /// "BY QLEGAL" attribution line. The guide assigns it to headers and landing surfaces,
+  /// and requires the attribution line never to detach or grow to equal prominence.
+  static const String lockup = 'assets/brand/notarioph-lockup.png';
 
-  /// The circular mark alone, for places too narrow for the full lockup.
-  static const String mark = 'assets/brand/quanby-legal-mark.png';
+  /// The mark alone, for places too narrow for the full lockup — the guide's
+  /// "mark-only" role: compact badges and small square placements.
+  static const String mark = 'assets/brand/notarioph-mark.png';
 
   /// Google's "Sign in with Google" button, light mode, exactly as Google supplies it.
   ///
@@ -41,43 +43,59 @@ class BrandAssets {
   /// The dark-mode button. Google ships both and says to pick by mode.
   static const String googleSignInDark = 'assets/brand/google-signin-dark.png';
 
-  /// The foliage backdrop Annex A screen 1 stands Qee on.
+  /// The "From Siargao. Notarized." campaign script, white variant, copied
+  /// unmodified from the supplied campaign lockup package. Optional campaign
+  /// artwork for approved entry/campaign surfaces only — never legal screens,
+  /// and never a dependency of the legal journey.
+  static const String fromSiargaoWhite = 'assets/brand/from-siargao-white.png';
+
+  /// The script lockup's intrinsic aspect ratio, from the supplied file (600 × 241).
+  static const double fromSiargaoAspectRatio = 600 / 241;
+
+  /// The coastal panorama strip — the guide's "panorama / strip" background
+  /// crop, resized only. Campaign/entry surfaces only; text over it sits on a
+  /// navy scrim, never on the foliage directly.
+  static const String campaignStrip = 'assets/brand/campaign-strip.webp';
+
+  /// Full-bleed, text-free campaign photograph for the entry screen. The
+  /// visible message remains live localized text in [WelcomeScreen].
+  static const String campaignIntro = 'assets/brand/campaign-intro.webp';
+
+  /// The foliage backdrop the legacy onboarding mockup stood its mascot on.
   ///
-  /// Decorative (DES-11): leaves either side and a plinth under his feet. Supplied as a
-  /// 1122 × 1402 PNG and resampled to 900px wide WebP — the source is 1 MB, which alone
-  /// would exceed PERF-06's budget for the whole brand pack (`WN-085`).
+  /// Decorative only, and no NotarioPH surface composes it; kept solely so historic
+  /// callers fail loudly in review rather than silently at runtime if one returns.
   static const String onboardingBackdrop =
       'assets/brand/onboarding-backdrop.webp';
 
   /// The backdrop's intrinsic aspect ratio, from the supplied file (1122 × 1402).
-  ///
-  /// Kept so the height follows the width rather than being guessed: a backdrop stretched
-  /// to a wrong ratio distorts the plinth Qee stands on, and he stops meeting it.
   static const double onboardingBackdropAspectRatio = 1122 / 1402;
 
-  /// The lockup's intrinsic aspect ratio, from the supplied file (821 × 304).
+  /// The lockup's intrinsic aspect ratio, from the supplied file (818 × 305).
   ///
   /// Named so callers size by height and let width follow. A caller that sets both would
-  /// be free to distort the mark, which DES-06 prohibits as surely as recolouring does.
-  static const double lockupAspectRatio = 821 / 304;
+  /// be free to distort the mark, which the guide's "do not distort" rule prohibits as
+  /// surely as recolouring does.
+  static const double lockupAspectRatio = 818 / 305;
 
-  /// The mark is square (1024 × 1024).
+  /// The mark is square (512 × 512).
   static const double markAspectRatio = 1;
 }
 
-/// Renders the Quanby Legal lockup (DES-06).
+/// Renders the NotarioPH lockup (`apps/mobile/DESIGN.md` §8).
 ///
-/// **There is no tint, opacity or blend parameter, and that is the design.** DES-06 says
-/// the mark is used "exactly as supplied … no recolouring or effects". A widget that
-/// accepted a colour would make breaking that requirement a matter of passing an argument;
-/// this one makes it impossible without editing this file, which is visible in review.
+/// **There is no tint, opacity or blend parameter, and that is the design.** The guide
+/// keeps "the approved navy, blue, red, white, and monochrome variants only". A widget
+/// that accepted a colour would make breaking that requirement a matter of passing an
+/// argument; this one makes it impossible without editing this file, which is visible in
+/// review.
 ///
-/// **DES-07's clear space is not invented here.** Minimum clear space and minimum
-/// reproduction size "MUST follow the Brand Guidelines supplied by the Client", and the
-/// TOR marks that `[TO BE CONFIRMED]`. So this widget applies **no padding of its own** —
-/// the calling screen spaces it with FND-1 tokens, and when the guidelines arrive the
-/// clear space becomes a constant in one place rather than a value already scattered
-/// across ten screens under an assumed number.
+/// **Clear space is the caller's job.** The guide asks at least 1× clear space around the
+/// complete lockup, using the cap height of the "N" as x until the official geometry
+/// guide is supplied. This widget applies **no padding of its own** — the calling screen
+/// spaces it with FND-1 tokens, so when the official geometry arrives the clear space
+/// becomes a constant in one place rather than a value already scattered across ten
+/// screens under an assumed number.
 class QBrandLockup extends StatelessWidget {
   const QBrandLockup({
     super.key,
@@ -89,9 +107,9 @@ class QBrandLockup extends StatelessWidget {
   /// The rendered height. Width follows from the supplied file's own proportions.
   final double height;
 
-  /// DES-11 via FND-3: every image is classified, and an unclassified one does not
-  /// compile. The lockup is usually informative on a welcome screen — it is how the user
-  /// learns whose app this is — and decorative once the app bar already names it.
+  /// FND-3: every image is classified, and an unclassified one does not compile. The
+  /// lockup is usually informative on a welcome screen — it is how the user learns whose
+  /// app this is — and decorative once the app bar already names it.
   final QImageSemantics semantics;
 
   final BrandLockupVariant variant;
@@ -111,7 +129,7 @@ class QBrandLockup extends StatelessWidget {
   /// reflows the moment it does, so the first frame of the welcome screen would jump —
   /// and the proportions would then be whatever the file happens to be rather than what
   /// the Client supplied. Sizing from the constant means a re-exported asset of the wrong
-  /// shape is letterboxed rather than silently changing the brand's geometry (DES-06).
+  /// shape is letterboxed rather than silently changing the brand's geometry.
   Widget _image() {
     final String asset = switch (variant) {
       BrandLockupVariant.full => BrandAssets.lockup,
@@ -137,27 +155,21 @@ class QBrandLockup extends StatelessWidget {
     return image;
   }
 
-  /// The supplied lockup, on the background it was drawn for (`WN-138`).
+  /// The supplied lockup, on the background it was drawn for.
   ///
-  /// **Measured, not judged.** Sampling every opaque pixel of the delivered file against
-  /// the dark surface `#2C0D46`: half the ink is `rgb(72,0,96)` at **1.15:1** and another
-  /// fifth `rgb(72,0,144)` at **1.34:1**. WCAG asks 3:1 of a non-text graphic and 4.5:1 of
-  /// text, and "QUANBY LEGAL" is text. On the dark appearance the wordmark all but
-  /// disappears.
-  ///
-  /// The artwork is **not** altered — DES-10 forbids redrawing or recolouring it, and a
-  /// dark-appearance lockup is the Client's to supply. What changes is what sits behind it:
-  /// the file is placed on the light surface it was drawn against, which is the ordinary
-  /// treatment for a logo with no dark variant and touches not one pixel of it.
-  ///
-  /// Reverts to nothing the day a dark lockup arrives: delete this and pass the variant.
+  /// The primary lockup's wordmark is navy ink on transparency, drawn for white and
+  /// light-blue surfaces; the guide's reversed white variant is a separate file used
+  /// "only on approved navy or dark-blue backgrounds". NotarioPH ships light-only
+  /// (`apps/mobile/DESIGN.md` §2), so in practice this branch never fires — but if a
+  /// dark appearance is ever reviewed in, the navy ink must not be handed to it
+  /// invisibly. What changes is what sits behind the file, never a pixel of it: the
+  /// ordinary treatment for a logo whose dark variant has not been wired in.
   static Widget _onItsOwnBackground(BuildContext context, Widget image) {
     if (Theme.of(context).brightness != Brightness.dark) return image;
-    // **Hugs the artwork.** Both call sites hand this tight constraints — the sign-in
-    // column stretches its children and the dashboard header puts it in an `Expanded` —
-    // so without this the backing paints a white bar the width of the screen. The
-    // alignment is start-relative, which leaves the dashboard header exactly where it was
-    // and lets a centred caller centre the whole chip.
+    // **Hugs the artwork.** Call sites hand this tight constraints — a sign-in column
+    // stretches its children — so without this the backing paints a white bar the width
+    // of the screen. The alignment is start-relative, which leaves a header exactly
+    // where it was and lets a centred caller centre the whole chip.
     return Align(
       alignment: AlignmentDirectional.centerStart,
       widthFactor: 1,
@@ -181,9 +193,10 @@ class QBrandLockup extends StatelessWidget {
 
 /// Which of the supplied files to render.
 enum BrandLockupVariant {
-  /// Mark + "QUANBY SOLUTIONS, INC." + "QUANBY LEGAL" — the Annex A arrangement.
+  /// Mark + "NotarioPH" wordmark + the subordinate "BY QLEGAL" attribution line —
+  /// the guide's primary horizontal lockup.
   full,
 
-  /// The circular mark alone.
+  /// The mark alone.
   markOnly,
 }

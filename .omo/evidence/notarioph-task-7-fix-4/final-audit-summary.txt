@@ -1,0 +1,5 @@
+candidate=/tmp/notarioph-task7-fix4-final.bxhs6X/current-run
+count=65
+entries=65
+unique_sha256=65
+rgba_780x1688=65

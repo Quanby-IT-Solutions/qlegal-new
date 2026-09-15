@@ -1,0 +1,19 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart
+00:00 +0: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 390x844 keeps title and primary action inside and separated
+00:00 +1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 390x844 keeps title and primary action inside and separated
+00:00 +2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/choose_option_screen_test.dart: ONB3-T06 — every scale, and the pseudo-locale 390x844 keeps title and final option in the viewport
+00:00 +3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_name_screen_test.dart: ONB4-T06 — the funnel records step 4, and every scale holds 390x844 keeps the title, guidance, and action separated
+00:00 +4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds 390x844 keeps title, final field, and action separated
+00:01 +5: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds 390x844 keeps the title, guidance, and action separated
+00:01 +6: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds 390x844 keeps the title, guidance, and action separated
+00:01 +7: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds 390x844 keeps the title, guidance, and action separated
+00:01 +8: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds 390x844 keeps the title, guidance, and action separated
+00:01 +9: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/liveness_screen_test.dart: ONB9-T07 — the funnel records step 9, and every scale holds 390x844 keeps the title, guidance, and action separated
+00:01 +10: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/liveness_screen_test.dart: ONB9-T07 — the funnel records step 9, and every scale holds 390x844 keeps the title, guidance, and action separated
+00:02 +11: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/success_screen_test.dart: ONB10-T05 — every scale, and the pseudo-locale 390x844 keeps verified content above its action
+00:02 +12: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks 390x844 keeps sign-in heading and final prompt above the action
+00:02 +13: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks 390x844 keeps sign-in heading and final prompt above the action
+00:02 +14: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T09 — the funnel, and every scale 390x844 keeps six visible boxes and guidance above the action
+00:02 +15: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/otp_screen_test.dart: AUTH2-T09 — the funnel, and every scale 390x844 keeps six visible boxes and guidance above the action
+00:02 +16: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/recovery_test.dart: AUTH3-T06 — the funnel, and every scale 390x844 keeps recovery email guidance above its action
+00:02 +17: All tests passed!

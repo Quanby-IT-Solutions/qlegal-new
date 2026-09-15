@@ -7,20 +7,9 @@ part 'theme_provider.g.dart';
 
 /// Whether a dark appearance may be selected by the user.
 ///
-/// **Approved by the product owner on 2026-08-31** — Annex E open item #11, confirmed
-/// (`WN-138`).
-///
-/// It was `false` for the reason DES-03/DES-04 give: Annex A and Annex A-2 are light-only
-/// and binding under DES-01, DES-30 requires delivery in light "and **any approved** dark
-/// appearance", and shipping one unapproved would be a design deviation resolved
-/// unilaterally. `AppTheme.dark()` was built and contrast-checked throughout regardless,
-/// because `open-items.md` #11 records that FND-1 owes the dark-mode legibility check
-/// either way — which is why confirming #11 flips this constant and nothing else changes.
-///
-/// **Token pairings are not the whole check.** They prove the palette legible; they cannot
-/// see a screen that sets a colour of its own on a fixed surface, which is exactly what
-/// `WN-135` was. Raised as `WN-008`, answered here.
-const bool darkAppearanceEnabled = true;
+/// The authoritative NotarioPH guide approves light appearance only. The dark theme
+/// remains available solely for contrast checks and cannot be selected by the product.
+const bool darkAppearanceEnabled = false;
 
 /// The app's appearance selection.
 ///

@@ -1,0 +1,98 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart
+00:00 +0: ONB6-T01 — the code shape is the server's (WN-029) six digits, leading zeros kept
+00:00 +1: ONB6-T01 — the code shape is the server's (WN-029) the life is the server's own five minutes
+00:00 +2: ONB6-T01 — the code shape is the server's (WN-029) SF-22 caps the countdown at 60s, which the server does not honour
+00:00 +3: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the exact address, the instruction and both recovery links
+00:00 +4: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the spam-folder reminder is present (AC 1)
+00:00 +5: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the address is announced with its sentence, not as a fragment
+00:00 +6: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the code field takes digits only, six of them
+00:00 +7: ONB6-T03 — the app notices by itself (AC 2) polling advances without the user doing anything
+00:00 +8: ONB6-T03 — the app notices by itself (AC 2) polling stops when the screen leaves
+00:00 +9: ONB6-T03 — the app notices by itself (AC 2) a failed poll is not shown to the user
+00:00 +10: ONB6-T04 — resend, counted from the server (AC 3) the countdown is shown and announced, then resend enables
+00:00 +11: ONB6-T04 — resend, counted from the server (AC 3) resending asks the server and announces it
+00:00 +12: ONB6-T05 — a wrong code is not a fault; an expired one is not a dead end a wrong code explains and keeps the way forward (SF-19)
+00:00 +13: ONB6-T05 — a wrong code is not a fault; an expired one is not a dead end a short code teaches the shape rather than reporting a failure
+00:00 +14: ONB6-T05 — a wrong code is not a fault; an expired one is not a dead end an expired code offers a new one in one tap (AC 5, SF-26)
+00:00 +15: ONB6-T05 — a wrong code is not a fault; an expired one is not a dead end a correct code advances
+00:00 +16: ONB6-T06 — Change email reopens screen 5 (AC 4) it is available from the start, not behind a failure
+00:00 +17: ONB6-T07 — the shipped verifier refuses, and every scale holds nothing is faked while the transport is missing
+00:00 +18: ONB6-T07 — the shipped verifier refuses, and every scale holds 100 / 150 / 200 %
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: Adjacent interactive elements are at least 8.0dp apart (SF-11)
+  Actual: <Instance of 'WidgetTester'>
+   Which: SF-11: "Resend email" 151.5×80.0 at 32.0,424.0 and "Verify my email" 311.0×56.0 at
+32.0,467.0 are -37.0dp apart; the minimum is 8.0dp.
+
+          SF-11: "Change email" 151.5×80.0 at 191.5,424.0 and "Verify my email" 311.0×56.0 at
+32.0,467.0 are -37.0dp apart; the minimum is 8.0dp.
+
+When the exception was thrown, this was the stack:
+#0      fail (package:matcher/src/expect/expect.dart:187:31)
+#1      _expect.<anonymous closure> (package:matcher/src/expect/expect.dart:155:13)
+<asynchronous suspension>
+<asynchronous suspension>
+#8      expectLater.<anonymous closure> (package:flutter_test/src/widget_tester.dart:508:19)
+<asynchronous suspension>
+#9      SnapshotHarness._renderAndCheck (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:243:7)
+<asynchronous suspension>
+#10     SnapshotHarness.verify (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:119:36)
+<asynchronous suspension>
+#11     main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart:368:7)
+<asynchronous suspension>
+#12     testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#13     TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided 7 frames from dart:async and package:stack_trace)
+
+The test description was:
+  100 / 150 / 200 %
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:01 +18 -1: ONB6-T07 — the shipped verifier refuses, and every scale holds 100 / 150 / 200 % [E]
+  Test failed. See exception logs above.
+  The test description was: 100 / 150 / 200 %
+  
+00:01 +18 -1: ONB6-T07 — the shipped verifier refuses, and every scale holds 390x844 keeps the title, guidance, and action separated
+00:01 +19 -1: ONB6-T07 — the shipped verifier refuses, and every scale holds and at +40% message length
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: Interactive elements are traversed top to bottom, then left to right (SF-30)
+  Actual: <Instance of 'WidgetTester'>
+   Which: SF-30: focus reaches "«Véřîfÿ mÿ émáîļ ng ang»" 311.0×80.0 at 32.0,419.0 after "«Çĥáñğé
+émáîļ ng ang»" 151.5×120.0 at 191.5,512.0, which is out of reading order.
+
+When the exception was thrown, this was the stack:
+#0      fail (package:matcher/src/expect/expect.dart:187:31)
+#1      _expect.<anonymous closure> (package:matcher/src/expect/expect.dart:155:13)
+<asynchronous suspension>
+<asynchronous suspension>
+#8      expectLater.<anonymous closure> (package:flutter_test/src/widget_tester.dart:508:19)
+<asynchronous suspension>
+#9      SnapshotHarness._renderAndCheck (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:240:7)
+<asynchronous suspension>
+#10     SnapshotHarness.verify (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:119:36)
+<asynchronous suspension>
+#11     main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart:412:7)
+<asynchronous suspension>
+#12     testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#13     TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided 7 frames from dart:async and package:stack_trace)
+
+The test description was:
+  and at +40% message length
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:01 +19 -2: ONB6-T07 — the shipped verifier refuses, and every scale holds and at +40% message length [E]
+  Test failed. See exception logs above.
+  The test description was: and at +40% message length
+  
+00:01 +19 -2: Some tests failed.
+
+Failing tests:
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds 100 / 150 / 200 %
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds and at +40% message length

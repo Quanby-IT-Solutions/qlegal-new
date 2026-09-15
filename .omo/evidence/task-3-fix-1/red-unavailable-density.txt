@@ -1,0 +1,32 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart
+00:00 +0: DOC3-T05 — an unfetchable document says so (SF-26) non-empty missing raster paths show recovery, not fake page controls
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: a value less than or equal to <48.0>
+  Actual: <209.20000000000005>
+   Which: is not a value less than or equal to <48.0>
+an unavailable preview must not reserve a fake page-height void
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart:489:9)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart line 489
+The test description was:
+  non-empty missing raster paths show recovery, not fake page controls
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +0 -1: DOC3-T05 — an unfetchable document says so (SF-26) non-empty missing raster paths show recovery, not fake page controls [E]
+  Test failed. See exception logs above.
+  The test description was: non-empty missing raster paths show recovery, not fake page controls
+  
+00:00 +0 -1: Some tests failed.
+
+Failing tests:
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T05 — an unfetchable document says so (SF-26) non-empty missing raster paths show recovery, not fake page controls

@@ -1,0 +1,41 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart
+00:00 +0: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: false
+  Actual: <true>
+auth-1/sign-in at 310% truncates "Email address"
+
+When the exception was thrown, this was the stack:
+#4      SnapshotHarness._renderAndCheck (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:228:7)
+<asynchronous suspension>
+#5      SnapshotHarness.verify (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:119:36)
+<asynchronous suspension>
+#6      main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart:68:9)
+<asynchronous suspension>
+#7      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#8      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart line 228
+The test description was:
+  sign-in survives 100 / 150 / 200 % and records fresh captures
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +0 -1: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures [E]
+  Test failed. See exception logs above.
+  The test description was: sign-in survives 100 / 150 / 200 % and records fresh captures
+  
+00:00 +0 -1: AUTH1-T28 — the form does not invent a rule the server lacks 390x844 keeps sign-in heading and final prompt above the action
+00:00 +1 -1: AUTH1-T28 — the form does not invent a rule the server lacks a seven-character password is refused before it is sent
+00:00 +2 -1: AUTH1-T24 — a refused sign-in says what was refused a 401 is about the credentials, not about a session
+00:00 +3 -1: AUTH1-T24 — a refused sign-in says what was refused every refusal reads the same, whatever was wrong with it
+00:01 +4 -1: AUTH1-T24 — a refused sign-in says what was refused a rate limit says wait, not that the server broke
+00:01 +5 -1: AUTH1-T24 — a refused sign-in says what was refused a real outage still gets the shell's words and its code
+00:01 +6 -1: Some tests failed.
+
+Failing tests:
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/auth/sign_in_error_test.dart: AUTH1-T28 — the form does not invent a rule the server lacks sign-in survives 100 / 150 / 200 % and records fresh captures

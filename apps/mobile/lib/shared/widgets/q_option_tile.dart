@@ -24,6 +24,7 @@ class QOptionTile extends StatelessWidget {
     this.icon,
     this.leadingIcon,
     this.trailing,
+    this.compact = false,
   }) : assert(title != '', 'An option needs a name.');
 
   /// The scale past which the row stacks instead of running side by side.
@@ -51,6 +52,10 @@ class QOptionTile extends StatelessWidget {
   /// Defaults to a forward chevron; pass a [QStatusBadge] or similar to replace it.
   final Widget? trailing;
 
+  /// Uses the same accessible target and semantics with tighter visual rhythm.
+  /// Intended for dense, reference-led menus where several choices must remain visible.
+  final bool compact;
+
   final VoidCallback onTap;
 
   /// What the row announces as a single node — usually title plus description, so the
@@ -67,7 +72,14 @@ class QOptionTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Text(title, style: theme.textTheme.titleMedium),
+        Text(
+          title,
+          style: compact
+              ? theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                )
+              : theme.textTheme.titleMedium,
+        ),
         if (description != null) ...<Widget>[
           const SizedBox(height: AppSpacing.xxs),
           Text(
@@ -92,10 +104,10 @@ class QOptionTile extends StatelessWidget {
               borderRadius: AppRadius.mdAll,
             ),
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xs),
+              padding: EdgeInsets.all(compact ? AppSpacing.xxs : AppSpacing.xs),
               child: IconTheme.merge(
                 data: IconThemeData(
-                  size: AppSizing.iconMd,
+                  size: compact ? AppSizing.iconSm : AppSizing.iconMd,
                   color: theme.colorScheme.primary,
                 ),
                 child: glyph,
@@ -114,22 +126,17 @@ class QOptionTile extends StatelessWidget {
     return QCard(
       onTap: onTap,
       semanticLabel: semanticLabel,
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: EdgeInsets.all(compact ? AppSpacing.sm : AppSpacing.md),
       child: stacked
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    if (leading != null) ...<Widget>[
-                      leading,
-                      const SizedBox(width: AppSpacing.md),
-                    ],
-                    Expanded(child: text),
-                  ],
-                ),
+                if (leading != null) ...<Widget>[
+                  leading,
+                  const SizedBox(height: AppSpacing.sm),
+                ],
+                text,
                 const SizedBox(height: AppSpacing.sm),
                 Align(alignment: Alignment.centerLeft, child: end),
               ],
@@ -138,7 +145,7 @@ class QOptionTile extends StatelessWidget {
               children: <Widget>[
                 if (leading != null) ...<Widget>[
                   leading,
-                  const SizedBox(width: AppSpacing.md),
+                  SizedBox(width: compact ? AppSpacing.sm : AppSpacing.md),
                 ],
                 Expanded(child: text),
                 const SizedBox(width: AppSpacing.xs),

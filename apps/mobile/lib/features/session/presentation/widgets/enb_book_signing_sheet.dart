@@ -177,6 +177,7 @@ class _EnbBookSigningSheetState extends State<EnbBookSigningSheet> {
           // The statement itself. Shown in full rather than summarised: it is what the
           // signer is about to file in their own name.
           QCard(
+            tone: QCardTone.neutral,
             child: Text(
               EnbAcknowledgment.text,
               style: theme.textTheme.bodyMedium,
@@ -231,12 +232,7 @@ class _EnbBookSigningSheetState extends State<EnbBookSigningSheet> {
 
           if (widget.failure != null) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
-            Text(
-              widget.failure!,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
+            QStatusBadge(label: widget.failure!, tone: QStatusTone.error),
           ],
 
           const SizedBox(height: AppSpacing.lg),

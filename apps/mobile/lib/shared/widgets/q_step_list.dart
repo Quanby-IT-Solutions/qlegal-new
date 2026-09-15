@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/shared/widgets/q_card.dart';
 
 /// One step in a [QStepList].
 @immutable
@@ -70,8 +68,8 @@ class QStepList extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           for (int i = 0; i < items.length; i++) ...<Widget>[
-            _Step(item: items[i]),
-            if (i < items.length - 1) const _Connector(),
+            _Step(item: items[i], number: i + 1),
+            if (i < items.length - 1) const SizedBox(height: AppSpacing.xs),
           ],
         ],
       ),
@@ -80,9 +78,10 @@ class QStepList extends StatelessWidget {
 }
 
 class _Step extends StatelessWidget {
-  const _Step({required this.item});
+  const _Step({required this.item, required this.number});
 
   final QStepListItem item;
+  final int number;
 
   @override
   Widget build(BuildContext context) {
@@ -93,21 +92,49 @@ class _Step extends StatelessWidget {
       // reader does not hear the words twice.
       label: item.spoken,
       excludeSemantics: true,
-      child: QCard(
-        tone: QCardTone.surface,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: context.semanticColors.successContainer,
-                borderRadius: AppRadius.mdAll,
-              ),
-              child: Icon(
-                item.icon,
-                size: AppSizing.iconLg,
-                color: theme.colorScheme.primary,
+            SizedBox(
+              width: AppSizing.minTouchTarget,
+              height: AppSizing.minTouchTarget,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    Icon(
+                      item.icon,
+                      size: AppSizing.iconMd,
+                      color: theme.colorScheme.primary,
+                    ),
+                    PositionedDirectional(
+                      end: 0,
+                      bottom: 0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.xxs),
+                          child: Text(
+                            '$number',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onPrimary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.md),
@@ -118,34 +145,15 @@ class _Step extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     item.title,
-                    style: theme.textTheme.titleSmall?.copyWith(
+                    style: theme.textTheme.labelLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  Text(item.detail, style: theme.textTheme.bodyMedium),
+                  Text(item.detail, style: theme.textTheme.bodySmall),
                 ],
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The arrow between two steps. Decorative: the order already says "and then".
-class _Connector extends StatelessWidget {
-  const _Connector();
-
-  @override
-  Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-        child: Icon(
-          Icons.arrow_downward,
-          size: AppSizing.iconMd,
-          color: Theme.of(context).colorScheme.primary,
         ),
       ),
     );

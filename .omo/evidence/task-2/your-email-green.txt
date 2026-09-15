@@ -1,0 +1,23 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart
+00:00 +0: ONB5-T01 — validation is permissive, because the server is authoritative addresses people actually have are accepted
+00:00 +1: ONB5-T01 — validation is permissive, because the server is authoritative only what is plainly incomplete is refused
+00:00 +2: ONB5-T01 — validation is permissive, because the server is authoritative normalising makes the account anchor stable
+00:00 +3: ONB5-T02 — the duplicate signal is the backend's own Better Auth's code and message are both recognised
+00:00 +4: ONB5-T02 — the duplicate signal is the backend's own unrelated failures are not mistaken for duplicates
+00:00 +5: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:00 +6: ONB5-T03 — the screen matches Annex A (AC 1) the keyboard is configured for an address
+00:00 +7: ONB5-T04 — a malformed address teaches (AC 2) the approved plain pattern, by example
+00:00 +8: ONB5-T04 — a malformed address teaches (AC 2) nothing is shown while the user is still typing
+00:00 +9: ONB5-T04 — a malformed address teaches (AC 2) a malformed address never reaches the backend
+00:00 +10: ONB5-T05 — a duplicate is a door, not a wall (AC 3) it offers sign-in and carries the address
+00:00 +11: ONB5-T05 — a duplicate is a door, not a wall (AC 3) it does not advance to ONB-6
+00:00 +12: ONB5-T06 — a valid new address advances (AC 4) accepted → ONB-6, with the address normalised
+00:00 +13: ONB5-T06 — a valid new address advances (AC 4) a real failure uses the shared error surface, with a way back
+00:00 +14: ONB5-T06 — a valid new address advances (AC 4) the failure card is scrolled into view, not left below the fold
+00:00 +15: ONB5-T06 — a valid new address advances (AC 4) the Google shortcut is offered here too, and gated the same way
+00:00 +16: ONB5-T06 — a valid new address advances (AC 4) the refusing seam is no longer what ships
+00:00 +17: ONB5-T07 — the funnel records step 5, and every scale holds mounting reports step 5
+00:00 +18: ONB5-T07 — the funnel records step 5, and every scale holds 100 / 150 / 200 %
+00:01 +19: ONB5-T07 — the funnel records step 5, and every scale holds the form and pinned action never share layout space
+00:01 +20: ONB5-T07 — the funnel records step 5, and every scale holds and at +40% message length
+00:01 +21: All tests passed!

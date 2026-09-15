@@ -1,0 +1,9 @@
+Base: fc4d8fef513f9919e8f177d57e48ab3b795272b9
+Commit: 4a5491dd fix(mobile): restore password reveal semantics
+Focused semantics/geometry: 1/1 passed
+Affected onboarding: 340/340 passed
+Full Flutter suite: 2453/2453 passed
+Flutter analyzer: no issues
+Formatter: 2 files, 0 changed
+Diff check: exit 0
+Pure LOC: production 95, test 103

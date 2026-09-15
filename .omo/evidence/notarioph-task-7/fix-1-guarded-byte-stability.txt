@@ -1,0 +1,4 @@
+candidate_count=65
+sha256_set_matches_original_detail_inspection=true
+negative_guards=unexpected,missing,duplicate,non-rgba
+delivery_folder_replaced=false

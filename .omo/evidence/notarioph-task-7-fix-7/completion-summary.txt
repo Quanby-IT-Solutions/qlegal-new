@@ -1,0 +1,12 @@
+commit=093983aa
+baseline=57c234fc
+candidate=/tmp/notarioph-task7-fix7-final.0karvT/current-run
+focused_tests=14_passed_0_failed
+tablet_tests=7_passed_0_failed
+full_tests=2455_passed_0_failed
+png_files=65
+rgba_780x1688=65
+unique_sha256=65
+changed_visual=frame45_only
+controller_original_detail_frame45=passed
+publication=withheld

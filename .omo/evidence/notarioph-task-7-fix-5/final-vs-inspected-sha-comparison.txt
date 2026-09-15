@@ -1,0 +1,4 @@
+Compared filename-sorted SHA-256 manifests:
+- directly inspected: /tmp/notarioph-task7-fix5.2hDjtM/current-run
+- final post-format: /tmp/notarioph-task7-fix5-final.Zo8Ypm/current-run
+differences=0

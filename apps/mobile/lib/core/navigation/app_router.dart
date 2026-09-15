@@ -329,6 +329,7 @@ GoRouter appRouter(Ref ref) {
           state,
           child: HowItWorksScreen(
             onContinue: () => context.push(AppRoutes.chooseOption),
+            onSignIn: () => context.go(AppRoutes.login),
             // SF-21: back returns to screen 1 with nothing lost — this screen collects no
             // input, so "nothing lost" is a property of the screen rather than of a guard.
             onBack: () => stepBack(context, AppRoutes.welcome),

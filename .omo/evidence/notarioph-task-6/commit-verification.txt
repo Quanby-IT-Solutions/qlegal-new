@@ -1,0 +1,20 @@
+056e1f03 feat(mobile): redesign settings and operational states
+ .../ops/presentation/screens/feature_gate.dart     | 136 ++++++--
+ .../presentation/screens/forced_update_screen.dart | 109 +++---
+ .../presentation/screens/maintenance_screen.dart   | 177 +++++-----
+ .../presentation/screens/appearance_screen.dart    |  36 +-
+ .../presentation/screens/language_screen.dart      |  37 +-
+ .../screens/notification_preferences_screen.dart   | 145 ++++++--
+ .../presentation/screens/privacy_screen.dart       |   3 +
+ .../presentation/screens/settings_screen.dart      | 381 ++++++++++++++-------
+ ...notarioph_operational_states_redesign_test.dart |  46 +++
+ .../features/ops/notarioph_ops_redesign_test.dart  | 182 ++++++++++
+ apps/mobile/test/features/ops/ops1_test.dart       |  57 +++
+ .../settings/notarioph_settings_redesign_test.dart | 326 ++++++++++++++++++
+ 12 files changed, 1261 insertions(+), 374 deletions(-)
+ create mode 100644 apps/mobile/test/core/shell/notarioph_operational_states_redesign_test.dart
+ create mode 100644 apps/mobile/test/features/ops/notarioph_ops_redesign_test.dart
+ create mode 100644 apps/mobile/test/features/settings/notarioph_settings_redesign_test.dart
+cached_files=       0
+render_count=      33
+dimension_mismatches=       0

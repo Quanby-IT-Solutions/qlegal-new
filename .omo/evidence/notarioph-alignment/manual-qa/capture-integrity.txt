@@ -1,0 +1,24 @@
+Fresh screenshot integrity
+.omo/evidence/notarioph-alignment/manual-qa/del-1-complete-100.png: PNG image data, 654 x 1256, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/del-1-complete-200.png: PNG image data, 654 x 2144, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/del-1-doc-pseudo-200.png: PNG image data, 654 x 13440, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/doc-1-add-100.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/doc-1-add-200.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/doc-1-add-pseudo-200.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/nav-1-home-100.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/nav-1-home-200.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/nav-1-home-pseudo-200.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/onb-1-welcome-100.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/onb-1-welcome-150.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/onb-1-welcome-200.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/onb-1-welcome-pseudo-200.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/onb-2-how-100.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/onb-2-how-150.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/onb-2-how-200.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/onb-2-how-pseudo-200.png: PNG image data, 750 x 1334, 8-bit/color RGBA, non-interlaced
+Reference
+docs/design/notarioph-reference-assets/NotarioPH_Final_Reference_Board.png: PNG image data, 1536 x 1024, 8-bit/color RGB, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/fnd6-connection-required-200.png: PNG image data, 654 x 1064, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/fnd6-connectivity-100.png:        PNG image data, 654 x 160, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/fnd6-connectivity-200.png:        PNG image data, 654 x 400, 8-bit/color RGBA, non-interlaced
+.omo/evidence/notarioph-alignment/manual-qa/fnd6-error-pseudo-200.png:        PNG image data, 654 x 1400, 8-bit/color RGBA, non-interlaced

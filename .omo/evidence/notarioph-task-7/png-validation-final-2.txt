@@ -1,0 +1,6 @@
+count=65
+dimensions=780x1688
+format=8-bit RGBA PNG
+numbering=continuous 01-65
+duplicate_hashes=0
+unexpected_files=0

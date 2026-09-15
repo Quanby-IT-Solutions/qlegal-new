@@ -1,0 +1,3 @@
+candidate_count=65
+sha256_set_matches_original_detail_inspection=true
+delivery_folder_replaced=false

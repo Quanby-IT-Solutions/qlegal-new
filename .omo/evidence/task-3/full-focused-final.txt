@@ -1,0 +1,403 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/recent_home_documents_test.dart
+00:00 +0: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/recent_home_documents_test.dart: a notarised document is reported completed, with its date
+00:00 +1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/recent_home_documents_test.dart: an unfinished document carries no completion date
+00:00 +2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/recent_home_documents_test.dart: newest first
+00:00 +3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/recent_home_documents_test.dart: a document with no date sorts last, not first
+00:00 +4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/recent_home_documents_test.dart: shows only the most recent few, leaving the rest to See all
+00:00 +5: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/recent_home_documents_test.dart: a cancelled or expired document is not called "Completed"
+00:00 +6: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/recent_home_documents_test.dart: no documents produces no rows, and does not throw
+00:00 +7: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn220_upload_visible_test.dart: the screen says what the upload is doing an idle screen shows no upload card at all
+00:00 +8: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn220_upload_visible_test.dart: the screen says what the upload is doing an idle screen shows no upload card at all
+00:00 +9: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn220_upload_visible_test.dart: the screen says what the upload is doing an idle screen shows no upload card at all
+00:00 +10: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn220_upload_visible_test.dart: the screen says what the upload is doing an idle screen shows no upload card at all
+00:00 +11: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn220_upload_visible_test.dart: the screen says what the upload is doing an idle screen shows no upload card at all
+00:00 +12: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn220_upload_visible_test.dart: the screen says what the upload is doing an idle screen shows no upload card at all
+00:00 +13: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn220_upload_visible_test.dart: the screen says what the upload is doing an idle screen shows no upload card at all
+00:00 +14: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn220_upload_visible_test.dart: the screen says what the upload is doing an idle screen shows no upload card at all
+00:00 +15: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn220_upload_visible_test.dart: the screen says what the upload is doing an idle screen shows no upload card at all
+00:00 +16: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn220_upload_visible_test.dart: the screen says what the upload is doing an idle screen shows no upload card at all
+00:00 +17: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +18: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +19: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +20: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn222_stored_type_test.dart: WN222-T03 — the card names the stored document a converted document reads PDF next to Sent
+00:00 +21: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn222_stored_type_test.dart: WN222-T03 — the card names the stored document a converted document reads PDF next to Sent
+00:00 +22: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn222_stored_type_test.dart: WN222-T03 — the card names the stored document a converted document reads PDF next to Sent
+00:00 +23: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn222_stored_type_test.dart: WN222-T03 — the card names the stored document a converted document reads PDF next to Sent
+00:00 +24: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn222_stored_type_test.dart: WN222-T03 — the card names the stored document a converted document reads PDF next to Sent
+00:00 +25: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn222_stored_type_test.dart: WN222-T03 — the card names the stored document a converted document reads PDF next to Sent
+00:00 +26: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +27: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +28: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +28: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn220_upload_visible_test.dart: an offline pause cannot become a permanent one parking a task asks the monitor to start watching
+[upload] attempt 1/3 failed for Deed of Sale.pdf (0/1024 bytes, offline=true): Bad state: no connection
+00:00 +29: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +30: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +31: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +32: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +33: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +34: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +35: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +36: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +37: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +38: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +39: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +40: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +41: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +42: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +43: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +44: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +45: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +46: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +47: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +48: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +49: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +50: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +51: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +52: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +53: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +54: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +55: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:01 +56: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:01 +57: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T02 — the assembled file is the file the session declares the real size and name
+00:01 +58: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) all three, plainly labelled, together
+00:01 +59: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say the whole primary button is the target, not just its label
+00:01 +60: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say the whole primary button is the target, not just its label
+00:01 +61: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) photographing pages is offered first
+00:01 +62: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent a resume continues from what the server holds
+00:01 +63: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent a resume continues from what the server holds
+00:01 +64: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent a resume continues from what the server holds
+00:01 +65: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent a resume continues from what the server holds
+00:01 +66: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent a resume continues from what the server holds
+00:01 +67: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent a resume continues from what the server holds
+00:01 +68: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent a resume continues from what the server holds
+00:01 +69: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent a resume continues from what the server holds
+00:01 +70: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) each route is choosable
+00:01 +71: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) each route is choosable
+00:01 +72: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent the offset the caller passed is not trusted over the server
+00:01 +73: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent the offset the caller passed is not trusted over the server
+00:01 +74: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent the offset the caller passed is not trusted over the server
+00:01 +75: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent the offset the caller passed is not trusted over the server
+00:01 +76: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent the offset the caller passed is not trusted over the server
+00:01 +77: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T03 — only the missing bytes are sent the offset the caller passed is not trusted over the server
+00:01 +78: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +79: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +80: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +81: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +82: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +83: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +84: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +85: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +86: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +87: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +87: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T04 — nothing is assumed on a bad reply an unreadable offset is not treated as zero
+[upload] no readable `receivedBytes` in the reply (`WN-221`)
+00:01 +88: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +88: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/ben5_test.dart: BEN5-T04 — nothing is assumed on a bad reply a session with no id is refused before any bytes are sent
+[upload] begin returned no uploadId — cannot start (`WN-221`)
+00:01 +89: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +90: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +91: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +92: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +93: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +94: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +95: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +96: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +97: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +98: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +99: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +100: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +101: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +102: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +102: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) losing the connection pauses rather than failing
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=true): Bad state: nope
+00:01 +103: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +103: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) the connection returning restarts the queue with no tap
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=true): Bad state: nope
+00:01 +104: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +104: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) a real failure stops after the attempt budget and offers one tap
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+[upload] attempt 2/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+[upload] attempt 3/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+00:01 +105: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +105: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) a refusal is not sent again, and asks the user once
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=false): validation [QL42]
+00:01 +106: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +106: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) the one tap works, and gives the user a fresh budget
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+[upload] attempt 2/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+[upload] attempt 3/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+00:01 +107: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +107: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) progress restarts visibly when the endpoint cannot resume
+[upload] attempt 1/3 failed for Deed.pdf (60/100 bytes, offline=false): Bad state: connection lost
+00:01 +108: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +109: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +110: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +111: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +112: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +113: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +114: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +115: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +116: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +117: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +118: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +119: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +120: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +121: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +122: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +123: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +124: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +125: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +126: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +127: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn227_status_filter_test.dart: the row narrows the list every pile gets a chip, with its count, plus All
+00:02 +128: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/refresh_test.dart: WN183-T01 — pulling down fetches again the gesture reaches the caller
+00:02 +129: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/refresh_test.dart: WN183-T01 — pulling down fetches again the gesture reaches the caller
+00:02 +130: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the capture screen too
+00:02 +131: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale and at +40% message length
+00:02 +132: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale and at +40% message length
+00:02 +133: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/refresh_test.dart: WN183-T01 — pulling down fetches again an empty list can still be pulled
+00:02 +134: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/refresh_test.dart: WN183-T01 — pulling down fetches again an empty list can still be pulled
+00:02 +135: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale and at +40% message length
+00:02 +136: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale and at +40% message length
+00:02 +137: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale and at +40% message length
+00:02 +138: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale and at +40% message length
+00:02 +139: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale and at +40% message length
+00:02 +140: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: the live-session label is an instruction, and the waiting one is not
+00:02 +141: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) all five scan states, explicitly
+00:02 +142: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) all six document states, explicitly
+00:02 +143: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) all seven notarisation stages, explicitly
+00:02 +144: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) an unknown state falls back safely, never optimistically
+00:02 +145: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +146: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +147: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +148: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +149: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +150: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +151: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +152: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +153: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +154: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +155: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +156: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +157: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +158: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +159: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +160: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +161: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +162: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +163: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +164: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +165: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +166: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +167: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +168: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +169: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +170: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +171: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +172: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +173: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +174: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T01 — every backend state is mapped (technical note) the fallback reads as "being checked", never as an error
+00:03 +175: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T01 — pinch-zoom, with a tap equivalent (AC 1, SF-14) pinch is available, and so are labelled buttons
+00:03 +176: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T01 — pinch-zoom, with a tap equivalent (AC 1, SF-14) pinch is available, and so are labelled buttons
+00:03 +177: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T01 — pinch-zoom, with a tap equivalent (AC 1, SF-14) pinch is available, and so are labelled buttons
+00:03 +178: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T01 — pinch-zoom, with a tap equivalent (AC 1, SF-14) pinch is available, and so are labelled buttons
+00:03 +179: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T01 — pinch-zoom, with a tap equivalent (AC 1, SF-14) pinch is available, and so are labelled buttons
+00:03 +180: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +181: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +182: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +183: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +184: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +185: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +186: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +187: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +188: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +189: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +190: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +191: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +192: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +193: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +194: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +195: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +196: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +197: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +198: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:03 +199: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +200: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +201: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +202: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +203: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +204: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +205: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +206: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +207: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +208: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +209: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +210: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +211: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +212: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +213: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +214: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +215: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +216: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/wn241_preview_open_test.dart: offers the file when there is one to fetch
+00:04 +217: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) names the document, states irreversibility, safe option first
+00:04 +218: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T06 — search, and the two empty states nothing yet is guided, not blank
+00:04 +219: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T06 — search, and the two empty states nothing yet is guided, not blank
+00:04 +220: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) keeping it deletes nothing
+00:04 +221: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) keeping it deletes nothing
+00:04 +222: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) keeping it deletes nothing
+00:04 +223: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) keeping it deletes nothing
+00:04 +224: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) keeping it deletes nothing
+00:04 +225: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T06 — search, and the two empty states no matches is not the same as no documents
+00:04 +226: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) confirming deletes exactly once
+00:04 +227: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2) confirming deletes exactly once
+00:04 +228: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T07 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +229: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T07 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +230: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T07 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +231: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T07 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +232: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T04 — rename shows up immediately (AC 3, FR-DOC-08) an empty name is refused before anything is sent
+00:04 +233: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T07 — the funnel, and every scale the offline state too
+00:04 +234: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T07 — the funnel, and every scale the offline state too
+00:04 +235: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T07 — the funnel, and every scale the offline state too
+00:04 +236: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T07 — the funnel, and every scale the offline state too
+00:04 +237: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T07 — the funnel, and every scale the offline state too
+00:04 +238: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc2_test.dart: DOC2-T07 — the funnel, and every scale the offline state too
+00:04 +239: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +240: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +241: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +242: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +243: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +244: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +245: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +246: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +247: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +248: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +249: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +250: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +250: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/message_alerts_test.dart: NOT1-T15 — a message reaches the phone without push a conversation update raises one notification
+[messages] update for conversation c1
+[messages] passed to the presenter for c1
+00:04 +251: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +251: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/message_alerts_test.dart: NOT1-T15 — a message reaches the phone without push the preview never carries the message (FR-NOT-06)
+[messages] update for conversation c1
+[messages] passed to the presenter for c1
+00:04 +252: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +253: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +254: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +254: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/message_alerts_test.dart: NOT1-T15 — a message reaches the phone without push signing out closes the channel
+[messages] channel closed
+00:04 +255: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +256: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +257: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +258: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +259: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +260: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +261: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:04 +262: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:05 +263: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale 100 / 150 / 200 %
+00:05 +264: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T02 — FR-NOT-02 / SEC-10: asking for permission the pre-prompt states what will and will not be sent, and offers both answers
+00:05 +265: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale and at +40% message length
+00:05 +266: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale and at +40% message length
+00:05 +267: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale and at +40% message length
+00:05 +268: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale and at +40% message length
+00:05 +269: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale and at +40% message length
+00:05 +270: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale and at +40% message length
+00:05 +271: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale and at +40% message length
+00:05 +272: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart: DOC3-T06 — the funnel, and every scale and at +40% message length
+00:05 +273: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre Annex A-2 screen 11: heading, sections, titles, stamps and read state
+00:05 +274: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre read state is announced in words, not left to a dot (SF-07, SF-30)
+00:05 +275: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/ben2_test.dart: BEN2-T01 — the device identity is stable generated once, then kept
+00:05 +276: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre "Mark all as read" appears only when it would do something
+00:05 +277: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre "Mark all as read" appears only when it would do something
+00:05 +278: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre "Mark all as read" appears only when it would do something
+00:05 +279: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre "Mark all as read" appears only when it would do something
+00:05 +280: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre "Mark all as read" appears only when it would do something
+00:05 +281: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre "Mark all as read" appears only when it would do something
+00:05 +282: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre "Mark all as read" appears only when it would do something
+00:05 +283: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre "Mark all as read" appears only when it would do something
+00:05 +284: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre "Mark all as read" appears only when it would do something
+00:05 +285: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre "Mark all as read" appears only when it would do something
+00:05 +286: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre "Mark all as read" appears only when it would do something
+00:05 +287: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre "Mark all as read" appears only when it would do something
+00:05 +288: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre an empty centre explains what would appear here
+00:05 +289: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre mark-all-as-read is idempotent
+00:05 +290: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre a re-delivered message does not become unread again
+00:05 +291: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre the list is newest first and split on the Manila day
+00:05 +292: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre a corrupt row costs that row, not the list
+00:05 +293: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre an unparseable blob reads as empty rather than throwing
+00:05 +294: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours a window that crosses midnight is the normal case
+00:05 +295: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours the window is read in Manila time, not the handset timezone
+00:05 +296: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours an empty window silences nothing
+00:05 +297: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours a switched-off category is not delivered, at any hour
+00:05 +298: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours only the time-critical category may cross quiet hours, and only with consent
+00:05 +299: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours exactly one category is time-critical — urgency is not per-message
+00:05 +300: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours preferences round-trip, and a category added later defaults to on
+00:05 +301: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours a malformed entry costs that entry, not every preference
+00:05 +302: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours a corrupt preferences blob defaults to permissive, never to silence
+00:05 +303: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours the window is described in 12-hour Manila time (NFR-LOC-02)
+00:05 +304: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours quiet hours suppress the banner but keep the message
+00:05 +305: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours a switched-off category is suppressed for the stated reason
+00:05 +306: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T05 — FR-NOT-05: preferences and quiet hours a permitted message is displayed with no suppression reason
+00:05 +307: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T06 — FR-NOT-06: nothing sensitive on a locked screen the locked preview carries the app name and nothing about the document
+00:05 +308: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T06 — FR-NOT-06: nothing sensitive on a locked screen a locked device gets the redacted pair, an unlocked one the message
+00:05 +309: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T07 — FR-ON-RES-04: no unsolicited re-engagement (WN-035) no category and no copy exists for a mid-flow reminder
+00:05 +310: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T01 — FR-SUP-04: the screen they came from, and nothing more the route is the anonymous one whose handler reads only the body
+00:05 +311: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:05 +312: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:05 +313: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:05 +314: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:05 +315: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:05 +316: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:05 +317: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:05 +318: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:05 +319: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:05 +320: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:05 +321: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:05 +322: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:05 +323: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:05 +324: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:05 +325: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T02 — the reference is the ticket id, rendered as one the confirmation shows the reference, selectably
+00:06 +326: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T01 — INT-09 without a vendor the chat card is absent when nobody is on chat
+00:06 +327: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T01 — INT-09 without a vendor the chat card is absent when nobody is on chat
+00:06 +328: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T01 — INT-09 without a vendor the chat card is absent when nobody is on chat
+00:06 +329: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T01 — INT-09 without a vendor the chat card is absent when nobody is on chat
+00:06 +330: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T01 — INT-09 without a vendor the chat card is absent when nobody is on chat
+00:06 +331: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T01 — INT-09 without a vendor the chat card is absent when nobody is on chat
+00:06 +332: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T01 — INT-09 without a vendor the chat card is absent when nobody is on chat
+00:06 +333: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +334: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +335: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +336: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +337: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +338: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +339: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +340: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +341: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +342: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +343: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +344: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +345: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +346: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +347: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +348: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +349: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T01 — every registry topic has help, or a filed exemption nothing the registry publishes is uncovered
+00:06 +350: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:06 +351: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:06 +352: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:06 +353: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:06 +354: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:06 +355: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:06 +356: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 the thread holds at every scale
+00:06 +357: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:06 +358: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:06 +359: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:06 +360: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the form survives 100/150/200% and the guard rail
+00:06 +361: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 and the failure survives pseudo-localisation
+00:06 +362: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 and the failure survives pseudo-localisation
+00:06 +363: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 and the failure survives pseudo-localisation
+00:06 +364: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 and the failure survives pseudo-localisation
+00:06 +365: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 and the failure survives pseudo-localisation
+00:06 +366: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 and the failure survives pseudo-localisation
+00:06 +367: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir19_test.dart: WIR19-T06 — layout: SF-03, DES-20, NFR-LOC-01 and the failure survives pseudo-localisation
+00:06 +368: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/wir4_test.dart: WIR4-T05 — layout: SF-03, DES-20, NFR-LOC-01 the confirmation survives pseudo-localisation
+00:06 +369: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 Help survives 100/150/200% and the guard rail
+00:07 +370: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 a help answer survives pseudo-localisation
+00:07 +371: All tests passed!

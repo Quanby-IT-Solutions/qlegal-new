@@ -1,0 +1,57 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart
+00:00 +0: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) disabled Continue retains an explanation
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: non-empty
+  Actual: ''
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart:146:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart line 146
+The test description was:
+  disabled Continue retains an explanation
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +0 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds disabled open-email action retains an explanation
+00:00 +0 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) disabled Continue retains an explanation [E]
+  Test failed. See exception logs above.
+  The test description was: disabled Continue retains an explanation
+  
+00:00 +0 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds disabled open-email action retains an explanation
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: non-empty
+  Actual: ''
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart:370:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart line 370
+The test description was:
+  disabled open-email action retains an explanation
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +0 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds disabled open-email action retains an explanation [E]
+  Test failed. See exception logs above.
+  The test description was: disabled open-email action retains an explanation
+  
+00:00 +0 -2: Some tests failed.
+
+Failing tests:
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) disabled Continue retains an explanation
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds disabled open-email action retains an explanation

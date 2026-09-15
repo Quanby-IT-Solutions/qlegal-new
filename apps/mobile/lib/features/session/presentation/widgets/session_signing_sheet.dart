@@ -210,12 +210,9 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
       Center(
         child: Padding(
           padding: AppLayout.pagePadding,
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: isError ? theme.colorScheme.error : null,
-            ),
+          child: QStatusBadge(
+            label: text,
+            tone: isError ? QStatusTone.error : QStatusTone.inProgress,
           ),
         ),
       );

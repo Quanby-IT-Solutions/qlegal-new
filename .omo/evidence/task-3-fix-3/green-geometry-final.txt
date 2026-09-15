@@ -1,0 +1,3 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart
+00:00 +0: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 initial help viewport ends on a complete actionable row
+00:00 +1: All tests passed!

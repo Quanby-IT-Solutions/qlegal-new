@@ -1,0 +1,4 @@
+manifest_verified=1
+.omo/evidence/task-3-fix-2/captures-20260914T154330Z-36ae531b/24-help-centre-final.png: PNG image data, 780 x 1688, 8-bit/color RGBA, non-interlaced
+sha256=4f27430bbc291774b612fcab4679b9aecb18167102db10d738b5512139468ff9
+commit=36ae531b4febe7287c8a2bdc16c0abd255a54bb3

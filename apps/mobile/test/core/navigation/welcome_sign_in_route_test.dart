@@ -119,7 +119,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text("Let's get started"));
+      await tester.tap(find.text('Continue to NotarioPH'));
       await tester.pumpAndSettle();
 
       expect(navigated, <String>[AppRoutes.howItWorks]);

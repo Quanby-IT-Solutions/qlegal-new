@@ -1,0 +1,139 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart
+00:00 +0: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T01 — validation is permissive, because the server is authoritative addresses people actually have are accepted
+00:00 +1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T01 — validation is permissive, because the server is authoritative only what is plainly incomplete is refused
+00:00 +2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T01 — validation is permissive, because the server is authoritative normalising makes the account anchor stable
+00:00 +3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T02 — the duplicate signal is the backend's own Better Auth's code and message are both recognised
+00:00 +4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T02 — the duplicate signal is the backend's own unrelated failures are not mistaken for duplicates
+00:00 +5: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:00 +6: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:00 +7: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:00 +8: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T03 — the screen matches Annex A (AC 1) one field, and copy that says why
+00:00 +9: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the exact address, the instruction and both recovery links
+00:00 +10: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the exact address, the instruction and both recovery links
+00:00 +11: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T01 — the screen matches Annex A (AC 1) explanation, three pills, and FND-5's notice
+00:00 +12: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T01 — the screen matches Annex A (AC 1) explanation, three pills, and FND-5's notice
+00:00 +13: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T01 — the screen matches Annex A (AC 1) explanation, three pills, and FND-5's notice
+00:00 +14: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T04 — a malformed address teaches (AC 2) the approved plain pattern, by example
+00:00 +15: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the code field takes digits only, six of them
+00:00 +16: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the code field takes digits only, six of them
+00:00 +17: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the code field takes digits only, six of them
+00:00 +18: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T02 — the screen matches Annex A where it still applies (AC 1) the code field takes digits only, six of them
+00:00 +19: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T04 — a malformed address teaches (AC 2) a malformed address never reaches the backend
+00:00 +20: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T04 — a malformed address teaches (AC 2) a malformed address never reaches the backend
+00:00 +21: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T03 — the app notices by itself (AC 2) polling advances without the user doing anything
+00:00 +22: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) continuing without consenting is impossible
+00:00 +23: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T05 — a duplicate is a door, not a wall (AC 3) it offers sign-in and carries the address
+00:00 +24: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T05 — a duplicate is a door, not a wall (AC 3) it offers sign-in and carries the address
+00:00 +25: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) consenting then continuing carries the notice version
+00:00 +26: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) consenting then continuing carries the notice version
+00:00 +27: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T05 — a duplicate is a door, not a wall (AC 3) it does not advance to ONB-6
+00:00 +28: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T04 — resend, counted from the server (AC 3) the countdown is shown and announced, then resend enables
+00:00 +29: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2) with no Copy Deck version, the screen says so rather than inventing one
+00:00 +30: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T06 — a valid new address advances (AC 4) accepted → ONB-6, with the address normalised
+00:00 +31: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T04 — resend, counted from the server (AC 3) resending asks the server and announces it
+00:00 +32: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T04 — resend, counted from the server (AC 3) resending asks the server and announces it
+00:00 +33: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T04 — resend, counted from the server (AC 3) resending asks the server and announces it
+00:00 +34: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T04 — resend, counted from the server (AC 3) resending asks the server and announces it
+00:00 +35: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T04 — resend, counted from the server (AC 3) resending asks the server and announces it
+00:00 +36: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T04 — resend, counted from the server (AC 3) resending asks the server and announces it
+00:00 +37: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T04 — resend, counted from the server (AC 3) resending asks the server and announces it
+00:00 +38: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T06 — a valid new address advances (AC 4) a real failure uses the shared error surface, with a way back
+00:01 +39: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+00:01 +40: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+00:01 +41: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+00:01 +42: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+00:01 +43: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+00:01 +44: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+00:01 +45: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+00:01 +46: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+00:01 +47: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+00:01 +48: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+00:01 +49: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds 100 / 150 / 200 %
+00:01 +50: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds 100 / 150 / 200 %
+00:01 +50: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds 100 / 150 / 200 %
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: Text contrast should follow WCAG guidelines
+  Actual: <Instance of 'WidgetTester'>
+   Which: SemanticsNode#32(Rect.fromLTRB(24.0, 80.0, 335.0, 204.0), label: "Open your email and
+enter the 6-digit code to continue.", textDirection: ltr):
+          Expected contrast ratio of at least 4.5 but found 4.37 for a font size of 14.0.
+          The computed colors was:
+          light - Color(alpha: 1.0000, red: 0.9098, green: 0.9451, blue: 1.0000, colorSpace:
+ColorSpace.sRGB), dark - Color(alpha: 1.0000, red: 0.4000, green: 0.4392, blue: 0.5216, colorSpace:
+ColorSpace.sRGB)
+          See also: https://www.w3.org/TR/UNDERSTANDING-WCAG20/visual-audio-contrast-contrast.html
+
+When the exception was thrown, this was the stack:
+#0      fail (package:matcher/src/expect/expect.dart:187:31)
+#1      _expect.<anonymous closure> (package:matcher/src/expect/expect.dart:155:13)
+<asynchronous suspension>
+<asynchronous suspension>
+#8      expectLater.<anonymous closure> (package:flutter_test/src/widget_tester.dart:508:19)
+<asynchronous suspension>
+#9      SnapshotHarness._renderAndCheck (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:250:7)
+<asynchronous suspension>
+#10     SnapshotHarness.verify (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:119:36)
+<asynchronous suspension>
+#11     main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart:368:7)
+<asynchronous suspension>
+#12     testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#13     TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided 7 frames from dart:async and package:stack_trace)
+
+The test description was:
+  100 / 150 / 200 %
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:01 +50 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds 100 / 150 / 200 %
+00:01 +50 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds 100 / 150 / 200 % [E]
+  Test failed. See exception logs above.
+  The test description was: 100 / 150 / 200 %
+  
+00:01 +51 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/identity_intro_screen_test.dart: ONB7-T06 — the funnel records step 7, and every scale holds and at +40% message length
+00:01 +52 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds the form and pinned action never share layout space
+00:01 +53 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds the form and pinned action never share layout space
+00:01 +53 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds and at +40% message length
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: Text contrast should follow WCAG guidelines
+  Actual: <Instance of 'WidgetTester'>
+   Which: SemanticsNode#32(Rect.fromLTRB(24.0, 84.0, 335.0, 238.0), label: "«Ôpéñ ÿôûř émáîļ áñð
+éñţéř ţĥé 6-ðîğîţ çôðé ţô çôñţîñûé. ng ang mga sa ay at ito»", textDirection: ltr):
+          Expected contrast ratio of at least 4.5 but found 4.37 for a font size of 14.0.
+          The computed colors was:
+          light - Color(alpha: 1.0000, red: 0.9098, green: 0.9451, blue: 1.0000, colorSpace:
+ColorSpace.sRGB), dark - Color(alpha: 1.0000, red: 0.4000, green: 0.4392, blue: 0.5216, colorSpace:
+ColorSpace.sRGB)
+          See also: https://www.w3.org/TR/UNDERSTANDING-WCAG20/visual-audio-contrast-contrast.html
+
+When the exception was thrown, this was the stack:
+#0      fail (package:matcher/src/expect/expect.dart:187:31)
+#1      _expect.<anonymous closure> (package:matcher/src/expect/expect.dart:155:13)
+<asynchronous suspension>
+<asynchronous suspension>
+#8      expectLater.<anonymous closure> (package:flutter_test/src/widget_tester.dart:508:19)
+<asynchronous suspension>
+#9      SnapshotHarness._renderAndCheck (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:250:7)
+<asynchronous suspension>
+#10     SnapshotHarness.verify (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/support/snapshot_harness.dart:119:36)
+<asynchronous suspension>
+#11     main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart:412:7)
+<asynchronous suspension>
+#12     testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#13     TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided 7 frames from dart:async and package:stack_trace)
+
+The test description was:
+  and at +40% message length
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:01 +53 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/your_email_screen_test.dart: ONB5-T07 — the funnel records step 5, and every scale holds the form and pinned action never share layout space
+00:01 +53 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/verify_email_screen_test.dart: ONB6-T07 — the shipped verifier refuses, and every scale holds and at +40% message length [E]
+  Test failed. See exception logs above.
+  The test description was: and at +40% message length
+  

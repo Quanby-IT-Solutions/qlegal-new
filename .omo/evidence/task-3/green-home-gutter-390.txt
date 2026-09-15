@@ -1,0 +1,3 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart
+00:00 +0: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +1: All tests passed!

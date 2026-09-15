@@ -1,0 +1,2005 @@
+diff --git a/apps/mobile/lib/features/invitation/presentation/screens/invitation_screen.dart b/apps/mobile/lib/features/invitation/presentation/screens/invitation_screen.dart
+index 6d204670..da7d3eb4 100644
+--- a/apps/mobile/lib/features/invitation/presentation/screens/invitation_screen.dart
++++ b/apps/mobile/lib/features/invitation/presentation/screens/invitation_screen.dart
+@@ -87,25 +87,40 @@ class InvitationScreen extends StatelessWidget {
+       return _State(
+         title: l10n.invUnavailableTitle,
+         body: l10n.invUnavailableBody,
+-        icon: Icons.link_off,
++        icon: QIcons.warning,
+         primary: (label: l10n.invGetHelp, onPressed: onGetHelp),
+       );
+     }
+     if (isResolving || invitation == null) {
+       // FR-GEN-09 — named for what is happening, not "Loading".
+-      return Center(
+-        child: Padding(
+-          padding: AppLayout.pagePadding,
+-          child: Column(
+-            mainAxisSize: MainAxisSize.min,
+-            children: <Widget>[
+-              const CircularProgressIndicator(),
+-              const SizedBox(height: AppSpacing.md),
+-              Text(
+-                l10n.invOpeningTitle,
+-                style: Theme.of(context).textTheme.titleMedium,
++      return SingleChildScrollView(
++        padding: AppLayout.pagePadding,
++        child: QReadableWidth(
++          child: Semantics(
++            liveRegion: true,
++            child: QCard(
++              tone: QCardTone.tinted,
++              child: Row(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: <Widget>[
++                  const QIcon(QIcons.trackStatus, size: AppSizing.iconLg),
++                  const SizedBox(width: AppSpacing.sm),
++                  Expanded(
++                    child: Column(
++                      crossAxisAlignment: CrossAxisAlignment.start,
++                      children: <Widget>[
++                        Text(
++                          l10n.invOpeningTitle,
++                          style: Theme.of(context).textTheme.titleMedium,
++                        ),
++                        const SizedBox(height: AppSpacing.sm),
++                        const LinearProgressIndicator(),
++                      ],
++                    ),
++                  ),
++                ],
+               ),
+-            ],
++            ),
+           ),
+         ),
+       );
+@@ -119,33 +134,33 @@ class InvitationScreen extends StatelessWidget {
+           resolved.senderName ?? '',
+           resolved.documentTitle ?? '',
+         ),
+-        icon: Icons.draw_outlined,
++        icon: QIcons.inviteSigner,
+         primary: (label: l10n.invOpenAction, onPressed: onOpen),
+       ),
+       InvitationOutcome.invalid => _State(
+         title: l10n.invInvalidTitle,
+         body: l10n.invInvalidBody,
+-        icon: Icons.help_outline,
++        icon: QIcons.error,
+         primary: (label: l10n.invGetHelp, onPressed: onGetHelp),
+       ),
+       InvitationOutcome.expired => _State(
+         title: l10n.invExpiredTitle,
+         body: l10n.invExpiredBody,
+-        icon: Icons.history_toggle_off,
++        icon: QIcons.clock,
+         primary: (label: l10n.invGetHelp, onPressed: onGetHelp),
+       ),
+       InvitationOutcome.completed => _State(
+         title: l10n.invCompletedTitle,
+         body: l10n.invCompletedBody,
+         // Not an error icon: the user did what was asked.
+-        icon: Icons.check_circle_outline,
++        icon: QIcons.success,
+         primary: (label: l10n.commonBack, onPressed: onBack),
+         secondary: (label: l10n.invGetHelp, onPressed: onGetHelp),
+       ),
+       InvitationOutcome.revoked => _State(
+         title: l10n.invRevokedTitle,
+         body: l10n.invRevokedBody,
+-        icon: Icons.cancel_outlined,
++        icon: QIcons.close,
+         primary: (label: l10n.invGetHelp, onPressed: onGetHelp),
+       ),
+       InvitationOutcome.emailMismatch => _State(
+@@ -156,7 +171,7 @@ class InvitationScreen extends StatelessWidget {
+           resolved.invitedEmail ?? '',
+           signedInEmail ?? '',
+         ),
+-        icon: Icons.swap_horiz,
++        icon: QIcons.email,
+         primary: (
+           label: l10n.invMismatchSwitch(resolved.invitedEmail ?? ''),
+           onPressed: onSwitchAccount,
+@@ -180,7 +195,7 @@ class _State extends StatelessWidget {
+ 
+   final String title;
+   final String body;
+-  final IconData icon;
++  final String icon;
+   final _Action primary;
+   final _Action? secondary;
+ 
+@@ -190,6 +205,7 @@ class _State extends StatelessWidget {
+ 
+     return QFormLayout(
+       primaryAction: QButton.primary(
++        key: const Key('invitation-primary-action'),
+         label: primary.label,
+         onPressed: primary.onPressed,
+         analyticsAction: 'invitation_primary',
+@@ -208,23 +224,32 @@ class _State extends StatelessWidget {
+           liveRegion: true,
+           label: '$title. $body',
+           excludeSemantics: true,
+-          child: Column(
+-            crossAxisAlignment: CrossAxisAlignment.start,
+-            children: <Widget>[
+-              Row(
+-                crossAxisAlignment: CrossAxisAlignment.start,
+-                children: <Widget>[
+-                  // Icon **and** words — never colour alone (SF-07).
+-                  Icon(icon, size: AppSizing.iconLg),
+-                  const SizedBox(width: AppSpacing.sm),
+-                  Expanded(
+-                    child: Text(title, style: theme.textTheme.headlineMedium),
++          child: QCard(
++            key: const Key('invitation-state'),
++            tone: QCardTone.neutral,
++            child: Row(
++              crossAxisAlignment: CrossAxisAlignment.start,
++              children: <Widget>[
++                QIcon(icon, size: AppSizing.iconLg),
++                const SizedBox(width: AppSpacing.sm),
++                Expanded(
++                  child: Column(
++                    crossAxisAlignment: CrossAxisAlignment.start,
++                    children: <Widget>[
++                      Semantics(
++                        header: true,
++                        child: Text(
++                          title,
++                          style: theme.textTheme.headlineMedium,
++                        ),
++                      ),
++                      const SizedBox(height: AppSpacing.sm),
++                      Text(body, style: theme.textTheme.bodyLarge),
++                    ],
+                   ),
+-                ],
+-              ),
+-              const SizedBox(height: AppSpacing.sm),
+-              Text(body, style: theme.textTheme.bodyLarge),
+-            ],
++                ),
++              ],
++            ),
+           ),
+         ),
+       ],
+diff --git a/apps/mobile/lib/features/payment/presentation/screens/payment_screen.dart b/apps/mobile/lib/features/payment/presentation/screens/payment_screen.dart
+index 0e43df72..566ac044 100644
+--- a/apps/mobile/lib/features/payment/presentation/screens/payment_screen.dart
++++ b/apps/mobile/lib/features/payment/presentation/screens/payment_screen.dart
+@@ -110,20 +110,16 @@ class PaymentScreen extends StatelessWidget {
+   }
+ 
+   Widget _unavailable(BuildContext context, AppL10n l10n) => QFormLayout(
+-    primaryAction: QButton.secondary(
++    primaryAction: QButton.primary(
+       label: l10n.docListGetHelp,
+       onPressed: onGetHelp,
+       analyticsAction: 'payment_unavailable_help',
+     ),
+     children: <Widget>[
+-      Text(
+-        l10n.payUnavailableTitle,
+-        style: Theme.of(context).textTheme.headlineMedium,
+-      ),
+-      const SizedBox(height: AppSpacing.sm),
+-      Text(
+-        l10n.payUnavailableBody,
+-        style: Theme.of(context).textTheme.bodyLarge,
++      _StatusPanel(
++        title: l10n.payUnavailableTitle,
++        body: l10n.payUnavailableBody,
++        icon: QIcons.warning,
+       ),
+     ],
+   );
+@@ -136,6 +132,7 @@ class PaymentScreen extends StatelessWidget {
+ 
+     return QFormLayout(
+       primaryAction: QButton.primary(
++        key: const Key('payment-primary-action'),
+         label: l10n.payHandoffAction,
+         // Disabled while a request is in flight and after one has succeeded — the
+         // double-tap half of FR-REQ-07. The network half is FND-6's: a POST is not in the
+@@ -163,17 +160,30 @@ class PaymentScreen extends StatelessWidget {
+         const SizedBox(height: AppSpacing.lg),
+ 
+         // The last thing read before leaving is what will be charged.
+-        Text(
+-          l10n.payAmount(PhFormats.currency(amountPhp)),
+-          style: theme.textTheme.headlineSmall?.copyWith(
+-            fontWeight: FontWeight.w700,
++        QCard(
++          key: const Key('payment-total'),
++          child: Row(
++            crossAxisAlignment: CrossAxisAlignment.start,
++            children: <Widget>[
++              const QIcon(QIcons.payment, size: AppSizing.iconLg),
++              const SizedBox(width: AppSpacing.sm),
++              Expanded(
++                child: Text(
++                  l10n.payAmount(PhFormats.currency(amountPhp)),
++                  style: theme.textTheme.headlineSmall?.copyWith(
++                    fontWeight: FontWeight.w700,
++                  ),
++                ),
++              ),
++            ],
+           ),
+         ),
+         const SizedBox(height: AppSpacing.lg),
+ 
+         // FR-REQ-09 — stated plainly **before** confirmation.
+         QCard(
+-          tone: QCardTone.tinted,
++          key: const Key('payment-policy'),
++          tone: QCardTone.neutral,
+           child: Column(
+             crossAxisAlignment: CrossAxisAlignment.start,
+             children: <Widget>[
+@@ -225,8 +235,7 @@ class PaymentScreen extends StatelessWidget {
+     PaymentOutcome.succeeded => _OutcomeBody(
+       title: l10n.paySuccessTitle,
+       body: l10n.paySuccessBody,
+-      icon: Icons.check_circle_outline,
+-      tone: QStatusTone.success,
++      icon: QIcons.success,
+       extra: <String>[
+         attempt.hasReference
+             ? l10n.payReference(attempt.referenceNumber!)
+@@ -243,8 +252,7 @@ class PaymentScreen extends StatelessWidget {
+     PaymentOutcome.failed => _OutcomeBody(
+       title: l10n.payFailedTitle,
+       body: l10n.payFailedBody,
+-      icon: Icons.error_outline,
+-      tone: QStatusTone.error,
++      icon: QIcons.error,
+       primary: (label: l10n.payRetryAction, onPressed: onRetry),
+       secondary: (label: l10n.payBackToRequest, onPressed: onBack),
+     ),
+@@ -252,16 +260,14 @@ class PaymentScreen extends StatelessWidget {
+       title: l10n.payCancelledTitle,
+       body: l10n.payCancelledBody,
+       // Not an error icon and not an error tone: nothing went wrong.
+-      icon: Icons.pause_circle_outline,
+-      tone: QStatusTone.neutral,
++      icon: QIcons.close,
+       primary: (label: l10n.payRetryAction, onPressed: onRetry),
+       secondary: (label: l10n.payBackToRequest, onPressed: onBack),
+     ),
+     PaymentOutcome.pending => _OutcomeBody(
+       title: l10n.payPendingTitle,
+       body: l10n.payPendingBody,
+-      icon: Icons.hourglass_empty,
+-      tone: QStatusTone.inProgress,
++      icon: QIcons.trackStatus,
+       isBusy: true,
+       // **No retry.** A second payment while the first is in flight is how a user is
+       // charged twice, and a "Try again" button here is what invites it.
+@@ -270,8 +276,7 @@ class PaymentScreen extends StatelessWidget {
+     PaymentOutcome.timedOut => _OutcomeBody(
+       title: l10n.payTimeoutTitle,
+       body: l10n.payTimeoutBody,
+-      icon: Icons.help_outline,
+-      tone: QStatusTone.warning,
++      icon: QIcons.warning,
+       // "Check again" is a GET. It is not a second payment, and the copy says so.
+       primary: (label: l10n.payTimeoutCheck, onPressed: onCheckAgain),
+       secondary: (label: l10n.payBackToRequest, onPressed: onBack),
+@@ -286,7 +291,6 @@ class _OutcomeBody extends StatelessWidget {
+     required this.title,
+     required this.body,
+     required this.icon,
+-    required this.tone,
+     required this.primary,
+     this.secondary,
+     this.extra = const <String>[],
+@@ -295,8 +299,7 @@ class _OutcomeBody extends StatelessWidget {
+ 
+   final String title;
+   final String body;
+-  final IconData icon;
+-  final QStatusTone tone;
++  final String icon;
+   final _Action primary;
+   final _Action? secondary;
+   final List<String> extra;
+@@ -304,10 +307,9 @@ class _OutcomeBody extends StatelessWidget {
+ 
+   @override
+   Widget build(BuildContext context) {
+-    final ThemeData theme = Theme.of(context);
+-
+     return QFormLayout(
+       primaryAction: QButton.primary(
++        key: const Key('payment-outcome-action'),
+         label: primary.label,
+         onPressed: primary.onPressed,
+         analyticsAction: 'payment_outcome_primary',
+@@ -322,32 +324,12 @@ class _OutcomeBody extends StatelessWidget {
+       children: <Widget>[
+         // The whole outcome as one announcement: heading, explanation and any reference,
+         // so a screen reader delivers the answer in one breath rather than in fragments.
+-        Semantics(
+-          liveRegion: true,
+-          label: <String>[title, body, ...extra].join('. '),
+-          excludeSemantics: true,
+-          child: Column(
+-            crossAxisAlignment: CrossAxisAlignment.start,
+-            children: <Widget>[
+-              Row(
+-                crossAxisAlignment: CrossAxisAlignment.start,
+-                children: <Widget>[
+-                  // Icon **and** words — the outcome never depends on colour (SF-07).
+-                  Icon(icon, size: AppSizing.iconLg),
+-                  const SizedBox(width: AppSpacing.sm),
+-                  Expanded(
+-                    child: Text(title, style: theme.textTheme.headlineMedium),
+-                  ),
+-                ],
+-              ),
+-              const SizedBox(height: AppSpacing.sm),
+-              Text(body, style: theme.textTheme.bodyLarge),
+-              for (final String line in extra) ...<Widget>[
+-                const SizedBox(height: AppSpacing.sm),
+-                Text(line, style: theme.textTheme.titleMedium),
+-              ],
+-            ],
+-          ),
++        _StatusPanel(
++          key: const Key('payment-outcome'),
++          title: title,
++          body: body,
++          icon: icon,
++          extra: extra,
+         ),
+         if (isBusy) ...<Widget>[
+           const SizedBox(height: AppSpacing.lg),
+@@ -359,3 +341,56 @@ class _OutcomeBody extends StatelessWidget {
+     );
+   }
+ }
++
++class _StatusPanel extends StatelessWidget {
++  const _StatusPanel({
++    super.key,
++    required this.title,
++    required this.body,
++    required this.icon,
++    this.extra = const <String>[],
++  });
++
++  final String title;
++  final String body;
++  final String icon;
++  final List<String> extra;
++
++  @override
++  Widget build(BuildContext context) {
++    final ThemeData theme = Theme.of(context);
++
++    return Semantics(
++      liveRegion: true,
++      label: <String>[title, body, ...extra].join('. '),
++      excludeSemantics: true,
++      child: QCard(
++        tone: QCardTone.neutral,
++        child: Row(
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: <Widget>[
++            QIcon(icon, size: AppSizing.iconLg),
++            const SizedBox(width: AppSpacing.sm),
++            Expanded(
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: <Widget>[
++                  Semantics(
++                    header: true,
++                    child: Text(title, style: theme.textTheme.headlineMedium),
++                  ),
++                  const SizedBox(height: AppSpacing.sm),
++                  Text(body, style: theme.textTheme.bodyLarge),
++                  for (final String line in extra) ...<Widget>[
++                    const SizedBox(height: AppSpacing.sm),
++                    Text(line, style: theme.textTheme.titleMedium),
++                  ],
++                ],
++              ),
++            ),
++          ],
++        ),
++      ),
++    );
++  }
++}
+diff --git a/apps/mobile/lib/features/request/presentation/screens/booking_invite_screen.dart b/apps/mobile/lib/features/request/presentation/screens/booking_invite_screen.dart
+index 496b0535..fc0be431 100644
+--- a/apps/mobile/lib/features/request/presentation/screens/booking_invite_screen.dart
++++ b/apps/mobile/lib/features/request/presentation/screens/booking_invite_screen.dart
+@@ -41,68 +41,115 @@ class BookingInviteScreen extends StatelessWidget {
+       child: Material(
+         type: MaterialType.transparency,
+         child: SafeArea(
+-          child: Padding(
+-            padding: AppLayout.pagePadding,
+-            child: isResolving
+-                ? QLoadingView.standard(context)
+-                : SingleChildScrollView(
+-                    child: QReadableWidth(
+-                      child: Column(
+-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+-                        children: <Widget>[
+-                          const SizedBox(height: AppSpacing.xl),
+-                          Semantics(
+-                            header: true,
+-                            child: Text(
+-                              _title(l10n),
+-                              style: theme.textTheme.headlineMedium,
+-                              textAlign: TextAlign.center,
+-                            ),
+-                          ),
+-                          const SizedBox(height: AppSpacing.md),
+-                          Text(
+-                            _body(l10n),
+-                            style: theme.textTheme.bodyLarge,
+-                            textAlign: TextAlign.center,
+-                          ),
+-                          const SizedBox(height: AppSpacing.xl),
+-
+-                          if (invite.isReady)
+-                            QButton.primary(
+-                              label: l10n.bookInviteContinue,
+-                              onPressed: () => onContinue(invite),
+-                              analyticsAction: 'booking_invite_continue',
+-                            )
+-                          else ...<Widget>[
+-                            // "We couldn't check" gets a retry; a dead link does not, because
+-                            // retrying a link the registry has rejected only produces the
+-                            // same answer more slowly.
+-                            if (invite.outcome ==
+-                                BookingInviteOutcome.couldNotCheck) ...<Widget>[
+-                              QButton.primary(
+-                                label: l10n.commonContinue,
+-                                onPressed: onRetry,
+-                                analyticsAction: 'booking_invite_retry',
++          child: isResolving
++              ? QLoadingView.standard(context)
++              : LayoutBuilder(
++                  builder: (BuildContext context, BoxConstraints constraints) {
++                    final double minimumHeight = constraints.hasBoundedHeight
++                        ? (constraints.maxHeight -
++                                  AppLayout.pagePadding.vertical)
++                              .clamp(0, double.infinity)
++                              .toDouble()
++                        : 0;
++                    return SingleChildScrollView(
++                      padding: AppLayout.pagePadding,
++                      child: ConstrainedBox(
++                        constraints: BoxConstraints(minHeight: minimumHeight),
++                        child: QReadableWidth(
++                          child: Column(
++                            mainAxisAlignment: MainAxisAlignment.center,
++                            crossAxisAlignment: CrossAxisAlignment.stretch,
++                            children: <Widget>[
++                              Semantics(
++                                liveRegion: true,
++                                label: '${_title(l10n)}. ${_body(l10n)}',
++                                excludeSemantics: true,
++                                child: QCard(
++                                  key: const Key('booking-invite-state'),
++                                  tone: QCardTone.neutral,
++                                  child: Row(
++                                    crossAxisAlignment:
++                                        CrossAxisAlignment.start,
++                                    children: <Widget>[
++                                      QIcon(_icon, size: AppSizing.iconLg),
++                                      const SizedBox(width: AppSpacing.sm),
++                                      Expanded(
++                                        child: Column(
++                                          crossAxisAlignment:
++                                              CrossAxisAlignment.start,
++                                          children: <Widget>[
++                                            Semantics(
++                                              header: true,
++                                              child: Text(
++                                                _title(l10n),
++                                                style: theme
++                                                    .textTheme
++                                                    .headlineMedium,
++                                              ),
++                                            ),
++                                            const SizedBox(
++                                              height: AppSpacing.sm,
++                                            ),
++                                            Text(
++                                              _body(l10n),
++                                              style: theme.textTheme.bodyLarge,
++                                            ),
++                                          ],
++                                        ),
++                                      ),
++                                    ],
++                                  ),
++                                ),
+                               ),
+-                              const SizedBox(height: AppSpacing.xs),
++                              const SizedBox(height: AppSpacing.xl),
++                              if (invite.isReady)
++                                QButton.primary(
++                                  key: const Key('booking-invite-action'),
++                                  label: l10n.bookInviteContinue,
++                                  onPressed: () => onContinue(invite),
++                                  analyticsAction: 'booking_invite_continue',
++                                )
++                              else if (invite.outcome ==
++                                  BookingInviteOutcome
++                                      .couldNotCheck) ...<Widget>[
++                                QButton.primary(
++                                  key: const Key('booking-invite-action'),
++                                  label: l10n.commonContinue,
++                                  onPressed: onRetry,
++                                  analyticsAction: 'booking_invite_retry',
++                                ),
++                                const SizedBox(height: AppSpacing.xs),
++                                QButton.secondary(
++                                  label: l10n.bookInviteFindNotary,
++                                  onPressed: onFindNotary,
++                                  analyticsAction: 'booking_invite_find_notary',
++                                ),
++                              ] else
++                                QButton.primary(
++                                  key: const Key('booking-invite-action'),
++                                  label: l10n.bookInviteFindNotary,
++                                  onPressed: onFindNotary,
++                                  analyticsAction: 'booking_invite_find_notary',
++                                ),
++                              const SizedBox(height: AppSpacing.xl),
+                             ],
+-                            QButton.secondary(
+-                              label: l10n.bookInviteFindNotary,
+-                              onPressed: onFindNotary,
+-                              analyticsAction: 'booking_invite_find_notary',
+-                            ),
+-                          ],
+-                          const SizedBox(height: AppSpacing.xl),
+-                        ],
++                          ),
++                        ),
+                       ),
+-                    ),
+-                  ),
+-          ),
++                    );
++                  },
++                ),
+         ),
+       ),
+     );
+   }
+ 
++  String get _icon => switch (invite.outcome) {
++    BookingInviteOutcome.ready => QIcons.notary,
++    BookingInviteOutcome.notFoundOrExpired => QIcons.error,
++    BookingInviteOutcome.couldNotCheck => QIcons.warning,
++  };
++
+   String _title(AppL10n l10n) => switch (invite.outcome) {
+     BookingInviteOutcome.ready => l10n.bookInviteTitle,
+     BookingInviteOutcome.notFoundOrExpired => l10n.bookInviteExpiredTitle,
+diff --git a/apps/mobile/lib/features/request/presentation/screens/booking_quote_screen.dart b/apps/mobile/lib/features/request/presentation/screens/booking_quote_screen.dart
+index 466c0a38..6ca0c448 100644
+--- a/apps/mobile/lib/features/request/presentation/screens/booking_quote_screen.dart
++++ b/apps/mobile/lib/features/request/presentation/screens/booking_quote_screen.dart
+@@ -1,7 +1,9 @@
+ import 'package:flutter/material.dart';
+ 
+ import 'package:mobile/core/analytics/analytics.dart';
++import 'package:mobile/core/a11y/semantics_defaults.dart';
+ import 'package:mobile/core/l10n/l10n.dart';
++import 'package:mobile/core/theme/app_theme_extensions.dart';
+ import 'package:mobile/core/theme/app_tokens.dart';
+ import 'package:mobile/features/request/data/request_client.dart';
+ import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
+@@ -109,30 +111,45 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
+       index: 1,
+       count: 1,
+       child: QFormLayout(
+-        primaryAction: QButton.primary(
+-          label:
+-              value != null && value.isPaymentRequired && widget.onPay != null
+-              ? l10n.reqQuotePayAction(PhFormats.currency(value.totalFeePhp))
+-              : l10n.reqQuoteAccept,
+-          // **Accepting is its own action.** FR-REQ-06 requires the breakdown in full
+-          // before any payment step, and a price whose parts do not add up has not been
+-          // shown in full — so it cannot be accepted, only queried.
+-          // **One expression decides both** (`WN-184`). This was two — a condition for
+-          // `onPressed` and a separate ladder for `disabledReason` — and they have now
+-          // disagreed twice: `isAccepted` and `isBusy` disabled the control while the
+-          // ladder returned null, which is the SF-08 assertion, on screen, in red, at the
+-          // moment the user tapped Accept. Derived from a single value they cannot fall out
+-          // of step.
+-          onPressed: blocked != null
+-              ? null
+-              : (value != null &&
+-                    value.isPaymentRequired &&
+-                    widget.onPay != null)
+-              ? () => widget.onPay!(_slot)
+-              : () => widget.onAccept(_slot),
+-          disabledReason: blocked,
+-          analyticsAction: 'request_quote_accepted',
+-        ),
++        primaryAction: blocked == null
++            ? QButton.primary(
++                key: const Key('booking-quote-action'),
++                label:
++                    value != null &&
++                        value.isPaymentRequired &&
++                        widget.onPay != null
++                    ? l10n.reqQuotePayAction(
++                        PhFormats.currency(value.totalFeePhp),
++                      )
++                    : l10n.reqQuoteAccept,
++                // **Accepting is its own action.** FR-REQ-06 requires the breakdown in full
++                // before any payment step, and a price whose parts do not add up has not been
++                // shown in full — so it cannot be accepted, only queried.
++                // **One expression decides both** (`WN-184`). This was two — a condition for
++                // `onPressed` and a separate ladder for `disabledReason` — and they have now
++                // disagreed twice: `isAccepted` and `isBusy` disabled the control while the
++                // ladder returned null, which is the SF-08 assertion, on screen, in red, at the
++                // moment the user tapped Accept. Derived from a single value they cannot fall out
++                // of step.
++                onPressed:
++                    value != null &&
++                        value.isPaymentRequired &&
++                        widget.onPay != null
++                    ? () => widget.onPay!(_slot)
++                    : () => widget.onAccept(_slot),
++                analyticsAction: 'request_quote_accepted',
++              )
++            : _BlockedQuoteAction(
++                label:
++                    value != null &&
++                        value.isPaymentRequired &&
++                        widget.onPay != null
++                    ? l10n.reqQuotePayAction(
++                        PhFormats.currency(value.totalFeePhp),
++                      )
++                    : l10n.reqQuoteAccept,
++                reason: blocked,
++              ),
+         secondaryAction: QButton.tertiary(
+           label: l10n.reqQuoteCancel,
+           // Same rule, same shape as the primary above: disabled and silent is the SF-08
+@@ -155,14 +172,26 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
+           if (value == null)
+             QCard(
+               tone: QCardTone.tinted,
+-              child: Text(
+-                l10n.reqQuoteWaiting,
+-                style: theme.textTheme.bodyLarge,
++              child: Row(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: <Widget>[
++                  const QIcon(QIcons.trackStatus, size: AppSizing.iconLg),
++                  const SizedBox(width: AppSpacing.sm),
++                  Expanded(
++                    child: Text(
++                      l10n.reqQuoteWaiting,
++                      style: theme.textTheme.bodyLarge,
++                    ),
++                  ),
++                ],
+               ),
+             )
+           else ...<Widget>[
+             if (value.breakdown case final breakdown?)
+-              RequestFeeCard(fee: breakdown),
++              RequestFeeCard(
++                key: const Key('booking-quote-fee'),
++                fee: breakdown,
++              ),
+             // **The ENP's own lines, not a platform breakdown** (`WN-181`). A quote prices
+             // each instrument; writing it into `FeeBreakdown` would add "VAT ₱0" and
+             // "Processing ₱0" beside a price whose composition nobody declared.
+@@ -220,7 +249,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
+                   child: QOptionTile(
+                     title: PhFormats.dateTime(slot),
+                     semanticLabel: PhFormats.dateTime(slot),
+-                    trailing: _slot == slot ? const Icon(Icons.check) : null,
++                    trailing: _slot == slot
++                        ? const QIcon(QIcons.success)
++                        : null,
+                     onTap: () => setState(() => _slot = slot),
+                   ),
+                 ),
+@@ -234,9 +265,21 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
+                   child: Column(
+                     crossAxisAlignment: CrossAxisAlignment.stretch,
+                     children: <Widget>[
+-                      Text(
+-                        l10n.reqQuotePayReturned,
+-                        style: theme.textTheme.bodyLarge,
++                      Row(
++                        crossAxisAlignment: CrossAxisAlignment.start,
++                        children: <Widget>[
++                          const QIcon(
++                            QIcons.trackStatus,
++                            size: AppSizing.iconLg,
++                          ),
++                          const SizedBox(width: AppSpacing.sm),
++                          Expanded(
++                            child: Text(
++                              l10n.reqQuotePayReturned,
++                              style: theme.textTheme.bodyLarge,
++                            ),
++                          ),
++                        ],
+                       ),
+                       const SizedBox(height: AppSpacing.sm),
+                       // **Asked, never assumed** (`WN-186`). The user pays on the
+@@ -262,13 +305,22 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
+                 liveRegion: true,
+                 child: QCard(
+                   tone: QCardTone.tinted,
+-                  child: Text(
+-                    // The two outcomes are genuinely different and one sentence cannot
+-                    // cover both — the same distinction the web client draws.
+-                    value.isVideoMeeting
+-                        ? l10n.reqQuoteAcceptedVideo
+-                        : l10n.reqQuoteAcceptedInPerson,
+-                    style: theme.textTheme.bodyLarge,
++                  child: Row(
++                    crossAxisAlignment: CrossAxisAlignment.start,
++                    children: <Widget>[
++                      const QIcon(QIcons.success, size: AppSizing.iconLg),
++                      const SizedBox(width: AppSpacing.sm),
++                      Expanded(
++                        child: Text(
++                          // The two outcomes are genuinely different and one sentence cannot
++                          // cover both — the same distinction the web client draws.
++                          value.isVideoMeeting
++                              ? l10n.reqQuoteAcceptedVideo
++                              : l10n.reqQuoteAcceptedInPerson,
++                          style: theme.textTheme.bodyLarge,
++                        ),
++                      ),
++                    ],
+                   ),
+                 ),
+               ),
+@@ -280,6 +332,44 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
+   }
+ }
+ 
++/// A quote that cannot be accepted is deliberately lower-weight than an available
++/// decision. The local theme keeps both the disabled label and its required explanation
++/// readable against the disabled control surface without changing application-wide
++/// component behavior from this task-focused screen.
++class _BlockedQuoteAction extends StatelessWidget {
++  const _BlockedQuoteAction({required this.label, required this.reason});
++
++  final String label;
++  final String reason;
++
++  @override
++  Widget build(BuildContext context) {
++    final ThemeData theme = Theme.of(context);
++    final Color readableInk = theme.colorScheme.onSurfaceVariant;
++    final QSemanticColors semantic = context.semanticColors;
++
++    return Theme(
++      data: theme.copyWith(
++        extensions: <ThemeExtension<dynamic>>[
++          semantic.copyWith(disabledForeground: readableInk),
++        ],
++        outlinedButtonTheme: OutlinedButtonThemeData(
++          style: theme.outlinedButtonTheme.style?.copyWith(
++            foregroundColor: WidgetStatePropertyAll<Color>(readableInk),
++          ),
++        ),
++      ),
++      child: QButton.secondary(
++        key: const Key('booking-quote-action'),
++        label: label,
++        onPressed: null,
++        disabledReason: reason,
++        analyticsAction: 'request_quote_accepted',
++      ),
++    );
++  }
++}
++
+ /// The confirmation after `POST /appointments` (WIR-14, FR-REQ-02).
+ class RequestSentScreen extends StatelessWidget {
+   const RequestSentScreen({
+@@ -310,6 +400,14 @@ class RequestSentScreen extends StatelessWidget {
+         children: <Widget>[
+           QBackControl(label: l10n.commonBack, onPressed: onDone),
+           const SizedBox(height: AppSpacing.xs),
++          const Center(
++            child: QIllustration(
++              QIllustrations.requestSent,
++              height: AppSizing.illustrationMd,
++              semantics: QImageSemantics.decorative(),
++            ),
++          ),
++          const SizedBox(height: AppSpacing.xl),
+           Semantics(
+             header: true,
+             child: Text(
+@@ -322,9 +420,21 @@ class RequestSentScreen extends StatelessWidget {
+           // target the height of one line, which is 25 logical pixels — below DES-20's 48,
+           // and the a11y check catches it. A copy affordance would need a real 48-pixel
+           // control; the reference is short enough to read aloud meanwhile.
+-          Text(
+-            l10n.reqSentReference(request.displayReference),
+-            style: theme.textTheme.titleMedium,
++          QCard(
++            tone: QCardTone.neutral,
++            child: Row(
++              crossAxisAlignment: CrossAxisAlignment.start,
++              children: <Widget>[
++                const QIcon(QIcons.requests, size: AppSizing.iconMd),
++                const SizedBox(width: AppSpacing.sm),
++                Expanded(
++                  child: Text(
++                    l10n.reqSentReference(request.displayReference),
++                    style: theme.textTheme.titleMedium,
++                  ),
++                ),
++              ],
++            ),
+           ),
+           const SizedBox(height: AppSpacing.sm),
+           Text(l10n.reqSentBody, style: theme.textTheme.bodyLarge),
+diff --git a/apps/mobile/lib/features/request/presentation/screens/request_wizard_screen.dart b/apps/mobile/lib/features/request/presentation/screens/request_wizard_screen.dart
+index ca689b08..b733dfb0 100644
+--- a/apps/mobile/lib/features/request/presentation/screens/request_wizard_screen.dart
++++ b/apps/mobile/lib/features/request/presentation/screens/request_wizard_screen.dart
+@@ -104,6 +104,7 @@ class RequestWizardScreen extends StatelessWidget {
+                 // FND-1's component (DES-24), as the technical note requires — the same
+                 // indicator onboarding uses, so the wizard reads as the same product.
+                 child: QStepProgressBar(
++                  key: const Key('request-wizard-progress'),
+                   currentStep: step.position,
+                   totalSteps: RequestStep.total,
+                   stepLabel: step.labelOf(l10n),
+@@ -281,7 +282,7 @@ class _DocumentStep extends StatelessWidget {
+                 title: type,
+                 semanticLabel: type,
+                 trailing: draft.documentType == type
+-                    ? const Icon(Icons.check)
++                    ? const QIcon(QIcons.success)
+                     : null,
+                 onTap: () => onDocumentTypeChosen!(type),
+               ),
+@@ -321,46 +322,48 @@ class _ActStepState extends State<_ActStep> {
+ 
+     return SingleChildScrollView(
+       padding: AppLayout.pagePadding,
+-      child: Column(
+-        crossAxisAlignment: CrossAxisAlignment.start,
+-        children: <Widget>[
+-          Text(l10n.reqActTitle, style: theme.textTheme.headlineMedium),
+-          const SizedBox(height: AppSpacing.xs),
+-          Text(l10n.reqActIntro, style: theme.textTheme.bodyLarge),
+-          const SizedBox(height: AppSpacing.md),
+-
+-          // The comparison helper is **optional** — the criterion says so, and a
+-          // mandatory explainer between the user and their choice is a step, not a help.
+-          Align(
+-            alignment: Alignment.centerLeft,
+-            child: QTapTarget(
+-              child: TextButton.icon(
+-                onPressed: () => setState(() => _comparing = !_comparing),
+-                icon: Icon(
+-                  _comparing ? Icons.expand_less : Icons.help_outline,
+-                  size: AppSizing.iconSm,
++      child: QReadableWidth(
++        child: Column(
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: <Widget>[
++            Text(l10n.reqActTitle, style: theme.textTheme.headlineMedium),
++            const SizedBox(height: AppSpacing.xs),
++            Text(l10n.reqActIntro, style: theme.textTheme.bodyLarge),
++            const SizedBox(height: AppSpacing.md),
++
++            // The comparison helper is **optional** — the criterion says so, and a
++            // mandatory explainer between the user and their choice is a step, not a help.
++            Align(
++              alignment: Alignment.centerLeft,
++              child: QTapTarget(
++                child: TextButton.icon(
++                  onPressed: () => setState(() => _comparing = !_comparing),
++                  icon: QIcon(
++                    _comparing ? QIcons.next : QIcons.help,
++                    size: AppSizing.iconSm,
++                  ),
++                  label: Text(l10n.reqActCompare),
+                 ),
+-                label: Text(l10n.reqActCompare),
+               ),
+             ),
+-          ),
+-          const SizedBox(height: AppSpacing.xs),
++            const SizedBox(height: AppSpacing.xs),
+ 
+-          for (final NotarialAct act in NotarialAct.values)
+-            Padding(
+-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+-              child: QOptionTile(
+-                title: act.labelOf(l10n),
+-                description: _comparing
+-                    ? '${act.explanationOf(l10n)}\n${act.differenceOf(l10n)}'
+-                    : act.explanationOf(l10n),
+-                semanticLabel:
+-                    '${act.labelOf(l10n)}. ${act.explanationOf(l10n)}'
+-                    '${_comparing ? ' ${act.differenceOf(l10n)}' : ''}',
+-                onTap: () => widget.onChosen(act),
++            for (final NotarialAct act in NotarialAct.values)
++              Padding(
++                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
++                child: QOptionTile(
++                  title: act.labelOf(l10n),
++                  description: _comparing
++                      ? '${act.explanationOf(l10n)}\n${act.differenceOf(l10n)}'
++                      : act.explanationOf(l10n),
++                  semanticLabel:
++                      '${act.labelOf(l10n)}. ${act.explanationOf(l10n)}'
++                      '${_comparing ? ' ${act.differenceOf(l10n)}' : ''}',
++                  onTap: () => widget.onChosen(act),
++                ),
+               ),
+-            ),
+-        ],
++          ],
++        ),
+       ),
+     );
+   }
+@@ -378,26 +381,33 @@ class _ModeStep extends StatelessWidget {
+     final AppL10n l10n = context.l10n;
+     return SingleChildScrollView(
+       padding: AppLayout.pagePadding,
+-      child: Column(
+-        crossAxisAlignment: CrossAxisAlignment.start,
+-        children: <Widget>[
+-          Text(
+-            l10n.reqModeTitle,
+-            style: Theme.of(context).textTheme.headlineMedium,
+-          ),
+-          const SizedBox(height: AppSpacing.md),
+-          for (final SessionMode mode in SessionMode.values)
+-            Padding(
+-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+-              child: QOptionTile(
+-                title: mode.labelOf(l10n),
+-                description: mode.explanationOf(l10n),
+-                semanticLabel:
+-                    '${mode.labelOf(l10n)}. ${mode.explanationOf(l10n)}',
+-                onTap: () => onChosen(mode),
+-              ),
++      child: QReadableWidth(
++        child: Column(
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: <Widget>[
++            Text(
++              l10n.reqModeTitle,
++              style: Theme.of(context).textTheme.headlineMedium,
+             ),
+-        ],
++            const SizedBox(height: AppSpacing.md),
++            for (final SessionMode mode in SessionMode.values)
++              Padding(
++                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
++                child: QOptionTile(
++                  title: mode.labelOf(l10n),
++                  description: mode.explanationOf(l10n),
++                  semanticLabel:
++                      '${mode.labelOf(l10n)}. ${mode.explanationOf(l10n)}',
++                  leadingIcon: QIcon(switch (mode) {
++                    SessionMode.remote => QIcons.videoSession,
++                    SessionMode.inPerson => QIcons.appointment,
++                    SessionMode.hybrid => QIcons.trackStatus,
++                  }),
++                  onTap: () => onChosen(mode),
++                ),
++              ),
++          ],
++        ),
+       ),
+     );
+   }
+@@ -429,6 +439,7 @@ class _ReviewStep extends StatelessWidget {
+ 
+     return QFormLayout(
+       primaryAction: QButton.primary(
++        key: const Key('request-review-action'),
+         // WIR-14 — this **asks**, it does not pay. The quote only exists once the notary
+         // has sent one, which cannot happen before the appointment is created, so gating
+         // submission on a price gated it on something that can never be true here. The
+@@ -456,27 +467,50 @@ class _ReviewStep extends StatelessWidget {
+         Text(l10n.reqReviewTitle, style: theme.textTheme.headlineMedium),
+         const SizedBox(height: AppSpacing.md),
+ 
+-        _ReviewRow(label: l10n.reqReviewDocument, value: draft.documentTitle),
+-        _ReviewRow(label: l10n.reqReviewAct, value: draft.act?.labelOf(l10n)),
+-        _ReviewRow(label: l10n.reqReviewMode, value: draft.mode?.labelOf(l10n)),
+-        _ReviewRow(
+-          label: l10n.reqReviewNotary,
+-          value: draft.notaryName ?? l10n.reqNotaryAssignedTitle,
+-        ),
+-        _ReviewRow(
+-          label: l10n.reqReviewWhen,
+-          value: draft.isOnDemand
+-              ? l10n.reqScheduleOnDemand
+-              : draft.scheduledAt == null
+-              ? null
+-              : PhFormats.dateTime(draft.scheduledAt!),
+-        ),
+-        _ReviewRow(
+-          label: l10n.reqReviewParties,
+-          value: <String>[
+-            l10n.reqReviewYou,
+-            ...draft.signers.map((AdditionalSigner s) => s.name),
+-          ].join('\n'),
++        KeyedSubtree(
++          key: const Key('request-review-summary'),
++          child: Column(
++            crossAxisAlignment: CrossAxisAlignment.start,
++            children: <Widget>[
++              _ReviewRow(
++                label: l10n.reqReviewDocument,
++                value: draft.documentTitle,
++                icon: QIcons.file,
++              ),
++              _ReviewRow(
++                label: l10n.reqReviewAct,
++                value: draft.act?.labelOf(l10n),
++                icon: QIcons.notary,
++              ),
++              _ReviewRow(
++                label: l10n.reqReviewMode,
++                value: draft.mode?.labelOf(l10n),
++                icon: QIcons.videoSession,
++              ),
++              _ReviewRow(
++                label: l10n.reqReviewNotary,
++                value: draft.notaryName ?? l10n.reqNotaryAssignedTitle,
++                icon: QIcons.lawyer,
++              ),
++              _ReviewRow(
++                label: l10n.reqReviewWhen,
++                value: draft.isOnDemand
++                    ? l10n.reqScheduleOnDemand
++                    : draft.scheduledAt == null
++                    ? null
++                    : PhFormats.dateTime(draft.scheduledAt!),
++                icon: QIcons.calendar,
++              ),
++              _ReviewRow(
++                label: l10n.reqReviewParties,
++                value: <String>[
++                  l10n.reqReviewYou,
++                  ...draft.signers.map((AdditionalSigner s) => s.name),
++                ].join('\n'),
++                icon: QIcons.inviteSigner,
++              ),
++            ],
++          ),
+         ),
+ 
+         const SizedBox(height: AppSpacing.lg),
+@@ -489,7 +523,7 @@ class _ReviewStep extends StatelessWidget {
+             ),
+           )
+         else
+-          RequestFeeCard(fee: quote),
++          RequestFeeCard(key: const Key('request-review-fee'), fee: quote),
+       ],
+     );
+   }
+@@ -501,32 +535,51 @@ class _ReviewStep extends StatelessWidget {
+ /// processing and VAT that these lines do not, so presenting a sum here as "the price"
+ /// would be a number the receipt disagrees with. The lines are shown, the sum is not.
+ class _ReviewRow extends StatelessWidget {
+-  const _ReviewRow({required this.label, required this.value});
++  const _ReviewRow({
++    required this.label,
++    required this.value,
++    required this.icon,
++  });
+ 
+   final String label;
+   final String? value;
++  final String icon;
+ 
+   @override
+   Widget build(BuildContext context) {
+     final ThemeData theme = Theme.of(context);
+     if (value == null) return const SizedBox.shrink();
+     return Padding(
+-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
++      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+       child: Semantics(
+         label: '$label: $value',
+         excludeSemantics: true,
+-        child: Column(
++        child: Row(
+           crossAxisAlignment: CrossAxisAlignment.start,
+           children: <Widget>[
+-            Text(
+-              label,
+-              style: theme.textTheme.bodyMedium?.copyWith(
+-                color: theme.colorScheme.onSurfaceVariant,
++            QIcon(icon, size: AppSizing.iconMd),
++            const SizedBox(width: AppSpacing.sm),
++            Expanded(
++              flex: 4,
++              child: Text(
++                label,
++                style: theme.textTheme.bodyMedium?.copyWith(
++                  color: theme.colorScheme.onSurfaceVariant,
++                ),
++              ),
++            ),
++            const SizedBox(width: AppSpacing.sm),
++            Expanded(
++              flex: 5,
++              child: Text(
++                value!,
++                style: theme.textTheme.bodyMedium?.copyWith(
++                  fontWeight: FontWeight.w600,
++                  color: theme.colorScheme.onSurface,
++                ),
++                textAlign: TextAlign.end,
+               ),
+             ),
+-            const SizedBox(height: AppSpacing.xxs),
+-            // "Large type", per the criterion — the value is a title style, not body.
+-            Text(value!, style: theme.textTheme.titleLarge),
+           ],
+         ),
+       ),
+@@ -576,22 +629,34 @@ class RequestFeeCard extends StatelessWidget {
+                 '${l10n.reqReviewTotal}: ${PhFormats.currency(fee.totalPhp)}. '
+                 '${l10n.reqReviewTotalInclusive}',
+             excludeSemantics: true,
+-            child: Column(
++            child: Row(
+               crossAxisAlignment: CrossAxisAlignment.start,
+               children: <Widget>[
+-                Text(l10n.reqReviewTotal, style: theme.textTheme.titleMedium),
+-                const SizedBox(height: AppSpacing.xxs),
+-                Text(
+-                  PhFormats.currency(fee.totalPhp),
+-                  style: theme.textTheme.headlineMedium?.copyWith(
+-                    fontWeight: FontWeight.w700,
++                const QIcon(QIcons.payment, size: AppSizing.iconLg),
++                const SizedBox(width: AppSpacing.sm),
++                Expanded(
++                  child: Column(
++                    crossAxisAlignment: CrossAxisAlignment.start,
++                    children: <Widget>[
++                      Text(
++                        l10n.reqReviewTotal,
++                        style: theme.textTheme.titleMedium,
++                      ),
++                      const SizedBox(height: AppSpacing.xxs),
++                      Text(
++                        PhFormats.currency(fee.totalPhp),
++                        style: theme.textTheme.headlineMedium?.copyWith(
++                          fontWeight: FontWeight.w700,
++                        ),
++                      ),
++                      const SizedBox(height: AppSpacing.xxs),
++                      Text(
++                        l10n.reqReviewTotalInclusive,
++                        style: theme.textTheme.bodyMedium,
++                      ),
++                    ],
+                   ),
+                 ),
+-                const SizedBox(height: AppSpacing.xxs),
+-                Text(
+-                  l10n.reqReviewTotalInclusive,
+-                  style: theme.textTheme.bodyMedium,
+-                ),
+               ],
+             ),
+           ),
+diff --git a/apps/mobile/lib/features/signing/presentation/screens/signing_holding_screen.dart b/apps/mobile/lib/features/signing/presentation/screens/signing_holding_screen.dart
+index 5ded60a5..92288c25 100644
+--- a/apps/mobile/lib/features/signing/presentation/screens/signing_holding_screen.dart
++++ b/apps/mobile/lib/features/signing/presentation/screens/signing_holding_screen.dart
+@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
+ 
+ import 'package:mobile/core/a11y/semantics_defaults.dart';
+ import 'package:mobile/core/analytics/analytics.dart';
+-import 'package:mobile/core/brand/mascot_slot.dart';
+ import 'package:mobile/core/l10n/l10n.dart';
+ import 'package:mobile/core/theme/app_tokens.dart';
+ import 'package:mobile/shared/widgets/widgets.dart';
+@@ -60,6 +59,7 @@ class SigningHoldingScreen extends StatelessWidget {
+               Expanded(
+                 child: QFormLayout(
+                   primaryAction: QButton.primary(
++                    key: const Key('signing-holding-action'),
+                     label: l10n.signHoldingNotarize,
+                     onPressed: onNotarizeInstead,
+                     analyticsAction: 'signing_switch_to_notarization',
+@@ -70,21 +70,30 @@ class SigningHoldingScreen extends StatelessWidget {
+                     analyticsAction: 'signing_get_help',
+                   ),
+                   children: <Widget>[
+-                    Text(
+-                      l10n.signHoldingTitle,
+-                      style: theme.textTheme.headlineMedium,
+-                    ),
+-                    const SizedBox(height: AppSpacing.sm),
+-                    Text(
+-                      l10n.signHoldingBody,
+-                      style: theme.textTheme.bodyLarge,
+-                    ),
+-                    const SizedBox(height: AppSpacing.xl),
+-                    const Center(
+-                      child: QMascotSlot(
+-                        pose: QeePose.neutral,
+-                        height: 140,
+-                        semantics: QImageSemantics.decorative(),
++                    QCard(
++                      key: const Key('signing-holding-state'),
++                      tone: QCardTone.tinted,
++                      child: Column(
++                        crossAxisAlignment: CrossAxisAlignment.start,
++                        children: <Widget>[
++                          Center(
++                            child: QIllustration(
++                              QIllustrations.documentSigning,
++                              height: AppSizing.illustrationMd,
++                              semantics: QImageSemantics.decorative(),
++                            ),
++                          ),
++                          const SizedBox(height: AppSpacing.md),
++                          Text(
++                            l10n.signHoldingTitle,
++                            style: theme.textTheme.headlineMedium,
++                          ),
++                          const SizedBox(height: AppSpacing.sm),
++                          Text(
++                            l10n.signHoldingBody,
++                            style: theme.textTheme.bodyLarge,
++                          ),
++                        ],
+                       ),
+                     ),
+                   ],
+diff --git a/apps/mobile/test/features/invitation/inv1_test.dart b/apps/mobile/test/features/invitation/inv1_test.dart
+index ab416891..cfa1d6ad 100644
+--- a/apps/mobile/test/features/invitation/inv1_test.dart
++++ b/apps/mobile/test/features/invitation/inv1_test.dart
+@@ -11,6 +11,7 @@ import 'package:mobile/features/invitation/data/invitation_client.dart';
+ import 'package:mobile/features/invitation/domain/invitation_resolution.dart';
+ import 'package:mobile/features/invitation/presentation/screens/invitation_screen.dart';
+ import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
++import 'package:mobile/shared/widgets/widgets.dart';
+ 
+ import '../../support/harness.dart';
+ import '../../support/snapshot_harness.dart';
+@@ -142,7 +143,7 @@ void main() {
+                 'This invitation is for a different email',
+           };
+ 
+-      final Set<IconData> icons = <IconData>{};
++      final Set<String> icons = <String>{};
+       for (final MapEntry<InvitationOutcome, String> entry
+           in headings.entries) {
+         await tester.pumpWidget(
+@@ -159,10 +160,12 @@ void main() {
+         expect(find.text(entry.value), findsOneWidget, reason: entry.key.name);
+         icons.add(
+           tester
+-              .widget<Icon>(
+-                find.byWidgetPredicate((Widget w) => w is Icon && w.size == 32),
++              .widget<QIcon>(
++                find.byWidgetPredicate(
++                  (Widget w) => w is QIcon && w.size == 32,
++                ),
+               )
+-              .icon!,
++              .asset,
+         );
+       }
+       expect(
+diff --git a/apps/mobile/test/features/payment/req2_test.dart b/apps/mobile/test/features/payment/req2_test.dart
+index 4a732d2e..2661e2d3 100644
+--- a/apps/mobile/test/features/payment/req2_test.dart
++++ b/apps/mobile/test/features/payment/req2_test.dart
+@@ -8,6 +8,7 @@ import 'package:mobile/core/theme/app_theme.dart';
+ import 'package:mobile/features/payment/data/payment_client.dart';
+ import 'package:mobile/features/payment/domain/payment_outcome.dart';
+ import 'package:mobile/features/payment/presentation/screens/payment_screen.dart';
++import 'package:mobile/shared/widgets/widgets.dart';
+ 
+ import '../../support/harness.dart';
+ import '../../support/snapshot_harness.dart';
+@@ -164,7 +165,7 @@ void main() {
+         PaymentOutcome.timedOut: "We don't have an answer yet",
+       };
+ 
+-      final Set<IconData> icons = <IconData>{};
++      final Set<String> icons = <String>{};
+       for (final MapEntry<PaymentOutcome, String> entry in headings.entries) {
+         await tester.pumpWidget(
+           // Every handler supplied, as the route always does: an outcome screen whose
+@@ -181,10 +182,12 @@ void main() {
+         expect(find.text(entry.value), findsOneWidget, reason: entry.key.name);
+         icons.add(
+           tester
+-              .widget<Icon>(
+-                find.byWidgetPredicate((Widget w) => w is Icon && w.size == 32),
++              .widget<QIcon>(
++                find.byWidgetPredicate(
++                  (Widget w) => w is QIcon && w.size == 32,
++                ),
+               )
+-              .icon!,
++              .asset,
+         );
+       }
+       expect(
+diff --git a/apps/mobile/test/features/request/req1_test.dart b/apps/mobile/test/features/request/req1_test.dart
+index ce55ca21..a4f13f7f 100644
+--- a/apps/mobile/test/features/request/req1_test.dart
++++ b/apps/mobile/test/features/request/req1_test.dart
+@@ -479,8 +479,11 @@ void main() {
+         ),
+       );
+       await tester.pump();
+-      await tester.tap(find.widgetWithText(QButton, l10n.reqReviewSend));
+-      await tester.pump();
++      final QButton send = tester.widget<QButton>(
++        find.widgetWithText(QButton, l10n.reqReviewSend),
++      );
++      expect(send.onPressed, isNull);
++      expect(send.disabledReason, l10n.reqInstrumentIntro);
+       expect(confirmed, isFalse);
+     });
+   });
+diff --git a/apps/mobile/test/features/request/task4_reference_layout_test.dart b/apps/mobile/test/features/request/task4_reference_layout_test.dart
+new file mode 100644
+index 00000000..1f3de33e
+--- /dev/null
++++ b/apps/mobile/test/features/request/task4_reference_layout_test.dart
+@@ -0,0 +1,239 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++import 'package:mobile/core/theme/app_tokens.dart';
++import 'package:mobile/features/invitation/domain/invitation_resolution.dart';
++import 'package:mobile/features/invitation/presentation/screens/invitation_screen.dart';
++import 'package:mobile/features/payment/domain/payment_outcome.dart';
++import 'package:mobile/features/payment/presentation/screens/payment_screen.dart';
++import 'package:mobile/features/request/data/booking_invite.dart';
++import 'package:mobile/features/request/data/request_client.dart';
++import 'package:mobile/features/request/domain/fee_breakdown.dart';
++import 'package:mobile/features/request/domain/notarial_act.dart';
++import 'package:mobile/features/request/domain/request_draft.dart';
++import 'package:mobile/features/request/presentation/screens/booking_invite_screen.dart';
++import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
++import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
++import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
++
++import '../../support/harness.dart';
++
++const Size _referenceViewport = Size(390, 844);
++
++void _expectReferenceGutter(WidgetTester tester, Key key) {
++  final Rect rect = tester.getRect(find.byKey(key));
++  expect(rect.left, greaterThanOrEqualTo(AppLayout.pageGutter));
++  expect(
++    rect.right,
++    lessThanOrEqualTo(_referenceViewport.width - AppLayout.pageGutter),
++  );
++}
++
++Future<void> _expectContentClearsAction(
++  WidgetTester tester, {
++  required Key contentKey,
++  required Key actionKey,
++}) async {
++  final Finder content = find.byKey(contentKey);
++  await tester.ensureVisible(content);
++  await tester.pump();
++
++  final Rect contentRect = tester.getRect(content);
++  final Rect actionRect = tester.getRect(find.byKey(actionKey));
++  expect(contentRect.bottom, lessThanOrEqualTo(actionRect.top));
++  expect(actionRect.bottom, lessThanOrEqualTo(_referenceViewport.height));
++  expect(tester.takeException(), isNull);
++}
++
++Future<void> _pumpPage(WidgetTester tester, Widget screen) => pumpComponent(
++  tester,
++  screen,
++  chrome: PumpChrome.page,
++  surfaceSize: _referenceViewport,
++);
++
++void main() {
++  const FeeBreakdown fee = FeeBreakdown(
++    notarialFeePhp: 500,
++    convenienceFeePhp: 100,
++    processingFeePhp: 15,
++    vatPhp: 74,
++    totalPhp: 689,
++  );
++  final RequestDraft draft = RequestDraft(
++    documentId: 'doc-1',
++    documentTitle: 'Deed of Sale.pdf',
++    documentType: 'Deed of Sale',
++    act: NotarialAct.acknowledgment,
++    mode: SessionMode.remote,
++    signers: const <AdditionalSigner>[
++      AdditionalSigner(name: 'Juan Cruz', email: 'juan@example.com'),
++    ],
++  );
++
++  testWidgets('request review keeps its final fee summary above the action', (
++    WidgetTester tester,
++  ) async {
++    await _pumpPage(
++      tester,
++      RequestWizardScreen(
++        step: RequestStep.review,
++        draft: draft,
++        fee: fee,
++        onBack: () {},
++        onDraftChanged: (_) {},
++        onAdvance: () {},
++        onConfirm: () {},
++      ),
++    );
++
++    _expectReferenceGutter(tester, const Key('request-review-summary'));
++    await _expectContentClearsAction(
++      tester,
++      contentKey: const Key('request-review-fee'),
++      actionKey: const Key('request-review-action'),
++    );
++  });
++
++  testWidgets('quote keeps its compact total above the accept action', (
++    WidgetTester tester,
++  ) async {
++    await _pumpPage(
++      tester,
++      BookingQuoteScreen(
++        quote: const BookingQuote(
++          appointmentId: 'appointment-1',
++          isPaymentRequired: false,
++          totalFeePhp: 689,
++          isPaid: false,
++          breakdown: fee,
++        ),
++        onAccept: (_) {},
++        onCancel: () {},
++        onBack: () {},
++      ),
++    );
++
++    _expectReferenceGutter(tester, const Key('booking-quote-fee'));
++    await _expectContentClearsAction(
++      tester,
++      contentKey: const Key('booking-quote-fee'),
++      actionKey: const Key('booking-quote-action'),
++    );
++  });
++
++  testWidgets('booking invitation uses a compact centered decision card', (
++    WidgetTester tester,
++  ) async {
++    await _pumpPage(
++      tester,
++      BookingInviteScreen(
++        invite: const ResolvedBookingInvite(
++          outcome: BookingInviteOutcome.ready,
++          enpId: 'notary-1',
++          firstName: 'Maria',
++          lastName: 'Reyes',
++          city: 'Quezon City',
++          province: 'Metro Manila',
++        ),
++        onContinue: (_) {},
++        onFindNotary: () {},
++        onRetry: () {},
++      ),
++    );
++
++    _expectReferenceGutter(tester, const Key('booking-invite-state'));
++    await _expectContentClearsAction(
++      tester,
++      contentKey: const Key('booking-invite-state'),
++      actionKey: const Key('booking-invite-action'),
++    );
++  });
++
++  testWidgets('invitation mismatch keeps both emails clear of its action', (
++    WidgetTester tester,
++  ) async {
++    await _pumpPage(
++      tester,
++      InvitationScreen(
++        invitation: const ResolvedInvitation(
++          outcome: InvitationOutcome.emailMismatch,
++          invitedEmail: 'maria@example.com',
++        ),
++        signedInEmail: 'juan@example.com',
++        onOpen: () {},
++        onGetHelp: () {},
++        onSwitchAccount: () {},
++        onBack: () {},
++      ),
++    );
++
++    _expectReferenceGutter(tester, const Key('invitation-state'));
++    await _expectContentClearsAction(
++      tester,
++      contentKey: const Key('invitation-state'),
++      actionKey: const Key('invitation-primary-action'),
++    );
++  });
++
++  testWidgets('signing limitation remains compact and action-safe', (
++    WidgetTester tester,
++  ) async {
++    await _pumpPage(
++      tester,
++      SigningHoldingScreen(
++        onNotarizeInstead: () {},
++        onGetHelp: () {},
++        onBack: () {},
++      ),
++    );
++
++    _expectReferenceGutter(tester, const Key('signing-holding-state'));
++    await _expectContentClearsAction(
++      tester,
++      contentKey: const Key('signing-holding-state'),
++      actionKey: const Key('signing-holding-action'),
++    );
++  });
++
++  testWidgets('payment handoff keeps the amount and terms above its action', (
++    WidgetTester tester,
++  ) async {
++    await _pumpPage(
++      tester,
++      PaymentScreen(amountPhp: 689, onBack: () {}, onHandOff: () {}),
++    );
++
++    _expectReferenceGutter(tester, const Key('payment-total'));
++    await _expectContentClearsAction(
++      tester,
++      contentKey: const Key('payment-policy'),
++      actionKey: const Key('payment-primary-action'),
++    );
++  });
++
++  testWidgets('payment result keeps the outcome above its recovery action', (
++    WidgetTester tester,
++  ) async {
++    await _pumpPage(
++      tester,
++      PaymentScreen(
++        amountPhp: 689,
++        attempt: const PaymentAttempt(
++          intentId: 'payment-1',
++          outcome: PaymentOutcome.timedOut,
++          amountPhp: 689,
++        ),
++        onBack: () {},
++        onCheckAgain: () {},
++      ),
++    );
++
++    _expectReferenceGutter(tester, const Key('payment-outcome'));
++    await _expectContentClearsAction(
++      tester,
++      contentKey: const Key('payment-outcome'),
++      actionKey: const Key('payment-outcome-action'),
++    );
++  });
++}
+diff --git a/apps/mobile/test/features/request/task4_render_matrix_test.dart b/apps/mobile/test/features/request/task4_render_matrix_test.dart
+new file mode 100644
+index 00000000..ca23e7fa
+--- /dev/null
++++ b/apps/mobile/test/features/request/task4_render_matrix_test.dart
+@@ -0,0 +1,299 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++import 'package:mobile/features/invitation/domain/invitation_resolution.dart';
++import 'package:mobile/features/invitation/presentation/screens/invitation_screen.dart';
++import 'package:mobile/features/payment/domain/payment_outcome.dart';
++import 'package:mobile/features/payment/presentation/screens/payment_screen.dart';
++import 'package:mobile/features/request/data/booking_invite.dart';
++import 'package:mobile/features/request/data/request_client.dart';
++import 'package:mobile/features/request/domain/fee_breakdown.dart';
++import 'package:mobile/features/request/domain/notarial_act.dart';
++import 'package:mobile/features/request/domain/request_draft.dart';
++import 'package:mobile/features/request/presentation/screens/booking_invite_screen.dart';
++import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
++import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
++import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
++
++import '../../support/harness.dart';
++import '../../support/snapshot_harness.dart';
++
++const Size _viewport = Size(390, 844);
++const List<double> _oneScale = <double>[1];
++const FeeBreakdown _fee = FeeBreakdown(
++  notarialFeePhp: 500,
++  convenienceFeePhp: 100,
++  processingFeePhp: 15,
++  vatPhp: 74,
++  totalPhp: 689,
++);
++
++final RequestDraft _draft = RequestDraft(
++  documentId: 'doc-1',
++  documentTitle: 'Deed of Sale.pdf',
++  documentType: 'Deed of Sale',
++  act: NotarialAct.acknowledgment,
++  mode: SessionMode.remote,
++  signers: const <AdditionalSigner>[
++    AdditionalSigner(name: 'Juan Cruz', email: 'juan@example.com'),
++  ],
++);
++
++Future<void> _capture(
++  WidgetTester tester, {
++  required String name,
++  required WidgetBuilder builder,
++}) => SnapshotHarness.verify(
++  tester,
++  name: 'task-4/$name',
++  builder: builder,
++  scales: _oneScale,
++  surfaceSize: _viewport,
++  chrome: PumpChrome.page,
++  checkGuardRail: false,
++);
++
++void main() {
++  testWidgets('request surfaces render at the reference viewport', (
++    WidgetTester tester,
++  ) async {
++    for (final RequestStep step in RequestStep.values) {
++      await _capture(
++        tester,
++        name: 'request-${step.name}',
++        builder: (_) => RequestWizardScreen(
++          step: step,
++          draft: step == RequestStep.document ? const RequestDraft() : _draft,
++          fee: step == RequestStep.review ? _fee : null,
++          onBack: () {},
++          onDraftChanged: (_) {},
++          onAdvance: () {},
++          onConfirm: () {},
++          onAddDocument: () {},
++          instrumentTypes: const <String>['Deed of Sale', 'Affidavit'],
++          onDocumentTypeChosen: (_) {},
++        ),
++      );
++    }
++    await _capture(
++      tester,
++      name: 'request-sent',
++      builder: (_) => RequestSentScreen(
++        request: const SubmittedRequest(
++          id: 'request-1',
++          reference: 'NPH-2026-0914-001',
++          wasAlreadyCreated: true,
++        ),
++        onDone: () {},
++      ),
++    );
++  });
++
++  testWidgets('quote surfaces render at the reference viewport', (
++    WidgetTester tester,
++  ) async {
++    const BookingQuote quote = BookingQuote(
++      appointmentId: 'appointment-1',
++      isPaymentRequired: false,
++      totalFeePhp: 689,
++      isPaid: false,
++      breakdown: _fee,
++      offeredSlots: <DateTime>[],
++    );
++    await _capture(
++      tester,
++      name: 'quote-waiting',
++      builder: (_) => BookingQuoteScreen(
++        quote: null,
++        onAccept: (_) {},
++        onCancel: () {},
++        onBack: () {},
++      ),
++    );
++    await _capture(
++      tester,
++      name: 'quote-ready',
++      builder: (_) => BookingQuoteScreen(
++        quote: quote,
++        onAccept: (_) {},
++        onCancel: () {},
++        onBack: () {},
++      ),
++    );
++    await _capture(
++      tester,
++      name: 'quote-accepted',
++      builder: (_) => BookingQuoteScreen(
++        quote: quote,
++        isAccepted: true,
++        onAccept: (_) {},
++        onCancel: () {},
++        onBack: () {},
++      ),
++    );
++  });
++
++  testWidgets('booking invite surfaces render at the reference viewport', (
++    WidgetTester tester,
++  ) async {
++    const List<ResolvedBookingInvite> invites = <ResolvedBookingInvite>[
++      ResolvedBookingInvite(
++        outcome: BookingInviteOutcome.ready,
++        enpId: 'notary-1',
++        firstName: 'Maria',
++        lastName: 'Reyes',
++        city: 'Quezon City',
++        province: 'Metro Manila',
++      ),
++      ResolvedBookingInvite(outcome: BookingInviteOutcome.notFoundOrExpired),
++      ResolvedBookingInvite(outcome: BookingInviteOutcome.couldNotCheck),
++    ];
++    for (final ResolvedBookingInvite invite in invites) {
++      await _capture(
++        tester,
++        name: 'booking-invite-${invite.outcome.name}',
++        builder: (_) => BookingInviteScreen(
++          invite: invite,
++          onContinue: (_) {},
++          onFindNotary: () {},
++          onRetry: () {},
++        ),
++      );
++    }
++    await _capture(
++      tester,
++      name: 'booking-invite-loading',
++      builder: (_) => BookingInviteScreen(
++        invite: invites.first,
++        isResolving: true,
++        onContinue: (_) {},
++        onFindNotary: () {},
++        onRetry: () {},
++      ),
++    );
++  });
++
++  testWidgets('invitation surfaces render at the reference viewport', (
++    WidgetTester tester,
++  ) async {
++    final Map<String, InvitationScreen> states = <String, InvitationScreen>{
++      'loading': InvitationScreen(
++        invitation: null,
++        isResolving: true,
++        onOpen: () {},
++        onGetHelp: () {},
++        onBack: () {},
++      ),
++      'unavailable': InvitationScreen(
++        invitation: null,
++        isAvailable: false,
++        onOpen: () {},
++        onGetHelp: () {},
++        onBack: () {},
++      ),
++      'ready': InvitationScreen(
++        invitation: const ResolvedInvitation(
++          outcome: InvitationOutcome.ready,
++          senderName: 'Maria Santos',
++          documentTitle: 'Deed of Sale',
++        ),
++        onOpen: () {},
++        onGetHelp: () {},
++        onBack: () {},
++      ),
++      'mismatch': InvitationScreen(
++        invitation: const ResolvedInvitation(
++          outcome: InvitationOutcome.emailMismatch,
++          invitedEmail: 'maria@example.com',
++        ),
++        signedInEmail: 'juan@example.com',
++        onOpen: () {},
++        onGetHelp: () {},
++        onSwitchAccount: () {},
++        onBack: () {},
++      ),
++      'invalid': InvitationScreen(
++        invitation: const ResolvedInvitation.failed(InvitationOutcome.invalid),
++        onOpen: () {},
++        onGetHelp: () {},
++        onBack: () {},
++      ),
++      'completed': InvitationScreen(
++        invitation: const ResolvedInvitation.failed(
++          InvitationOutcome.completed,
++        ),
++        onOpen: () {},
++        onGetHelp: () {},
++        onBack: () {},
++      ),
++    };
++    for (final MapEntry<String, InvitationScreen> state in states.entries) {
++      await _capture(
++        tester,
++        name: 'invitation-${state.key}',
++        builder: (_) => state.value,
++      );
++    }
++  });
++
++  testWidgets(
++    'signing limitation renders at the reference viewport',
++    (WidgetTester tester) => _capture(
++      tester,
++      name: 'signing-holding',
++      builder: (_) => SigningHoldingScreen(
++        onNotarizeInstead: () {},
++        onGetHelp: () {},
++        onBack: () {},
++      ),
++    ),
++  );
++
++  testWidgets('payment surfaces render at the reference viewport', (
++    WidgetTester tester,
++  ) async {
++    await _capture(
++      tester,
++      name: 'payment-handoff',
++      builder: (_) => PaymentScreen(
++        amountPhp: 689,
++        policy: 'You can cancel before the appointment begins.',
++        hasAcknowledgedPolicy: true,
++        onAcknowledgePolicy: (_) {},
++        onBack: () {},
++        onHandOff: () {},
++      ),
++    );
++    await _capture(
++      tester,
++      name: 'payment-unavailable',
++      builder: (_) => PaymentScreen(
++        amountPhp: 689,
++        isAvailable: false,
++        onBack: () {},
++        onGetHelp: () {},
++      ),
++    );
++    for (final PaymentOutcome outcome in PaymentOutcome.values) {
++      await _capture(
++        tester,
++        name: 'payment-${outcome.name}',
++        builder: (_) => PaymentScreen(
++          amountPhp: 689,
++          attempt: PaymentAttempt(
++            intentId: 'payment-1',
++            outcome: outcome,
++            amountPhp: 689,
++            referenceNumber: outcome == PaymentOutcome.succeeded
++                ? 'PAY-2026-0914-001'
++                : null,
++          ),
++          onBack: () {},
++          onRetry: () {},
++          onCheckAgain: () {},
++          onViewReceipt: () {},
++        ),
++      );
++    }
++  });
++}
+diff --git a/apps/mobile/test/features/signing/sgn1_test.dart b/apps/mobile/test/features/signing/sgn1_test.dart
+index ec369cd0..a43d7a69 100644
+--- a/apps/mobile/test/features/signing/sgn1_test.dart
++++ b/apps/mobile/test/features/signing/sgn1_test.dart
+@@ -8,10 +8,12 @@ import 'package:mobile/core/l10n/l10n.dart';
+ import 'package:mobile/core/navigation/app_router.dart';
+ import 'package:mobile/core/navigation/route_registry.dart';
+ import 'package:mobile/core/theme/app_theme.dart';
++import 'package:mobile/core/theme/app_tokens.dart';
+ import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
+ import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
+ import 'package:mobile/shared/widgets/widgets.dart';
+ 
++import '../../support/evidence.dart';
+ import '../../support/harness.dart';
+ import '../../support/snapshot_harness.dart';
+ 
+@@ -198,5 +200,62 @@ void main() {
+         ),
+       );
+     });
++
++    testWidgets('the 200% holding copy remains reachable by scrolling', (
++      WidgetTester tester,
++    ) async {
++      const Key captureKey = Key('holding-scrolled-evidence');
++      final String? fontFamily = await ensureEvidenceFonts(tester);
++      await pumpComponent(
++        tester,
++        RepaintBoundary(
++          key: captureKey,
++          child: ColoredBox(
++            color: AppTheme.light().colorScheme.surface,
++            child: Padding(
++              padding: const EdgeInsets.all(AppSpacing.xs),
++              child: SigningHoldingScreen(
++                onNotarizeInstead: () {},
++                onGetHelp: () {},
++                onBack: () {},
++              ),
++            ),
++          ),
++        ),
++        chrome: PumpChrome.page,
++        textScale: 2,
++        locale: AppLocale.pseudo,
++        theme: AppTheme.light(fontFamily: fontFamily),
++      );
++
++      final Finder contentScroller = find
++          .byWidgetPredicate(
++            (Widget widget) =>
++                widget is SingleChildScrollView &&
++                widget.scrollDirection == Axis.vertical,
++          )
++          .first;
++      expect(contentScroller, findsOneWidget);
++      final ScrollableState scrollable = tester.state<ScrollableState>(
++        find.descendant(of: contentScroller, matching: find.byType(Scrollable)),
++      );
++      final double initialOffset = scrollable.position.pixels;
++      await tester.ensureVisible(
++        find.byKey(const Key('signing-holding-state')),
++      );
++      await tester.pumpAndSettle();
++      expect(
++        scrollable.position.pixels >= initialOffset,
++        isTrue,
++        reason:
++            'compact content may already fit; otherwise ensureVisible must scroll it forward',
++      );
++      expect(find.byType(QButton).hitTestable(), findsWidgets);
++      await captureEvidence(
++        tester,
++        captureKey,
++        'sgn-1/holding-pseudo-pseudo@200-scrolled',
++      );
++    });
+   });
+ }

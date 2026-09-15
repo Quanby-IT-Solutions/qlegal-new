@@ -1,0 +1,11 @@
+--- /dev/fd/11	2026-09-15 06:39:37
++++ /dev/fd/13	2026-09-15 06:39:37
+@@ -42,7 +42,7 @@
+ 87e6396426f3cef88c2bc00e797e4b548fedbf3cdee2ddf7b89b80dd7f82cb07  42-signing-invitation-mismatch-final.png
+ d434454d39344cc77fdbb1de5f373f5693942f548ea718a0a62dfb2182812026  43-signing-holding-final.png
+ 02a33c6ba2ea4ad280e46c0483b8673163c1accc1d41f909bb590ef6c4dcb129  44-session-lobby-final.png
+-3bbdacc41b331971cecc2b16bc61b55af190f60f95c5c3d616d4c12d11d4c7fc  45-session-live-final.png
++b7cd664dd0fa909dda7d37a756c2e447070a526974cac9a9e2c090b471506888  45-session-live-final.png
+ 21dc939fed0a0d867b7f19602a7444816609036fc0682ac0c4c551ddd84cdbd8  46-session-review-and-sign-final.png
+ c0b39dc0c0f0820f5b2c781986640d42a2c27c458f10fd27c89060487b572595  47-session-ended-final.png
+ 5e7d5b855e96c7437dd2129f5c72c5e5443c199d6da911164b22a502bb088bf8  48-delivery-completed-final.png

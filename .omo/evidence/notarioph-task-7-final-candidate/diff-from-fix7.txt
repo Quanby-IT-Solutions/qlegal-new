@@ -1,0 +1,18 @@
+--- /dev/fd/11	2026-09-15 07:09:43
++++ /dev/fd/13	2026-09-15 07:09:43
+@@ -4,7 +4,7 @@
+ ec819c12c3f316cd66b328916c57405c02640a87f6f15365ed94f90d63eb2947  04-onboarding-your-name-final.png
+ 17a04dcc1e62902d486d1f7b4c41bcf4e0589293344dab3c9937a73eb95b5462  05-onboarding-your-email-final.png
+ 80843ad45be43d6eae32a720387a8932e47170198e608b402d1ed4e35ca2754e  06-onboarding-verify-email-final.png
+-e3a62122cc456101acd4598d3f3a42331dc6d500c00d9b5270c77a64fe7796cd  07-onboarding-identity-intro-final.png
++1281128e9194083ca1bce1adaa31fc0b943a0cd385a86f36a742bf721057274c  07-onboarding-identity-intro-final.png
+ 94d20e38fdc1893df35359e40a34082d6ed657cc4d9b03d44dee4807791e511e  08-onboarding-id-capture-final.png
+ 005f6136e5a6142ae0f3cc2f45e835afa0f75a4f73f49e5d2630c4865556dc11  09-onboarding-id-review-final.png
+ f8381fbd1072657055cce8a0eb38603d492234a992987f2407a58d4323592739  10-onboarding-liveness-final.png
+@@ -61,5 +61,5 @@
+ 201a71ee5eea37e5e00300ffed50166c561991f9b9553da35d196277c414bd34  61-state-timeout-expired-final.png
+ 2a31f68ea14796db025b6a262c9f7413a46f444feaa5a719b768813800036d00  62-state-feature-unavailable-final.png
+ cc301a9f8dc1fb4299e1d816a0001812a7666819a61ab04f53ce537f8ad57716  63-state-maintenance-final.png
+-75c7279372d7a051bcc57c3947f3b68786284c72e83da966d835f68885964633  64-state-security-notice-final.png
++a983af12f11a028374954994c317d05a498ddaaf0829c8c4b916980840b67b4a  64-state-security-notice-final.png
+ 0209634ca6b6c6047b5f01562f4c5e031c2959e3cc912fd3349a2884ab0e8971  65-state-security-explainer-final.png

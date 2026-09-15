@@ -1,0 +1,2726 @@
+diff --git a/apps/mobile/lib/features/documents/presentation/screens/capture_pages_screen.dart b/apps/mobile/lib/features/documents/presentation/screens/capture_pages_screen.dart
+index d3d0dbb4..536a25bf 100644
+--- a/apps/mobile/lib/features/documents/presentation/screens/capture_pages_screen.dart
++++ b/apps/mobile/lib/features/documents/presentation/screens/capture_pages_screen.dart
+@@ -1,19 +1,13 @@
+-import 'dart:io';
+-
+ import 'package:flutter/material.dart';
+ 
+ import 'package:mobile/core/analytics/analytics.dart';
+ import 'package:mobile/core/l10n/l10n.dart';
+ import 'package:mobile/core/theme/app_tokens.dart';
+ import 'package:mobile/features/documents/domain/capture_session.dart';
++import 'package:mobile/features/documents/presentation/widgets/capture_page_row.dart';
+ import 'package:mobile/shared/widgets/widgets.dart';
+ 
+-/// Multi-page capture with per-page retake and reordering (DOC-1, FR-DOC-02, SF-14).
+-///
+-/// **Reordering is up and down buttons, not a drag.** SF-14 requires large controls "each
+-/// with a simple-tap equivalent", and drag-to-reorder has no tap equivalent — it is the
+-/// one interaction a user with a tremor, a stylus, or a screen reader cannot complete. Two
+-/// buttons produce exactly the same orderings and are reachable by every input.
++/// Multi-page capture with simple-tap retake, removal, and reordering controls.
+ class CapturePagesScreen extends StatelessWidget {
+   const CapturePagesScreen({
+     super.key,
+@@ -36,17 +30,12 @@ class CapturePagesScreen extends StatelessWidget {
+   final void Function(String pageId) onMoveDown;
+   final VoidCallback onDone;
+   final VoidCallback onBack;
+-
+-  /// Held with ONB-8's capture provider (INT-03, `R-04`). False draws no shutter, for the
+-  /// reason ONB-8 gives: a button that cannot take a photo has the user conclude the app
+-  /// is broken rather than unfinished.
+   final bool isCameraAvailable;
+ 
+   @override
+   Widget build(BuildContext context) {
+     final ThemeData theme = Theme.of(context);
+     final AppL10n l10n = context.l10n;
+-
+     return QAnalyticsStep(
+       flow: 'documents',
+       step: 'capture_pages',
+@@ -65,7 +54,11 @@ class CapturePagesScreen extends StatelessWidget {
+             ),
+             Expanded(
+               child: QFormLayout(
++                padding: AppLayout.pagePadding.copyWith(
++                  bottom: AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
++                ),
+                 primaryAction: QButton.primary(
++                  key: const Key('capture-pages-primary-action'),
+                   label: session.isEmpty
+                       ? l10n.docCaptureAddPage
+                       : l10n.docCaptureDone,
+@@ -84,6 +77,7 @@ class CapturePagesScreen extends StatelessWidget {
+                 secondaryAction: session.isEmpty || !isCameraAvailable
+                     ? null
+                     : QButton.secondary(
++                        key: const Key('capture-pages-add-action'),
+                         label: l10n.docCaptureAddPage,
+                         onPressed: onAddPage,
+                         analyticsAction: 'capture_next_page',
+@@ -94,8 +88,6 @@ class CapturePagesScreen extends StatelessWidget {
+                     style: theme.textTheme.headlineMedium,
+                   ),
+                   const SizedBox(height: AppSpacing.xs),
+-                  // The count, in words, announced as a live region so a screen-reader
+-                  // user hears it change after each shot (FR-DOC-02).
+                   Semantics(
+                     liveRegion: true,
+                     child: Text(
+@@ -106,7 +98,6 @@ class CapturePagesScreen extends StatelessWidget {
+                     ),
+                   ),
+                   const SizedBox(height: AppSpacing.lg),
+-
+                   if (!isCameraAvailable)
+                     QCard(
+                       tone: QCardTone.tinted,
+@@ -124,7 +115,7 @@ class CapturePagesScreen extends StatelessWidget {
+                     for (final CapturedPage page in session.pages)
+                       Padding(
+                         padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+-                        child: _PageRow(
++                        child: CapturePageRow(
+                           page: page,
+                           position: session.positionOf(page.id)!,
+                           total: session.pageCount,
+@@ -145,191 +136,3 @@ class CapturePagesScreen extends StatelessWidget {
+     );
+   }
+ }
+-
+-class _PageRow extends StatelessWidget {
+-  const _PageRow({
+-    required this.page,
+-    required this.position,
+-    required this.total,
+-    required this.canMoveUp,
+-    required this.canMoveDown,
+-    required this.onRetake,
+-    required this.onRemove,
+-    required this.onMoveUp,
+-    required this.onMoveDown,
+-  });
+-
+-  final CapturedPage page;
+-  final int position;
+-  final int total;
+-  final bool canMoveUp;
+-  final bool canMoveDown;
+-  final VoidCallback onRetake;
+-  final VoidCallback onRemove;
+-  final VoidCallback onMoveUp;
+-  final VoidCallback onMoveDown;
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    final ThemeData theme = Theme.of(context);
+-    final AppL10n l10n = context.l10n;
+-    final String label = l10n.docCapturePageLabel(position, total);
+-
+-    return QCard(
+-      child: Column(
+-        crossAxisAlignment: CrossAxisAlignment.start,
+-        children: <Widget>[
+-          Row(
+-            children: <Widget>[
+-              // The thumbnail is decorative: the page's identity is its number, which the
+-              // heading already carries. Describing the image would read a photograph of
+-              // text as "image" and tell the user nothing.
+-              _Thumbnail(path: page.path),
+-              const SizedBox(width: AppSpacing.sm),
+-              Expanded(
+-                child: Semantics(
+-                  header: true,
+-                  child: Text(label, style: theme.textTheme.titleMedium),
+-                ),
+-              ),
+-            ],
+-          ),
+-          const SizedBox(height: AppSpacing.sm),
+-          // Every control names the page it acts on, so "Retake" heard four times in a
+-          // list is four distinguishable actions rather than one repeated word.
+-          //
+-          // **A fixed two-by-two grid, not a `Wrap`.** Wrap asks its children for their
+-          // intrinsic width, and inside `QFormLayout`'s constrained region that
+-          // measurement feeds back into the constraint it was measured under — a layout
+-          // that does not settle. It is also worse for the user it is for: with Wrap the
+-          // controls change position between scales and between pages, so the button that
+-          // was bottom-left is somewhere else on the next row.
+-          Row(
+-            children: <Widget>[
+-              Expanded(
+-                child: _PageAction(
+-                  label: l10n.docCaptureRetake,
+-                  semanticLabel: '${l10n.docCaptureRetake}, $label',
+-                  icon: Icons.refresh,
+-                  onPressed: onRetake,
+-                ),
+-              ),
+-              const SizedBox(width: AppSpacing.xs),
+-              Expanded(
+-                child: _PageAction(
+-                  label: l10n.docCaptureRemove,
+-                  semanticLabel: '${l10n.docCaptureRemove}, $label',
+-                  icon: Icons.delete_outline,
+-                  onPressed: onRemove,
+-                ),
+-              ),
+-            ],
+-          ),
+-          const SizedBox(height: AppSpacing.xs),
+-          Row(
+-            children: <Widget>[
+-              Expanded(
+-                child: _PageAction(
+-                  label: l10n.docCaptureMoveUp,
+-                  semanticLabel: '${l10n.docCaptureMoveUp}, $label',
+-                  icon: Icons.arrow_upward,
+-                  onPressed: canMoveUp ? onMoveUp : null,
+-                ),
+-              ),
+-              const SizedBox(width: AppSpacing.xs),
+-              Expanded(
+-                child: _PageAction(
+-                  label: l10n.docCaptureMoveDown,
+-                  semanticLabel: '${l10n.docCaptureMoveDown}, $label',
+-                  icon: Icons.arrow_downward,
+-                  onPressed: canMoveDown ? onMoveDown : null,
+-                ),
+-              ),
+-            ],
+-          ),
+-        ],
+-      ),
+-    );
+-  }
+-}
+-
+-class _Thumbnail extends StatelessWidget {
+-  const _Thumbnail({required this.path});
+-
+-  final String path;
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    final ThemeData theme = Theme.of(context);
+-
+-    // Existence is checked before the image pipeline is asked for anything.
+-    //
+-    // **Not belt-and-braces on top of `errorBuilder`.** `errorBuilder` runs when a decode
+-    // *fails*; a loader for a file that was never there does not fail so much as never
+-    // settle, and anything waiting for the frame to go quiet waits with it. It also
+-    // happens in production: Android reclaims camera temp files under storage pressure,
+-    // and a page whose file has gone must still draw its row so the user can retake it.
+-    final bool exists = File(path).existsSync();
+-
+-    return ExcludeSemantics(
+-      child: Container(
+-        // A page thumbnail, sized to the FND-1 scale rather than to a number: `iconLg`
+-        // wide and half again tall, which is roughly a portrait page.
+-        width: AppSizing.iconLg + AppSpacing.xl,
+-        height: AppSizing.iconLg + AppSpacing.huge - AppSpacing.xs,
+-        decoration: BoxDecoration(
+-          color: theme.colorScheme.surfaceContainerHighest,
+-          borderRadius: AppRadius.smAll,
+-        ),
+-        clipBehavior: Clip.antiAlias,
+-        child: exists
+-            ? Image.file(
+-                File(path),
+-                fit: BoxFit.cover,
+-                // DES-11 — decorative. The page's identity is its number, which the row's
+-                // heading already carries; describing the image would announce a
+-                // photograph of text as "image" and tell the user nothing they can use.
+-                excludeFromSemantics: true,
+-                errorBuilder: (BuildContext context, Object _, StackTrace? _) =>
+-                    _placeholder(theme),
+-              )
+-            : _placeholder(theme),
+-      ),
+-    );
+-  }
+-
+-  Widget _placeholder(ThemeData theme) => Icon(
+-    Icons.description_outlined,
+-    color: theme.colorScheme.onSurfaceVariant,
+-  );
+-}
+-
+-/// One page control — icon **and** text, never icon alone (SF-07, DES-27).
+-class _PageAction extends StatelessWidget {
+-  const _PageAction({
+-    required this.label,
+-    required this.semanticLabel,
+-    required this.icon,
+-    required this.onPressed,
+-  });
+-
+-  final String label;
+-  final String semanticLabel;
+-  final IconData icon;
+-  final VoidCallback? onPressed;
+-
+-  @override
+-  Widget build(BuildContext context) => Semantics(
+-    label: semanticLabel,
+-    button: true,
+-    enabled: onPressed != null,
+-    excludeSemantics: true,
+-    child: QTapTarget(
+-      child: OutlinedButton.icon(
+-        onPressed: onPressed,
+-        icon: Icon(icon, size: AppSizing.iconSm),
+-        label: Text(label),
+-      ),
+-    ),
+-  );
+-}
+diff --git a/apps/mobile/lib/features/documents/presentation/widgets/capture_page_row.dart b/apps/mobile/lib/features/documents/presentation/widgets/capture_page_row.dart
+new file mode 100644
+index 00000000..d28df88d
+--- /dev/null
++++ b/apps/mobile/lib/features/documents/presentation/widgets/capture_page_row.dart
+@@ -0,0 +1,174 @@
++import 'dart:io';
++
++import 'package:flutter/material.dart';
++
++import 'package:mobile/core/l10n/l10n.dart';
++import 'package:mobile/core/theme/app_tokens.dart';
++import 'package:mobile/features/documents/domain/capture_session.dart';
++import 'package:mobile/shared/widgets/widgets.dart';
++
++class CapturePageRow extends StatelessWidget {
++  const CapturePageRow({
++    super.key,
++    required this.page,
++    required this.position,
++    required this.total,
++    required this.canMoveUp,
++    required this.canMoveDown,
++    required this.onRetake,
++    required this.onRemove,
++    required this.onMoveUp,
++    required this.onMoveDown,
++  });
++
++  final CapturedPage page;
++  final int position;
++  final int total;
++  final bool canMoveUp;
++  final bool canMoveDown;
++  final VoidCallback onRetake;
++  final VoidCallback onRemove;
++  final VoidCallback onMoveUp;
++  final VoidCallback onMoveDown;
++
++  @override
++  Widget build(BuildContext context) {
++    final ThemeData theme = Theme.of(context);
++    final AppL10n l10n = context.l10n;
++    final String pageLabel = l10n.docCapturePageLabel(position, total);
++
++    return QCard(
++      child: Column(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: <Widget>[
++          Row(
++            children: <Widget>[
++              _Thumbnail(path: page.path),
++              const SizedBox(width: AppSpacing.sm),
++              Expanded(
++                child: Semantics(
++                  header: true,
++                  child: Text(pageLabel, style: theme.textTheme.titleMedium),
++                ),
++              ),
++            ],
++          ),
++          const SizedBox(height: AppSpacing.sm),
++          Row(
++            children: <Widget>[
++              Expanded(
++                child: _PageAction(
++                  key: Key('capture-page-${page.id}-retake'),
++                  label: l10n.docCaptureRetake,
++                  semanticLabel: '${l10n.docCaptureRetake}, $pageLabel',
++                  icon: Icons.refresh,
++                  onPressed: onRetake,
++                ),
++              ),
++              const SizedBox(width: AppSpacing.xs),
++              Expanded(
++                child: _PageAction(
++                  key: Key('capture-page-${page.id}-remove'),
++                  label: l10n.docCaptureRemove,
++                  semanticLabel: '${l10n.docCaptureRemove}, $pageLabel',
++                  icon: Icons.delete_outline,
++                  onPressed: onRemove,
++                ),
++              ),
++            ],
++          ),
++          const SizedBox(height: AppSpacing.xs),
++          Row(
++            children: <Widget>[
++              Expanded(
++                child: _PageAction(
++                  key: Key('capture-page-${page.id}-move-up'),
++                  label: l10n.docCaptureMoveUp,
++                  semanticLabel: '${l10n.docCaptureMoveUp}, $pageLabel',
++                  icon: Icons.arrow_upward,
++                  onPressed: canMoveUp ? onMoveUp : null,
++                ),
++              ),
++              const SizedBox(width: AppSpacing.xs),
++              Expanded(
++                child: _PageAction(
++                  key: Key('capture-page-${page.id}-move-down'),
++                  label: l10n.docCaptureMoveDown,
++                  semanticLabel: '${l10n.docCaptureMoveDown}, $pageLabel',
++                  icon: Icons.arrow_downward,
++                  onPressed: canMoveDown ? onMoveDown : null,
++                ),
++              ),
++            ],
++          ),
++        ],
++      ),
++    );
++  }
++}
++
++class _Thumbnail extends StatelessWidget {
++  const _Thumbnail({required this.path});
++
++  final String path;
++
++  @override
++  Widget build(BuildContext context) {
++    final ThemeData theme = Theme.of(context);
++    final File file = File(path);
++    return ExcludeSemantics(
++      child: Container(
++        width: AppSizing.iconLg + AppSpacing.xl,
++        height: AppSizing.iconLg + AppSpacing.huge - AppSpacing.xs,
++        decoration: BoxDecoration(
++          color: theme.colorScheme.surfaceContainerHighest,
++          borderRadius: AppRadius.smAll,
++        ),
++        clipBehavior: Clip.antiAlias,
++        child: file.existsSync()
++            ? Image.file(
++                file,
++                fit: BoxFit.cover,
++                excludeFromSemantics: true,
++                errorBuilder: (_, _, _) => _placeholder(theme),
++              )
++            : _placeholder(theme),
++      ),
++    );
++  }
++
++  Widget _placeholder(ThemeData theme) => Icon(
++    Icons.description_outlined,
++    color: theme.colorScheme.onSurfaceVariant,
++  );
++}
++
++class _PageAction extends StatelessWidget {
++  const _PageAction({
++    super.key,
++    required this.label,
++    required this.semanticLabel,
++    required this.icon,
++    required this.onPressed,
++  });
++
++  final String label;
++  final String semanticLabel;
++  final IconData icon;
++  final VoidCallback? onPressed;
++
++  @override
++  Widget build(BuildContext context) => Semantics(
++    label: semanticLabel,
++    button: true,
++    enabled: onPressed != null,
++    excludeSemantics: true,
++    child: QTapTarget(
++      child: OutlinedButton.icon(
++        onPressed: onPressed,
++        icon: Icon(icon, size: AppSizing.iconSm),
++        label: Text(label),
++      ),
++    ),
++  );
++}
+diff --git a/apps/mobile/lib/features/request/presentation/screens/booking_quote_screen.dart b/apps/mobile/lib/features/request/presentation/screens/booking_quote_screen.dart
+index 3d72d056..5547d478 100644
+--- a/apps/mobile/lib/features/request/presentation/screens/booking_quote_screen.dart
++++ b/apps/mobile/lib/features/request/presentation/screens/booking_quote_screen.dart
+@@ -1,13 +1,14 @@
+ import 'package:flutter/material.dart';
+ 
+ import 'package:mobile/core/analytics/analytics.dart';
+-import 'package:mobile/core/a11y/semantics_defaults.dart';
+ import 'package:mobile/core/l10n/l10n.dart';
+ import 'package:mobile/core/theme/app_tokens.dart';
+ import 'package:mobile/features/request/data/request_client.dart';
+-import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
++import 'package:mobile/features/request/presentation/widgets/booking_quote_content.dart';
+ import 'package:mobile/shared/widgets/widgets.dart';
+ 
++export 'package:mobile/features/request/presentation/widgets/request_sent_screen.dart';
++
+ /// The notary's price, and the two ways out of it (WIR-14, FR-REQ-06, FR-REQ-07).
+ ///
+ /// **This is the screen that precedes payment**, so this is where FR-REQ-05's rule bites:
+@@ -168,163 +169,15 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
+             ),
+           ),
+           const SizedBox(height: AppSpacing.md),
+-          if (value == null)
+-            QCard(
+-              tone: QCardTone.tinted,
+-              child: Row(
+-                crossAxisAlignment: CrossAxisAlignment.start,
+-                children: <Widget>[
+-                  const QIcon(QIcons.trackStatus, size: AppSizing.iconLg),
+-                  const SizedBox(width: AppSpacing.sm),
+-                  Expanded(
+-                    child: Text(
+-                      l10n.reqQuoteWaiting,
+-                      style: theme.textTheme.bodyLarge,
+-                    ),
+-                  ),
+-                ],
+-              ),
+-            )
+-          else ...<Widget>[
+-            if (value.breakdown case final breakdown?)
+-              RequestFeeCard(
+-                key: const Key('booking-quote-fee'),
+-                fee: breakdown,
+-              ),
+-            // **The ENP's own lines, not a platform breakdown** (`WN-181`). A quote prices
+-            // each instrument; writing it into `FeeBreakdown` would add "VAT ₱0" and
+-            // "Processing ₱0" beside a price whose composition nobody declared.
+-            if (value.documentLines.isNotEmpty) ...<Widget>[
+-              const SizedBox(height: AppSpacing.md),
+-              Text(
+-                l10n.reqQuotePerDocumentTitle,
+-                style: theme.textTheme.titleMedium,
+-              ),
+-              const SizedBox(height: AppSpacing.xxs),
+-              QCard(
+-                child: Column(
+-                  crossAxisAlignment: CrossAxisAlignment.start,
+-                  children: <Widget>[
+-                    for (final QuotedDocument line in value.documentLines)
+-                      Padding(
+-                        padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+-                        child: Row(
+-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+-                          children: <Widget>[
+-                            Expanded(
+-                              child: Text(
+-                                line.label,
+-                                style: theme.textTheme.bodyLarge,
+-                              ),
+-                            ),
+-                            const SizedBox(width: AppSpacing.sm),
+-                            Text(
+-                              PhFormats.currency(line.feePhp),
+-                              style: theme.textTheme.bodyLarge,
+-                            ),
+-                          ],
+-                        ),
+-                      ),
+-                  ],
+-                ),
+-              ),
+-            ],
+-            if (value.notes case final String note
+-                when note.trim().isNotEmpty) ...<Widget>[
+-              const SizedBox(height: AppSpacing.md),
+-              Text(l10n.reqQuoteNotesTitle, style: theme.textTheme.titleMedium),
+-              const SizedBox(height: AppSpacing.xxs),
+-              QCard(child: Text(note.trim(), style: theme.textTheme.bodyLarge)),
+-            ],
+-            if (needsSlot && !widget.isAccepted) ...<Widget>[
+-              const SizedBox(height: AppSpacing.md),
+-              Text(l10n.reqQuoteSlotsTitle, style: theme.textTheme.titleMedium),
+-              const SizedBox(height: AppSpacing.xxs),
+-              Text(l10n.reqQuoteSlotsIntro, style: theme.textTheme.bodyMedium),
+-              const SizedBox(height: AppSpacing.sm),
+-              for (final DateTime slot in value.offeredSlots)
+-                Padding(
+-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+-                  child: QOptionTile(
+-                    title: PhFormats.dateTime(slot),
+-                    semanticLabel: PhFormats.dateTime(slot),
+-                    trailing: _slot == slot
+-                        ? const QIcon(QIcons.success)
+-                        : null,
+-                    onTap: () => setState(() => _slot = slot),
+-                  ),
+-                ),
+-            ],
+-            if (widget.isAwaitingPayment && !widget.isAccepted) ...<Widget>[
+-              const SizedBox(height: AppSpacing.md),
+-              Semantics(
+-                liveRegion: true,
+-                child: QCard(
+-                  tone: QCardTone.tinted,
+-                  child: Column(
+-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+-                    children: <Widget>[
+-                      Row(
+-                        crossAxisAlignment: CrossAxisAlignment.start,
+-                        children: <Widget>[
+-                          const QIcon(
+-                            QIcons.trackStatus,
+-                            size: AppSizing.iconLg,
+-                          ),
+-                          const SizedBox(width: AppSpacing.sm),
+-                          Expanded(
+-                            child: Text(
+-                              l10n.reqQuotePayReturned,
+-                              style: theme.textTheme.bodyLarge,
+-                            ),
+-                          ),
+-                        ],
+-                      ),
+-                      const SizedBox(height: AppSpacing.sm),
+-                      // **Asked, never assumed** (`WN-186`). The user pays on the
+-                      // provider's page and nothing tells the app when they are done;
+-                      // returning from the browser is evidence of leaving it, not of
+-                      // paying. So this asks the server.
+-                      QButton.secondary(
+-                        label: l10n.reqQuotePayCheck,
+-                        onPressed: widget.isBusy ? null : widget.onCheckPayment,
+-                        disabledReason: widget.isBusy
+-                            ? l10n.shellLoadingBody
+-                            : null,
+-                        analyticsAction: 'request_quote_payment_checked',
+-                      ),
+-                    ],
+-                  ),
+-                ),
+-              ),
+-            ],
+-            if (widget.isAccepted) ...<Widget>[
+-              const SizedBox(height: AppSpacing.md),
+-              Semantics(
+-                liveRegion: true,
+-                child: QCard(
+-                  tone: QCardTone.tinted,
+-                  child: Row(
+-                    crossAxisAlignment: CrossAxisAlignment.start,
+-                    children: <Widget>[
+-                      const QIcon(QIcons.success, size: AppSizing.iconLg),
+-                      const SizedBox(width: AppSpacing.sm),
+-                      Expanded(
+-                        child: Text(
+-                          // The two outcomes are genuinely different and one sentence cannot
+-                          // cover both — the same distinction the web client draws.
+-                          value.isVideoMeeting
+-                              ? l10n.reqQuoteAcceptedVideo
+-                              : l10n.reqQuoteAcceptedInPerson,
+-                          style: theme.textTheme.bodyLarge,
+-                        ),
+-                      ),
+-                    ],
+-                  ),
+-                ),
+-              ),
+-            ],
+-          ],
++          BookingQuoteContent(
++            quote: value,
++            selectedSlot: _slot,
++            isAccepted: widget.isAccepted,
++            isAwaitingPayment: widget.isAwaitingPayment,
++            isBusy: widget.isBusy,
++            onSlotSelected: (DateTime slot) => setState(() => _slot = slot),
++            onCheckPayment: widget.onCheckPayment,
++          ),
+         ],
+       ),
+     );
+@@ -355,87 +208,3 @@ class _BlockedQuoteAction extends StatelessWidget {
+     ),
+   );
+ }
+-
+-/// The confirmation after `POST /appointments` (WIR-14, FR-REQ-02).
+-class RequestSentScreen extends StatelessWidget {
+-  const RequestSentScreen({
+-    super.key,
+-    required this.request,
+-    required this.onDone,
+-  });
+-
+-  final SubmittedRequest request;
+-  final VoidCallback onDone;
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    final ThemeData theme = Theme.of(context);
+-    final AppL10n l10n = context.l10n;
+-
+-    return QAnalyticsStep(
+-      flow: 'request',
+-      step: 'sent',
+-      index: 1,
+-      count: 1,
+-      child: QFormLayout(
+-        primaryAction: QButton.primary(
+-          label: l10n.commonContinue,
+-          onPressed: onDone,
+-          analyticsAction: 'request_sent_acknowledged',
+-        ),
+-        children: <Widget>[
+-          QBackControl(label: l10n.commonBack, onPressed: onDone),
+-          const SizedBox(height: AppSpacing.xs),
+-          const Center(
+-            child: QIllustration(
+-              QIllustrations.requestSent,
+-              height: AppSizing.illustrationMd,
+-              semantics: QImageSemantics.decorative(),
+-            ),
+-          ),
+-          const SizedBox(height: AppSpacing.xl),
+-          Semantics(
+-            header: true,
+-            child: Text(
+-              l10n.reqSentTitle,
+-              style: theme.textTheme.headlineMedium,
+-            ),
+-          ),
+-          const SizedBox(height: AppSpacing.sm),
+-          // Plain text, not `SelectableText`. Selectable text registers a long-press tap
+-          // target the height of one line, which is 25 logical pixels — below DES-20's 48,
+-          // and the a11y check catches it. A copy affordance would need a real 48-pixel
+-          // control; the reference is short enough to read aloud meanwhile.
+-          QCard(
+-            tone: QCardTone.neutral,
+-            child: Row(
+-              crossAxisAlignment: CrossAxisAlignment.start,
+-              children: <Widget>[
+-                const QIcon(QIcons.requests, size: AppSizing.iconMd),
+-                const SizedBox(width: AppSpacing.sm),
+-                Expanded(
+-                  child: Text(
+-                    l10n.reqSentReference(request.displayReference),
+-                    style: theme.textTheme.titleMedium,
+-                  ),
+-                ),
+-              ],
+-            ),
+-          ),
+-          const SizedBox(height: AppSpacing.sm),
+-          Text(l10n.reqSentBody, style: theme.textTheme.bodyLarge),
+-          if (request.wasAlreadyCreated) ...<Widget>[
+-            const SizedBox(height: AppSpacing.md),
+-            QCard(
+-              tone: QCardTone.tinted,
+-              child: Text(
+-                l10n.reqSentAlready,
+-                style: theme.textTheme.bodyMedium,
+-              ),
+-            ),
+-          ],
+-        ],
+-      ),
+-    );
+-  }
+-}
+diff --git a/apps/mobile/lib/features/request/presentation/screens/request_wizard_screen.dart b/apps/mobile/lib/features/request/presentation/screens/request_wizard_screen.dart
+index 6e0a45f7..d156bfda 100644
+--- a/apps/mobile/lib/features/request/presentation/screens/request_wizard_screen.dart
++++ b/apps/mobile/lib/features/request/presentation/screens/request_wizard_screen.dart
+@@ -3,18 +3,17 @@ import 'package:flutter/material.dart';
+ import 'package:mobile/core/analytics/analytics.dart';
+ import 'package:mobile/core/l10n/l10n.dart';
+ import 'package:mobile/core/theme/app_tokens.dart';
+-import 'package:mobile/features/documents/domain/document_type.dart';
+ import 'package:mobile/features/request/domain/fee_breakdown.dart';
+ import 'package:mobile/features/request/domain/notarial_act.dart';
+ import 'package:mobile/features/request/domain/request_draft.dart';
++import 'package:mobile/features/request/presentation/widgets/request_choice_steps.dart';
++import 'package:mobile/features/request/presentation/widgets/request_document_step.dart';
++import 'package:mobile/features/request/presentation/widgets/request_review_step.dart';
+ import 'package:mobile/shared/widgets/widgets.dart';
+ 
+-/// The notarisation request wizard (REQ-1, FR-REQ-01..05).
+-///
+-/// **One host, seven step bodies.** The progress indicator, the back control, the
+-/// analytics step and the "nothing is lost on Back" guarantee are properties of the host,
+-/// so a step cannot forget any of them — the same reasoning FND-4 gives for the support
+-/// affordance and NAV-1 for the shell.
++export 'package:mobile/features/request/presentation/widgets/request_fee_card.dart';
++
++/// Hosts request progress and navigation while focused widgets present each step.
+ class RequestWizardScreen extends StatelessWidget {
+   const RequestWizardScreen({
+     super.key,
+@@ -36,53 +35,16 @@ class RequestWizardScreen extends StatelessWidget {
+   final VoidCallback onBack;
+   final void Function(RequestDraft draft) onDraftChanged;
+   final VoidCallback onAdvance;
+-
+-  /// From `GET /appointments/directory`. Empty means assignment is automatic — the
+-  /// alternative FR-REQ-01 explicitly allows.
+-
+-  /// Whether [notaries] came from the cache because the server could not be reached
+-  /// (WIR-1, NFR-OFF-04). Reuses DOC-2's staleness pattern rather than a second one.
+-
+-  /// When the cached list was taken. Null when unknown — the notice says so rather than
+-  /// inventing a time.
+-
+-  /// In UTC; rendered in Asia/Manila (NFR-LOC-02).
+-
+-  /// `null` until the server quotes. **Never estimated here** (FR-REQ-05).
+   final FeeBreakdown? fee;
+-
+-  /// Client-owned, like ONB-10's review window. Omitted while unknown (`WN-045`).
+-
+-  /// The signed-in user's address, so they cannot invite themselves.
+-
+   final VoidCallback? onConfirm;
+-
+-  /// WIR-14 — what this notary will notarise, and what they charge (`GET
+-  /// /enp-document-types`). Fetched once the notary is known, because the prices are
+-  /// theirs and differ between ENPs.
+-
+-  /// Records the picked type ids on the draft. Null leaves the list read-only.
+-
+-  /// True while `POST /appointments` is in flight, so the action cannot be pressed twice —
+-  /// the cheapest half of not creating a duplicate booking.
+   final bool isSubmitting;
+-
+-  /// The instrument names offered on the document step (`WN-174`).
+   final List<String> instrumentTypes;
+-
+-  /// Records which instrument the upload is.
+   final void Function(String type)? onDocumentTypeChosen;
+-
+-  /// Opens DOC-1's add-document flow and returns with the file on the server.
+-  ///
+-  /// Null when the caller cannot provide it, which leaves the step showing its guidance
+-  /// and no button — never a button that does nothing (`WN-089`).
+   final VoidCallback? onAddDocument;
+ 
+   @override
+   Widget build(BuildContext context) {
+     final AppL10n l10n = context.l10n;
+-
+     return QAnalyticsStep(
+       flow: 'request',
+       step: step.name,
+@@ -97,12 +59,10 @@ class RequestWizardScreen extends StatelessWidget {
+               Padding(
+                 padding: const EdgeInsets.fromLTRB(
+                   AppSpacing.lg,
+-                  AppSpacing.md,
++                  AppSpacing.xl,
+                   AppSpacing.lg,
+                   0,
+                 ),
+-                // FND-1's component (DES-24), as the technical note requires — the same
+-                // indicator onboarding uses, so the wizard reads as the same product.
+                 child: QStepProgressBar(
+                   key: const Key('request-wizard-progress'),
+                   currentStep: step.position,
+@@ -116,13 +76,11 @@ class RequestWizardScreen extends StatelessWidget {
+                   padding: const EdgeInsets.only(left: AppSpacing.sm),
+                   child: QBackControl(
+                     label: l10n.commonBack,
+-                    // SF-21 / SF-25 — Back never loses anything, because the draft is
+-                    // written on every change rather than on leaving.
+                     onPressed: onBack,
+                   ),
+                 ),
+               ),
+-              Expanded(child: _body(context, l10n)),
++              Expanded(child: _body()),
+             ],
+           ),
+         ),
+@@ -130,29 +88,27 @@ class RequestWizardScreen extends StatelessWidget {
+     );
+   }
+ 
+-  Widget _body(BuildContext context, AppL10n l10n) => switch (step) {
+-    RequestStep.document => _DocumentStep(
++  Widget _body() => switch (step) {
++    RequestStep.document => RequestDocumentStep(
+       draft: draft,
+       onAdvance: onAdvance,
+       onAddDocument: onAddDocument,
+       instrumentTypes: instrumentTypes,
+       onDocumentTypeChosen: onDocumentTypeChosen,
+     ),
+-    RequestStep.act => _ActStep(
+-      draft: draft,
++    RequestStep.act => RequestActStep(
+       onChosen: (NotarialAct act) {
+         onDraftChanged(draft.copyWith(act: act));
+         onAdvance();
+       },
+     ),
+-    RequestStep.mode => _ModeStep(
+-      draft: draft,
++    RequestStep.mode => RequestModeStep(
+       onChosen: (SessionMode mode) {
+         onDraftChanged(draft.copyWith(mode: mode));
+         onAdvance();
+       },
+     ),
+-    RequestStep.review => _ReviewStep(
++    RequestStep.review => RequestReviewStep(
+       draft: draft,
+       fee: fee,
+       onConfirm: onConfirm,
+@@ -160,594 +116,3 @@ class RequestWizardScreen extends StatelessWidget {
+     ),
+   };
+ }
+-
+-/// Step 1 — which document. DOC-1 owns the picker; this step names the choice already made
+-/// and sends the user there when there is none.
+-class _DocumentStep extends StatelessWidget {
+-  const _DocumentStep({
+-    required this.draft,
+-    required this.onAdvance,
+-    this.onAddDocument,
+-    this.instrumentTypes = const <String>[],
+-    this.onDocumentTypeChosen,
+-  });
+-
+-  final RequestDraft draft;
+-  final VoidCallback onAdvance;
+-  final VoidCallback? onAddDocument;
+-  final List<String> instrumentTypes;
+-  final void Function(String type)? onDocumentTypeChosen;
+-
+-  /// Asks for the document's name when it is not on the list.
+-  ///
+-  /// A dialog rather than a step of its own: the list answers for most people, and giving
+-  /// the minority their own screen would lengthen the wizard for everyone.
+-  Future<void> _askForInstrument(BuildContext context, AppL10n l10n) async {
+-    final String? typed = await showDialog<String>(
+-      context: context,
+-      builder: (BuildContext context) =>
+-          _InstrumentDialog(initialValue: draft.documentType ?? ''),
+-    );
+-    final String answer = (typed ?? '').trim();
+-    if (answer.isNotEmpty) onDocumentTypeChosen?.call(answer);
+-  }
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    final AppL10n l10n = context.l10n;
+-    return QFormLayout(
+-      primaryAction: QButton.primary(
+-        label: l10n.commonContinue,
+-        // **Both answers, not just the file.** `documents[].documentType` is required by
+-        // the create contract, so a document with no instrument cannot be sent — and being
+-        // told that at submit, four steps later, is the trap `WN-076` describes.
+-        onPressed: draft.isComplete(RequestStep.document) ? onAdvance : null,
+-        disabledReason: draft.isComplete(RequestStep.document)
+-            ? null
+-            : draft.documentId == null
+-            ? l10n.docAddIntro
+-            : l10n.reqInstrumentIntro,
+-        analyticsAction: 'request_document_chosen',
+-      ),
+-      children: <Widget>[
+-        Text(
+-          l10n.docAddTitle,
+-          style: Theme.of(context).textTheme.headlineMedium,
+-        ),
+-        const SizedBox(height: AppSpacing.md),
+-        if (draft.documentTitle != null)
+-          QCard(
+-            child: Column(
+-              crossAxisAlignment: CrossAxisAlignment.start,
+-              children: <Widget>[
+-                Text(
+-                  draft.documentTitle!,
+-                  style: Theme.of(context).textTheme.titleMedium,
+-                ),
+-                // **The format the server stored** (`WN-222`). The title above is the
+-                // picked filename with its extension removed — correct, because a `.docx`
+-                // is converted on the way in and the picked extension would name a file
+-                // that no longer exists (`WN-178`) — but on its own it left this card
+-                // showing a bare word. Shown only when the server reported a type: an
+-                // older server reports none, and a mixed-format capture has no single
+-                // answer to give.
+-                if (DocumentType.fromMime(draft.documentMimeType)
+-                    case final DocumentType type) ...<Widget>[
+-                  const SizedBox(height: AppSpacing.xxs),
+-                  Text(
+-                    type.labelOf(l10n),
+-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+-                    ),
+-                  ),
+-                ],
+-              ],
+-            ),
+-          )
+-        else
+-          QGuidanceSlot(message: l10n.docAddIntro, tone: QCardTone.tinted),
+-        // **The step's own action, and the one thing it never had** (`WN-170`). Until this
+-        // existed nothing set `documentId`, so Continue was permanently disabled and no
+-        // request could be submitted — the wizard's first step was a dead end for every
+-        // user who had not arrived from a booking invitation.
+-        if (onAddDocument != null) ...<Widget>[
+-          const SizedBox(height: AppSpacing.md),
+-          QButton.secondary(
+-            label: draft.documentTitle == null
+-                ? l10n.docAddTitle
+-                : l10n.docCaptureRetake,
+-            onPressed: onAddDocument,
+-            analyticsAction: 'request_document_add',
+-          ),
+-        ],
+-        // **Which instrument this is** (`WN-174`). Offered only once there is a file,
+-        // because labelling a document nobody has chosen is a question about nothing.
+-        if (draft.documentId != null &&
+-            onDocumentTypeChosen != null) ...<Widget>[
+-          const SizedBox(height: AppSpacing.lg),
+-          Text(
+-            l10n.reqInstrumentTitle,
+-            style: Theme.of(context).textTheme.titleMedium,
+-          ),
+-          const SizedBox(height: AppSpacing.xxs),
+-          Text(
+-            l10n.reqInstrumentIntro,
+-            style: Theme.of(context).textTheme.bodyMedium,
+-          ),
+-          const SizedBox(height: AppSpacing.sm),
+-          for (final String type in instrumentTypes)
+-            Padding(
+-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+-              child: QOptionTile(
+-                title: type,
+-                semanticLabel: type,
+-                trailing: draft.documentType == type
+-                    ? const QIcon(QIcons.success)
+-                    : null,
+-                onTap: () => onDocumentTypeChosen!(type),
+-              ),
+-            ),
+-          // **Always present, and not only when the list fails.** The catalogue is the
+-          // common instruments, not every one: a document that is not on it is ordinary,
+-          // and a user holding one must not be stuck.
+-          QOptionTile(
+-            title: l10n.reqInstrumentOther,
+-            semanticLabel: l10n.reqInstrumentOther,
+-            onTap: () => _askForInstrument(context, l10n),
+-          ),
+-        ],
+-      ],
+-    );
+-  }
+-}
+-
+-/// Step 2 — the notarial act, in everyday terms (FR-REQ-02).
+-class _ActStep extends StatefulWidget {
+-  const _ActStep({required this.draft, required this.onChosen});
+-
+-  final RequestDraft draft;
+-  final void Function(NotarialAct act) onChosen;
+-
+-  @override
+-  State<_ActStep> createState() => _ActStepState();
+-}
+-
+-class _ActStepState extends State<_ActStep> {
+-  bool _comparing = false;
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    final ThemeData theme = Theme.of(context);
+-    final AppL10n l10n = context.l10n;
+-
+-    return SingleChildScrollView(
+-      padding: AppLayout.pagePadding,
+-      child: QReadableWidth(
+-        child: Column(
+-          crossAxisAlignment: CrossAxisAlignment.start,
+-          children: <Widget>[
+-            Text(l10n.reqActTitle, style: theme.textTheme.headlineMedium),
+-            const SizedBox(height: AppSpacing.xs),
+-            Text(l10n.reqActIntro, style: theme.textTheme.bodyLarge),
+-            const SizedBox(height: AppSpacing.md),
+-
+-            // The comparison helper is **optional** — the criterion says so, and a
+-            // mandatory explainer between the user and their choice is a step, not a help.
+-            Align(
+-              alignment: Alignment.centerLeft,
+-              child: QTapTarget(
+-                child: TextButton.icon(
+-                  onPressed: () => setState(() => _comparing = !_comparing),
+-                  icon: QIcon(
+-                    _comparing ? QIcons.next : QIcons.help,
+-                    size: AppSizing.iconSm,
+-                  ),
+-                  label: Text(l10n.reqActCompare),
+-                ),
+-              ),
+-            ),
+-            const SizedBox(height: AppSpacing.xs),
+-
+-            for (final NotarialAct act in NotarialAct.values)
+-              Padding(
+-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+-                child: QOptionTile(
+-                  title: act.labelOf(l10n),
+-                  description: _comparing
+-                      ? '${act.explanationOf(l10n)}\n${act.differenceOf(l10n)}'
+-                      : act.explanationOf(l10n),
+-                  semanticLabel:
+-                      '${act.labelOf(l10n)}. ${act.explanationOf(l10n)}'
+-                      '${_comparing ? ' ${act.differenceOf(l10n)}' : ''}',
+-                  onTap: () => widget.onChosen(act),
+-                ),
+-              ),
+-          ],
+-        ),
+-      ),
+-    );
+-  }
+-}
+-
+-/// Step 3 — how to meet.
+-class _ModeStep extends StatelessWidget {
+-  const _ModeStep({required this.draft, required this.onChosen});
+-
+-  final RequestDraft draft;
+-  final void Function(SessionMode mode) onChosen;
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    final AppL10n l10n = context.l10n;
+-    return SingleChildScrollView(
+-      padding: AppLayout.pagePadding,
+-      child: QReadableWidth(
+-        child: Column(
+-          crossAxisAlignment: CrossAxisAlignment.start,
+-          children: <Widget>[
+-            Text(
+-              l10n.reqModeTitle,
+-              style: Theme.of(context).textTheme.headlineMedium,
+-            ),
+-            const SizedBox(height: AppSpacing.md),
+-            for (final SessionMode mode in SessionMode.values)
+-              Padding(
+-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+-                child: QOptionTile(
+-                  title: mode.labelOf(l10n),
+-                  description: mode.explanationOf(l10n),
+-                  semanticLabel:
+-                      '${mode.labelOf(l10n)}. ${mode.explanationOf(l10n)}',
+-                  leadingIcon: QIcon(switch (mode) {
+-                    SessionMode.remote => QIcons.videoSession,
+-                    SessionMode.inPerson => QIcons.appointment,
+-                    SessionMode.hybrid => QIcons.trackStatus,
+-                  }),
+-                  onTap: () => onChosen(mode),
+-                ),
+-              ),
+-          ],
+-        ),
+-      ),
+-    );
+-  }
+-}
+-
+-/// Step 4 — what is being sent, and to whom it goes (`WN-174`).
+-///
+-/// **No notary is named here, because none has been chosen.** The documents go to the open
+-/// pool and a certified ENP claims them; the review says exactly that rather than showing an
+-/// empty "your notary" row.
+-class _ReviewStep extends StatelessWidget {
+-  const _ReviewStep({
+-    required this.draft,
+-    required this.fee,
+-    required this.onConfirm,
+-    this.isSubmitting = false,
+-  });
+-
+-  final RequestDraft draft;
+-  final FeeBreakdown? fee;
+-  final VoidCallback? onConfirm;
+-  final bool isSubmitting;
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    final ThemeData theme = Theme.of(context);
+-    final AppL10n l10n = context.l10n;
+-    final FeeBreakdown? quote = fee;
+-
+-    return QFormLayout(
+-      primaryAction: QButton.primary(
+-        key: const Key('request-review-action'),
+-        // WIR-14 — this **asks**, it does not pay. The quote only exists once the notary
+-        // has sent one, which cannot happen before the appointment is created, so gating
+-        // submission on a price gated it on something that can never be true here. The
+-        // price gate is still absolute — it now sits on the quote screen, which is the
+-        // screen that actually precedes payment (FR-REQ-05, `WN-078`).
+-        //
+-        // **Gated on the draft, not on the ENP's price list** (`WN-174`). It used to
+-        // require `documentTypeIds`, which is the notary's own priced catalogue — a list
+-        // this flow no longer collects, because no notary has been chosen to price
+-        // anything. `WN-078` had already found one gate here that could never be true;
+-        // this was a second one, left behind when the catalogue step was removed, and it
+-        // disabled the button on every request.
+-        label: l10n.reqReviewSend,
+-        // SF-08: whenever this is not pressable it must say why — including while a
+-        // submission is in flight, and when no handler was supplied at all.
+-        onPressed: isSubmitting || !draft.isReadyForReview ? null : onConfirm,
+-        disabledReason: !draft.isReadyForReview
+-            ? l10n.reqInstrumentIntro
+-            : (isSubmitting || onConfirm == null)
+-            ? l10n.shellLoadingBody
+-            : null,
+-        analyticsAction: 'request_submitted',
+-      ),
+-      children: <Widget>[
+-        Text(l10n.reqReviewTitle, style: theme.textTheme.headlineMedium),
+-        const SizedBox(height: AppSpacing.md),
+-
+-        KeyedSubtree(
+-          key: const Key('request-review-summary'),
+-          child: Column(
+-            crossAxisAlignment: CrossAxisAlignment.start,
+-            children: <Widget>[
+-              _ReviewRow(
+-                label: l10n.reqReviewDocument,
+-                value: draft.documentTitle,
+-                icon: QIcons.file,
+-              ),
+-              _ReviewRow(
+-                label: l10n.reqReviewAct,
+-                value: draft.act?.labelOf(l10n),
+-                icon: QIcons.notary,
+-              ),
+-              _ReviewRow(
+-                label: l10n.reqReviewMode,
+-                value: draft.mode?.labelOf(l10n),
+-                icon: QIcons.videoSession,
+-              ),
+-              _ReviewRow(
+-                label: l10n.reqReviewNotary,
+-                value: draft.notaryName ?? l10n.reqNotaryAssignedTitle,
+-                icon: QIcons.lawyer,
+-              ),
+-              _ReviewRow(
+-                label: l10n.reqReviewWhen,
+-                value: draft.isOnDemand
+-                    ? l10n.reqScheduleOnDemand
+-                    : draft.scheduledAt == null
+-                    ? null
+-                    : PhFormats.dateTime(draft.scheduledAt!),
+-                icon: QIcons.calendar,
+-              ),
+-              _ReviewRow(
+-                label: l10n.reqReviewParties,
+-                value: <String>[
+-                  l10n.reqReviewYou,
+-                  ...draft.signers.map((AdditionalSigner s) => s.name),
+-                ].join('\n'),
+-                icon: QIcons.inviteSigner,
+-              ),
+-            ],
+-          ),
+-        ),
+-
+-        const SizedBox(height: AppSpacing.lg),
+-        if (quote == null)
+-          QCard(
+-            tone: QCardTone.tinted,
+-            child: Text(
+-              l10n.reqReviewFeeUnavailable,
+-              style: theme.textTheme.bodyLarge,
+-            ),
+-          )
+-        else
+-          RequestFeeCard(key: const Key('request-review-fee'), fee: quote),
+-      ],
+-    );
+-  }
+-}
+-
+-/// The notary's own priced list (WIR-14, FR-REQ-01).
+-///
+-/// **Their prices, and it says so.** The total a user is quoted later includes convenience,
+-/// processing and VAT that these lines do not, so presenting a sum here as "the price"
+-/// would be a number the receipt disagrees with. The lines are shown, the sum is not.
+-class _ReviewRow extends StatelessWidget {
+-  const _ReviewRow({
+-    required this.label,
+-    required this.value,
+-    required this.icon,
+-  });
+-
+-  final String label;
+-  final String? value;
+-  final String icon;
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    final ThemeData theme = Theme.of(context);
+-    if (value == null) return const SizedBox.shrink();
+-    return Padding(
+-      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+-      child: Semantics(
+-        label: '$label: $value',
+-        excludeSemantics: true,
+-        child: Row(
+-          crossAxisAlignment: CrossAxisAlignment.start,
+-          children: <Widget>[
+-            QIcon(icon, size: AppSizing.iconMd),
+-            const SizedBox(width: AppSpacing.sm),
+-            Expanded(
+-              flex: 4,
+-              child: Text(
+-                label,
+-                style: theme.textTheme.bodyMedium?.copyWith(
+-                  color: theme.colorScheme.onSurfaceVariant,
+-                ),
+-              ),
+-            ),
+-            const SizedBox(width: AppSpacing.sm),
+-            Expanded(
+-              flex: 5,
+-              child: Text(
+-                value!,
+-                style: theme.textTheme.bodyMedium?.copyWith(
+-                  fontWeight: FontWeight.w600,
+-                  color: theme.colorScheme.onSurface,
+-                ),
+-                textAlign: TextAlign.end,
+-              ),
+-            ),
+-          ],
+-        ),
+-      ),
+-    );
+-  }
+-}
+-
+-/// The server's fee, itemised (FR-REQ-05).
+-///
+-/// Public because WIR-14's quote screen shows the same breakdown, and two fee cards is how
+-/// one of them ends up rounding differently from the other.
+-class RequestFeeCard extends StatelessWidget {
+-  const RequestFeeCard({super.key, required this.fee});
+-
+-  final FeeBreakdown fee;
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    final ThemeData theme = Theme.of(context);
+-    final AppL10n l10n = context.l10n;
+-
+-    return QCard(
+-      tone: QCardTone.tinted,
+-      child: Column(
+-        crossAxisAlignment: CrossAxisAlignment.start,
+-        children: <Widget>[
+-          // **The itemisation is shown only when it adds up.** An incomplete breakdown is
+-          // worse than none: it invites the user to believe they have seen every charge.
+-          if (fee.isConsistent) ...<Widget>[
+-            _FeeLine(
+-              label: l10n.reqReviewFeeNotarial,
+-              amountPhp: fee.notarialFeePhp,
+-            ),
+-            _FeeLine(
+-              label: l10n.reqReviewFeeConvenience,
+-              amountPhp: fee.convenienceFeePhp,
+-            ),
+-            _FeeLine(
+-              label: fee.processingFeeLabel ?? l10n.reqReviewFeeProcessing,
+-              amountPhp: fee.processingFeePhp,
+-            ),
+-            _FeeLine(label: l10n.reqReviewFeeVat, amountPhp: fee.vatPhp),
+-            const Divider(),
+-          ],
+-          Semantics(
+-            key: const Key('request-fee-final-content'),
+-            label:
+-                '${l10n.reqReviewTotal}: ${PhFormats.currency(fee.totalPhp)}. '
+-                '${l10n.reqReviewTotalInclusive}',
+-            excludeSemantics: true,
+-            child: Row(
+-              crossAxisAlignment: CrossAxisAlignment.start,
+-              children: <Widget>[
+-                const QIcon(QIcons.payment, size: AppSizing.iconLg),
+-                const SizedBox(width: AppSpacing.sm),
+-                Expanded(
+-                  child: Column(
+-                    crossAxisAlignment: CrossAxisAlignment.start,
+-                    children: <Widget>[
+-                      Text(
+-                        l10n.reqReviewTotal,
+-                        style: theme.textTheme.titleMedium,
+-                      ),
+-                      const SizedBox(height: AppSpacing.xxs),
+-                      Text(
+-                        PhFormats.currency(fee.totalPhp),
+-                        style: theme.textTheme.headlineMedium?.copyWith(
+-                          fontWeight: FontWeight.w700,
+-                        ),
+-                      ),
+-                      const SizedBox(height: AppSpacing.xxs),
+-                      Text(
+-                        l10n.reqReviewTotalInclusive,
+-                        style: theme.textTheme.bodyMedium,
+-                      ),
+-                    ],
+-                  ),
+-                ),
+-              ],
+-            ),
+-          ),
+-        ],
+-      ),
+-    );
+-  }
+-}
+-
+-class _FeeLine extends StatelessWidget {
+-  const _FeeLine({required this.label, required this.amountPhp});
+-
+-  final String label;
+-  final int amountPhp;
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    final ThemeData theme = Theme.of(context);
+-    return Padding(
+-      padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+-      child: Row(
+-        children: <Widget>[
+-          Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
+-          Text(
+-            PhFormats.currency(amountPhp),
+-            style: theme.textTheme.bodyMedium,
+-          ),
+-        ],
+-      ),
+-    );
+-  }
+-}
+-
+-/// The "name your document" dialog, which owns its own field controller.
+-///
+-/// **The controller has to outlive the dialog's exit animation.** This was a
+-/// `TextEditingController` created beside `showDialog` and disposed on the line after the
+-/// await — but the await returns when the route is *popped*, not when it is gone, and the
+-/// dialog keeps rebuilding all the way through its fade. The next frame reattached the
+-/// field's listeners to a controller that no longer existed:
+-///
+-///     A TextEditingController was used after being disposed.
+-///
+-/// Red screen, then a cascade of "deactivated widget's ancestor" as the half-built subtree
+-/// came apart. Reported from a device after backing out of Add Document.
+-///
+-/// Owning it in a `State` puts disposal where Flutter already sequences it — after the
+-/// route's transition finishes and the subtree is unmounted — rather than at a moment the
+-/// caller has to guess.
+-class _InstrumentDialog extends StatefulWidget {
+-  const _InstrumentDialog({required this.initialValue});
+-
+-  final String initialValue;
+-
+-  @override
+-  State<_InstrumentDialog> createState() => _InstrumentDialogState();
+-}
+-
+-class _InstrumentDialogState extends State<_InstrumentDialog> {
+-  late final TextEditingController _controller = TextEditingController(
+-    text: widget.initialValue,
+-  );
+-
+-  @override
+-  void dispose() {
+-    _controller.dispose();
+-    super.dispose();
+-  }
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    final AppL10n l10n = context.l10n;
+-    return AlertDialog(
+-      title: Text(l10n.reqInstrumentPrompt),
+-      content: TextField(
+-        controller: _controller,
+-        autofocus: true,
+-        textCapitalization: TextCapitalization.sentences,
+-        onSubmitted: (String value) => Navigator.of(context).pop(value),
+-      ),
+-      actions: <Widget>[
+-        TextButton(
+-          onPressed: () => Navigator.of(context).pop(),
+-          child: Text(l10n.commonCancel),
+-        ),
+-        TextButton(
+-          onPressed: () => Navigator.of(context).pop(_controller.text),
+-          child: Text(l10n.commonContinue),
+-        ),
+-      ],
+-    );
+-  }
+-}
+diff --git a/apps/mobile/lib/features/request/presentation/widgets/booking_quote_content.dart b/apps/mobile/lib/features/request/presentation/widgets/booking_quote_content.dart
+new file mode 100644
+index 00000000..1330fd44
+--- /dev/null
++++ b/apps/mobile/lib/features/request/presentation/widgets/booking_quote_content.dart
+@@ -0,0 +1,180 @@
++import 'package:flutter/material.dart';
++
++import 'package:mobile/core/l10n/l10n.dart';
++import 'package:mobile/core/theme/app_tokens.dart';
++import 'package:mobile/features/request/data/request_client.dart';
++import 'package:mobile/features/request/presentation/widgets/request_fee_card.dart';
++import 'package:mobile/shared/widgets/widgets.dart';
++
++class BookingQuoteContent extends StatelessWidget {
++  const BookingQuoteContent({
++    super.key,
++    required this.quote,
++    required this.selectedSlot,
++    required this.isAccepted,
++    required this.isAwaitingPayment,
++    required this.isBusy,
++    required this.onSlotSelected,
++    required this.onCheckPayment,
++  });
++
++  final BookingQuote? quote;
++  final DateTime? selectedSlot;
++  final bool isAccepted;
++  final bool isAwaitingPayment;
++  final bool isBusy;
++  final ValueChanged<DateTime> onSlotSelected;
++  final VoidCallback? onCheckPayment;
++
++  @override
++  Widget build(BuildContext context) {
++    final ThemeData theme = Theme.of(context);
++    final AppL10n l10n = context.l10n;
++    final BookingQuote? value = quote;
++    if (value == null) {
++      return QCard(
++        tone: QCardTone.tinted,
++        child: Row(
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: <Widget>[
++            const QIcon(QIcons.trackStatus, size: AppSizing.iconLg),
++            const SizedBox(width: AppSpacing.sm),
++            Expanded(
++              child: Text(
++                l10n.reqQuoteWaiting,
++                style: theme.textTheme.bodyLarge,
++              ),
++            ),
++          ],
++        ),
++      );
++    }
++
++    return Column(
++      crossAxisAlignment: CrossAxisAlignment.stretch,
++      children: <Widget>[
++        if (value.breakdown case final breakdown?)
++          RequestFeeCard(key: const Key('booking-quote-fee'), fee: breakdown),
++        if (value.documentLines.isNotEmpty) ...<Widget>[
++          const SizedBox(height: AppSpacing.md),
++          Text(
++            l10n.reqQuotePerDocumentTitle,
++            style: theme.textTheme.titleMedium,
++          ),
++          const SizedBox(height: AppSpacing.xxs),
++          QCard(
++            child: Column(
++              crossAxisAlignment: CrossAxisAlignment.start,
++              children: <Widget>[
++                for (final QuotedDocument line in value.documentLines)
++                  Padding(
++                    padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
++                    child: Row(
++                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
++                      children: <Widget>[
++                        Expanded(
++                          child: Text(
++                            line.label,
++                            style: theme.textTheme.bodyLarge,
++                          ),
++                        ),
++                        const SizedBox(width: AppSpacing.sm),
++                        Text(
++                          PhFormats.currency(line.feePhp),
++                          style: theme.textTheme.bodyLarge,
++                        ),
++                      ],
++                    ),
++                  ),
++              ],
++            ),
++          ),
++        ],
++        if (value.notes case final String note
++            when note.trim().isNotEmpty) ...<Widget>[
++          const SizedBox(height: AppSpacing.md),
++          Text(l10n.reqQuoteNotesTitle, style: theme.textTheme.titleMedium),
++          const SizedBox(height: AppSpacing.xxs),
++          QCard(child: Text(note.trim(), style: theme.textTheme.bodyLarge)),
++        ],
++        if (value.requiresSlot && !isAccepted) ...<Widget>[
++          const SizedBox(height: AppSpacing.md),
++          Text(l10n.reqQuoteSlotsTitle, style: theme.textTheme.titleMedium),
++          const SizedBox(height: AppSpacing.xxs),
++          Text(l10n.reqQuoteSlotsIntro, style: theme.textTheme.bodyMedium),
++          const SizedBox(height: AppSpacing.sm),
++          for (final DateTime slot in value.offeredSlots)
++            Padding(
++              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
++              child: QOptionTile(
++                title: PhFormats.dateTime(slot),
++                semanticLabel: PhFormats.dateTime(slot),
++                trailing: selectedSlot == slot
++                    ? const QIcon(QIcons.success)
++                    : null,
++                onTap: () => onSlotSelected(slot),
++              ),
++            ),
++        ],
++        if (isAwaitingPayment && !isAccepted) ...<Widget>[
++          const SizedBox(height: AppSpacing.md),
++          Semantics(
++            liveRegion: true,
++            child: QCard(
++              tone: QCardTone.tinted,
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.stretch,
++                children: <Widget>[
++                  Row(
++                    crossAxisAlignment: CrossAxisAlignment.start,
++                    children: <Widget>[
++                      const QIcon(QIcons.trackStatus, size: AppSizing.iconLg),
++                      const SizedBox(width: AppSpacing.sm),
++                      Expanded(
++                        child: Text(
++                          l10n.reqQuotePayReturned,
++                          style: theme.textTheme.bodyLarge,
++                        ),
++                      ),
++                    ],
++                  ),
++                  const SizedBox(height: AppSpacing.sm),
++                  QButton.secondary(
++                    label: l10n.reqQuotePayCheck,
++                    onPressed: isBusy ? null : onCheckPayment,
++                    disabledReason: isBusy ? l10n.shellLoadingBody : null,
++                    analyticsAction: 'request_quote_payment_checked',
++                  ),
++                ],
++              ),
++            ),
++          ),
++        ],
++        if (isAccepted) ...<Widget>[
++          const SizedBox(height: AppSpacing.md),
++          Semantics(
++            liveRegion: true,
++            child: QCard(
++              tone: QCardTone.tinted,
++              child: Row(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: <Widget>[
++                  const QIcon(QIcons.success, size: AppSizing.iconLg),
++                  const SizedBox(width: AppSpacing.sm),
++                  Expanded(
++                    child: Text(
++                      value.isVideoMeeting
++                          ? l10n.reqQuoteAcceptedVideo
++                          : l10n.reqQuoteAcceptedInPerson,
++                      style: theme.textTheme.bodyLarge,
++                    ),
++                  ),
++                ],
++              ),
++            ),
++          ),
++        ],
++      ],
++    );
++  }
++}
+diff --git a/apps/mobile/lib/features/request/presentation/widgets/request_choice_steps.dart b/apps/mobile/lib/features/request/presentation/widgets/request_choice_steps.dart
+new file mode 100644
+index 00000000..a51da67b
+--- /dev/null
++++ b/apps/mobile/lib/features/request/presentation/widgets/request_choice_steps.dart
+@@ -0,0 +1,191 @@
++import 'package:flutter/material.dart';
++
++import 'package:mobile/core/l10n/l10n.dart';
++import 'package:mobile/core/theme/app_tokens.dart';
++import 'package:mobile/features/request/domain/notarial_act.dart';
++import 'package:mobile/shared/widgets/widgets.dart';
++
++EdgeInsets _pagePadding(BuildContext context) => AppLayout.pagePadding.copyWith(
++  bottom: AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
++);
++
++class RequestActStep extends StatefulWidget {
++  const RequestActStep({super.key, required this.onChosen});
++
++  final void Function(NotarialAct act) onChosen;
++
++  @override
++  State<RequestActStep> createState() => _RequestActStepState();
++}
++
++class _RequestActStepState extends State<RequestActStep> {
++  bool _comparing = false;
++
++  @override
++  Widget build(BuildContext context) {
++    final ThemeData theme = Theme.of(context);
++    final AppL10n l10n = context.l10n;
++
++    return SingleChildScrollView(
++      key: const Key('request-act-scroll'),
++      padding: _pagePadding(context),
++      child: QReadableWidth(
++        child: Column(
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: <Widget>[
++            Text(l10n.reqActTitle, style: theme.textTheme.headlineMedium),
++            const SizedBox(height: AppSpacing.xs),
++            Text(l10n.reqActIntro, style: theme.textTheme.bodyMedium),
++            const SizedBox(height: AppSpacing.sm),
++            Align(
++              alignment: Alignment.centerLeft,
++              child: QTapTarget(
++                child: TextButton.icon(
++                  onPressed: () => setState(() => _comparing = !_comparing),
++                  icon: QIcon(
++                    _comparing ? QIcons.next : QIcons.help,
++                    size: AppSizing.iconSm,
++                  ),
++                  label: Text(l10n.reqActCompare),
++                ),
++              ),
++            ),
++            const SizedBox(height: AppSpacing.xxs),
++            for (final NotarialAct act in NotarialAct.values)
++              Padding(
++                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
++                child: _ExplainedOption(
++                  actionKey: Key('request-act-option-${act.name}'),
++                  title: act.labelOf(l10n),
++                  description: _comparing
++                      ? '${act.explanationOf(l10n)}\n${act.differenceOf(l10n)}'
++                      : act.explanationOf(l10n),
++                  semanticLabel:
++                      '${act.labelOf(l10n)}. ${act.explanationOf(l10n)}'
++                      '${_comparing ? ' ${act.differenceOf(l10n)}' : ''}',
++                  onTap: () => widget.onChosen(act),
++                ),
++              ),
++          ],
++        ),
++      ),
++    );
++  }
++}
++
++class RequestModeStep extends StatelessWidget {
++  const RequestModeStep({super.key, required this.onChosen});
++
++  final void Function(SessionMode mode) onChosen;
++
++  @override
++  Widget build(BuildContext context) {
++    final AppL10n l10n = context.l10n;
++    return SingleChildScrollView(
++      key: const Key('request-mode-scroll'),
++      padding: _pagePadding(context),
++      child: QReadableWidth(
++        child: Column(
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: <Widget>[
++            Text(
++              l10n.reqModeTitle,
++              style: Theme.of(context).textTheme.headlineMedium,
++            ),
++            const SizedBox(height: AppSpacing.md),
++            for (final SessionMode mode in SessionMode.values)
++              Padding(
++                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
++                child: _ExplainedOption(
++                  actionKey: Key('request-mode-option-${mode.name}'),
++                  title: mode.labelOf(l10n),
++                  description: mode.explanationOf(l10n),
++                  semanticLabel:
++                      '${mode.labelOf(l10n)}. ${mode.explanationOf(l10n)}',
++                  icon: QIcon(switch (mode) {
++                    SessionMode.remote => QIcons.videoSession,
++                    SessionMode.inPerson => QIcons.appointment,
++                    SessionMode.hybrid => QIcons.trackStatus,
++                  }),
++                  onTap: () => onChosen(mode),
++                ),
++              ),
++          ],
++        ),
++      ),
++    );
++  }
++}
++
++class _ExplainedOption extends StatelessWidget {
++  const _ExplainedOption({
++    required this.actionKey,
++    required this.title,
++    required this.description,
++    required this.semanticLabel,
++    this.icon,
++    required this.onTap,
++  });
++
++  final Key actionKey;
++  final String title;
++  final String description;
++  final String semanticLabel;
++  final Widget? icon;
++  final VoidCallback onTap;
++
++  @override
++  Widget build(BuildContext context) {
++    final ThemeData theme = Theme.of(context);
++    return Column(
++      crossAxisAlignment: CrossAxisAlignment.start,
++      children: <Widget>[
++        QCard(
++          key: actionKey,
++          semanticLabel: semanticLabel,
++          onTap: onTap,
++          padding: const EdgeInsets.symmetric(
++            horizontal: AppSpacing.sm,
++            vertical: AppSpacing.xs,
++          ),
++          child: Row(
++            children: <Widget>[
++              if (icon case final Widget leading) ...<Widget>[
++                leading,
++                const SizedBox(width: AppSpacing.sm),
++              ],
++              Expanded(
++                child: Text(
++                  title,
++                  style: theme.textTheme.labelLarge?.copyWith(
++                    fontWeight: FontWeight.w700,
++                  ),
++                ),
++              ),
++              const SizedBox(width: AppSpacing.xs),
++              Icon(
++                Icons.chevron_right,
++                size: AppSizing.iconMd,
++                color: theme.colorScheme.onSurfaceVariant,
++              ),
++            ],
++          ),
++        ),
++        Padding(
++          padding: const EdgeInsets.fromLTRB(
++            AppSpacing.sm,
++            AppSpacing.xxs,
++            AppSpacing.sm,
++            AppSpacing.xs,
++          ),
++          child: Text(
++            description,
++            style: theme.textTheme.bodySmall?.copyWith(
++              color: theme.colorScheme.onSurfaceVariant,
++            ),
++          ),
++        ),
++      ],
++    );
++  }
++}
+diff --git a/apps/mobile/lib/features/request/presentation/widgets/request_document_step.dart b/apps/mobile/lib/features/request/presentation/widgets/request_document_step.dart
+new file mode 100644
+index 00000000..0cd013fb
+--- /dev/null
++++ b/apps/mobile/lib/features/request/presentation/widgets/request_document_step.dart
+@@ -0,0 +1,170 @@
++import 'package:flutter/material.dart';
++
++import 'package:mobile/core/l10n/l10n.dart';
++import 'package:mobile/core/theme/app_tokens.dart';
++import 'package:mobile/features/documents/domain/document_type.dart';
++import 'package:mobile/features/request/domain/request_draft.dart';
++import 'package:mobile/shared/widgets/widgets.dart';
++
++class RequestDocumentStep extends StatelessWidget {
++  const RequestDocumentStep({
++    super.key,
++    required this.draft,
++    required this.onAdvance,
++    this.onAddDocument,
++    this.instrumentTypes = const <String>[],
++    this.onDocumentTypeChosen,
++  });
++
++  final RequestDraft draft;
++  final VoidCallback onAdvance;
++  final VoidCallback? onAddDocument;
++  final List<String> instrumentTypes;
++  final void Function(String type)? onDocumentTypeChosen;
++
++  Future<void> _askForInstrument(BuildContext context) async {
++    final String? typed = await showDialog<String>(
++      context: context,
++      builder: (_) => _InstrumentDialog(initialValue: draft.documentType ?? ''),
++    );
++    final String answer = (typed ?? '').trim();
++    if (answer.isNotEmpty) onDocumentTypeChosen?.call(answer);
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final AppL10n l10n = context.l10n;
++    final ThemeData theme = Theme.of(context);
++    final bool complete = draft.isComplete(RequestStep.document);
++
++    return QFormLayout(
++      padding: AppLayout.pagePadding.copyWith(
++        bottom: AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
++      ),
++      primaryAction: Semantics(
++        key: const Key('request-document-action-region'),
++        container: true,
++        child: QButton.primary(
++          label: l10n.commonContinue,
++          onPressed: complete ? onAdvance : null,
++          disabledReason: complete
++              ? null
++              : draft.documentId == null
++              ? l10n.docAddIntro
++              : l10n.reqInstrumentIntro,
++          analyticsAction: 'request_document_chosen',
++        ),
++      ),
++      children: <Widget>[
++        Text(l10n.docAddTitle, style: theme.textTheme.headlineMedium),
++        const SizedBox(height: AppSpacing.md),
++        if (draft.documentTitle != null)
++          QCard(
++            child: Column(
++              crossAxisAlignment: CrossAxisAlignment.start,
++              children: <Widget>[
++                Text(draft.documentTitle!, style: theme.textTheme.titleMedium),
++                if (DocumentType.fromMime(draft.documentMimeType)
++                    case final DocumentType type) ...<Widget>[
++                  const SizedBox(height: AppSpacing.xxs),
++                  Text(
++                    type.labelOf(l10n),
++                    style: theme.textTheme.bodySmall?.copyWith(
++                      color: theme.colorScheme.onSurfaceVariant,
++                    ),
++                  ),
++                ],
++              ],
++            ),
++          )
++        else
++          QGuidanceSlot(message: l10n.docAddIntro, tone: QCardTone.tinted),
++        if (onAddDocument != null) ...<Widget>[
++          const SizedBox(height: AppSpacing.md),
++          QButton.secondary(
++            key: const Key('request-document-add-action'),
++            label: draft.documentTitle == null
++                ? l10n.docAddTitle
++                : l10n.docCaptureRetake,
++            onPressed: onAddDocument,
++            analyticsAction: 'request_document_add',
++          ),
++        ],
++        if (draft.documentId != null &&
++            onDocumentTypeChosen != null) ...<Widget>[
++          const SizedBox(height: AppSpacing.lg),
++          Text(l10n.reqInstrumentTitle, style: theme.textTheme.titleMedium),
++          const SizedBox(height: AppSpacing.xxs),
++          Text(l10n.reqInstrumentIntro, style: theme.textTheme.bodyMedium),
++          const SizedBox(height: AppSpacing.sm),
++          for (final (int index, String type) in instrumentTypes.indexed)
++            Padding(
++              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
++              child: QOptionTile(
++                key: Key('request-instrument-option-$index'),
++                title: type,
++                semanticLabel: type,
++                compact: true,
++                trailing: draft.documentType == type
++                    ? const QIcon(QIcons.success)
++                    : null,
++                onTap: () => onDocumentTypeChosen!(type),
++              ),
++            ),
++          QOptionTile(
++            key: const Key('request-instrument-option-other'),
++            title: l10n.reqInstrumentOther,
++            semanticLabel: l10n.reqInstrumentOther,
++            compact: true,
++            onTap: () => _askForInstrument(context),
++          ),
++        ],
++      ],
++    );
++  }
++}
++
++class _InstrumentDialog extends StatefulWidget {
++  const _InstrumentDialog({required this.initialValue});
++
++  final String initialValue;
++
++  @override
++  State<_InstrumentDialog> createState() => _InstrumentDialogState();
++}
++
++class _InstrumentDialogState extends State<_InstrumentDialog> {
++  late final TextEditingController _controller = TextEditingController(
++    text: widget.initialValue,
++  );
++
++  @override
++  void dispose() {
++    _controller.dispose();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final AppL10n l10n = context.l10n;
++    return AlertDialog(
++      title: Text(l10n.reqInstrumentPrompt),
++      content: TextField(
++        controller: _controller,
++        autofocus: true,
++        textCapitalization: TextCapitalization.sentences,
++        onSubmitted: (String value) => Navigator.of(context).pop(value),
++      ),
++      actions: <Widget>[
++        TextButton(
++          onPressed: () => Navigator.of(context).pop(),
++          child: Text(l10n.commonCancel),
++        ),
++        TextButton(
++          onPressed: () => Navigator.of(context).pop(_controller.text),
++          child: Text(l10n.commonContinue),
++        ),
++      ],
++    );
++  }
++}
+diff --git a/apps/mobile/lib/features/request/presentation/widgets/request_fee_card.dart b/apps/mobile/lib/features/request/presentation/widgets/request_fee_card.dart
+new file mode 100644
+index 00000000..eb5a8412
+--- /dev/null
++++ b/apps/mobile/lib/features/request/presentation/widgets/request_fee_card.dart
+@@ -0,0 +1,103 @@
++import 'package:flutter/material.dart';
++
++import 'package:mobile/core/l10n/l10n.dart';
++import 'package:mobile/core/theme/app_tokens.dart';
++import 'package:mobile/features/request/domain/fee_breakdown.dart';
++import 'package:mobile/shared/widgets/widgets.dart';
++
++class RequestFeeCard extends StatelessWidget {
++  const RequestFeeCard({super.key, required this.fee});
++
++  final FeeBreakdown fee;
++
++  @override
++  Widget build(BuildContext context) {
++    final ThemeData theme = Theme.of(context);
++    final AppL10n l10n = context.l10n;
++
++    return QCard(
++      tone: QCardTone.tinted,
++      child: Column(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: <Widget>[
++          if (fee.isConsistent) ...<Widget>[
++            _FeeLine(
++              label: l10n.reqReviewFeeNotarial,
++              amountPhp: fee.notarialFeePhp,
++            ),
++            _FeeLine(
++              label: l10n.reqReviewFeeConvenience,
++              amountPhp: fee.convenienceFeePhp,
++            ),
++            _FeeLine(
++              label: fee.processingFeeLabel ?? l10n.reqReviewFeeProcessing,
++              amountPhp: fee.processingFeePhp,
++            ),
++            _FeeLine(label: l10n.reqReviewFeeVat, amountPhp: fee.vatPhp),
++            const Divider(),
++          ],
++          Semantics(
++            key: const Key('request-fee-final-content'),
++            label:
++                '${l10n.reqReviewTotal}: ${PhFormats.currency(fee.totalPhp)}. '
++                '${l10n.reqReviewTotalInclusive}',
++            excludeSemantics: true,
++            child: Row(
++              crossAxisAlignment: CrossAxisAlignment.start,
++              children: <Widget>[
++                const QIcon(QIcons.payment, size: AppSizing.iconLg),
++                const SizedBox(width: AppSpacing.sm),
++                Expanded(
++                  child: Column(
++                    crossAxisAlignment: CrossAxisAlignment.start,
++                    children: <Widget>[
++                      Text(
++                        l10n.reqReviewTotal,
++                        style: theme.textTheme.titleMedium,
++                      ),
++                      const SizedBox(height: AppSpacing.xxs),
++                      Text(
++                        PhFormats.currency(fee.totalPhp),
++                        style: theme.textTheme.headlineMedium?.copyWith(
++                          fontWeight: FontWeight.w700,
++                        ),
++                      ),
++                      const SizedBox(height: AppSpacing.xxs),
++                      Text(
++                        l10n.reqReviewTotalInclusive,
++                        style: theme.textTheme.bodyMedium,
++                      ),
++                    ],
++                  ),
++                ),
++              ],
++            ),
++          ),
++        ],
++      ),
++    );
++  }
++}
++
++class _FeeLine extends StatelessWidget {
++  const _FeeLine({required this.label, required this.amountPhp});
++
++  final String label;
++  final int amountPhp;
++
++  @override
++  Widget build(BuildContext context) => Padding(
++    padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
++    child: Row(
++      children: <Widget>[
++        Expanded(
++          child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
++        ),
++        Text(
++          PhFormats.currency(amountPhp),
++          style: Theme.of(context).textTheme.bodyMedium,
++        ),
++      ],
++    ),
++  );
++}
+diff --git a/apps/mobile/lib/features/request/presentation/widgets/request_review_step.dart b/apps/mobile/lib/features/request/presentation/widgets/request_review_step.dart
+new file mode 100644
+index 00000000..d09f380a
+--- /dev/null
++++ b/apps/mobile/lib/features/request/presentation/widgets/request_review_step.dart
+@@ -0,0 +1,160 @@
++import 'package:flutter/material.dart';
++
++import 'package:mobile/core/l10n/l10n.dart';
++import 'package:mobile/core/theme/app_tokens.dart';
++import 'package:mobile/features/request/domain/fee_breakdown.dart';
++import 'package:mobile/features/request/domain/request_draft.dart';
++import 'package:mobile/features/request/presentation/widgets/request_fee_card.dart';
++import 'package:mobile/shared/widgets/widgets.dart';
++
++class RequestReviewStep extends StatelessWidget {
++  const RequestReviewStep({
++    super.key,
++    required this.draft,
++    required this.fee,
++    required this.onConfirm,
++    this.isSubmitting = false,
++  });
++
++  final RequestDraft draft;
++  final FeeBreakdown? fee;
++  final VoidCallback? onConfirm;
++  final bool isSubmitting;
++
++  @override
++  Widget build(BuildContext context) {
++    final ThemeData theme = Theme.of(context);
++    final AppL10n l10n = context.l10n;
++
++    return QFormLayout(
++      padding: AppLayout.pagePadding.copyWith(
++        bottom: AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
++      ),
++      primaryAction: QButton.primary(
++        key: const Key('request-review-action'),
++        label: l10n.reqReviewSend,
++        onPressed: isSubmitting || !draft.isReadyForReview ? null : onConfirm,
++        disabledReason: !draft.isReadyForReview
++            ? l10n.reqInstrumentIntro
++            : (isSubmitting || onConfirm == null)
++            ? l10n.shellLoadingBody
++            : null,
++        analyticsAction: 'request_submitted',
++      ),
++      children: <Widget>[
++        Text(l10n.reqReviewTitle, style: theme.textTheme.headlineMedium),
++        const SizedBox(height: AppSpacing.md),
++        KeyedSubtree(
++          key: const Key('request-review-summary'),
++          child: Column(
++            crossAxisAlignment: CrossAxisAlignment.start,
++            children: <Widget>[
++              _ReviewRow(
++                label: l10n.reqReviewDocument,
++                value: draft.documentTitle,
++                icon: QIcons.file,
++              ),
++              _ReviewRow(
++                label: l10n.reqReviewAct,
++                value: draft.act?.labelOf(l10n),
++                icon: QIcons.notary,
++              ),
++              _ReviewRow(
++                label: l10n.reqReviewMode,
++                value: draft.mode?.labelOf(l10n),
++                icon: QIcons.videoSession,
++              ),
++              _ReviewRow(
++                label: l10n.reqReviewNotary,
++                value: draft.notaryName ?? l10n.reqNotaryAssignedTitle,
++                icon: QIcons.lawyer,
++              ),
++              _ReviewRow(
++                label: l10n.reqReviewWhen,
++                value: draft.isOnDemand
++                    ? l10n.reqScheduleOnDemand
++                    : draft.scheduledAt == null
++                    ? null
++                    : PhFormats.dateTime(draft.scheduledAt!),
++                icon: QIcons.calendar,
++              ),
++              _ReviewRow(
++                label: l10n.reqReviewParties,
++                value: <String>[
++                  l10n.reqReviewYou,
++                  ...draft.signers.map(
++                    (AdditionalSigner signer) => signer.name,
++                  ),
++                ].join('\n'),
++                icon: QIcons.inviteSigner,
++              ),
++            ],
++          ),
++        ),
++        const SizedBox(height: AppSpacing.lg),
++        if (fee == null)
++          QCard(
++            tone: QCardTone.tinted,
++            child: Text(
++              l10n.reqReviewFeeUnavailable,
++              style: theme.textTheme.bodyLarge,
++            ),
++          )
++        else
++          RequestFeeCard(key: const Key('request-review-fee'), fee: fee!),
++      ],
++    );
++  }
++}
++
++class _ReviewRow extends StatelessWidget {
++  const _ReviewRow({
++    required this.label,
++    required this.value,
++    required this.icon,
++  });
++
++  final String label;
++  final String? value;
++  final String icon;
++
++  @override
++  Widget build(BuildContext context) {
++    final ThemeData theme = Theme.of(context);
++    if (value == null) return const SizedBox.shrink();
++    return Padding(
++      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
++      child: Semantics(
++        label: '$label: $value',
++        excludeSemantics: true,
++        child: Row(
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: <Widget>[
++            QIcon(icon, size: AppSizing.iconMd),
++            const SizedBox(width: AppSpacing.sm),
++            Expanded(
++              flex: 4,
++              child: Text(
++                label,
++                style: theme.textTheme.bodyMedium?.copyWith(
++                  color: theme.colorScheme.onSurfaceVariant,
++                ),
++              ),
++            ),
++            const SizedBox(width: AppSpacing.sm),
++            Expanded(
++              flex: 5,
++              child: Text(
++                value!,
++                style: theme.textTheme.bodyMedium?.copyWith(
++                  fontWeight: FontWeight.w600,
++                ),
++                textAlign: TextAlign.end,
++              ),
++            ),
++          ],
++        ),
++      ),
++    );
++  }
++}
+diff --git a/apps/mobile/lib/features/request/presentation/widgets/request_sent_screen.dart b/apps/mobile/lib/features/request/presentation/widgets/request_sent_screen.dart
+new file mode 100644
+index 00000000..503c3025
+--- /dev/null
++++ b/apps/mobile/lib/features/request/presentation/widgets/request_sent_screen.dart
+@@ -0,0 +1,90 @@
++import 'package:flutter/material.dart';
++
++import 'package:mobile/core/a11y/semantics_defaults.dart';
++import 'package:mobile/core/analytics/analytics.dart';
++import 'package:mobile/core/l10n/l10n.dart';
++import 'package:mobile/core/theme/app_tokens.dart';
++import 'package:mobile/features/request/data/request_client.dart';
++import 'package:mobile/shared/widgets/widgets.dart';
++
++class RequestSentScreen extends StatelessWidget {
++  const RequestSentScreen({
++    super.key,
++    required this.request,
++    required this.onDone,
++  });
++
++  final SubmittedRequest request;
++  final VoidCallback onDone;
++
++  @override
++  Widget build(BuildContext context) {
++    final ThemeData theme = Theme.of(context);
++    final AppL10n l10n = context.l10n;
++    return QAnalyticsStep(
++      flow: 'request',
++      step: 'sent',
++      index: 1,
++      count: 1,
++      child: QFormLayout(
++        padding: AppLayout.pagePadding.copyWith(
++          bottom: AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
++        ),
++        primaryAction: QButton.primary(
++          key: const Key('request-sent-action'),
++          label: l10n.commonContinue,
++          onPressed: onDone,
++          analyticsAction: 'request_sent_acknowledged',
++        ),
++        children: <Widget>[
++          QBackControl(label: l10n.commonBack, onPressed: onDone),
++          const SizedBox(height: AppSpacing.xs),
++          Center(
++            child: QIllustration(
++              QIllustrations.requestSent,
++              height: AppSizing.illustrationSm,
++              semantics: QImageSemantics.decorative(),
++            ),
++          ),
++          const SizedBox(height: AppSpacing.lg),
++          Semantics(
++            header: true,
++            child: Text(
++              l10n.reqSentTitle,
++              style: theme.textTheme.headlineMedium,
++            ),
++          ),
++          const SizedBox(height: AppSpacing.sm),
++          QCard(
++            tone: QCardTone.neutral,
++            child: Row(
++              crossAxisAlignment: CrossAxisAlignment.start,
++              children: <Widget>[
++                const QIcon(QIcons.requests, size: AppSizing.iconMd),
++                const SizedBox(width: AppSpacing.sm),
++                Expanded(
++                  child: Text(
++                    l10n.reqSentReference(request.displayReference),
++                    style: theme.textTheme.titleMedium,
++                  ),
++                ),
++              ],
++            ),
++          ),
++          const SizedBox(height: AppSpacing.sm),
++          Text(l10n.reqSentBody, style: theme.textTheme.bodyLarge),
++          if (request.wasAlreadyCreated) ...<Widget>[
++            const SizedBox(height: AppSpacing.md),
++            QCard(
++              tone: QCardTone.tinted,
++              child: Text(
++                l10n.reqSentAlready,
++                style: theme.textTheme.bodyMedium,
++              ),
++            ),
++          ],
++        ],
++      ),
++    );
++  }
++}
+diff --git a/apps/mobile/test/features/request/req2_quote_test.dart b/apps/mobile/test/features/request/req2_quote_test.dart
+index 8da25c79..8978bd98 100644
+--- a/apps/mobile/test/features/request/req2_quote_test.dart
++++ b/apps/mobile/test/features/request/req2_quote_test.dart
+@@ -129,12 +129,12 @@ void main() {
+       // "Your online meeting will be ready" and "visit your notary in person" are genuinely
+       // different outcomes; one sentence cannot cover both, and the web client draws the
+       // same distinction.
+-      final String screen = read(
+-        'lib/features/request/presentation/screens/booking_quote_screen.dart',
++      final String content = read(
++        'lib/features/request/presentation/widgets/booking_quote_content.dart',
+       );
+-      expect(screen, contains('value.isVideoMeeting'));
+-      expect(screen, contains('reqQuoteAcceptedVideo'));
+-      expect(screen, contains('reqQuoteAcceptedInPerson'));
++      expect(content, contains('value.isVideoMeeting'));
++      expect(content, contains('reqQuoteAcceptedVideo'));
++      expect(content, contains('reqQuoteAcceptedInPerson'));
+     });
+   });
+ 
+@@ -189,11 +189,11 @@ void main() {
+     });
+ 
+     test('the lines are shown, not folded into a platform breakdown', () {
+-      final String screen = read(
+-        'lib/features/request/presentation/screens/booking_quote_screen.dart',
++      final String content = read(
++        'lib/features/request/presentation/widgets/booking_quote_content.dart',
+       );
+-      expect(screen, contains('value.documentLines.isNotEmpty'));
+-      expect(screen, contains('reqQuotePerDocumentTitle'));
++      expect(content, contains('value.documentLines.isNotEmpty'));
++      expect(content, contains('reqQuotePerDocumentTitle'));
+     });
+   });
+ 
+diff --git a/apps/mobile/test/features/request/task4_request_integration_geometry_test.dart b/apps/mobile/test/features/request/task4_request_integration_geometry_test.dart
+new file mode 100644
+index 00000000..3954d4af
+--- /dev/null
++++ b/apps/mobile/test/features/request/task4_request_integration_geometry_test.dart
+@@ -0,0 +1,266 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++import 'package:mobile/core/support/support.dart';
++import 'package:mobile/core/theme/app_tokens.dart';
++import 'package:mobile/features/documents/domain/capture_session.dart';
++import 'package:mobile/features/documents/presentation/screens/capture_pages_screen.dart';
++import 'package:mobile/features/request/data/request_client.dart';
++import 'package:mobile/features/request/domain/notarial_act.dart';
++import 'package:mobile/features/request/domain/request_draft.dart';
++import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
++import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
++
++import '../../support/harness.dart';
++
++const Size _reference = Size(390, 844);
++const Size _compact = Size(375, 667);
++const Key _documentFooter = Key('request-document-action-region');
++const Key _documentAdd = Key('request-document-add-action');
++const Key _actLast = Key('request-act-option-signatureWitnessing');
++const Key _modeLast = Key('request-mode-option-hybrid');
++const Key _sentAction = Key('request-sent-action');
++const Key _capturePrimary = Key('capture-pages-primary-action');
++const Key _captureAdd = Key('capture-pages-add-action');
++
++const RequestDraft _documentDraft = RequestDraft();
++const RequestDraft _readyDraft = RequestDraft(
++  documentId: 'document-1',
++  documentTitle: 'Deed of Sale.pdf',
++  documentType: 'Deed of Sale',
++  act: NotarialAct.acknowledgment,
++  mode: SessionMode.remote,
++);
++
++Widget _wizard(
++  RequestStep step, {
++  VoidCallback? onAddDocument,
++  void Function(NotarialAct)? onAct,
++  void Function(SessionMode)? onMode,
++}) => RequestWizardScreen(
++  step: step,
++  draft: step == RequestStep.document ? _documentDraft : _readyDraft,
++  onBack: () {},
++  onDraftChanged: (RequestDraft draft) {
++    if (draft.act case final NotarialAct act) onAct?.call(act);
++    if (draft.mode case final SessionMode mode) onMode?.call(mode);
++  },
++  onAdvance: () {},
++  onAddDocument: onAddDocument,
++);
++
++Widget _capture({VoidCallback? onDone, VoidCallback? onAddPage}) =>
++    CapturePagesScreen(
++      session: CaptureSession(<CapturedPage>[
++        const CapturedPage(id: 'first', path: '/tmp/first.jpg'),
++        const CapturedPage(id: 'second', path: '/tmp/second.jpg'),
++      ]),
++      onAddPage: onAddPage ?? () {},
++      onRetake: (_) {},
++      onRemove: (_) {},
++      onMoveUp: (_) {},
++      onMoveDown: (_) {},
++      onDone: onDone ?? () {},
++      onBack: () {},
++    );
++
++Widget _withSupportReservation(Widget child) => Builder(
++  builder: (BuildContext context) => MediaQuery(
++    data: MediaQuery.of(context).copyWith(
++      padding: const EdgeInsets.only(bottom: SupportScope.reservedGutter),
++    ),
++    child: child,
++  ),
++);
++
++Future<void> _pump(
++  WidgetTester tester,
++  Widget child, {
++  Size size = _reference,
++  double scale = 1,
++  bool reserveSupport = false,
++}) => pumpComponent(
++  tester,
++  reserveSupport ? _withSupportReservation(child) : child,
++  chrome: PumpChrome.page,
++  surfaceSize: size,
++  textScale: scale,
++);
++
++void _expectInside(
++  WidgetTester tester,
++  Key key,
++  Size size, {
++  double bottomInset = AppSpacing.xxl,
++}) {
++  final Rect rect = tester.getRect(find.byKey(key));
++  expect(rect.top, greaterThanOrEqualTo(0), reason: '$key top');
++  expect(
++    rect.bottom,
++    lessThanOrEqualTo(size.height - bottomInset),
++    reason: '$key bottom',
++  );
++}
++
++void _expectReachable(WidgetTester tester, Key key, Size size) {
++  final Offset center = tester.getCenter(find.byKey(key));
++  expect(center.dy, greaterThanOrEqualTo(0), reason: '$key center top');
++  expect(
++    center.dy,
++    lessThanOrEqualTo(size.height - SupportScope.reservedGutter),
++    reason: '$key center bottom',
++  );
++}
++
++Future<void> _bringAboveObstruction(
++  WidgetTester tester,
++  Key key, {
++  required Size size,
++  bool expectHitTestable = true,
++}) async {
++  final Finder target = find.byKey(key);
++  await tester.ensureVisible(target);
++  await tester.pump();
++  for (int attempt = 0; attempt < 4; attempt++) {
++    final Rect rect = tester.getRect(target);
++    if (rect.bottom <= size.height - SupportScope.reservedGutter) break;
++    final Finder actionScroll = find.descendant(
++      of: find.byKey(const Key('q-form-action-region')),
++      matching: find.byType(Scrollable),
++    );
++    final Finder contentScroll = find.byKey(const Key('q-form-content-scroll'));
++    final Finder scroll = actionScroll.evaluate().isNotEmpty
++        ? actionScroll.first
++        : contentScroll.evaluate().isNotEmpty
++        ? contentScroll
++        : find.byType(Scrollable).first;
++    await tester.drag(scroll, const Offset(0, -120), warnIfMissed: false);
++    await tester.pumpAndSettle();
++  }
++  _expectReachable(tester, key, size);
++  if (expectHitTestable) expect(target.hitTestable(), findsOneWidget);
++  expect(tester.takeException(), isNull);
++}
++
++void main() {
++  testWidgets('390x844 request actions and reasons clear every frame edge', (
++    WidgetTester tester,
++  ) async {
++    int documentAdds = 0;
++    await _pump(
++      tester,
++      _wizard(RequestStep.document, onAddDocument: () => documentAdds++),
++    );
++    _expectInside(tester, _documentFooter, _reference);
++    _expectInside(tester, _documentAdd, _reference, bottomInset: 0);
++    await tester.tap(find.byKey(_documentAdd));
++    expect(documentAdds, 1);
++
++    int captureAdds = 0;
++    await _pump(tester, _capture(onAddPage: () => captureAdds++));
++    _expectInside(tester, _captureAdd, _reference);
++    await tester.tap(find.byKey(_captureAdd));
++    expect(captureAdds, 1);
++
++    NotarialAct? chosenAct;
++    await _pump(
++      tester,
++      _wizard(RequestStep.act, onAct: (NotarialAct act) => chosenAct = act),
++    );
++    await tester.ensureVisible(find.byKey(_actLast));
++    await tester.pumpAndSettle();
++    _expectInside(tester, _actLast, _reference);
++    await tester.tap(find.byKey(_actLast));
++    expect(chosenAct, NotarialAct.signatureWitnessing);
++
++    SessionMode? chosenMode;
++    await _pump(
++      tester,
++      _wizard(
++        RequestStep.mode,
++        onMode: (SessionMode mode) => chosenMode = mode,
++      ),
++    );
++    expect(
++      tester.getRect(find.byKey(const Key('request-wizard-progress'))).top,
++      greaterThanOrEqualTo(AppSpacing.xl),
++    );
++    _expectInside(tester, _modeLast, _reference, bottomInset: 0);
++    await tester.tap(find.byKey(_modeLast));
++    expect(chosenMode, SessionMode.hybrid);
++
++    int sentTaps = 0;
++    await _pump(
++      tester,
++      RequestSentScreen(
++        request: const SubmittedRequest(id: 'request-1'),
++        onDone: () => sentTaps++,
++      ),
++    );
++    _expectInside(tester, _sentAction, _reference);
++    await tester.tap(find.byKey(_sentAction));
++    expect(sentTaps, 1);
++  });
++
++  for (final double scale in <double>[1, 1.5, 2, 3.1]) {
++    testWidgets(
++      '375x667 request actions clear reserved help space at ${scale}x',
++      (WidgetTester tester) async {
++        await _pump(
++          tester,
++          _wizard(RequestStep.document, onAddDocument: () {}),
++          size: _compact,
++          scale: scale,
++          reserveSupport: true,
++        );
++        await _bringAboveObstruction(
++          tester,
++          _documentFooter,
++          size: _compact,
++          expectHitTestable: false,
++        );
++        await _bringAboveObstruction(tester, _documentAdd, size: _compact);
++
++        await _pump(
++          tester,
++          _capture(),
++          size: _compact,
++          scale: scale,
++          reserveSupport: true,
++        );
++        await _bringAboveObstruction(tester, _capturePrimary, size: _compact);
++        await _bringAboveObstruction(tester, _captureAdd, size: _compact);
++
++        await _pump(
++          tester,
++          _wizard(RequestStep.act),
++          size: _compact,
++          scale: scale,
++          reserveSupport: true,
++        );
++        await _bringAboveObstruction(tester, _actLast, size: _compact);
++
++        await _pump(
++          tester,
++          _wizard(RequestStep.mode),
++          size: _compact,
++          scale: scale,
++          reserveSupport: true,
++        );
++        await _bringAboveObstruction(tester, _modeLast, size: _compact);
++
++        await _pump(
++          tester,
++          RequestSentScreen(
++            request: const SubmittedRequest(id: 'request-1'),
++            onDone: () {},
++          ),
++          size: _compact,
++          scale: scale,
++          reserveSupport: true,
++        );
++        await _bringAboveObstruction(tester, _sentAction, size: _compact);
++      },
++    );
++  }
++}

@@ -1,0 +1,15 @@
+67f562f4 fix(mobile): reject missing preview rasters
+ .../screens/document_preview_screen.dart           |  62 ++++++-------
+ apps/mobile/test/features/documents/doc3_test.dart | 102 +++++++++++++++++++--
+ 2 files changed, 126 insertions(+), 38 deletions(-)
+
+CACHED FILES AFTER COMMIT
+
+FIX-OWNED DIRTY FILES AFTER COMMIT
+
+DEBUG ARTIFACT CHECK
+.debug-journal.md absent
+.git/info/exclude entry absent
+
+REPORT
+task-3-report.md present and non-empty

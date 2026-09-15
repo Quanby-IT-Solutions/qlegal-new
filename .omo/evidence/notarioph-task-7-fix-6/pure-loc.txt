@@ -1,0 +1,7 @@
+191 apps/mobile/test/design/notario_screen_fixture_contract_test.dart
+232 apps/mobile/test/design/support/notario_onboarding_auth_screens.dart
+112 apps/mobile/test/design/support/notario_sample_id_fixture.dart
+160 apps/mobile/test/design/support/notario_session_delivery_screens.dart
+211 apps/mobile/test/design/support/notario_session_video_fixtures.dart
+47 apps/mobile/test/design/support/notario_session_visual_fixtures.dart
+PASS: all fix-round Dart files are below 250 lines.

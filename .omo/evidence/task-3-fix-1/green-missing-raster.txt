@@ -1,0 +1,3 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc3_test.dart
+00:00 +0: DOC3-T05 — an unfetchable document says so (SF-26) non-empty missing raster paths show recovery, not fake page controls
+00:00 +1: All tests passed!

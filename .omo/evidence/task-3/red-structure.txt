@@ -1,0 +1,163 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart
+test/features/notifications/not1_test.dart:991:9: Error: Method not found: 'wrap'.
+        wrap(
+        ^^^^
+00:00 +0 -1: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart [E]
+  Failed to load "/Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart":
+  Compilation failed for testPath=/Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: test/features/notifications/not1_test.dart:991:9: Error: Method not found: 'wrap'.
+          wrap(
+          ^^^^
+  .
+00:00 +0 -2: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart [E]
+  Error: The Dart compiler exited unexpectedly.
+  package:flutter_tools/src/base/common.dart 34:3  throwToolExit
+  package:flutter_tools/src/compile.dart 1009:11   DefaultResidentCompiler._compile.<fn>
+  dart:async/zone_root.dart 48:47                  _rootRunUnary
+  dart:async/zone.dart 733:19                      _CustomZone.runUnary
+  dart:async/future_impl.dart 948:45               Future._propagateToListeners.handleValueCallback
+  dart:async/future_impl.dart 977:13               Future._propagateToListeners
+  dart:async/future_impl.dart 862:9                Future._propagateToListeners
+  dart:async/future_impl.dart 720:5                Future._completeWithValue
+  dart:async/future_impl.dart 804:7                Future._asyncCompleteWithValue.<fn>
+  dart:async/zone_root.dart 35:13                  _rootRun
+  dart:async/zone.dart 726:19                      _CustomZone.run
+  dart:async/zone.dart 625:7                       _CustomZone.runGuarded
+  dart:async/zone.dart 666:23                      _CustomZone.bindCallbackGuarded.<fn>
+  dart:async/schedule_microtask.dart 40:35         _microtaskLoop
+  dart:async/schedule_microtask.dart 49:5          _startMicrotaskLoop
+  dart:isolate-patch/isolate_patch.dart 127:13     _runPendingImmediateCallback
+  dart:isolate-patch/isolate_patch.dart 193:5      _RawReceivePort._handleMessage
+  
+00:00 +0 -2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: exactly one matching candidate
+  Actual: _KeyWidgetFinder:<Found 0 widgets with key [<'upload-primary-picker'>]: []>
+   Which: means none were found but one was expected
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart:62:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart line 62
+The test description was:
+  the upload entry matches reference-board screen 5
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +0 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +0 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5 [E]
+  Test failed. See exception logs above.
+  The test description was: the upload entry matches reference-board screen 5
+  
+00:00 +1 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +2 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +3 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) each route is choosable
+00:00 +4 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) each route is choosable
+00:00 +5 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) greeting, hero, documents section and help row
+00:00 +6 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T02 — limits are stated before any upload (AC 3, FR-DOC-03) the types are named on arrival, with no invented size
+00:00 +7 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +8 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +9 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +10 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +11 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +12 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +13 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +14 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +15 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +16 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +17 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +18 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+00:00 +19 -3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: exactly one matching candidate
+  Actual: _KeyWidgetFinder:<Found 0 widgets with key [<'home-campaign-strip'>]: []>
+   Which: means none were found but one was expected
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart:158:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart line 158
+The test description was:
+  the campaign story leads into the primary action
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +19 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) reordering has a tap equivalent, never a drag alone (SF-14)
+00:00 +19 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action [E]
+  Test failed. See exception logs above.
+  The test description was: the campaign story leads into the primary action
+  
+00:00 +20 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) reordering has a tap equivalent, never a drag alone (SF-14)
+00:00 +21 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) exactly one dominant action (FR-GEN-01, SF-12)
+00:00 +22 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) each control names the page it acts on
+00:00 +23 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +24 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +25 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +26 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +27 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +28 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +29 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +30 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +30 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) losing the connection pauses rather than failing
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=true): Bad state: nope
+00:00 +31 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +31 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) the connection returning restarts the queue with no tap
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=true): Bad state: nope
+00:00 +32 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +32 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) a real failure stops after the attempt budget and offers one tap
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+[upload] attempt 2/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+[upload] attempt 3/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+00:00 +33 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +33 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) a refusal is not sent again, and asks the user once
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=false): validation [QL42]
+00:00 +34 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +34 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) the one tap works, and gives the user a fresh budget
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+[upload] attempt 2/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+[upload] attempt 3/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+00:00 +35 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +35 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) progress restarts visibly when the endpoint cannot resume
+[upload] attempt 1/3 failed for Deed.pdf (60/100 bytes, offline=false): Bad state: connection lost
+00:00 +36 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +37 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +38 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +39 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +40 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +41 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +42 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +43 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +44 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +45 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +46 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +47 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +48 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +49 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +50 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +51 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +52 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+00:00 +53 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +54 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +55 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale and at +40% message length
+00:01 +56 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale the empty state too
+00:01 +57 -4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale and at +40% message length
+00:01 +58 -4: Some tests failed.
+
+Failing tests:
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the campaign story leads into the primary action
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart

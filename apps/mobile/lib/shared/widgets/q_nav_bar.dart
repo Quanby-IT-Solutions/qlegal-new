@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_icon.dart';
 import 'package:mobile/shared/widgets/q_tap_target.dart';
 
 /// One navigation destination.
@@ -151,6 +152,8 @@ class _Destination extends StatelessWidget {
     final Color colour = isSelected
         ? theme.colorScheme.primary
         : theme.colorScheme.onSurfaceVariant;
+    final QNavigationIconPair? brandIcons =
+        QIcons.navigation[destination.routeName];
 
     return Semantics(
       button: true,
@@ -177,11 +180,20 @@ class _Destination extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    Icon(
-                      isSelected ? destination.selectedIcon : destination.icon,
-                      size: AppSizing.iconMd,
-                      color: colour,
-                    ),
+                    if (brandIcons == null)
+                      Icon(
+                        isSelected
+                            ? destination.selectedIcon
+                            : destination.icon,
+                        size: AppSizing.iconMd,
+                        color: colour,
+                      )
+                    else
+                      QIcon(
+                        isSelected ? brandIcons.filled : brandIcons.outline,
+                        size: AppSizing.iconMd,
+                        color: colour,
+                      ),
                     const SizedBox(height: AppSpacing.xxs),
                     // No `maxLines`, no ellipsis: SF-03 permits neither. The label is
                     // given the room it needs and the bar scrolls if the row outgrows

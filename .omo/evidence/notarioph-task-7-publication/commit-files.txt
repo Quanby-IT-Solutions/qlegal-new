@@ -1,0 +1,2 @@
+.superpowers/sdd/2026-09-14-notarioph-mobile-redesign/task-7-report.md
+apps/mobile/design-qa.md

@@ -152,7 +152,10 @@ class _SigningAttestationSheetState extends State<SigningAttestationSheet> {
 
           // The statement, verbatim and in full. Not truncated behind a "read more":
           // this is the thing the signer is confirming they have read.
-          QCard(child: Text(text, style: theme.textTheme.bodyMedium)),
+          QCard(
+            tone: QCardTone.neutral,
+            child: Text(text, style: theme.textTheme.bodyMedium),
+          ),
           const SizedBox(height: AppSpacing.md),
 
           _AcknowledgeControl(
@@ -165,12 +168,7 @@ class _SigningAttestationSheetState extends State<SigningAttestationSheet> {
 
           if (widget.failure != null) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
-            Text(
-              widget.failure!,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
+            QStatusBadge(label: widget.failure!, tone: QStatusTone.error),
           ],
 
           const SizedBox(height: AppSpacing.lg),

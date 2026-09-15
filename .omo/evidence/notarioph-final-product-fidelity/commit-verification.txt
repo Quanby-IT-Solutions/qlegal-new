@@ -1,0 +1,44 @@
+887ef656 fix(mobile): close final product fidelity gaps
+ apps/mobile/lib/core/l10n/arb/app_en.arb           |   8 +-
+ apps/mobile/lib/core/l10n/arb/app_en_XA.arb        |   8 +-
+ .../lib/core/l10n/generated/app_localizations.dart |   4 +-
+ .../core/l10n/generated/app_localizations_en.dart  |  17 +-
+ apps/mobile/lib/core/shell/q_error_view.dart       |  75 +-
+ .../presentation/screens/id_review_screen.dart     | 132 ++--
+ .../presentation/screens/appearance_screen.dart    | 104 ++-
+ .../presentation/screens/privacy_screen.dart       | 169 ++---
+ .../test/core/shell/connectivity_surface_test.dart | 160 ++++
+ .../mobile/test/core/shell/error_surface_test.dart | 115 +++
+ .../core/shell/failure_copy_localization_test.dart |  32 +
+ .../test/core/shell/operational_surface_test.dart  | 185 +++++
+ .../test/core/shell/shell_surfaces_test.dart       | 444 -----------
+ .../test/features/auth/sign_in_error_test.dart     | 152 +---
+ .../test/features/auth/sign_in_form_test.dart      | 116 +++
+ .../features/onboarding/id_review_screen_test.dart |  57 +-
+ .../settings/notarioph_privacy_redesign_test.dart  |  40 +
+ .../notarioph_settings_detail_redesign_test.dart   |  71 ++
+ .../settings/notarioph_settings_redesign_test.dart |  15 +
+ .../settings/notarioph_settings_test_support.dart  |   3 +-
+ .../test/features/settings/set1_main_test.dart     | 280 +++++++
+ .../features/settings/set1_preferences_test.dart   | 204 +++++
+ .../test/features/settings/set1_privacy_test.dart  | 241 ++++++
+ apps/mobile/test/features/settings/set1_test.dart  | 823 ---------------------
+ .../test/features/settings/set1_test_support.dart  |  66 ++
+ 25 files changed, 1818 insertions(+), 1703 deletions(-)
+ create mode 100644 apps/mobile/test/core/shell/connectivity_surface_test.dart
+ create mode 100644 apps/mobile/test/core/shell/error_surface_test.dart
+ create mode 100644 apps/mobile/test/core/shell/failure_copy_localization_test.dart
+ create mode 100644 apps/mobile/test/core/shell/operational_surface_test.dart
+ delete mode 100644 apps/mobile/test/core/shell/shell_surfaces_test.dart
+ create mode 100644 apps/mobile/test/features/auth/sign_in_form_test.dart
+ create mode 100644 apps/mobile/test/features/settings/set1_main_test.dart
+ create mode 100644 apps/mobile/test/features/settings/set1_preferences_test.dart
+ create mode 100644 apps/mobile/test/features/settings/set1_privacy_test.dart
+ delete mode 100644 apps/mobile/test/features/settings/set1_test.dart
+ create mode 100644 apps/mobile/test/features/settings/set1_test_support.dart
+
+committed_paths=25
+
+staged_after_commit=0
+
+report_present=yes

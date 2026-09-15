@@ -1,0 +1,6 @@
+199 apps/mobile/lib/features/settings/presentation/screens/notification_preferences_screen.dart
+171 apps/mobile/test/features/settings/notarioph_notification_preferences_redesign_test.dart
+46 apps/mobile/test/features/settings/notarioph_privacy_redesign_test.dart
+56 apps/mobile/test/features/settings/notarioph_settings_detail_redesign_test.dart
+189 apps/mobile/test/features/settings/notarioph_settings_redesign_test.dart
+155 apps/mobile/test/features/settings/notarioph_settings_test_support.dart

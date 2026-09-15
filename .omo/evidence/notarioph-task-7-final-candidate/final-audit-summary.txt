@@ -1,0 +1,10 @@
+head=04c89b4a
+candidate=/tmp/notarioph-task7-definitive.6HcukL/current-run
+manifest_files=65
+decoded_780x1688_rgba8=65
+unique_sha256=65
+continuous_numbering=01-65
+unexpected_files=0
+missing_files=0
+stale_files=0
+changed_from_fix7=frames_07_and_64_only

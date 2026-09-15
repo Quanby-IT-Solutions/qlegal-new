@@ -1,0 +1,4 @@
+source_head=04c89b4af5ad3f7bf0006d12e782e3cafc5db3ab
+candidate=/tmp/notarioph-task7-definitive.6HcukL/current-run
+target=/Users/sean/PROJECTS/qlegal-new/notario screen
+audit_utc=2026-09-14T23:20:23Z

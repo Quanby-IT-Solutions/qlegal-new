@@ -1,0 +1,6 @@
+candidate_count=65
+sha256_set_matches_pre-mutation_pack=true
+restore_guarantee=try-finally-per-case
+post_case_full_validations=4
+final_full_validation=passed
+delivery_folder_replaced=false

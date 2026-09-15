@@ -99,9 +99,17 @@ class _SessionChatPanelState extends State<SessionChatPanel> {
               child: Row(
                 children: <Widget>[
                   Expanded(
-                    child: Text(
-                      l10n.vidChatOpen,
-                      style: theme.textTheme.titleMedium,
+                    child: Row(
+                      children: <Widget>[
+                        const QIcon(QIcons.chat),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            l10n.vidChatOpen,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   QTapTarget(
@@ -143,11 +151,9 @@ class _SessionChatPanelState extends State<SessionChatPanel> {
                   horizontal: AppSpacing.md,
                   vertical: AppSpacing.xs,
                 ),
-                child: Text(
-                  l10n.vidChatFailed,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
+                child: QStatusBadge(
+                  label: l10n.vidChatFailed,
+                  tone: QStatusTone.error,
                 ),
               ),
             Padding(

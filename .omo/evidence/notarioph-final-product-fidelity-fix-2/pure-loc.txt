@@ -1,0 +1,11 @@
+243 apps/mobile/lib/features/onboarding/presentation/screens/your_email_screen.dart
+94 apps/mobile/lib/features/onboarding/presentation/screens/your_email_screen_support.dart
+242 apps/mobile/lib/features/onboarding/presentation/screens/identity_intro_screen.dart
+139 apps/mobile/lib/features/request/presentation/screens/booking_invite_screen.dart
+240 apps/mobile/lib/features/invitation/presentation/screens/invitation_screen.dart
+28 apps/mobile/lib/shared/widgets/q_centered_scroll_composition.dart
+85 apps/mobile/test/features/onboarding/your_email_password_reveal_test.dart
+112 apps/mobile/test/features/onboarding/identity_intro_consent_geometry_test.dart
+138 apps/mobile/test/features/request/deep_link_centered_composition_test.dart
+224 apps/mobile/test/features/request/task4_reference_layout_test.dart
+129 apps/mobile/test/features/request/task4_reference_layout_dense_test.dart

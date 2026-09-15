@@ -1,0 +1,32 @@
+8263865b test(mobile): cover every onboarding and auth layout
+ .../auth/presentation/screens/login_screen.dart    |  8 ++-
+ .../auth/presentation/screens/otp_screen.dart      | 14 ++++-
+ .../screens/recovery_email_screen.dart             | 19 +++++-
+ .../auth/presentation/screens/recovery_screen.dart |  4 ++
+ .../presentation/screens/choose_option_screen.dart |  4 ++
+ .../presentation/screens/how_it_works_screen.dart  |  3 +
+ .../presentation/screens/id_capture_screen.dart    |  4 ++
+ .../presentation/screens/id_review_screen.dart     | 71 ++++++++++++++++------
+ .../screens/identity_intro_screen.dart             | 42 ++++++-------
+ .../presentation/screens/liveness_screen.dart      |  3 +
+ .../presentation/screens/success_screen.dart       |  4 ++
+ .../presentation/screens/verify_email_screen.dart  | 27 +++++---
+ .../presentation/screens/welcome_screen.dart       |  2 +
+ .../presentation/screens/your_email_screen.dart    |  3 +
+ .../presentation/screens/your_name_screen.dart     |  3 +
+ .../mobile/test/features/auth/otp_screen_test.dart | 18 ++++--
+ apps/mobile/test/features/auth/recovery_test.dart  | 54 ++++++++++++++++
+ .../test/features/auth/sign_in_error_test.dart     | 13 +++-
+ .../onboarding/choose_option_screen_test.dart      | 23 +++++++
+ .../onboarding/how_it_works_screen_test.dart       | 27 ++++++++
+ .../onboarding/id_capture_screen_test.dart         | 15 ++++-
+ .../features/onboarding/id_review_screen_test.dart | 29 +++++++++
+ .../onboarding/identity_intro_screen_test.dart     | 61 ++++++++++++++-----
+ .../features/onboarding/liveness_screen_test.dart  | 15 ++++-
+ .../features/onboarding/success_screen_test.dart   | 39 ++++++++++--
+ .../onboarding/verify_email_screen_test.dart       | 28 ++++++++-
+ .../features/onboarding/welcome_screen_test.dart   | 21 +++++++
+ .../onboarding/your_email_screen_test.dart         | 27 ++++++++
+ .../features/onboarding/your_name_screen_test.dart | 15 ++++-
+ apps/mobile/test/features/task2_geometry.dart      | 15 +++++
+ 30 files changed, 518 insertions(+), 93 deletions(-)

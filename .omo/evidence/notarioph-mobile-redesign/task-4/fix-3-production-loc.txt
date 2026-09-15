@@ -1,0 +1,10 @@
+111 pure / 118 gross  apps/mobile/lib/features/request/presentation/screens/request_wizard_screen.dart
+146 pure / 210 gross  apps/mobile/lib/features/request/presentation/screens/booking_quote_screen.dart
+158 pure / 170 gross  apps/mobile/lib/features/request/presentation/widgets/request_document_step.dart
+177 pure / 191 gross  apps/mobile/lib/features/request/presentation/widgets/request_choice_steps.dart
+ 95 pure / 103 gross  apps/mobile/lib/features/request/presentation/widgets/request_fee_card.dart
+152 pure / 160 gross  apps/mobile/lib/features/request/presentation/widgets/request_review_step.dart
+ 86 pure /  90 gross  apps/mobile/lib/features/request/presentation/widgets/request_sent_screen.dart
+175 pure / 180 gross  apps/mobile/lib/features/request/presentation/widgets/booking_quote_content.dart
+133 pure / 138 gross  apps/mobile/lib/features/documents/presentation/screens/capture_pages_screen.dart
+161 pure / 174 gross  apps/mobile/lib/features/documents/presentation/widgets/capture_page_row.dart

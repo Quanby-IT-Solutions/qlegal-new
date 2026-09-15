@@ -1,0 +1,9 @@
+candidate=/tmp/notarioph-task7-fix7-final.0karvT/current-run
+manifest_files=65
+decoded_780x1688_rgba8=65
+unique_sha256=65
+continuous_numbering=01-65
+unexpected_files=0
+missing_files=0
+stale_files=0
+changed_from_fix6=frame45_only

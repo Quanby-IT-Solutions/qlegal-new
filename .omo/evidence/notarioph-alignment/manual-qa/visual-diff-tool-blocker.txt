@@ -1,0 +1,3 @@
+Invocation: node /Users/sean/.codex/plugins/cache/sisyphuslabs/omo/4.19.4/skills/visual-qa/scripts/visual-qa.mjs image-diff .omo/evidence/notarioph-alignment/manual-qa/onb-2-how-100.png .omo/evidence/notarioph-alignment/manual-qa/onb-2-how-100.png
+Result: zsh:1: command not found: node
+Impact: the bundled visual-diff CLI could not run because Node.js is absent; screenshots were still directly inspected and validated with `file`, and widget assertions passed.

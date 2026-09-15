@@ -1,0 +1,6 @@
+POSTCOMMIT_PUBLICATION_CHECK=PASS
+commit=680a5a1f86f141e830d1d2445a2282c1b2259dbe
+commit_file_count=2
+final_candidate_sha_identity=65/65
+backup_old_target_sha_identity=65/65
+remaining_blockers=none

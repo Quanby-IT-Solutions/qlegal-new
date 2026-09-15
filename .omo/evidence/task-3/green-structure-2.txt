@@ -1,0 +1,152 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart
+00:00 +0: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +5: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +6: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +7: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +8: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +9: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T15 — the reference-style primary action is readable light: the dominant action uses the shared primary treatment
+00:00 +10: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +11: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+00:00 +12: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: a value less than or equal to <600.0>
+  Actual: <836.0>
+   Which: is not a value less than or equal to <600.0>
+upload guidance must remain visible in the first viewport
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart:78:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart line 78
+The test description was:
+  the upload entry matches reference-board screen 5
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +12 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T02 — FR-NOT-02 / SEC-10: asking for permission the pre-prompt states what will and will not be sent, and offers both answers
+00:00 +12 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5 [E]
+  Test failed. See exception logs above.
+  The test description was: the upload entry matches reference-board screen 5
+  
+00:00 +13 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T02 — FR-NOT-02 / SEC-10: asking for permission the pre-prompt states what will and will not be sent, and offers both answers
+00:00 +14 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T02 — FR-NOT-02 / SEC-10: asking for permission the pre-prompt states what will and will not be sent, and offers both answers
+00:00 +15 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) all three, plainly labelled, together
+00:00 +16 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) exactly one dominant action (FR-GEN-01, SF-12)
+00:00 +17 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) exactly one dominant action (FR-GEN-01, SF-12)
+00:00 +18 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) exactly one dominant action (FR-GEN-01, SF-12)
+00:00 +19 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) photographing pages is offered first
+00:00 +20 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) photographing pages is offered first
+00:00 +21 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) photographing pages is offered first
+00:00 +22 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) photographing pages is offered first
+00:00 +23 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2) the greeting follows the clock, and never invents a name
+00:00 +24 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T03 — FR-NOT-03 / AC-F-05: tapping a notification foreground — tapping a row marks it read and follows its link
+00:00 +25 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T03 — FR-NOT-03 / AC-F-05: tapping a notification foreground — tapping a row marks it read and follows its link
+00:00 +26 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T03 — FR-NOT-03 / AC-F-05: tapping a notification foreground — tapping a row marks it read and follows its link
+00:00 +27 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T03 — FR-NOT-03 / AC-F-05: tapping a notification foreground — tapping a row marks it read and follows its link
+00:00 +28 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T03 — FR-NOT-03 / AC-F-05: tapping a notification foreground — tapping a row marks it read and follows its link
+00:00 +29 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T02 — limits are stated before any upload (AC 3, FR-DOC-03) a configured size is stated
+00:00 +30 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T02 — empty states guide, never blank (AC 6, FR-NAV-06) with no documents, guidance names what will fill the space
+00:00 +31 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T02 — empty states guide, never blank (AC 6, FR-NAV-06) with no documents, guidance names what will fill the space
+00:00 +32 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T02 — empty states guide, never blank (AC 6, FR-NAV-06) with no documents, guidance names what will fill the space
+00:00 +33 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T02 — empty states guide, never blank (AC 6, FR-NAV-06) with no documents, guidance names what will fill the space
+00:00 +34 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T02 — empty states guide, never blank (AC 6, FR-NAV-06) with no documents, guidance names what will fill the space
+00:00 +35 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T02 — empty states guide, never blank (AC 6, FR-NAV-06) with no documents, guidance names what will fill the space
+00:00 +36 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre Annex A-2 screen 11: heading, sections, titles, stamps and read state
+00:00 +37 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre Annex A-2 screen 11: heading, sections, titles, stamps and read state
+00:00 +38 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre Annex A-2 screen 11: heading, sections, titles, stamps and read state
+00:00 +39 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre Annex A-2 screen 11: heading, sections, titles, stamps and read state
+00:00 +40 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre Annex A-2 screen 11: heading, sections, titles, stamps and read state
+00:00 +41 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre Annex A-2 screen 11: heading, sections, titles, stamps and read state
+00:00 +42 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre Annex A-2 screen 11: heading, sections, titles, stamps and read state
+00:00 +43 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T04 — FR-NOT-04: the notification centre Annex A-2 screen 11: heading, sections, titles, stamps and read state
+00:00 +44 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) the screen shows the count and per-page controls
+00:00 +45 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) the screen shows the count and per-page controls
+00:00 +46 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) the screen shows the count and per-page controls
+00:00 +47 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +48 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +49 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +50 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +51 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +52 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +53 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +54 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +55 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +56 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +57 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +58 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +59 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +60 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +61 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +62 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +63 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +64 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +65 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +66 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +67 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say primary, see-all and help each fire once
+00:00 +68 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) reordering has a tap equivalent, never a drag alone (SF-14)
+00:00 +69 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) reordering has a tap equivalent, never a drag alone (SF-14)
+00:00 +70 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say the whole primary button is the target, not just its label
+00:00 +71 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T03 — the actions do what they say the whole primary button is the target, not just its label
+00:00 +72 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) each control names the page it acts on
+00:00 +73 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) each control names the page it acts on
+00:00 +74 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) each control names the page it acts on
+00:00 +75 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) each control names the page it acts on
+00:00 +76 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) each control names the page it acts on
+00:00 +77 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14) each control names the page it acts on
+00:00 +78 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:00 +79 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:00 +80 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:00 +81 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:01 +82 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:01 +83 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:01 +84 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:01 +85 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 compact all and unread filters narrow the visible entries
+00:01 +86 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +87 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +88 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +89 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +90 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +90 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) losing the connection pauses rather than failing
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=true): Bad state: nope
+00:01 +91 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +91 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) the connection returning restarts the queue with no tap
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=true): Bad state: nope
+00:01 +92 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +92 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) a real failure stops after the attempt budget and offers one tap
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+[upload] attempt 2/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+[upload] attempt 3/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+00:01 +93 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +93 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) a refusal is not sent again, and asks the user once
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=false): validation [QL42]
+00:01 +94 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +94 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) the one tap works, and gives the user a fresh budget
+[upload] attempt 1/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+[upload] attempt 2/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+[upload] attempt 3/3 failed for Deed.pdf (0/100 bytes, offline=false): Bad state: nope
+00:01 +95 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +95 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T05 — airplane mode: the queue waits, then carries on (DoD) progress restarts visibly when the endpoint cannot resume
+[upload] attempt 1/3 failed for Deed.pdf (60/100 bytes, offline=false): Bad state: connection lost
+00:01 +96 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +97 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +98 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+00:01 +99 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the capture screen too
+00:01 +100 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01 the pre-prompt survives pseudo-localisation
+00:01 +101 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale the empty state too
+00:01 +102 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale and at +40% message length
+00:01 +103 -1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale and at +40% message length
+00:02 +104 -1: Some tests failed.
+
+Failing tests:
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5

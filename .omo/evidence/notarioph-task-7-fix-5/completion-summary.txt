@@ -1,0 +1,10 @@
+commit=c42d022b
+candidate=/tmp/notarioph-task7-fix5-final.Zo8Ypm/current-run
+focused_tests=12_passed_0_failed
+tablet_tests=7_passed_0_failed
+full_tests=2449_passed_0_failed
+png_files=65
+rgba_780x1688=65
+unique_sha256=65
+visual_inspection=65_passed_0_blockers
+publication=withheld_pending_independent_controller_approval

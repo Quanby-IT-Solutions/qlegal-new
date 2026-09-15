@@ -1,16 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The launch screen (`WN-085`-adjacent).
+  The launch screen.
 
-  This was the unmodified Flutter template — a plain white fill with the "insert your own
-  image assets here" comment still in place — so the app opened on a white flash before
-  its first frame, in an app whose every other surface is purple.
+  The reference board's splash: the NotarioPH logo on the brand's white entry
+  surface, with the coastal lower half carrying the "From Siargao. Notarized."
+  campaign script. The island strip is a composite of the two supplied campaign
+  assets with the guide's white-to-transparent overlay baked in, so the image
+  melts into the page rather than cutting across it. Campaign artwork is
+  optional by contract: if the strip is ever removed, the logo on white is the
+  complete, neutral fallback.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/ic_launcher_background" />
     <item>
         <bitmap
-            android:gravity="center"
+            android:gravity="bottom|center_horizontal"
+            android:src="@drawable/launch_island" />
+    </item>
+    <item android:top="128dp">
+        <bitmap
+            android:gravity="top|center_horizontal"
             android:src="@drawable/launch_image" />
     </item>
 </layer-list>

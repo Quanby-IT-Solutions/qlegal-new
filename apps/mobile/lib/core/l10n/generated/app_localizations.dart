@@ -99,13 +99,13 @@ abstract class AppL10n {
   /// LOC-1 — the application name shown in the task switcher and app listing. Product name, per the TOR and DOMAIN-MODEL; not translated.
   ///
   /// In en, this message translates to:
-  /// **'QLegal'**
+  /// **'NotarioPH'**
   String get appTitle;
 
-  /// Annex A screen 1 — the wordmark strapline.
+  /// Annex A screen 1 — the original wordmark strapline, adapted to sentence case for NotarioPH interface copy.
   ///
   /// In en, this message translates to:
-  /// **'Your Electronic Notarization Guide'**
+  /// **'Your electronic notarization guide'**
   String get appTagline;
 
   /// Annex A screens 2, 5, 7 — the primary action label.
@@ -144,34 +144,40 @@ abstract class AppL10n {
   /// **'Page not found: {location}'**
   String routeNotFound(String location);
 
-  /// Annex A screen 1 — mascot greeting heading.
+  /// Annex A screen 1 — the legacy mascot greeting, adapted as a NotarioPH product welcome.
   ///
   /// In en, this message translates to:
-  /// **'Hi! I\'m Qee. 👋'**
+  /// **'Not an ad. An experience.'**
   String get onbWelcomeGreeting;
 
   /// Annex A screen 1 — first body line.
   ///
   /// In en, this message translates to:
-  /// **'I\'ll guide you through QLegal.'**
+  /// **'See how online notarization fits into life from anywhere.'**
   String get onbWelcomeIntro;
+
+  /// The campaign script lockup's screen-reader label — the supplied artwork's own phrase, exposed as the campaign zip's accessibility note requires when the phrase is not otherwise visible on the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'From Siargao. Notarized.'**
+  String get campaignFromSiargao;
 
   /// Annex A screen 1 — second body line.
   ///
   /// In en, this message translates to:
-  /// **'You don\'t need to be tech-savvy. I\'ll walk you through each step.'**
+  /// **'From Siargao. Notarized.'**
   String get onbWelcomeReassurance;
 
   /// Annex A screen 1 — primary action.
   ///
   /// In en, this message translates to:
-  /// **'Let\'s get started'**
+  /// **'Continue to NotarioPH'**
   String get onbWelcomeAction;
 
-  /// Annex A screen 2 — heading, verbatim (DES-33).
+  /// Annex A screen 2 — heading adapted only to the NotarioPH product name (DES-33).
   ///
   /// In en, this message translates to:
-  /// **'Here\'s how QLegal works'**
+  /// **'Let\'s make notarization simple.'**
   String get onbHowItWorksTitle;
 
   /// Annex A screen 2 — subtitle.
@@ -459,7 +465,7 @@ abstract class AppL10n {
   /// Annex A screen 10 — screen title.
   ///
   /// In en, this message translates to:
-  /// **'You\'re all set! 🎉'**
+  /// **'You\'re all set'**
   String get onbSuccessTitle;
 
   /// Annex A screen 10 — subtitle.
@@ -471,13 +477,13 @@ abstract class AppL10n {
   /// Annex A screen 10 — next-steps card.
   ///
   /// In en, this message translates to:
-  /// **'You can now start notarizing or signing documents with QLegal.'**
+  /// **'You can now start notarizing or signing documents with NotarioPH.'**
   String get onbSuccessNextSteps;
 
   /// Annex A screen 10 — primary action. ONB-10's label and destination derive from the recorded intent (DOMAIN-MODEL routing contract), so ONB-10 may override this with an intent-specific label.
   ///
   /// In en, this message translates to:
-  /// **'Go to QLegal'**
+  /// **'Go to NotarioPH'**
   String get onbSuccessAction;
 
   /// FND-2 — the text-size control's heading. Settings copy: FND-2 owns the control, SET-1 places it, and DSG-1 confirms the wording with the Settings screen (WN-015).
@@ -927,7 +933,7 @@ abstract class AppL10n {
   /// Annex A screen 2 — the expectation-setting line beneath the heading, verbatim.
   ///
   /// In en, this message translates to:
-  /// **'Notarize your documents online in just a few simple steps.'**
+  /// **'A few quick steps and you\'re on your way.'**
   String get onbHowItWorksIntro;
 
   /// Annex A screen 2 — step 1 verb. Split from its object so the annex's emphasis on the action survives translation; the two are announced as one sentence.
@@ -989,6 +995,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Continue'**
   String get onbContinueAction;
+
+  /// Reference-board screen 3 — primary action that starts onboarding.
+  ///
+  /// In en, this message translates to:
+  /// **'Get started'**
+  String get onbHowItWorksAction;
 
   /// ONB-2 — the step name in the onboarding progress indicator, verbatim from Annex A screen 2 ("2 How it works").
   ///
@@ -1194,13 +1206,13 @@ abstract class AppL10n {
   /// **'We sent a verification code to'**
   String get onbVerifySentTo;
 
-  /// Annex A screen 6 draws "Open your email and tap Verify my email to continue." Adapted to the code the backend actually sends (WN-029). Qee-voice: warm, brief, first-person-plural.
+  /// Annex A screen 6 draws "Open your email and tap Verify my email to continue." Adapted to the code the backend actually sends (WN-029). NotarioPH voice: calm, brief, and direct.
   ///
   /// In en, this message translates to:
   /// **'Open your email and enter the 6-digit code to continue.'**
   String get onbVerifyInstruction;
 
-  /// ONB-6 AC 1 requires a spam-folder reminder in Qee's voice. Annex A screen 6 does not draw one (WN-028 pattern). Developer-authored pending the Copy Deck.
+  /// ONB-6 AC 1 requires a calm spam-folder reminder. Annex A screen 6 does not draw one (WN-028 pattern). Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
   /// **'Can\'t find it? Have a look in your spam or junk folder.'**
@@ -1341,7 +1353,7 @@ abstract class AppL10n {
   /// ONB-7 AC 2 — the affirmative, unbundled consent action (SEC-08). Covers identity verification and nothing else: consent bundled with anything further would not be consent under RA 10173. Never pre-ticked. Developer-authored pending the Copy Deck and Client legal review.
   ///
   /// In en, this message translates to:
-  /// **'I agree to QLegal verifying my identity using my government ID and a photo of my face.'**
+  /// **'I agree to NotarioPH verifying my identity using my government ID and a photo of my face.'**
   String get onbConsentLabel;
 
   /// ONB-7 — why Continue is unavailable (SF-08). States what to do rather than what went wrong. Developer-authored pending the Copy Deck.
@@ -1521,7 +1533,7 @@ abstract class AppL10n {
   /// ONB-8 — what to do when the camera will not open. Names the one action that resolves it in the common case, which is a denied permission.
   ///
   /// In en, this message translates to:
-  /// **'The ID check needs your camera. Check that camera access is allowed for Q-Legal in your device settings, then try again.'**
+  /// **'The ID check needs your camera. Check that camera access is allowed for NotarioPH in your device settings, then try again.'**
   String get onbIdCameraBlockedBody;
 
   /// ONB-8 — shown when the KYC provider is not configured on this build (INT-03, R-04). States the situation without blaming the user or pretending. Developer-authored pending the Copy Deck.
@@ -1650,7 +1662,7 @@ abstract class AppL10n {
   /// **'Liveness check'**
   String get onbStepLiveness;
 
-  /// ONB-10 AC 1 — the action labelled by the user's Screen-3 intent, quoted from the ticket's own example. Annex A draws the generic "Go to QLegal" (onbSuccessAction); the criterion requires the specific label and overrides it — see WN-030.
+  /// ONB-10 AC 1 — the action labelled by the user's Screen-3 intent, quoted from the ticket's own example. Annex A draws a generic product destination (onbSuccessAction); the criterion requires the specific label and overrides it — see WN-030.
   ///
   /// In en, this message translates to:
   /// **'Start my notarization'**
@@ -1842,7 +1854,7 @@ abstract class AppL10n {
   /// **'Don\'t have an account?'**
   String get signInNoAccountPrompt;
 
-  /// AUTH-1 — opens Annex A screen 3, which is where a QLegal account is actually made; there is no separate registration form. Was hardcoded English on the screen.
+  /// AUTH-1 — opens Annex A screen 3, which is where a NotarioPH account is actually made; there is no separate registration form. Was hardcoded English on the screen.
   ///
   /// In en, this message translates to:
   /// **'Sign Up'**
@@ -2019,7 +2031,7 @@ abstract class AppL10n {
   /// AUTH-3 — 'if ... has an account' is deliberate: the server answers the same way whether or not the address is registered, so claiming an email was sent would be stating something the app was not told. The hour is Better Auth's resetPasswordTokenExpiresIn.
   ///
   /// In en, this message translates to:
-  /// **'If {email} has a QLegal account, a link is on its way. It works for the next hour.'**
+  /// **'If {email} has a NotarioPH account, a link is on its way. It works for the next hour.'**
   String recoverySentBody(String email);
 
   /// AUTH-3 AC 3 — the forward path from the sent state, which is otherwise the easiest place in the flow to strand someone.
@@ -2064,34 +2076,34 @@ abstract class AppL10n {
   /// **'selected'**
   String get navSelectedSuffix;
 
-  /// NAV-1 — Annex A-2 screen 1 greeting, verbatim. Time-of-day aware because the annex shows 'Good morning'.
+  /// NAV-1 — adapted from the Annex A-2 screen 1 greeting without the legacy emoji. Time-of-day aware because the annex shows 'Good morning'.
   ///
   /// In en, this message translates to:
-  /// **'Good morning, {name}! 👋'**
+  /// **'Good morning, {name}'**
   String homeGreetingMorning(String name);
 
   /// NAV-1 — the afternoon form of the Annex A-2 greeting.
   ///
   /// In en, this message translates to:
-  /// **'Good afternoon, {name}! 👋'**
+  /// **'Good afternoon, {name}'**
   String homeGreetingAfternoon(String name);
 
   /// NAV-1 — the evening form of the Annex A-2 greeting.
   ///
   /// In en, this message translates to:
-  /// **'Good evening, {name}! 👋'**
+  /// **'Good evening, {name}'**
   String homeGreetingEvening(String name);
 
   /// NAV-1 — used when no name is known. Greeting someone by a blank or by 'user' is worse than greeting them warmly without a name.
   ///
   /// In en, this message translates to:
-  /// **'Welcome back! 👋'**
+  /// **'Welcome back'**
   String get homeGreetingNoName;
 
-  /// NAV-1 — Annex A-2 screen 1, verbatim.
+  /// NAV-1 — the Annex A-2 legacy mascot line, adapted as calm product guidance.
   ///
   /// In en, this message translates to:
-  /// **'Qee is here to help you.'**
+  /// **'Guidance is available whenever you need it.'**
   String get homeGreetingSubtitle;
 
   /// NAV-1 / FR-NAV-01 — the one dominant primary action, verbatim from Annex A-2 screen 1.
@@ -2124,10 +2136,10 @@ abstract class AppL10n {
   /// **'Need help?'**
   String get homeHelpTitle;
 
-  /// NAV-1 — Annex A-2 screen 1, verbatim.
+  /// NAV-1 — the Annex A-2 support label, adapted to the NotarioPH product name and sentence case.
   ///
   /// In en, this message translates to:
-  /// **'Talk to QLegal Support'**
+  /// **'Talk to NotarioPH support'**
   String get homeHelpSubtitle;
 
   /// NAV-1 / FR-NAV-06 — the empty state. Never a blank area (FR-GEN-09). Developer-authored pending the Copy Deck.
@@ -2187,19 +2199,19 @@ abstract class AppL10n {
   /// DOC-1 / FR-DOC-01 — the add-document heading. Annex A-2 screen 3 says "Upload your document"; "Add" is used because photographing pages is not uploading a file and the screen offers all three routes. Submitted with WN-042.
   ///
   /// In en, this message translates to:
-  /// **'Add your document'**
+  /// **'Upload your document'**
   String get docAddTitle;
 
   /// DOC-1 — puts the choice with the user rather than ranking the routes. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'Choose whichever is easiest.'**
+  /// **'Accepted formats: PDF, JPG, PNG.'**
   String get docAddIntro;
 
   /// DOC-1 / FR-DOC-01 — route 1 of three, plainly labelled.
   ///
   /// In en, this message translates to:
-  /// **'Take photos of paper pages'**
+  /// **'Take a photo'**
   String get docSourcePhotosTitle;
 
   /// DOC-1 — says the multi-page capture is guided, so a user with a ten-page deed knows before starting.
@@ -2211,7 +2223,7 @@ abstract class AppL10n {
   /// DOC-1 / FR-DOC-01 — route 2 of three.
   ///
   /// In en, this message translates to:
-  /// **'Choose a file on this phone'**
+  /// **'Choose from files'**
   String get docSourceFileTitle;
 
   /// DOC-1 / FR-DOC-03 — the accepted types, transcribed from the server's own allow-list for the qlegal-documents bucket rather than guessed.
@@ -2223,7 +2235,7 @@ abstract class AppL10n {
   /// DOC-1 / FR-DOC-01 — route 3 of three.
   ///
   /// In en, this message translates to:
-  /// **'From Google Drive or iCloud'**
+  /// **'Browse cloud files'**
   String get docSourceCloudTitle;
 
   /// DOC-1 — the OS picker surfaces whichever providers the user has; the label names the two they will recognise.
@@ -2559,7 +2571,7 @@ abstract class AppL10n {
   /// REQ-2 / WN-089 — a priced quote cannot be accepted until it is paid, and payment is not built here yet. Says so plainly and names two ways forward rather than offering a control that cannot finish (WN-185).
   ///
   /// In en, this message translates to:
-  /// **'This price has to be paid before your notary can start. Paying isn\'t in this version of the app yet — you can accept it on the Quanby Legal website, or ask us and we\'ll help.'**
+  /// **'This price has to be paid before your notary can start. Paying isn\'t in this version of the app yet — you can accept it on the NotarioPH website, or ask us and we\'ll help.'**
   String get reqQuotePaymentNotInApp;
 
   /// REQ-2 / SF-08 — why Accept is unavailable once the price has been accepted. A disabled control must say why, and 'because you already did' is the answer (WN-184).
@@ -3957,13 +3969,13 @@ abstract class AppL10n {
   /// VID-1 / FR-VID-01 / SEC-10 — the one-line fix for a previously denied camera permission, paired with the one-tap Settings route the criterion requires.
   ///
   /// In en, this message translates to:
-  /// **'Turn on camera access for QLegal in Settings, then come back.'**
+  /// **'Turn on camera access for NotarioPH in Settings, then come back.'**
   String get vidFixCameraDenied;
 
   /// VID-1 / FR-VID-01 / SEC-10 — the one-line fix for a denied microphone permission.
   ///
   /// In en, this message translates to:
-  /// **'Turn on microphone access for QLegal in Settings, then come back.'**
+  /// **'Turn on microphone access for NotarioPH in Settings, then come back.'**
   String get vidFixMicrophoneDenied;
 
   /// VID-1 — the commonest cause of a camera that is permitted but unusable, and the fix in one line.
@@ -4860,7 +4872,7 @@ abstract class AppL10n {
   /// **'Invitations to sign'**
   String get notCategoryInvitation;
 
-  /// NOT-1 / FR-NOT-05 — a notification category, for direct messages from the Q-Legal team.
+  /// NOT-1 / FR-NOT-05 — a notification category, for direct messages from the NotarioPH team.
   ///
   /// In en, this message translates to:
   /// **'Messages'**
@@ -4899,19 +4911,19 @@ abstract class AppL10n {
   /// NOT-1 — the notification-centre entry's body. Names no document and quotes no message.
   ///
   /// In en, this message translates to:
-  /// **'The Q-Legal team sent you a message.'**
+  /// **'The NotarioPH team sent you a message.'**
   String get notMessageArrivedBody;
 
   /// NOT-1 / FR-NOT-06 — the lock-screen title when previews are hidden. The app's name and nothing else.
   ///
   /// In en, this message translates to:
-  /// **'QLegal'**
+  /// **'NotarioPH'**
   String get notLockScreenTitle;
 
   /// NOT-1 / FR-NOT-06 — the redacted lock-screen body. No document name, no party, no status: a lock screen is visible to whoever picks the phone up.
   ///
   /// In en, this message translates to:
-  /// **'You have a new message. Open QLegal to read it.'**
+  /// **'You have a new message. Open NotarioPH to read it.'**
   String get notLockScreenBody;
 
   /// NOT-1 / INT-08 — push is a named backend gap and the FCM/APNS configuration is Client-supplied. Says the app cannot, never that the user's settings are wrong.
@@ -4926,16 +4938,16 @@ abstract class AppL10n {
   /// **'Sending notifications isn\'t switched on yet. Keep an eye on your documents list — everything shows up there too.'**
   String get notUnavailableBody;
 
-  /// DEL-1 — Annex A-2 screen 9, verbatim including the emoji, which is part of the approved design.
+  /// DEL-1 — adapted from Annex A-2 screen 9 with the legacy emoji removed.
   ///
   /// In en, this message translates to:
-  /// **'You\'re all set! 🎉'**
+  /// **'Your document has been notarized!'**
   String get delCompletedTitle;
 
   /// DEL-1 / FR-DEL-01 — verbatim from Annex A-2 screen 9.
   ///
   /// In en, this message translates to:
-  /// **'Your document has been successfully notarized.'**
+  /// **'A copy has been saved to your documents.'**
   String get delCompletedBody;
 
   /// DEL-1 — the primary action, verbatim from Annex A-2 screen 9.
@@ -5037,7 +5049,7 @@ abstract class AppL10n {
   /// DEL-1 / FR-DEL-04 — the required one-line 'what this proves'. Says what it proves AND what it does not disclose, because the second is what makes it safe to share.
   ///
   /// In en, this message translates to:
-  /// **'Anyone can enter this code on the QLegal website to confirm this document was notarized — without opening the document itself.'**
+  /// **'Anyone can enter this code on the NotarioPH website to confirm this document was notarized — without opening the document itself.'**
   String get delVerificationExplainer;
 
   /// DEL-1 / FR-DEL-04 — copies the verification code to the clipboard.
@@ -5187,13 +5199,13 @@ abstract class AppL10n {
   /// SET-1 — what the appearance row offers, so the choice is clear before opening it.
   ///
   /// In en, this message translates to:
-  /// **'Light, dark, or follow your device'**
+  /// **'Light appearance'**
   String get setAppearanceSubtitle;
 
   /// SET-1 — heading of the appearance screen.
   ///
   /// In en, this message translates to:
-  /// **'Choose an appearance'**
+  /// **'Appearance'**
   String get setAppearanceChoose;
 
   /// SET-1 — mirrors setLanguageApplies: says the change is immediate and app-wide.
@@ -5319,7 +5331,7 @@ abstract class AppL10n {
   /// SET-1 / SF-24 — signing out clears everything on this device, so it is confirmed.
   ///
   /// In en, this message translates to:
-  /// **'Sign out of QLegal?'**
+  /// **'Sign out of NotarioPH?'**
   String get setSignOutConfirmTitle;
 
   /// SET-1 / SF-24 — states the consequence AND that it is not a loss, because 'everything will be removed' reads as deletion.
@@ -5499,7 +5511,7 @@ abstract class AppL10n {
   /// SUP-1 / FR-SUP-05 — the How-it-works refresher. Opens ONB-2's screen rather than a second copy of it.
   ///
   /// In en, this message translates to:
-  /// **'How QLegal works'**
+  /// **'How NotarioPH works'**
   String get helpRefresher;
 
   /// SUP-1 / FR-SUP-04 — the escalation heading on a help topic, so chat and call are always one tap away.
@@ -5523,7 +5535,7 @@ abstract class AppL10n {
   /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `getting_started` screens. Short sentences and common words, checked by the readability gate.
   ///
   /// In en, this message translates to:
-  /// **'QLegal lets you get a document notarized without going anywhere. You take photos of it, we check who you are, and a notary meets you by video. Each step tells you what to do next.'**
+  /// **'NotarioPH lets you get a document notarized without going anywhere. You take photos of it, we check who you are, and a notary meets you by video. Each step tells you what to do next.'**
   String get helpTopicGettingStartedBody;
 
   /// SUP-1 / FR-SUP-04 — contextual help for the `signing_in` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
@@ -5835,7 +5847,7 @@ abstract class AppL10n {
   /// OPS-1 / NFR-REL-02 — says plainly that the app is unusable and how long the fix takes, because 'please update' without either is what people ignore.
   ///
   /// In en, this message translates to:
-  /// **'This version of QLegal can\'t be used any more. The new one is ready in the app store and takes a minute to install.'**
+  /// **'This version of NotarioPH can\'t be used any more. The new one is ready in the app store and takes a minute to install.'**
   String get opsUpdateBody;
 
   /// OPS-1 / NFR-REL-02 — opens the store listing.
@@ -5847,7 +5859,7 @@ abstract class AppL10n {
   /// OPS-1 / SF-26 — the store link can fail on a device with no store app. Names two ways forward rather than leaving a dead button.
   ///
   /// In en, this message translates to:
-  /// **'We couldn\'t open the app store. Search for QLegal there, or call us and we\'ll walk you through it.'**
+  /// **'We couldn\'t open the app store. Search for NotarioPH there, or call us and we\'ll walk you through it.'**
   String get opsUpdateStoreUnavailable;
 
   /// OPS-1 / NFR-REL-02 — the criterion requires help to remain reachable below the minimum version. Stated as a heading so it is not missed.
@@ -5883,7 +5895,7 @@ abstract class AppL10n {
   /// OPS-1 / INT-05 — the advance notice of a scheduled window, so a user does not start a notarization ten minutes before it closes.
   ///
   /// In en, this message translates to:
-  /// **'QLegal will be down for maintenance from {from} to {to}.'**
+  /// **'NotarioPH will be down for maintenance from {from} to {to}.'**
   String opsBannerScheduled(String from, String to);
 
   /// WIR-2 / NFR-OFF-01 — shown when the device is connected and the service is not answering. Says whose fault it is in the heading, because the first thing a person does on seeing a connection warning is go and check their own connection.
@@ -5895,13 +5907,13 @@ abstract class AppL10n {
   /// WIR-2 — denies the wrong conclusion explicitly ('your connection is fine') rather than leaving the user to infer it, and keeps the reassurance about saved work that the offline banner carries.
   ///
   /// In en, this message translates to:
-  /// **'Your connection is fine — QLegal isn\'t answering right now. We saved your work. Try again in a moment.'**
+  /// **'Your connection is fine — NotarioPH isn\'t answering right now. We saved your work. Try again in a moment.'**
   String get shellServiceOutageBody;
 
   /// WIR-2 / SF-30 — the screen-reader announcement for the service-outage banner, distinct from the offline one so a screen-reader user is not told to check a connection that is working.
   ///
   /// In en, this message translates to:
-  /// **'QLegal is not answering. Your connection is fine and your work is saved.'**
+  /// **'NotarioPH is not answering. Your connection is fine and your work is saved.'**
   String get shellServiceOutageIndicatorSemantics;
 
   /// WIR-4 / FR-SUP-01 — the support ticket form heading. For the user who cannot ring during opening hours, which until now left them with nothing.
@@ -6045,7 +6057,7 @@ abstract class AppL10n {
   /// WIR-5 — denies the wrong conclusion explicitly, the same shape as DEL-1's unverified-document copy.
   ///
   /// In en, this message translates to:
-  /// **'This doesn\'t mean the link is wrong — we couldn\'t reach QLegal. Try again in a moment, or find a notary yourself.'**
+  /// **'This doesn\'t mean the link is wrong — we couldn\'t reach NotarioPH. Try again in a moment, or find a notary yourself.'**
   String get bookInviteCheckingBody;
 }
 

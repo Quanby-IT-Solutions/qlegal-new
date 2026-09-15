@@ -27,6 +27,28 @@ abstract final class QIllustrations {
   /// A document scanner. Photographing a paper document (FR-DOC-02).
   static const String scanDocument = 'assets/illustrations/scan-document.png';
 
+  /// Decorative completed-document concept; never proof of legal validity or security.
+  static const String documentComplete =
+      'assets/illustrations/document-complete.webp';
+
+  /// Decorative document-upload concept; never confirmation of storage or delivery.
+  static const String documentUpload =
+      'assets/illustrations/document-upload.webp';
+
+  /// Decorative identity-check concept; never proof that a person's identity was verified.
+  static const String identityCheck =
+      'assets/illustrations/identity-check.webp';
+
+  /// Decorative request-progress concept; never confirmation that a request was received.
+  static const String requestSent = 'assets/illustrations/request-sent.webp';
+
+  /// Decorative signing concept; never proof of a signature's validity or completion.
+  static const String documentSigning =
+      'assets/illustrations/document-signing.webp';
+
+  /// Decorative support concept; never a privacy guarantee or portrayal of a real adviser.
+  static const String supportChat = 'assets/illustrations/support-chat.webp';
+
   // ── Awaiting the asset ────────────────────────────────────────────────────
   //
   // **`assets/brand/google-mark.svg` — Google's own file, unmodified.**
@@ -44,6 +66,12 @@ abstract final class QIllustrations {
     sampleGovernmentId,
     addDocument,
     scanDocument,
+    documentComplete,
+    documentUpload,
+    identityCheck,
+    requestSent,
+    documentSigning,
+    supportChat,
   ];
 }
 

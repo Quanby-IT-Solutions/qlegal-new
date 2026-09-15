@@ -1,0 +1,5 @@
+test/design/notario_reference_screen_pack_test.dart 245
+test/design/support/notario_screen_pack_capture.dart 123
+test/design/support/notario_screen_pack_validation.dart 143
+test/core/theme/wn242_tablet_width_test.dart 194
+test/core/theme/support/wn242_public_screen_cases.dart 78

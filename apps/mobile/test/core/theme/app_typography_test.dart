@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/theme/app_typography.dart';
 
 /// DES-17..20, SF-01, SF-05 — the type scale, asserted rather than documented.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group(
     'DES-17 — every role defines size, weight, line height and letter spacing',
     () {
@@ -93,16 +96,117 @@ void main() {
     });
   });
 
-  group('DES-16 — the typeface is not assumed', () {
-    test('no font family is chosen while open item #12 is unconfirmed', () {
-      expect(AppTypeScale.fontFamily, isNull);
+  group('NotarioPH font family and exact roles', () {
+    test('uses Plus Jakarta Sans without requiring a runtime font fetch', () {
+      expect(AppTypeScale.fontFamily, 'Plus Jakarta Sans');
+    });
+
+    test('bundles every declared static weight', () async {
+      const List<String> fontAssets = <String>[
+        'assets/fonts/plus-jakarta-sans/PlusJakartaSans-Regular.ttf',
+        'assets/fonts/plus-jakarta-sans/PlusJakartaSans-Medium.ttf',
+        'assets/fonts/plus-jakarta-sans/PlusJakartaSans-SemiBold.ttf',
+        'assets/fonts/plus-jakarta-sans/PlusJakartaSans-Bold.ttf',
+      ];
+
+      for (final String asset in fontAssets) {
+        final ByteData bytes = await rootBundle.load(asset);
+        expect(bytes.lengthInBytes, greaterThan(0), reason: asset);
+      }
+    });
+
+    test('matches the DESIGN.md size, line height and weight contract', () {
+      void expectRole(
+        TextStyle style, {
+        required double size,
+        required double lineHeight,
+        required FontWeight weight,
+      }) {
+        expect(style.fontSize, size);
+        expect(style.height, closeTo(lineHeight / size, 0.0001));
+        expect(style.fontWeight, weight);
+      }
+
+      expectRole(
+        AppTypeScale.display,
+        size: 40,
+        lineHeight: 48,
+        weight: FontWeight.w700,
+      );
+      expectRole(
+        AppTypeScale.headingLarge,
+        size: 32,
+        lineHeight: 40,
+        weight: FontWeight.w700,
+      );
+      expectRole(
+        AppTypeScale.headingMedium,
+        size: 24,
+        lineHeight: 32,
+        weight: FontWeight.w600,
+      );
+      expectRole(
+        AppTypeScale.title,
+        size: 18,
+        lineHeight: 26,
+        weight: FontWeight.w600,
+      );
+      expectRole(
+        AppTypeScale.bodyMedium,
+        size: 16,
+        lineHeight: 24,
+        weight: FontWeight.w400,
+      );
+      expectRole(
+        AppTypeScale.bodyEmphasized,
+        size: 16,
+        lineHeight: 24,
+        weight: FontWeight.w600,
+      );
+      expectRole(
+        AppTypeScale.labelMedium,
+        size: 14,
+        lineHeight: 20,
+        weight: FontWeight.w500,
+      );
+      expectRole(
+        AppTypeScale.caption,
+        size: 14,
+        lineHeight: 20,
+        weight: FontWeight.w400,
+      );
+      expectRole(
+        AppTypeScale.labelLarge,
+        size: 16,
+        lineHeight: 20,
+        weight: FontWeight.w600,
+      );
+      expectRole(
+        AppTypeScale.bodyLarge,
+        size: 18,
+        lineHeight: 27,
+        weight: FontWeight.w400,
+      );
     });
   });
 
   group('the Material TextTheme inherits the scale', () {
-    test('every slot is populated and carries the ink colour', () {
-      const Color ink = Color(0xFF2C0D46);
+    test('maps the authoritative roles to their Material slots', () {
+      const Color ink = Color(0xFF2D3748);
       final TextTheme theme = AppTypeScale.textTheme(ink);
+      expect(theme.displayLarge?.fontSize, AppTypeScale.display.fontSize);
+      expect(theme.headlineLarge?.fontSize, AppTypeScale.headingLarge.fontSize);
+      expect(
+        theme.headlineMedium?.fontSize,
+        AppTypeScale.headingMedium.fontSize,
+      );
+      expect(theme.titleMedium?.fontSize, AppTypeScale.title.fontSize);
+      expect(theme.bodyLarge?.fontSize, AppTypeScale.bodyLarge.fontSize);
+      expect(theme.bodyMedium?.fontSize, AppTypeScale.bodyMedium.fontSize);
+      expect(theme.bodySmall?.fontSize, AppTypeScale.caption.fontSize);
+      expect(theme.labelLarge?.fontSize, AppTypeScale.labelLarge.fontSize);
+      expect(theme.labelMedium?.fontSize, AppTypeScale.labelMedium.fontSize);
+
       final List<TextStyle?> slots = <TextStyle?>[
         theme.displayLarge,
         theme.headlineMedium,
@@ -116,6 +220,7 @@ void main() {
       for (final TextStyle? style in slots) {
         expect(style, isNotNull);
         expect(style!.color, ink);
+        expect(style.fontFamily, AppTypeScale.fontFamily);
         expect(style.fontSize, greaterThanOrEqualTo(14));
       }
     });

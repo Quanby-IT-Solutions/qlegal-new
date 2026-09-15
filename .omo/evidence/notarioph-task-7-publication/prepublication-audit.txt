@@ -1,0 +1,10 @@
+CANDIDATE_VALIDATION=PASS
+entries=65
+pngs=65
+expected_names=65/65
+continuous_numbering=01-65
+dimensions_rgba=65/65
+unique_sha256=65
+unexpected_entries=0
+old_target_entries=65
+old_target_pngs=65

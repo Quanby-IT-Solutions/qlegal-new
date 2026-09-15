@@ -256,7 +256,7 @@ void main() {
         tester,
         const QBrandLockup(
           height: 80,
-          semantics: QImageSemantics.informative('Quanby Legal'),
+          semantics: QImageSemantics.informative('NotarioPH'),
         ),
       );
 
@@ -319,11 +319,11 @@ void main() {
         tester,
         const QBrandLockup(
           height: 64,
-          semantics: QImageSemantics.informative('Quanby Legal'),
+          semantics: QImageSemantics.informative('NotarioPH'),
         ),
       );
 
-      expect(find.bySemanticsLabel('Quanby Legal'), findsOneWidget);
+      expect(find.bySemanticsLabel('NotarioPH'), findsOneWidget);
     });
 
     testWidgets('decorative is hidden entirely', (WidgetTester tester) async {
@@ -332,7 +332,7 @@ void main() {
         const QBrandLockup(height: 64, semantics: QImageSemantics.decorative()),
       );
 
-      expect(find.bySemanticsLabel('Quanby Legal'), findsNothing);
+      expect(find.bySemanticsLabel('NotarioPH'), findsNothing);
     });
   });
 
@@ -367,7 +367,7 @@ void main() {
         name: 'onb-1/brand-lockup',
         builder: (BuildContext context) => const QBrandLockup(
           height: 72,
-          semantics: QImageSemantics.informative('Quanby Legal'),
+          semantics: QImageSemantics.informative('NotarioPH'),
         ),
       );
     });

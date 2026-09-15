@@ -3,49 +3,70 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
 
-/// DES-12 / DES-15 — the palette is the approved one, and stays the approved one.
-///
-/// These assertions look tautological until someone "fixes" a contrast failure by nudging
-/// a brand colour, which DES-14 prohibits. Pinning the exact values means that edit fails
-/// the build with the requirement quoted, instead of shipping.
+/// NotarioPH DESIGN.md sections 2 and 7 — the palette and approved treatments.
 void main() {
-  group('DES-12 — brand palette', () {
+  group('NotarioPH core palette', () {
     test('holds exactly the approved values', () {
-      expect(AppPalette.royalPurple, const Color(0xFF4A0173));
-      expect(AppPalette.deepPurple, const Color(0xFF2C0D46));
-      expect(AppPalette.magenta, const Color(0xFFB90173));
-      expect(AppPalette.pink, const Color(0xFFE0219E));
-      expect(AppPalette.lavender, const Color(0xFFF4F0F8));
-      expect(AppPalette.lavenderTint, const Color(0xFFF9F4FC));
+      expect(AppPalette.navy, const Color(0xFF0E2D66));
+      expect(AppPalette.royalBlue, const Color(0xFF1E4DB7));
+      expect(AppPalette.accentRed, const Color(0xFFE11D2E));
+      expect(AppPalette.lightBlue, const Color(0xFFE8F1FF));
+      expect(AppPalette.warmGray, const Color(0xFFF5F7FA));
+      expect(AppPalette.darkGray, const Color(0xFF2D3748));
       expect(AppPalette.white, const Color(0xFFFFFFFF));
+      expect(AppPalette.campaignSand, const Color(0xFFFFF7E6));
     });
   });
 
-  group('DES-15 — gradients reproduce direction, stops and colours', () {
-    test('the brand gradient runs royal → magenta → pink, left to right', () {
-      expect(AppGradients.brand.begin, Alignment.centerLeft);
-      expect(AppGradients.brand.end, Alignment.centerRight);
-      expect(AppGradients.brand.colors, <Color>[
-        AppPalette.royalPurple,
-        AppPalette.magenta,
-        AppPalette.pink,
+  group('NotarioPH semantic palette', () {
+    test('holds exact state, text, boundary, focus and scrim values', () {
+      expect(AppSemanticColors.success, const Color(0xFF15803D));
+      expect(AppSemanticColors.successContainer, const Color(0xFFECFDF3));
+      expect(AppSemanticColors.warning, const Color(0xFFB45309));
+      expect(AppSemanticColors.warningContainer, const Color(0xFFFFF7ED));
+      expect(AppSemanticColors.error, const Color(0xFFB42318));
+      expect(AppSemanticColors.errorContainer, const Color(0xFFFEF3F2));
+      expect(AppSemanticColors.info, const Color(0xFF1E4DB7));
+      expect(AppSemanticColors.infoContainer, const Color(0xFFE8F1FF));
+      expect(AppSemanticColors.textPrimary, const Color(0xFF0E2D66));
+      expect(AppSemanticColors.textBody, const Color(0xFF2D3748));
+      expect(AppSemanticColors.textSecondary, const Color(0xFF4A5568));
+      expect(AppSemanticColors.disabledForeground, const Color(0xFF667085));
+      expect(AppSemanticColors.disabledSurface, const Color(0xFFE4E7EC));
+      expect(AppSemanticColors.borderStrong, const Color(0xFF64748B));
+      expect(AppSemanticColors.borderSubtle, const Color(0xFFD0D5DD));
+      expect(AppSemanticColors.focusRing, const Color(0xFF1E4DB7));
+      expect(AppSemanticColors.scrim, const Color(0x8F0E2D66));
+    });
+  });
+
+  group('NotarioPH restrained gradient compatibility', () {
+    test('operational progress treatment is visually flat royal blue', () {
+      expect(AppGradients.operationalAction.begin, Alignment.centerLeft);
+      expect(AppGradients.operationalAction.end, Alignment.centerRight);
+      expect(AppGradients.operationalAction.colors, <Color>[
+        AppPalette.royalBlue,
+        AppPalette.royalBlue,
       ]);
-      expect(AppGradients.brand.stops, <double>[0.0, 0.6, 1.0]);
+      expect(AppGradients.operationalAction.stops, <double>[0.0, 1.0]);
+      expect(AppGradients.brand, AppGradients.operationalAction);
     });
 
-    test('the hero gradient runs deep → royal, top-left to bottom-right', () {
-      expect(AppGradients.heroSurface.begin, Alignment.topLeft);
-      expect(AppGradients.heroSurface.end, Alignment.bottomRight);
-      expect(AppGradients.heroSurface.colors, <Color>[
-        AppPalette.deepPurple,
-        AppPalette.royalPurple,
+    test('the authority treatment is limited to navy and royal blue', () {
+      expect(AppGradients.brandAuthority.begin, Alignment.topLeft);
+      expect(AppGradients.brandAuthority.end, Alignment.bottomRight);
+      expect(AppGradients.brandAuthority.colors, <Color>[
+        AppPalette.navy,
+        AppPalette.royalBlue,
       ]);
+      expect(AppGradients.brandAuthority.stops, <double>[0.0, 1.0]);
+      expect(AppGradients.heroSurface, AppGradients.brandAuthority);
     });
 
     test('every gradient names one stop per colour', () {
       for (final LinearGradient gradient in <LinearGradient>[
-        AppGradients.brand,
-        AppGradients.heroSurface,
+        AppGradients.operationalAction,
+        AppGradients.brandAuthority,
       ]) {
         expect(gradient.stops, isNotNull);
         expect(gradient.stops!.length, gradient.colors.length);

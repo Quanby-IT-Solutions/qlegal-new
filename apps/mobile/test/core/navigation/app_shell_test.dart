@@ -6,8 +6,12 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_shell.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+
+import '../../support/harness.dart';
 
 /// NAV-1 — FR-NAV-02, FR-NAV-03; the Annex A-2 navigation pattern.
 void main() {
@@ -191,5 +195,75 @@ void main() {
         );
       }
     });
+  });
+
+  group('NAV1-T08 — shell chrome remains clear under reflow', () {
+    testWidgets(
+      'narrow height, keyboard, and 200% text keep the final action above navigation',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(
+          Size(kSmallestSupportedScreen.width, AppSpacing.huge * 10),
+        );
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              locale: AppLocale.english,
+              localizationsDelegates: AppL10n.localizationsDelegates,
+              supportedLocales: AppLocale.supported,
+              builder: (BuildContext context, Widget? child) => SupportScope(
+                child: MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: const TextScaler.linear(2),
+                    viewInsets: const EdgeInsets.only(
+                      bottom: AppSpacing.huge * 3,
+                    ),
+                  ),
+                  child: child!,
+                ),
+              ),
+              home: QAppShell(
+                location: '/',
+                child: SafeArea(
+                  bottom: false,
+                  child: SingleChildScrollView(
+                    padding: AppLayout.pagePadding,
+                    child: Column(
+                      children: <Widget>[
+                        for (int index = 0; index < 4; index++) ...<Widget>[
+                          const Text(
+                            'Review the document details before continuing.',
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+                        ],
+                        QButton.primary(
+                          key: const Key('final-action'),
+                          label: 'Continue',
+                          onPressed: () {},
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.byKey(const Key('final-action')));
+        await tester.pumpAndSettle();
+
+        final Rect action = tester.getRect(
+          find.byKey(const Key('final-action')),
+        );
+        final Rect navigation = tester.getRect(find.byType(QNavBar));
+        expect(action.bottom, lessThanOrEqualTo(navigation.top));
+        expect(find.byIcon(Icons.support_agent), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

@@ -1,0 +1,128 @@
+2:00:00 +0: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T06 — the screen matches the campaign intro reference the campaign photograph, protected copy and actions are present
+3:00:00 +1: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+4:00:00 +2: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+5:00:00 +3: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+6:00:00 +4: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01) the upload entry matches reference-board screen 5
+7:00:00 +5: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T01 — the four steps match Annex A (AC 1) all four, in order, one short sentence each
+8:00:00 +6: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T01 — the four steps match Annex A (AC 1) all four, in order, one short sentence each
+41:00:01 +39: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+42:00:01 +40: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+43:00:01 +41: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+44:00:01 +42: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+45:00:01 +43: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+46:00:01 +44: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+47:00:01 +45: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+48:00:01 +46: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+49:00:01 +47: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+50:00:01 +48: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+51:00:01 +49: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+52:00:01 +50: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+53:00:01 +51: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+54:00:01 +52: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+55:00:01 +53: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+58:00:01 +54: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+61:00:01 +55: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+66:00:01 +56: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+69:00:01 +57: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+74:00:01 +58: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+77:00:01 +59: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+78:00:01 +60: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+79:00:01 +61: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T01 — FR-DEL-01: completion, and the route a notification lands on Annex A-2 screen 9 renders exactly its approved elements
+80:00:01 +62: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+81:00:01 +63: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+82:00:01 +64: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+83:00:02 +65: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+84:00:02 +66: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+85:00:02 +67: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+86:00:02 +68: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+87:00:02 +69: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+88:00:02 +70: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+89:00:02 +71: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+90:00:02 +72: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+91:00:02 +73: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+92:00:02 +74: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+93:00:02 +75: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) 100 / 150 / 200 %
+94:00:02 +76: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale the add screen at 100 / 150 / 200 %
+95:00:02 +77: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+96:00:02 +78: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+97:00:02 +79: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+98:00:02 +80: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+99:00:02 +81: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+100:00:02 +82: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+101:00:02 +83: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+102:00:02 +84: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+103:00:02 +85: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+104:00:02 +86: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+105:00:02 +87: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+106:00:02 +88: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+107:00:02 +89: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+108:00:02 +90: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+109:00:02 +91: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+110:00:02 +92: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+111:00:02 +93: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+112:00:02 +94: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+113:00:02 +95: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/how_it_works_screen_test.dart: ONB2-T06 — it scrolls vertically and never horizontally (AC 2) and at +40% message length
+114:00:02 +96: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+115:00:02 +97: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+116:00:02 +98: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+117:00:02 +99: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+118:00:02 +100: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+119:00:02 +101: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+120:00:02 +102: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+121:00:02 +103: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+122:00:02 +104: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+123:00:02 +105: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+124:00:02 +106: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+125:00:02 +107: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+126:00:02 +108: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+127:00:02 +109: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+128:00:02 +110: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+129:00:02 +111: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+130:00:02 +112: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+131:00:02 +113: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+132:00:02 +114: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+133:00:02 +115: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/onboarding/welcome_screen_test.dart: ONB1-T10 — it survives every scale and the pseudo-locale (AC 5) and at +40% message length
+134:00:03 +116: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+135:00:03 +117: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+136:00:03 +118: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+137:00:03 +119: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+138:00:03 +120: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale 100 / 150 / 200 %
+139:00:03 +121: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/documents/doc1_test.dart: DOC1-T06 — every scale, and the pseudo-locale and at +40% message length
+140:00:03 +122: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the completion screen survives 100/150/200% and the guard rail
+141:00:03 +123: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: NAV1-T05 — the funnel, and every scale the empty state too
+143:00:04 +125: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives 100/150/200% and the guard rail
+144:00:04 +126: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives 100/150/200% and the guard rail
+145:00:04 +127: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives 100/150/200% and the guard rail
+146:00:04 +128: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives 100/150/200% and the guard rail
+147:00:04 +129: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives 100/150/200% and the guard rail
+148:00:04 +130: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives 100/150/200% and the guard rail
+149:00:04 +131: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives 100/150/200% and the guard rail
+150:00:04 +132: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives 100/150/200% and the guard rail
+151:00:04 +133: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives 100/150/200% and the guard rail
+161:00:04 +143: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+162:00:04 +144: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+163:00:04 +145: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+164:00:04 +146: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+165:00:04 +147: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+166:00:04 +148: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+167:00:04 +149: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+168:00:04 +150: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+169:00:04 +151: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+170:00:04 +152: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+171:00:04 +153: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+172:00:04 +154: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+173:00:04 +155: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+174:00:04 +156: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+175:00:05 +157: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+176:00:05 +158: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+177:00:05 +159: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+178:00:05 +160: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+179:00:05 +161: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+180:00:05 +162: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+181:00:05 +163: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/delivery/del1_test.dart: DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01 the document view survives pseudo-localisation
+182:00:05 +164: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 Help survives 100/150/200% and the guard rail
+183:00:05 +165: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 Help survives 100/150/200% and the guard rail
+184:00:05 +166: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 Help survives 100/150/200% and the guard rail
+185:00:05 +167: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 Help survives 100/150/200% and the guard rail
+187:00:05 +169: /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 a help answer survives pseudo-localisation
+188:00:05 +170: All tests passed!

@@ -6,7 +6,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The data-security notice (Annex A, FR-ON-07, SEC-07).
 ///
-/// Reproduces the approved treatment exactly: the deep-purple surface, the shield, "Your
+/// Reproduces the approved treatment exactly: the navy trust surface, the shield, "Your
 /// data is safe with us." above the body line, and "Learn more about security" with its
 /// circled arrow at the trailing edge.
 ///

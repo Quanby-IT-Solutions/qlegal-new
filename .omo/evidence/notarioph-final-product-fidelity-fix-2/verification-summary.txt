@@ -1,0 +1,11 @@
+Commit: fc4d8fef fix(mobile): finish final product fidelity
+Focused behavioral/geometry: 6/6 passed
+Identity legal block + identity suite: 20/20 passed
+Affected onboarding/request/invitation: 507/507 passed
+WN242: 7/7 passed
+Full Flutter suite: 2453/2453 passed
+Flutter analyzer: no issues
+Formatter: 11 files, 0 changed
+Fresh fail-closed pack: 65/65 780x1688 RGBA frames
+Changed Dart pure LOC maximum: 243
+Viewer cache note: fresh-path and full-pack frame64 PNG SHA-256 were identical (75c7279372d7a051bcc57c3947f3b68786284c72e83da966d835f68885964633); no product/exporter workaround added.

@@ -1,0 +1,75 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart
+lib/features/notifications/presentation/screens/notification_centre_screen.dart:67:40: Error: The argument type 'Iterable<AppNotification>' can't be assigned to the parameter type 'List<AppNotification>'.
+ - 'Iterable' is from 'dart:core'.
+ - 'AppNotification' is from 'package:mobile/features/notifications/domain/app_notification.dart' ('lib/features/notifications/domain/app_notification.dart').
+ - 'List' is from 'dart:core'.
+            widget.inbox.notifications.where(
+                                       ^
+00:00 +0 -1: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart [E]
+  Failed to load "/Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart":
+  Compilation failed for testPath=/Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: lib/features/notifications/presentation/screens/notification_centre_screen.dart:67:40: Error: The argument type 'Iterable<AppNotification>' can't be assigned to the parameter type 'List<AppNotification>'.
+   - 'Iterable' is from 'dart:core'.
+   - 'AppNotification' is from 'package:mobile/features/notifications/domain/app_notification.dart' ('lib/features/notifications/domain/app_notification.dart').
+   - 'List' is from 'dart:core'.
+              widget.inbox.notifications.where(
+                                         ^
+  .
+  Error: The Dart compiler exited unexpectedly.
+  package:flutter_tools/src/base/common.dart 34:3  throwToolExit
+  package:flutter_tools/src/compile.dart 1009:11   DefaultResidentCompiler._compile.<fn>
+  dart:async/zone_root.dart 48:47                  _rootRunUnary
+  dart:async/zone.dart 733:19                      _CustomZone.runUnary
+  dart:async/future_impl.dart 948:45               Future._propagateToListeners.handleValueCallback
+  dart:async/future_impl.dart 977:13               Future._propagateToListeners
+  dart:async/future_impl.dart 862:9                Future._propagateToListeners
+  dart:async/future_impl.dart 720:5                Future._completeWithValue
+  dart:async/future_impl.dart 804:7                Future._asyncCompleteWithValue.<fn>
+  dart:async/zone_root.dart 35:13                  _rootRun
+  dart:async/zone.dart 726:19                      _CustomZone.run
+  dart:async/zone.dart 625:7                       _CustomZone.runGuarded
+  dart:async/zone.dart 666:23                      _CustomZone.bindCallbackGuarded.<fn>
+  dart:async/schedule_microtask.dart 40:35         _microtaskLoop
+  dart:async/schedule_microtask.dart 49:5          _startMicrotaskLoop
+  dart:isolate-patch/isolate_patch.dart 127:13     _runPendingImmediateCallback
+  dart:isolate-patch/isolate_patch.dart 193:5      _RawReceivePort._handleMessage
+  
+lib/features/notifications/presentation/screens/notification_centre_screen.dart:67:40: Error: The argument type 'Iterable<AppNotification>' can't be assigned to the parameter type 'List<AppNotification>'.
+ - 'Iterable' is from 'dart:core'.
+ - 'AppNotification' is from 'package:mobile/features/notifications/domain/app_notification.dart' ('lib/features/notifications/domain/app_notification.dart').
+ - 'List' is from 'dart:core'.
+            widget.inbox.notifications.where(
+                                       ^
+00:00 +0 -2: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart [E]
+  Failed to load "/Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart":
+  Compilation failed for testPath=/Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: lib/features/notifications/presentation/screens/notification_centre_screen.dart:67:40: Error: The argument type 'Iterable<AppNotification>' can't be assigned to the parameter type 'List<AppNotification>'.
+   - 'Iterable' is from 'dart:core'.
+   - 'AppNotification' is from 'package:mobile/features/notifications/domain/app_notification.dart' ('lib/features/notifications/domain/app_notification.dart').
+   - 'List' is from 'dart:core'.
+              widget.inbox.notifications.where(
+                                         ^
+  .
+00:00 +0 -2: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart [E]
+  Error: The Dart compiler exited unexpectedly.
+  package:flutter_tools/src/base/common.dart 34:3  throwToolExit
+  package:flutter_tools/src/compile.dart 1009:11   DefaultResidentCompiler._compile.<fn>
+  dart:async/zone_root.dart 48:47                  _rootRunUnary
+  dart:async/zone.dart 733:19                      _CustomZone.runUnary
+  dart:async/future_impl.dart 948:45               Future._propagateToListeners.handleValueCallback
+  dart:async/future_impl.dart 977:13               Future._propagateToListeners
+  dart:async/future_impl.dart 862:9                Future._propagateToListeners
+  dart:async/future_impl.dart 720:5                Future._completeWithValue
+  dart:async/future_impl.dart 804:7                Future._asyncCompleteWithValue.<fn>
+  dart:async/zone_root.dart 35:13                  _rootRun
+  dart:async/zone.dart 726:19                      _CustomZone.run
+  dart:async/zone.dart 625:7                       _CustomZone.runGuarded
+  dart:async/zone.dart 666:23                      _CustomZone.bindCallbackGuarded.<fn>
+  dart:async/schedule_microtask.dart 40:35         _microtaskLoop
+  dart:async/schedule_microtask.dart 49:5          _startMicrotaskLoop
+  dart:isolate-patch/isolate_patch.dart 127:13     _runPendingImmediateCallback
+  dart:isolate-patch/isolate_patch.dart 193:5      _RawReceivePort._handleMessage
+  
+00:00 +0 -2: Some tests failed.
+
+Failing tests:
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/home/home_dashboard_test.dart
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/notifications/not1_test.dart

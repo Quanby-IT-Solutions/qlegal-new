@@ -1,0 +1,6 @@
+commit=4fd3dc8931d1ff548c59d79e6930f5c372dfa376
+manifest_verified=1
+png_count=65
+frame24_sha256=53a521c6c603391dcbb8ad3aa7a0035ee91d030df1c3cb93cd53cb4f19d07a83
+owned_paths_clean=yes
+index_empty=yes

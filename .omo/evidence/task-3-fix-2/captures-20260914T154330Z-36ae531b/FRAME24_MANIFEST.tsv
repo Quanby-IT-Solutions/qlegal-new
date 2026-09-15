@@ -1,0 +1,6 @@
+# NotarioPH Task 3 fix round 2 frame 24 capture manifest
+# commit	36ae531b4febe7287c8a2bdc16c0abd255a54bb3
+# captured_at_utc	2026-09-14T15:43:30Z
+# invocation	NOTARIO_SCREEN_PACK_DIR=<capture-directory> flutter test test/design/notario_reference_screen_pack_test.dart
+# filename	dimensions	bytes	sha256
+24-help-centre-final.png	780x1688	104084	4f27430bbc291774b612fcab4679b9aecb18167102db10d738b5512139468ff9

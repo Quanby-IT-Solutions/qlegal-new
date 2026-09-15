@@ -1,0 +1,36 @@
+00:00 +0: loading /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart
+00:00 +0: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 initial help viewport ends on a complete actionable row
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: true
+  Actual: <false>
+Found 1 widget with key [<'help-leave-message-action'>]: [
+  Semantics-[<'help-leave-message-action'>](container: false, properties: SemanticsProperties,
+label: "Leave us a message. Tell us what happened and we'll come back to you. You'll get a reference
+so you can ask us about it later.", dependencies: [Directionality], renderObject:
+RenderSemanticsAnnotations#86135 relayoutBoundary=up21),
+] at Rect.fromLTRB(24.0, 841.0, 366.0, 905.0) must be complete or below the initial frame
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure>.<anonymous closure> (file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart:370:9)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart line 370
+The test description was:
+  initial help viewport ends on a complete actionable row
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +0 -1: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 initial help viewport ends on a complete actionable row [E]
+  Test failed. See exception logs above.
+  The test description was: initial help viewport ends on a complete actionable row
+  
+00:00 +0 -1: Some tests failed.
+
+Failing tests:
+  /Users/sean/PROJECTS/qlegal-new/apps/mobile/test/features/help/sup1_test.dart: SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01 initial help viewport ends on a complete actionable row

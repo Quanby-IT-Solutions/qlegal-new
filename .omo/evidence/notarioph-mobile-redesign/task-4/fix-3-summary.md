@@ -1,0 +1,12 @@
+# Task 4 integration fix 3 evidence
+
+- Commit: `199a62625ce6833b29be0337795003646c5a45d8` (`fix(mobile): keep request actions edge safe`).
+- RED scenario: stable request/capture geometry anchors before implementation. Invocation: `flutter test test/features/request/task4_request_integration_geometry_test.dart`. Observable: two failures for absent `request-document-action-region`. Artifact: `fix-3-red.log`.
+- GREEN geometry scenario: document, two-page capture, act, mode, and sent actions at 390×844/100%, plus 375×667 at 100/150/200/310 with a reserved support gutter. Invocation: `flutter test test/features/request/task4_request_integration_geometry_test.dart`. Observable: `+5: All tests passed!`. Artifact: `fix-3-geometry.log`.
+- Full Task 4 scenario: request, invitation, signing, and payment suites. Invocation: `flutter test test/features/request test/features/invitation test/features/signing test/features/payment`. Observable: `+220: All tests passed!`. Artifact: `fix-3-focused.log`.
+- Capture regression scenario: capture screen domain, behavior, accessibility, and reachability. Invocation: `flutter test test/features/documents/doc1_test.dart test/features/documents/doc1_reachable_test.dart`. Observable: `+42: All tests passed!`. Artifact: `fix-3-capture-tests.log`.
+- Analyzer scenario: all ten touched production files, all Task 4 tests, and capture regression tests. Invocation is recorded in the Task 4 report. Observable: `No issues found! (ran in 1.7s)`. Artifact: `fix-3-analyzer.log`.
+- Render scenario: exact English 2× full screen pack. Invocation: `NOTARIO_SCREEN_PACK_DIR=<commit-linked-directory> flutter test test/design/notario_reference_screen_pack_test.dart --plain-name 'screen pack exports exact English 2x PNG frames'`. Observable: one passing export test, 65 non-empty PNGs, every manifest row `780x1688`. Artifacts: `captures-20260915T003007-199a6262/`, `fix-3-commit-render.log`, and `fix-3-commit-render-manifest.txt`.
+- Direct visual inspection: frames 28, 30, 31, 32, and 34 were opened at original detail. All actionable controls and the document disabled reason are edge-clear. Frame 31's final action card is complete; only its non-action guidance continues naturally below the frame.
+- Maintainability observable: all touched production files are below 250 pure LOC; maximum is 177. Artifact: `fix-3-production-loc.txt`.
+- Scope observable: cached diff contained twelve Task 4 production/test files and passed `git diff --cached --check`. Artifact: `fix-3-cached.diff`.
