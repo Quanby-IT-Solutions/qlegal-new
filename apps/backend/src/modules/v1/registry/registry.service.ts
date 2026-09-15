@@ -79,6 +79,7 @@ import {
 import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
+	isDoconchainRemoteStatusCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
@@ -109,12 +110,8 @@ import {
 } from "./lib/registry-storage-validation"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
+import { explicitFeePhp, positiveFeePhp, resolveRegistryFeePhp } from "./resolve-registry-fee-php"
 import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
-import {
-	explicitFeePhp,
-	positiveFeePhp,
-	resolveRegistryFeePhp,
-} from "./resolve-registry-fee-php"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
@@ -1042,10 +1039,21 @@ export class RegistryService {
 					}
 				}
 				const dcDetails =
-					isPreSignedProject || !projectUuid || useDocusignLive || !dcToken
+					isPreSignedProject ||
+					!projectUuid ||
+					useDocusignLive ||
+					!dcToken ||
+					isDoconchainRemoteStatusCompleted(project.doconchainRemoteStatus) ||
+					project.status === "completed"
 						? null
 						: await this.dc.getProjectDetails({ token: dcToken, projectUuid })
-				if (!dcDetails && !isPreSignedProject && !useDocusignLive) {
+				if (
+					!dcDetails &&
+					!isPreSignedProject &&
+					!useDocusignLive &&
+					!isDoconchainRemoteStatusCompleted(project.doconchainRemoteStatus) &&
+					project.status !== "completed"
+				) {
 					skipped++
 					this.log.debug(
 						`Registry populate: no DocOnChain project details for ${projectUuid.slice(0, 8)}… (appointment ${args.appointmentId})`
@@ -1062,7 +1070,10 @@ export class RegistryService {
 					r => r.signerRole === "principal" && r.status === "signed"
 				)
 				const isPreSigned = project.signingMode === "pre_signed"
-				let dcCompleted = dcDetails ? isDoconchainProjectCompleted(dcDetails) : false
+				let dcCompleted =
+					project.status === "completed" ||
+					isDoconchainRemoteStatusCompleted(project.doconchainRemoteStatus) ||
+					(dcDetails ? isDoconchainProjectCompleted(dcDetails) : false)
 				if (useDocusignLive && projectUuid) {
 					try {
 						const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
@@ -3137,8 +3148,7 @@ export class RegistryService {
 				fileObjectId,
 				appointmentId,
 			})
-			const quotedFee =
-				explicitFeePhp(docLink?.feePhp) ?? explicitFeePhp(reviewQuote?.feePhp)
+			const quotedFee = explicitFeePhp(docLink?.feePhp) ?? explicitFeePhp(reviewQuote?.feePhp)
 			if (quotedFee !== null) {
 				const edst =
 					explicitFeePhp(docLink?.feePhp) !== null

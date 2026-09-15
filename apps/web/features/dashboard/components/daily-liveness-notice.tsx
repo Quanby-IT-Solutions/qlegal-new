@@ -17,8 +17,8 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { useStartDailyLivenessMutation } from "@/features/appointments/api/daily-liveness.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { profilePath } from "@/features/profile/lib/profile-routes"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 
 const DIALOG_DISMISS_PREFIX = "ql-daily-liveness-dialog-dismissed-until:"
 const DIALOG_DISMISS_MS = 24 * 60 * 60 * 1000
@@ -184,7 +184,10 @@ export function DailyLivenessNotice() {
 					</Button>
 					<Link
 						href={livenessHref}
-						className={cn(buttonVariants({ variant: "outline", size: "default" }), "h-9 w-full sm:w-auto")}
+						className={cn(
+							buttonVariants({ variant: "outline", size: "default" }),
+							"h-9 w-full sm:w-auto"
+						)}
 						onClick={dismissDialog}
 					>
 						Open profile

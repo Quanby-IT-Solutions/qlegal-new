@@ -159,6 +159,20 @@ export function isDoconchainProjectCompleted(details: DoconchainProjectDetailsSn
 	return false
 }
 
+/**
+ * True when a webhook-stored (or raw) DocOnChain remote status means the project is done.
+ * Prefer this over polling `GET /projects/{uuid}` once `quicksign_projects.doconchain_remote_status`
+ * has been updated by `POST /api/v1/doconchain/webhook`.
+ *
+ * Treats `completed` / `complete` / `validated` as done (DC: completed = sealed done,
+ * validated = signing process finished). `signed` alone is not enough.
+ */
+export function isDoconchainRemoteStatusCompleted(status: string | null | undefined): boolean {
+	if (isDoconchainProjectDeclined(status)) return false
+	const s = normalizeDoconchainProjectStatus(status)
+	return s === "COMPLETED" || s === "COMPLETE" || s === "VALIDATED"
+}
+
 const DOCONCHAIN_DECLINED_STATUSES = new Set([
 	"DECLINED",
 	"DECLINE",

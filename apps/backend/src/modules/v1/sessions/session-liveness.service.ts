@@ -753,9 +753,7 @@ export class SessionLivenessService {
 				returnShell === "admin"
 					? `/admin/appointments/${appointmentId}/lobby`
 					: `/appointments/${appointmentId}/lobby`
-			const safeReturnPath = returnPathOverride?.startsWith("/")
-				? returnPathOverride
-				: lobbyPath
+			const safeReturnPath = returnPathOverride?.startsWith("/") ? returnPathOverride : lobbyPath
 			return this.startDailyLiveness(userId, safeReturnPath)
 		}
 
