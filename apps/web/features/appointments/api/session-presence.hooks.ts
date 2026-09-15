@@ -1,4 +1,14 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import {
+	useMutation,
+	useQuery,
+	type UseMutationResult,
+} from "@tanstack/react-query"
+
+import type {
+	CapturePresenceInput,
+	PresenceAnchorCaptureResult,
+	PresenceCaptureResult,
+} from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 import { useQlegalSocketConnected } from "@/services/ws/ws-client"
@@ -52,14 +62,22 @@ export function useEnpAnchorStatusQuery(
 	})
 }
 
-export function useCapturePresenceMutation() {
+export function useCapturePresenceMutation(): UseMutationResult<
+	PresenceCaptureResult,
+	Error,
+	CapturePresenceInput
+> {
 	return useMutation({
 		...api.session.presence.capturePresence.mutationOptions(),
-	})
+	}) as UseMutationResult<PresenceCaptureResult, Error, CapturePresenceInput>
 }
 
-export function useCaptureEnpAnchorMutation() {
+export function useCaptureEnpAnchorMutation(): UseMutationResult<
+	PresenceAnchorCaptureResult,
+	Error,
+	CapturePresenceInput
+> {
 	return useMutation({
 		...api.session.presence.captureEnpAnchor.mutationOptions(),
-	})
+	}) as UseMutationResult<PresenceAnchorCaptureResult, Error, CapturePresenceInput>
 }
