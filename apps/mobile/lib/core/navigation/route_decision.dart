@@ -1,4 +1,5 @@
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 
@@ -94,22 +95,48 @@ abstract final class RouteRules {
         at == AppRoutes.liveness;
   }
 
-  /// Where a completed Google sign-in lands, when it was taken from the signup screens.
+  /// Where onboarding hands a new account off, once it has an address and a session.
   ///
-  /// **Google does not distinguish signing up from signing in, and this code did.** ONB-4
-  /// and ONB-5 offer the shortcut as a way to skip typing a name and an address, so both
-  /// sent every success straight to ONB-7 — the identity intro. But the same Google account
-  /// signs an *existing* holder in just as well, and a user whose ID the server has already
+  /// **Three doors, one rule.** Screen 6 arrives here after an emailed code; screens 4 and
+  /// 5 arrive after the Google shortcut. Each used to answer for itself, and they answered
+  /// differently — which is how the two defects below came to live side by side.
+  ///
+  /// **"Just exploring" defers identity verification, and nothing read that** (`QA-ONB-2`
+  /// AC 2). FR-ON-RES-03 is explicit, and [OnboardingIntent.requiresIdentityVerification]
+  /// was written, tested and never called from production code: screen 6 pushed *every*
+  /// user to screen 7, so the one option promising a look around without a government ID
+  /// demanded one exactly like the other three. [DeferredVerification] and NAV-1's
+  /// verification-required sheet were both built against a state no user could reach.
+  ///
+  /// **Google does not distinguish signing up from signing in, and this code did**
+  /// (`WN-093`). ONB-4 and ONB-5 offer the shortcut as a way to skip typing a name and an
+  /// address, so both sent every success straight to ONB-7. But the same Google account
+  /// signs an *existing* holder in just as well, and a user whose ID the server had already
   /// verified was marched back through verification with no way past it. The login screen
   /// has always got this right and goes to Home; the two signup screens did not.
   ///
-  /// [isIdentityVerified] is the server's verdict, never an inference from having finished
-  /// onboarding — that inference is `WN-130`, and it let unverified users into the
-  /// notarisation flow. Unknown counts as unverified here: sending a verified user through
-  /// one extra screen is a nuisance, and admitting an unverified one is the failure this
-  /// whole step exists to prevent.
-  static String afterGoogleShortcut({required bool isIdentityVerified}) =>
-      isIdentityVerified ? AppRoutes.home : AppRoutes.identityIntro;
+  /// [isIdentityVerified] is the server's verdict and it outranks the intent: a holder with
+  /// nothing left to verify has nothing left to defer. It is never an inference from having
+  /// finished onboarding — that inference is `WN-130`, and it let unverified users into the
+  /// notarisation flow. Unknown counts as unverified, because sending a verified user
+  /// through one extra screen is a nuisance and admitting an unverified one is the failure
+  /// this whole step exists to prevent.
+  ///
+  /// **[intent] is required rather than defaulted on purpose.** A default would let a
+  /// fourth caller inherit the old behaviour silently, which is exactly how screens 4 and 5
+  /// came to disagree with screen 6 in the first place.
+  static String afterSignUp({
+    required OnboardingIntent? intent,
+    required bool isIdentityVerified,
+  }) {
+    if (isIdentityVerified) return AppRoutes.home;
+    // No recorded intent is not a deferral. Screen 3 always writes one, so null here is a
+    // purged or half-restored install — and the safe direction is the one that asks.
+    if (intent != null && !intent.requiresIdentityVerification) {
+      return IntentDestination.forIntent(intent);
+    }
+    return AppRoutes.identityIntro;
+  }
 
   /// ONB-10, which is an onboarding route for rule 1 — a user who has just finished must
   /// not be bounced back to screen 1 — but deliberately not for rule 2, whose single

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/route_decision.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 
@@ -13,7 +14,7 @@ import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 /// previously unassertable.
 void main() {
   _finishedResumeIsNotADestination();
-  _afterGoogleShortcut();
+  _afterSignUp();
   _mfaChallengeOwnsTheScreen();
   String? go(
     String location, {
@@ -404,15 +405,18 @@ void main() {
 /// shortcut as a way past typing a name and an address and sent every success to the
 /// identity intro — so a holder whose ID the server had already verified was marched back
 /// through verification. The login screen has always gone to Home from the same exchange.
-void _afterGoogleShortcut() {
+void _afterSignUp() {
   group(
-    'a Google shortcut lands on the server verdict, not on the screen it came from',
+    'a new account lands on its intent and the server verdict, not on the screen it came from',
     () {
       test(
         'an already-verified holder goes Home, not back through verification',
         () {
           expect(
-            RouteRules.afterGoogleShortcut(isIdentityVerified: true),
+            RouteRules.afterSignUp(
+              intent: OnboardingIntent.notarize,
+              isIdentityVerified: true,
+            ),
             AppRoutes.home,
           );
         },
@@ -420,8 +424,61 @@ void _afterGoogleShortcut() {
 
       test('a genuinely new user still verifies', () {
         expect(
-          RouteRules.afterGoogleShortcut(isIdentityVerified: false),
+          RouteRules.afterSignUp(
+            intent: OnboardingIntent.notarize,
+            isIdentityVerified: false,
+          ),
           AppRoutes.identityIntro,
+        );
+      });
+
+      test('"just exploring" defers the check and goes to the dashboard', () {
+        // FR-ON-RES-03, and `QA-ONB-2` AC 2. `requiresIdentityVerification` was written
+        // for this decision and had no production caller, so the promise screen 3 makes
+        // was never once kept: the option that exists so nobody needs a government ID to
+        // look around put the camera in front of them like the other three.
+        expect(
+          RouteRules.afterSignUp(
+            intent: OnboardingIntent.explore,
+            isIdentityVerified: false,
+          ),
+          AppRoutes.home,
+        );
+      });
+
+      test('the other three intents are unmoved by the deferral', () {
+        for (final OnboardingIntent intent in <OnboardingIntent>[
+          OnboardingIntent.notarize,
+          OnboardingIntent.sign,
+          OnboardingIntent.invited,
+        ]) {
+          expect(
+            RouteRules.afterSignUp(intent: intent, isIdentityVerified: false),
+            AppRoutes.identityIntro,
+            reason: '${intent.wireName} has never deferred verification',
+          );
+        }
+      });
+
+      test('no recorded intent verifies rather than assuming a deferral', () {
+        // Screen 3 always writes one, so null here is a purged or half-restored install.
+        // Reading it as "explore" would admit an unverified user on the strength of
+        // missing data, which is the direction that costs something.
+        expect(
+          RouteRules.afterSignUp(intent: null, isIdentityVerified: false),
+          AppRoutes.identityIntro,
+        );
+      });
+
+      test('the server verdict outranks the intent', () {
+        // Nothing left to verify is nothing left to defer — the Google shortcut can sign
+        // in a holder who verified months ago on another device.
+        expect(
+          RouteRules.afterSignUp(
+            intent: OnboardingIntent.explore,
+            isIdentityVerified: true,
+          ),
+          AppRoutes.home,
         );
       });
     },
