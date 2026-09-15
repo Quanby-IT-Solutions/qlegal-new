@@ -31,6 +31,16 @@ export function tlpeSignedCtcPaymentCallbackUrl(requestId: string): string {
 	return appUrlWithPath(`/signed?${params.toString()}`)
 }
 
+/** AltPayNet redirect after document upload-limit upgrade checkout. */
+export function tlpeDocumentUploadLimitCallbackUrl(paymentIntentId: string): string {
+	const params = new URLSearchParams({
+		payment: "return",
+		paymentIntentId,
+		uploadLimit: "1",
+	})
+	return appUrlWithPath(`/upload-document?${params.toString()}`)
+}
+
 /** AltPayNet redirect after client token purchase checkout. */
 export function tlpeTokenPurchaseCallbackUrl(paymentIntentId: string): string {
 	const params = new URLSearchParams({ payment: "return", paymentIntentId, focus: "tokens" })

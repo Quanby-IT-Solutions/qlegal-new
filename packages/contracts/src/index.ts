@@ -637,6 +637,8 @@ export type {
 	ApproveDocumentReviewRequest,
 	ApproveDocumentReviewRequestResponse,
 	CreateDocumentReviewRequest,
+	CreateUploadLimitPaymentInput,
+	CreateUploadLimitPaymentResult,
 	DeclineDocumentReviewQuote,
 	DocumentReviewApprovalPath,
 	DocumentReviewClientKycId,
@@ -644,9 +646,22 @@ export type {
 	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
+	DocumentUploadLimitMb,
+	DocumentUploadLimitTargetMb,
 	RejectDocumentReviewRequest,
 	SendDocumentReviewQuote,
+	UploadLimitPaymentStatus,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
+	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
+	DOCUMENT_UPLOAD_LIMIT_MID_MB,
+	DOCUMENT_UPLOAD_LIMIT_STEP_PHP,
+	bytesForUploadLimitMb,
+	normalizeDocumentUploadLimitMb,
+	resolveUploadLimitUpgradePricePhp,
+	uploadLimitUpgradeOptions,
+} from "./modules/v1/document-review-requests/document-upload-limit.js"
 export type {
 	DenyEnpCommissionApplication,
 	EnpCommission,
