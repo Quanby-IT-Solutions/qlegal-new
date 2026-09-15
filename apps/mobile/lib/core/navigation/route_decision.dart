@@ -168,35 +168,46 @@ abstract final class RouteRules {
       // (`WN-111`), and on a fresh install signing in from Annex A screen 1.
       if (onAuthRoute && !hasSession) return allow;
 
-      if (!hasSession) {
-        // FR-ON-RES-01 / AC-F-04 — the one resume jump of this launch.
-        // **Finished is not somewhere to resume to** (`WN-121`-adjacent).
-        //
-        // `OnboardingResume` reports `success` whenever the server says the account is
-        // done, which is right for the user who owns it. But this branch is the *signed
-        // out* one, and sending someone with no session to Annex A screen 10 shows them
-        // "You're all set" and a Start-notarization button for an account they are not in
-        // — a congratulations screen belonging to whoever used the handset last. A user
-        // who signs in with Google, signs out, and taps sign-up gets exactly that.
-        //
-        // There is nothing to continue when the stored point is the end, so the resume is
-        // declined and the rules below place them on the way in.
-        if (!resumeApplied &&
-            resume != null &&
-            resume.step != OnboardingStep.success) {
-          final OnboardingStep? here = OnboardingStep.forRoute(path(location));
-          // Only ever forward. A user quick enough to tap through before the vault read
-          // returns is *ahead* of their stored point, and pulling them back would undo a
-          // step they just took.
-          if (here == null || resume.step.isAtOrAfter(here)) {
-            return (
-              redirect: path(location) == resume.route ? null : resume.route,
-              applyResume: true,
-            );
-          }
-          return (redirect: null, applyResume: true);
+      // FR-ON-RES-01 / AC-F-04 — the one resume jump of this launch.
+      //
+      // **Not only while signed out** (`QA-ONB-2`). ONB-6 issues the first session, so
+      // screens 7 to 9 are the only steps a user can be at while holding one and not being
+      // finished — and while this jump sat inside the signed-out branch below, those were
+      // exactly the steps it never reached. Killed on screen 7 and relaunched, the user
+      // landed on the home page with identity verification half done and nothing asking
+      // them to finish it, on that launch and every one after: the resume point is resolved
+      // correctly each time and discarded each time.
+      //
+      // **Finished is not somewhere to resume to** (`WN-121`-adjacent).
+      //
+      // `OnboardingResume` reports `success` whenever the server says the account is done,
+      // which is right for the user who owns it. Annex A screen 10 shows "You're all set"
+      // and a Start-notarization button: for a signed-out user that is a congratulations
+      // screen belonging to whoever used the handset last, and for a signed-in one it is a
+      // screen they have already been handed off from. The end is declined for both — and
+      // it is this exclusion, not the session, that separates a reinstall which still has
+      // progress from one that is finished (`WN-082`).
+      //
+      // A signed-in user on a way-in screen is left to rule 4, which owns FR-AU-04's return
+      // path. A step-based jump must not overrule what the session layer chose.
+      if (!resumeApplied &&
+          resume != null &&
+          resume.step != OnboardingStep.success &&
+          !(hasSession && onAuthRoute)) {
+        final OnboardingStep? here = OnboardingStep.forRoute(path(location));
+        // Only ever forward. A user quick enough to tap through before the vault read
+        // returns is *ahead* of their stored point, and pulling them back would undo a
+        // step they just took.
+        if (here == null || resume.step.isAtOrAfter(here)) {
+          return (
+            redirect: path(location) == resume.route ? null : resume.route,
+            applyResume: true,
+          );
         }
+        return (redirect: null, applyResume: true);
+      }
 
+      if (!hasSession) {
         // Already somewhere in Annex A — leave them there.
         if (onOnboardingScreen || onSuccess) return allow;
 

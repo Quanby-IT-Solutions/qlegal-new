@@ -314,6 +314,88 @@ void main() {
       expect(RouteRules.isSuccess(AppRoutes.onboardingSuccess), isTrue);
     });
   });
+
+  /// The resume jump has to survive the session that onboarding itself issues.
+  ///
+  /// **Screens 7 to 9 are the only steps a user can hold a session at without being
+  /// finished**, and they were the only ones the jump never reached: it lived inside the
+  /// signed-out branch while ONB-6 issues the session. Killed on screen 7 and relaunched,
+  /// the user landed on the home page with identity verification half done and nothing
+  /// asking them to finish — on that launch and every one after, since the resume point is
+  /// recomputed to the same answer and discarded again. Observed on a simulator against a
+  /// local backend while walking `QA-ONB-2` AC 1.
+  group('ONB2-T01 — resume survives the session onboarding issues', () {
+    const ResumePoint midFlow = ResumePoint(
+      step: OnboardingStep.identityIntro,
+      source: ResumeSource.server,
+    );
+
+    test('a signed-in user killed on screen 7 comes back to screen 7', () {
+      expect(
+        go(
+          AppRoutes.home,
+          hasSession: true,
+          resume: midFlow,
+          resumeApplied: false,
+        ),
+        OnboardingStep.identityIntro.route,
+      );
+    });
+
+    test('still forward-only, and still once per launch', () {
+      expect(
+        go(
+          OnboardingStep.liveness.route,
+          hasSession: true,
+          resume: midFlow,
+          resumeApplied: false,
+        ),
+        isNull,
+        reason: 'ahead of the stored point, so do not drag them back',
+      );
+      expect(
+        go(AppRoutes.home, hasSession: true, resume: midFlow),
+        isNull,
+        reason: 'the jump was already spent this launch',
+      );
+    });
+
+    test('a finished account is still not resumed into Annex A', () {
+      // The reinstall reading of "session but no completion flag" (`WN-082`): the Keychain
+      // survives and the preference does not. The server reports the account finished, and
+      // screen 10 is not somewhere to send anyone back to — so the exclusion that used to
+      // be done by the session gate is done by this, which is the thing that actually
+      // distinguishes the two cases.
+      const ResumePoint finished = ResumePoint(
+        step: OnboardingStep.success,
+        source: ResumeSource.server,
+      );
+      expect(
+        go(
+          AppRoutes.home,
+          hasSession: true,
+          resume: finished,
+          resumeApplied: false,
+        ),
+        isNull,
+      );
+    });
+
+    test('a way-in screen still belongs to rule 4, not to the jump', () {
+      // FR-AU-04 owns the return path off an auth screen, and a step-based jump must not
+      // overrule it — otherwise signing in mid-onboarding lands somewhere the session layer
+      // did not choose.
+      expect(
+        go(
+          AppRoutes.login,
+          hasSession: true,
+          resume: midFlow,
+          resumeApplied: false,
+        ),
+        AppRoutes.home,
+      );
+    });
+  });
 }
 
 /// `WN-093`'s shortcut, taken by someone who already has an account.
