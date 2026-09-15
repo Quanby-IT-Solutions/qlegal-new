@@ -305,7 +305,19 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       controller: _first,
                       focusNode: _firstFocus,
                       errorText: _messageFor(_firstProblem, isFirst: true),
-                      keyboardType: TextInputType.name,
+                      // **`TextInputType.name` is the wrong type on iOS, and it takes the
+                      // line below down with it.** Flutter maps it to
+                      // `UIKeyboardType.namePhonePad` — a digits-first pad meant for a
+                      // contact's name *or phone number* — so all four name fields opened
+                      // on a number pad. The SDK also states that type "does not support
+                      // auto-capitalization", which silently voids the
+                      // `TextCapitalization.words` directly beneath it.
+                      //
+                      // Android was fine, which is why it survived review: there the same
+                      // constant maps to `TYPE_TEXT_VARIATION_PERSON_NAME`. Observed on an
+                      // iOS 26.5 simulator while walking `QA-ONB-2`; the screen belongs to
+                      // `QA-ONB-1`. `.text` costs only Android's person-name hint.
+                      keyboardType: TextInputType.text,
                       textCapitalization: TextCapitalization.words,
                       // Autocorrect rewrites surnames it does not recognise, and this one
                       // goes on a notarial record (AC 2).
@@ -324,7 +336,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       hintText: l10n.onbMiddleNameHint,
                       controller: _middle,
                       errorText: _optionalMessage(_middleProblem),
-                      keyboardType: TextInputType.name,
+                      keyboardType: TextInputType.text,
                       textCapitalization: TextCapitalization.words,
                       autocorrect: false,
                       textInputAction: TextInputAction.next,
@@ -337,7 +349,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       controller: _last,
                       focusNode: _lastFocus,
                       errorText: _messageFor(_lastProblem, isFirst: false),
-                      keyboardType: TextInputType.name,
+                      keyboardType: TextInputType.text,
                       textCapitalization: TextCapitalization.words,
                       autocorrect: false,
                       textInputAction: TextInputAction.done,
@@ -350,7 +362,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       hintText: l10n.onbSuffixHint,
                       controller: _suffix,
                       errorText: _optionalMessage(_suffixProblem),
-                      keyboardType: TextInputType.name,
+                      keyboardType: TextInputType.text,
                       textCapitalization: TextCapitalization.words,
                       autocorrect: false,
                       textInputAction: TextInputAction.done,

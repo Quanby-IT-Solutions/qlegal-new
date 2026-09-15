@@ -199,7 +199,7 @@ void main() {
       expect(find.textContaining('(optional)'), findsNWidgets(2));
     });
 
-    testWidgets('the keyboard is configured for names (AC 2)', (
+    testWidgets('the keyboard is one you can type a name on (AC 2)', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(screen());
@@ -208,7 +208,16 @@ void main() {
       for (final QTextField field in tester.widgetList<QTextField>(
         find.byType(QTextField),
       )) {
-        expect(field.keyboardType, TextInputType.name);
+        // **This asserted `TextInputType.name` and passed while iOS was broken.**
+        // Flutter maps that constant to `UIKeyboardType.namePhonePad`, so all four
+        // fields opened on a digits-first pad; and the SDK says that type "does not
+        // support auto-capitalization", which made the assertion on the next line a
+        // statement about a property iOS was quietly ignoring.
+        //
+        // The constant was named correctly and behaved wrongly, and a test that asserts
+        // a constant cannot tell those apart. Found by looking at the running screen
+        // during the `QA-ONB-2` walk, never by this suite.
+        expect(field.keyboardType, TextInputType.text);
         expect(field.textCapitalization, TextCapitalization.words);
         expect(
           field.autocorrect,
