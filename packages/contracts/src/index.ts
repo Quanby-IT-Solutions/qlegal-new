@@ -131,6 +131,7 @@ export {
 	notarialBookFeePhp,
 	parseQuotedFeePhp,
 	quotedFeePhpWithEdstFloor,
+	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
 } from "./modules/v1/appointments/edst.schema.js"
 export {

@@ -52,15 +52,19 @@ export function adjustQuotedFeePhpForEdstCount(
 	nextCount: number
 ): number {
 	const current = parseQuotedFeePhp(currentFeePhp)
+	/** Keep an explicit free quote at ₱0 when stamp count changes. */
+	if (current === 0) return 0
 	const previous = normalizeEdstCount(previousCount)
 	const next = normalizeEdstCount(nextCount)
 	const adjusted = current + (next - previous) * EDST_AMOUNT_PHP
 	return Math.max(edstInclusiveFeePhp(next), adjusted)
 }
 
-/** Quoted notarial fee must at least cover the attached DST. */
+/** Quoted notarial fee must at least cover the attached DST, unless the ENP waives the fee (₱0). */
 export function quotedFeePhpWithEdstFloor(enteredFeePhp: number, count: number): number {
-	return Math.max(parseQuotedFeePhp(enteredFeePhp), edstInclusiveFeePhp(count))
+	const entered = parseQuotedFeePhp(enteredFeePhp)
+	if (entered === 0) return 0
+	return Math.max(entered, edstInclusiveFeePhp(count))
 }
 
 /**
@@ -77,12 +81,27 @@ export function feePhpIncludesAttachedEdst(feePhp: number, edstCount: number): b
 
 /**
  * Amount recorded in the notarial book: notarial/service fee plus BIR eDST when DST is not
- * already included in `feePhp`.
+ * already included in `feePhp`. A waived (₱0) fee never adds DST.
  */
 export function notarialBookFeePhp(feePhp: number, edstCount: number): number {
 	const fee = parseQuotedFeePhp(feePhp)
+	if (fee === 0) return 0
 	const dst = edstInclusiveFeePhp(edstCount)
 	if (dst <= 0) return fee
 	if (feePhpIncludesAttachedEdst(fee, edstCount)) return fee
 	return fee + dst
+}
+
+/**
+ * Resolve quoted fee and stamp count for persistence.
+ * ₱0 waives the charged amount but keeps any ENP-attached eDST stamps on the document.
+ */
+export function resolveQuotedFeeAndEdst(enteredFeePhp: number, edstCount: number): {
+	feePhp: number
+	edstCount: number
+} {
+	return {
+		feePhp: quotedFeePhpWithEdstFloor(enteredFeePhp, edstCount),
+		edstCount: normalizeEdstCount(edstCount),
+	}
 }
