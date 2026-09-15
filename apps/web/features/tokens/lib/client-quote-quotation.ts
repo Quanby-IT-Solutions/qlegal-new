@@ -54,7 +54,13 @@ export function buildClientQuoteQuotation(
 			: Math.max(2, Math.floor(input.expectedSessionSignerCount ?? 2))
 	const declaredRoles =
 		quotedFiles.length > 0
-			? pickSessionSignerRolesForEstimate(quotedFiles)
+			? pickSessionSignerRolesForEstimate(
+					quotedFiles.map(f => ({
+						expectedSessionSignerCount: f.expectedSessionSignerCount ?? undefined,
+						sessionSignerRoles: f.sessionSignerRoles ?? undefined,
+						signingMode: f.signingMode ?? undefined,
+					}))
+				)
 			: (input.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount))
 
 	const estimate = estimateSessionTokenCharge({

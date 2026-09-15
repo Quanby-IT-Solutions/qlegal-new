@@ -291,9 +291,9 @@ export function BookingQuotePaymentPanel({
 
 			{hideFeeBreakdown && (status?.outstandingCancellationFeePhp ?? 0) > 0 ? (
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					+ {formatPhp(Number(status.outstandingCancellationFeePhp))} prior cancellation
-					{(status.outstandingCancellationFeeCount ?? 0) > 1
-						? ` fees (${status.outstandingCancellationFeeCount})`
+					+ {formatPhp(Number(status?.outstandingCancellationFeePhp))} prior cancellation
+					{(status?.outstandingCancellationFeeCount ?? 0) > 1
+						? ` fees (${status?.outstandingCancellationFeeCount})`
 						: " fee"}{" "}
 					— added at checkout (no MDR/VAT on this line).
 				</p>
