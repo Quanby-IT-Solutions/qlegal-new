@@ -38,7 +38,7 @@ const cardShellClassName =
 function StepConnector() {
 	return (
 		<span
-			className="pointer-events-none absolute top-1/2 left-full z-20 hidden h-0.5 w-6 -translate-y-1/2 lg:block xl:w-8"
+			className="pointer-events-none absolute top-1/2 left-full z-20 hidden h-0.5 w-8 -translate-y-1/2 md:block xl:w-10"
 			aria-hidden
 		>
 			<span className="absolute inset-y-0 left-0 right-1.5 my-auto h-0.5 rounded-full bg-[var(--brand-royal)]/80 dark:bg-[var(--brand-royal-soft)]/85" />
@@ -100,7 +100,7 @@ export function HowItWorks() {
 					</h2>
 				</MotionEffect>
 
-				<ol className="mt-12 grid list-none items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6 xl:gap-8">
+				<ol className="mt-12 grid list-none items-stretch gap-6 md:grid-cols-3 md:gap-8 xl:gap-10">
 					{steps.map((step, index) => (
 						<li key={step.title} className="relative z-0 h-full">
 							{index < steps.length - 1 ? <StepConnector /> : null}
@@ -116,22 +116,18 @@ export function HowItWorks() {
 							</MotionEffect>
 						</li>
 					))}
-
-					<li className="relative z-0 h-full">
-						<MotionEffect
-							inView
-							fade
-							slide={{ direction: "up", offset: 22 }}
-							delay={0.18}
-							transition={{ duration: 0.45, ease: "easeOut" }}
-							className="relative z-0 h-full"
-						>
-							<div className={cardShellClassName}>
-								<BookEnpQr />
-							</div>
-						</MotionEffect>
-					</li>
 				</ol>
+
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 22 }}
+					delay={0.18}
+					transition={{ duration: 0.45, ease: "easeOut" }}
+					className="mx-auto mt-10 flex w-full justify-center sm:mt-12"
+				>
+					<BookEnpQr />
+				</MotionEffect>
 			</div>
 		</section>
 	)

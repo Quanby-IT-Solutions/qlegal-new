@@ -6,22 +6,22 @@ import { cn } from "@/core/lib/utils"
 export function BookEnpQr({ className }: { className?: string }) {
 	return (
 		<div
-			className={cn(
-				"flex h-full w-full flex-col items-center justify-center gap-4 text-center",
-				className
-			)}
+			className={cn("mx-auto flex w-full max-w-2xl flex-col items-center text-center", className)}
 			role="group"
-			aria-label="Scan to schedule with an ENP"
+			aria-labelledby="book-enp-qr-title"
 		>
-			<p className="text-lg font-semibold tracking-tight text-[var(--brand-navy)] dark:text-white">
-				Scan to schedule with an ENP
-			</p>
+			<h3
+				id="book-enp-qr-title"
+				className="w-full text-2xl font-bold tracking-tight text-balance text-[var(--brand-navy)] sm:text-3xl md:text-4xl dark:text-white"
+			>
+				Scan To Schedule With An ENP
+			</h3>
 			<Image
 				src="/home/book-enp-qr.jpg"
 				alt="QR code to schedule with an ENP"
-				width={160}
-				height={160}
-				className="size-32 sm:size-36"
+				width={240}
+				height={240}
+				className="mt-6 size-48 sm:mt-8 sm:size-56 md:size-60"
 			/>
 		</div>
 	)

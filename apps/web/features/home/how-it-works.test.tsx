@@ -1,3 +1,4 @@
+import "@testing-library/jest-dom/vitest"
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
@@ -19,8 +20,10 @@ describe("HowItWorks", () => {
 		for (const label of ["Step 1", "Step 2", "Step 3"]) {
 			expect(screen.getByText(label)).toBeInTheDocument()
 		}
-		expect(document.querySelector("#how-it-works ol")).toHaveClass("lg:grid-cols-4")
-		expect(screen.getByText("Scan to schedule with an ENP")).toBeInTheDocument()
+		expect(document.querySelector("#how-it-works ol")).toHaveClass("md:grid-cols-3")
+		expect(
+			screen.getByRole("heading", { name: "Scan To Schedule With An ENP" })
+		).toBeInTheDocument()
 		expect(screen.getByRole("img", { name: /qr code to schedule with an enp/i })).toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: /book an enp now/i })).not.toBeInTheDocument()
 		// Arrow connectors between steps 1→2 and 2→3 only
