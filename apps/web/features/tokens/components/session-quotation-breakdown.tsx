@@ -71,6 +71,9 @@ export function SessionQuotationBreakdown({
 	showVat = true,
 	/** Client review: peso table only (Platform fee = Qredit ₱ total). ENP: also shows Qredit consumption. */
 	audience = "enp",
+	/** Selected TLPE brand MDR (client online pay). 0 when cash or not yet chosen. */
+	onlineFacilityFeePhp = 0,
+	onlineFacilityHint,
 	className,
 }: {
 	qreditLines: SessionQuotationBreakdownLine[]
@@ -87,6 +90,9 @@ export function SessionQuotationBreakdown({
 	/** When false, peso table ends at subtotal (cash-style preview). */
 	showVat?: boolean
 	audience?: "client" | "enp"
+	onlineFacilityFeePhp?: number
+	/** e.g. "Card · 3%" from selected TLPE brand. */
+	onlineFacilityHint?: string | null
 	className?: string
 }) {
 	if (isLoading) {
@@ -101,15 +107,22 @@ export function SessionQuotationBreakdown({
 		return null
 	}
 
+	const facilityPhp = Math.max(0, Math.floor(onlineFacilityFeePhp))
 	const peso = computeQuotationPesoPreview({
 		notarialFeePhp,
 		qreditsConsumed,
+		onlineFacilityFeePhp: facilityPhp,
 	})
 	const shortfall =
 		availableTokens != null && qreditsConsumed > availableTokens
 			? qreditsConsumed - availableTokens
 			: 0
 	const isClient = audience === "client"
+	const facilityHint =
+		onlineFacilityHint?.trim() ||
+		(facilityPhp > 0
+			? "AltPayNet facility fee for your selected payment method"
+			: "Select a payment method below — facility fee updates with your choice")
 
 	return (
 		<div className={cn("space-y-4", className)} aria-label="Session quotation">
@@ -185,7 +198,6 @@ export function SessionQuotationBreakdown({
 					<div className="border-border border-t pt-2">
 						<PesoRow label="Subtotal" amountPhp={peso.subtotalPhp} emphasize rightAlignLabel />
 					</div>
-					{showVat ? <PesoRow label="VAT (12%)" amountPhp={peso.vatPhp} /> : null}
 					{isClient ? (
 						<>
 							<PesoRow
@@ -195,12 +207,13 @@ export function SessionQuotationBreakdown({
 							/>
 							<PesoRow
 								label="Online payment facility"
-								amountPhp={0}
-								hint="GCash / Visa / Mastercard — facility fee shown at checkout when applicable"
+								amountPhp={peso.onlineFacilityFeePhp}
+								hint={facilityHint}
 							/>
 							<PesoRow label="Signer wallet" amountPhp={0} />
 						</>
 					) : null}
+					{showVat ? <PesoRow label="VAT (12%)" amountPhp={peso.vatPhp} /> : null}
 					<div className="border-foreground/15 border-t pt-2">
 						<PesoRow
 							label="TOTAL"

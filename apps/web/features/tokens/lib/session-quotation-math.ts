@@ -13,26 +13,37 @@ export type QuotationPesoPreview = {
 	qreditsConsumed: number
 	qreditsFeePhp: number
 	subtotalPhp: number
+	/** AltPayNet MDR pass-through when paying online (0 for cash / tokens-only preview). */
+	onlineFacilityFeePhp: number
 	vatPhp: number
 	totalPhp: number
 }
 
-/** Tokens-path style preview: notarial + Qredit ₱ + VAT (no convenience / MDR). */
+/**
+ * Quote peso preview: notarial + Qredit ₱ [+ online facility] + VAT.
+ * When `onlineFacilityFeePhp` is set, VAT base matches backend card path
+ * (subtotal + MDR).
+ */
 export function computeQuotationPesoPreview(input: {
 	notarialFeePhp: number
 	qreditsConsumed: number
+	/** AltPayNet MDR for the selected TLPE brand; omit/0 for cash or no-facility preview. */
+	onlineFacilityFeePhp?: number
 }): QuotationPesoPreview {
 	const notarialFeePhp = Math.max(0, Math.floor(input.notarialFeePhp))
 	const qreditsConsumed = Math.max(0, Math.floor(input.qreditsConsumed))
 	const qreditsFeePhp = qreditsConsumed * TOKEN_PHP_PER_TOKEN
 	const subtotalPhp = notarialFeePhp + qreditsFeePhp
-	const vatPhp = feeFromBps(subtotalPhp, QUOTATION_VAT_BPS)
+	const onlineFacilityFeePhp = Math.max(0, Math.floor(input.onlineFacilityFeePhp ?? 0))
+	const vatBase = subtotalPhp + onlineFacilityFeePhp
+	const vatPhp = feeFromBps(vatBase, QUOTATION_VAT_BPS)
 	return {
 		notarialFeePhp,
 		qreditsConsumed,
 		qreditsFeePhp,
 		subtotalPhp,
+		onlineFacilityFeePhp,
 		vatPhp,
-		totalPhp: subtotalPhp + vatPhp,
+		totalPhp: vatBase + vatPhp,
 	}
 }
