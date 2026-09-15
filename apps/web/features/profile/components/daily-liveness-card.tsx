@@ -44,10 +44,7 @@ export function DailyLivenessCard({ profile, onRefetch, className }: DailyLivene
 	async function runDailyLiveness() {
 		setLastError(null)
 		try {
-			const startMutate = startMut.mutateAsync as unknown as (vars: {
-				returnPath?: string
-			}) => Promise<{ redirectUrl?: string | null; alreadyVerified?: boolean }>
-			const result = await startMutate({
+			const result = await startMut.mutateAsync({
 				returnPath: profilePath(profile.role, { focus: "liveness" }),
 			})
 			if (result.alreadyVerified) {
@@ -81,7 +78,7 @@ export function DailyLivenessCard({ profile, onRefetch, className }: DailyLivene
 					<div className="space-y-1">
 						<CardTitle className="text-base">Today&apos;s liveness</CardTitle>
 						<CardDescription>
-							Complete a HyperVerge selfie check once per calendar day (Asia/Manila). REN lobby and
+							Complete a selfie check once per calendar day (Asia/Manila). REN lobby and
 							IEN presence use this daily pass instead of a per-meeting check.
 						</CardDescription>
 					</div>

@@ -7,7 +7,7 @@ import Link from "next/link"
 import type { AdminSalesLead } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import {
 	Select,
@@ -22,6 +22,7 @@ import {
 	useAdminSalesLeadQuery,
 	useUpdateAdminSalesLeadStatusMutation,
 } from "@/features/admin/api/admin.hooks"
+import { isEnterpriseFirmInterestLead } from "@/features/auth/register/lib/register-account-type"
 
 type SalesLeadStatus = AdminSalesLead["status"]
 type SalesLeadHelpTopic = AdminSalesLead["helpTopic"]
@@ -30,7 +31,7 @@ const STATUS_OPTIONS: SalesLeadStatus[] = ["new", "contacted", "qualified", "clo
 
 const HELP_TOPIC_LABELS: Record<SalesLeadHelpTopic, string> = {
 	demo: "Request a product demo",
-	enterprise: "Enterprise pricing and plans",
+	enterprise: "Enterprise firm setup / pricing",
 	integration: "API / system integration",
 	partnership: "Partnership opportunity",
 	other: "Something else",
@@ -100,6 +101,7 @@ export function AdminSalesLeadDetailContent({
 
 	const lead = leadQ.data
 	const statusChanged = nextStatus !== null && nextStatus !== lead.status
+	const enterpriseFirmSetup = isEnterpriseFirmInterestLead(lead)
 
 	return (
 		<div className="space-y-6">
@@ -112,6 +114,32 @@ export function AdminSalesLeadDetailContent({
 				</Link>
 				<Badge variant={statusBadgeVariant(lead.status)}>{prettyLabel(lead.status)}</Badge>
 			</div>
+
+			{enterpriseFirmSetup ? (
+				<Card>
+					<CardHeader className="gap-2">
+						<CardTitle className="text-base">Enterprise firm setup</CardTitle>
+						<p className="text-muted-foreground text-sm">
+							This inquiry came from Enterprise account signup (or an enterprise sales topic). After
+							sales follow-up, a superadmin creates the firm on ENP Onboarding — same DocOnChain
+							flow as today — then the firm admin activates via the set-password invite email.
+						</p>
+					</CardHeader>
+					<CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">
+						<Link
+							href={"/admin/sub-orgs" as Route}
+							className={buttonVariants()}
+						>
+							Create firm in ENP Onboarding
+						</Link>
+						<p className="text-muted-foreground text-xs">
+							Use firm name &quot;{lead.companyName}&quot;, admin name &quot;{lead.firstName}{" "}
+							{lead.lastName}&quot;, and admin email &quot;{lead.email}&quot;. Firm address and notes
+							are in the details below.
+						</p>
+					</CardContent>
+				</Card>
+			) : null}
 
 			<Card>
 				<CardHeader className="gap-2">

@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import dynamic from "next/dynamic"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import { getApiUrl } from "@/core/lib/utils"
@@ -14,6 +14,12 @@ import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
+import { RegisterAccountTypeChooser } from "@/features/auth/register/components/register-account-type-chooser"
+import {
+	parseRegisterAccountType,
+	REGISTER_ACCOUNT_TYPE_COPY,
+	type RegisterAccountType,
+} from "@/features/auth/register/lib/register-account-type"
 import { env } from "@/env"
 
 const AUTH_HOME_HREF = "/" as Route
@@ -58,7 +64,34 @@ interface FullPageSocialAuthProps {
 	postAuthRedirectPath?: string | null
 }
 
-function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subtitle: string }) {
+function buildRegisterHref(
+	accountType: RegisterAccountType | null,
+	postAuthRedirectPath?: string | null
+): Route {
+	const params = new URLSearchParams()
+	if (accountType) params.set("type", accountType)
+	if (postAuthRedirectPath) params.set("redirect", postAuthRedirectPath)
+	const qs = params.toString()
+	return (qs ? `/register?${qs}` : "/register") as Route
+}
+
+/** Login dialog — requires intent=signin so bare /login can show account-type chooser first. */
+function buildSignInDialogHref(postAuthRedirectPath?: string | null): Route {
+	const params = new URLSearchParams()
+	params.set("intent", "signin")
+	if (postAuthRedirectPath) params.set("redirect", postAuthRedirectPath)
+	return `/login?${params.toString()}` as Route
+}
+
+function AuthColumnHeading({
+	title,
+	subtitle,
+	headingKey,
+}: {
+	title: string
+	subtitle: React.ReactNode
+	headingKey: string
+}) {
 	const shouldReduceMotion = useReducedMotion()
 	const headingTransition = shouldReduceMotion
 		? { duration: 0 }
@@ -67,7 +100,7 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 	return (
 		<AnimatePresence mode="wait" initial={false}>
 			<motion.div
-				key={isRegister ? "register" : "login"}
+				key={headingKey}
 				initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
 				animate={{ opacity: 1, y: 0 }}
 				exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
@@ -78,27 +111,45 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 					data-testid="auth-heading"
 					className="text-foreground text-2xl font-bold tracking-tight sm:text-[1.7rem]"
 				>
-					{isRegister ? "Create your account" : "Nice to see you again."}
+					{title}
 				</h1>
-				<p className="text-muted-foreground text-sm">
-					{isRegister ? (
-						subtitle
-					) : (
-						<>
-							Sign in to your{" "}
-							<Link
-								href={AUTH_HOME_HREF}
-								aria-label="Go to QLegal home"
-								className="text-primary font-medium hover:underline"
-							>
-								QLegal
-							</Link>{" "}
-							account.
-						</>
-					)}
-				</p>
+				<p className="text-muted-foreground text-sm">{subtitle}</p>
 			</motion.div>
 		</AnimatePresence>
+	)
+}
+
+function AccountTypeChooserScreen({
+	onSelect,
+	onSignIn,
+}: {
+	onSelect: (type: RegisterAccountType) => void
+	onSignIn: () => void
+}) {
+	return (
+		<AuthBrandShell
+			formWidth="wide"
+			contentVariant="plain"
+			footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}
+		>
+			<AuthColumnHeading
+				headingKey="account-type"
+				title="Choose your account type"
+				subtitle="Select Basic or Enterprise first. The sign-in / sign-up dialog opens only after you choose — or sign in if you already have an account."
+			/>
+			<RegisterAccountTypeChooser onSelect={onSelect} />
+			<p className="text-muted-foreground text-center text-sm dark:text-white/55">
+				Already have an account?{" "}
+				<button
+					type="button"
+					onClick={onSignIn}
+					className="text-primary font-medium hover:underline dark:text-[#5b8dff] dark:hover:text-white"
+					data-testid="switch-to-sign-in"
+				>
+					Sign in
+				</button>
+			</p>
+		</AuthBrandShell>
 	)
 }
 
@@ -107,27 +158,39 @@ export function FullPageSocialAuth({
 	postAuthRedirectPath,
 }: FullPageSocialAuthProps) {
 	const router = useRouter()
-	const [viewMode, setViewMode] = React.useState<"login" | "register">(mode)
+	const searchParams = useSearchParams()
 	const [isPending, setIsPending] = React.useState(false)
 	const [errorDetails, setErrorDetails] = React.useState<SSOErrorDetails | null>(null)
 
-	React.useEffect(() => {
-		setViewMode(mode)
-	}, [mode])
+	const wantsSignInDialog =
+		mode === "login" && searchParams.get("intent") === "signin"
+	const accountType = parseRegisterAccountType(searchParams.get("type"))
+	const showAccountTypeChooser =
+		!wantsSignInDialog && !(mode === "register" && accountType)
 
-	const isRegister = viewMode === "register"
+	const setAccountType = React.useCallback(
+		(next: RegisterAccountType | null) => {
+			router.replace(buildRegisterHref(next, postAuthRedirectPath), { scroll: false })
+		},
+		[postAuthRedirectPath, router]
+	)
+
+	const openSignInDialog = React.useCallback(() => {
+		setErrorDetails(null)
+		router.replace(buildSignInDialogHref(postAuthRedirectPath), { scroll: false })
+	}, [postAuthRedirectPath, router])
 
 	const switchAuthMode = React.useCallback(
 		(next: "login" | "register") => {
-			setViewMode(next)
 			setErrorDetails(null)
-			const base = next === "register" ? "/register" : "/login"
-			const href = postAuthRedirectPath
-				? `${base}?redirect=${encodeURIComponent(postAuthRedirectPath)}`
-				: base
-			router.replace(href as Route, { scroll: false })
+			if (next === "login") {
+				openSignInDialog()
+				return
+			}
+			// Sign up → account-type chooser (never open the dialog until a type is chosen).
+			router.replace(buildRegisterHref(null, postAuthRedirectPath), { scroll: false })
 		},
-		[postAuthRedirectPath, router]
+		[openSignInDialog, postAuthRedirectPath, router]
 	)
 
 	const handleContinueWithGoogle = async () => {
@@ -169,21 +232,65 @@ export function FullPageSocialAuth({
 		}
 	}
 
-	const subtitle = isRegister
-		? "Choose Attorney / ENP or Client during onboarding."
-		: "Access your appointments, documents, and notarial registry."
+	if (showAccountTypeChooser) {
+		return (
+			<AccountTypeChooserScreen onSelect={setAccountType} onSignIn={openSignInDialog} />
+		)
+	}
+
+	const showingEnterprise = accountType === "enterprise"
+	const showingBasicSignup = accountType === "basic"
+	const showingLogin = wantsSignInDialog
+
+	const dialogTitle = showingLogin
+		? "Nice to see you again."
+		: showingEnterprise
+			? "Request Enterprise firm setup"
+			: "Create your account"
+
+	const dialogSubtitle = showingLogin ? (
+		<>
+			Sign in to your{" "}
+			<Link
+				href={AUTH_HOME_HREF}
+				aria-label="Go to QLegal home"
+				className="text-primary font-medium hover:underline"
+			>
+				QLegal
+			</Link>{" "}
+			account.
+		</>
+	) : showingEnterprise ? (
+		REGISTER_ACCOUNT_TYPE_COPY.enterprise.audience
+	) : (
+		<>
+			<span className="text-foreground/80 font-medium dark:text-white/75">
+				{REGISTER_ACCOUNT_TYPE_COPY.basic.tagline}.
+			</span>{" "}
+			{REGISTER_ACCOUNT_TYPE_COPY.basic.audience}
+		</>
+	)
 
 	return (
 		<AuthBrandShell
-			formWidth={isRegister ? "wide" : "narrow"}
+			formWidth={showingBasicSignup || showingEnterprise ? "wide" : "narrow"}
+			contentVariant="card"
 			footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}
 		>
-			<AuthColumnHeading isRegister={isRegister} subtitle={subtitle} />
+			<AuthColumnHeading
+				headingKey={
+					showingLogin ? "login" : showingEnterprise ? "enterprise" : "basic"
+				}
+				title={dialogTitle}
+				subtitle={dialogSubtitle}
+			/>
 
 			<AuthSignInCard
-				viewMode={viewMode}
+				viewMode={showingLogin ? "login" : "register"}
+				accountType={showingLogin ? null : accountType}
 				postAuthRedirectPath={postAuthRedirectPath}
 				onSwitchMode={switchAuthMode}
+				onChangeAccountType={setAccountType}
 				errorDetails={errorDetails}
 				isPending={isPending}
 				onGoogleSignIn={() => void handleContinueWithGoogle()}

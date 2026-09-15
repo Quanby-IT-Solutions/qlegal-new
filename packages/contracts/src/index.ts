@@ -191,9 +191,14 @@ export type {
 	SignMeetingEnbEntryInput,
 	NotarialSession,
 	SessionChatMessage,
+	SessionLivenessStatus,
 	SessionRecordingNotice,
 	SessionGuestIntendedRole,
 	SessionStatus,
+	StartDailyLivenessInput,
+	StartHostedLivenessResponse,
+	CompleteDailyLivenessInput,
+	CompleteSessionLivenessResponse,
 } from "./modules/v1/sessions/sessions.schema.js"
 export type {
 	CheckVpnInput,

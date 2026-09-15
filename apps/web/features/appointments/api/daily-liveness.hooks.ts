@@ -1,9 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { orpc } from "@/services/orpc/client"
+import type {
+	CompleteDailyLivenessInput,
+	CompleteSessionLivenessResponse,
+	SessionLivenessStatus,
+	StartDailyLivenessInput,
+	StartHostedLivenessResponse,
+} from "@repo/contracts"
+
+import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
+
+type SessionClient = {
+	session: {
+		getDailyLivenessStatus: () => Promise<SessionLivenessStatus>
+		startDailyLiveness: (input: StartDailyLivenessInput) => Promise<StartHostedLivenessResponse>
+		completeDailyLiveness: (
+			input: CompleteDailyLivenessInput
+		) => Promise<CompleteSessionLivenessResponse>
+	}
+}
 
 function invalidateDailyLivenessCaches(queryClient: ReturnType<typeof useQueryClient>) {
 	void queryClient.invalidateQueries({
@@ -22,8 +40,10 @@ export function useDailyLivenessStatusQuery(options?: {
 	refetchIntervalMs?: number | false
 	staleTime?: number
 }) {
-	return useQuery({
+	return useQuery<SessionLivenessStatus>({
 		...api.session.getDailyLivenessStatus.queryOptions(),
+		queryFn: async () =>
+			(orpcClient as unknown as SessionClient).session.getDailyLivenessStatus(),
 		enabled: options?.enabled ?? true,
 		staleTime: options?.staleTime ?? 5 * 1000,
 		refetchOnMount: "always",
@@ -34,23 +54,23 @@ export function useDailyLivenessStatusQuery(options?: {
 export function useStartDailyLivenessMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		...api.session.startDailyLiveness.mutationOptions({
-			onSuccess: (result: { alreadyVerified?: boolean }) => {
-				if (result?.alreadyVerified) {
-					invalidateDailyLivenessCaches(queryClient)
-				}
-			},
-		}),
+		mutationFn: async (input: StartDailyLivenessInput = {}) =>
+			(orpcClient as unknown as SessionClient).session.startDailyLiveness(input),
+		onSuccess: (result: StartHostedLivenessResponse) => {
+			if (result?.alreadyVerified) {
+				invalidateDailyLivenessCaches(queryClient)
+			}
+		},
 	})
 }
 
 export function useCompleteDailyLivenessMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		...api.session.completeDailyLiveness.mutationOptions({
-			onSuccess: () => {
-				invalidateDailyLivenessCaches(queryClient)
-			},
-		}),
+		mutationFn: async (input: CompleteDailyLivenessInput) =>
+			(orpcClient as unknown as SessionClient).session.completeDailyLiveness(input),
+		onSuccess: () => {
+			invalidateDailyLivenessCaches(queryClient)
+		},
 	})
 }

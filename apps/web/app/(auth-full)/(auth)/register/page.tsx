@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 export const metadata: Metadata = {
 	title: "Create Account",
 	description:
-		"Create a free Quanby Legal account to start secure electronic notarization workflows in the Philippines.",
+		"Create a free Quanby Legal Basic Individual account, or request Enterprise firm setup through sales.",
 	alternates: { canonical: "/register" },
 }
 
