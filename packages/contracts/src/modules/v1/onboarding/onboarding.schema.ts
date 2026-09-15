@@ -39,6 +39,18 @@ export const StartHypervergeAttemptResponseSchema = z.object({
 	sdkVersion: z.string(),
 })
 
+/**
+ * Whether the server holds Hyperverge credentials, answerable without starting an attempt.
+ *
+ * `startHypervergeAttempt` already reveals this — it returns a null `sdkToken` when the
+ * credentials are absent — but only by minting a transaction row, so a client that asked
+ * merely to decide what to draw would file an attempt per screen view. This is the same
+ * fact with no side effect.
+ */
+export const HypervergeCapabilitiesResponseSchema = z.object({
+	configured: z.boolean(),
+})
+
 export const EnpOnboardingGateResponseSchema = z.object({
 	success: z.literal(true),
 	onboardingStep: OnboardingStepEnum,
@@ -63,6 +75,7 @@ export type OnboardingStepResult = z.infer<typeof OnboardingStepResultSchema>
 export type HypervergeWorkflowKind = z.infer<typeof HypervergeWorkflowKindSchema>
 export type StartHypervergeAttemptInput = z.infer<typeof StartHypervergeAttemptInputSchema>
 export type StartHypervergeAttemptResponse = z.infer<typeof StartHypervergeAttemptResponseSchema>
+export type HypervergeCapabilitiesResponse = z.infer<typeof HypervergeCapabilitiesResponseSchema>
 export type EnpOnboardingGateResponse = z.infer<typeof EnpOnboardingGateResponseSchema>
 export type HypervergeSdkCallbackInput = z.infer<typeof HypervergeSdkCallbackInputSchema>
 export type HypervergeSdkCallbackResponse = z.infer<typeof HypervergeSdkCallbackResponseSchema>

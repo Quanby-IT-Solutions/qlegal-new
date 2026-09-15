@@ -12,7 +12,9 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
 import 'package:mobile/features/onboarding/domain/camera_permission.dart';
+import 'package:mobile/features/onboarding/domain/id_capture.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/identity_route.dart';
 
@@ -31,6 +33,32 @@ class _GrantedCameraPermission implements CameraPermission {
 
   @override
   Future<bool> openSettings() async => false;
+}
+
+/// A provider that is configured, so this file can test reachability rather than AC 5's
+/// unavailable state.
+///
+/// Screen 8 now asks the server whether identity checks can run before it draws either
+/// shape of itself. Left to the real client this would be a live `Dio()` with no server
+/// behind it, and the route would sit on its loading state for ever — which is what made
+/// this test fail rather than any change to reachability. AC 5's own behaviour is
+/// `camera_permission_gate_test.dart`'s ONB7-T12.
+class _AvailableIdCaptureSdk implements IdCaptureSdk {
+  const _AvailableIdCaptureSdk();
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Future<bool> probeAvailability() async => true;
+
+  @override
+  Future<IdCaptureSession> startAttempt(IdCaptureSide side) async =>
+      throw UnimplementedError('reachability only; the attempt is ONB8-T06');
+
+  @override
+  Future<IdCaptureOutcome> capture(IdCaptureSession session) async =>
+      throw UnimplementedError('reachability only; the attempt is ONB8-T06');
 }
 
 /// ONB-11 — screens 7–9 get addresses so a resume can land on them (FR-ON-RES-01).
@@ -83,6 +111,10 @@ void main() {
           cameraPermissionProvider.overrideWithValue(
             const _GrantedCameraPermission(),
           ),
+          // AC 5's gate. Screen 8 asks the server whether the provider is configured before
+          // drawing anything, so a test about *reachability* has to answer it — see
+          // `_AvailableIdCaptureSdk`.
+          idCaptureSdkProvider.overrideWithValue(const _AvailableIdCaptureSdk()),
         ],
         child: AnalyticsScope(
           service: AnalyticsService(
@@ -105,6 +137,9 @@ void main() {
       ),
     );
     await tester.pump();
+    await tester.pump();
+    // A third frame, because screen 8 now resolves two answers before it draws: the camera
+    // permission and whether the provider is configured. Two pumps covered one of them.
     await tester.pump();
   }
 

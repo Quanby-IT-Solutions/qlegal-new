@@ -34,6 +34,20 @@ export class OnboardingController {
 		})
 	}
 
+	@Implement(v1.onboarding.hypervergeCapabilities)
+	async hypervergeCapabilities(@Session() session: UserSession) {
+		return implement(v1.onboarding.hypervergeCapabilities).handler(async () => {
+			// Authenticated like its neighbours. The answer is about the server rather than
+			// the user, but this module has no anonymous surface and adding one to save a
+			// session check would be a new public endpoint for no gain.
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.hypervergeCapabilities()
+		})
+	}
+
 	@Implement(v1.onboarding.startHypervergeAttempt)
 	async startHypervergeAttempt(@Session() session: UserSession) {
 		return implement(v1.onboarding.startHypervergeAttempt).handler(async ({ input }) => {

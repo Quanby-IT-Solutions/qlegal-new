@@ -9,7 +9,9 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
 import 'package:mobile/features/onboarding/domain/camera_permission.dart';
+import 'package:mobile/features/onboarding/domain/id_capture.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/identity_route.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -53,11 +55,53 @@ class _FakeCameraPermission implements CameraPermission {
   }
 }
 
+/// Stands in for the KYC seam so the gate is tested and the network is not.
+///
+/// Overridden explicitly rather than left to the real `HttpIdCaptureSdk`: with a bare
+/// `Dio()` its probe fails and falls back to "available", so every test would pass for a
+/// reason unrelated to what it asserts.
+class _FakeIdCaptureSdk implements IdCaptureSdk {
+  _FakeIdCaptureSdk({required this.configured});
+
+  final bool configured;
+
+  /// Counted so AC 5's claim — that the answer is known before a shutter is drawn — is
+  /// asserted rather than inferred from what happens to be on screen.
+  int probes = 0;
+
+  bool _probed = false;
+
+  /// **Mirrors the real default, and that is the whole point of this fake.**
+  ///
+  /// `HttpIdCaptureSdk` reads `_providerConfigured ?? true` — it assumes the provider works
+  /// until the server says otherwise. A fake that answered [configured] straight away would
+  /// pretend to know something the real client has not asked for yet, and every assertion
+  /// about the unavailable state would pass against the old behaviour too.
+  @override
+  bool get isAvailable => _probed ? configured : true;
+
+  @override
+  Future<bool> probeAvailability() async {
+    probes++;
+    _probed = true;
+    return configured;
+  }
+
+  @override
+  Future<IdCaptureSession> startAttempt(IdCaptureSide side) async =>
+      throw UnimplementedError('the gate is what is under test, not the attempt');
+
+  @override
+  Future<IdCaptureOutcome> capture(IdCaptureSession session) async =>
+      throw UnimplementedError('the gate is what is under test, not the attempt');
+}
+
 void main() {
   Future<void> pumpCapture(
     WidgetTester tester,
-    _FakeCameraPermission permission,
-  ) async {
+    _FakeCameraPermission permission, {
+    _FakeIdCaptureSdk? sdk,
+  }) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final GoRouter router = GoRouter(
@@ -83,6 +127,9 @@ void main() {
           dioProvider.overrideWithValue(Dio()),
           sharedPreferencesProvider.overrideWithValue(prefs),
           cameraPermissionProvider.overrideWithValue(permission),
+          idCaptureSdkProvider.overrideWithValue(
+            sdk ?? _FakeIdCaptureSdk(configured: true),
+          ),
         ],
         child: AnalyticsScope(
           service: AnalyticsService(
@@ -267,6 +314,66 @@ void main() {
       expect(bar.currentStep, 7);
       expect(bar.totalSteps, 10);
       expect(bar.stepLabel, isNotEmpty);
+    });
+  });
+
+  /// AC 5 — the honest unavailable state renders *when ID capture is reached*.
+  ///
+  /// **The timing is the criterion.** The state itself was built and tested long ago; what
+  /// failed was when it appeared. `isAvailable` read "yes unless the server has told us
+  /// otherwise", and only a failed `startAttempt` could tell it — so an unconfigured
+  /// deployment drew a shutter, and the card arrived after a tap that could never work.
+  /// Asserting the card alone would pass on the old behaviour too, one tap later, which is
+  /// why the probe count is asserted beside it.
+  group('ONB7-T12 — an unconfigured provider is known before anything is drawn (AC 5)', () {
+    testWidgets('the honest state renders instead of a shutter', (
+      WidgetTester tester,
+    ) async {
+      final _FakeIdCaptureSdk sdk = _FakeIdCaptureSdk(configured: false);
+      await pumpCapture(
+        tester,
+        _FakeCameraPermission(CameraPermissionStatus.granted),
+        sdk: sdk,
+      );
+
+      expect(find.text("We can't open the ID check yet"), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Take photo'),
+        findsNothing,
+        reason: 'a shutter that cannot take a photo is worse than none',
+      );
+    });
+
+    testWidgets('the server was asked, and before any attempt', (
+      WidgetTester tester,
+    ) async {
+      final _FakeIdCaptureSdk sdk = _FakeIdCaptureSdk(configured: false);
+      await pumpCapture(
+        tester,
+        _FakeCameraPermission(CameraPermissionStatus.granted),
+        sdk: sdk,
+      );
+
+      expect(
+        sdk.probes,
+        1,
+        reason:
+            'the old behaviour learned this from a failed startAttempt, which is one '
+            'wasted transaction and one dead tap later',
+      );
+    });
+
+    testWidgets('a configured provider still reaches the shutter', (
+      WidgetTester tester,
+    ) async {
+      await pumpCapture(
+        tester,
+        _FakeCameraPermission(CameraPermissionStatus.granted),
+        sdk: _FakeIdCaptureSdk(configured: true),
+      );
+
+      expect(find.text('Take a photo of your ID'), findsOneWidget);
+      expect(find.bySemanticsLabel('Take photo'), findsWidgets);
     });
   });
 }

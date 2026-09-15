@@ -124,6 +124,15 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
   /// a criterion about what *precedes* the prompt.
   CameraPermissionStatus? _permission;
 
+  /// Whether the server holds KYC provider credentials, or null while we are still asking.
+  ///
+  /// **AC 5's honest state needed a question nobody was asking.** `isAvailable` reads "yes
+  /// unless the server has told us otherwise", and the only thing that could tell it was a
+  /// failed `startAttempt` — so an unconfigured deployment drew a shutter, the user tapped
+  /// it, and the "we can't open the ID check yet" card appeared only after a failure they
+  /// had caused. The criterion asks for that card *when ID capture is reached*.
+  bool? _providerConfigured;
+
   /// Re-reads the permission when the user comes back from Settings.
   ///
   /// Without it, AC 4's "open Settings" is a button that appears to do nothing: the user
@@ -138,6 +147,7 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _readPermission);
     _readPermission();
+    _readProviderAvailability();
   }
 
   @override
@@ -152,6 +162,20 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
         .status();
     if (!mounted) return;
     setState(() => _permission = status);
+  }
+
+  /// Asks the server whether identity verification can run at all (AC 5).
+  ///
+  /// Started from `initState` rather than when permission resolves, so the answer is
+  /// already in by the time the capture screen would be drawn — otherwise granting the
+  /// camera lands on a second spinner for a question that could have been asked in
+  /// parallel. Starts no capture attempt: see `HttpIdCaptureSdk.probeAvailability`.
+  Future<void> _readProviderAvailability() async {
+    final bool configured = await ref
+        .read(idCaptureSdkProvider)
+        .probeAvailability();
+    if (!mounted) return;
+    setState(() => _providerConfigured = configured);
   }
 
   /// Raises the **system** dialog, and only ever from the pre-permission screen's own
@@ -220,7 +244,6 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
 
   @override
   Widget build(BuildContext context) {
-    final IdCaptureSdk sdk = ref.watch(idCaptureSdkProvider);
     final QFailure? failure = _failure;
 
     // HRD-1 / SEC-06: a screenshot here is a photograph of a government ID in the camera
@@ -246,7 +269,7 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
               alternativeLabel: context.l10n.commonBack,
               onAlternative: () => stepBack(context, AppRoutes.identityIntro),
             )
-          : _gated(context, sdk),
+          : _gated(context),
     );
   }
 
@@ -256,7 +279,7 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
   /// which is stronger than asking every future caller to remember to check first — the
   /// same argument `NotificationPermissionPolicy` makes for notifications, where "never on
   /// first launch" became an enum rather than a rule people follow.
-  Widget _gated(BuildContext context, IdCaptureSdk sdk) => switch (_permission) {
+  Widget _gated(BuildContext context) => switch (_permission) {
     // Still asking the OS. Brief, and never the capture screen: rendering a shutter for
     // one frame and replacing it with an explanation is the flicker that teaches people
     // to tap before reading.
@@ -278,15 +301,25 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
       onBack: () => stepBack(context, AppRoutes.identityIntro),
     ),
 
-    CameraPermissionStatus.granted => IdCaptureScreen(
-      side: IdCaptureSide.front,
-      onCapture: _verify,
-      onBack: () => stepBack(context, AppRoutes.identityIntro),
-      isProviderAvailable: sdk.isAvailable,
-      isCapturing: _busy,
-      rejection: _rejection,
-      attempts: _attempts,
-    ),
+    // **Camera first, provider second, and both before a shutter** (AC 5). The order is
+    // SEC-10's: the permission question is the user's to answer and comes first, and the
+    // configuration question is the server's and decides only which shape this screen
+    // takes once they have answered it.
+    CameraPermissionStatus.granted => switch (_providerConfigured) {
+      // Still asking. Neither shape is drawn on a guess: a shutter replaced by the
+      // unavailable card, or the card replaced by a shutter, is the flicker that teaches
+      // people to tap before reading.
+      null => Scaffold(body: QLoadingView.standard(context)),
+      final bool configured => IdCaptureScreen(
+        side: IdCaptureSide.front,
+        onCapture: _verify,
+        onBack: () => stepBack(context, AppRoutes.identityIntro),
+        isProviderAvailable: configured,
+        isCapturing: _busy,
+        rejection: _rejection,
+        attempts: _attempts,
+      ),
+    },
   };
 }
 

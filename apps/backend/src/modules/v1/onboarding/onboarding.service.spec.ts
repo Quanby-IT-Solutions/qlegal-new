@@ -88,6 +88,7 @@ jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => (
 describe("OnboardingService", () => {
 	const hypervergeClient = {
 		startAttempt: jest.fn(),
+		isConfigured: jest.fn(() => true),
 	}
 	const integration = {
 		startTraining: jest.fn(),
@@ -148,6 +149,26 @@ describe("OnboardingService", () => {
 			await expect(service.submitStep("u1", "profile", {})).rejects.toMatchObject({
 				code: "BAD_REQUEST",
 			})
+		})
+	})
+
+	describe("hypervergeCapabilities", () => {
+		it("answers without starting a transaction", () => {
+			hypervergeClient.isConfigured.mockReturnValue(false)
+
+			expect(service.hypervergeCapabilities()).toEqual({ configured: false })
+			// The reason this endpoint exists. `startHypervergeAttempt` already reveals the
+			// same fact, by returning a null sdkToken — but it files a transaction row to do
+			// it, so a client asking merely to decide what to draw would file one per screen
+			// view.
+			expect(hypervergeClient.startAttempt).not.toHaveBeenCalled()
+			expect(mockDb.insert).not.toHaveBeenCalled()
+		})
+
+		it("reports configured when the client holds credentials", () => {
+			hypervergeClient.isConfigured.mockReturnValue(true)
+
+			expect(service.hypervergeCapabilities()).toEqual({ configured: true })
 		})
 	})
 

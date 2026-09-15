@@ -59,6 +59,17 @@ export class HypervergeClient {
 	}
 
 	/**
+	 * Whether this deployment can mint SDK tokens at all.
+	 *
+	 * Pure env read: no network call, no transaction. Exposed because a client needs the
+	 * answer *before* it draws a capture control, and the only way to learn it was the
+	 * response to `startAttempt`, which files a transaction row as a side effect.
+	 */
+	isConfigured(): boolean {
+		return Boolean(env.HYPERVERGE_APP_ID?.trim() && env.HYPERVERGE_APP_KEY?.trim())
+	}
+
+	/**
 	 * Mint JWT for HyperKYC Web SDK. Returns null if app credentials are missing or token API fails (local dev).
 	 */
 	async getAuthTokenForTransaction(
@@ -68,7 +79,7 @@ export class HypervergeClient {
 		const appId = env.HYPERVERGE_APP_ID?.trim()
 		const appKey = env.HYPERVERGE_APP_KEY?.trim()
 		const workflowId = this.resolveWorkflowId(workflowKind)
-		if (!appId || !appKey) {
+		if (!this.isConfigured()) {
 			return null
 		}
 
