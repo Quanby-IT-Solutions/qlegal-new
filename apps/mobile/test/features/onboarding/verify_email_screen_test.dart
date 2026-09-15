@@ -210,6 +210,34 @@ void main() {
     });
   });
 
+  group('ONB6-T10 — the code field comes before the advice about it', () {
+    testWidgets('the field precedes the guidance card', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+
+      // **`QA-ONB-2` F7.** The field was built *after* the guidance card, and
+      // `QFormLayout` scrolls its children while pinning the actions beneath them. So on a
+      // handset the title, the mascot, the address block and the card filled the viewport,
+      // the field fell below the fold, and "Verify my email" sat pinned directly under the
+      // card — the screen read as having no input at all, on the step this ticket calls the
+      // highest-abandonment one.
+      //
+      // Asserted as an ORDER, not as a pixel fold, on purpose: the fold moves with screen
+      // height and text scale, so a coordinate would pass here and prove nothing about a
+      // smaller phone. Note that `findsOneWidget` held throughout the defect — a widget
+      // test surface has no fold — which is exactly why no existing test saw it.
+      expect(
+        tester.getTopLeft(find.byType(QTextField)).dy,
+        lessThan(tester.getTopLeft(find.byType(QGuidanceSlot)).dy),
+        reason: 'the way through the screen must come before the advice about it',
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
   group('ONB6-T07 — the code the screen claims to have sent is actually sent', () {
     testWidgets('opening the screen requests one', (WidgetTester tester) async {
       await tester.pumpWidget(screen());

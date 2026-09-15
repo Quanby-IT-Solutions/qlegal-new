@@ -319,16 +319,23 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                     ),
                     const SizedBox(height: AppSpacing.md),
 
-                    if (_expired)
-                      _ExpiredCode(onSendNew: canResend ? _resend : null)
-                    else
-                      QGuidanceSlot(
-                        message:
-                            '${l10n.onbVerifyInstruction}\n\n${l10n.onbVerifySpamReminder}',
-                        tone: QCardTone.tinted,
-                      ),
-                    const SizedBox(height: AppSpacing.md),
-
+                    // **The field goes directly under the address, above the guidance**
+                    // (`QA-ONB-2` F7). It used to sit after the guidance card, and
+                    // `QFormLayout` scrolls its children while pinning the actions beneath
+                    // them — so on a handset the title, the mascot, the address block and
+                    // the card filled the viewport and the field fell below the fold, with
+                    // "Verify my email" pinned directly under the card. The screen read as
+                    // having no input at all, on the step the ticket calls the
+                    // highest-abandonment one.
+                    //
+                    // Reordering rather than shrinking the mascot or autofocusing, because
+                    // those hold only at one screen height: this order puts the field above
+                    // the card at every size and text scale.
+                    //
+                    // The field keeps one position whether or not the code has expired. If
+                    // the expired card kept its place above it, the field would jump the
+                    // moment the code lapsed, which is the one instant the user is already
+                    // re-reading the screen.
                     QTextField(
                       label: l10n.onbVerifyCodeLabel,
                       hintText: l10n.onbVerifyCodeHint,
@@ -351,6 +358,20 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                       ],
                       onSubmitted: (_) => _submit(),
                     ),
+                    const SizedBox(height: AppSpacing.md),
+
+                    // Moved below the field rather than removed. AC 5 lives here: an
+                    // expired code offers a new one in one tap and never dead-ends, and
+                    // `_ExpiredCode` is a live region so a screen reader hears it arrive
+                    // wherever it sits.
+                    if (_expired)
+                      _ExpiredCode(onSendNew: canResend ? _resend : null)
+                    else
+                      QGuidanceSlot(
+                        message:
+                            '${l10n.onbVerifyInstruction}\n\n${l10n.onbVerifySpamReminder}',
+                        tone: QCardTone.tinted,
+                      ),
                     const SizedBox(height: AppSpacing.lg),
 
                     Text(
