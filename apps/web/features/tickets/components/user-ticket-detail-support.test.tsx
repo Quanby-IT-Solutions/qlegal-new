@@ -43,10 +43,10 @@ describe("UserTicketDetail support handoff", () => {
 		ticketQuery = { isPending: false, isError: false, data: createTicket(), error: null }
 	})
 
-	it("shows Message support only when the server exposes a reachable support conversation", async () => {
+	it("shows Reply only when the server exposes a reachable support conversation", async () => {
 		const { rerender } = render(<UserTicketDetail ticketId={42} />)
 
-		expect(screen.queryByRole("button", { name: "Message support" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Reply" })).not.toBeInTheDocument()
 
 		ticketQuery = {
 			isPending: false,
@@ -61,12 +61,12 @@ describe("UserTicketDetail support handoff", () => {
 		rerender(<UserTicketDetail ticketId={42} />)
 
 		const user = userEvent.setup()
-		await user.click(screen.getByRole("button", { name: "Message support" }))
+		await user.click(screen.getByRole("button", { name: "Reply" }))
 
 		expect(routerPush).toHaveBeenCalledWith("/messages?conversation=support-conversation-1")
 	})
 
-	it("keeps Message support hidden when the support reply has no accessible conversation", () => {
+	it("keeps Reply hidden when the support reply has no accessible conversation", () => {
 		ticketQuery = {
 			isPending: false,
 			isError: false,
@@ -76,6 +76,6 @@ describe("UserTicketDetail support handoff", () => {
 
 		render(<UserTicketDetail ticketId={42} />)
 
-		expect(screen.queryByRole("button", { name: "Message support" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Reply" })).not.toBeInTheDocument()
 	})
 })

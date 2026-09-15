@@ -6,9 +6,10 @@ import { SubmitTicketContent } from "@/features/tickets/components/submit-ticket
 
 const mocks = vi.hoisted(() => ({
 	searchParams: "",
+	lastTicketsInput: null as { statusGroup?: string } | null,
 	requestedTicketQuery: {
-		data: undefined,
-		error: { status: 404 },
+		data: undefined as { id: number; status?: string } | undefined,
+		error: { status: 404 } as { status?: number } | null,
 		isPending: false,
 		isError: true,
 		isSuccess: false,
@@ -26,51 +27,54 @@ vi.mock("@/services/better-auth/auth-client", () => ({
 }))
 
 vi.mock("@/features/tickets/api/tickets.hooks", () => ({
-	useMyTicketsQuery: () => ({
-		data: {
-			items: [
-				{
-					id: 42,
-					ticketCode: "ACCT-42-TICKET",
-					category: "account",
-					name: "Ada Lovelace",
-					email: "ada@example.com",
-					subject: "Account access",
-					priority: "medium",
-					concern: "I need help accessing my account.",
-					status: "received",
-					authorId: "user-1",
-					firstViewedAt: null,
-					firstViewedByUserId: null,
-					isUnread: true,
-					createdAt: new Date("2026-09-01T10:00:00.000Z"),
-					updatedAt: new Date("2026-09-01T10:00:00.000Z"),
-				},
-				{
-					id: 7,
-					ticketCode: "LEGAL-7-TICKET",
-					category: "legal",
-					name: "Ada Lovelace",
-					email: "ada@example.com",
-					subject: "Contract question",
-					priority: "medium",
-					concern: "I need help with a contract.",
-					status: "received",
-					authorId: "user-1",
-					firstViewedAt: null,
-					firstViewedByUserId: null,
-					isUnread: true,
-					createdAt: new Date("2026-09-01T11:00:00.000Z"),
-					updatedAt: new Date("2026-09-01T11:00:00.000Z"),
-				},
-			],
-			total: 2,
-		},
-		isPending: false,
-		isError: false,
-		isSuccess: true,
-		isFetching: false,
-	}),
+	useMyTicketsQuery: (input: { statusGroup?: string }) => {
+		mocks.lastTicketsInput = input
+		return {
+			data: {
+				items: [
+					{
+						id: 42,
+						ticketCode: "ACCT-42-TICKET",
+						category: "account",
+						name: "Ada Lovelace",
+						email: "ada@example.com",
+						subject: "Account access",
+						priority: "medium",
+						concern: "I need help accessing my account.",
+						status: "received",
+						authorId: "user-1",
+						firstViewedAt: null,
+						firstViewedByUserId: null,
+						isUnread: true,
+						createdAt: new Date("2026-09-01T10:00:00.000Z"),
+						updatedAt: new Date("2026-09-01T10:00:00.000Z"),
+					},
+					{
+						id: 7,
+						ticketCode: "LEGAL-7-TICKET",
+						category: "legal",
+						name: "Ada Lovelace",
+						email: "ada@example.com",
+						subject: "Contract question",
+						priority: "medium",
+						concern: "I need help with a contract.",
+						status: "received",
+						authorId: "user-1",
+						firstViewedAt: null,
+						firstViewedByUserId: null,
+						isUnread: true,
+						createdAt: new Date("2026-09-01T11:00:00.000Z"),
+						updatedAt: new Date("2026-09-01T11:00:00.000Z"),
+					},
+				],
+				total: 2,
+			},
+			isPending: false,
+			isError: false,
+			isSuccess: true,
+			isFetching: false,
+		}
+	},
 	useMyTicketQuery: () => mocks.requestedTicketQuery,
 	useMyTicketAnalyticsQuery: () => ({
 		data: {
@@ -146,14 +150,16 @@ describe("SubmitTicketContent", () => {
 		expect(screen.getByText("Ticket detail 42")).toBeInTheDocument()
 	})
 
-	it("renders one submit ticket action in the ticket table area", () => {
+	it("renders one new ticket action in the page header", () => {
 		mocks.searchParams = ""
 		render(createElement(SubmitTicketContent))
 
 		expect(screen.getByRole("heading", { name: "Support tickets" })).toBeInTheDocument()
-		expect(screen.getAllByRole("button", { name: "Submit ticket" })).toHaveLength(1)
+		expect(screen.getAllByRole("button", { name: "New ticket" })).toHaveLength(1)
+		expect(screen.getByRole("tab", { name: "Active" })).toBeInTheDocument()
+		expect(screen.getByRole("tab", { name: "History" })).toBeInTheDocument()
+		expect(mocks.lastTicketsInput?.statusGroup).toBe("active")
 		const tableRegion = screen.getByRole("region", { name: "Submitted tickets" })
-		expect(within(tableRegion).getByRole("button", { name: "Submit ticket" })).toBeInTheDocument()
 		expect(within(tableRegion).getByRole("table")).toBeInTheDocument()
 		expect(within(tableRegion).getByText("ACCT-42-TICKET")).toBeInTheDocument()
 		expect(within(tableRegion).getByText("Account")).toBeInTheDocument()
@@ -166,5 +172,20 @@ describe("SubmitTicketContent", () => {
 		expect(screen.getByRole("region", { name: "Your support activity" })).toBeInTheDocument()
 		expect(screen.getByText("Awaiting support")).toBeInTheDocument()
 		expect(screen.getByRole("region", { name: "Submitted tickets" })).toBeInTheDocument()
+	})
+
+	it("opens history when a deep-linked ticket is resolved or closed", () => {
+		mocks.searchParams = "ticketId=7"
+		mocks.requestedTicketQuery = {
+			data: { id: 7, status: "resolved" },
+			error: null,
+			isPending: false,
+			isError: false,
+			isSuccess: true,
+		}
+		render(createElement(SubmitTicketContent))
+
+		expect(mocks.lastTicketsInput?.statusGroup).toBe("history")
+		expect(screen.getByText("Ticket detail 7")).toBeInTheDocument()
 	})
 })

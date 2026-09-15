@@ -3,8 +3,14 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { CreateMyTicketInput, Ticket, TicketCategory } from "@repo/contracts"
+import {
+	TicketCategoryMetadata,
+	type CreateMyTicketInput,
+	type Ticket,
+	type TicketCategory,
+} from "@repo/contracts"
 
+import { RadioDropdown } from "@/core/components/radio-dropdown"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -16,12 +22,23 @@ import {
 } from "@/core/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/core/components/ui/native-select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useSubmitMyTicketMutation } from "@/features/tickets/api/tickets.hooks"
 
 type TicketPriority = Ticket["priority"]
+
+const CATEGORY_OPTIONS = (Object.keys(TicketCategoryMetadata) as TicketCategory[]).map(category => ({
+	value: category,
+	label: TicketCategoryMetadata[category].label,
+}))
+
+const PRIORITY_OPTIONS: { value: TicketPriority; label: string }[] = [
+	{ value: "low", label: "Low" },
+	{ value: "medium", label: "Medium" },
+	{ value: "high", label: "High" },
+	{ value: "urgent", label: "Urgent" },
+]
 
 interface SubmitTicketDialogProps {
 	open: boolean
@@ -56,18 +73,27 @@ export function SubmitTicketDialog({
 }: SubmitTicketDialogProps) {
 	const formRef = React.useRef<HTMLFormElement | null>(null)
 	const [errorMessage, setErrorMessage] = React.useState<string | null>(null)
+	const [category, setCategory] = React.useState<TicketCategory>("other")
+	const [priority, setPriority] = React.useState<TicketPriority>("medium")
 	const profileQ = useAuthProfileMeQuery()
 	const submitTicket = useSubmitMyTicketMutation()
 	const profileName = profileQ.data?.name?.trim() ?? ""
 	const profileEmail = profileQ.data?.email?.trim() ?? ""
 	const canSubmit = Boolean(profileName && profileEmail) && !submitTicket.isPending
 
+	function resetFormFields() {
+		formRef.current?.reset()
+		setCategory("other")
+		setPriority("medium")
+		setErrorMessage(null)
+	}
+
 	return (
 		<Dialog
 			open={open}
 			onOpenChange={nextOpen => {
 				onOpenChange(nextOpen)
-				if (!nextOpen) setErrorMessage(null)
+				if (!nextOpen) resetFormFields()
 			}}
 		>
 			<DialogTrigger render={children} />
@@ -95,14 +121,14 @@ export function SubmitTicketDialog({
 							name: profileName,
 							email: profileEmail,
 							subject: String(formData.get("subject") ?? "").trim(),
-							priority: String(formData.get("priority") ?? "medium") as TicketPriority,
+							priority,
 							concern: String(formData.get("concern") ?? "").trim(),
-							category: String(formData.get("category") ?? "other") as TicketCategory,
+							category,
 						}
 
 						try {
 							const ticket = await submitTicket.mutateAsync(payload)
-							formRef.current?.reset()
+							resetFormFields()
 							onOpenChange(false)
 							onSubmitted?.(ticket)
 							toast.success("Ticket submitted.")
@@ -138,43 +164,32 @@ export function SubmitTicketDialog({
 							</Field>
 						</div>
 						<Field>
-							<FieldLabel htmlFor="ticket-category">Category</FieldLabel>
-							<NativeSelect
-								id="ticket-category"
-								name="category"
-								className="w-full"
-								defaultValue="other"
-								required
-							>
-								<NativeSelectOption value="auth">Authentication</NativeSelectOption>
-								<NativeSelectOption value="appointment">Appointment</NativeSelectOption>
-								<NativeSelectOption value="document">Document</NativeSelectOption>
-								<NativeSelectOption value="payment">Payment</NativeSelectOption>
-								<NativeSelectOption value="kyc">KYC</NativeSelectOption>
-								<NativeSelectOption value="technical">Technical</NativeSelectOption>
-								<NativeSelectOption value="account">Account</NativeSelectOption>
-								<NativeSelectOption value="messaging">Messaging</NativeSelectOption>
-								<NativeSelectOption value="legal">Legal</NativeSelectOption>
-								<NativeSelectOption value="other">Other</NativeSelectOption>
-							</NativeSelect>
+							<FieldLabel>Category</FieldLabel>
+							<RadioDropdown
+								value={category}
+								onValueChange={value => setCategory(value as TicketCategory)}
+								aria-label="Category"
+								menuLabel="Select category"
+								triggerLabel={TicketCategoryMetadata[category].label}
+								triggerClassName="w-full"
+								options={CATEGORY_OPTIONS}
+							/>
 						</Field>
 						<Field>
 							<FieldLabel htmlFor="ticket-subject">Subject</FieldLabel>
 							<Input id="ticket-subject" name="subject" required maxLength={255} />
 						</Field>
 						<Field>
-							<FieldLabel htmlFor="ticket-priority">Priority</FieldLabel>
-							<NativeSelect
-								id="ticket-priority"
-								name="priority"
-								className="w-full"
-								defaultValue="medium"
-							>
-								<NativeSelectOption value="low">Low</NativeSelectOption>
-								<NativeSelectOption value="medium">Medium</NativeSelectOption>
-								<NativeSelectOption value="high">High</NativeSelectOption>
-								<NativeSelectOption value="urgent">Urgent</NativeSelectOption>
-							</NativeSelect>
+							<FieldLabel>Priority</FieldLabel>
+							<RadioDropdown
+								value={priority}
+								onValueChange={value => setPriority(value as TicketPriority)}
+								aria-label="Priority"
+								menuLabel="Select priority"
+								triggerLabel={priority.replace(/^\w/, char => char.toUpperCase())}
+								triggerClassName="w-full"
+								options={PRIORITY_OPTIONS}
+							/>
 						</Field>
 						<Field>
 							<FieldLabel htmlFor="ticket-concern">Concern</FieldLabel>

@@ -27,8 +27,6 @@ describe("TicketAnalyticsSummary", () => {
 	it("keeps UTC trend days unchanged for users west of UTC", () => {
 		render(<TicketAnalyticsSummary />)
 
-		expect(screen.getByRole("table", { name: "Your recent ticket volume" })).toHaveTextContent(
-			"Sep 14"
-		)
+		expect(screen.getByLabelText("Your recent ticket volume")).toHaveTextContent("Sep 14")
 	})
 })

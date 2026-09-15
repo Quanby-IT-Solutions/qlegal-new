@@ -28,7 +28,9 @@ function createTicket(overrides: Partial<Ticket> = {}): Ticket {
 
 describe("user ticket table and detail helpers", () => {
 	it("uses the exact row class priority from the submit ticket redesign brief", () => {
-		expect(ticketRowClass(createTicket({ id: 7 }), 7)).toBe("bg-muted")
+		expect(ticketRowClass(createTicket({ id: 7 }), 7)).toBe(
+			"border-l-primary bg-primary/5 hover:bg-primary/10 border-l-2"
+		)
 		expect(ticketRowClass(createTicket({ isUnread: true }), null)).toBe(
 			"bg-sky-50/70 hover:bg-sky-50 dark:bg-sky-950/20"
 		)

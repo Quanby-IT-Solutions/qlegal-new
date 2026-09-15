@@ -53,7 +53,8 @@ describe("SubmitTicketDialog", () => {
 		)
 
 		await user.type(screen.getByLabelText("Subject"), "Contract question")
-		await user.selectOptions(screen.getByLabelText("Category"), "legal")
+		await user.click(screen.getByRole("button", { name: "Category" }))
+		await user.click(screen.getByRole("menuitemradio", { name: "Legal" }))
 		await user.type(screen.getByLabelText("Concern"), "Please review this contract.")
 		await user.click(screen.getByRole("button", { name: "Submit ticket" }))
 
