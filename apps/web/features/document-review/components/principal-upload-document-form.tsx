@@ -7,7 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
-import type { NotaryDirectoryEntry, UserProfile } from "@repo/contracts"
+import type { DocumentUploadLimitMb, NotaryDirectoryEntry, UserProfile } from "@repo/contracts"
 import { DOCUMENT_UPLOAD_LIMIT_BASE_MB } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -111,7 +111,8 @@ export function PrincipalUploadDocumentForm({
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
-	const [uploadLimitMb, setUploadLimitMb] = React.useState(DOCUMENT_UPLOAD_LIMIT_BASE_MB)
+	const [uploadLimitMb, setUploadLimitMb] =
+		React.useState<DocumentUploadLimitMb>(DOCUMENT_UPLOAD_LIMIT_BASE_MB)
 	const [uploadLimitPaymentIntentId, setUploadLimitPaymentIntentId] = React.useState<string | null>(
 		null
 	)

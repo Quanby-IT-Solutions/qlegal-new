@@ -6,6 +6,7 @@ import type {
 	CreateMeetingPaymentResult,
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
+	MeetingEnpKycId,
 	MeetingPaymentBrands,
 	MeetingPaymentStatus,
 	MeetingRecording,
@@ -507,6 +508,20 @@ export function useListMeetingDocumentSignersQuery(
 			return false
 		},
 		refetchIntervalInBackground: false,
+	})
+}
+
+/** ENP government ID images for in-meeting document preview (participants only). */
+export function useMeetingEnpKycIdQuery(
+	meetingId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery<MeetingEnpKycId>({
+		...api.session.getMeetingEnpKycId.queryOptions({
+			input: { meetingId: meetingId ?? "__skip__" },
+		}),
+		enabled: Boolean(meetingId) && (options?.enabled ?? true),
+		staleTime: 60_000,
 	})
 }
 

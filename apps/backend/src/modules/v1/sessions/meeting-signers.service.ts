@@ -13,6 +13,7 @@ import {
 	type MarkMeetingDocumentPlotCompleteResult,
 	type MarkSignedForCurrentUserResult,
 	type MeetingDocumentPlotLinkResult,
+	type MeetingEnpKycId,
 	type MeetingSignerParticipant,
 } from "@repo/contracts"
 import {
@@ -85,6 +86,7 @@ import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
+import { getMeetingEnpKycIdForParticipant } from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
 import {
 	isPendingInviteSignerUserId,
 	pendingInviteSignerParticipants,
@@ -3096,6 +3098,26 @@ export class MeetingSignersService {
 		if (!guest) {
 			throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
 		}
+	}
+
+	/**
+	 * Signed ENP KYC ID images for the in-meeting document preview dialog.
+	 * Authorized for meeting participants only — not a general ENP ID browse API.
+	 */
+	async getMeetingEnpKycId(
+		ctx: QlegalSessionContext | null,
+		meetingId: string
+	): Promise<MeetingEnpKycId> {
+		this.assertAuthenticated(ctx)
+		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		const enpDisplayName =
+			(await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "Notary"
+		return getMeetingEnpKycIdForParticipant({
+			ctx,
+			meetingId,
+			files: this.files,
+			enpDisplayName,
+		})
 	}
 
 	/**

@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { DocumentUploadLimitTargetMb, UploadLimitPaymentStatus } from "@repo/contracts"
+import type { DocumentUploadLimitMb, DocumentUploadLimitTargetMb } from "@repo/contracts"
 import { uploadLimitUpgradeOptions } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -41,8 +41,8 @@ export function UploadLimitUpgradeDialog({
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
-	currentLimitMb: number
-	onUpgraded: (next: { limitMb: number; paymentIntentId: string }) => void
+	currentLimitMb: DocumentUploadLimitMb
+	onUpgraded: (next: { limitMb: DocumentUploadLimitMb; paymentIntentId: string }) => void
 }) {
 	const options = uploadLimitUpgradeOptions(currentLimitMb)
 	const [targetLimitMb, setTargetLimitMb] = React.useState<DocumentUploadLimitTargetMb | null>(
@@ -58,7 +58,7 @@ export function UploadLimitUpgradeDialog({
 	}, [open, currentLimitMb])
 
 	const statusQ = useUploadLimitPaymentStatusQuery({ enabled: open })
-	const status = statusQ.data as UploadLimitPaymentStatus | undefined
+	const status = statusQ.data
 	const brandsQ = useUploadLimitPaymentBrandsQuery({
 		enabled: open && statusQ.isSuccess && !status?.paid,
 	})

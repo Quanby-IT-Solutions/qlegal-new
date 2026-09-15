@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 
+import type { DocumentUploadLimitMb } from "@repo/contracts"
 import {
 	bytesForUploadLimitMb,
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
@@ -59,9 +60,12 @@ interface DocumentsUploadStepProps {
 	/** Override default notary/open-pool upload (e.g. secretary on-behalf). */
 	uploadFile?: (file: File) => Promise<{ fileObjectId: string }>
 	/** Current aggregate limit for this request (15 / 25 / 50). */
-	uploadLimitMb?: number
+	uploadLimitMb?: DocumentUploadLimitMb
 	/** Notify parent when a paid upgrade succeeds (authenticated flow). */
-	onUploadLimitChange?: (next: { limitMb: number; paymentIntentId: string }) => void
+	onUploadLimitChange?: (next: {
+		limitMb: DocumentUploadLimitMb
+		paymentIntentId: string
+	}) => void
 	/** Allow authenticated users to open the TLPE upgrade dialog. */
 	allowUploadLimitUpgrade?: boolean
 }
