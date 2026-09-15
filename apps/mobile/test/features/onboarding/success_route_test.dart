@@ -14,6 +14,7 @@ import 'package:mobile/features/onboarding/presentation/providers/onboarding_pro
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/storage/onboarding_storage_service.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
@@ -23,7 +24,16 @@ import '../../core/shell/in_memory_secure_store.dart';
 void main() {
   late RecordingAnalyticsSink sink;
 
-  setUp(() => sink = RecordingAnalyticsSink());
+  /// How many times the profile has been fetched from the server.
+  ///
+  /// The subject of ONB10-T08: identity verification changes the profile, and the only
+  /// thing that makes the app ask again is an explicit invalidation.
+  late int profileFetches;
+
+  setUp(() {
+    sink = RecordingAnalyticsSink();
+    profileFetches = 0;
+  });
 
   Future<List<String>> pumpRoute(
     WidgetTester tester, {
@@ -40,9 +50,21 @@ void main() {
         onboardingProgressStorageProvider.overrideWithValue(
           InMemorySecureStore(),
         ),
+        currentProfileProvider.overrideWith((Ref ref) async {
+          profileFetches++;
+          return null;
+        }),
       ],
     );
     addTearDown(container.dispose);
+
+    // **A real listener, or the assertion cannot fail.** `currentProfile` is `keepAlive`
+    // and nothing on screen 10 watches it, and a provider nobody listens to is paused — so
+    // an invalidation would rebuild nothing, the counter would never move, and the test
+    // would report the same number before and after the fix. `session_gained_refresh_test`
+    // records the same trap. In the app the listener is Home and Settings, which mount
+    // immediately after this hand-off.
+    container.listen(currentProfileProvider, (_, _) {});
 
     if (intent != null) {
       await container
@@ -119,6 +141,58 @@ void main() {
           reason: '${intent.wireName} did not land on its own destination',
         );
       }
+    });
+  });
+
+  /// The profile the user leaves onboarding with is not the one they arrived with.
+  ///
+  /// **Found on a device during `QA-ONB-1` AC 4.** Identity verification succeeded — the
+  /// provider returned `auto_approved` and `client_profiles.identity_status` read
+  /// `verified` — and Settings still said "not verified". `currentProfile` is `keepAlive`
+  /// and its only reactive input is the session, which does not change during KYC, so the
+  /// copy fetched at sign-up survived. Home reads the same provider to decide whether the
+  /// notarisation wizard opens, so the user was also sent back to screen 7 to redo the
+  /// check they had just passed.
+  ///
+  /// Asserted on the fetch count rather than on rendered text: the screen this breaks is
+  /// Settings, which is not mounted here, and counting the refetch is what actually
+  /// distinguishes the fix from the defect.
+  group('ONB10-T08 — leaving onboarding refetches the profile', () {
+    testWidgets('a verified hand-off asks the server again', (
+      WidgetTester tester,
+    ) async {
+      await pumpRoute(tester, intent: OnboardingIntent.notarize);
+      final int before = profileFetches;
+
+      await tester.tap(find.text('Start my notarization'));
+      await tester.pumpAndSettle();
+
+      expect(
+        profileFetches,
+        greaterThan(before),
+        reason:
+            'the cached profile still says unverified; nothing else on the way to Home '
+            'will ask again',
+      );
+    });
+
+    testWidgets('a pending review asks too', (WidgetTester tester) async {
+      await pumpRoute(
+        tester,
+        intent: OnboardingIntent.notarize,
+        outcome: OnboardingOutcome.pendingReview,
+      );
+      final int before = profileFetches;
+
+      await tester.tap(find.text('Start my notarization'));
+      await tester.pumpAndSettle();
+
+      expect(
+        profileFetches,
+        greaterThan(before),
+        reason:
+            'pending is not unverified either, and the badge must stop claiming it is',
+      );
     });
   });
 
