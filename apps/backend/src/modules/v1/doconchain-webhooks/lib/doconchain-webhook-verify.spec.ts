@@ -1,10 +1,7 @@
 /// <reference types="jest" />
 import { createHmac } from "node:crypto"
 
-import {
-	readHeader,
-	verifyDoconchainWebhookSignature,
-} from "./doconchain-webhook-verify"
+import { readHeader, verifyDoconchainWebhookSignature } from "./doconchain-webhook-verify"
 
 /* Local ambient fallbacks for IDE TS when Jest globals aren't loaded yet. */
 declare function describe(name: string, fn: () => void): void
@@ -23,9 +20,7 @@ describe("doconchain-webhook-verify", () => {
 
 	describe("readHeader", () => {
 		it("matches case-insensitively", () => {
-			expect(readHeader({ "X-Doconchain-Signature": "abc" }, "x-doconchain-signature")).toBe(
-				"abc"
-			)
+			expect(readHeader({ "X-Doconchain-Signature": "abc" }, "x-doconchain-signature")).toBe("abc")
 		})
 
 		it("reads first array value", () => {

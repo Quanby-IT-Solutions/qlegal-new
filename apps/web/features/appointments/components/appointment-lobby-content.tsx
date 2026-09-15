@@ -77,8 +77,8 @@ import {
 	shouldRedirectEndedPrincipalLobby,
 } from "../lib/meeting-access"
 import { AttestationTemplateReadinessCard } from "./attestation-templates/attestation-template-readiness-card"
-import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { DailyLivenessSessionGate } from "./daily-liveness-session-gate"
+import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import {
 	RenSessionAttestationPanel,
 	useRenLobbyAttestationState,
@@ -711,10 +711,7 @@ export function AppointmentLobbyContent({
 				</Card>
 
 				{!isGuestInvite ? (
-					<DailyLivenessSessionGate
-						className="lg:col-span-6"
-						onVerifiedChange={setIdentityOk}
-					/>
+					<DailyLivenessSessionGate className="lg:col-span-6" onVerifiedChange={setIdentityOk} />
 				) : null}
 
 				{!isGuestInvite ? (

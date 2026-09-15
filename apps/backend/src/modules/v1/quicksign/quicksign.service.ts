@@ -2965,9 +2965,7 @@ export class QuicksignService {
 
 		const meetingSignersSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
 		const dcCompleted =
-			isDoconchainProjectCompleted(details) ||
-			remoteCompleted ||
-			qsRow?.status === "completed"
+			isDoconchainProjectCompleted(details) || remoteCompleted || qsRow?.status === "completed"
 		const allSigned = opts?.preSignedEnpOnly
 			? meetingSignersSigned
 			: meetingSignersSigned && partiesComplete

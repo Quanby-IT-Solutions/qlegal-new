@@ -1,16 +1,11 @@
-import {
-	Injectable,
-	Logger,
-	OnModuleInit,
-	UnauthorizedException,
-} from "@nestjs/common"
+import { Injectable, Logger, OnModuleInit, UnauthorizedException } from "@nestjs/common"
 import { eq } from "drizzle-orm"
 
 import { doconchainWebhookEvents, quicksignProjects } from "@repo/db/schema"
 
+import { isDoconchainRemoteStatusCompleted } from "@/services/doconchain/doconchain-project-details"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
-import { isDoconchainRemoteStatusCompleted } from "@/services/doconchain/doconchain-project-details"
 
 import { parseDoconchainWebhookPayload } from "./lib/doconchain-webhook-payload"
 import {
@@ -36,8 +31,7 @@ export class DoconchainWebhooksService implements OnModuleInit {
 		if (!secret) {
 			throw new UnauthorizedException("DocOnChain webhook is not configured")
 		}
-		const headerName =
-			env.DOCONCHAIN_WEBHOOK_SIGNATURE_HEADER?.trim() || "x-doconchain-signature"
+		const headerName = env.DOCONCHAIN_WEBHOOK_SIGNATURE_HEADER?.trim() || "x-doconchain-signature"
 		const sig = readHeader(headers, headerName)
 		if (!sig) {
 			throw new UnauthorizedException("Missing webhook signature")

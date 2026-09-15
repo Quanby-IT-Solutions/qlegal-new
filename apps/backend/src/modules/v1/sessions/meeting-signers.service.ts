@@ -995,8 +995,7 @@ export class MeetingSignersService {
 						eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
 					)
 				)
-			const allLocalSigned =
-				localRows.length > 0 && localRows.every(r => r.status === "signed")
+			const allLocalSigned = localRows.length > 0 && localRows.every(r => r.status === "signed")
 			if (allLocalSigned || qsRow?.status === "completed") {
 				const partiesComplete = await this.areIenLiveNonNotaryPartiesComplete(
 					appointmentId,

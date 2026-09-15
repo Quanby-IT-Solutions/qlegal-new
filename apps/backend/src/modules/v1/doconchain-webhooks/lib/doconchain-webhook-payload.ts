@@ -77,9 +77,7 @@ export function parseDoconchainWebhookPayload(
 	)
 
 	const deliveryId =
-		asString(root.delivery_id) ??
-		asString(readHeader(headers, "x-doconchain-delivery-id")) ??
-		null
+		asString(root.delivery_id) ?? asString(readHeader(headers, "x-doconchain-delivery-id")) ?? null
 
 	const apiVersion =
 		asString(root.api_version) ??

@@ -72,7 +72,9 @@ export default function AppointmentLivenessCallbackPage() {
 		toastShownRef.current = true
 
 		if (data.decision.isApproved) {
-			toast.success(daily ? "Today's liveness verification complete" : "Liveness verification complete")
+			toast.success(
+				daily ? "Today's liveness verification complete" : "Liveness verification complete"
+			)
 			if (redirectUrl) {
 				globalThis.location.href = redirectUrl
 			} else if (appointmentId) {
