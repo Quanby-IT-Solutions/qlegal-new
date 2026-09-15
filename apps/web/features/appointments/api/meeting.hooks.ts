@@ -510,6 +510,20 @@ export function useListMeetingDocumentSignersQuery(
 	})
 }
 
+/** ENP government ID images for in-meeting document preview (participants only). */
+export function useMeetingEnpKycIdQuery(
+	meetingId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery({
+		...api.session.getMeetingEnpKycId.queryOptions({
+			input: { meetingId: meetingId ?? "__skip__" },
+		}),
+		enabled: Boolean(meetingId) && (options?.enabled ?? true),
+		staleTime: 60_000,
+	})
+}
+
 /** Refetch meeting signer status immediately when a participant finishes signing. */
 export function useMeetingSigningUpdatedSync(
 	meetingId: string | undefined,
