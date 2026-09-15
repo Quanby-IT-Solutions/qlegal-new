@@ -182,6 +182,15 @@ export class PaymentTlpeWebhookService {
 			return
 		}
 
+		if (intent.purpose === "document_upload_limit") {
+			if (alreadySucceeded) return
+			this.events.emitToUser(intent.userId, "document-review:upload-limit-payment-updated", {
+				paymentIntentId: intent.id,
+				status: "succeeded" as const,
+			})
+			return
+		}
+
 		if (intent.purpose === "sub_org_token_allocation") {
 			this.log.warn(
 				`Ignoring TLPE intent ${intent.id} with purpose sub_org_token_allocation; firm restock is offline bank transfer only`
