@@ -21,13 +21,7 @@ import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/core/components/ui/select"
+import { RadioDropdown } from "@/core/components/radio-dropdown"
 import { Separator } from "@/core/components/ui/separator"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn, getInitials } from "@/core/lib/utils"
@@ -425,25 +419,18 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 							</CardTitle>
 						</CardHeader>
 						<CardContent className="space-y-4">
-							<Select
+							<RadioDropdown
 								value={nextStatus ?? ticket.status}
 								onValueChange={value => setNextStatus(value as TicketStatus)}
-							>
-								<SelectTrigger className="h-12 w-full">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{STATUS_OPTIONS.map(option => (
-										<SelectItem
-											key={option}
-											value={option}
-											className="hover:bg-violet-700 hover:text-white focus:bg-violet-700! focus:text-white! data-highlighted:bg-violet-700! data-highlighted:text-white!"
-										>
-											{prettyLabel(option)}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
+								aria-label="Ticket status"
+								menuLabel="Select status"
+								triggerLabel={prettyLabel(nextStatus ?? ticket.status)}
+								triggerClassName="h-12 w-full"
+								options={STATUS_OPTIONS.map(option => ({
+									value: option,
+									label: prettyLabel(option),
+								}))}
+							/>
 							<Button
 								type="button"
 								disabled={!statusChanged || updateStatus.isPending}

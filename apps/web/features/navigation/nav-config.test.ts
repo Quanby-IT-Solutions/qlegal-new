@@ -13,11 +13,8 @@ describe("isNavItemActive", () => {
 })
 
 describe("admin navigation", () => {
-	it("exposes ticket analytics only to super admins", () => {
-		expect(getNavItemsByRole("super_admin")).toContainEqual(
-			expect.objectContaining({ href: "/admin/ticket-analytics" })
-		)
-		expect(getNavItemsByRole("client")).not.toContainEqual(
+	it("does not expose the removed ticket analytics page", () => {
+		expect(getNavItemsByRole("super_admin")).not.toContainEqual(
 			expect.objectContaining({ href: "/admin/ticket-analytics" })
 		)
 	})
