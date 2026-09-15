@@ -174,7 +174,14 @@ export function SessionQuotationBreakdown({
 				<h3 className="text-sm font-semibold">Quotation for review</h3>
 				<div className="space-y-2">
 					<PesoRow label="ENP notarial act fee" amountPhp={peso.notarialFeePhp} />
-					<PesoRow label="Platform fee" amountPhp={peso.qreditsFeePhp} />
+					<PesoRow
+						label={
+							isClient
+								? "Platform fee"
+								: `Qredits consumed (${peso.qreditsConsumed})`
+						}
+						amountPhp={peso.qreditsFeePhp}
+					/>
 					<div className="border-border border-t pt-2">
 						<PesoRow label="Subtotal" amountPhp={peso.subtotalPhp} emphasize rightAlignLabel />
 					</div>
