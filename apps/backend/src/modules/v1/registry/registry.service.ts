@@ -79,7 +79,6 @@ import {
 import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
-	isDoconchainRemoteStatusCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
@@ -1039,21 +1038,10 @@ export class RegistryService {
 					}
 				}
 				const dcDetails =
-					isPreSignedProject ||
-					!projectUuid ||
-					useDocusignLive ||
-					!dcToken ||
-					isDoconchainRemoteStatusCompleted(project.doconchainRemoteStatus) ||
-					project.status === "completed"
+					isPreSignedProject || !projectUuid || useDocusignLive || !dcToken
 						? null
 						: await this.dc.getProjectDetails({ token: dcToken, projectUuid })
-				if (
-					!dcDetails &&
-					!isPreSignedProject &&
-					!useDocusignLive &&
-					!isDoconchainRemoteStatusCompleted(project.doconchainRemoteStatus) &&
-					project.status !== "completed"
-				) {
+				if (!dcDetails && !isPreSignedProject && !useDocusignLive) {
 					skipped++
 					this.log.debug(
 						`Registry populate: no DocOnChain project details for ${projectUuid.slice(0, 8)}… (appointment ${args.appointmentId})`
@@ -1072,7 +1060,6 @@ export class RegistryService {
 				const isPreSigned = project.signingMode === "pre_signed"
 				let dcCompleted =
 					project.status === "completed" ||
-					isDoconchainRemoteStatusCompleted(project.doconchainRemoteStatus) ||
 					(dcDetails ? isDoconchainProjectCompleted(dcDetails) : false)
 				if (useDocusignLive && projectUuid) {
 					try {
