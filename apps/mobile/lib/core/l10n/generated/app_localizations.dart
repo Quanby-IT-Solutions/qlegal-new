@@ -852,6 +852,12 @@ abstract class AppL10n {
   /// **'We\'ve marked the ones to check.'**
   String get shellErrorValidationBody;
 
+  /// FND-6 — the same failure when no field-level message came back, so there is nothing marked to point at. The backend names the offending field inside its message ('[body.email] Invalid email address') rather than in a details object, which readFieldErrors does not read, so this is the common case rather than the rare one. Promising marks that do not exist leaves the user hunting. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Please check the details you entered.'**
+  String get shellErrorValidationBodyUnmarked;
+
   /// FND-6 — the exhaustive fallback. Reached only when the app does not recognise the failure, which is why its forward path is a human. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:

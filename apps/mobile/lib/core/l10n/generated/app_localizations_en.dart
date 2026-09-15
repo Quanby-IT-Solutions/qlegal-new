@@ -436,6 +436,10 @@ class AppL10nEn extends AppL10n {
   String get shellErrorValidationBody => 'We\'ve marked the ones to check.';
 
   @override
+  String get shellErrorValidationBodyUnmarked =>
+      'Please check the details you entered.';
+
+  @override
   String get shellErrorUnknownTitle => 'Something unexpected happened';
 
   @override
@@ -3940,6 +3944,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get shellErrorValidationBody =>
       '«Ŵé\'vé mářķéð ţĥé ôñéš ţô çĥéçķ. ng ang mga sa»';
+
+  @override
+  String get shellErrorValidationBodyUnmarked =>
+      '«Pļéášé çĥéçķ ţĥé ðéţáîļš ÿôû éñţéřéð. ng ang mga sa ay»';
 
   @override
   String get shellErrorUnknownTitle =>

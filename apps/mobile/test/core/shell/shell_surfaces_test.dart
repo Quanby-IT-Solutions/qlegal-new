@@ -66,6 +66,59 @@ void main() {
     });
   });
 
+  group('FND6-T21 — a validation error only claims marks that exist', () {
+    testWidgets('with no field errors it does not say fields were marked', (
+      WidgetTester tester,
+    ) async {
+      // What the backend actually sends for a malformed address, transcribed from the
+      // running server: {"code":"VALIDATION_ERROR","message":"[body.email] Invalid email
+      // address"} with HTTP 400. The field is named inside the message, and
+      // `readFieldErrors` reads `details` / `errors` / `fieldErrors` — so nothing is
+      // marked, and the old copy sent the user looking for marks that were never drawn.
+      await pumpComponent(
+        tester,
+        QErrorView(
+          failure: FailureMapper.fromStatus(
+            400,
+            body: <String, Object?>{
+              'code': 'VALIDATION_ERROR',
+              'message': '[body.email] Invalid email address',
+            },
+          ),
+          onRetry: () {},
+          alternativeLabel: 'Go back',
+          onAlternative: () {},
+        ),
+      );
+
+      expect(find.text('Some details need another look'), findsOneWidget);
+      expect(find.text('Please check the details you entered.'), findsOneWidget);
+      expect(find.text("We've marked the ones to check."), findsNothing);
+    });
+
+    testWidgets('with field errors it says so, and names them', (
+      WidgetTester tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        QErrorView(
+          failure: FailureMapper.fromStatus(
+            422,
+            body: <String, Object?>{
+              'details': <String, Object?>{'email': 'required'},
+            },
+          ),
+          onRetry: () {},
+          alternativeLabel: 'Go back',
+          onAlternative: () {},
+        ),
+      );
+
+      expect(find.text("We've marked the ones to check."), findsOneWidget);
+      expect(find.text('email'), findsOneWidget);
+    });
+  });
+
   group('FND6-T19 — no failure state is a dead end (SF-26)', () {
     testWidgets('a retryable failure renders its retry, and it works', (
       WidgetTester tester,

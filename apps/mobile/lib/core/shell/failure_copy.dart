@@ -59,9 +59,17 @@ class FailureCopy {
         l10n.shellErrorConflictTitle,
         l10n.shellErrorConflictBody,
       ),
+      // **Only say the fields are marked when they are.** The backend names the offending
+      // field inside its message — "[body.email] Invalid email address" — rather than in
+      // the details object `FailureMapper.readFieldErrors` looks for, so a validation
+      // failure normally arrives carrying nothing. The card still told the user we had
+      // marked the ones to check, and nothing was marked: observed on sign-up with a
+      // trailing comma in the address, where the only thing on screen was a support code.
       FailureKind.validation => (
         l10n.shellErrorValidationTitle,
-        l10n.shellErrorValidationBody,
+        failure.fieldErrors.isEmpty
+            ? l10n.shellErrorValidationBodyUnmarked
+            : l10n.shellErrorValidationBody,
       ),
       FailureKind.unknown => (
         l10n.shellErrorUnknownTitle,

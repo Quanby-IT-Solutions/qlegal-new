@@ -127,6 +127,7 @@
   "shellErrorConflictBody": "«Ŵé ðîðñ'ţ šéñð îţ ţŵîçé. Pļéášé çĥéçķ béfôřé ţřÿîñğ áğáîñ. ng ang mga sa ay at ito»",
   "shellErrorValidationTitle": "«Šômé ðéţáîļš ñééð áñôţĥéř ļôôķ ng ang mga sa»",
   "shellErrorValidationBody": "«Ŵé'vé mářķéð ţĥé ôñéš ţô çĥéçķ. ng ang mga sa»",
+  "shellErrorValidationBodyUnmarked": "«Pļéášé çĥéçķ ţĥé ðéţáîļš ÿôû éñţéřéð. ng ang mga sa ay»",
   "shellErrorUnknownTitle": "«Šôméţĥîñğ ûñéxpéçţéð ĥáppéñéð ng ang mga sa»",
   "shellErrorUnknownBody": "«Ŵé'řé ñôţ šûřé ŵĥáţ ŵéñţ ŵřôñğ. Ôûř ţéám çáñ ĥéļp ÿôû fřôm ĥéřé. ng ang mga sa ay at ito para»",
   "shellTimeoutWarningTitle": "«Ðô ÿôû ñééð môřé ţîmé? ng ang mga»",
