@@ -109,6 +109,14 @@ export class AdminController {
 	}
 
 	@Roles("super_admin")
+	@Implement(v1.admin.ticketAnalytics)
+	async ticketAnalytics() {
+		return implement(v1.admin.ticketAnalytics).handler(async ({ input }) => {
+			return this.service.ticketAnalytics(input)
+		})
+	}
+
+	@Roles("super_admin")
 	@Implement(v1.admin.getTicket)
 	async getTicket() {
 		return implement(v1.admin.getTicket).handler(async ({ input }) => {

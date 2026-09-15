@@ -3,6 +3,7 @@ import { z } from "zod"
 
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
+import { TicketAnalyticsInputSchema } from "../tickets/tickets.schema.js"
 import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
@@ -85,6 +86,7 @@ import {
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
 	AdminSyncQlearnEnpProfilesResultSchema,
+	AdminTicketAnalyticsResultSchema,
 	AdminTicketIdSchema,
 	AdminTicketSchema,
 	AdminUpdateChatbotKnowledgeItemSchema,
@@ -159,6 +161,16 @@ export const adminContract = {
 		})
 		.input(AdminListTicketsInputSchema)
 		.output(AdminListTicketsResultSchema),
+
+	ticketAnalytics: oc
+		.route({
+			method: "GET",
+			path: "/admin/analytics/tickets",
+			summary: "Get support ticket operational analytics (super admin)",
+			tags: ["Admin"],
+		})
+		.input(TicketAnalyticsInputSchema)
+		.output(AdminTicketAnalyticsResultSchema),
 
 	getTicket: oc
 		.route({
