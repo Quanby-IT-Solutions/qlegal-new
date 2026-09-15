@@ -41,7 +41,7 @@ function typeLabel(row: AdminTokenTransaction): string {
 	if (row.entryType === "session_livekit") return "Recorded Live Session"
 	if (row.entryType === "session_kyc") return "Session KYC"
 	if (row.entryType === "session_time") return "Meeting time"
-	if (row.entryType === "session_fee") return "Session fee"
+	if (row.entryType === "session_fee") return "Session (1 Qredit per signer)"
 	if (row.entryType === "cancel_credit") return "Cancel credit"
 	if (row.entryType === "cancel_credit_migration") return "Cancel credit migration"
 	if (row.entryType === "quote_apply") return "Quote apply"

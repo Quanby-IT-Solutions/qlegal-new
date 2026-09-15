@@ -40,8 +40,15 @@ export function MeetingFeeBreakdownView({
 	className?: string
 }) {
 	const feeRows: { label: string; amountPhp: number; hint?: string }[] = [
-		{ label: "Notarial fee", amountPhp: breakdown.notarialFeePhp },
-		{ label: "Platform fee (5%)", amountPhp: breakdown.convenienceFeePhp },
+		{ label: "ENP notarial act fee", amountPhp: breakdown.notarialFeePhp },
+		...(breakdown.qreditsFeePhp > 0
+			? [
+					{
+						label: "Platform fee",
+						amountPhp: breakdown.qreditsFeePhp,
+					},
+				]
+			: []),
 		{
 			label: "Processing fee",
 			amountPhp: breakdown.processingFeePhp,

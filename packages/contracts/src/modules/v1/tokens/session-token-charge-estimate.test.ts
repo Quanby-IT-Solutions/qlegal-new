@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest"
 
 import {
 	estimateSessionTokenCharge,
-	renRecordedLiveInclusion,
 	sessionParticipantRoles,
 } from "./session-token-charge-estimate.js"
 
 describe("estimateSessionTokenCharge", () => {
-	it("matches REN table for Principal + Witness + ENP when both parties request recording", () => {
+	it("charges 1 Qredit per signer for REN notarization", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 3,
 			documentCount: 1,
@@ -20,70 +19,30 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate).toMatchObject({
 			expectedSessionSignerCount: 3,
 			participantCount: 3,
-			livenessTokens: 4.5,
-			livekitTokens: 3,
-			documentTokens: 3,
+			livenessTokens: 0,
+			livekitTokens: 0,
+			documentTokens: 0,
 			kycTokens: 0,
-			totalTokens: 10.5,
+			totalTokens: 3,
 		})
 		expect(estimate.breakdown).toEqual([
-			{ label: "1 Principal Liveness + KYC & ID Verification", tokens: 1.5 },
-			{ label: "1 Witness Liveness + KYC & ID Verification", tokens: 1.5 },
-			{ label: "ENP Liveness + KYC & ID Verification", tokens: 1.5 },
-			{ label: "1 Principal Recorded Live Session", tokens: 1 },
-			{ label: "1 Witness Recorded Live Session", tokens: 1 },
-			{ label: "ENP Recorded Live Session", tokens: 1 },
-			{ label: "1 Principal Blockchain doc storage & security", tokens: 1 },
-			{ label: "1 Witness Blockchain doc storage & security", tokens: 1 },
-			{ label: "ENP Blockchain doc storage & security", tokens: 1 },
+			{ label: "1 Principal × 1 Qredit", tokens: 1 },
+			{ label: "1 Witness × 1 Qredit", tokens: 1 },
+			{ label: "ENP × 1 Qredit", tokens: 1 },
 		])
-		expect(estimate.meetingTimeNote).toContain("+1 Qredit per 30 minutes")
+		expect(estimate.meetingTimeNote).toBeNull()
 	})
 
-	it("includes only ENP Recorded Live when only the ENP checkbox is ticked", () => {
-		const estimate = estimateSessionTokenCharge({
-			expectedSessionSignerCount: 2,
-			documentCount: 1,
-			sessionMode: "remote",
-			clientRecordingRequested: false,
-			enpRecordingRequested: true,
-			enpUserId: "enp-1",
-		})
-
-		expect(estimate.livekitTokens).toBe(1)
-		expect(estimate.totalTokens).toBe(6)
-		expect(estimate.breakdown).toEqual([
-			{ label: "1 Principal Liveness + KYC & ID Verification", tokens: 1.5 },
-			{ label: "ENP Liveness + KYC & ID Verification", tokens: 1.5 },
-			{ label: "ENP Recorded Live Session", tokens: 1 },
-			{ label: "1 Principal Blockchain doc storage & security", tokens: 1 },
-			{ label: "ENP Blockchain doc storage & security", tokens: 1 },
-		])
-	})
-
-	it("includes only Principal Recorded Live when only the client opted in at upload", () => {
-		const estimate = estimateSessionTokenCharge({
+	it("ignores recording opt-ins for Qredit totals", () => {
+		const both = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
 			sessionMode: "remote",
 			clientRecordingRequested: true,
-			enpRecordingRequested: false,
+			enpRecordingRequested: true,
 			enpUserId: "enp-1",
 		})
-
-		expect(estimate.livekitTokens).toBe(1)
-		expect(estimate.totalTokens).toBe(6)
-		expect(estimate.breakdown).toEqual([
-			{ label: "1 Principal Liveness + KYC & ID Verification", tokens: 1.5 },
-			{ label: "ENP Liveness + KYC & ID Verification", tokens: 1.5 },
-			{ label: "1 Principal Recorded Live Session", tokens: 1 },
-			{ label: "1 Principal Blockchain doc storage & security", tokens: 1 },
-			{ label: "ENP Blockchain doc storage & security", tokens: 1 },
-		])
-	})
-
-	it("omits Recorded Live Session when neither party requests recording", () => {
-		const estimate = estimateSessionTokenCharge({
+		const neither = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
 			sessionMode: "remote",
@@ -92,18 +51,16 @@ describe("estimateSessionTokenCharge", () => {
 			enpUserId: "enp-1",
 		})
 
-		expect(estimate.totalTokens).toBe(5)
-		expect(estimate.livekitTokens).toBe(0)
-		expect(estimate.breakdown).toEqual([
-			{ label: "1 Principal Liveness + KYC & ID Verification", tokens: 1.5 },
-			{ label: "ENP Liveness + KYC & ID Verification", tokens: 1.5 },
-			{ label: "1 Principal Blockchain doc storage & security", tokens: 1 },
-			{ label: "ENP Blockchain doc storage & security", tokens: 1 },
+		expect(both.totalTokens).toBe(2)
+		expect(neither.totalTokens).toBe(2)
+		expect(both.breakdown).toEqual([
+			{ label: "1 Principal × 1 Qredit", tokens: 1 },
+			{ label: "ENP × 1 Qredit", tokens: 1 },
 		])
-		expect(estimate.meetingTimeNote).toContain("+1 Qredit per 30 minutes")
+		expect(neither.meetingTimeNote).toBeNull()
 	})
 
-	it("omits Recorded Live Session for in-person (IEN) sessions", () => {
+	it("charges the same flat rate for in-person (IEN) sessions", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
@@ -113,18 +70,15 @@ describe("estimateSessionTokenCharge", () => {
 			enpUserId: "enp-1",
 		})
 
-		expect(estimate.totalTokens).toBe(5)
-		expect(estimate.livekitTokens).toBe(0)
+		expect(estimate.totalTokens).toBe(2)
 		expect(estimate.breakdown).toEqual([
-			{ label: "1 Principal Liveness + KYC & ID Verification", tokens: 1.5 },
-			{ label: "ENP Liveness + KYC & ID Verification", tokens: 1.5 },
-			{ label: "1 Principal Blockchain doc storage & security", tokens: 1 },
-			{ label: "ENP Blockchain doc storage & security", tokens: 1 },
+			{ label: "1 Principal × 1 Qredit", tokens: 1 },
+			{ label: "ENP × 1 Qredit", tokens: 1 },
 		])
 		expect(estimate.meetingTimeNote).toBeNull()
 	})
 
-	it("adds a separate Witness line for each additional signer", () => {
+	it("scales with declared signer count", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 4,
 			documentCount: 2,
@@ -134,12 +88,9 @@ describe("estimateSessionTokenCharge", () => {
 			enpUserId: "enp-1",
 		})
 
-		expect(estimate.totalTokens).toBe(14)
+		expect(estimate.totalTokens).toBe(4)
 		expect(estimate.participantCount).toBe(4)
-		expect(estimate.livenessTokens).toBe(6)
-		expect(
-			estimate.breakdown.filter(line => line.label.startsWith("1 Witness Liveness")).length
-		).toBe(2)
+		expect(estimate.meetingTimeNote).toBeNull()
 	})
 
 	it("floors invalid signer counts to minimum of two", () => {
@@ -153,10 +104,10 @@ describe("estimateSessionTokenCharge", () => {
 		})
 
 		expect(estimate.expectedSessionSignerCount).toBe(2)
-		expect(estimate.totalTokens).toBe(7)
+		expect(estimate.totalTokens).toBe(2)
 	})
 
-	it("charges blockchain storage per participant, not per document", () => {
+	it("does not multiply by document count", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 3,
 			documentCount: 5,
@@ -165,11 +116,10 @@ describe("estimateSessionTokenCharge", () => {
 		})
 
 		expect(estimate.documentCount).toBe(5)
-		expect(estimate.documentTokens).toBe(3)
-		expect(estimate.totalTokens).toBe(7.5)
+		expect(estimate.totalTokens).toBe(3)
 	})
 
-	it("uses explicit signer roles in the breakdown", () => {
+	it("uses explicit signer roles for participant count", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 3,
 			sessionSignerRoles: ["enp", "principal", "principal"],
@@ -178,10 +128,12 @@ describe("estimateSessionTokenCharge", () => {
 			enpUserId: "enp-1",
 		})
 
-		expect(estimate.totalTokens).toBe(7.5)
-		expect(estimate.breakdown.filter(line => line.label.includes("Principal"))).toHaveLength(4)
-		expect(estimate.breakdown.filter(line => line.label.startsWith("ENP"))).toHaveLength(2)
-		expect(estimate.breakdown.some(line => line.label.includes("Recorded Live"))).toBe(false)
+		expect(estimate.totalTokens).toBe(3)
+		expect(estimate.breakdown).toEqual([
+			{ label: "1 Principal × 1 Qredit", tokens: 1 },
+			{ label: "1 Principal × 1 Qredit", tokens: 1 },
+			{ label: "ENP × 1 Qredit", tokens: 1 },
+		])
 	})
 
 	it("returns zero Qredits for in-person consultation (IEN)", () => {
@@ -198,7 +150,7 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.meetingTimeNote).toBeNull()
 	})
 
-	it("charges live session only for remote consultation (REN)", () => {
+	it("charges 2 Qredits for remote consultation (REN)", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
@@ -208,33 +160,11 @@ describe("estimateSessionTokenCharge", () => {
 		})
 
 		expect(estimate.totalTokens).toBe(2)
-		expect(estimate.livekitTokens).toBe(2)
-		expect(estimate.livenessTokens).toBe(0)
-		expect(estimate.documentTokens).toBe(0)
 		expect(estimate.breakdown).toEqual([
-			{ label: "1 Client Live Session", tokens: 1 },
-			{ label: "ENP Live Session", tokens: 1 },
+			{ label: "1 Client × 1 Qredit", tokens: 1 },
+			{ label: "ENP × 1 Qredit", tokens: 1 },
 		])
 		expect(estimate.meetingTimeNote).toBeNull()
-	})
-})
-
-describe("renRecordedLiveInclusion", () => {
-	it("tracks client and ENP opt-ins independently", () => {
-		expect(
-			renRecordedLiveInclusion({
-				sessionMode: "remote",
-				clientRecordingRequested: true,
-				enpRecordingRequested: false,
-			})
-		).toEqual({ includePrincipal: true, includeWitness: true, includeEnp: false })
-		expect(
-			renRecordedLiveInclusion({
-				sessionMode: "remote",
-				clientRecordingRequested: false,
-				enpRecordingRequested: true,
-			})
-		).toEqual({ includePrincipal: false, includeWitness: true, includeEnp: true })
 	})
 })
 

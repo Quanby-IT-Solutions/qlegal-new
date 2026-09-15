@@ -55,10 +55,9 @@ import {
 	isDocumentInstrumentSelectionValid,
 	resolveDocumentInstrumentTitle,
 } from "@/features/legal-templates/lib/document-instrument-options"
-import {
-	DocumentReviewQreditEstimate,
-	useDocumentReviewQreditPreview,
-} from "@/features/tokens/components/enp-session-qredit-estimate"
+import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
+import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
+import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import {
@@ -365,6 +364,13 @@ export function SendReviewQuoteDialog({
 		qreditPreviewQ.insufficientQredits && qreditPreviewQ.shortfall > 0
 			? `You need ${formatQreditsLabel(qreditPreviewQ.shortfall)} more before you can send this quote. Buy Qredits on Profile.`
 			: undefined
+	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
+	const quotedClientTotalPhp = computeQuotationPesoPreview({
+		notarialFeePhp: totalPhp,
+		qreditsConsumed,
+	}).totalPhp
+	const showQreditQuotation =
+		!isConsultationQuote || (request ? sessionUsesVideoMeeting(request.sessionMode) : false)
 
 	return (
 		<>
@@ -623,19 +629,24 @@ export function SendReviewQuoteDialog({
 									)}
 								</section>
 
-								<DocumentReviewQreditEstimate
-									reviewRequestId={request.id}
-									expectedSessionSignerCount={draftSessionSignerCount}
-									liveDraft={qreditLiveDraft}
-									appointmentPurpose={request.appointmentPurpose ?? "notarization"}
-									sessionMode={request.sessionMode}
-									signerCountLabel={
-										isConsultationQuote
-											? undefined
-											: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
-									}
-									enabled={open}
-								/>
+								{showQreditQuotation ? (
+									<SessionQuotationBreakdown
+										qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
+										qreditsConsumed={qreditsConsumed}
+										notarialFeePhp={totalPhp}
+										isLoading={qreditPreviewQ.isLoading}
+										isError={qreditPreviewQ.isError}
+										availableTokens={qreditPreviewQ.preview?.availableTokens}
+										tokenDebt={qreditPreviewQ.preview?.tokenDebt}
+										isEstimate={qreditPreviewQ.preview?.isEstimate ?? true}
+										isConsultation={isConsultationQuote}
+										signerCountLabel={
+											isConsultationQuote
+												? undefined
+												: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
+										}
+									/>
+								) : null}
 
 								<section className="space-y-2">
 									<Label htmlFor="rq-notes">Notes for client (optional)</Label>
@@ -671,7 +682,7 @@ export function SendReviewQuoteDialog({
 						<p className="text-muted-foreground text-sm leading-none">
 							Total quoted{" "}
 							<span className="text-foreground text-base font-semibold tabular-nums">
-								{formatPhpLabel(totalPhp)}
+								{formatPhpLabel(showQreditQuotation ? quotedClientTotalPhp : totalPhp)}
 							</span>
 						</p>
 						<div className="flex shrink-0 flex-row justify-end gap-2">
