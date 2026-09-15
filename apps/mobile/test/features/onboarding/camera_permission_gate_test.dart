@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
 import 'package:mobile/features/onboarding/domain/camera_permission.dart';
@@ -61,9 +62,13 @@ class _FakeCameraPermission implements CameraPermission {
 /// `Dio()` its probe fails and falls back to "available", so every test would pass for a
 /// reason unrelated to what it asserts.
 class _FakeIdCaptureSdk implements IdCaptureSdk {
-  _FakeIdCaptureSdk({required this.configured});
+  _FakeIdCaptureSdk({required this.configured, this.failWith});
 
   final bool configured;
+
+  /// When set, `startAttempt` throws it — the only way to reach the route's failure state
+  /// without a server, and therefore the only way to see the page it draws there.
+  final QFailure? failWith;
 
   /// Counted so AC 5's claim — that the answer is known before a shutter is drawn — is
   /// asserted rather than inferred from what happens to be on screen.
@@ -88,8 +93,11 @@ class _FakeIdCaptureSdk implements IdCaptureSdk {
   }
 
   @override
-  Future<IdCaptureSession> startAttempt(IdCaptureSide side) async =>
-      throw UnimplementedError('the gate is what is under test, not the attempt');
+  Future<IdCaptureSession> startAttempt(IdCaptureSide side) async {
+    final QFailure? failure = failWith;
+    if (failure != null) throw failure;
+    throw UnimplementedError('the gate is what is under test, not the attempt');
+  }
 
   @override
   Future<IdCaptureOutcome> capture(IdCaptureSession session) async =>
@@ -101,7 +109,18 @@ void main() {
     WidgetTester tester,
     _FakeCameraPermission permission, {
     _FakeIdCaptureSdk? sdk,
+    double topInset = 0,
   }) async {
+    // The status bar and the Dynamic Island, which a widget test otherwise has none of.
+    //
+    // **Set on the view, not through `MaterialApp.builder`.** MaterialApp installs its own
+    // MediaQuery from the view, so a builder-injected one is replaced rather than honoured
+    // — which is why the first version of ONB7-T14 failed against the fixed code as well as
+    // the broken code, and proved nothing about either.
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.padding = FakeViewPadding(top: topInset);
+    addTearDown(tester.view.reset);
+
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final GoRouter router = GoRouter(
@@ -374,6 +393,47 @@ void main() {
 
       expect(find.text('Take a photo of your ID'), findsOneWidget);
       expect(find.bySemanticsLabel('Take photo'), findsWidgets);
+    });
+  });
+
+  /// The failure page drew itself under the status bar and behind the Dynamic Island.
+  ///
+  /// **A card was being used as a page.** `QErrorView` draws no chrome deliberately — it is
+  /// also embedded mid-screen, where a `Scaffold` would be wrong — so a route returning it
+  /// bare painted from y=0 and put its heading through the clock. Observed on a simulator
+  /// at 10:22, with the title overlapping both the time and the island.
+  ///
+  /// The same was true of `_CameraBlocked` beside it. `request_wizard_route.dart` already
+  /// had the right shape; four routes did not.
+  group('ONB7-T14 — the failure page clears the status bar', () {
+    const double notch = 47;
+
+    testWidgets('the error page starts below the top inset', (
+      WidgetTester tester,
+    ) async {
+      await pumpCapture(
+        tester,
+        _FakeCameraPermission(CameraPermissionStatus.granted),
+        sdk: _FakeIdCaptureSdk(
+          configured: true,
+          failWith: FailureMapper.of(FailureKind.server),
+        ),
+        topInset: notch,
+      );
+
+      // Reaching the failure state is a tap: the route only draws the error page once an
+      // attempt has failed.
+      await tester.tap(find.bySemanticsLabel('Take photo').first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(QErrorView), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(QErrorView)).top,
+        greaterThanOrEqualTo(notch),
+        reason:
+            'drawn from y=0 the heading prints through the clock and behind the island, '
+            'which is what a user photographed',
+      );
     });
   });
 }

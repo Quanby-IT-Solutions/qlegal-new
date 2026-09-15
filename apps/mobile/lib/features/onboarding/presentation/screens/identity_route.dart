@@ -255,19 +255,32 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
           // read this failure's kind and say "something went wrong on our side", which is
           // untrue and leaves the one person who can fix it — by allowing camera access —
           // with nothing to do.
-          ? _CameraBlocked(
-              onRetry: _verify,
-              onBack: () => stepBack(context, AppRoutes.identityIntro),
+          ? Scaffold(
+              body: SafeArea(
+                child: _CameraBlocked(
+                  onRetry: _verify,
+                  onBack: () => stepBack(context, AppRoutes.identityIntro),
+                ),
+              ),
             )
           : failure != null
           // Both recoveries are supplied because the kind decides which one applies and an
           // offline failure resolves to `alternative`: `QErrorView` asserts SF-26 rather
           // than rendering a dead end, so a missing handler is a crash, not a bad screen.
-          ? QErrorView(
-              failure: failure,
-              onRetry: _verify,
-              alternativeLabel: context.l10n.commonBack,
-              onAlternative: () => stepBack(context, AppRoutes.identityIntro),
+          // **A card is not a page.** `QErrorView` draws no chrome on purpose — it is also
+          // embedded mid-screen, so a `Scaffold` inside it would be wrong there. Returned
+          // bare as a whole route it painted from y=0, putting its heading through the
+          // clock and behind the notch. The page belongs to whoever uses it as one.
+          ? Scaffold(
+              body: SafeArea(
+                child: QErrorView(
+                  failure: failure,
+                  onRetry: _verify,
+                  alternativeLabel: context.l10n.commonBack,
+                  onAlternative: () =>
+                      stepBack(context, AppRoutes.identityIntro),
+                ),
+              ),
             )
           : _gated(context),
     );
