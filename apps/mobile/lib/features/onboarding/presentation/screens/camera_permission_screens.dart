@@ -39,6 +39,27 @@ class CameraPrePermissionScreen extends StatelessWidget {
         body: SafeArea(
           child: Column(
             children: <Widget>[
+              // **Step 7's own bar, not a new step.** This screen and [CameraDeniedScreen]
+              // sit inside identity verification rather than after it — which is why both
+              // already declare `index: 7` above — so they carry screen 7's label rather
+              // than a label of their own. Without the bar the run of ten screens loses
+              // its indicator for one screen, and SF-30 loses it entirely: `stepLabel` is
+              // announced to VoiceOver even with `showStepLabel: false`, so a screen
+              // without the component says nothing about progress at all.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                  0,
+                ),
+                child: QStepProgressBar(
+                  currentStep: 7,
+                  totalSteps: 10,
+                  stepLabel: l10n.onbStepIdentityIntro,
+                  showStepLabel: false,
+                ),
+              ),
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
@@ -113,6 +134,20 @@ class CameraDeniedScreen extends StatelessWidget {
         body: SafeArea(
           child: Column(
             children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                  0,
+                ),
+                child: QStepProgressBar(
+                  currentStep: 7,
+                  totalSteps: 10,
+                  stepLabel: l10n.onbStepIdentityIntro,
+                  showStepLabel: false,
+                ),
+              ),
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(

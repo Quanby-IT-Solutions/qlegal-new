@@ -14,6 +14,7 @@ import 'package:mobile/features/onboarding/presentation/providers/onboarding_pro
 import 'package:mobile/features/onboarding/presentation/screens/identity_route.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 /// ONB-7 AC 3 and AC 4 — the camera gate in front of screen 8 (SEC-10).
 ///
@@ -216,6 +217,56 @@ void main() {
 
       expect(find.text('Take a photo of your ID'), findsOneWidget);
       expect(find.bySemanticsLabel('Take photo'), findsWidgets);
+    });
+  });
+
+  /// **The gate above is what made this findable.** Both camera screens declared
+  /// `index: 7, count: 10` to analytics from the day they were written, and neither drew
+  /// the indicator every other onboarding screen draws — invisible for as long as nothing
+  /// could reach them. SF-20 wants the step and the total shown; SF-30 wants them
+  /// announced, and `QStepProgressBar` is the only thing on these screens that speaks to
+  /// a screen reader about progress at all.
+  ///
+  /// Asserted on the widget's own fields rather than on painted pixels: the bar renders as
+  /// a gradient with no text when `showStepLabel` is false, so there is nothing to match by
+  /// label, and a `findsOneWidget` alone would pass on a bar wired to the wrong step.
+  group('ONB7-T11 — the camera screens keep their place in the run of ten', () {
+    testWidgets('the explanation carries screen 7 of 10', (
+      WidgetTester tester,
+    ) async {
+      await pumpCapture(
+        tester,
+        _FakeCameraPermission(CameraPermissionStatus.notRequested),
+      );
+
+      expect(find.text("Next, we'll need your camera"), findsOneWidget);
+      final QStepProgressBar bar = tester.widget<QStepProgressBar>(
+        find.byType(QStepProgressBar),
+      );
+      expect(bar.currentStep, 7);
+      expect(bar.totalSteps, 10);
+      expect(
+        bar.stepLabel,
+        isNotEmpty,
+        reason: 'SF-30: the value is what VoiceOver reads for the indicator',
+      );
+    });
+
+    testWidgets('the recovery carries screen 7 of 10', (
+      WidgetTester tester,
+    ) async {
+      await pumpCapture(
+        tester,
+        _FakeCameraPermission(CameraPermissionStatus.denied),
+      );
+
+      expect(find.text("We can't verify without the camera"), findsOneWidget);
+      final QStepProgressBar bar = tester.widget<QStepProgressBar>(
+        find.byType(QStepProgressBar),
+      );
+      expect(bar.currentStep, 7);
+      expect(bar.totalSteps, 10);
+      expect(bar.stepLabel, isNotEmpty);
     });
   });
 }
