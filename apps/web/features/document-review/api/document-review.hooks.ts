@@ -212,4 +212,49 @@ export function useDocumentReviewClientKycIdQuery(
 	})
 }
 
+export function useUploadLimitPaymentStatusQuery(options?: {
+	enabled?: boolean
+	paymentOptionCode?: string
+}) {
+	return useQuery({
+		...api.documentReviewRequest.getUploadLimitPaymentStatus.queryOptions({
+			input: {
+				...(options?.paymentOptionCode
+					? { paymentOptionCode: options.paymentOptionCode }
+					: {}),
+			},
+		}),
+		enabled: options?.enabled !== false,
+		staleTime: 0,
+		refetchOnWindowFocus: true,
+	})
+}
+
+export function useUploadLimitPaymentBrandsQuery(options?: { enabled?: boolean }) {
+	return useQuery({
+		...api.documentReviewRequest.listUploadLimitPaymentBrands.queryOptions({}),
+		enabled: options?.enabled !== false,
+		staleTime: 60_000,
+	})
+}
+
+export function useCreateUploadLimitPaymentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			targetLimitMb: 25 | 50
+			paymentOptionCode?: string
+		}) =>
+			(orpcClient as any).documentReviewRequest.createUploadLimitPayment(input) as Promise<
+				import("@repo/contracts").CreateUploadLimitPaymentResult
+			>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				predicate: q =>
+					JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
+			})
+		},
+	})
+}
+
 export type { DocumentReviewRequest }
