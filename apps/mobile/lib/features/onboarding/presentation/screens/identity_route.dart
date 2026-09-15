@@ -13,7 +13,9 @@ import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/step_back.dart';
 import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
+import 'package:mobile/features/onboarding/domain/camera_permission.dart';
 import 'package:mobile/features/onboarding/domain/id_capture.dart';
+import 'package:mobile/features/onboarding/presentation/screens/camera_permission_screens.dart';
 import 'package:mobile/features/onboarding/presentation/screens/id_capture_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/identity_intro_screen.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
@@ -113,6 +115,57 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
   IdRejectionReason? _rejection;
   QFailure? _failure;
 
+  /// What the OS says about the camera, or null while we are still asking it.
+  ///
+  /// **The gate SEC-10 requires, and it was missing entirely.** ONB-7 built the
+  /// pre-permission explanation and the denial recovery; nothing mounted either, so the
+  /// first camera dialog a user saw came from inside the KYC provider's own flow, with our
+  /// last words to them two taps earlier. The provider raising the prompt does not satisfy
+  /// a criterion about what *precedes* the prompt.
+  CameraPermissionStatus? _permission;
+
+  /// Re-reads the permission when the user comes back from Settings.
+  ///
+  /// Without it, AC 4's "open Settings" is a button that appears to do nothing: the user
+  /// grants the permission, returns, and the recovery screen is still there because it
+  /// never asked again. That exact symptom — a control that cannot reach its destination
+  /// being indistinguishable from a broken one — is the one `route_decision.dart` records
+  /// having produced four times (`WN-082`, `WN-083`, `WN-089`).
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _readPermission);
+    _readPermission();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _readPermission() async {
+    final CameraPermissionStatus status = await ref
+        .read(cameraPermissionProvider)
+        .status();
+    if (!mounted) return;
+    setState(() => _permission = status);
+  }
+
+  /// Raises the **system** dialog, and only ever from the pre-permission screen's own
+  /// action (SEC-10). There is deliberately no other caller.
+  Future<void> _requestPermission() async {
+    final CameraPermissionStatus status = await ref
+        .read(cameraPermissionProvider)
+        .request();
+    if (!mounted) return;
+    // Granted lands on the capture screen with its shutter, not straight into the
+    // provider's flow: the user asked for permission, not for the camera to open.
+    setState(() => _permission = status);
+  }
+
   Future<void> _verify() async {
     if (_busy) return;
     setState(() {
@@ -193,17 +246,48 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
               alternativeLabel: context.l10n.commonBack,
               onAlternative: () => stepBack(context, AppRoutes.identityIntro),
             )
-          : IdCaptureScreen(
-              side: IdCaptureSide.front,
-              onCapture: _verify,
-              onBack: () => stepBack(context, AppRoutes.identityIntro),
-              isProviderAvailable: sdk.isAvailable,
-              isCapturing: _busy,
-              rejection: _rejection,
-              attempts: _attempts,
-            ),
+          : _gated(context, sdk),
     );
   }
+
+  /// SEC-10's ordering, made structural (AC 3, AC 4).
+  ///
+  /// The capture screen is simply not reachable while the camera is unanswered or refused,
+  /// which is stronger than asking every future caller to remember to check first — the
+  /// same argument `NotificationPermissionPolicy` makes for notifications, where "never on
+  /// first launch" became an enum rather than a rule people follow.
+  Widget _gated(BuildContext context, IdCaptureSdk sdk) => switch (_permission) {
+    // Still asking the OS. Brief, and never the capture screen: rendering a shutter for
+    // one frame and replacing it with an explanation is the flicker that teaches people
+    // to tap before reading.
+    null => Scaffold(body: QLoadingView.standard(context)),
+
+    // The explanation SEC-10 requires, on its own screen, immediately before the prompt.
+    CameraPermissionStatus.notRequested => CameraPrePermissionScreen(
+      onRequest: _requestPermission,
+      onBack: () => stepBack(context, AppRoutes.identityIntro),
+    ),
+
+    // **Both refusals land here, including the re-askable one.** AC 4 asks for the
+    // Settings route and the human path, and on iOS the single prompt is already spent.
+    // Re-prompting an Android user who said no is the nagging SEC-10 exists to stop, and
+    // the recovery screen still offers Back.
+    CameraPermissionStatus.denied ||
+    CameraPermissionStatus.permanentlyDenied => CameraDeniedScreen(
+      onOpenSettings: () => ref.read(cameraPermissionProvider).openSettings(),
+      onBack: () => stepBack(context, AppRoutes.identityIntro),
+    ),
+
+    CameraPermissionStatus.granted => IdCaptureScreen(
+      side: IdCaptureSide.front,
+      onCapture: _verify,
+      onBack: () => stepBack(context, AppRoutes.identityIntro),
+      isProviderAvailable: sdk.isAvailable,
+      isCapturing: _busy,
+      rejection: _rejection,
+      attempts: _attempts,
+    ),
+  };
 }
 
 /// Screen 9 — the liveness check.

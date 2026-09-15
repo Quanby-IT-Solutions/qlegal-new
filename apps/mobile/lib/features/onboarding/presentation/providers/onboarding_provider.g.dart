@@ -138,20 +138,17 @@ final class OnboardingProgressSourceProvider
 String _$onboardingProgressSourceHash() =>
     r'eac1ad07c4eba881fc38d52331be273dd13f6129';
 
-/// ONB-8's KYC provider seam. Refuses and reports itself unavailable until INT-03 lands
-/// (`R-04`); the capture screen draws no shutter while it does.
+/// ONB-8's KYC provider seam.
 
 @ProviderFor(idCaptureSdk)
 const idCaptureSdkProvider = IdCaptureSdkProvider._();
 
-/// ONB-8's KYC provider seam. Refuses and reports itself unavailable until INT-03 lands
-/// (`R-04`); the capture screen draws no shutter while it does.
+/// ONB-8's KYC provider seam.
 
 final class IdCaptureSdkProvider
     extends $FunctionalProvider<IdCaptureSdk, IdCaptureSdk, IdCaptureSdk>
     with $Provider<IdCaptureSdk> {
-  /// ONB-8's KYC provider seam. Refuses and reports itself unavailable until INT-03 lands
-  /// (`R-04`); the capture screen draws no shutter while it does.
+  /// ONB-8's KYC provider seam.
   const IdCaptureSdkProvider._()
     : super(
         from: null,
@@ -186,6 +183,75 @@ final class IdCaptureSdkProvider
 }
 
 String _$idCaptureSdkHash() => r'fc6ef3e678c329f1c2bc285d91ff202e133ace80';
+
+/// ONB-7's camera permission seam (SEC-10, AC 3/4).
+///
+/// **Was never wired to anything.** The interface and both of its screens shipped with
+/// ONB-7; the only implementation was `UnavailableCameraPermission`, waiting on "ONB-8
+/// choosing a camera plugin". ONB-8 chose one that brings its own camera, so nothing ever
+/// replaced the refusing stub and the pre-permission screen became unreachable — which is
+/// the whole of what SEC-10 asks for.
+
+@ProviderFor(cameraPermission)
+const cameraPermissionProvider = CameraPermissionProvider._();
+
+/// ONB-7's camera permission seam (SEC-10, AC 3/4).
+///
+/// **Was never wired to anything.** The interface and both of its screens shipped with
+/// ONB-7; the only implementation was `UnavailableCameraPermission`, waiting on "ONB-8
+/// choosing a camera plugin". ONB-8 chose one that brings its own camera, so nothing ever
+/// replaced the refusing stub and the pre-permission screen became unreachable — which is
+/// the whole of what SEC-10 asks for.
+
+final class CameraPermissionProvider
+    extends
+        $FunctionalProvider<
+          CameraPermission,
+          CameraPermission,
+          CameraPermission
+        >
+    with $Provider<CameraPermission> {
+  /// ONB-7's camera permission seam (SEC-10, AC 3/4).
+  ///
+  /// **Was never wired to anything.** The interface and both of its screens shipped with
+  /// ONB-7; the only implementation was `UnavailableCameraPermission`, waiting on "ONB-8
+  /// choosing a camera plugin". ONB-8 chose one that brings its own camera, so nothing ever
+  /// replaced the refusing stub and the pre-permission screen became unreachable — which is
+  /// the whole of what SEC-10 asks for.
+  const CameraPermissionProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'cameraPermissionProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$cameraPermissionHash();
+
+  @$internal
+  @override
+  $ProviderElement<CameraPermission> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  CameraPermission create(Ref ref) {
+    return cameraPermission(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(CameraPermission value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<CameraPermission>(value),
+    );
+  }
+}
+
+String _$cameraPermissionHash() => r'2d4df5f4682345f4f78bce2b29d6cd87da302e33';
 
 /// Convenience provider to check if onboarding has been completed.
 
