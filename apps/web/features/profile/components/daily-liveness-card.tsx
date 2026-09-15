@@ -44,10 +44,7 @@ export function DailyLivenessCard({ profile, onRefetch, className }: DailyLivene
 	async function runDailyLiveness() {
 		setLastError(null)
 		try {
-			const startMutate = startMut.mutateAsync as unknown as (vars: {
-				returnPath?: string
-			}) => Promise<{ redirectUrl?: string | null; alreadyVerified?: boolean }>
-			const result = await startMutate({
+			const result = await startMut.mutateAsync({
 				returnPath: profilePath(profile.role, { focus: "liveness" }),
 			})
 			if (result.alreadyVerified) {

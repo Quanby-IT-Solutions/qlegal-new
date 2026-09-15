@@ -1,14 +1,28 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+	useMutation,
+	useQuery,
+	useQueryClient,
+	type UseMutationResult,
+	type UseQueryResult,
+} from "@tanstack/react-query"
 
 import { orpc } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
-interface DailyLivenessStatus {
+/** Matches `SessionLivenessStatusSchema` (daily + session status share the shape). */
+export type DailyLivenessStatus = {
 	isVerified: boolean
 	verifiedAt: string | null
 	transactionId: string | null
+}
+
+export type StartDailyLivenessResult = {
+	redirectUrl: string | null
+	transactionId: string
+	workflowId: string
+	alreadyVerified?: boolean
 }
 
 function invalidateDailyLivenessCaches(queryClient: ReturnType<typeof useQueryClient>) {
@@ -27,17 +41,21 @@ export function useDailyLivenessStatusQuery(options?: {
 	enabled?: boolean
 	refetchIntervalMs?: number | false
 	staleTime?: number
-}) {
-	return useQuery<DailyLivenessStatus>({
+}): UseQueryResult<DailyLivenessStatus> {
+	return useQuery({
 		...api.session.getDailyLivenessStatus.queryOptions(),
 		enabled: options?.enabled ?? true,
 		staleTime: options?.staleTime ?? 5 * 1000,
 		refetchOnMount: "always",
 		refetchInterval: options?.refetchIntervalMs === false ? false : options?.refetchIntervalMs,
-	})
+	}) as UseQueryResult<DailyLivenessStatus>
 }
 
-export function useStartDailyLivenessMutation() {
+export function useStartDailyLivenessMutation(): UseMutationResult<
+	StartDailyLivenessResult,
+	Error,
+	{ returnPath?: string }
+> {
 	const queryClient = useQueryClient()
 	return useMutation({
 		...api.session.startDailyLiveness.mutationOptions({
@@ -47,7 +65,7 @@ export function useStartDailyLivenessMutation() {
 				}
 			},
 		}),
-	})
+	}) as UseMutationResult<StartDailyLivenessResult, Error, { returnPath?: string }>
 }
 
 export function useCompleteDailyLivenessMutation() {

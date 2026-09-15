@@ -12,7 +12,10 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-import { isDoconchainProjectCompleted } from "@/services/doconchain/doconchain-project-details"
+import {
+	isDoconchainProjectCompleted,
+	isDoconchainRemoteStatusCompleted,
+} from "@/services/doconchain/doconchain-project-details"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
@@ -107,6 +110,7 @@ export class NotarizedPdfDeliveryService {
 				status: quicksignProjects.status,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				doconchainRemoteStatus: quicksignProjects.doconchainRemoteStatus,
 				appointmentId: quicksignProjects.appointmentId,
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
 				documentPassword: quicksignProjects.documentPassword,
@@ -282,12 +286,14 @@ export class NotarizedPdfDeliveryService {
 			status: string
 			appointmentId: string | null
 			documentFileObjectId: string
+			doconchainRemoteStatus?: string | null
 		},
 		enpEmail: string,
 		projectUuid: string,
 		checkDoconchainStatus: boolean
 	): Promise<boolean> {
 		if (row.status === "completed") return true
+		if (isDoconchainRemoteStatusCompleted(row.doconchainRemoteStatus)) return true
 
 		const appointmentId = await this.resolveLinkedAppointmentId(row)
 		if (appointmentId) {

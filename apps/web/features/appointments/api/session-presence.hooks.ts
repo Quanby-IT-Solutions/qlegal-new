@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, type UseMutationResult } from "@tanstack/react-query"
 
 import type {
 	CapturePresenceAnchorInput,
@@ -58,14 +58,22 @@ export function useEnpAnchorStatusQuery(
 	})
 }
 
-export function useCapturePresenceMutation() {
-	return useMutation<PresenceCaptureResult, Error, CapturePresenceInput>({
-		mutationFn: input => api.session.presence.capturePresence(input),
-	})
+export function useCapturePresenceMutation(): UseMutationResult<
+	PresenceCaptureResult,
+	Error,
+	CapturePresenceInput
+> {
+	return useMutation({
+		...api.session.presence.capturePresence.mutationOptions(),
+	}) as UseMutationResult<PresenceCaptureResult, Error, CapturePresenceInput>
 }
 
-export function useCaptureEnpAnchorMutation() {
-	return useMutation<PresenceAnchorCaptureResult, Error, CapturePresenceAnchorInput>({
-		mutationFn: input => api.session.presence.captureEnpAnchor(input),
-	})
+export function useCaptureEnpAnchorMutation(): UseMutationResult<
+	PresenceAnchorCaptureResult,
+	Error,
+	CapturePresenceAnchorInput
+> {
+	return useMutation({
+		...api.session.presence.captureEnpAnchor.mutationOptions(),
+	}) as UseMutationResult<PresenceAnchorCaptureResult, Error, CapturePresenceAnchorInput>
 }
