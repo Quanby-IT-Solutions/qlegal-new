@@ -30,6 +30,8 @@ export const MessageSchema = z.object({
 	type: MessageTypeEnum,
 	content: z.string(),
 	fileUrl: z.string().nullable(),
+	ticketId: z.number().int().nullable(),
+	ticketCode: z.string().nullable(),
 	isRead: z.boolean(),
 	...TimestampFields,
 })
@@ -41,6 +43,7 @@ export const SendMessageSchema = z
 		content: z.string().max(DM_MESSAGE_MAX_LENGTH).default(""),
 		type: MessageTypeEnum.default("text"),
 		fileUrl: z.string().url().optional(),
+		ticketId: z.coerce.number().int().positive().optional(),
 	})
 	.superRefine((value, ctx) => {
 		const hasText = value.content.trim().length > 0

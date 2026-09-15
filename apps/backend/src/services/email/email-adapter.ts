@@ -17,6 +17,7 @@ export type TransactionalEmailTemplate =
 	| "sub_org_token_allocation_approved"
 	| "enp_token_grant_approved"
 	| "enp_token_grant_rejected"
+	| "ticket_status_updated"
 
 export interface EmailAdapter {
 	sendTransactional(

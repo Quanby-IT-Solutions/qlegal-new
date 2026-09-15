@@ -3,10 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
-	CreateTicketInput,
+	CreateMyTicketInput,
 	ListMyTicketsInput,
 	ListMyTicketsResult,
+	MyTicketDetail,
 	Ticket,
+	TicketAnalyticsInput,
+	TicketAnalyticsMineResult,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -24,7 +27,7 @@ export function useMyTicketsQuery(input: ListMyTicketsInput) {
 }
 
 export function useMyTicketQuery(id: number | null) {
-	return useQuery<Ticket>({
+	return useQuery<MyTicketDetail>({
 		...api.ticket.getMine.queryOptions({
 			input: { id },
 			enabled: Number.isInteger(id) && Number(id) > 0,
@@ -33,15 +36,28 @@ export function useMyTicketQuery(id: number | null) {
 	})
 }
 
+export function useMyTicketAnalyticsQuery(input: TicketAnalyticsInput, enabled = true) {
+	return useQuery<TicketAnalyticsMineResult>({
+		...api.ticket.analyticsMine.queryOptions({
+			input,
+			staleTime: 30 * 1000,
+		}),
+		enabled,
+	})
+}
+
 export function useSubmitMyTicketMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: CreateTicketInput) =>
+		mutationFn: async (input: CreateMyTicketInput) =>
 			(
-				orpcClient as { ticket: { submitMine: (input: CreateTicketInput) => Promise<Ticket> } }
+				orpcClient as {
+					ticket: { submitMine: (input: CreateMyTicketInput) => Promise<Ticket> }
+				}
 			).ticket.submitMine(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.ticket.listMine.key() })
+			await queryClient.invalidateQueries({ queryKey: api.ticket.analyticsMine.key() })
 		},
 	})
 }
