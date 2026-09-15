@@ -415,6 +415,8 @@ export type {
 	AdminListSalesLeadsResult,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
+	AdminTicketAnalyticsInput,
+	AdminTicketAnalyticsResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
 	AdminListUsersInput,
@@ -447,12 +449,30 @@ export type {
 } from "./modules/v1/admin/admin.schema.js"
 export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
 export type {
+	CreateMyTicketInput,
 	CreateTicketInput,
 	ListMyTicketsInput,
 	ListMyTicketsResult,
+	MyTicketDetail,
 	Ticket,
+	TicketAnalyticsInput,
+	TicketAnalyticsMineResult,
+	TicketCategory,
+	TicketStatusGroup,
 	TicketTimelineItem,
 } from "./modules/v1/tickets/tickets.schema.js"
+export {
+	CreateMyTicketSchema,
+	MyTicketDetailSchema,
+	TICKET_ANALYTICS_MAX_RANGE_DAYS,
+	TICKET_STATUS_GROUPS,
+	TicketAnalyticsInputSchema,
+	TicketAnalyticsMineResultSchema,
+	TicketCategoryMetadata,
+	TicketCategorySchema,
+	TicketStatusGroupSchema,
+} from "./modules/v1/tickets/tickets.schema.js"
+export { formatTicketCode } from "./modules/v1/tickets/ticket-code.js"
 export {
 	CreateEnpPartnerApplicationSchema,
 	EnpPartnerApplicationObjectSchema,

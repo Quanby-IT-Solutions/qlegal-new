@@ -2929,7 +2929,7 @@ export class QuicksignService {
 			)
 
 		const meetingSignersSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
-		const dcCompleted = isDoconchainProjectCompleted(details)
+		const dcCompleted = isDoconchainProjectCompleted(details) || qsRow?.status === "completed"
 		const allSigned = opts?.preSignedEnpOnly
 			? meetingSignersSigned
 			: meetingSignersSigned && partiesComplete

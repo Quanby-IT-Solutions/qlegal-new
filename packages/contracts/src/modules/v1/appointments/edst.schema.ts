@@ -96,7 +96,10 @@ export function notarialBookFeePhp(feePhp: number, edstCount: number): number {
  * Resolve quoted fee and stamp count for persistence.
  * ₱0 waives the charged amount but keeps any ENP-attached eDST stamps on the document.
  */
-export function resolveQuotedFeeAndEdst(enteredFeePhp: number, edstCount: number): {
+export function resolveQuotedFeeAndEdst(
+	enteredFeePhp: number,
+	edstCount: number
+): {
 	feePhp: number
 	edstCount: number
 } {

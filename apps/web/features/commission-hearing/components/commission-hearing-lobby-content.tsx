@@ -421,9 +421,7 @@ export function CommissionHearingLobbyContent({
 
 			{verificationAppointmentId ? (
 				<>
-					{identityRequired ? (
-						<DailyLivenessSessionGate onVerifiedChange={setIdentityOk} />
-					) : null}
+					{identityRequired ? <DailyLivenessSessionGate onVerifiedChange={setIdentityOk} /> : null}
 					<LobbyLocationBlocker
 						appointmentId={verificationAppointmentId}
 						role={isApplicantParticipant ? "enp" : oppositionToken ? "client" : "admin"}

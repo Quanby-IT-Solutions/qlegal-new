@@ -52,4 +52,8 @@ describe("AdminController tenant role contract", () => {
 			)
 		}
 	})
+
+	it("limits ticket analytics to superadmins", () => {
+		expect(source).toMatch(/@Roles\("super_admin"\)[\s\S]{0,180}async ticketAnalytics\(/)
+	})
 })

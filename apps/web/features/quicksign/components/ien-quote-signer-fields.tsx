@@ -391,9 +391,7 @@ export function IenQuoteSignerFields({
 		const next = scheduleSlots.map((slot, index) =>
 			index === slotIndex ? { ...slot, scheduledAt: nextIso } : slot
 		)
-		onSessionSignerSlotsChange(
-			hideEnpSchedule ? syncEnpScheduledAtFromNonEnpSigners(next) : next
-		)
+		onSessionSignerSlotsChange(hideEnpSchedule ? syncEnpScheduledAtFromNonEnpSigners(next) : next)
 	}
 
 	function scheduleEditableAt(slotIndex: number | undefined): boolean {
@@ -493,9 +491,7 @@ export function IenQuoteSignerFields({
 							: indexes.enp.slice(1).map(i => scheduleSlots[i]?.scheduledAt)
 					}
 					scheduleEditableFlags={
-						hideEnpSchedule
-							? undefined
-							: indexes.enp.slice(1).map(i => scheduleEditableAt(i))
+						hideEnpSchedule ? undefined : indexes.enp.slice(1).map(i => scheduleEditableAt(i))
 					}
 					scheduleSignedFlags={
 						hideEnpSchedule ? undefined : indexes.enp.slice(1).map(i => scheduleSignedAt(i))
