@@ -1,5 +1,4 @@
 import {
-	BadRequestException,
 	Injectable,
 	Logger,
 	OnModuleInit,
@@ -13,97 +12,12 @@ import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import { isDoconchainRemoteStatusCompleted } from "@/services/doconchain/doconchain-project-details"
 
+import { parseDoconchainWebhookPayload } from "./lib/doconchain-webhook-payload"
 import {
 	readHeader,
 	verifyDoconchainWebhookSignature,
 	type DoconchainWebhookSigningMode,
 } from "./lib/doconchain-webhook-verify"
-
-type ParsedDoconchainWebhook = {
-	eventId: string
-	eventType: string
-	deliveryId: string | null
-	projectUuid: string | null
-	projectStatus: string | null
-	apiVersion: string | null
-	payload: Record<string, unknown>
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-	return value && typeof value === "object" && !Array.isArray(value)
-		? (value as Record<string, unknown>)
-		: null
-}
-
-function asString(value: unknown): string | null {
-	return typeof value === "string" && value.trim() ? value.trim() : null
-}
-
-function normalizeStatus(raw: string | null): string | null {
-	if (!raw) return null
-	return raw.trim().toLowerCase()
-}
-
-/**
- * Parse DocOnChain webhook JSON. Shape may vary; we accept common envelopes:
- * `{ id, type, data: { uuid|project_uuid, status }, api_version }` and flat equivalents.
- */
-export function parseDoconchainWebhookPayload(
-	json: unknown,
-	headers: Record<string, unknown>
-): ParsedDoconchainWebhook {
-	const root = asRecord(json)
-	if (!root) throw new BadRequestException("Invalid JSON body")
-
-	const data = asRecord(root.data) ?? asRecord(root.project) ?? root
-
-	const eventId =
-		asString(root.id) ??
-		asString(root.event_id) ??
-		asString(readHeader(headers, "x-doconchain-event-id")) ??
-		""
-	if (!eventId) throw new BadRequestException("Missing event id")
-
-	const eventType =
-		asString(root.type) ??
-		asString(root.event) ??
-		asString(root.event_type) ??
-		asString(readHeader(headers, "x-doconchain-event")) ??
-		""
-	if (!eventType) throw new BadRequestException("Missing event type")
-
-	const projectUuid =
-		asString(data.uuid) ??
-		asString(data.project_uuid) ??
-		asString(data.projectUuid) ??
-		asString(root.project_uuid) ??
-		asString(root.projectUuid)
-
-	const projectStatus = normalizeStatus(
-		asString(data.status) ?? asString(root.status) ?? asString(data.project_status)
-	)
-
-	const deliveryId =
-		asString(root.delivery_id) ??
-		asString(readHeader(headers, "x-doconchain-delivery-id")) ??
-		null
-
-	const apiVersion =
-		asString(root.api_version) ??
-		asString(root.apiVersion) ??
-		asString(readHeader(headers, "x-doconchain-api-version")) ??
-		null
-
-	return {
-		eventId,
-		eventType,
-		deliveryId,
-		projectUuid,
-		projectStatus,
-		apiVersion,
-		payload: root,
-	}
-}
 
 @Injectable()
 export class DoconchainWebhooksService implements OnModuleInit {
