@@ -5,6 +5,12 @@ import { orpc } from "@/services/orpc/client"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
+interface DailyLivenessStatus {
+	isVerified: boolean
+	verifiedAt: string | null
+	transactionId: string | null
+}
+
 function invalidateDailyLivenessCaches(queryClient: ReturnType<typeof useQueryClient>) {
 	void queryClient.invalidateQueries({
 		queryKey: api.session.getDailyLivenessStatus.queryOptions().queryKey,
@@ -22,7 +28,7 @@ export function useDailyLivenessStatusQuery(options?: {
 	refetchIntervalMs?: number | false
 	staleTime?: number
 }) {
-	return useQuery({
+	return useQuery<DailyLivenessStatus>({
 		...api.session.getDailyLivenessStatus.queryOptions(),
 		enabled: options?.enabled ?? true,
 		staleTime: options?.staleTime ?? 5 * 1000,
