@@ -28,13 +28,14 @@ import {
 } from "../shared/enums.js"
 import { BoundedJsonRecordSchema, HexColorSchema } from "../shared/schemas.js"
 import {
-	type TicketAnalyticsInputSchema,
 	TicketAnalyticsRangeSchema,
 	TicketCategoryBreakdownSchema,
 	TicketCategorySchema,
 	TicketPrioritySchema,
 	TicketStatusBreakdownSchema,
+	TicketStatusGroupSchema,
 	TicketStatusSchema,
+	type TicketAnalyticsInputSchema,
 } from "../tickets/tickets.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
@@ -768,6 +769,7 @@ export const AdminListTicketsInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
 	offset: z.coerce.number().int().min(0).optional().default(0),
 	status: TicketStatusSchema.optional(),
+	statusGroup: TicketStatusGroupSchema.optional(),
 	priority: TicketPrioritySchema.optional(),
 	category: TicketCategorySchema.optional(),
 	readStatus: z.enum(["all", "unread", "viewed"]).optional().default("all"),
@@ -777,6 +779,12 @@ export const AdminListTicketsInputSchema = z.object({
 export const AdminListTicketsResultSchema = z.object({
 	items: z.array(AdminTicketSchema),
 	total: z.number().int().nonnegative(),
+	statusCounts: z.object({
+		received: z.number().int().nonnegative(),
+		inProgress: z.number().int().nonnegative(),
+		resolved: z.number().int().nonnegative(),
+		closed: z.number().int().nonnegative(),
+	}),
 })
 
 export const AdminTicketAnalyticsResultSchema = z.object({

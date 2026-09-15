@@ -453,16 +453,19 @@ export type {
 	TicketAnalyticsInput,
 	TicketAnalyticsMineResult,
 	TicketCategory,
+	TicketStatusGroup,
 	TicketTimelineItem,
 } from "./modules/v1/tickets/tickets.schema.js"
 export {
 	CreateMyTicketSchema,
 	MyTicketDetailSchema,
 	TICKET_ANALYTICS_MAX_RANGE_DAYS,
+	TICKET_STATUS_GROUPS,
 	TicketAnalyticsInputSchema,
 	TicketAnalyticsMineResultSchema,
 	TicketCategoryMetadata,
 	TicketCategorySchema,
+	TicketStatusGroupSchema,
 } from "./modules/v1/tickets/tickets.schema.js"
 export { formatTicketCode } from "./modules/v1/tickets/ticket-code.js"
 export {

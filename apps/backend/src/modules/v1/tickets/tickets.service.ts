@@ -249,7 +249,13 @@ export class TicketsService {
 
 	async listMine({ authorId, input }: { authorId: string; input: V1Inputs["ticket"]["listMine"] }) {
 		const filters = [eq(tickets.authorId, authorId)]
-		if (input.status) filters.push(eq(tickets.status, input.status))
+		if (input.status) {
+			filters.push(eq(tickets.status, input.status))
+		} else if (input.statusGroup === "active") {
+			filters.push(inArray(tickets.status, ["received", "in_progress"]))
+		} else if (input.statusGroup === "history") {
+			filters.push(inArray(tickets.status, ["resolved", "closed"]))
+		}
 		const where = and(...filters)
 		const limit = typeof input.limit === "number" ? input.limit : 20
 		const offset = typeof input.offset === "number" ? input.offset : 0

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { TicketAnalyticsInputSchema } from "../tickets/tickets.schema.js"
 import {
 	AdminListTicketsInputSchema,
+	AdminListTicketsResultSchema,
 	AdminListUsersResultSchema,
 	AdminMarkTicketViewedSchema,
 	AdminSubOrgUpdateSchema,
@@ -159,6 +160,21 @@ it("parses an admin ticket category filter", () => {
 	const result = AdminListTicketsInputSchema.parse({ category: "document" })
 
 	expect(result.category).toBe("document")
+})
+
+it("parses an admin ticket status group filter", () => {
+	expect(AdminListTicketsInputSchema.parse({ statusGroup: "active" }).statusGroup).toBe("active")
+	expect(AdminListTicketsInputSchema.parse({ statusGroup: "history" }).statusGroup).toBe("history")
+})
+
+it("parses admin ticket status counts", () => {
+	const result = AdminListTicketsResultSchema.parse({
+		items: [],
+		total: 10,
+		statusCounts: { received: 4, inProgress: 3, resolved: 2, closed: 1 },
+	})
+
+	expect(result.statusCounts).toEqual({ received: 4, inProgress: 3, resolved: 2, closed: 1 })
 })
 
 it("parses mark ticket viewed input", () => {

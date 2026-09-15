@@ -168,6 +168,46 @@ describe("TicketsService", () => {
 		})
 	})
 
+	it("filters listMine by active status group", async () => {
+		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
+		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
+		const offset = jest.fn().mockResolvedValue([])
+		const limit = jest.fn().mockReturnValue({ offset })
+		const orderBy = jest.fn().mockReturnValue({ limit })
+		const listWhere = jest.fn().mockReturnValue({ orderBy })
+		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
+		mockDb.select
+			.mockReturnValueOnce({ from: countFrom } as never)
+			.mockReturnValueOnce({ from: listFrom } as never)
+
+		await service.listMine({
+			authorId: "user_1",
+			input: { limit: 20, offset: 0, statusGroup: "active" },
+		})
+
+		expect(inArrayMock).toHaveBeenCalledWith("tickets.status", ["received", "in_progress"])
+	})
+
+	it("filters listMine by history status group", async () => {
+		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
+		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
+		const offset = jest.fn().mockResolvedValue([])
+		const limit = jest.fn().mockReturnValue({ offset })
+		const orderBy = jest.fn().mockReturnValue({ limit })
+		const listWhere = jest.fn().mockReturnValue({ orderBy })
+		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
+		mockDb.select
+			.mockReturnValueOnce({ from: countFrom } as never)
+			.mockReturnValueOnce({ from: listFrom } as never)
+
+		await service.listMine({
+			authorId: "user_1",
+			input: { limit: 20, offset: 0, statusGroup: "history" },
+		})
+
+		expect(inArrayMock).toHaveBeenCalledWith("tickets.status", ["resolved", "closed"])
+	})
+
 	it("backfills a missing legacy category as other", async () => {
 		const countWhere = jest.fn().mockResolvedValue([{ n: 1 }])
 		const countFrom = jest.fn().mockReturnValue({ where: countWhere })

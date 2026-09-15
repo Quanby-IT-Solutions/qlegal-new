@@ -50,6 +50,7 @@ import {
 	type AdminListPartnerOrdersInput,
 	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
+	type AdminListTicketsResult,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
 	type AdminListUsersInput,
@@ -2347,6 +2348,10 @@ export class AdminService {
 
 		if (input.status) {
 			filters.push(eq(tickets.status, input.status))
+		} else if (input.statusGroup === "active") {
+			filters.push(inArray(tickets.status, ["received", "in_progress"]))
+		} else if (input.statusGroup === "history") {
+			filters.push(inArray(tickets.status, ["resolved", "closed"]))
 		}
 
 		if (input.priority) {
@@ -2393,10 +2398,33 @@ export class AdminService {
 			.orderBy(desc(tickets.createdAt))
 			.limit(input.limit)
 			.offset(input.offset)
+		const statusRows = await db
+			.select({ status: tickets.status, n: count() })
+			.from(tickets)
+			.groupBy(tickets.status)
+
+		const statusCounts: AdminListTicketsResult["statusCounts"] = {
+			received: 0,
+			inProgress: 0,
+			resolved: 0,
+			closed: 0,
+		}
+		for (const row of Array.isArray(statusRows) ? statusRows : []) {
+			if (row.status === "received") statusCounts.received = Number(row.n)
+			if (row.status === "in_progress") statusCounts.inProgress = Number(row.n)
+			if (row.status === "resolved") statusCounts.resolved = Number(row.n)
+			if (row.status === "closed") statusCounts.closed = Number(row.n)
+		}
 
 		return {
 			items: rows.map(row => this.toAdminTicket(row)),
 			total: Number(countRow?.n ?? 0),
+			statusCounts: {
+				received: statusCounts.received,
+				inProgress: statusCounts.inProgress,
+				resolved: statusCounts.resolved,
+				closed: statusCounts.closed,
+			},
 		}
 	}
 

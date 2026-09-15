@@ -5,6 +5,14 @@ import { z } from "zod"
 // ============================================================================
 export const TicketPrioritySchema = z.enum(["low", "medium", "high", "urgent"])
 export const TicketStatusSchema = z.enum(["received", "in_progress", "resolved", "closed"])
+export const TicketStatusGroupSchema = z.enum(["active", "history"])
+export const TICKET_STATUS_GROUPS = {
+	active: ["received", "in_progress"],
+	history: ["resolved", "closed"],
+} as const satisfies Record<
+	z.infer<typeof TicketStatusGroupSchema>,
+	ReadonlyArray<z.infer<typeof TicketStatusSchema>>
+>
 export const TicketCategorySchema = z.enum([
 	"auth",
 	"appointment",
@@ -197,6 +205,7 @@ export const ListMyTicketsInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(100).optional().default(20),
 	offset: z.coerce.number().int().min(0).optional().default(0),
 	status: TicketStatusSchema.optional(),
+	statusGroup: TicketStatusGroupSchema.optional(),
 })
 
 export const ListMyTicketsResultSchema = z.object({
@@ -207,6 +216,7 @@ export const ListMyTicketsResultSchema = z.object({
 export type Ticket = z.infer<typeof TicketSchema>
 export type MyTicketDetail = z.infer<typeof MyTicketDetailSchema>
 export type TicketCategory = z.infer<typeof TicketCategorySchema>
+export type TicketStatusGroup = z.infer<typeof TicketStatusGroupSchema>
 export type CreateTicketInput = z.infer<typeof CreateTicketSchema>
 export type CreateMyTicketInput = z.infer<typeof CreateMyTicketSchema>
 export type ListMyTicketsInput = z.infer<typeof ListMyTicketsInputSchema>

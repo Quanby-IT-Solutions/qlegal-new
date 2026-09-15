@@ -163,6 +163,11 @@ it("defaults my ticket pagination", () => {
 	expect(result).toEqual({ limit: 20, offset: 0 })
 })
 
+it("parses my ticket status group filter", () => {
+	expect(ListMyTicketsInputSchema.parse({ statusGroup: "active" }).statusGroup).toBe("active")
+	expect(ListMyTicketsInputSchema.parse({ statusGroup: "history" }).statusGroup).toBe("history")
+})
+
 describe("TicketAnalyticsInputSchema", () => {
 	it("defaults to a bounded rolling UTC date range", () => {
 		const result = TicketAnalyticsInputSchema.parse({})

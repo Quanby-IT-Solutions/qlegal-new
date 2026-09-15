@@ -1891,7 +1891,13 @@ describe("AdminService markTicketViewed", () => {
 		const orderBy = jest.fn().mockReturnValue({ limit })
 		const listWhere = jest.fn().mockReturnValue({ orderBy })
 		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
-		dbMock.select.mockReturnValueOnce({ from: countFrom }).mockReturnValueOnce({ from: listFrom })
+		const statusFrom = jest.fn().mockReturnValue({
+			groupBy: jest.fn().mockResolvedValue([]),
+		})
+		dbMock.select
+			.mockReturnValueOnce({ from: countFrom })
+			.mockReturnValueOnce({ from: listFrom })
+			.mockReturnValueOnce({ from: statusFrom })
 
 		await service.listTickets({ limit: 20, offset: 0, readStatus: "unread" })
 
@@ -1903,6 +1909,65 @@ describe("AdminService markTicketViewed", () => {
 		)
 	})
 
+	it("returns a count for each ticket status", async () => {
+		const service = createService()
+		const countWhere = jest.fn().mockResolvedValue([{ n: 10 }])
+		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
+		const offset = jest.fn().mockResolvedValue([])
+		const limit = jest.fn().mockReturnValue({ offset })
+		const orderBy = jest.fn().mockReturnValue({ limit })
+		const listWhere = jest.fn().mockReturnValue({ orderBy })
+		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
+		const statusGroupBy = jest.fn().mockResolvedValue([
+			{ status: "received", n: 4 },
+			{ status: "in_progress", n: 3 },
+			{ status: "resolved", n: 2 },
+			{ status: "closed", n: 1 },
+		])
+		const statusFrom = jest.fn().mockReturnValue({ groupBy: statusGroupBy })
+		dbMock.select
+			.mockReturnValueOnce({ from: countFrom })
+			.mockReturnValueOnce({ from: listFrom })
+			.mockReturnValueOnce({ from: statusFrom })
+
+		const result = await service.listTickets({ limit: 20, offset: 0, readStatus: "all" })
+
+		expect(result.statusCounts).toEqual({
+			received: 4,
+			inProgress: 3,
+			resolved: 2,
+			closed: 1,
+		})
+	})
+
+	it("filters listTickets by active status group", async () => {
+		const service = createService()
+		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
+		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
+		const offset = jest.fn().mockResolvedValue([])
+		const limit = jest.fn().mockReturnValue({ offset })
+		const orderBy = jest.fn().mockReturnValue({ limit })
+		const listWhere = jest.fn().mockReturnValue({ orderBy })
+		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
+		const statusFrom = jest.fn().mockReturnValue({
+			groupBy: jest.fn().mockResolvedValue([]),
+		})
+		dbMock.select
+			.mockReturnValueOnce({ from: countFrom })
+			.mockReturnValueOnce({ from: listFrom })
+			.mockReturnValueOnce({ from: statusFrom })
+
+		await service.listTickets({
+			limit: 20,
+			offset: 0,
+			readStatus: "all",
+			statusGroup: "active",
+		})
+
+		expect(objectGraphContainsReference(countWhere.mock.calls[0]?.[0], tickets.status)).toBe(true)
+		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.status)).toBe(true)
+	})
+
 	it("filters tickets by category", async () => {
 		const service = createService()
 		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
@@ -1912,7 +1977,13 @@ describe("AdminService markTicketViewed", () => {
 		const orderBy = jest.fn().mockReturnValue({ limit })
 		const listWhere = jest.fn().mockReturnValue({ orderBy })
 		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
-		dbMock.select.mockReturnValueOnce({ from: countFrom }).mockReturnValueOnce({ from: listFrom })
+		const statusFrom = jest.fn().mockReturnValue({
+			groupBy: jest.fn().mockResolvedValue([]),
+		})
+		dbMock.select
+			.mockReturnValueOnce({ from: countFrom })
+			.mockReturnValueOnce({ from: listFrom })
+			.mockReturnValueOnce({ from: statusFrom })
 
 		await service.listTickets({
 			limit: 20,
@@ -1934,7 +2005,13 @@ describe("AdminService markTicketViewed", () => {
 		const orderBy = jest.fn().mockReturnValue({ limit })
 		const listWhere = jest.fn().mockReturnValue({ orderBy })
 		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
-		dbMock.select.mockReturnValueOnce({ from: countFrom }).mockReturnValueOnce({ from: listFrom })
+		const statusFrom = jest.fn().mockReturnValue({
+			groupBy: jest.fn().mockResolvedValue([]),
+		})
+		dbMock.select
+			.mockReturnValueOnce({ from: countFrom })
+			.mockReturnValueOnce({ from: listFrom })
+			.mockReturnValueOnce({ from: statusFrom })
 
 		await service.listTickets({
 			limit: 20,
@@ -1958,11 +2035,16 @@ describe("AdminService markTicketViewed", () => {
 		const orderBy = jest.fn().mockReturnValue({ limit })
 		const listWhere = jest.fn().mockReturnValue({ orderBy })
 		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
+		const statusFrom = jest.fn().mockReturnValue({
+			groupBy: jest.fn().mockResolvedValue([]),
+		})
 		dbMock.select
 			.mockReturnValueOnce({ from: countFrom })
 			.mockReturnValueOnce({ from: listFrom })
+			.mockReturnValueOnce({ from: statusFrom })
 			.mockReturnValueOnce({ from: countFrom })
 			.mockReturnValueOnce({ from: listFrom })
+			.mockReturnValueOnce({ from: statusFrom })
 
 		await service.listTickets({
 			limit: 20,
