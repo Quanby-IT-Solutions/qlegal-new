@@ -59,6 +59,37 @@ void main() {
     ),
   );
 
+  group('ONB5-T09 — a failed submission must not take the app down', () {
+    testWidgets('an offline submission recovers instead of crashing', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        screen(
+          onSubmit: (String _, String _) async =>
+              EmailSubmission.failed(FailureMapper.of(FailureKind.offline)),
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
+      await tester.enterText(find.byType(TextField).last, 'correcthorse');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      // `FailureKind.offline` maps to `FailureRecovery.alternative`
+      // (failure_mapper.dart:42), and this screen used to build its QErrorView with
+      // `onRetry` alone. SF-26 is enforced by an assertion, so the omission did not
+      // degrade — the whole app went red on a sign-up that could not reach the server.
+      expect(
+        tester.takeException(),
+        isNull,
+        reason:
+            'a screen that omits the alternative does not show a worse error, it crashes',
+      );
+      expect(find.byType(QErrorView), findsOneWidget);
+    });
+  });
+
   group(
     'ONB5-T01 — validation is permissive, because the server is authoritative',
     () {

@@ -381,6 +381,10 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
           failure: FailureMapper.map(error),
           onRetry: () =>
               ref.invalidate(reviewQuoteProvider(widget.appointmentId)),
+          // SF-26: a quote that fails to load offline resolves to `alternative`, which
+          // asserts without these two.
+          alternativeLabel: context.l10n.commonBack,
+          onAlternative: widget.onBack,
         ),
       ),
       data: (BookingQuote? value) => Scaffold(

@@ -232,6 +232,10 @@ class NotarizedDocumentLanding extends ConsumerWidget {
           error: (Object error, StackTrace stack) => QErrorView(
             failure: FailureMapper.map(error),
             onRetry: () => ref.invalidate(deliveredDocumentsProvider),
+            // SF-26: without an alternative this asserts on every `alternative` recovery,
+            // which includes a plain offline load.
+            alternativeLabel: context.l10n.commonBack,
+            onAlternative: onBack,
           ),
           data: (List<NotarizedDocument> documents) => documents.isEmpty
               ? _NothingDelivered(onBack: onBack)

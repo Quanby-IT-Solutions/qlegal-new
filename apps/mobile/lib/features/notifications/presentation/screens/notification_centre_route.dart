@@ -12,7 +12,10 @@ import 'package:mobile/features/notifications/domain/notification_category.dart'
 import 'package:mobile/features/notifications/data/message_alerts.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
+import 'package:go_router/go_router.dart';
+
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -308,6 +311,11 @@ class NotificationCentreRoute extends ConsumerWidget {
       error: (Object error, StackTrace stack) => QErrorView(
         failure: FailureMapper.map(error),
         onRetry: () => ref.invalidate(notificationCentreProvider),
+        // SF-26, and **not** "Back" here: this is a bottom-tab root, so there is nothing
+        // to go back to. Home is the honest destination, and `navHome` is already the
+        // approved word for it rather than copy invented for a ticket that is not ours.
+        alternativeLabel: context.l10n.navHome,
+        onAlternative: () => context.go(AppRoutes.home),
       ),
       data: (NotificationInbox value) => NotificationCentreScreen(
         // The refetch the tabs used to get by accident (`WN-183`).

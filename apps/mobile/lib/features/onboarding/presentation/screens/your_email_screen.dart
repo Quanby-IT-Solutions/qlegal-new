@@ -339,6 +339,12 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                         key: _failureAnchor,
                         failure: _failure!,
                         onRetry: _submit,
+                        // SF-26: offline, validation, unauthorized, notFound and conflict
+                        // all resolve to an `alternative` recovery, and QErrorView asserts
+                        // rather than draw a dead end. Without these two the whole app went
+                        // red on a sign-up that could not reach the server.
+                        alternativeLabel: context.l10n.commonBack,
+                        onAlternative: widget.onBack,
                       ),
                     ],
 

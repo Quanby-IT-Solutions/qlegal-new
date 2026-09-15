@@ -286,6 +286,10 @@ class NotificationPreferencesRoute extends ConsumerWidget {
           failure: FailureMapper.map(error),
           onRetry: () =>
               ref.invalidate(notificationPreferencesControllerProvider),
+          // SF-26: an `alternative` recovery without these asserts, so a preferences load
+          // that failed offline took the app down instead of offering a way out.
+          alternativeLabel: context.l10n.commonBack,
+          onAlternative: onBack,
         ),
         data: (NotificationPreferences preferences) =>
             NotificationPreferencesScreen(
