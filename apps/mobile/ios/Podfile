@@ -39,6 +39,23 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+
+    # **Xcode 27 refuses a deployment target below 15.0, and three pods ask for less.**
+    #
+    # The HyperVerge chain ships its own podspec minimums — HVCrashGuard at 11.0, and
+    # HyperKYC, HyperSnapSDK and hyperkyc_flutter at 13.0 — which were legal until Xcode 27
+    # narrowed the supported range to 15.0...27.0. Fifteen build configurations then fail
+    # with "the range of supported deployment target versions is 15.0 to 27.0.x", and
+    # Flutter reports it as "enable Developer Mode on the device", which is neither the
+    # cause nor true.
+    #
+    # Pinned to the value the project already declares: `platform :ios, '15.0'` above, and
+    # IPHONEOS_DEPLOYMENT_TARGET = 15.0 on all three Runner configurations. So this changes
+    # no supported-OS decision — it stops vendored pods asking for something Xcode will no
+    # longer build, and it applies to the simulator as well as the device.
+    target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+    end
   end
 
 end
