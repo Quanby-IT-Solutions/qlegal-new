@@ -1,7 +1,9 @@
 "use client"
 
 import {
+	nonEnpSessionSignerSlots,
 	sessionParticipantRolesFromSignerRoles,
+	syncEnpScheduledAtFromNonEnpSigners,
 	type SessionSignerRole,
 	type SessionSignerSlot,
 } from "@repo/contracts"
@@ -196,6 +198,7 @@ function LockedSignerBlock({
 	scheduledAt,
 	scheduleEditable,
 	signed,
+	scheduleFollowsOthers,
 	onScheduleChange,
 }: {
 	label: string
@@ -204,6 +207,8 @@ function LockedSignerBlock({
 	scheduledAt?: string
 	scheduleEditable?: boolean
 	signed?: boolean
+	/** IEN: ENP always signs last — no schedule picker; time follows other signers. */
+	scheduleFollowsOthers?: boolean
 	onScheduleChange?: (nextIso: string) => void
 }) {
 	const name = [signer.firstName, signer.lastName].filter(Boolean).join(" ").trim()
@@ -215,7 +220,11 @@ function LockedSignerBlock({
 				{signer.email ? ` (${signer.email})` : null}
 			</p>
 			<p className="text-muted-foreground text-[10px]">From your session — not editable here.</p>
-			{scheduledAt !== undefined ? (
+			{scheduleFollowsOthers ? (
+				<p className="text-muted-foreground text-[10px] leading-snug">
+					Signs last — schedule follows the other signers.
+				</p>
+			) : scheduledAt !== undefined ? (
 				<SignerScheduleField
 					id={`${idPrefix}-schedule`}
 					scheduledAt={scheduledAt}
@@ -375,14 +384,14 @@ export function IenQuoteSignerFields({
 		slots.additionalPrincipalCount + slots.additionalEnpCount + slots.witnessCount
 	const scheduleSlots = sessionSignerSlots ?? []
 	const indexes = sessionSlotIndexesByRole(scheduleSlots)
+	const hideEnpSchedule = nonEnpSessionSignerSlots(scheduleSlots).length > 0
 
 	function updateSlotSchedule(slotIndex: number, nextIso: string) {
 		if (!onSessionSignerSlotsChange || !scheduleSlots.length) return
-		onSessionSignerSlotsChange(
-			scheduleSlots.map((slot, index) =>
-				index === slotIndex ? { ...slot, scheduledAt: nextIso } : slot
-			)
+		const next = scheduleSlots.map((slot, index) =>
+			index === slotIndex ? { ...slot, scheduledAt: nextIso } : slot
 		)
+		onSessionSignerSlotsChange(hideEnpSchedule ? syncEnpScheduledAtFromNonEnpSigners(next) : next)
 	}
 
 	function scheduleEditableAt(slotIndex: number | undefined): boolean {
@@ -390,6 +399,7 @@ export function IenQuoteSignerFields({
 		// Identity fields may lock after links/principal sign; schedules stay editable until that signer signs.
 		if (!schedulesEditable) return false
 		if (slotSignedByIndex?.[slotIndex]) return false
+		if (hideEnpSchedule && scheduleSlots[slotIndex]?.role === "enp") return false
 		return Boolean(onSessionSignerSlotsChange)
 	}
 
@@ -407,14 +417,24 @@ export function IenQuoteSignerFields({
 				Enter invite emails for each quote slot below. Signers can create a QLegal account (client
 				or ENP) with that address when they sign.
 			</p>
+			{hideEnpSchedule ? (
+				<p className="text-muted-foreground text-[11px] leading-snug">
+					You always sign last — set schedules for clients and witnesses only.
+				</p>
+			) : null}
 
 			<LockedSignerBlock
 				label="ENP (you)"
 				signer={sessionEnp}
 				idPrefix={`${idPrefix}-enp`}
 				scheduledAt={
-					indexes.enp[0] != null ? scheduleSlots[indexes.enp[0]!]?.scheduledAt : undefined
+					hideEnpSchedule
+						? undefined
+						: indexes.enp[0] != null
+							? scheduleSlots[indexes.enp[0]!]?.scheduledAt
+							: undefined
 				}
+				scheduleFollowsOthers={hideEnpSchedule}
 				scheduleEditable={scheduleEditableAt(indexes.enp[0])}
 				signed={scheduleSignedAt(indexes.enp[0])}
 				onScheduleChange={
@@ -465,13 +485,25 @@ export function IenQuoteSignerFields({
 					idPrefix={idPrefix}
 					fieldKey="enp"
 					onChange={onAdditionalEnpsChange}
-					scheduleAts={indexes.enp.slice(1).map(i => scheduleSlots[i]?.scheduledAt)}
-					scheduleEditableFlags={indexes.enp.slice(1).map(i => scheduleEditableAt(i))}
-					scheduleSignedFlags={indexes.enp.slice(1).map(i => scheduleSignedAt(i))}
-					onScheduleChange={(signerIndex, next) => {
-						const slotIndex = indexes.enp[signerIndex + 1]
-						if (slotIndex != null) updateSlotSchedule(slotIndex, next)
-					}}
+					scheduleAts={
+						hideEnpSchedule
+							? undefined
+							: indexes.enp.slice(1).map(i => scheduleSlots[i]?.scheduledAt)
+					}
+					scheduleEditableFlags={
+						hideEnpSchedule ? undefined : indexes.enp.slice(1).map(i => scheduleEditableAt(i))
+					}
+					scheduleSignedFlags={
+						hideEnpSchedule ? undefined : indexes.enp.slice(1).map(i => scheduleSignedAt(i))
+					}
+					onScheduleChange={
+						hideEnpSchedule
+							? undefined
+							: (signerIndex, next) => {
+									const slotIndex = indexes.enp[signerIndex + 1]
+									if (slotIndex != null) updateSlotSchedule(slotIndex, next)
+								}
+					}
 				/>
 			) : null}
 

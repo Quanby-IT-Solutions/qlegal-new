@@ -8,6 +8,7 @@ import {
 	clientProfiles,
 	commissionHearingOppositions,
 	commissionHearingRooms,
+	dailyLivenessValidations,
 	enpCommissionApplications,
 	enpProfiles,
 	hypervergeTransactions,
@@ -35,6 +36,7 @@ import { env, publicAppUrl } from "@/config/env.config"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { isIenQuicksignWitnessOnAppointment } from "@/modules/v1/sessions/lib/is-ien-quicksign-witness"
+import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 
 type StartDto = V1Outputs["session"]["startHostedLiveness"]
 type StatusDto = V1Outputs["session"]["getSessionLivenessStatus"]
@@ -377,6 +379,330 @@ export class SessionLivenessService {
 		throw new Error("No startKycUrl returned from HyperVerge")
 	}
 
+	async hasDailyLivenessPass(userId: string): Promise<boolean> {
+		if (await isDevSessionLivenessBypass(userId)) return true
+		const today = manilaCalendarDate()
+		const [row] = await db
+			.select({ id: dailyLivenessValidations.id })
+			.from(dailyLivenessValidations)
+			.where(
+				and(
+					eq(dailyLivenessValidations.userId, userId),
+					eq(dailyLivenessValidations.validForDate, today),
+					eq(dailyLivenessValidations.status, "pass")
+				)
+			)
+			.limit(1)
+		return !!row
+	}
+
+	async getDailyLivenessStatus(userId: string): Promise<StatusDto> {
+		if (await isDevSessionLivenessBypass(userId)) {
+			return {
+				isVerified: true,
+				verifiedAt: new Date().toISOString(),
+				transactionId: "DEV_LIVENESS_BYPASS",
+				decision: null,
+			}
+		}
+
+		const today = manilaCalendarDate()
+		const [row] = await db
+			.select()
+			.from(dailyLivenessValidations)
+			.where(
+				and(
+					eq(dailyLivenessValidations.userId, userId),
+					eq(dailyLivenessValidations.validForDate, today),
+					inArray(dailyLivenessValidations.status, ["pass", "fail"])
+				)
+			)
+			.orderBy(desc(dailyLivenessValidations.createdAt))
+			.limit(1)
+
+		const isVerified = row?.status === "pass"
+		let rawDecision = row?.decisionJson as LivenessDecisionResult | null | undefined
+
+		if (row?.transactionId && isSparseFailDecision(sanitizeDecision(rawDecision))) {
+			try {
+				const output = await this.hypervergeLiveness.getWorkflowOutput(row.transactionId)
+				if (output.decision && !isSparseFailDecision(output.decision)) {
+					rawDecision = output.decision
+					await db
+						.update(dailyLivenessValidations)
+						.set({
+							errorMessage: output.decision.isApproved ? null : output.decision.message,
+							decisionJson: output.decision,
+							rawResultJson: output,
+							updatedAt: new Date(),
+						})
+						.where(eq(dailyLivenessValidations.id, row.id))
+				}
+			} catch (e) {
+				this.logger.warn(
+					`Could not refresh sparse daily liveness decision for ${row.transactionId}: ${
+						e instanceof Error ? e.message : String(e)
+					}`
+				)
+			}
+		}
+
+		return {
+			isVerified,
+			verifiedAt: isVerified ? (row?.createdAt?.toISOString() ?? null) : null,
+			transactionId: row?.transactionId ?? null,
+			decision: sanitizeDecision(rawDecision),
+		}
+	}
+
+	private async insertDailyLivenessRow(values: {
+		userId: string
+		validForDate: string
+		transactionId: string
+		status: "pending" | "pass" | "fail"
+		decisionJson?: LivenessDecisionResult | null
+		errorMessage?: string | null
+	}): Promise<void> {
+		const now = new Date()
+		try {
+			await db.insert(dailyLivenessValidations).values({
+				id: randomUUID(),
+				userId: values.userId,
+				validForDate: values.validForDate,
+				transactionId: values.transactionId,
+				status: values.status,
+				attemptNumber: 1,
+				decisionJson: values.decisionJson ?? null,
+				errorMessage: values.errorMessage ?? null,
+				createdAt: now,
+				updatedAt: now,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			if (msg.includes("daily_liveness_validations") || msg.includes("does not exist")) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message:
+						"Daily liveness is not set up in the database yet. Run `pnpm db:push` from the repo root, then restart the API.",
+				})
+			}
+			throw e
+		}
+	}
+
+	/**
+	 * Commission-hearing ENA hosts without KYC face: record today's daily pass instead of
+	 * launching a broken HyperVerge face-match session.
+	 */
+	private async maybeHearingHostDailyAutoPass(
+		userId: string,
+		appointmentId: string
+	): Promise<StartDto | null> {
+		const [apt] = await db
+			.select({ kind: appointments.kind })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (apt?.kind !== "commission_hearing") return null
+
+		const [user] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const platformIdentityAllowed =
+			user?.platformRole === "admin" ||
+			user?.platformRole === "super_admin" ||
+			user?.platformRole === "sub_org_admin"
+		if (!platformIdentityAllowed) return null
+
+		const referenceImage = await this.resolveReferenceInputImage(userId)
+		if (referenceImage) return null
+
+		const transactionId = generateLivenessTransactionId(userId)
+		const today = manilaCalendarDate()
+		const decision: LivenessDecisionResult = {
+			isLive: true,
+			actionPassed: true,
+			isApproved: true,
+			message:
+				"Commission hearing host verified via authenticated platform-admin session (no KYC face reference for HyperVerge face-match).",
+			qualityIssues: [],
+			liveFaceValue: "unknown",
+			summaryAction: "pass",
+		}
+		await this.insertDailyLivenessRow({
+			userId,
+			validForDate: today,
+			transactionId,
+			status: "pass",
+			decisionJson: decision,
+		})
+		this.logger.log(
+			`Hearing host daily liveness auto-pass userId=${userId} appointmentId=${appointmentId} date=${today}`
+		)
+		return {
+			redirectUrl: null,
+			transactionId,
+			workflowId: "commission_hearing_host",
+			alreadyVerified: true,
+		}
+	}
+
+	async startDailyLiveness(userId: string, returnPath?: string): Promise<StartDto> {
+		if (await isDevSessionLivenessBypass(userId)) {
+			const transactionId = generateLivenessTransactionId(userId)
+			this.logger.log(`Dev daily liveness bypass (start) userId=${userId}`)
+			return {
+				redirectUrl: null,
+				transactionId,
+				workflowId: "dev_liveness_bypass",
+				alreadyVerified: true,
+			}
+		}
+
+		if (await this.hasDailyLivenessPass(userId)) {
+			const status = await this.getDailyLivenessStatus(userId)
+			return {
+				redirectUrl: null,
+				transactionId: status.transactionId ?? generateLivenessTransactionId(userId),
+				workflowId: "daily_liveness",
+				alreadyVerified: true,
+			}
+		}
+
+		const transactionId = generateLivenessTransactionId(userId)
+		const today = manilaCalendarDate()
+		const safeReturnPath = returnPath?.startsWith("/") ? returnPath : "/profile?focus=liveness"
+		const returnUrl = `${webAppBaseUrl()}${safeReturnPath}`
+		const callbackParams = new URLSearchParams({
+			redirect: returnUrl,
+			daily: "1",
+		})
+		const callbackUrl = `${webAppBaseUrl()}/appointments/liveness/callback?${callbackParams.toString()}`
+
+		await expireIdentityIfNeeded(userId)
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		const [user] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const platformIdentityAllowed =
+			user?.platformRole === "admin" ||
+			user?.platformRole === "super_admin" ||
+			user?.platformRole === "sub_org_admin"
+		const identityVerified = platformIdentityAllowed || this.isIdentityVerified(enp, client)
+		if (!identityVerified) {
+			throw new ORPCError("PRECONDITION_FAILED", {
+				message:
+					"Complete identity verification on your Profile first, then run today's liveness check.",
+			})
+		}
+
+		let referenceImage = await this.resolveReferenceInputImage(userId)
+		if (referenceImage && referenceImage.length > 1_500_000) {
+			this.logger.warn(
+				`Dropping oversized KYC face reference for user ${userId} (${referenceImage.length} chars)`
+			)
+			referenceImage = null
+		}
+
+		if (!referenceImage) {
+			throw new ORPCError("PRECONDITION_FAILED", {
+				message:
+					"Complete identity verification on your Profile first so we have a face reference for today's liveness check, then try again.",
+			})
+		}
+
+		await this.insertDailyLivenessRow({
+			userId,
+			validForDate: today,
+			transactionId,
+			status: "pending",
+		})
+
+		const workflowId = this.hypervergeLiveness.livenessWorkflowId()
+		let startUrl: string
+		try {
+			startUrl = await this.launchHostedWorkflow({
+				workflowId,
+				transactionId,
+				redirectUrl: callbackUrl,
+				forceLaunchSDK: "yes",
+				validateWorkflowInputs: "yes",
+				allowEmptyWorkflowInputs: "yes",
+				inputs: { inputImage: referenceImage },
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: msg || "Failed to start HyperVerge liveness workflow",
+			})
+		}
+
+		return { redirectUrl: startUrl, transactionId, workflowId, alreadyVerified: false }
+	}
+
+	async completeDailyLiveness(userId: string, transactionId: string): Promise<CompleteDto> {
+		const tid = transactionId.trim()
+		const [existing] = await db
+			.select()
+			.from(dailyLivenessValidations)
+			.where(
+				and(
+					eq(dailyLivenessValidations.userId, userId),
+					eq(dailyLivenessValidations.transactionId, tid)
+				)
+			)
+			.limit(1)
+
+		if (!existing) {
+			throw new ORPCError("NOT_FOUND", { message: "Unknown daily liveness transaction" })
+		}
+
+		if (existing.status === "pass" || existing.status === "fail") {
+			const decision = existing.decisionJson as LivenessDecisionResult | null
+			if (decision && !isSparseFailDecision(decision)) {
+				return {
+					transactionId: tid,
+					status: decision.isApproved ? "VERIFIED" : "REJECTED",
+					decision,
+				}
+			}
+		}
+
+		const output = await this.hypervergeLiveness.getWorkflowOutput(tid)
+		const decision = output.decision
+		if (!decision) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "No decision returned from HyperVerge output",
+			})
+		}
+
+		const now = new Date()
+		await db
+			.update(dailyLivenessValidations)
+			.set({
+				status: decision.isApproved ? "pass" : "fail",
+				errorMessage: decision.isApproved ? null : decision.message,
+				decisionJson: decision,
+				rawResultJson: output,
+				updatedAt: now,
+			})
+			.where(eq(dailyLivenessValidations.id, existing.id))
+
+		return {
+			transactionId: tid,
+			status: decision.isApproved ? "VERIFIED" : "REJECTED",
+			decision,
+		}
+	}
+
 	async startHostedLiveness(
 		userId: string,
 		appointmentId: string,
@@ -385,10 +711,56 @@ export class SessionLivenessService {
 		returnPathOverride?: string,
 		access?: Pick<QlegalSessionContext, "role" | "subOrgIds">
 	): Promise<StartDto> {
+		const trimmedGuest = guestInviteToken?.trim()
+
+		/** Non-guest parties use once-per-day profile liveness (Asia/Manila). */
+		if (!trimmedGuest) {
+			await this.assertLobbyLivenessAccess(
+				userId,
+				appointmentId,
+				undefined,
+				access?.role,
+				access?.subOrgIds
+			)
+
+			if (await isDevSessionLivenessBypass(userId)) {
+				const transactionId = generateLivenessTransactionId(userId)
+				this.logger.log(
+					`Dev liveness bypass (start) userId=${userId} appointmentId=${appointmentId}`
+				)
+				return {
+					redirectUrl: null,
+					transactionId,
+					workflowId: "dev_liveness_bypass",
+					alreadyVerified: true,
+				}
+			}
+
+			if (await this.hasDailyLivenessPass(userId)) {
+				const status = await this.getDailyLivenessStatus(userId)
+				return {
+					redirectUrl: null,
+					transactionId: status.transactionId ?? generateLivenessTransactionId(userId),
+					workflowId: "daily_liveness",
+					alreadyVerified: true,
+				}
+			}
+
+			const autoPass = await this.maybeHearingHostDailyAutoPass(userId, appointmentId)
+			if (autoPass) return autoPass
+
+			const lobbyPath =
+				returnShell === "admin"
+					? `/admin/appointments/${appointmentId}/lobby`
+					: `/appointments/${appointmentId}/lobby`
+			const safeReturnPath = returnPathOverride?.startsWith("/") ? returnPathOverride : lobbyPath
+			return this.startDailyLiveness(userId, safeReturnPath)
+		}
+
 		const apt = await this.assertLobbyLivenessAccess(
 			userId,
 			appointmentId,
-			guestInviteToken,
+			trimmedGuest,
 			access?.role,
 			access?.subOrgIds
 		)
@@ -405,23 +777,15 @@ export class SessionLivenessService {
 		}
 
 		const transactionId = generateLivenessTransactionId(userId)
-		const trimmedGuest = guestInviteToken?.trim()
 		const returnParams = new URLSearchParams()
-		if (trimmedGuest) returnParams.set("guest", trimmedGuest)
+		returnParams.set("guest", trimmedGuest)
 		const returnQuery = returnParams.toString()
-		const lobbyPath =
-			returnShell === "admin"
-				? `/admin/appointments/${appointmentId}/lobby`
-				: `/appointments/${appointmentId}/lobby`
-		const safeReturnPath = returnPathOverride?.startsWith("/") ? returnPathOverride : undefined
-		const returnPath = trimmedGuest
-			? `${publicAppUrl().replace(/\/$/, "")}/appointments/${appointmentId}/meeting${returnQuery ? `?${returnQuery}` : ""}`
-			: `${webAppBaseUrl()}${safeReturnPath ?? lobbyPath}`
+		const returnPath = `${publicAppUrl().replace(/\/$/, "")}/appointments/${appointmentId}/meeting${returnQuery ? `?${returnQuery}` : ""}`
 		const callbackParams = new URLSearchParams({
 			redirect: returnPath,
 			appointmentId,
 		})
-		if (trimmedGuest) callbackParams.set("guest", trimmedGuest)
+		callbackParams.set("guest", trimmedGuest)
 		const callbackUrl = `${webAppBaseUrl()}/appointments/liveness/callback?${callbackParams.toString()}`
 
 		await expireIdentityIfNeeded(userId)
@@ -580,13 +944,18 @@ export class SessionLivenessService {
 		guestInviteToken?: string,
 		access?: Pick<QlegalSessionContext, "role" | "subOrgIds">
 	): Promise<StatusDto> {
+		const trimmedGuest = guestInviteToken?.trim()
 		await this.assertLobbyLivenessAccess(
 			userId,
 			appointmentId,
-			guestInviteToken,
+			trimmedGuest,
 			access?.role,
 			access?.subOrgIds
 		)
+
+		if (!trimmedGuest) {
+			return this.getDailyLivenessStatus(userId)
+		}
 
 		if (await isDevSessionLivenessBypass(userId)) {
 			return {
@@ -656,13 +1025,18 @@ export class SessionLivenessService {
 		guestInviteToken?: string,
 		access?: Pick<QlegalSessionContext, "role" | "subOrgIds">
 	): Promise<CompleteDto> {
+		const trimmedGuest = guestInviteToken?.trim()
 		await this.assertLobbyLivenessAccess(
 			userId,
 			appointmentId,
-			guestInviteToken,
+			trimmedGuest,
 			access?.role,
 			access?.subOrgIds
 		)
+
+		if (!trimmedGuest) {
+			return this.completeDailyLiveness(userId, transactionId)
+		}
 
 		const tid = transactionId.trim()
 		const [existing] = await db

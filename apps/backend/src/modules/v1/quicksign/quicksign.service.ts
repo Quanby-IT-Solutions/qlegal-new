@@ -4,6 +4,7 @@ import { and, asc, desc, eq, isNotNull, isNull, like, max, ne, sql } from "drizz
 import type { Response } from "express"
 
 import {
+	normalizeEdstCount,
 	normalizeSessionSignerRoles,
 	sessionParticipantRolesFromSignerRoles,
 	sessionUsesVideoMeeting,
@@ -39,6 +40,7 @@ import {
 	DoconchainAdapterService,
 	isDoconchainEnvelopeDeclined,
 	isDoconchainProjectCompleted,
+	isDoconchainRemoteStatusCompleted,
 	isDoconchainSignerDeclined,
 	isDoconchainSignerFinished,
 	resolvePreSignedNotarySignedAt,
@@ -2539,6 +2541,8 @@ export class QuicksignService {
 		expectedSessionSignerCount: number
 		sessionSignerRoles: SessionSignerRole[]
 		sessionSignerSlots: SessionSignerSlot[]
+		feePhp: number | null
+		edstCount: number
 	} | null> {
 		await ensureReviewFileQuicksignLink(projectId)
 
@@ -2547,6 +2551,8 @@ export class QuicksignService {
 				fileRoles: documentReviewRequestFiles.sessionSignerRoles,
 				fileSlots: documentReviewRequestFiles.sessionSignerSlots,
 				fileCount: documentReviewRequestFiles.expectedSessionSignerCount,
+				feePhp: documentReviewRequestFiles.feePhp,
+				edstCount: documentReviewRequestFiles.edstCount,
 				reviewRoles: documentReviewRequests.sessionSignerRoles,
 				reviewSlots: documentReviewRequests.sessionSignerSlots,
 				reviewCount: documentReviewRequests.expectedSessionSignerCount,
@@ -2576,6 +2582,8 @@ export class QuicksignService {
 			sessionSignerRoles,
 			sessionSignerSlots,
 			expectedSessionSignerCount: Math.max(2, sessionSignerRoles.length, count),
+			feePhp: typeof row.feePhp === "number" ? Math.floor(row.feePhp) : null,
+			edstCount: normalizeEdstCount(row.edstCount),
 		}
 	}
 
@@ -2742,7 +2750,9 @@ export class QuicksignService {
 			appointmentId,
 			documentFileId
 		)
-		const dcCompleted = qsRow?.status === "completed"
+		const dcCompleted =
+			qsRow?.status === "completed" ||
+			isDoconchainRemoteStatusCompleted(qsRow?.doconchainRemoteStatus)
 		const enpRow = await this.loadEnpRow(enpUserId)
 		const partiesComplete = enpRow?.email
 			? await this.meetingSigners.areIenLiveNonNotaryPartiesComplete(
@@ -2790,6 +2800,25 @@ export class QuicksignService {
 			)
 		}
 
+		const remoteCompleted =
+			qsRowEarly?.status === "completed" ||
+			isDoconchainRemoteStatusCompleted(qsRowEarly?.doconchainRemoteStatus)
+
+		if (remoteCompleted) {
+			const snapshot = await this.meetingSignaturePollSnapshot(
+				appointmentId,
+				documentFileId,
+				enpUserId,
+				preSignedOpts
+			)
+			if (snapshot.meetingSignersSigned || qsRowEarly?.status === "completed") {
+				return {
+					...snapshot,
+					dcCompleted: true,
+				}
+			}
+		}
+
 		const token = await this.dc.getAccessToken(enpEmail, {
 			allowOrgFallback: false,
 			preferGenerated: true,
@@ -2799,7 +2828,20 @@ export class QuicksignService {
 			projectUuid,
 			bypassCache: opts?.freshSync === true,
 		})
-		if (!details) return { allSigned: false, dcCompleted: false, meetingSignersSigned: false }
+		if (!details) {
+			if (remoteCompleted) {
+				return {
+					...(await this.meetingSignaturePollSnapshot(
+						appointmentId,
+						documentFileId,
+						enpUserId,
+						preSignedOpts
+					)),
+					dcCompleted: true,
+				}
+			}
+			return { allSigned: false, dcCompleted: false, meetingSignersSigned: false }
+		}
 
 		this.markDcPollSyncRan(appointmentId, documentFileId)
 
@@ -2922,7 +2964,8 @@ export class QuicksignService {
 			)
 
 		const meetingSignersSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
-		const dcCompleted = isDoconchainProjectCompleted(details)
+		const dcCompleted =
+			isDoconchainProjectCompleted(details) || remoteCompleted || qsRow?.status === "completed"
 		const allSigned = opts?.preSignedEnpOnly
 			? meetingSignersSigned
 			: meetingSignersSigned && partiesComplete
@@ -3080,6 +3123,7 @@ export class QuicksignService {
 				id: quicksignProjects.id,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				doconchainRemoteStatus: quicksignProjects.doconchainRemoteStatus,
 				plotCompletedAt: quicksignProjects.plotCompletedAt,
 				status: quicksignProjects.status,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
@@ -3099,6 +3143,7 @@ export class QuicksignService {
 				id: quicksignProjects.id,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				doconchainRemoteStatus: quicksignProjects.doconchainRemoteStatus,
 				plotCompletedAt: quicksignProjects.plotCompletedAt,
 				status: quicksignProjects.status,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
@@ -3470,26 +3515,43 @@ export class QuicksignService {
 							)
 						})
 				} else {
-					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-					const details = await this.dc.getProjectDetails({
-						token,
-						projectUuid,
-						bypassCache: freshSync,
-					})
-					if (details && isDoconchainEnvelopeDeclined(details)) {
-						dcCompleted = false
-						allSigned = false
-					} else {
-						dcCompleted = Boolean(details && isDoconchainProjectCompleted(details))
+					const remoteCompleted =
+						row.status === "completed" ||
+						isDoconchainRemoteStatusCompleted(row.doconchainRemoteStatus)
+					if (remoteCompleted) {
+						dcCompleted = true
 						if (isPreSigned || effectiveSigningMode === "pre_signed") {
+							const signers = await this.loadSigners(row.id)
 							const enpEmailNorm = enpEmail.trim().toLowerCase()
-							const enpDcSigner = details?.signers.find(
-								s => s.email.trim().toLowerCase() === enpEmailNorm
+							allSigned = signers.some(
+								s => s.email.trim().toLowerCase() === enpEmailNorm && s.signedAt !== null
 							)
-							allSigned = Boolean(enpDcSigner && isDoconchainSignerFinished(enpDcSigner))
 						} else {
 							const signers = await this.loadSigners(row.id)
 							allSigned = signers.length > 0 && signers.every(s => s.signedAt !== null)
+						}
+					} else {
+						const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+						const details = await this.dc.getProjectDetails({
+							token,
+							projectUuid,
+							bypassCache: freshSync,
+						})
+						if (details && isDoconchainEnvelopeDeclined(details)) {
+							dcCompleted = false
+							allSigned = false
+						} else {
+							dcCompleted = Boolean(details && isDoconchainProjectCompleted(details))
+							if (isPreSigned || effectiveSigningMode === "pre_signed") {
+								const enpEmailNorm = enpEmail.trim().toLowerCase()
+								const enpDcSigner = details?.signers.find(
+									s => s.email.trim().toLowerCase() === enpEmailNorm
+								)
+								allSigned = Boolean(enpDcSigner && isDoconchainSignerFinished(enpDcSigner))
+							} else {
+								const signers = await this.loadSigners(row.id)
+								allSigned = signers.length > 0 && signers.every(s => s.signedAt !== null)
+							}
 						}
 					}
 				}
@@ -4175,18 +4237,27 @@ export class QuicksignService {
 				displayName: title,
 				documentType: instrumentDocumentType,
 				notarizationType: input.notarizationType,
+				feePhp: sessionSignerQuote?.feePhp ?? null,
+				edstCount: sessionSignerQuote?.edstCount ?? 0,
 				expectedSessionSignerCount,
 				sessionSignerRoles,
 				sessionSignerSlots,
 				createdAt: now,
 			})
-		} else if (sessionSignerQuote) {
+		} else {
 			await db
 				.update(appointmentDocuments)
 				.set({
-					expectedSessionSignerCount,
-					sessionSignerRoles,
-					sessionSignerSlots,
+					...(sessionSignerQuote
+						? {
+								expectedSessionSignerCount,
+								sessionSignerRoles,
+								sessionSignerSlots,
+								...(sessionSignerQuote.feePhp !== null && sessionSignerQuote.feePhp !== undefined
+									? { feePhp: sessionSignerQuote.feePhp, edstCount: sessionSignerQuote.edstCount }
+									: {}),
+							}
+						: {}),
 				})
 				.where(
 					and(
@@ -4618,6 +4689,8 @@ export class QuicksignService {
 				displayName: title,
 				documentType: instrumentDocumentType,
 				notarizationType: input.notarizationType,
+				feePhp: sessionSignerQuote?.feePhp ?? null,
+				edstCount: sessionSignerQuote?.edstCount ?? 0,
 				expectedSessionSignerCount,
 				sessionSignerRoles,
 				sessionSignerSlots,

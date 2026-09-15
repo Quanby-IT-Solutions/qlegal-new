@@ -222,6 +222,22 @@ export const tickets = createTable(
 			.notNull()
 			.default("received")
 			.$type<"received" | "in_progress" | "resolved" | "closed">(),
+		category: t
+			.text("category")
+			.notNull()
+			.default("other")
+			.$type<
+				| "auth"
+				| "appointment"
+				| "document"
+				| "payment"
+				| "kyc"
+				| "technical"
+				| "account"
+				| "messaging"
+				| "legal"
+				| "other"
+			>(),
 		authorId: t.text("author_id").references(() => users.id, { onDelete: "set null" }),
 		firstViewedAt: t.timestamp("first_viewed_at"),
 		firstViewedByUserId: t
@@ -232,6 +248,9 @@ export const tickets = createTable(
 	}),
 	t => [
 		index("tickets_author_created_at_idx").on(t.authorId, t.createdAt),
+		index("tickets_authenticated_created_at_idx")
+			.on(t.createdAt)
+			.where(sql`${t.authorId} IS NOT NULL`),
 		index("tickets_status_created_at_idx").on(t.status, t.createdAt),
 		index("tickets_first_viewed_at_idx").on(t.firstViewedAt),
 	]
@@ -1286,6 +1305,11 @@ export const auditEvents = createTable(
 		index("audit_events_actor_user_id_idx").on(t.actorUserId),
 		index("audit_events_sub_org_id_idx").on(t.subOrgId),
 		index("audit_events_event_type_idx").on(t.eventType),
+		index("audit_events_target_table_target_id_occurred_at_idx").on(
+			t.targetTable,
+			t.targetId,
+			t.occurredAt
+		),
 	]
 )
 
@@ -2432,6 +2456,38 @@ export const livenessValidations = createTable(
 )
 
 /**
+ * Once-per-calendar-day HyperVerge liveness for ENP / client profiles (Asia/Manila date).
+ * Guests continue to use appointment-scoped `liveness_validations`.
+ */
+export const dailyLivenessValidations = createTable(
+	"daily_liveness_validations",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Calendar day in Asia/Manila (`YYYY-MM-DD`) this pass covers. */
+		validForDate: t.text("valid_for_date").notNull(),
+		transactionId: t.text("transaction_id").notNull().unique(),
+		attemptNumber: t.integer("attempt_number").notNull().default(1),
+		status: t.text("status").notNull().$type<"pending" | "pass" | "fail">(),
+		errorMessage: t.text("error_message"),
+		decisionJson: t.jsonb("decision_json"),
+		rawResultJson: t.jsonb("raw_result_json"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("daily_liveness_validations_user_id_idx").on(t.userId),
+		index("daily_liveness_validations_user_date_idx").on(t.userId, t.validForDate),
+	]
+)
+
+/**
  * Per-party point-in-time verified presence for the in-person QuickSign presence gate.
  * One current row per (appointmentId, userId) — a fresh capture upserts the row. The
  * haversine distance between the two parties' fresh captures drives the hard mutual gate
@@ -2541,6 +2597,15 @@ export const quicksignProjects = createTable(
 			>(),
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		doconchainProjectUuid: t.text("doconchain_project_uuid"),
+		/**
+		 * Last DocOnChain webhook project status (`completed` | `signed` | `validated` | raw status).
+		 * Source of truth for “DC says done” without vault list polling.
+		 */
+		doconchainRemoteStatus: t.text("doconchain_remote_status"),
+		/** When we last applied a DocOnChain project webhook for this row. */
+		doconchainWebhookReceivedAt: t.timestamp("doconchain_webhook_received_at"),
+		/** Last processed DocOnChain event id (`evt_…`) for this project. */
+		doconchainLastEventId: t.text("doconchain_last_event_id"),
 		/** Password for opening the sealed notarized PDF (DocOnChain `document_password`). */
 		documentPassword: t.text("document_password"),
 		/** Sealed notarized PDF copied from DocOnChain vault into our object storage. */
@@ -2569,6 +2634,7 @@ export const quicksignProjects = createTable(
 		index("quicksign_projects_doconchain_uuid_idx").on(t.doconchainProjectUuid),
 		index("quicksign_projects_notarized_file_object_id_idx").on(t.notarizedFileObjectId),
 		index("quicksign_projects_appointment_id_idx").on(t.appointmentId),
+		index("quicksign_projects_doconchain_remote_status_idx").on(t.doconchainRemoteStatus),
 	]
 )
 
@@ -3761,9 +3827,13 @@ export const dmMessages = createTable(
 			.$type<"text" | "file" | "system" | "notification">(),
 		content: t.text("content").notNull(),
 		fileUrl: t.text("file_url"),
+		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt)]
+	t => [
+		index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt),
+		index("dm_messages_ticket_id_created_at_idx").on(t.ticketId, t.createdAt),
+	]
 )
 
 export const messageFilterTerms = createTable(
@@ -3855,6 +3925,32 @@ export const livekitWebhookEvents = createTable(
 		receivedAt: t.timestamp("received_at").notNull().defaultNow(),
 	}),
 	t => [index("livekit_webhook_events_received_at_idx").on(t.receivedAt)]
+)
+
+/**
+ * DocOnChain outbound webhook deliveries (`project.completed` / `signed` / `validated`).
+ * Primary key is DocOnChain `id` / `X-Doconchain-Event-Id` for idempotent ingestion.
+ */
+export const doconchainWebhookEvents = createTable(
+	"doconchain_webhook_events",
+	t => ({
+		eventId: t.text("event_id").primaryKey(),
+		eventType: t.text("event_type").notNull(),
+		deliveryId: t.text("delivery_id"),
+		projectUuid: t.text("project_uuid"),
+		projectStatus: t.text("project_status"),
+		apiVersion: t.text("api_version"),
+		payloadJson: t.jsonb("payload_json").$type<Record<string, unknown>>(),
+		quicksignProjectId: t
+			.text("quicksign_project_id")
+			.references(() => quicksignProjects.id, { onDelete: "set null" }),
+		receivedAt: t.timestamp("received_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("doconchain_webhook_events_received_at_idx").on(t.receivedAt),
+		index("doconchain_webhook_events_project_uuid_idx").on(t.projectUuid),
+		index("doconchain_webhook_events_quicksign_project_id_idx").on(t.quicksignProjectId),
+	]
 )
 
 /** Per-participant join→leave billing span for a session room. */
@@ -4248,6 +4344,7 @@ export const relations = defineRelations(
 		appointments,
 		appointmentReassignmentProposals,
 		livenessValidations,
+		dailyLivenessValidations,
 		sessionPresenceCaptures,
 		sessionPresenceAnchors,
 		appointmentDocuments,
@@ -4276,6 +4373,7 @@ export const relations = defineRelations(
 		sessionRoomGuests,
 		sessionRoomGuestInvites,
 		livekitWebhookEvents,
+		doconchainWebhookEvents,
 		livekitParticipantSessions,
 		livekitRoomUsage,
 		registryActs,
@@ -4468,6 +4566,7 @@ export const relations = defineRelations(
 				from: r.tickets.authorId,
 				to: r.users.id,
 			}),
+			messages: r.many.dmMessages(),
 		},
 		subOrgs: {
 			owner: r.one.users({
@@ -5332,6 +5431,10 @@ export const relations = defineRelations(
 				from: r.dmMessages.senderUserId,
 				to: r.users.id,
 			}),
+			ticket: r.one.tickets({
+				from: r.dmMessages.ticketId,
+				to: r.tickets.id,
+			}),
 		},
 		legalTemplateForms: {
 			enp: r.one.users({
@@ -5467,6 +5570,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		appointments,
 		appointmentReassignmentProposals,
 		livenessValidations,
+		dailyLivenessValidations,
 		sessionPresenceCaptures,
 		sessionPresenceAnchors,
 		appointmentDocuments,
@@ -5495,6 +5599,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		sessionRoomGuests,
 		sessionRoomGuestInvites,
 		livekitWebhookEvents,
+		doconchainWebhookEvents,
 		livekitParticipantSessions,
 		livekitRoomUsage,
 		registryActs,

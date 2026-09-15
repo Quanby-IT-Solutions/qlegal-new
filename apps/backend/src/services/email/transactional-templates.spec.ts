@@ -36,3 +36,46 @@ describe("password_reset transactional email", () => {
 		expect(mail.html).toContain("token=a&quot;onclick=alert(1)")
 	})
 })
+
+describe("ticket status updated transactional email", () => {
+	it("renders the ticket transition and a signed-in ticket link", () => {
+		const mail = renderTransactionalEmail("ticket_status_updated", {
+			ticketId: "42",
+			ticketCode: "PAY-42-TICKET",
+			subject: "Billing concern",
+			category: "Payment",
+			previousStatus: "Received",
+			newStatus: "In progress",
+		})
+
+		expect(mail.subject).toBe("Your support ticket status was updated")
+		expect(mail.text).toContain("PAY-42-TICKET")
+		expect(mail.text).toContain("Billing concern")
+		expect(mail.text).toContain("Payment")
+		expect(mail.text).toContain("Received")
+		expect(mail.text).toContain("In progress")
+		expect(mail.text).toContain("http://localhost:3001/submit-ticket?ticketId=42")
+		expect(mail.html).toContain(">View ticket<")
+		expect(mail.html).toContain('href="http://localhost:3001/submit-ticket?ticketId=42"')
+	})
+
+	it("escapes ticket values inserted into HTML", () => {
+		const mail = renderTransactionalEmail("ticket_status_updated", {
+			ticketId: "42",
+			ticketCode: 'PAY-42-<TICKET>',
+			subject: '<img src=x onerror="alert(1)">',
+			category: "Payment & refunds",
+			previousStatus: 'Received <script>alert(1)</script>',
+			newStatus: 'In "progress"',
+		})
+		const html = mail.html ?? ""
+
+		expect(html).not.toContain('<img src=x onerror="alert(1)">')
+		expect(html).not.toContain("<script>alert(1)</script>")
+		expect(html).toContain("PAY-42-&lt;TICKET&gt;")
+		expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;")
+		expect(html).toContain("Payment &amp; refunds")
+		expect(html).toContain("Received &lt;script&gt;alert(1)&lt;/script&gt;")
+		expect(html).toContain("In &quot;progress&quot;")
+	})
+})

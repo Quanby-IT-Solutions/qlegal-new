@@ -92,8 +92,7 @@ export function isSecretaryUploadsView(
 }
 
 export function partitionSecretaryAppointments<T extends { status: string; scheduledAt: string }>(
-	rows: T[],
-	nowMs: number
+	rows: T[]
 ): Record<SecretaryAppointmentsWhen, T[]> {
 	const upcoming: T[] = []
 	const inSession: T[] = []
@@ -105,13 +104,10 @@ export function partitionSecretaryAppointments<T extends { status: string; sched
 			inSession.push(row)
 			continue
 		}
+		// Confirmed stays in Upcoming even when scheduledAt is "now" (instant quote payment)
+		// so secretaries can still open Signers & plot — do not bury ready meetings under Past.
 		if (row.status === "confirmed") {
-			const scheduledAt = new Date(row.scheduledAt).getTime()
-			if (!Number.isNaN(scheduledAt) && scheduledAt >= nowMs) {
-				upcoming.push(row)
-			} else {
-				past.push(row)
-			}
+			upcoming.push(row)
 			continue
 		}
 		past.push(row)

@@ -77,8 +77,8 @@ import {
 	shouldRedirectEndedPrincipalLobby,
 } from "../lib/meeting-access"
 import { AttestationTemplateReadinessCard } from "./attestation-templates/attestation-template-readiness-card"
+import { DailyLivenessSessionGate } from "./daily-liveness-session-gate"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
-import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 import {
 	RenSessionAttestationPanel,
 	useRenLobbyAttestationState,
@@ -252,11 +252,21 @@ export function AppointmentLobbyContent({
 	const isEnpLobbyHint = Boolean(
 		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
 	)
+	const lobbyTemplateKeys = React.useMemo(() => {
+		if (!aptHint) return []
+		const roles: IenAttestationRole[] = ["enp", "principal"]
+		return roles.map(role => ({
+			notarizationType: aptHint.notarizationType,
+			sessionMode: aptHint.sessionMode,
+			signingMode: documentSigningMode,
+			role,
+		}))
+	}, [aptHint, documentSigningMode])
 	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
 		{
-			appointmentId,
+			selected: lobbyTemplateKeys,
 		},
-		{ enabled: isEnpLobbyHint }
+		{ enabled: isEnpLobbyHint && lobbyTemplateKeys.length > 0 }
 	)
 	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
 	const templatesQ = useIenAttestationTemplatesQuery({ enabled: isEnpLobbyHint })
@@ -274,7 +284,6 @@ export function AppointmentLobbyContent({
 
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
-	const lobbyReturnShell = adminShell ? "admin" : "site"
 	const currentUserId = session?.user?.id
 
 	const meetingAptEarly = apt
@@ -548,7 +557,7 @@ export function AppointmentLobbyContent({
 		isEnpForAppointment && !isCommissionHearing && templateReadiness?.ready === false
 
 	const enterBlockedReason = !identityOk
-		? "Complete the liveness check before entering this session."
+		? "Complete today's liveness check on your Profile before entering this session."
 		: !geoOk
 			? "Complete the location verification before entering this session."
 			: !attestationOk
@@ -663,8 +672,8 @@ export function AppointmentLobbyContent({
 						? "You were invited to join a live notarization. Complete the checks below, then enter the meeting."
 						: isCommissionHearing
 							? isEnaHost
-								? "Complete liveness and location verification, then start the virtual summary hearing when it is time."
-								: "Complete liveness and location verification, then join when the ENA opens the hearing."
+								? "Complete today's liveness and location verification, then start the virtual summary hearing when it is time."
+								: "Complete today's liveness and location verification, then join when the ENA opens the hearing."
 							: "Confirm each step below before opening the encrypted meeting room."}
 				</p>
 			</header>
@@ -702,13 +711,7 @@ export function AppointmentLobbyContent({
 				</Card>
 
 				{!isGuestInvite ? (
-					<LobbyHypervergeLivenessCheck
-						className="lg:col-span-6"
-						appointmentId={appointmentId}
-						guestInviteToken={guestInviteToken}
-						returnShell={lobbyReturnShell}
-						onVerifiedChange={setIdentityOk}
-					/>
+					<DailyLivenessSessionGate className="lg:col-span-6" onVerifiedChange={setIdentityOk} />
 				) : null}
 
 				{!isGuestInvite ? (
@@ -772,7 +775,7 @@ export function AppointmentLobbyContent({
 									attestationGateActive ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
 								)}
 							>
-								<LobbyReadinessStep label="Identity liveness" done={identityOk} />
+								<LobbyReadinessStep label="Today's liveness" done={identityOk} />
 								<LobbyReadinessStep label="Location verified" done={geoOk} />
 								{attestationGateActive ? (
 									<LobbyReadinessStep

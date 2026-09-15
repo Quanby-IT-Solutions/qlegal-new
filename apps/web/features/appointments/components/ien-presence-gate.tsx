@@ -8,25 +8,16 @@ import type {
 	PresenceStatusResult,
 } from "@repo/contracts"
 
-import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import { useSessionLivenessStatusQuery } from "@/features/appointments/api/session-liveness.hooks"
 import {
 	useCapturePresenceMutation,
 	usePresenceStatusQuery,
 } from "@/features/appointments/api/session-presence.hooks"
+import { DailyLivenessSessionGate } from "@/features/appointments/components/daily-liveness-session-gate"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
-import { LobbyHypervergeLivenessCheck } from "@/features/appointments/components/lobby-hyperverge-liveness-check"
 import {
 	LobbyLocationBlocker,
 	type VerifiedLobbyLocation,
@@ -46,7 +37,7 @@ interface IenPresenceGateAttestation {
 interface IenPresenceGateProps {
 	appointmentId: string
 	role: IenAttestationRole
-	/** Same return URL HyperVerge uses in REN lobby — must be this signing page so callback lands here. */
+	/** Kept for callers; daily liveness is completed on Profile, not here. */
 	returnPath: string
 	onGateOpen: () => void
 	/**
@@ -57,10 +48,6 @@ interface IenPresenceGateProps {
 	/** Persist attestation (and any other prep) before opening DocOnChain. */
 	onBeforeGateOpen?: () => Promise<boolean>
 	onBack?: () => void
-}
-
-interface SessionLivenessStatus {
-	isVerified?: boolean
 }
 
 function presenceBlockedCopy(
@@ -89,7 +76,7 @@ function presenceBlockedCopy(
 export function IenPresenceGate({
 	appointmentId,
 	role,
-	returnPath,
+	returnPath: _returnPath,
 	onGateOpen,
 	attestation = null,
 	onBeforeGateOpen,
@@ -107,22 +94,14 @@ export function IenPresenceGate({
 	const gateFiredRef = React.useRef(false)
 
 	const acknowledgmentOk = !attestation || attestation.alreadyRecorded || attestation.acknowledged
-	const sessionLivenessQ = useSessionLivenessStatusQuery(appointmentId, undefined, {
-		staleTime: 0,
-	})
-	const sessionLivenessStatus = sessionLivenessQ.data as SessionLivenessStatus | undefined
-	const sessionLivenessVerified = sessionLivenessStatus?.isVerified === true
-	const effectiveLivenessVerified = livenessVerified || sessionLivenessVerified
 
 	const presenceStatusQ = usePresenceStatusQuery(appointmentId, {
-		enabled: acknowledgmentOk && effectiveLivenessVerified,
+		enabled: acknowledgmentOk && livenessVerified,
 	})
 	const presence = presenceStatusQ.data as PresenceStatusResult | undefined
-	const blockedCopy = presenceBlockedCopy(presence, role)
 
 	const finishGateOpen = React.useCallback(async () => {
-		if (gateFiredRef.current) return
-		if (!acknowledgmentOk) return
+		if (gateFiredRef.current || preparingOpen) return
 		gateFiredRef.current = true
 		setPreparingOpen(true)
 		try {
@@ -135,47 +114,38 @@ export function IenPresenceGate({
 				}
 			}
 			onGateOpen()
-		} catch {
+		} catch (error) {
 			gateFiredRef.current = false
 			setPreparingOpen(false)
+			setCaptureError(
+				getOrpcMutationErrorMessage(error, "Could not open the document. Please try again.")
+			)
 		}
-	}, [acknowledgmentOk, onBeforeGateOpen, onGateOpen])
+	}, [onBeforeGateOpen, onGateOpen, preparingOpen])
 
 	const recordPresenceCapture = React.useCallback(
 		(forceRetry = false) => {
+			if (!verifiedLocation) return
 			if (captureAttemptedRef.current && !forceRetry) return
 			captureAttemptedRef.current = true
 			setCaptureError(null)
 			setCapturingPresence(true)
 
-			if (!verifiedLocation) {
-				setCaptureError("Confirm your location before recording your presence.")
-				setCapturingPresence(false)
-				captureAttemptedRef.current = false
-				return
-			}
-
 			void (async () => {
 				try {
-					const captureMutate = capturePresence.mutateAsync as unknown as (vars: {
-						appointmentId: string
-						latitude: number
-						longitude: number
-						accuracyMeters?: number
-					}) => Promise<PresenceStatusResult & { captured?: boolean }>
-					const result = await captureMutate({
+					await capturePresence.mutateAsync({
 						appointmentId,
 						latitude: verifiedLocation.latitude,
 						longitude: verifiedLocation.longitude,
 						accuracyMeters: verifiedLocation.accuracyMeters,
 					})
 					await presenceStatusQ.refetch()
-					if (result.gateOpen) {
-						await finishGateOpen()
-					}
-				} catch (e) {
+				} catch (error) {
 					setCaptureError(
-						getOrpcMutationErrorMessage(e, "Could not record your presence. Please retry.")
+						getOrpcMutationErrorMessage(
+							error,
+							"Could not record your presence. Check location and today's Profile liveness, then retry."
+						)
 					)
 					captureAttemptedRef.current = false
 				} finally {
@@ -183,7 +153,7 @@ export function IenPresenceGate({
 				}
 			})()
 		},
-		[appointmentId, capturePresence, finishGateOpen, presenceStatusQ, verifiedLocation]
+		[appointmentId, capturePresence, presenceStatusQ, verifiedLocation]
 	)
 
 	React.useEffect(() => {
@@ -191,7 +161,6 @@ export function IenPresenceGate({
 		void finishGateOpen()
 	}, [presence?.gateOpen, acknowledgmentOk, finishGateOpen])
 
-	// After lobby location pipeline succeeds, persist presence for the IEN signing gate.
 	React.useEffect(() => {
 		if (!lobbyLocationVerified) return
 		if (!verifiedLocation) return
@@ -199,15 +168,16 @@ export function IenPresenceGate({
 	}, [lobbyLocationVerified, recordPresenceCapture, verifiedLocation])
 
 	const showAttestation = Boolean(attestation)
+	const blockedCopy = presenceBlockedCopy(presence, role)
 
 	const roleHint =
 		role === "enp"
 			? showAttestation
-				? "Acknowledge the notarial certification, then complete identity and location before signing as notary (ENP)."
-				: "Complete identity and location before signing as notary (ENP)."
+				? "Acknowledge the notarial certification, then confirm today's liveness and location before signing as notary (ENP)."
+				: "Confirm today's liveness and location before signing as notary (ENP)."
 			: showAttestation
-				? "Acknowledge the statement, then complete identity and location before opening the document."
-				: "Complete identity and location before opening the document."
+				? "Acknowledge the statement, then confirm today's liveness and location before opening the document."
+				: "Confirm today's liveness and location before opening the document."
 
 	return (
 		<div className="mx-auto w-full max-w-2xl px-3 py-5 sm:px-4">
@@ -236,46 +206,21 @@ export function IenPresenceGate({
 					/>
 				) : null}
 
-				{/* Bottom bento row: equal identity + location tiles */}
 				<div
 					className={cn(
 						"grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-stretch",
 						!acknowledgmentOk && "pointer-events-none opacity-50"
 					)}
 				>
-					{sessionLivenessVerified ? (
-						<Card className="flex h-full flex-col shadow-xs">
-							<CardHeader className="gap-1 px-3 py-3 pb-2">
-								<CardTitle className="text-sm">Identity liveness</CardTitle>
-								<CardDescription className="text-xs leading-snug">
-									Using the liveness check completed for this session.
-								</CardDescription>
-							</CardHeader>
-							<CardContent className="mt-auto space-y-2 px-3 pt-0 pb-3">
-								<div className="flex flex-wrap items-center gap-2">
-									<span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										Liveness
-									</span>
-									<Badge variant="outline">Complete</Badge>
-								</div>
-								<p className="text-xs text-emerald-600 dark:text-emerald-400">
-									Confirm location next.
-								</p>
-							</CardContent>
-						</Card>
-					) : (
-						<LobbyHypervergeLivenessCheck
-							appointmentId={appointmentId}
-							returnPath={returnPath}
-							onVerifiedChange={setLivenessVerified}
-							compact
-							className="h-full"
-						/>
-					)}
+					<DailyLivenessSessionGate
+						onVerifiedChange={setLivenessVerified}
+						compact
+						className="h-full"
+					/>
 					<LobbyLocationBlocker
 						appointmentId={appointmentId}
 						role={role === "enp" ? "enp" : "client"}
-						livenessVerified={acknowledgmentOk && effectiveLivenessVerified}
+						livenessVerified={acknowledgmentOk && livenessVerified}
 						onVerifiedChange={setLobbyLocationVerified}
 						onVerifiedLocationChange={setVerifiedLocation}
 						compact

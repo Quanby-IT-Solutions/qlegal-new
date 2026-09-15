@@ -1,6 +1,7 @@
 import {
 	isDoconchainProjectCompleted,
 	isDoconchainProjectDeclined,
+	isDoconchainRemoteStatusCompleted,
 	isDoconchainSignerFinished,
 	parseDoconchainProjectDetailsBody,
 } from "./doconchain-project-details"
@@ -75,6 +76,22 @@ describe("DocOnChain declined envelope", () => {
 		})
 		expect(parsed).not.toBeNull()
 		expect(isDoconchainProjectCompleted(parsed!)).toBe(false)
+	})
+})
+
+describe("isDoconchainRemoteStatusCompleted", () => {
+	it("accepts webhook lowercase completed/validated and API COMPLETED", () => {
+		expect(isDoconchainRemoteStatusCompleted("completed")).toBe(true)
+		expect(isDoconchainRemoteStatusCompleted("COMPLETE")).toBe(true)
+		expect(isDoconchainRemoteStatusCompleted("validated")).toBe(true)
+		expect(isDoconchainRemoteStatusCompleted("COMPLETED")).toBe(true)
+	})
+
+	it("rejects signed-only and declined", () => {
+		expect(isDoconchainRemoteStatusCompleted("signed")).toBe(false)
+		expect(isDoconchainRemoteStatusCompleted("in_progress")).toBe(false)
+		expect(isDoconchainRemoteStatusCompleted("declined")).toBe(false)
+		expect(isDoconchainRemoteStatusCompleted(null)).toBe(false)
 	})
 })
 

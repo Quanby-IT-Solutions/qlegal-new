@@ -75,23 +75,20 @@ describe("secretary requests view", () => {
 	})
 
 	it("hides non-booked rows from booked appointment buckets", () => {
-		const partitioned = partitionSecretaryAppointments(
-			[
-				{ id: "quoted", status: "quote_sent", scheduledAt: "2026-08-20T10:00:00.000Z" },
-				{ id: "pending", status: "pending", scheduledAt: "2026-08-20T10:00:00.000Z" },
-				{ id: "cancelled", status: "cancelled", scheduledAt: "2026-08-18T10:00:00.000Z" },
-				{ id: "declined", status: "declined", scheduledAt: "2026-08-18T10:00:00.000Z" },
-				{ id: "soon", status: "confirmed", scheduledAt: "2026-08-20T10:00:00.000Z" },
-				{ id: "live", status: "in_session", scheduledAt: "2026-08-19T10:00:00.000Z" },
-				{ id: "old", status: "confirmed", scheduledAt: "2026-08-18T10:00:00.000Z" },
-				{ id: "done", status: "ended", scheduledAt: "2026-08-17T10:00:00.000Z" },
-			],
-			Date.parse("2026-08-19T12:00:00.000Z")
-		)
+		const partitioned = partitionSecretaryAppointments([
+			{ id: "quoted", status: "quote_sent", scheduledAt: "2026-08-20T10:00:00.000Z" },
+			{ id: "pending", status: "pending", scheduledAt: "2026-08-20T10:00:00.000Z" },
+			{ id: "cancelled", status: "cancelled", scheduledAt: "2026-08-18T10:00:00.000Z" },
+			{ id: "declined", status: "declined", scheduledAt: "2026-08-18T10:00:00.000Z" },
+			{ id: "soon", status: "confirmed", scheduledAt: "2026-08-20T10:00:00.000Z" },
+			{ id: "live", status: "in_session", scheduledAt: "2026-08-19T10:00:00.000Z" },
+			{ id: "ready-now", status: "confirmed", scheduledAt: "2026-08-19T11:00:00.000Z" },
+			{ id: "done", status: "ended", scheduledAt: "2026-08-17T10:00:00.000Z" },
+		])
 
-		expect(partitioned.upcoming.map(row => row.id)).toEqual(["soon"])
+		expect(partitioned.upcoming.map(row => row.id)).toEqual(["soon", "ready-now"])
 		expect(partitioned.in_session.map(row => row.id)).toEqual(["live"])
-		expect(partitioned.past.map(row => row.id)).toEqual(["old"])
+		expect(partitioned.past.map(row => row.id)).toEqual([])
 	})
 
 	it("labels appointment statuses for the table", () => {

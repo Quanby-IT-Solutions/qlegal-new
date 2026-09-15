@@ -11,6 +11,7 @@ import {
 	desc,
 	eq,
 	gte,
+	ilike,
 	inArray,
 	isNotNull,
 	isNull,
@@ -23,12 +24,15 @@ import {
 
 import type {
 	AppointmentReassignmentProposal,
+	CreateSecretaryDocumentReviewInput,
 	CreateSecretaryReassignmentProposalInput,
 	SecretaryAppointment,
 	SecretaryAssignedEnp,
 	SecretaryCancelledAppointment,
 	SecretaryDocumentReview,
 	SecretaryEnbAccessRequest,
+	SecretaryFirmClient,
+	SecretaryFirmClientsInput,
 	SecretaryOverview,
 	SecretaryOverviewMetrics,
 	SecretaryQuicksignProject,
@@ -44,6 +48,7 @@ import {
 	appointmentDocuments,
 	appointmentReassignmentProposals,
 	appointments,
+	clientProfiles,
 	clientTokenLedger,
 	documentReviewRequestFiles,
 	documentReviewRequests,
@@ -56,6 +61,8 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { parseSecretaryStatusFilter } from "@/modules/v1/secretary/lib/secretary-status-filter"
 
@@ -122,7 +129,10 @@ function emptyPage<T>(input: Pick<SecretaryScopedListInput, "limit" | "offset">)
 export class SecretaryService {
 	private readonly database: SecretaryDb = db
 
-	constructor(private readonly events: EventsService) {}
+	constructor(
+		private readonly events: EventsService,
+		private readonly documentReviews: DocumentReviewRequestsService
+	) {}
 
 	async listAssignedEnps(
 		secretaryUserId: string,
@@ -158,6 +168,82 @@ export class SecretaryService {
 				assignmentId: row.assignmentId,
 				assignedAt: requiredIso(row.assignedAt),
 			}))
+	}
+
+	async listFirmClients(
+		secretaryUserId: string,
+		input: SecretaryFirmClientsInput
+	): Promise<SecretaryFirmClient[]> {
+		const memberships = await this.database
+			.selectDistinct({ subOrgId: secretarySubOrgMemberships.subOrgId })
+			.from(secretarySubOrgMemberships)
+			.where(eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId))
+		const subOrgIds = memberships.map(row => row.subOrgId)
+		if (subOrgIds.length === 0) return []
+
+		const query = input.q?.trim() ?? ""
+		const pattern = query ? `%${query}%` : null
+		const search = pattern
+			? or(
+					ilike(users.name, pattern),
+					ilike(users.email, pattern),
+					ilike(clientProfiles.firstName, pattern),
+					ilike(clientProfiles.lastName, pattern),
+					sql`trim(coalesce(${clientProfiles.firstName}, '') || ' ' || coalesce(${clientProfiles.lastName}, '')) ilike ${pattern}`
+				)
+			: undefined
+
+		const rows = await this.database
+			.select({
+				id: users.id,
+				name: users.name,
+				email: users.email,
+				firstName: clientProfiles.firstName,
+				lastName: clientProfiles.lastName,
+			})
+			.from(clientProfiles)
+			.innerJoin(users, eq(users.id, clientProfiles.userId))
+			.where(and(inArray(clientProfiles.firmSubOrgId, subOrgIds), isNull(users.deletedAt), search))
+			.orderBy(users.name)
+			.limit(input.limit)
+
+		return rows.map(row => {
+			const profileName = [row.firstName, row.lastName].filter(Boolean).join(" ").trim()
+			return {
+				id: row.id,
+				name: profileName || row.name || row.email,
+				email: row.email,
+			}
+		})
+	}
+
+	async createDocumentReview(
+		ctx: QlegalSessionContext | null,
+		secretaryUserId: string,
+		input: CreateSecretaryDocumentReviewInput
+	): Promise<SecretaryDocumentReview> {
+		const created = await this.documentReviews.createOnBehalfOfClient(ctx, {
+			...input,
+			enpId: input.enpId,
+			clientUserId: input.clientUserId,
+		})
+		const assignedEnps = await this.listAssignedEnps(secretaryUserId, created.enpId ?? undefined)
+		const enpName = assignedEnps[0]?.name ?? "ENP"
+		const filesByReview = await this.reviewFilesById([created.id])
+		return {
+			id: created.id,
+			enpUserId: created.enpId,
+			enpName,
+			clientUserId: created.clientId,
+			title: created.title,
+			status: created.status,
+			notarizationType: created.notarizationType,
+			sessionMode: created.sessionMode,
+			signingMode: created.signingMode,
+			files: filesByReview.get(created.id) ?? [],
+			createdAt: created.createdAt,
+			updatedAt: created.updatedAt,
+		}
 	}
 
 	async getOverview(
@@ -1235,8 +1321,12 @@ export class SecretaryService {
 
 	private quicksignWhere(enpIds: string[], input: SecretaryScopedFilterInput): SQL {
 		const conditions: SQL[] = [inArray(quicksignProjects.enpUserId, enpIds)]
-		if ("status" in input && input.status) {
-			const statusSql = statusCondition(quicksignProjects.status, input.status)
+		const status =
+			"status" in input && typeof (input as { status?: unknown }).status === "string"
+				? (input as { status?: string }).status
+				: undefined
+		if (status) {
+			const statusSql = statusCondition(quicksignProjects.status, status)
 			if (statusSql) conditions.push(statusSql)
 		}
 		const from = fromYmd(input.from)

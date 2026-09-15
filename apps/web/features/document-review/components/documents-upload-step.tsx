@@ -49,6 +49,8 @@ interface DocumentsUploadStepProps {
 	) => void
 	/** Consultation uploads skip the 25MB total request cap (UI + client checks). */
 	skipTotalUploadLimit?: boolean
+	/** Override default notary/open-pool upload (e.g. secretary on-behalf). */
+	uploadFile?: (file: File) => Promise<{ fileObjectId: string }>
 }
 
 function PdfFileIcon({ className }: { className?: string }) {
@@ -162,6 +164,7 @@ export function DocumentsUploadStep({
 	localUploaded = [],
 	onLocalChange,
 	skipTotalUploadLimit = false,
+	uploadFile,
 }: DocumentsUploadStepProps) {
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [dropActive, setDropActive] = React.useState(false)
@@ -233,9 +236,11 @@ export function DocumentsUploadStep({
 						},
 					])
 				} else {
-					const { fileObjectId } = notaryId
-						? await uploadDocumentReviewFile({ file: pdf, notaryId })
-						: await uploadOpenDocumentFile({ file: pdf })
+					const { fileObjectId } = uploadFile
+						? await uploadFile(pdf)
+						: notaryId
+							? await uploadDocumentReviewFile({ file: pdf, notaryId })
+							: await uploadOpenDocumentFile({ file: pdf })
 					setBusy({ name: pdf.name, progress: 100 })
 					onChange(prev => [
 						...prev,
