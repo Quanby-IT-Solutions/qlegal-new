@@ -18,7 +18,7 @@ import 'package:mobile/features/onboarding/data/email_verifier.dart';
 /// This is the other half of AUTH-1's "email verification issues a session": the code is
 /// checked and a session comes back in the same call.
 class OtpEmailVerifier implements EmailVerifier {
-  const OtpEmailVerifier({
+  OtpEmailVerifier({
     required Dio dio,
     required String email,
     required AuthClient authClient,
@@ -46,6 +46,15 @@ class OtpEmailVerifier implements EmailVerifier {
   /// — the alternative is a countdown that claims to know something it was never told.
   static const Duration codeLifetime = Duration(minutes: 5);
 
+  /// When the code this verifier last sent stops working.
+  ///
+  /// **Held because [status] is polled, and a poll must not erase it.** The screen replaces
+  /// its whole status from every poll, and `EmailVerificationStatus.isExpiredAt` treats a
+  /// null expiry and a past one as the same thing. So answering "I know nothing" every five
+  /// seconds told a user their brand-new code had expired, and kept the banner up while
+  /// they typed a code that still worked.
+  DateTime? _expiresAt;
+
   @override
   Future<EmailVerificationStatus> requestCode() async {
     await _dio.post<Object?>(
@@ -53,9 +62,10 @@ class OtpEmailVerifier implements EmailVerifier {
       data: <String, String>{'email': _email, 'type': 'sign-in'},
     );
     final DateTime now = DateTime.now();
+    _expiresAt = now.add(codeLifetime);
     return EmailVerificationStatus(
       isVerified: false,
-      expiresAt: now.add(codeLifetime),
+      expiresAt: _expiresAt,
       // The server's own limiter is the authority on when a resend is allowed, and it
       // answers 429 when it is not. Reporting "now" lets the user ask; it does not promise
       // the ask will succeed.
@@ -110,6 +120,10 @@ class OtpEmailVerifier implements EmailVerifier {
     // the app" — is therefore not served here; a code typed on another device cannot
     // advance this one, and reporting "not yet" is the truthful answer rather than a
     // silent failure. Recorded in `WN-089`.
-    return const EmailVerificationStatus(isVerified: false);
+    //
+    // **But "not yet verified" is not "nothing is known".** Returning a bare status here
+    // erased the expiry [requestCode] had just established, and the screen read that as
+    // expired — see [_expiresAt].
+    return EmailVerificationStatus(isVerified: false, expiresAt: _expiresAt);
   }
 }

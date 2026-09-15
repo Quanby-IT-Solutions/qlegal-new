@@ -210,11 +210,57 @@ void main() {
     });
   });
 
+  group('ONB6-T07 — the code the screen claims to have sent is actually sent', () {
+    testWidgets('opening the screen requests one', (WidgetTester tester) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+
+      expect(
+        verifier.requestCalls,
+        1,
+        reason:
+            'sign-up posts to /auth/sign-up/email and stops, and the only other caller of '
+            'requestCode is this screen\'s Resend button — so without this the screen said '
+            '"We sent a verification code to <address>" having sent nothing, then reported '
+            'the code it never sent as expired',
+      );
+    });
+
+    testWidgets('and only one, however often the screen rebuilds', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      // The countdown redraws this screen every second; a send per rebuild would spend the
+      // server's five-a-minute allowance and invalidate the code already on its way.
+      now = base.add(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      expect(verifier.requestCalls, 1);
+    });
+
+    testWidgets('a fresh code is not announced as expired', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      // Past one poll, which is where the banner used to appear.
+      now = base.add(const Duration(seconds: 6));
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+
+      expect(find.text('That code has expired'), findsNothing);
+    });
+  });
+
   group('ONB6-T04 — resend, counted from the server (AC 3)', () {
     testWidgets('the countdown is shown and announced, then resend enables', (
       WidgetTester tester,
     ) async {
       verifier.resendAvailableAt = base.add(const Duration(seconds: 45));
+      // The server is mid-countdown; the screen's opening send must not reset it.
+      verifier.pinStatus = true;
       await tester.pumpWidget(screen());
       await tester.pump();
       await tester.pump();
@@ -241,7 +287,9 @@ void main() {
       await tester.tap(find.text('Resend email'));
       await tester.pumpAndSettle();
 
-      expect(verifier.requestCalls, 1);
+      // Two: the screen now sends the first code when it opens, because nothing else in
+      // the flow ever did, and this is the second.
+      expect(verifier.requestCalls, 2);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -297,6 +345,9 @@ void main() {
       ) async {
         verifier.expiresAt = base.subtract(const Duration(minutes: 1));
         verifier.resendAvailableAt = base.subtract(const Duration(minutes: 1));
+        // A genuinely expired code, which is the case this test is about — so the opening
+        // send must not quietly replace it with a fresh one.
+        verifier.pinStatus = true;
         await tester.pumpWidget(screen());
         await tester.pump();
         await tester.pump();
@@ -309,7 +360,8 @@ void main() {
         await tester.tap(find.text('Send me a new code'));
         await tester.pumpAndSettle();
 
-        expect(verifier.requestCalls, 1);
+        // Two, counting the one the screen sends on open.
+        expect(verifier.requestCalls, 2);
 
         await tester.pumpWidget(const SizedBox.shrink());
       });
@@ -405,6 +457,14 @@ class _FakeVerifier implements EmailVerifier {
   DateTime? expiresAt = DateTime.utc(2026, 8, 27, 12, 5);
   DateTime? resendAvailableAt;
 
+  /// Holds [expiresAt] and [resendAvailableAt] against [requestCode]'s own mutation.
+  ///
+  /// The screen sends the first code when it opens, so a test that arranges a server state
+  /// before mounting — an expired code, a resend still counting down — would have it
+  /// overwritten by that send before a single frame was drawn. Pinning lets those tests
+  /// describe the server rather than race the screen.
+  bool pinStatus = false;
+
   int statusCalls = 0;
   int requestCalls = 0;
   int submitCalls = 0;
@@ -424,8 +484,10 @@ class _FakeVerifier implements EmailVerifier {
   @override
   Future<EmailVerificationStatus> requestCode() async {
     requestCalls++;
-    expiresAt = DateTime.utc(2026, 8, 27, 12, 10);
-    resendAvailableAt = null;
+    if (!pinStatus) {
+      expiresAt = DateTime.utc(2026, 8, 27, 12, 10);
+      resendAvailableAt = null;
+    }
     return EmailVerificationStatus(
       isVerified: false,
       expiresAt: expiresAt,

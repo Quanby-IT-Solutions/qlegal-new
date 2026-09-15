@@ -83,11 +83,25 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   bool _busy = false;
   bool _expired = false;
 
+  /// Whether this screen has already asked for the code it says it sent.
+  ///
+  /// **Nothing else sends one.** Sign-up posts to `/auth/sign-up/email` and stops; the only
+  /// other caller of `requestCode` is the Resend button on this screen. So a user arriving
+  /// here had been sent nothing at all, while the screen said "We sent a verification code
+  /// to <address>" and then, one poll later, that the code had expired. The only way
+  /// forward was to tap "Send me a new code", which sent the first one.
+  ///
+  /// Guarded rather than relying on `initState` running once: the server allows five sends
+  /// a minute, and a second send would spend one of them and invalidate the code the user
+  /// is already reading.
+  bool _requestedFirstCode = false;
+
   DateTime get _now => (widget.clock ?? DateTime.now)();
 
   @override
   void initState() {
     super.initState();
+    _sendFirstCode();
     _refresh();
     _poll = Timer.periodic(widget.pollInterval, (_) => _refresh());
     // A second timer only for the countdown label, so the poll interval and the
@@ -104,6 +118,28 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     _code.dispose();
     _codeFocus.dispose();
     super.dispose();
+  }
+
+  /// Sends the code this screen already claims to have sent.
+  ///
+  /// Deliberately not [_resend]: that one announces "A new code is on its way", which is
+  /// wrong for the first one and would talk over a screen reader the moment the screen
+  /// opens. A failure is left to the existing recovery — Resend is on screen from the
+  /// start, so there is no dead end to fall into.
+  Future<void> _sendFirstCode() async {
+    if (_requestedFirstCode) return;
+    _requestedFirstCode = true;
+    try {
+      final EmailVerificationStatus status = await widget.verifier
+          .requestCode();
+      if (!mounted) return;
+      setState(() {
+        _status = status;
+        _expired = false;
+      });
+    } on Object {
+      // Left to the screen's existing recovery rather than a banner of its own.
+    }
   }
 
   Future<void> _refresh() async {

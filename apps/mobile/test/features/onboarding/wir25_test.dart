@@ -327,6 +327,30 @@ void main() {
     },
   );
 
+  group('WIR25-T06 — a poll keeps what the verifier already knows', () {
+    test('status reports the expiry requestCode issued', () async {
+      final OtpEmailVerifier verifier = OtpEmailVerifier(
+        dio: shellLike(_Adapter(body: '{}')),
+        email: 'juan@example.ph',
+        authClient: _StubAuthClient(_session()),
+        onSession: (Session _) async {},
+      );
+
+      final EmailVerificationStatus sent = await verifier.requestCode();
+      final EmailVerificationStatus polled = await verifier.status();
+
+      expect(polled.expiresAt, sent.expiresAt);
+      expect(
+        polled.isExpiredAt(DateTime.now()),
+        isFalse,
+        reason:
+            'the screen replaces its whole status from every poll, and a null expiry reads '
+            'as expired — so answering "nothing is known" here told a user with a code '
+            'seconds old that it had expired, and kept the banner up while they typed it',
+      );
+    });
+  });
+
   group('WIR25-T04 — resending goes to the anonymous route', () {
     test(
       'the address travels with it, because there is no session to infer it from',
