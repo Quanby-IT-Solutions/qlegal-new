@@ -91,6 +91,7 @@ import {
 	partnerOrders,
 	paymentIntents,
 	registryActs,
+	enterpriseApplications,
 	salesLeads,
 	secretarySubOrgMemberships,
 	subOrgAdminInvites,
@@ -2678,7 +2679,10 @@ export class AdminService {
 		return this.toAdminTicket(updated)
 	}
 
-	private toAdminSalesLead(row: typeof salesLeads.$inferSelect): AdminSalesLead {
+	private toAdminSalesLead(
+		row: typeof salesLeads.$inferSelect,
+		enterpriseApplicationId: string | null = null
+	): AdminSalesLead {
 		return {
 			id: row.id,
 			firstName: row.firstName,
@@ -2690,6 +2694,7 @@ export class AdminService {
 			helpTopic: row.helpTopic,
 			helpDetails: row.helpDetails,
 			status: row.status,
+			enterpriseApplicationId,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
 		}
@@ -2745,7 +2750,13 @@ export class AdminService {
 			throw new NotFoundException(`Sales lead ${id} not found`)
 		}
 
-		return this.toAdminSalesLead(row)
+		const [application] = await db
+			.select({ id: enterpriseApplications.id })
+			.from(enterpriseApplications)
+			.where(eq(enterpriseApplications.salesLeadId, id))
+			.limit(1)
+
+		return this.toAdminSalesLead(row, application?.id ?? null)
 	}
 
 	async updateSalesLeadStatus(id: number, status: AdminSalesLead["status"], actorUserId: string) {

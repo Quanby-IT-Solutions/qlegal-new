@@ -556,6 +556,33 @@ export type {
 	RegisterEnterpriseIntakeTemplate,
 	UpsertEnterpriseIntakeWorkflow,
 } from "./modules/v1/enterprise-intake/enterprise-intake.schema.js"
+export type {
+	CreateEnterpriseApplicationInput,
+	EnterpriseApplication,
+	EnterpriseApplicationDocumentType,
+	EnterpriseApplicationDocumentUploadResult,
+	EnterpriseDeploymentMethod,
+	EnterpriseInHouseLegalTeamStatus,
+	EnterpriseTaxRegistrationType,
+	EnterpriseTrainingScheduleOption,
+	SubmitEnterpriseApplicationResult,
+} from "./modules/v1/enterprise-applications/enterprise-applications.schema.js"
+export {
+	ENTERPRISE_APPLICATION_DOCUMENT_LABELS,
+	ENTERPRISE_APPLICATION_DOCUMENT_TYPES,
+	ENTERPRISE_PUBLIC_EMAIL_DOMAINS,
+	EnterpriseApplicationCompanyStepSchema,
+	EnterpriseApplicationComplianceStepSchema,
+	EnterpriseApplicationDocumentTypeSchema,
+	EnterpriseApplicationRepresentativesStepSchema,
+	EnterpriseApplicationScopeStepSchema,
+	EnterpriseApplicationTrainingStepSchema,
+	CreateEnterpriseApplicationSchema,
+	findRestrictedEnterpriseEmailDomains,
+	isPublicEnterpriseEmailDomain,
+	normalizeEnterpriseEmailDomain,
+	parseEnterpriseEmailDomains,
+} from "./modules/v1/enterprise-applications/enterprise-applications.schema.js"
 export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
 export type { SessionMeetingTimeBlockWsEvent } from "./modules/v1/sessions/sessions.schema.js"
 export type {
