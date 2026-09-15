@@ -6,6 +6,7 @@ import type {
 	CreateMeetingPaymentResult,
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
+	MeetingEnpKycId,
 	MeetingPaymentBrands,
 	MeetingPaymentStatus,
 	MeetingRecording,
@@ -515,7 +516,7 @@ export function useMeetingEnpKycIdQuery(
 	meetingId: string | undefined,
 	options?: { enabled?: boolean }
 ) {
-	return useQuery({
+	return useQuery<MeetingEnpKycId>({
 		...api.session.getMeetingEnpKycId.queryOptions({
 			input: { meetingId: meetingId ?? "__skip__" },
 		}),

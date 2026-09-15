@@ -71,7 +71,7 @@ export function uploadLimitUpgradeOptions(fromMb: number): Array<{
 	const options: Array<{ targetLimitMb: DocumentUploadLimitTargetMb; amountPhp: number }> = []
 	for (const target of [DOCUMENT_UPLOAD_LIMIT_MID_MB, DOCUMENT_UPLOAD_LIMIT_MAX_MB] as const) {
 		const amountPhp = resolveUploadLimitUpgradePricePhp(from, target)
-		if (amountPhp != null) options.push({ targetLimitMb: target, amountPhp })
+		if (amountPhp !== null) options.push({ targetLimitMb: target, amountPhp })
 	}
 	return options
 }
