@@ -62,10 +62,10 @@ describe("ticket status updated transactional email", () => {
 	it("escapes ticket values inserted into HTML", () => {
 		const mail = renderTransactionalEmail("ticket_status_updated", {
 			ticketId: "42",
-			ticketCode: 'PAY-42-<TICKET>',
+			ticketCode: "PAY-42-<TICKET>",
 			subject: '<img src=x onerror="alert(1)">',
 			category: "Payment & refunds",
-			previousStatus: 'Received <script>alert(1)</script>',
+			previousStatus: "Received <script>alert(1)</script>",
 			newStatus: 'In "progress"',
 		})
 		const html = mail.html ?? ""

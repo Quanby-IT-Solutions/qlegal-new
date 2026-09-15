@@ -90,6 +90,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/identity-audit": Shield01FreeIcons,
 	"/audit-trails": BookOpen01Icon,
 	"/admin/compliance": Shield01FreeIcons,
+	"/admin/enb-access": BookOpen01Icon,
 	"/admin/payments": CreditCardIcon,
 	"/admin/token-transactions": CreditCardIcon,
 	"/admin/token-allocations": Chart01Icon,
@@ -132,6 +133,7 @@ const adminNavGroups = [
 			"/admin/identity-audit",
 			"/audit-trails",
 			"/admin/compliance",
+			"/admin/enb-access",
 		],
 	},
 	{
