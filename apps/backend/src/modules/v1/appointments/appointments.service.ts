@@ -183,6 +183,7 @@ import {
 	computeCashMeetingPaymentBreakdown,
 	computeMeetingPaymentBreakdown,
 	computeTokensMeetingPaymentBreakdown,
+	estimateAppointmentQreditsConsumed,
 } from "./lib/meeting-payment-breakdown"
 import {
 	intentPaidWithSavedPaymentCreditPhp,
@@ -4564,6 +4565,32 @@ export class AppointmentsService {
 		return resolveMeetingSessionFeeTotal(appointmentId)
 	}
 
+	private async resolveMeetingQreditsConsumed(appointmentId: string): Promise<number> {
+		const [row] = await db
+			.select({
+				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
+				sessionSignerRoles: appointments.sessionSignerRoles,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
+				enpUserId: appointments.enpUserId,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row) return 0
+		return estimateAppointmentQreditsConsumed({
+			expectedSessionSignerCount: row.expectedSessionSignerCount,
+			sessionSignerRoles: row.sessionSignerRoles,
+			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose,
+			clientRecordingRequested: row.clientRecordingRequested,
+			enpRecordingRequested: row.enpRecordingRequested,
+			enpUserId: row.enpUserId,
+		})
+	}
+
 	private async resolveMeetingPaymentFees(
 		appointmentId: string,
 		paymentBrandLabel?: string | null,
@@ -4573,20 +4600,26 @@ export class AppointmentsService {
 		notarialFeePhp: number
 		breakdown: MeetingFeeBreakdown
 	}> {
-		const notarialFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		const [notarialFeePhp, qreditsConsumed] = await Promise.all([
+			this.computeMeetingSessionFeeTotal(appointmentId),
+			this.resolveMeetingQreditsConsumed(appointmentId),
+		])
 		if (bookingPaymentMethod === "cash") {
 			return {
 				notarialFeePhp,
-				breakdown: computeCashMeetingPaymentBreakdown(notarialFeePhp),
+				breakdown: computeCashMeetingPaymentBreakdown(notarialFeePhp, qreditsConsumed),
 			}
 		}
 		if (feeMode === "tokens") {
 			return {
 				notarialFeePhp,
-				breakdown: computeTokensMeetingPaymentBreakdown(notarialFeePhp),
+				breakdown: computeTokensMeetingPaymentBreakdown(notarialFeePhp, qreditsConsumed),
 			}
 		}
-		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, { paymentBrandLabel })
+		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, {
+			paymentBrandLabel,
+			qreditsConsumed,
+		})
 		return { notarialFeePhp, breakdown }
 	}
 

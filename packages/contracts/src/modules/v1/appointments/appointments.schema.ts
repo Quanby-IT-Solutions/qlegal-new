@@ -380,6 +380,10 @@ export const DeleteMeetingDocumentResultSchema = z.object({
 
 export const MeetingFeeBreakdownSchema = z.object({
 	notarialFeePhp: z.number().int().nonnegative(),
+	/** Flat session Qredits consumed (1 per signer); pass-through billed to the client in PHP. */
+	qreditsConsumed: z.number().int().nonnegative().default(0),
+	/** `qreditsConsumed × TOKEN_PHP_PER_TOKEN` — client-paid Qredit line. */
+	qreditsFeePhp: z.number().int().nonnegative().default(0),
 	convenienceFeePhp: z.number().int().nonnegative(),
 	processingFeePhp: z.number().int().nonnegative(),
 	vatPhp: z.number().int().nonnegative(),

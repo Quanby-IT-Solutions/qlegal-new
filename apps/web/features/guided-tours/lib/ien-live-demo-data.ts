@@ -33,11 +33,13 @@ export const ienLiveDemo = {
 		],
 		paymentBreakdown: {
 			notarialFeePhp: 100,
-			convenienceFeePhp: 5,
+			qreditsConsumed: 0,
+			qreditsFeePhp: 0,
+			convenienceFeePhp: 0,
 			processingFeePhp: 3,
 			processingFeeLabel: "Card · 3%",
-			vatPhp: 13,
-			totalPhp: 121,
+			vatPhp: 12,
+			totalPhp: 115,
 		},
 	},
 	session: {

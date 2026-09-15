@@ -32,7 +32,7 @@ export const enpProfileTour: Tour = {
 			icon: tourIcon.creditCard,
 			title: "Available Qredits",
 			content:
-				"This balance is used for identity checks, LiveKit session usage, and notarized documents. Use Buy Qredits when you need to top up.",
+				"This balance is used for notarization sessions at 1 Qredit per signer (including you). Use Buy Qredits when you need to top up.",
 			selector: `#${tourAnchors.profileTokens}`,
 		},
 		{

@@ -34,7 +34,10 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
-import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
+import {
+	computeMeetingPaymentBreakdown,
+	estimateAppointmentQreditsConsumed,
+} from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { EventsService } from "@/modules/v1/events/events.service"
@@ -1180,12 +1183,34 @@ export class WalletService {
 	private async resolveQuoteTotalPhp(appointmentId: string): Promise<number> {
 		/** Same fee source as booking-quote status / checkout (document fees, not type snapshots). */
 		const notarialFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
-		const breakdownTotal = computeMeetingPaymentBreakdown(notarialFeePhp).totalPhp
 		const [row] = await db
-			.select({ clientUserId: appointments.clientUserId })
+			.select({
+				clientUserId: appointments.clientUserId,
+				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
+				sessionSignerRoles: appointments.sessionSignerRoles,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
+				enpUserId: appointments.enpUserId,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
+		const qreditsConsumed = row
+			? estimateAppointmentQreditsConsumed({
+					expectedSessionSignerCount: row.expectedSessionSignerCount,
+					sessionSignerRoles: row.sessionSignerRoles,
+					sessionMode: row.sessionMode,
+					appointmentPurpose: row.appointmentPurpose,
+					clientRecordingRequested: row.clientRecordingRequested,
+					enpRecordingRequested: row.enpRecordingRequested,
+					enpUserId: row.enpUserId,
+				})
+			: 0
+		const breakdownTotal = computeMeetingPaymentBreakdown(notarialFeePhp, {
+			qreditsConsumed,
+		}).totalPhp
 		const outstanding = row?.clientUserId
 			? await this.sumPendingCancellationFeePhp(row.clientUserId)
 			: 0

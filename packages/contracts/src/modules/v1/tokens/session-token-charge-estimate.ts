@@ -1,16 +1,18 @@
 import {
 	normalizeSessionSignerRoles,
-	SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
-	sessionLivenessKycLedgerQredits,
-	sessionLivenessKycQredits,
 	sessionParticipantRolesFromSignerRoles,
 	type SessionSignerRole,
 } from "../shared/schemas.js"
 
-/** REN meetings: 1 ENP token per 30-minute block. */
+/** Flat notarization rate: 1 Qredit per session participant (includes ENP). */
+export const SESSION_QREDITS_PER_SIGNER = 1 as const
+
+/** @deprecated REN time billing removed — kept for import compatibility. */
 export const REN_MEETING_TOKEN_PER_BLOCK = 1 as const
 
+/** @deprecated Per-function billing removed. */
 export const SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT = 1 as const
+/** @deprecated Per-function billing removed. */
 export const SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT = 1 as const
 
 /** Consultation meetings: ENP + client only (no witnesses or signing). */
@@ -18,71 +20,32 @@ export const CONSULTATION_SESSION_PARTICIPANT_COUNT = 2 as const
 
 export type SessionTokenChargeEstimateInput = {
 	expectedSessionSignerCount: number
-	/** When set, breakdown uses explicit ENP / client / witness roles. */
+	/** When set, participant count uses explicit ENP / client / witness roles. */
 	sessionSignerRoles?: SessionSignerRole[]
 	documentCount: number
 	sessionMode: "remote" | "in_person" | "hybrid"
 	/** Notarization (signing) vs consultation (view-only meeting). */
 	appointmentPurpose?: "notarization" | "consultation"
 	/**
-	 * Client opted into recording at upload/booking. Controls Principal Recorded Live lines.
-	 * Independent of `enpRecordingRequested`.
+	 * Recording opt-ins remain for product behavior; they no longer affect Qredit math.
 	 */
 	clientRecordingRequested?: boolean
-	/**
-	 * ENP opted into recording at quote time. Controls ENP Recorded Live lines.
-	 * Independent of `clientRecordingRequested`.
-	 */
 	enpRecordingRequested?: boolean
 	/** Required for backend parity; estimates skip debits when empty. */
 	enpUserId: string
-}
-
-/** Which roles get Recorded Live Session Qredits (REN/hybrid only; per-party opt-in). */
-export function renRecordedLiveInclusion(input: {
-	sessionMode: "remote" | "in_person" | "hybrid"
-	clientRecordingRequested?: boolean | null
-	enpRecordingRequested?: boolean | null
-}): {
-	includePrincipal: boolean
-	includeWitness: boolean
-	includeEnp: boolean
-} {
-	if (input.sessionMode === "in_person") {
-		return { includePrincipal: false, includeWitness: false, includeEnp: false }
-	}
-	const clientOpted = Boolean(input.clientRecordingRequested)
-	const enpOpted = Boolean(input.enpRecordingRequested)
-	return {
-		includePrincipal: clientOpted,
-		/** Witnesses have no checkbox; charge when the room will be recorded. */
-		includeWitness: clientOpted || enpOpted,
-		includeEnp: enpOpted,
-	}
-}
-
-export function recordedLiveParticipantCount(
-	roles: SessionParticipantRoles,
-	inclusion: ReturnType<typeof renRecordedLiveInclusion>
-): number {
-	let count = 0
-	if (inclusion.includePrincipal) count += roles.principalCount
-	if (inclusion.includeWitness) count += roles.witnessCount
-	if (inclusion.includeEnp) count += roles.enpCount
-	return count
 }
 
 export type SessionTokenChargeEstimate = {
 	expectedSessionSignerCount: number
 	participantCount: number
 	documentCount: number
-	/** Liveness + KYC & ID Verification (1.5 Qredits per participant). */
+	/** Legacy field; always 0 under flat per-signer billing. */
 	livenessTokens: number
-	/** Blockchain doc storage & security (1 Qredit per participant). */
+	/** Legacy field; always 0 under flat per-signer billing. */
 	documentTokens: number
-	/** Recorded Live Session (1 Qredit per participant). */
+	/** Legacy field; always 0 under flat per-signer billing (consultation REN puts total in totalTokens). */
 	livekitTokens: number
-	/** Legacy field; always 0 — KYC is included in `livenessTokens`. */
+	/** Legacy field; always 0. */
 	kycTokens: number
 	totalTokens: number
 	breakdown: { label: string; tokens: number }[]
@@ -108,104 +71,95 @@ export function sessionParticipantRoles(participantCount: number): SessionPartic
 	}
 }
 
-/**
- * REN transaction breakdown: one line per role component (not combined totals).
- * Order matches the pricing sheet: Liveness+KYC, Recorded Live, Blockchain — Principal, Witness(es), ENP.
- */
-export function buildRenSessionTokenBreakdown(
-	roles: SessionParticipantRoles,
-	options?: {
-		/** Shorthand: include Recorded Live for principal, witness, and ENP. */
-		includeRecordedLive?: boolean
-		includePrincipalRecordedLive?: boolean
-		includeWitnessRecordedLive?: boolean
-		includeEnpRecordedLive?: boolean
-	}
+export function buildSignerQreditBreakdown(
+	participantCountOrRoles: number | SessionParticipantRoles
 ): {
 	label: string
 	tokens: number
 }[] {
-	const allRecorded = options?.includeRecordedLive === true
-	const includePrincipal = options?.includePrincipalRecordedLive ?? allRecorded
-	const includeWitness = options?.includeWitnessRecordedLive ?? allRecorded
-	const includeEnp = options?.includeEnpRecordedLive ?? allRecorded
+	const roles =
+		typeof participantCountOrRoles === "number"
+			? sessionParticipantRoles(participantCountOrRoles)
+			: participantCountOrRoles
 	const breakdown: { label: string; tokens: number }[] = []
-	const livenessLabel = "Liveness + KYC & ID Verification"
-	const recordedLabel = "Recorded Live Session"
-	const blockchainLabel = "Blockchain doc storage & security"
 
 	for (let i = 0; i < roles.principalCount; i++) {
 		breakdown.push({
-			label: `1 Principal ${livenessLabel}`,
-			tokens: SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
+			label: "1 Principal × 1 Qredit",
+			tokens: SESSION_QREDITS_PER_SIGNER,
 		})
 	}
 	for (let i = 0; i < roles.witnessCount; i++) {
 		breakdown.push({
-			label: `1 Witness ${livenessLabel}`,
-			tokens: SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
+			label: "1 Witness × 1 Qredit",
+			tokens: SESSION_QREDITS_PER_SIGNER,
 		})
 	}
 	if (roles.enpCount > 0) {
 		breakdown.push({
-			label: `ENP ${livenessLabel}`,
-			tokens: SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
-		})
-	}
-
-	if (includePrincipal) {
-		for (let i = 0; i < roles.principalCount; i++) {
-			breakdown.push({
-				label: `1 Principal ${recordedLabel}`,
-				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
-			})
-		}
-	}
-	if (includeWitness) {
-		for (let i = 0; i < roles.witnessCount; i++) {
-			breakdown.push({
-				label: `1 Witness ${recordedLabel}`,
-				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
-			})
-		}
-	}
-	if (includeEnp && roles.enpCount > 0) {
-		breakdown.push({
-			label: `ENP ${recordedLabel}`,
-			tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
-		})
-	}
-
-	for (let i = 0; i < roles.principalCount; i++) {
-		breakdown.push({
-			label: `1 Principal ${blockchainLabel}`,
-			tokens: SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,
-		})
-	}
-	for (let i = 0; i < roles.witnessCount; i++) {
-		breakdown.push({
-			label: `1 Witness ${blockchainLabel}`,
-			tokens: SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,
-		})
-	}
-	if (roles.enpCount > 0) {
-		breakdown.push({
-			label: `ENP ${blockchainLabel}`,
-			tokens: SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,
+			label: "ENP × 1 Qredit",
+			tokens: SESSION_QREDITS_PER_SIGNER,
 		})
 	}
 
 	return breakdown
 }
 
-/** Consultation REN: live meeting only — no liveness, blockchain, or time-block charges. */
+/** @deprecated Prefer {@link buildSignerQreditBreakdown}. */
+export function buildRenSessionTokenBreakdown(
+	roles: SessionParticipantRoles,
+	_options?: {
+		includeRecordedLive?: boolean
+		includePrincipalRecordedLive?: boolean
+		includeWitnessRecordedLive?: boolean
+		includeEnpRecordedLive?: boolean
+	}
+): { label: string; tokens: number }[] {
+	return buildSignerQreditBreakdown(roles)
+}
+
+/** @deprecated Recording no longer affects billing. */
+export function renRecordedLiveInclusion(input: {
+	sessionMode: "remote" | "in_person" | "hybrid"
+	clientRecordingRequested?: boolean | null
+	enpRecordingRequested?: boolean | null
+}): {
+	includePrincipal: boolean
+	includeWitness: boolean
+	includeEnp: boolean
+} {
+	if (input.sessionMode === "in_person") {
+		return { includePrincipal: false, includeWitness: false, includeEnp: false }
+	}
+	const clientOpted = Boolean(input.clientRecordingRequested)
+	const enpOpted = Boolean(input.enpRecordingRequested)
+	return {
+		includePrincipal: clientOpted,
+		includeWitness: clientOpted || enpOpted,
+		includeEnp: enpOpted,
+	}
+}
+
+/** @deprecated Recording no longer affects billing. */
+export function recordedLiveParticipantCount(
+	roles: SessionParticipantRoles,
+	inclusion: ReturnType<typeof renRecordedLiveInclusion>
+): number {
+	let count = 0
+	if (inclusion.includePrincipal) count += roles.principalCount
+	if (inclusion.includeWitness) count += roles.witnessCount
+	if (inclusion.includeEnp) count += roles.enpCount
+	return count
+}
+
+/** Consultation REN: client + ENP at 1 Qredit each. */
 export function buildConsultationSessionTokenBreakdown(): {
 	label: string
 	tokens: number
 }[] {
 	return [
-		{ label: "1 Client Live Session", tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT },
-		{ label: "ENP Live Session", tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT },
+		{ label: "1 Client × 1 Qredit", tokens: SESSION_QREDITS_PER_SIGNER },
+		{ label: "ENP × 1 Qredit", tokens: SESSION_QREDITS_PER_SIGNER },
 	]
 }
 
@@ -229,8 +183,8 @@ function estimateConsultationSessionTokenCharge(
 		}
 	}
 
-	const livekitTokens =
-		CONSULTATION_SESSION_PARTICIPANT_COUNT * SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT
+	const totalTokens =
+		CONSULTATION_SESSION_PARTICIPANT_COUNT * SESSION_QREDITS_PER_SIGNER
 
 	return {
 		expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -238,9 +192,9 @@ function estimateConsultationSessionTokenCharge(
 		documentCount,
 		livenessTokens: 0,
 		documentTokens: 0,
-		livekitTokens,
+		livekitTokens: 0,
 		kycTokens: 0,
-		totalTokens: livekitTokens,
+		totalTokens,
 		breakdown: buildConsultationSessionTokenBreakdown(),
 		meetingTimeNote: null,
 	}
@@ -280,40 +234,18 @@ export function estimateSessionTokenCharge(
 	const roles = signerRoles
 		? sessionParticipantRolesFromSignerRoles(signerRoles)
 		: sessionParticipantRoles(participantCount)
-
-	const isRen = input.sessionMode !== "in_person"
-	const recordedInclusion = renRecordedLiveInclusion({
-		sessionMode: input.sessionMode,
-		clientRecordingRequested: input.clientRecordingRequested,
-		enpRecordingRequested: input.enpRecordingRequested,
-	})
-	const livenessKycTokens = sessionLivenessKycQredits(participantCount)
-	const livekitTokens =
-		recordedLiveParticipantCount(roles, recordedInclusion) *
-		SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT
-	const documentTokens = participantCount * SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT
-	const totalTokens = livenessKycTokens + livekitTokens + documentTokens
-	const breakdown = buildRenSessionTokenBreakdown(roles, {
-		includePrincipalRecordedLive: recordedInclusion.includePrincipal,
-		includeWitnessRecordedLive: recordedInclusion.includeWitness,
-		includeEnpRecordedLive: recordedInclusion.includeEnp,
-	})
-	const meetingTimeNote = isRen
-		? `+${REN_MEETING_TOKEN_PER_BLOCK} Qredit per 30 minutes during the session (not included above).`
-		: null
+	const totalTokens = participantCount * SESSION_QREDITS_PER_SIGNER
 
 	return {
 		expectedSessionSignerCount,
 		participantCount,
 		documentCount,
-		livenessTokens: livenessKycTokens,
-		documentTokens,
-		livekitTokens,
+		livenessTokens: 0,
+		documentTokens: 0,
+		livekitTokens: 0,
 		kycTokens: 0,
 		totalTokens,
-		breakdown,
-		meetingTimeNote,
+		breakdown: buildSignerQreditBreakdown(roles),
+		meetingTimeNote: null,
 	}
 }
-
-export { sessionLivenessKycLedgerQredits, sessionLivenessKycQredits }
