@@ -51,7 +51,7 @@ export function NetworkSection() {
 			className="relative overflow-x-clip border-y border-[var(--brand-royal)]/15 py-12 sm:py-16 lg:py-24 dark:border-[var(--brand-royal)]/25"
 			aria-labelledby="network-title"
 		>
-			{/* Cityscape background — light wash keeps cards readable */}
+			{/* Cityscape background — light/dark veils keep cards readable */}
 			<div className="pointer-events-none absolute inset-0" aria-hidden>
 				<Image
 					src="/home/network-section-cityscape.png"
@@ -59,12 +59,12 @@ export function NetworkSection() {
 					fill
 					priority={false}
 					sizes="100vw"
-					className="object-cover object-[center_35%] dark:hidden"
+					className="object-cover object-[center_35%] opacity-100 dark:opacity-55"
 				/>
-				{/* Soft blue veil over the photo */}
+				{/* Soft blue veil over the photo — light */}
 				<div className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_12%,#ffffff)_0%,color-mix(in_srgb,#e8eef8_72%,transparent)_42%,color-mix(in_srgb,#f4f7fc_88%,transparent)_100%)] dark:hidden" />
-				{/* Dark theme: keep midnight wash (photo reads poorly on dark) */}
-				<div className="absolute inset-0 hidden bg-[linear-gradient(165deg,color-mix(in_srgb,var(--brand-royal)_28%,var(--brand-midnight))_0%,var(--brand-midnight-muted)_40%,color-mix(in_srgb,var(--brand-royal)_22%,var(--brand-midnight-elevated))_72%,var(--brand-midnight)_100%)] dark:block" />
+				{/* Soft midnight veil over the photo — dark */}
+				<div className="absolute inset-0 hidden bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-midnight)_72%,transparent)_0%,color-mix(in_srgb,var(--brand-midnight-muted)_55%,transparent)_38%,color-mix(in_srgb,var(--brand-midnight)_78%,transparent)_100%)] dark:block" />
 			</div>
 
 			<div className="relative z-10 mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
