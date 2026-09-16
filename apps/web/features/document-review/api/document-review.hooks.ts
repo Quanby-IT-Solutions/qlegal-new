@@ -1,3 +1,4 @@
+import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
@@ -15,7 +16,14 @@ import {
 	type UploadLimitPaymentStatus,
 } from "@repo/contracts"
 
+import { unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
+import {
+	readStoredTlpeCheckoutTransactionId,
+	readTlpeTransactionIdFromReturnUrl,
+	storeTlpeCheckoutTransactionId,
+} from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -215,22 +223,111 @@ export function useDocumentReviewClientKycIdQuery(
 	})
 }
 
+function uploadLimitPaymentStatusInput(opts?: {
+	paymentOptionCode?: string
+	tlpeTransactionId?: string
+	syncFromRemote?: boolean
+}) {
+	return {
+		...(opts?.paymentOptionCode ? { paymentOptionCode: opts.paymentOptionCode } : {}),
+		...(opts?.tlpeTransactionId ? { tlpeTransactionId: opts.tlpeTransactionId } : {}),
+		...(opts?.syncFromRemote ? { syncFromRemote: true as const } : {}),
+	}
+}
+
+function isUploadLimitAltPayNetReturn(search = ""): boolean {
+	const params = new URLSearchParams(search)
+	return (
+		params.get("payment") === "return" ||
+		params.get("uploadLimit") === "1" ||
+		Boolean(params.get("transaction_id")?.trim() || params.get("transactionId")?.trim())
+	)
+}
+
 export function useUploadLimitPaymentStatusQuery(options?: {
 	enabled?: boolean
 	paymentOptionCode?: string
+	/** Poll while unpaid so webhook/success updates the UI without a manual refresh. */
+	pollWhileUnpaid?: boolean
 }) {
-	return useQuery<UploadLimitPaymentStatus>({
-		...api.documentReviewRequest.getUploadLimitPaymentStatus.queryOptions({
-			input: {
-				...(options?.paymentOptionCode
-					? { paymentOptionCode: options.paymentOptionCode }
-					: {}),
-			},
+	const paymentOptionCodeRef = React.useRef(options?.paymentOptionCode)
+	paymentOptionCodeRef.current = options?.paymentOptionCode
+	const queryClient = useQueryClient()
+
+	const statusQueryKey = api.documentReviewRequest.getUploadLimitPaymentStatus.key({
+		input: uploadLimitPaymentStatusInput({
+			paymentOptionCode: options?.paymentOptionCode,
 		}),
+	})
+
+	const fetchStatus = React.useCallback(
+		async (opts?: { syncFromRemote?: boolean }) => {
+			const search = typeof window !== "undefined" ? window.location.search : ""
+			const returningFromAltPayNet = isUploadLimitAltPayNetReturn(search)
+			const paymentIntentId =
+				typeof window !== "undefined"
+					? new URLSearchParams(search).get("paymentIntentId")?.trim() || undefined
+					: undefined
+			const tlpeTransactionId =
+				readTlpeTransactionIdFromReturnUrl(search) ||
+				(paymentIntentId ? readStoredTlpeCheckoutTransactionId(paymentIntentId) : undefined)
+			const prev = queryClient.getQueryData<UploadLimitPaymentStatus>(statusQueryKey)
+			const unpaidCheckoutOpen = Boolean(
+				prev && !prev.paid && (prev.checkoutUrl?.trim() || prev.qrCode?.trim())
+			)
+			const input = uploadLimitPaymentStatusInput({
+				paymentOptionCode: paymentOptionCodeRef.current,
+				...(tlpeTransactionId ? { tlpeTransactionId } : {}),
+				...(opts?.syncFromRemote || returningFromAltPayNet || unpaidCheckoutOpen
+					? { syncFromRemote: true }
+					: {}),
+			})
+			return queryClient.fetchQuery({
+				queryKey: statusQueryKey,
+				queryFn: async () =>
+					(orpcClient as any).documentReviewRequest.getUploadLimitPaymentStatus(
+						input
+					) as Promise<UploadLimitPaymentStatus>,
+				staleTime: 0,
+			})
+		},
+		[queryClient, statusQueryKey]
+	)
+
+	const query = useQuery<UploadLimitPaymentStatus>({
+		...api.documentReviewRequest.getUploadLimitPaymentStatus.queryOptions({
+			input: uploadLimitPaymentStatusInput({
+				paymentOptionCode: options?.paymentOptionCode,
+			}),
+		}),
+		queryKey: statusQueryKey,
+		queryFn: async () => fetchStatus(),
 		enabled: options?.enabled !== false,
 		staleTime: 0,
 		refetchOnWindowFocus: true,
+		cancelRefetch: false,
+		refetchInterval: query => {
+			if (!options?.pollWhileUnpaid) return false
+			if (query.state.fetchStatus === "fetching") return false
+			return unpaidTlpePaymentPollMs(query.state.data as UploadLimitPaymentStatus | undefined)
+		},
 	})
+
+	return { ...query, syncFromRemote: () => fetchStatus({ syncFromRemote: true }) }
+}
+
+/** Invalidate/refetch upload-limit status after TLPE webhook or return sync. */
+export function useUploadLimitPaymentRealtimeSync(enabled = true) {
+	const queryClient = useQueryClient()
+	React.useEffect(() => {
+		if (!enabled) return
+		return subscribeQlegalEvent("document-review:upload-limit-payment-updated", () => {
+			void queryClient.invalidateQueries({
+				predicate: q =>
+					JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
+			})
+		})
+	}, [enabled, queryClient])
 }
 
 export function useUploadLimitPaymentBrandsQuery(options?: { enabled?: boolean }) {
@@ -251,7 +348,10 @@ export function useCreateUploadLimitPaymentMutation() {
 			(orpcClient as any).documentReviewRequest.createUploadLimitPayment(input) as Promise<
 				CreateUploadLimitPaymentResult
 			>,
-		onSuccess: async () => {
+		onSuccess: async result => {
+			if (result.paymentIntentId) {
+				storeTlpeCheckoutTransactionId(result.paymentIntentId, result.checkoutUrl)
+			}
 			await queryClient.invalidateQueries({
 				predicate: q =>
 					JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
