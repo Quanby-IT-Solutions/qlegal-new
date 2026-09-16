@@ -149,21 +149,27 @@ export class DocumentUploadLimitPaymentService {
 				})
 			}
 			if (intent.consumedAt) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Upload limit payment was already used on another request",
-				})
+				/**
+				 * Client often retries submit with a stale paymentIntentId after a prior
+				 * successful create already consumed the upgrade. Ignore and continue with
+				 * any remaining unconsumed upgrade (or base 15MB).
+				 */
+				this.log.warn(
+					`Ignoring already-consumed upload-limit intent ${intent.id} for user ${input.userId}`
+				)
+			} else {
+				const metaTarget = readTargetLimitMb(
+					typeof intent.metadata === "object" && intent.metadata
+						? (intent.metadata as Record<string, unknown>)
+						: null
+				)
+				if (metaTarget == null) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: "Upload limit payment is missing tier metadata",
+					})
+				}
+				targetMb = normalizeDocumentUploadLimitMb(metaTarget)
 			}
-			const metaTarget = readTargetLimitMb(
-				typeof intent.metadata === "object" && intent.metadata
-					? (intent.metadata as Record<string, unknown>)
-					: null
-			)
-			if (metaTarget == null) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Upload limit payment is missing tier metadata",
-				})
-			}
-			targetMb = normalizeDocumentUploadLimitMb(metaTarget)
 		}
 
 		const now = new Date()

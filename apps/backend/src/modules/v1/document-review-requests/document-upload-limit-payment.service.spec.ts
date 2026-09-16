@@ -173,7 +173,7 @@ describe("DocumentUploadLimitPaymentService.consumeUpgradeForRequest", () => {
 		)
 	})
 
-	it("rejects already-consumed intents", async () => {
+	it("ignores already-consumed intents and returns base limit", async () => {
 		mockResolveSelect([])
 		mockIntentSelect([
 			{
@@ -183,13 +183,13 @@ describe("DocumentUploadLimitPaymentService.consumeUpgradeForRequest", () => {
 				metadata: { targetLimitMb: 25 },
 			},
 		])
+		mockUpdate()
 
-		await expect(
-			service.consumeUpgradeForRequest({
-				userId: "user_1",
-				paymentIntentId: "pi_used",
-			})
-		).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringMatching(/already used/i) })
+		const limitMb = await service.consumeUpgradeForRequest({
+			userId: "user_1",
+			paymentIntentId: "pi_used",
+		})
+		expect(limitMb).toBe(15)
 	})
 
 	it("rejects pending intents", async () => {

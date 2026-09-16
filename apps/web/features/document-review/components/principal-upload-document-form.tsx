@@ -128,19 +128,13 @@ export function PrincipalUploadDocumentForm({
 	React.useEffect(() => {
 		const status = uploadLimitStatusQ.data
 		if (!status) return
-		if (status.currentLimitMb > uploadLimitMb) {
-			setUploadLimitMb(status.currentLimitMb)
-		} else if (
-			status.paid &&
-			status.targetLimitMb != null &&
-			status.targetLimitMb > uploadLimitMb
-		) {
-			setUploadLimitMb(status.targetLimitMb)
-		}
+		setUploadLimitMb(status.currentLimitMb)
 		if (status.paid && status.paymentIntentId) {
 			setUploadLimitPaymentIntentId(status.paymentIntentId)
+		} else {
+			setUploadLimitPaymentIntentId(null)
 		}
-	}, [uploadLimitMb, uploadLimitStatusQ.data])
+	}, [uploadLimitStatusQ.data])
 
 	const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
 	const isConsultation = appointmentPurpose === "consultation"
@@ -204,6 +198,9 @@ export function PrincipalUploadDocumentForm({
 					? { uploadLimitPaymentIntentId }
 					: {}),
 			})
+			setUploadLimitPaymentIntentId(null)
+			setUploadLimitMb(DOCUMENT_UPLOAD_LIMIT_BASE_MB)
+			void uploadLimitStatusQ.refetch()
 			toast.success(
 				lockedEnp
 					? `Document sent to ${lockedEnp.displayName}.`
