@@ -97,12 +97,21 @@ class ResumableDocumentUploader implements DocumentUploader {
     if (held != null) {
       try {
         resumedFrom = await _receivedBytes(held);
-      } on Object {
-        // Purged by the abandoned-fragment cron, or completed by an earlier attempt whose
-        // reply we never saw. Beginning again is the right answer, and saying so is what
-        // keeps it from looking like a resume that quietly sent everything twice.
+      } on Object catch (error) {
+        // **Only the server gets to say the session is gone.** Asking can fail for two
+        // completely different reasons and they need opposite answers: a `404` means the
+        // fragment really is not there any more — purged by the abandoned-upload cron —
+        // and beginning again is correct. Anything else means the question did not get
+        // through, and throwing the session away on *that* discards every byte the last
+        // attempt landed.
+        //
+        // Watched happening on a real phone: a chunk timed out with 13 MB stored, the
+        // status request that followed timed out too, and treating it as "gone" restarted
+        // a 28 MB upload from zero on mobile data.
+        if (failureOf(error)?.kind != FailureKind.notFound) rethrow;
         QDiagnostics.debugPrint(
-          '[upload] the held session is gone; beginning a new one (`WN-221`)',
+          '[upload] the server no longer holds this upload; beginning a new one '
+          '(`WN-221`)',
         );
         _live.remove(key);
         held = null;
