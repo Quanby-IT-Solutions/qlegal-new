@@ -133,7 +133,7 @@ export function EnpPractice() {
 				</div>
 			</div>
 
-			<div className="relative z-10 mx-auto grid max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] items-center gap-10 px-6 py-12 sm:px-10 sm:py-16 lg:min-h-[36rem] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-0 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32 lg:py-20 xl:min-h-[40rem]">
+			<div className="relative z-10 mx-auto grid max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] items-center gap-10 px-6 pt-12 pb-0 sm:px-10 sm:pt-16 lg:min-h-[36rem] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-0 lg:px-14 lg:py-20 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32 xl:min-h-[40rem]">
 				<MotionEffect
 					inView
 					fade
@@ -201,22 +201,22 @@ export function EnpPractice() {
 					</Link>
 				</MotionEffect>
 
-				{/* Mobile / tablet visual — same fade + opacity treatment */}
+				{/* Mobile / tablet visual — full-bleed laptop with soft top fade into content */}
 				<MotionEffect
 					inView
 					fade
 					slide={{ direction: "up", offset: 22 }}
 					delay={0.08}
 					transition={{ duration: 0.5, ease: "easeOut" }}
-					className="relative min-h-[22rem] w-full overflow-hidden rounded-2xl sm:min-h-[26rem] lg:hidden"
+					className="relative -mx-6 min-h-[22rem] w-[calc(100%+3rem)] overflow-hidden sm:-mx-10 sm:min-h-[26rem] sm:w-[calc(100%+5rem)] lg:hidden"
 				>
 					<div
-						className="absolute inset-0 opacity-60"
+						className="absolute inset-0 opacity-80 dark:opacity-55"
 						style={{
 							WebkitMaskImage:
-								"linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.4) 16%, #000 48%)",
+								"linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.35) 12%, rgba(0,0,0,0.85) 32%, #000 48%)",
 							maskImage:
-								"linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.4) 16%, #000 48%)",
+								"linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.35) 12%, rgba(0,0,0,0.85) 32%, #000 48%)",
 						}}
 					>
 						<Image
@@ -225,10 +225,10 @@ export function EnpPractice() {
 							fill
 							priority={false}
 							sizes="100vw"
-							className="object-cover object-center"
+							className="object-cover object-[center_40%]"
 						/>
 					</div>
-					<div className="absolute top-5 right-4 z-[1] sm:top-8 sm:right-8">
+					<div className="absolute top-6 right-5 z-[1] sm:top-8 sm:right-8">
 						<MoreClientsAccent />
 					</div>
 					<div className="absolute right-5 bottom-8 z-[1] max-w-[11rem] text-right sm:right-8 sm:bottom-10">
