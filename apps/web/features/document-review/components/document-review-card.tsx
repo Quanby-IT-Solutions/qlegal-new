@@ -173,12 +173,15 @@ function ReviewRequestFilesList({
 								<li
 									key={f.fileObjectId}
 									className={cn(
-										"bg-background border-border flex items-center gap-2 rounded-lg border px-2.5 text-xs",
+										"bg-background border-border flex flex-col gap-2 rounded-lg border px-2.5 text-xs sm:flex-row sm:items-center",
 										compact ? "py-2" : "py-2.5"
 									)}
 								>
 									<div className="min-w-0 flex-1">
-										<p className="truncate font-medium" title={f.displayName ?? "Document"}>
+										<p
+											className="truncate font-medium"
+											title={f.displayName ?? "Document"}
+										>
 											{f.displayName ?? "Document"}
 										</p>
 										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -205,7 +208,7 @@ function ReviewRequestFilesList({
 											) : null}
 										</div>
 									</div>
-									<div className="flex shrink-0 items-center gap-1">
+									<div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
 										<Button
 											type="button"
 											size="sm"
@@ -494,9 +497,14 @@ export function DocumentReviewCard({
 			<>
 				<Card size="sm" className={cn("flex h-full flex-col", cardClassName)}>
 					<CardHeader className="border-b pb-3">
-						<div className="flex items-start justify-between gap-2">
-							<CardTitle className="line-clamp-2 text-sm leading-snug">{r.title}</CardTitle>
-							<div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+						<div className="flex min-w-0 flex-col gap-2">
+							<CardTitle
+								className="min-w-0 text-sm leading-snug break-words [overflow-wrap:anywhere]"
+								title={r.title}
+							>
+								{r.title}
+							</CardTitle>
+							<div className="flex shrink-0 flex-wrap items-center gap-1.5">
 								{showConsultationBadge ? (
 									<Badge variant="outline" className="text-[10px]">
 										Consultation
@@ -507,7 +515,7 @@ export function DocumentReviewCard({
 								</Badge>
 							</div>
 						</div>
-						<CardDescription className="line-clamp-2 text-xs leading-snug">
+						<CardDescription className="line-clamp-3 text-xs leading-snug break-words">
 							{partyLine}
 						</CardDescription>
 					</CardHeader>
@@ -578,7 +586,9 @@ export function DocumentReviewCard({
 					</CardContent>
 
 					{hasCardActions ? (
-						<CardFooter className="flex flex-wrap gap-2 border-t">{actionButtons}</CardFooter>
+						<CardFooter className="flex flex-wrap gap-2 border-t [&>*]:shrink-0">
+							{actionButtons}
+						</CardFooter>
 					) : null}
 				</Card>
 				{reviewDialog}
@@ -590,34 +600,55 @@ export function DocumentReviewCard({
 		<>
 			<Card size="sm" className={cn("w-full", cardClassName)}>
 				<CardContent className="flex flex-col gap-3">
-					<div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-						<div className="min-w-0 flex-1 space-y-1">
-							<div className="flex flex-wrap items-center gap-2">
-								<h3 className="text-sm font-semibold wrap-break-word">{r.title}</h3>
-								{showConsultationBadge ? (
-									<Badge variant="outline" className="text-[10px]">
-										Consultation
+					<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+						<div className="min-w-0 flex-1 space-y-1.5">
+							<div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2">
+								<h3
+									className="min-w-0 flex-1 text-sm leading-snug font-semibold break-words [overflow-wrap:anywhere]"
+									title={r.title}
+								>
+									{r.title}
+								</h3>
+								<div className="flex shrink-0 flex-wrap items-center gap-1.5">
+									{showConsultationBadge ? (
+										<Badge variant="outline" className="text-[10px]">
+											Consultation
+										</Badge>
+									) : null}
+									<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
+										{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
 									</Badge>
-								) : null}
-								<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
-									{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
-								</Badge>
+								</div>
 							</div>
-							<p className="text-muted-foreground text-xs leading-snug">
-								{partyLine} · {formatTimestamp(r.createdAt)} · {sessionModeLabel(r.sessionMode)}
-								{quotedTotal !== null && (
+							<p className="text-muted-foreground text-xs leading-snug break-words">
+								{partyLine}
+								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+									·
+								</span>
+								{formatTimestamp(r.createdAt)}
+								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+									·
+								</span>
+								{sessionModeLabel(r.sessionMode)}
+								{quotedTotal !== null ? (
 									<>
-										{" · "}
+										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+											·
+										</span>
 										<span className="text-foreground font-medium">
 											{formatPhp(quotedTotal)}
 											{r.status === "approved" ? " accepted" : " quoted"}
 										</span>
 									</>
-								)}
+								) : null}
 							</p>
 						</div>
 
-						<div className="flex shrink-0 flex-wrap items-center gap-2">{actionButtons}</div>
+						{hasCardActions ? (
+							<div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:max-w-[min(100%,22rem)] lg:justify-end [&>*]:shrink-0">
+								{actionButtons}
+							</div>
+						) : null}
 					</div>
 
 					{r.status === "open" && (

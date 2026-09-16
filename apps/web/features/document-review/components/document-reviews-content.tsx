@@ -395,35 +395,38 @@ export function DocumentReviewsContent({
 					/>
 				) : null}
 
-				<div className="flex flex-wrap items-center justify-between gap-2">
-					<TabsList className="hidden h-auto w-full flex-wrap justify-start gap-1 sm:flex sm:w-auto">
-						{visibleTabs.map(t => (
-							<TabsTrigger
-								key={t.key}
-								value={t.key}
-								id={
-									t.key === "quote_sent" && showBookNotarizationActions && !isEnp
-										? tourAnchors.principalQuotedTab
-										: t.key === "approved" && showEnpIenDemo
-											? tourAnchors.ienSessionApprovedTab
-											: undefined
-								}
-								className="shrink-0"
-							>
-								{t.label}
-								<Badge variant="secondary" className="ml-1.5 text-[10px]">
-									{counts[t.key]}
-								</Badge>
-							</TabsTrigger>
-						))}
-					</TabsList>
-					<DocumentReviewStatusMobileFilter
-						activeTab={activeTab}
-						counts={counts}
-						tabs={visibleTabs}
-						onChange={setActiveTab}
-					/>
-					<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+				<div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+					<div className="min-w-0 flex-1">
+						{/* Override TabsList fixed h-8 so wrapped status chips don’t collide. */}
+						<TabsList className="hidden h-auto! w-full flex-wrap justify-start gap-1 group-data-horizontal/tabs:h-auto! sm:inline-flex">
+							{visibleTabs.map(t => (
+								<TabsTrigger
+									key={t.key}
+									value={t.key}
+									id={
+										t.key === "quote_sent" && showBookNotarizationActions && !isEnp
+											? tourAnchors.principalQuotedTab
+											: t.key === "approved" && showEnpIenDemo
+												? tourAnchors.ienSessionApprovedTab
+												: undefined
+									}
+									className="h-auto min-h-7 flex-none px-2.5 py-1"
+								>
+									{t.label}
+									<Badge variant="secondary" className="ml-1.5 text-[10px]">
+										{counts[t.key]}
+									</Badge>
+								</TabsTrigger>
+							))}
+						</TabsList>
+						<DocumentReviewStatusMobileFilter
+							activeTab={activeTab}
+							counts={counts}
+							tabs={visibleTabs}
+							onChange={setActiveTab}
+						/>
+					</div>
+					<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
 						{showBookNotarizationActions && !isEnp ? <BookNotarizationPageActions /> : null}
 						<div className="hidden sm:block">
 							<DocumentReviewLayoutToggle layout={layout} onChange={handleLayoutChange} />
