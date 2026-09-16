@@ -33,19 +33,6 @@ class DocumentListScreen extends StatefulWidget {
 
   final DateTime? now;
 
-  /// How stale the list is, in the words a person would use.
-  static String staleness(AppL10n l10n, DateTime retrievedAt, DateTime now) {
-    final Duration elapsed = now.difference(retrievedAt);
-    return switch (elapsed) {
-      _ when elapsed.inMinutes < 1 => l10n.docListRelativeJustNow,
-      _ when elapsed.inMinutes < 60 => l10n.docListRelativeMinutes(
-        elapsed.inMinutes,
-      ),
-      _ when elapsed.inHours < 24 => l10n.docListRelativeHours(elapsed.inHours),
-      _ => l10n.docListRelativeDays(elapsed.inDays),
-    };
-  }
-
   @override
   State<DocumentListScreen> createState() => _DocumentListScreenState();
 }
@@ -126,7 +113,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                     // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
                     // is read before the rows it qualifies rather than after them.
                     if (widget.list.isStale) ...<Widget>[
-                      _StaleNotice(
+                      QStaleNotice(
                         retrievedAt: widget.list.retrievedAt,
                         now: widget.now ?? DateTime.now(),
                       ),
@@ -383,50 +370,6 @@ class _FilterChip extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StaleNotice extends StatelessWidget {
-  const _StaleNotice({required this.retrievedAt, required this.now});
-
-  final DateTime? retrievedAt;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-    final DateTime? at = retrievedAt;
-
-    return Semantics(
-      liveRegion: true,
-      child: QCard(
-        tone: QCardTone.tinted,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            // Icon and words together — the notice must not depend on the tint (SF-07).
-            Icon(
-              Icons.cloud_off_outlined,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            Expanded(
-              child: Text(
-                at == null
-                    // Never invents a time. "Last updated" with a made-up value is worse
-                    // than admitting we do not know.
-                    ? l10n.docListOfflineNoticeUnknown
-                    : l10n.docListOfflineNotice(
-                        DocumentListScreen.staleness(l10n, at, now),
-                      ),
-                style: theme.textTheme.bodyMedium,
-              ),
-            ),
-          ],
         ),
       ),
     );

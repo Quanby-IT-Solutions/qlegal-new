@@ -25,6 +25,7 @@ export 'package:mobile/shared/widgets/q_progress_bar.dart';
 export 'package:mobile/shared/widgets/q_readable_width.dart';
 export 'package:mobile/shared/widgets/q_signature_image.dart';
 export 'package:mobile/shared/widgets/q_signature_pad.dart';
+export 'package:mobile/shared/widgets/q_stale_notice.dart';
 export 'package:mobile/shared/widgets/q_status_badge.dart';
 export 'package:mobile/shared/widgets/q_step_list.dart';
 export 'package:mobile/shared/widgets/q_tap_target.dart';

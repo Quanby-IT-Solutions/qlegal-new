@@ -621,7 +621,7 @@ void main() {
         (Duration(days: 4), '4 days ago'),
       ]) {
         expect(
-          DocumentListScreen.staleness(l10n, now.subtract(elapsed), now),
+          QStaleNotice.staleness(l10n, now.subtract(elapsed), now),
           expected,
           reason: elapsed.toString(),
         );
