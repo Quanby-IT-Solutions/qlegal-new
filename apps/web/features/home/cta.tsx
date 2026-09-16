@@ -9,7 +9,7 @@ import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const businessCtas = [
-	{ label: " Join QLegal for Business", href: "/register/business" as Route, primary: true },
+	{ label: "Join QLegal for Business", href: "/register?type=enterprise" as Route, primary: true },
 	{ label: "Talk to Sales", href: "/talk-to-sales" as Route, primary: false },
 	{ label: "Book an Enterprise Demo", href: "/talk-to-sales" as Route, primary: false },
 ] as const

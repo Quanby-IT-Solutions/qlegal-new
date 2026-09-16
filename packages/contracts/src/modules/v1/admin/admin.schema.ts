@@ -874,6 +874,7 @@ export const AdminSalesLeadSchema = z.object({
 	helpTopic: SalesLeadHelpTopicSchema,
 	helpDetails: z.string().nullable(),
 	status: SalesLeadStatusSchema,
+	enterpriseApplicationId: z.string().nullable().optional(),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 })

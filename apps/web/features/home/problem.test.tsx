@@ -55,7 +55,7 @@ describe("Problem", () => {
 		expect(firstCard?.querySelector("p")).toHaveClass("text-justify")
 		expect(screen.getByRole("link", { name: "Explore QLegal for Business" })).toHaveAttribute(
 			"href",
-			"/register/business"
+			"/register?type=enterprise"
 		)
 		expect(screen.queryByText("Explore Quanby Legal for Business")).not.toBeInTheDocument()
 	})
