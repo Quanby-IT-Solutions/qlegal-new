@@ -528,4 +528,86 @@ void main() {
       );
     });
   });
+
+  /// QA-HOME-1 AC3 — stale cached rows must say how old they are.
+  ///
+  /// Home rendered the cached list with nothing to mark it as cached, while the Documents
+  /// tab, over the same `DocumentListController` at the same moment, reported "last updated
+  /// 2 minutes ago". These assert the sentence, not merely that a widget appeared: the
+  /// defect was a missing message, so a test that only counted widgets would have passed
+  /// before the fix as well.
+  group('QA-HOME-1 — staleness on the recent list (AC3)', () {
+    HomeSummary stale({DateTime? retrievedAt, bool withRows = true}) =>
+        HomeSummary(
+          firstName: 'Maria',
+          isVerified: true,
+          documents: withRows
+              ? <HomeDocument>[
+                  const HomeDocument(
+                    id: '1',
+                    title: 'Authorization Letter',
+                    status: HomeDocumentStatus.inProgress,
+                  ),
+                ]
+              : const <HomeDocument>[],
+          documentsStale: true,
+          documentsRetrievedAt: retrievedAt,
+        );
+
+    testWidgets('cached rows carry the age of the list', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        home(
+          summary: stale(retrievedAt: morning.subtract(const Duration(minutes: 2))),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.text(
+          "You're offline. This list was last updated 2 minutes ago and may not be current.",
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a cache with no timestamp never invents one', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(home(summary: stale()));
+      await tester.pump();
+
+      expect(
+        find.text("You're offline. This list may not be current."),
+        findsOneWidget,
+      );
+      expect(find.textContaining('last updated'), findsNothing);
+    });
+
+    testWidgets('a fresh list says nothing about staleness', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(home());
+      await tester.pump();
+
+      expect(find.byType(QStaleNotice), findsNothing);
+    });
+
+    testWidgets('no rows means no notice — it would date a list nobody can see', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        home(
+          summary: stale(
+            retrievedAt: morning.subtract(const Duration(minutes: 2)),
+            withRows: false,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(QStaleNotice), findsNothing);
+    });
+  });
 }

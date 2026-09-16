@@ -173,6 +173,21 @@ class HomeDashboard extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xs),
 
+                  // FR-DOC-09 / NFR-OFF-04 — above the rows it qualifies, so it is read
+                  // before them rather than after (the same placement DOC-2 uses).
+                  //
+                  // **Only where there are rows to qualify.** With no rows the honest
+                  // states are already drawn: the empty card when the list is known to be
+                  // empty, and "See all" while it is unknown. A "last updated" line over an
+                  // absence would date a list the user cannot see.
+                  if (summary.documentsStale && summary.documents.isNotEmpty) ...<Widget>[
+                    QStaleNotice(
+                      retrievedAt: summary.documentsRetrievedAt,
+                      now: now ?? DateTime.now(),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+
                   // **Only when the list is known to be empty** (`documentsUnknown`).
                   // Home used to say "Nothing here yet" from a field nothing ever filled;
                   // now it can still be asked before the list has been answered, and

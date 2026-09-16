@@ -63,6 +63,8 @@ class HomeSummary {
     this.firstName,
     this.documents = const <HomeDocument>[],
     this.documentsUnknown = false,
+    this.documentsStale = false,
+    this.documentsRetrievedAt,
     this.isVerified = false,
   });
 
@@ -81,6 +83,19 @@ class HomeSummary {
   /// lie*. Home is where that lie would be told, so it carries the distinction rather than
   /// flattening it into `documents.isEmpty`.
   final bool documentsUnknown;
+
+  /// Whether the rows on show came from the cache rather than a fresh answer.
+  ///
+  /// **Distinct from [documentsUnknown], which is the *empty* end of the same signal.**
+  /// Unknown means the list has never been answered and Home must not claim emptiness;
+  /// stale means Home has real rows to draw and must say how old they are. QA-HOME-1 found
+  /// the second case silent: the same cached list rendered on Home with no timestamp while
+  /// the Documents tab reported "last updated 2 minutes ago".
+  final bool documentsStale;
+
+  /// When the server last answered. Null when the cache carries no timestamp, which
+  /// [QStaleNotice] renders as "may not be current" rather than inventing a time.
+  final DateTime? documentsRetrievedAt;
 
   /// Whether identity verification is complete.
   ///
