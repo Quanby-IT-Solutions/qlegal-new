@@ -272,6 +272,7 @@ export class EnterpriseApplicationsService {
 			customSchedule2: row.customSchedule2,
 			customSchedule3: row.customSchedule3,
 			approximateAttendees: row.approximateAttendees,
+			signatureDataUrl: row.signatureDataUrl,
 			signatoryPrintedName: row.signatoryPrintedName,
 			designatedCorporateTitle: row.designatedCorporateTitle,
 			signedAtDate: row.signedAtDate,

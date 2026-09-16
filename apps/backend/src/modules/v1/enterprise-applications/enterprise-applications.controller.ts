@@ -111,10 +111,11 @@ export class EnterpriseApplicationsDocumentDownloadController {
 			documentId,
 		})
 		const buffer = Buffer.from(doc.contentBase64, "base64")
+		const inline = String(res.req.query["inline"] ?? "") === "1"
 		res.setHeader("Content-Type", doc.mimeType)
 		res.setHeader(
 			"Content-Disposition",
-			`attachment; filename="${doc.fileName.replace(/"/g, "")}"`
+			`${inline ? "inline" : "attachment"}; filename="${doc.fileName.replace(/"/g, "")}"`
 		)
 		res.send(buffer)
 	}
