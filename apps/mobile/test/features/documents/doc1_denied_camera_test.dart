@@ -10,12 +10,17 @@ import 'package:mobile/core/shell/connectivity.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/documents/data/document_picker.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
+import 'package:mobile/features/documents/domain/upload_constraints.dart';
 import 'package:mobile/features/documents/data/upload_manager.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
+import 'package:mobile/features/documents/presentation/screens/add_document_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/onboarding/domain/camera_permission.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
+
+import '../../support/harness.dart';
+import '../../support/snapshot_harness.dart';
 
 /// QA-DOC-1 AC5 — what a user gets when the camera has been refused.
 ///
@@ -239,6 +244,33 @@ void main() {
         reason:
             'documents used to discover a refused camera by opening the picker and '
             'watching it fail, and then report it through a snackbar it could not show',
+      );
+    });
+
+    /// The state a user actually lands on, at the sizes AC-A-01 asks for.
+    testWidgets('the recovery, as a phone shows it', (WidgetTester tester) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'doc-1/add-document-camera-denied',
+        chrome: PumpChrome.bare,
+        builder: (BuildContext context) => AnalyticsScope(
+          service: AnalyticsService(
+            sink: RecordingAnalyticsSink(),
+            consent: AnalyticsConsent.unknown,
+            releaseTag: const ReleaseTag(
+              version: '1.0.0',
+              build: '1',
+              environment: 'test',
+            ),
+          ),
+          child: AddDocumentScreen(
+            onChoose: (DocumentSource _) {},
+            onBack: () {},
+            constraints: const UploadConstraints.undecided(),
+            isCameraDenied: true,
+            onOpenSettings: () {},
+          ),
+        ),
       );
     });
   });
