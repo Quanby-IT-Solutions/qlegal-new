@@ -16,6 +16,11 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// upload attempt", and the earliest honest moment is before the picker opens. A user who
 /// spends two minutes finding a file only to be told it is the wrong kind has been failed
 /// by the screen, not by the file.
+///
+/// **Which is a statement about position, and it was only ever true on a big phone.** The
+/// notice shipped as the last widget in the column, below all three routes, where on the
+/// smallest supported screen it sat below the fold at every font scale. `DOC1-T07` asserts
+/// the geometry so the intent above cannot drift from the layout again.
 class AddDocumentScreen extends StatelessWidget {
   const AddDocumentScreen({
     super.key,
@@ -180,6 +185,27 @@ class AddDocumentScreen extends StatelessWidget {
                         const SizedBox(height: AppSpacing.md),
                       ],
 
+                      // **Above the routes, not under them** (QA-DOC-1 AC1). The notice
+                      // was the last thing in the column, and on a 375x667 screen — the
+                      // smallest TS-02 supports — that put it 10 logical pixels below the
+                      // fold at 100% and 694 below at 200%. So a user tapped a source and
+                      // the OS picker opened over a sentence they had never seen, which is
+                      // the one thing the criterion asks for. This screen's own comment
+                      // already said the limits are stated "before anything is chosen";
+                      // only the placement disagreed.
+                      //
+                      // Under the refusal on purpose: when a file has just been turned
+                      // away, "what you can add" is the answer to the question the refusal
+                      // raises.
+                      QCard(
+                        tone: QCardTone.tinted,
+                        child: Text(
+                          limitsFor(l10n, constraints),
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+
                       for (final DocumentSource source in DocumentSource.values)
                         Padding(
                           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -194,14 +220,6 @@ class AddDocumentScreen extends StatelessWidget {
                           ),
                         ),
 
-                      const SizedBox(height: AppSpacing.md),
-                      QCard(
-                        tone: QCardTone.tinted,
-                        child: Text(
-                          limitsFor(l10n, constraints),
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                      ),
                     ],
                   ),
                 ),

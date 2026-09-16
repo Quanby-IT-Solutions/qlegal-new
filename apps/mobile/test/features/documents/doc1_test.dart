@@ -100,11 +100,18 @@ void main() {
       );
       await tester.pump();
 
+      // **Scrolled to, then tapped.** QA-DOC-1 AC1 moved the limits notice above the
+      // three routes, which pushes the last one below the fold on the smallest supported
+      // screen. That is permitted — SF-03 forbids a control that is *unreachable*, not one
+      // the user scrolls to — and `ensureVisible` is what a user does with their thumb. A
+      // bare `tap` would assert the stricter thing the screen has never promised.
       for (final String label in <String>[
         'Take photos of paper pages',
         'Choose a file on this phone',
         'From Google Drive or iCloud',
       ]) {
+        await tester.ensureVisible(find.text(label));
+        await tester.pump();
         await tester.tap(find.text(label));
         await tester.pump();
       }
