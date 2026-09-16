@@ -164,6 +164,7 @@ export function Navbar({
 									item.href.startsWith("#") ? (
 										<SheetClose
 											key={`${item.label}-${item.href}`}
+											nativeButton={false}
 											render={
 												<a
 													href={item.href}
@@ -179,6 +180,7 @@ export function Navbar({
 									) : (
 										<SheetClose
 											key={`${item.label}-${item.href}`}
+											nativeButton={false}
 											render={
 												<Link
 													href={item.href as Route}
@@ -197,6 +199,7 @@ export function Navbar({
 									<>
 										<div className="bg-border my-2 h-px" aria-hidden />
 										<SheetClose
+											nativeButton={false}
 											render={
 												<Link
 													href={"/login" as Route}
@@ -210,6 +213,7 @@ export function Navbar({
 											Sign In
 										</SheetClose>
 										<SheetClose
+											nativeButton={false}
 											render={
 												<Link
 													href={"/register" as Route}
