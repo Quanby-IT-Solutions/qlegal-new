@@ -102,10 +102,37 @@ class DocumentListController extends _$DocumentListController {
   /// fail independently, so an empty result can mean "you have no documents" or "both
   /// requests failed" — and overwriting a good cache with the second would delete the
   /// user's list from the screen they are looking at.
+  ///
+  /// **Keeping the rows is not the same as keeping the claim** (QA-DOC-2 F2). Guarding the
+  /// rows was right and stays; what went with them was `isStale`, the one field whose job
+  /// is to say the list may be out of date. `isStale` is set in exactly four places, and
+  /// the only one that can fire while the app is open is `HttpDocumentSource` reporting
+  /// that every source failed — which is precisely the answer this branch discarded. So a
+  /// connection lost with the list on screen left it looking freshly fetched: no "last
+  /// updated" anywhere, on the Documents tab or on Home, which reads the same flag
+  /// (`home_route.dart`, QA-HOME-1 AC3). Watched on a real phone at 14:55, pulling to
+  /// refresh in airplane mode.
   Future<void> refresh() async {
     final DocumentList fresh = await ref.read(documentSourceProvider).fetch();
     if (fresh.documents.isEmpty &&
         (state.value?.documents.isNotEmpty ?? false)) {
+      // **Only the source gets to say the fetch failed.** An empty result is ambiguous on
+      // the rows alone, which is why `_safely` reports it: `isStale` distinguishes "every
+      // route failed" from "the server says you have none". Marking the list stale on the
+      // second would put a "saved earlier" notice over a list the server had just
+      // confirmed.
+      final DocumentList current = state.value!;
+      if (fresh.isStale && !current.isStale) {
+        state = AsyncData<DocumentList>(
+          DocumentList(
+            documents: current.documents,
+            // The last time the server actually answered, which is what the notice reads
+            // to say how old these rows are. `fresh.retrievedAt` is null here by design.
+            retrievedAt: current.retrievedAt,
+            isStale: true,
+          ),
+        );
+      }
       return;
     }
     state = AsyncValue<DocumentList>.data(fresh);
