@@ -2880,28 +2880,28 @@ abstract class AppL10n {
   /// **'That\'s already its name.'**
   String get docRenameUnchanged;
 
-  /// DOC-3 / SF-24 — the entry to the confirmation, never the deletion itself.
+  /// DOC-3 / SF-24 — the entry to the confirmation, never the action itself. DEVIATES from mock_doc_preview.png's 'Delete' (QA-DOC-2 F4): the server has no delete, only `document-review-requests/{id}/cancel`, so a button saying Delete described something the app has never been able to do.
   ///
   /// In en, this message translates to:
-  /// **'Delete'**
+  /// **'Withdraw this request'**
   String get docDeleteAction;
 
-  /// DOC-3 / SF-24 — verbatim from mock_doc_preview.png.
+  /// DOC-3 / SF-24. DEVIATES from mock_doc_preview.png's 'Delete this document?' — see docDeleteAction. The document is not destroyed; the request for it is taken back.
   ///
   /// In en, this message translates to:
-  /// **'Delete this document?'**
+  /// **'Withdraw this request?'**
   String get docDeleteTitle;
 
-  /// DOC-3 / SF-24 — verbatim from mock_doc_preview.png. NAMES the document and states irreversibility, which are two of the four clauses SF-24 requires.
+  /// DOC-3 / SF-24 — NAMES the document and states the consequence, two of the four clauses SF-24 requires. DEVIATES from mock_doc_preview.png (QA-DOC-2 F4), which said 'will be removed. This cannot be undone.' Both halves of that were untrue: nothing was removed, and the row returned on the next refresh. What the server does is set the status to cancelled, so the row stays and the status changes — and saying so is what stops the user going looking for a document they were told was gone.
   ///
   /// In en, this message translates to:
-  /// **'\"{title}\" will be removed. This cannot be undone.'**
+  /// **'\"{title}\" will be withdrawn, so no notary will act on it. It stays in your list, marked Cancelled.'**
   String docDeleteConsequence(String title);
 
-  /// DOC-3 / SF-24 — the destructive verb, verbatim from the mock and from the criterion. Never OK, never Yes.
+  /// DOC-3 / SF-24 — the verb, never OK and never Yes. DEVIATES from the mock's 'Delete document' — see docDeleteAction.
   ///
   /// In en, this message translates to:
-  /// **'Delete document'**
+  /// **'Withdraw request'**
   String get docDeleteConfirm;
 
   /// DOC-3 / SF-24 — the safe option, verbatim from the mock. Presented first.
@@ -2910,11 +2910,17 @@ abstract class AppL10n {
   /// **'Keep it'**
   String get docDeleteKeep;
 
-  /// DOC-3 — announced after the deletion, because a screen disappearing is not the same as being told what happened.
+  /// DOC-3 — announced after the action, because a screen disappearing is not the same as being told what happened. DEVIATES from the mock's 'was deleted' for the reason in docDeleteConsequence.
   ///
   /// In en, this message translates to:
-  /// **'\"{title}\" was deleted.'**
+  /// **'\"{title}\" was withdrawn.'**
   String docDeleteDone(String title);
+
+  /// QA-DOC-2 F4 — the cancel endpoint refuses a request that has moved past open, pending or quote_sent, and the connection can fail like any other. Saying so beats a control that appears to have done nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t withdraw that just now. Please try again.'**
+  String get docWithdrawFailed;
 
   /// REQ-1 — the instrument label required by documents[].documentType. Asked in plain words because 'instrument' is the legal term, not the everyday one.
   ///

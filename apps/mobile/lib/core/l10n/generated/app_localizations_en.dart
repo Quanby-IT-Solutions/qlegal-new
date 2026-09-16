@@ -1649,26 +1649,30 @@ class AppL10nEn extends AppL10n {
   String get docRenameUnchanged => 'That\'s already its name.';
 
   @override
-  String get docDeleteAction => 'Delete';
+  String get docDeleteAction => 'Withdraw this request';
 
   @override
-  String get docDeleteTitle => 'Delete this document?';
+  String get docDeleteTitle => 'Withdraw this request?';
 
   @override
   String docDeleteConsequence(String title) {
-    return '\"$title\" will be removed. This cannot be undone.';
+    return '\"$title\" will be withdrawn, so no notary will act on it. It stays in your list, marked Cancelled.';
   }
 
   @override
-  String get docDeleteConfirm => 'Delete document';
+  String get docDeleteConfirm => 'Withdraw request';
 
   @override
   String get docDeleteKeep => 'Keep it';
 
   @override
   String docDeleteDone(String title) {
-    return '\"$title\" was deleted.';
+    return '\"$title\" was withdrawn.';
   }
+
+  @override
+  String get docWithdrawFailed =>
+      'We couldn\'t withdraw that just now. Please try again.';
 
   @override
   String get reqInstrumentTitle => 'What kind of document is this?';
@@ -5228,26 +5232,30 @@ class AppL10nEnXa extends AppL10nEn {
   String get docRenameUnchanged => '«Ţĥáţ\'š áļřéáðÿ îţš ñámé. ng ang mga»';
 
   @override
-  String get docDeleteAction => '«Ðéļéţé ng»';
+  String get docDeleteAction => '«Ŵîţĥðřáŵ ţĥîš řéqûéšţ ng ang mga»';
 
   @override
-  String get docDeleteTitle => '«Ðéļéţé ţĥîš ðôçûméñţ? ng ang mga»';
+  String get docDeleteTitle => '«Ŵîţĥðřáŵ ţĥîš řéqûéšţ? ng ang mga»';
 
   @override
   String docDeleteConsequence(String title) {
-    return '«\"$title\" ŵîļļ bé řémôvéð. Ţĥîš çáññôţ bé ûñðôñé. ng ang mga sa ay»';
+    return '«\"$title\" ŵîļļ bé ŵîţĥðřáŵñ, šô ñô ñôţářÿ ŵîļļ áçţ ôñ îţ. Îţ šţáÿš îñ ÿôûř ļîšţ, mářķéð Çáñçéļļéð. ng ang mga sa ay at ito para ng ang mga»';
   }
 
   @override
-  String get docDeleteConfirm => '«Ðéļéţé ðôçûméñţ ng ang»';
+  String get docDeleteConfirm => '«Ŵîţĥðřáŵ řéqûéšţ ng ang»';
 
   @override
   String get docDeleteKeep => '«Ķéép îţ ng»';
 
   @override
   String docDeleteDone(String title) {
-    return '«\"$title\" ŵáš ðéļéţéð. ng ang»';
+    return '«\"$title\" ŵáš ŵîţĥðřáŵñ. ng ang»';
   }
+
+  @override
+  String get docWithdrawFailed =>
+      '«Ŵé çôûļðñ\'ţ ŵîţĥðřáŵ ţĥáţ ĵûšţ ñôŵ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»';
 
   @override
   String get reqInstrumentTitle =>

@@ -302,6 +302,15 @@ abstract interface class RequestClient {
   /// Declines it, with the reason the contract requires (1–2000 characters).
   Future<void> declineReviewQuote(String requestId, {required String reason});
 
+  /// Withdraws a request the user no longer wants (QA-DOC-2 F4).
+  ///
+  /// **The server has no delete, and that is the right shape.** A notarisation request an
+  /// ENP may already have read is not something a client gets to erase; what they get to
+  /// do is take it back. `cancel` is the endpoint built for exactly that — it refuses
+  /// anyone but the request's own client, and refuses a request that has moved past
+  /// `open`, `pending` or `quote_sent`.
+  Future<void> cancelReviewRequest(String requestId);
+
   /// Opens a checkout for a priced quote (`WN-186`).
   ///
   /// Two calls behind one method, because they are one step to the user and neither is
@@ -353,6 +362,10 @@ class HttpRequestClient implements RequestClient {
       '${reviewRequestEndpoint(id)}/accept-quote';
   static String declineReviewQuoteEndpoint(String id) =>
       '${reviewRequestEndpoint(id)}/decline-quote';
+
+  /// `POST /document-review-requests/{id}/cancel` — the contract's own path.
+  static String cancelReviewRequestEndpoint(String id) =>
+      '${reviewRequestEndpoint(id)}/cancel';
 
   static String quoteAppointmentEndpoint(String id) =>
       '${reviewRequestEndpoint(id)}/quote-appointment';
@@ -468,6 +481,13 @@ class HttpRequestClient implements RequestClient {
       declineReviewQuoteEndpoint(requestId),
       data: <String, Object?>{'declineReason': reason},
     );
+  }
+
+  @override
+  Future<void> cancelReviewRequest(String requestId) async {
+    // The id travels in the path, and the contract's input is the id alone — so there is
+    // no body to send.
+    await _dio.post<Object?>(cancelReviewRequestEndpoint(requestId));
   }
 
   @override
@@ -753,6 +773,10 @@ class UnavailableRequestClient implements RequestClient {
 
   @override
   Future<List<RequestDocumentType>> documentTypes(String enpId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> cancelReviewRequest(String requestId) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override

@@ -37,7 +37,13 @@ class DocumentPreviewScreen extends StatefulWidget {
   final void Function(String title) onRename;
 
   /// Called **only** after the SF-24 confirmation has been given.
-  final VoidCallback onDelete;
+  ///
+  /// **Null where the request cannot be withdrawn** (QA-DOC-2 F4). The server has no
+  /// delete; what a client may do is cancel their own review request, and only while it is
+  /// `open`, `pending` or `quote_sent`. An appointment or a quicksign project is not
+  /// covered by that endpoint, so those rows get no control rather than one that would
+  /// promise something nothing can do — the same rule [onOpen] already follows.
+  final VoidCallback? onDelete;
 
   final VoidCallback onGetHelp;
 
@@ -104,7 +110,7 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     if (!confirmed || !mounted) return;
 
     QSemantics.announce(context, l10n.docDeleteDone(widget.document.title));
-    widget.onDelete();
+    widget.onDelete?.call();
   }
 
   void _saveName() {
@@ -435,11 +441,17 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
       onPressed: () => setState(() => _renaming = true),
       analyticsAction: 'open_rename',
     );
-    final Widget delete = QButton.destructive(
-      label: l10n.docDeleteAction,
-      onPressed: _confirmDelete,
-      analyticsAction: 'open_delete_confirmation',
-    );
+    // **No control at all, rather than a disabled one** (QA-DOC-2 F4). A greyed-out button
+    // invites the user to work out what would enable it; for a document that simply cannot
+    // be withdrawn there is no answer to find.
+    final Widget? delete = widget.onDelete == null
+        ? null
+        : QButton.destructive(
+            label: l10n.docDeleteAction,
+            onPressed: _confirmDelete,
+            analyticsAction: 'open_delete_confirmation',
+          );
+    if (delete == null) return rename;
 
     // SF-11's generous separation either way: the neighbour of a destructive control gets
     // `destructiveNeighbourSpacing` rather than the ordinary minimum, because a mis-tap

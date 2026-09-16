@@ -15,6 +15,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/documents/data/document_list_cache.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
@@ -23,6 +24,7 @@ import 'package:mobile/features/documents/data/http_document_source.dart';
 import 'package:mobile/features/documents/data/resumable_uploader.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
+import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/document_preview_screen.dart';
 
@@ -293,6 +295,37 @@ class DocumentListRoute extends ConsumerWidget {
 
   static void _ignore(DocumentSummary _) {}
 
+  /// Withdraws a request, then shows the user what the server now says (QA-DOC-2 F4).
+  ///
+  /// **The list is refreshed rather than edited.** Cancelling does not remove the row, it
+  /// sets its status to `cancelled` — so the honest outcome is the row still there, reading
+  /// "Cancelled", which is what the confirmation now promises. Removing it locally first
+  /// would show the user the old lie for as long as the round trip took, and then put the
+  /// row back.
+  static Future<void> _withdraw(
+    BuildContext context,
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final NavigatorState navigator = Navigator.of(context);
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(context);
+    final String failed = context.l10n.docWithdrawFailed;
+
+    try {
+      await ref.read(requestClientProvider).cancelReviewRequest(document.id);
+    } on Object {
+      // **Says so, and stays put.** The endpoint refuses a request that has already moved
+      // on — an ENP may have claimed it between the list being fetched and the button
+      // being pressed — and popping back to a list that still shows the document with no
+      // explanation is how a user concludes the app ignored them.
+      messenger?.showSnackBar(SnackBar(content: Text(failed)));
+      return;
+    }
+
+    await ref.read(documentListControllerProvider.notifier).refresh();
+    navigator.pop();
+  }
+
   /// DOC-3's preview, over the list rather than as a tab.
   ///
   /// A pushed route, so Back returns to the list with the scroll position and the search
@@ -325,12 +358,20 @@ class DocumentListRoute extends ConsumerWidget {
           onRename: (String title) => ref
               .read(documentListControllerProvider.notifier)
               .rename(document.id, title),
-          onDelete: () async {
-            await ref
-                .read(documentListControllerProvider.notifier)
-                .remove(document.id);
-            if (context.mounted) Navigator.of(context).pop();
-          },
+          // **Told to the server, not only to the list** (QA-DOC-2 F4).
+          //
+          // This removed the row locally and wrote the shortened list to the cache, and
+          // nothing else. The app makes no DELETE request anywhere, so the document stayed
+          // exactly where it was and came back on the next refresh — under a confirmation
+          // that had just said "This cannot be undone". Watched on a real phone: five
+          // rows, withdraw one, four rows, pull, five rows.
+          //
+          // Only a review request can be withdrawn, and only by its own client: `cancel`
+          // refuses anyone else and refuses a request past `open`, `pending` or
+          // `quote_sent`. An appointment or quicksign row gets no control at all.
+          onDelete: document.kind == DocumentRowKind.reviewRequest
+              ? () => _withdraw(context, ref, document)
+              : null,
           onGetHelp: onGetHelp,
         ),
       ),

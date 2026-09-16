@@ -233,33 +233,37 @@ void main() {
 
   group('DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2)', () {
     testWidgets(
-      'names the document, states irreversibility, safe option first',
+      'names the document, states the consequence, safe option first',
       (WidgetTester tester) async {
         int deleted = 0;
         await tester.pumpWidget(wrap(threePages, onDelete: () => deleted++));
         await tester.pump();
 
-        await tester.ensureVisible(find.text('Delete'));
+        await tester.ensureVisible(find.text('Withdraw this request'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Delete'));
+        await tester.tap(find.text('Withdraw this request'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Delete this document?'), findsOneWidget);
+        expect(find.text('Withdraw this request?'), findsOneWidget);
         expect(
-          find.textContaining('"Deed of Sale.pdf" will be removed'),
+          find.textContaining('"Deed of Sale.pdf" will be withdrawn'),
           findsOneWidget,
           reason: 'SF-24: the confirmation names the specific document',
         );
-        expect(find.textContaining('This cannot be undone'), findsOneWidget);
+        // **The consequence, not a false promise of erasure** (QA-DOC-2 F4). This asserted
+        // "This cannot be undone", which was untrue twice over: the server was never told,
+        // and the row returned on the next refresh. SF-24 wants the consequence stated, and
+        // the true one is that the request stops and the row stays, marked Cancelled.
+        expect(find.textContaining('marked Cancelled'), findsOneWidget);
 
         // Safe first, in reading and in traversal order.
         expect(
           tester.getTopLeft(find.text('Keep it')).dy,
-          lessThan(tester.getTopLeft(find.text('Delete document')).dy),
+          lessThan(tester.getTopLeft(find.text('Withdraw request')).dy),
         );
 
         expect(
-          find.text('Delete document'),
+          find.text('Withdraw request'),
           findsOneWidget,
           reason: 'the destructive verb is labelled — never OK, never Yes',
         );
@@ -275,15 +279,15 @@ void main() {
       await tester.pumpWidget(wrap(threePages, onDelete: () => deleted++));
       await tester.pump();
 
-      await tester.ensureVisible(find.text('Delete'));
+      await tester.ensureVisible(find.text('Withdraw this request'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
+      await tester.tap(find.text('Withdraw this request'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Keep it'));
       await tester.pumpAndSettle();
 
       expect(deleted, 0);
-      expect(find.text('Delete this document?'), findsNothing);
+      expect(find.text('Withdraw this request?'), findsNothing);
     });
 
     testWidgets('confirming deletes exactly once', (WidgetTester tester) async {
@@ -291,11 +295,11 @@ void main() {
       await tester.pumpWidget(wrap(threePages, onDelete: () => deleted++));
       await tester.pump();
 
-      await tester.ensureVisible(find.text('Delete'));
+      await tester.ensureVisible(find.text('Withdraw this request'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
+      await tester.tap(find.text('Withdraw this request'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete document'));
+      await tester.tap(find.text('Withdraw request'));
       await tester.pumpAndSettle();
 
       expect(deleted, 1);
@@ -306,9 +310,9 @@ void main() {
     ) async {
       await tester.pumpWidget(wrap(threePages));
       await tester.pump();
-      await tester.ensureVisible(find.text('Delete'));
+      await tester.ensureVisible(find.text('Withdraw this request'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
+      await tester.tap(find.text('Withdraw this request'));
       await tester.pumpAndSettle();
 
       expect(
@@ -327,7 +331,7 @@ void main() {
       await tester.pump();
 
       final double gap =
-          tester.getTopLeft(find.widgetWithText(QButton, 'Delete')).dx -
+          tester.getTopLeft(find.widgetWithText(QButton, 'Withdraw this request')).dx -
           tester.getBottomRight(find.widgetWithText(QButton, 'Rename')).dx;
       expect(
         gap,
