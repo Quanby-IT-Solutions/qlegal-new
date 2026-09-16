@@ -26,6 +26,7 @@ import type {
 	RegisterEnterpriseIntakeTemplate,
 	UpsertEnterpriseIntakeWorkflow,
 } from "@repo/contracts"
+import { DEFAULT_SIGNER_ADMISSION_MODE } from "@repo/contracts"
 import {
 	clientProfiles,
 	documentReviewRequests,
@@ -163,6 +164,7 @@ export class EnterpriseIntakeService {
 			notarizationType: row.notarizationType as EnterpriseIntakeWorkflow["notarizationType"],
 			enpDocumentTypeIds: parseDocumentTypeIds(row.enpDocumentTypeIdsJson),
 			downstreamKind: row.downstreamKind,
+			signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 			isActive: row.isActive,
 		}
 	}
@@ -293,6 +295,7 @@ export class EnterpriseIntakeService {
 			notarizationType: input.notarizationType,
 			enpDocumentTypeIdsJson: input.enpDocumentTypeIds,
 			downstreamKind: input.downstreamKind,
+			signerAdmissionMode: input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 			isActive: input.isActive,
 			updatedAt: now,
 		}
@@ -934,6 +937,7 @@ export class EnterpriseIntakeService {
 					},
 				],
 				proposedSlots: [],
+				signerAdmissionMode: workflow.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 			})
 
 			await db

@@ -5,11 +5,13 @@ import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 import {
 	clampPreSignedSessionSignerCount,
 	defaultSessionSignerRoles,
+	DEFAULT_SIGNER_ADMISSION_MODE,
 	normalizeEdstCount,
 	pickSessionSignerRolesForEstimate,
 	resolveQuotedFeeAndEdst,
 	sessionUsesVideoMeeting,
 	validateSessionSignerRolesForSigningMode,
+	validateSignerAdmissionMode,
 	type AcceptDocumentReviewQuote,
 	type AcceptDocumentReviewQuoteResponse,
 	type AdvanceDocumentReviewQuicksignResponse,
@@ -55,6 +57,7 @@ import {
 	firmSubOrgIdForClientUser,
 	firmSubOrgIdForEnpUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { resolveEnpSubOrgKind } from "@/modules/v1/sub-orgs/lib/resolve-enp-sub-org-kind"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
@@ -524,6 +527,26 @@ export class DocumentReviewRequestsService {
 			{ skipTotalSizeLimit: appointmentPurpose === "consultation" }
 		)
 
+		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
+		if (signerAdmissionMode === "queued_1to1") {
+			if (!targetEnpId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Queued signer admission requires a designated enterprise ENP",
+				})
+			}
+			const enpSubOrgKind = await resolveEnpSubOrgKind(targetEnpId)
+			const modeError = validateSignerAdmissionMode({
+				mode: signerAdmissionMode,
+				enpSubOrgKind,
+				sessionMode: input.sessionMode,
+			})
+			if (modeError) {
+				throw new ORPCError("BAD_REQUEST", { message: modeError })
+			}
+		} else {
+			signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
+		}
+
 		// Keep every client upload as a separate review file (even byte-identical PDFs).
 		const seenFileIds = new Set<string>()
 		const uniqueDocuments = input.documents.filter(doc => {
@@ -558,6 +581,7 @@ export class DocumentReviewRequestsService {
 				status: targetEnpId ? "pending" : "open",
 				proposedSlots,
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
+				signerAdmissionMode,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -674,6 +698,21 @@ export class DocumentReviewRequestsService {
 			{ skipTotalSizeLimit: appointmentPurpose === "consultation" }
 		)
 
+		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
+		if (signerAdmissionMode === "queued_1to1") {
+			const enpSubOrgKind = await resolveEnpSubOrgKind(enpId)
+			const modeError = validateSignerAdmissionMode({
+				mode: signerAdmissionMode,
+				enpSubOrgKind,
+				sessionMode: input.sessionMode,
+			})
+			if (modeError) {
+				throw new ORPCError("BAD_REQUEST", { message: modeError })
+			}
+		} else {
+			signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
+		}
+
 		const seenFileIds = new Set<string>()
 		const uniqueDocuments = input.documents.filter(doc => {
 			if (seenFileIds.has(doc.fileObjectId)) return false
@@ -707,6 +746,7 @@ export class DocumentReviewRequestsService {
 				status: "pending",
 				proposedSlots,
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
+				signerAdmissionMode,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -1079,6 +1119,24 @@ export class DocumentReviewRequestsService {
 			input.notarizationType ?? input.lineItems[0]?.notarizationType ?? row.notarizationType
 		const quoteSigningMode = deriveReviewSigningModeFromQuoteLineItems(input.lineItems)
 
+		let signerAdmissionMode = row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
+		if (input.signerAdmissionMode !== undefined) {
+			signerAdmissionMode = input.signerAdmissionMode
+			if (signerAdmissionMode === "queued_1to1") {
+				const enpSubOrgKind = await resolveEnpSubOrgKind(requireAssignedEnpUserId(row))
+				const modeError = validateSignerAdmissionMode({
+					mode: signerAdmissionMode,
+					enpSubOrgKind,
+					sessionMode: row.sessionMode,
+				})
+				if (modeError) {
+					throw new ORPCError("BAD_REQUEST", { message: modeError })
+				}
+			} else {
+				signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
+			}
+		}
+
 		const [updated] = await db
 			.update(documentReviewRequests)
 			.set({
@@ -1088,6 +1146,7 @@ export class DocumentReviewRequestsService {
 				expectedSessionSignerCount: quoteSignerCount,
 				sessionSignerRoles: quoteSignerRoles,
 				sessionSignerSlots: quoteSignerSlots,
+				signerAdmissionMode,
 				quoteSentAt: now,
 				quoteNotes: input.notes?.trim() || null,
 				quoteProposedSlots,
@@ -1220,7 +1279,9 @@ export class DocumentReviewRequestsService {
 					fallbackScheduledAt: scheduledAt.toISOString(),
 				})
 				const shouldSplitRen =
-					!areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
+					(current.signerAdmissionMode ?? "shared_room") !== "queued_1to1" &&
+					!areSignerSchedulesShared(slots) &&
+					nonEnpSessionSignerSlots(slots).length > 0
 				if (shouldSplitRen) {
 					await createRenChildMeetingsForSplitSchedules({
 						parentAppointmentId: current.approvedAppointmentId,
@@ -1390,7 +1451,9 @@ export class DocumentReviewRequestsService {
 				fallbackScheduledAt: scheduledAt.toISOString(),
 			})
 			const shouldSplitRen =
-				!areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
+				(row.signerAdmissionMode ?? "shared_room") !== "queued_1to1" &&
+				!areSignerSchedulesShared(slots) &&
+				nonEnpSessionSignerSlots(slots).length > 0
 
 			if (feeTotal > 0) {
 				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
@@ -1927,6 +1990,7 @@ export class DocumentReviewRequestsService {
 					sessionSignerRoles: row.sessionSignerRoles,
 					fallbackScheduledAt: input.scheduledAt.toISOString(),
 				}),
+				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -3165,6 +3229,7 @@ export class DocumentReviewRequestsService {
 					sessionSignerRoles: row.sessionSignerRoles,
 					fallbackScheduledAt: scheduledAt.toISOString(),
 				}),
+				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -3856,6 +3921,7 @@ export class DocumentReviewRequestsService {
 					fallbackScheduledAt:
 						dateToIsoOrNull(row.quoteScheduledAt) ?? dateToIsoOrEpoch(row.createdAt),
 				}),
+				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				respondedAt: dateToIsoOrNull(row.respondedAt),
 				files: filesByRequest.get(row.id) ?? [],
 				createdAt: dateToIsoOrEpoch(row.createdAt),

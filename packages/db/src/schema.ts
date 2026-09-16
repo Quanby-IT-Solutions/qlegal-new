@@ -769,6 +769,15 @@ export const enterpriseIntakeWorkflows = createTable(
 			.notNull()
 			.default("document_review")
 			.$type<"document_review" | "appointment">(),
+		/**
+		 * Enterprise-only: admit non-ENP signers one-at-a-time into the LiveKit room.
+		 * `shared_room` keeps today's multi-participant meeting behavior.
+		 */
+		signerAdmissionMode: t
+			.text("signer_admission_mode")
+			.notNull()
+			.default("shared_room")
+			.$type<"shared_room" | "queued_1to1">(),
 		isActive: t.boolean("is_active").notNull().default(true),
 		lastRoundRobinEnpUserId: t.text("last_round_robin_enp_user_id"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -2343,6 +2352,15 @@ export const appointments = createTable(
 			.default(sql`'[]'::jsonb`)
 			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
 		/**
+		 * How non-ENP signers join LiveKit. `queued_1to1` is enterprise/firm-only.
+		 * Default `shared_room` preserves multi-participant REN behavior.
+		 */
+		signerAdmissionMode: t
+			.text("signer_admission_mode")
+			.notNull()
+			.default("shared_room")
+			.$type<"shared_room" | "queued_1to1">(),
+		/**
 		 * When REN signer schedules differ, child meetings point at the parent booking/quote appointment.
 		 */
 		parentAppointmentId: t
@@ -2801,6 +2819,54 @@ export const meetingSignatureRequests = createTable(
 	]
 )
 
+/**
+ * Enterprise queued 1:1 admission: unique non-ENP participants waiting to join the LiveKit room.
+ * Work remaining is derived from meeting_signature_requests (dynamic docs per signer).
+ */
+export const sessionSignerQueue = createTable(
+	"session_signer_queue",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		signerUserId: t
+			.text("signer_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		queueNumber: t.integer("queue_number").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("waiting")
+			.$type<
+				| "waiting"
+				| "next"
+				| "connecting"
+				| "in_notarization"
+				| "completed"
+				| "skipped"
+				| "no_show"
+			>(),
+		joinedWaitingAt: t.timestamp("joined_waiting_at"),
+		calledAt: t.timestamp("called_at"),
+		notarizationStartedAt: t.timestamp("notarization_started_at"),
+		notarizationEndedAt: t.timestamp("notarization_ended_at"),
+		version: t.integer("version").notNull().default(1),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("session_signer_queue_appt_signer_uidx").on(t.appointmentId, t.signerUserId),
+		index("session_signer_queue_appt_status_idx").on(t.appointmentId, t.status),
+		index("session_signer_queue_appt_queue_number_idx").on(t.appointmentId, t.queueNumber),
+	]
+)
+
 /** Mandatory screen-share acknowledgments captured per active signing turn. */
 export const meetingSigningScreenShareAcknowledgments = createTable(
 	"meeting_signing_screen_share_acknowledgments",
@@ -3251,6 +3317,12 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default(sql`'[]'::jsonb`)
 			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
+		/** Copied onto the approved appointment; enterprise/firm may set `queued_1to1`. */
+		signerAdmissionMode: t
+			.text("signer_admission_mode")
+			.notNull()
+			.default("shared_room")
+			.$type<"shared_room" | "queued_1to1">(),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -4330,6 +4402,7 @@ export const relations = defineRelations(
 		ienNotarialAttestations,
 		enpNotarialAttestationTemplates,
 		meetingSignatureRequests,
+		sessionSignerQueue,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,
@@ -5038,6 +5111,7 @@ export const relations = defineRelations(
 				to: r.googleCalendarEventLinks.appointmentId,
 			}),
 			googleCalendarJobs: r.many.googleCalendarJobs(),
+			signerQueue: r.many.sessionSignerQueue(),
 		},
 		appointmentReassignmentProposals: {
 			appointment: r.one.appointments({
@@ -5108,6 +5182,16 @@ export const relations = defineRelations(
 			}),
 			signer: r.one.users({
 				from: r.meetingSignatureRequests.signerUserId,
+				to: r.users.id,
+			}),
+		},
+		sessionSignerQueue: {
+			appointment: r.one.appointments({
+				from: r.sessionSignerQueue.appointmentId,
+				to: r.appointments.id,
+			}),
+			signer: r.one.users({
+				from: r.sessionSignerQueue.signerUserId,
 				to: r.users.id,
 			}),
 		},
@@ -5555,6 +5639,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		ienNotarialAttestations,
 		enpNotarialAttestationTemplates,
 		meetingSignatureRequests,
+		sessionSignerQueue,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { createHash } from "node:crypto"
-import { AccessToken, TrackSource } from "livekit-server-sdk"
+import { AccessToken, RoomServiceClient, TrackSource } from "livekit-server-sdk"
 
 import { env } from "@/config/env.config"
 
@@ -57,6 +57,27 @@ export class LiveKitTokenService {
 			],
 		})
 		return token.toJwt()
+	}
+
+	/**
+	 * Force-remove a participant from the room (queued Call Next / skip / no-show).
+	 * Best-effort: ignores missing participants.
+	 */
+	async removeParticipant(roomName: string, identity: string): Promise<void> {
+		if (env.LOAD_TEST_MODE === "true") return
+		const host = env.LIVEKIT_URL?.trim()
+		const apiKey = env.LIVEKIT_API_KEY?.trim()
+		const apiSecret = env.LIVEKIT_API_SECRET?.trim()
+		if (!host || !apiKey || !apiSecret) return
+
+		const client = new RoomServiceClient(host, apiKey, apiSecret)
+		try {
+			await client.removeParticipant(roomName, identity)
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			if (/not found|does not exist|participant/i.test(message)) return
+			throw err
+		}
 	}
 
 	livekitWsUrl(): string | undefined {

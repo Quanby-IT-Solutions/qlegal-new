@@ -104,6 +104,32 @@ export type QlegalServerToClientEvents = {
 	"session:meeting-signing-updated": (payload: MeetingSigningWsEvent) => void
 	/** Live session: ENP 30-minute meeting token block charged / timer extended */
 	"session:meeting-time-block": (payload: SessionMeetingTimeBlockWsEvent) => void
+	/** Enterprise queued 1:1: full queue snapshot for waiting UI / ENP panel */
+	"session:signer-queue-updated": (payload: {
+		appointmentId: string
+		sessionRoomId: string | null
+		signerAdmissionMode: "shared_room" | "queued_1to1"
+		entries: Array<{
+			id: string
+			appointmentId: string
+			signerUserId: string
+			signerName: string
+			queueNumber: number
+			status: string
+			pendingDocumentFileObjectIds: string[]
+			joinedWaitingAt: string | null
+			calledAt: string | null
+			notarizationStartedAt: string | null
+			notarizationEndedAt: string | null
+		}>
+		currentSignerUserId: string | null
+		nextSignerUserId: string | null
+	}) => void
+	/** Enterprise queued 1:1: called signer should obtain a LiveKit token */
+	"session:signer-notarization-ready": (payload: {
+		appointmentId: string
+		signerUserId: string
+	}) => void
 	/** Commission hearing room: ENA opened the hearing */
 	"commission-hearing:opened": (payload: { hearingRoomId: string }) => void
 	/** Commission hearing: ENA scheduled the virtual summary hearing */
@@ -268,6 +294,8 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("session:enb-signing")
 	forward("session:meeting-signing-updated")
 	forward("session:meeting-time-block")
+	forward("session:signer-queue-updated")
+	forward("session:signer-notarization-ready")
 	forward("commission-hearing:opened")
 	forward("commission-hearing:scheduled")
 	forward("commission-hearing:ended")

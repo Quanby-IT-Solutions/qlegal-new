@@ -54,6 +54,7 @@ import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-en
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
+import { SessionSignerQueueService } from "./session-signer-queue.service"
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
@@ -82,6 +83,7 @@ export class SessionsService {
 		private readonly contentFilter: ContentFilterService,
 		private readonly livekitUsage: LivekitUsageService,
 		private readonly tokens: TokensService,
+		private readonly signerQueue: SessionSignerQueueService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService
@@ -1108,6 +1110,8 @@ export class SessionsService {
 				meetingEndsAt: sessionRooms.meetingEndsAt,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.appointmentPurpose,
+				signerAdmissionMode: appointments.signerAdmissionMode,
+				enpUserId: appointments.enpUserId,
 			})
 			.from(sessionRooms)
 			.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
@@ -1115,6 +1119,13 @@ export class SessionsService {
 			.limit(1)
 
 		if (!roomMeta) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
+
+		await this.signerQueue.assertCanMintLiveKitToken({
+			appointmentId: roomMeta.appointmentId,
+			userId,
+			isEnp: userId === roomMeta.enpUserId,
+			signerAdmissionMode: roomMeta.signerAdmissionMode ?? "shared_room",
+		})
 
 		let meetingEndsAt = roomMeta.meetingEndsAt
 		const isRen =

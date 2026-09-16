@@ -137,6 +137,7 @@ describe("SessionsService content filtering", () => {
 			contentFilter,
 			{ finalizeRoomUsage: jest.fn() } as never,
 			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
 			{} as never,
 			{} as never
 		)
@@ -201,6 +202,7 @@ describe("SessionsService video-room eligibility", () => {
 		{} as never,
 		{ finalizeRoomUsage: jest.fn() } as never,
 		{} as never,
+		{ assertCanMintLiveKitToken: jest.fn() } as never,
 		{} as never,
 		{} as never
 	)
@@ -279,6 +281,7 @@ describe("SessionsService inviteSessionGuest", () => {
 			{} as never,
 			{ finalizeRoomUsage: jest.fn() } as never,
 			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
 			{} as never,
 			{} as never
 		)
@@ -514,6 +517,7 @@ describe("SessionsService startServerRecording", () => {
 			{} as never,
 			{ finalizeRoomUsage: jest.fn() } as never,
 			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
 			{} as never,
 			{} as never
 		)

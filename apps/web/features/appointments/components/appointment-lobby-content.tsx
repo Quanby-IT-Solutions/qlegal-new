@@ -41,6 +41,11 @@ import {
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
+import { SignerQueueWaitingCard } from "@/features/appointments/components/meeting/signer-queue-waiting-card"
+import {
+	useJoinSignerWaitingMutation,
+	useSessionSignerQueueQuery,
+} from "@/features/sessions/api/session-signer-queue.hooks"
 import {
 	asAttestationTemplateList,
 	asAttestationTemplateReadiness,
@@ -209,6 +214,8 @@ export function AppointmentLobbyContent({
 	const startSession = useAppointmentStatusMutation()
 	const issueJoin = useIssueJoinTokenMutation()
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
+	const joinSignerWaiting = useJoinSignerWaitingMutation()
+	const [queueWaiting, setQueueWaiting] = React.useState(false)
 	const [geoOk, setGeoOk] = React.useState(false)
 	const [identityOk, setIdentityOk] = React.useState(false)
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
@@ -220,6 +227,7 @@ export function AppointmentLobbyContent({
 	const [lobbyCheckErr, setLobbyCheckErr] = React.useState<string | null>(null)
 	const authRedirectedRef = React.useRef(false)
 	const lobbyCheckedRef = React.useRef(false)
+	const enterInFlightRef = React.useRef(false)
 	const isClient = useIsClient()
 	const recordAttestation = useRecordAppointmentIenAttestationMutation()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId, {
@@ -228,6 +236,50 @@ export function AppointmentLobbyContent({
 
 	const aptHint = q.data as Appointment | undefined
 	const currentUserIdHint = session?.user?.id
+	const isEnpHint = Boolean(
+		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
+	)
+	const queueQ = useSessionSignerQueueQuery(
+		appointmentId,
+		!isEnpHint &&
+			(queueWaiting ||
+				isGuestInvite ||
+				aptHint?.signerAdmissionMode === "queued_1to1")
+	)
+	const enterMeetingRef = React.useRef<() => Promise<void>>(async () => undefined)
+
+	React.useEffect(() => {
+		if (!queueWaiting || isEnpHint) return
+		return subscribeQlegalEvent("session:signer-queue-updated", payload => {
+			if (payload.appointmentId !== appointmentId) return
+			void queueQ.refetch()
+		})
+	}, [appointmentId, isEnpHint, queueQ, queueWaiting])
+
+	React.useEffect(() => {
+		if (!queueWaiting || isEnpHint || enterInFlightRef.current) return
+		const status = queueQ.data?.entries.find(e => e.signerUserId === currentUserIdHint)?.status
+		if (status === "connecting" || status === "in_notarization") {
+			enterInFlightRef.current = true
+			void enterMeetingRef.current().finally(() => {
+				enterInFlightRef.current = false
+			})
+		}
+	}, [queueQ.data, queueWaiting, currentUserIdHint, isEnpHint])
+
+	React.useEffect(() => {
+		if (!queueWaiting || isEnpHint) return
+		return subscribeQlegalEvent("session:signer-notarization-ready", payload => {
+			if (payload.appointmentId !== appointmentId) return
+			if (currentUserIdHint && payload.signerUserId !== currentUserIdHint) return
+			if (enterInFlightRef.current) return
+			enterInFlightRef.current = true
+			void enterMeetingRef.current().finally(() => {
+				enterInFlightRef.current = false
+			})
+		})
+	}, [appointmentId, currentUserIdHint, isEnpHint, queueWaiting])
+
 	const lobbyAttestationRole: IenAttestationRole = React.useMemo(() => {
 		if (isGuestInvite) {
 			const intended = lobbyCheck?.kind === "ok" ? lobbyCheck.guestIntendedRole : null
@@ -505,6 +557,7 @@ export function AppointmentLobbyContent({
 		startSession.isPending ||
 		issueJoin.isPending ||
 		issueGuestJoin.isPending ||
+		joinSignerWaiting.isPending ||
 		recordAttestation.isPending
 	const isEnpForAppointment = Boolean(
 		!isGuestInvite && meetingApt && currentUserId && meetingApt.enpId === currentUserId
@@ -512,6 +565,8 @@ export function AppointmentLobbyContent({
 	const isClientForAppointment = Boolean(
 		!isGuestInvite && meetingApt && currentUserId && meetingApt.clientId === currentUserId
 	)
+	const isQueuedAdmission =
+		!isCommissionHearing && meetingApt?.signerAdmissionMode === "queued_1to1"
 	const isEnaHost = isCommissionHearing && isClientForAppointment
 	const lobbyBackHref = isEnaHost
 		? ("/admin/commission-applications" as Route)
@@ -536,14 +591,18 @@ export function AppointmentLobbyContent({
 			(isEnpForAppointment ||
 				(isClientForAppointment && meetingApt?.status === "in_session" && meetingApt.canRejoin)))
 	const enterButtonLabel = busy
-		? "Preparing meeting…"
+		? queueWaiting
+			? "Waiting in queue…"
+			: "Preparing meeting…"
 		: isEnaHost && meetingApt?.status === "confirmed"
 			? "Start hearing"
 			: isEnaHost && meetingApt?.status === "in_session"
 				? "Enter hearing"
 				: isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing
 					? "Start encrypted meeting"
-					: "Enter encrypted meeting"
+					: queueWaiting
+						? "Join when called"
+						: "Enter encrypted meeting"
 	const attestationGateActive =
 		Boolean(meetingApt) &&
 		!isCommissionHearing &&
@@ -618,13 +677,43 @@ export function AppointmentLobbyContent({
 			setMeetErr(null)
 			if (!(await persistLobbyAttestations())) return
 			if (isGuestInvite && guestInviteToken) {
-				const join = (await issueGuestJoin.mutateAsync({
-					appointmentId,
-					guestInviteToken,
-				})) as JoinTokenPayload
-				storeJoinPayload(appointmentId, join)
-				router.push(`/appointments/${appointmentId}/meeting` as Route)
-				return
+				if (queueWaiting || queueQ.data?.signerAdmissionMode === "queued_1to1") {
+					const myStatus = queueQ.data?.entries.find(
+						e => e.signerUserId === currentUserId
+					)?.status
+					if (myStatus !== "connecting" && myStatus !== "in_notarization") {
+						setQueueWaiting(true)
+						try {
+							await joinSignerWaiting.mutateAsync({ appointmentId })
+						} catch {
+							// Guest may not be seeded yet; keep waiting UI.
+						}
+						await queueQ.refetch()
+						const refreshed = await queueQ.refetch()
+						const status = refreshed.data?.entries.find(
+							e => e.signerUserId === currentUserId
+						)?.status
+						if (status !== "connecting" && status !== "in_notarization") {
+							return
+						}
+					}
+				}
+				try {
+					const join = (await issueGuestJoin.mutateAsync({
+						appointmentId,
+						guestInviteToken,
+					})) as JoinTokenPayload
+					storeJoinPayload(appointmentId, join)
+					router.push(`/appointments/${appointmentId}/meeting` as Route)
+					return
+				} catch (e) {
+					const message = getOrpcMutationErrorMessage(e, "")
+					if (/Wait for the notary to call you/i.test(message)) {
+						setQueueWaiting(true)
+						return
+					}
+					throw e
+				}
 			}
 			if (!meetingApt) return
 			if (meetingApt.status === "confirmed") {
@@ -642,18 +731,41 @@ export function AppointmentLobbyContent({
 					...api.appointment.get.queryOptions({ input: { id: appointmentId } }),
 				})
 			}
+
+			const queued =
+				!isEnpForAppointment &&
+				!isCommissionHearing &&
+				meetingApt.signerAdmissionMode === "queued_1to1"
+
+			if (queued) {
+				setQueueWaiting(true)
+				await joinSignerWaiting.mutateAsync({ appointmentId })
+				const refreshed = await queueQ.refetch()
+				const status = refreshed.data?.entries.find(
+					e => e.signerUserId === currentUserId
+				)?.status
+				if (status !== "connecting" && status !== "in_notarization") {
+					return
+				}
+			}
+
 			const join = (await issueJoin.mutateAsync(appointmentId)) as JoinTokenPayload
 			storeJoinPayload(appointmentId, join)
 			router.push(`/appointments/${appointmentId}/meeting` as Route)
 		} catch (e) {
-			setMeetErr(
-				getOrpcMutationErrorMessage(
-					e,
-					"Could not open the meeting. Check API LiveKit settings, identity requirements, and try again."
-				)
+			const message = getOrpcMutationErrorMessage(
+				e,
+				"Could not open the meeting. Check API LiveKit settings, identity requirements, and try again."
 			)
+			if (/Wait for the notary to call you/i.test(message)) {
+				setQueueWaiting(true)
+				setMeetErr(null)
+				return
+			}
+			setMeetErr(message)
 		}
 	}
+	enterMeetingRef.current = enterMeeting
 
 	const sessionOpen = canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow
 
@@ -818,6 +930,15 @@ export function AppointmentLobbyContent({
 								{isCommissionHearing ? "hearing" : "meeting"}. The Enter button will activate once
 								the session is open.
 							</p>
+						) : null}
+
+						{queueWaiting || (isQueuedAdmission && !isEnpForAppointment) ? (
+							<SignerQueueWaitingCard
+								snapshot={queueQ.data}
+								currentUserId={currentUserId}
+								connecting={busy}
+								onRefresh={() => void queueQ.refetch()}
+							/>
 						) : null}
 
 						{meetErr ? <p className="text-destructive text-sm">{meetErr}</p> : null}
