@@ -3363,6 +3363,13 @@ class AppL10nEn extends AppL10n {
   String get opsMaintenanceUrgent => 'Need something urgently?';
 
   @override
+  String get opsCallUs => 'Call us';
+
+  @override
+  String get opsCallNotSetUp =>
+      'Our phone line isn\'t set up yet. Use Get help and we\'ll come back to you.';
+
+  @override
   String opsMaintenanceCall(String hotline, String hours) {
     return 'Call us: $hotline · $hours';
   }
@@ -6979,6 +6986,13 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get opsMaintenanceUrgent => '«Ñééð šôméţĥîñğ ûřğéñţļÿ? ng ang mga»';
+
+  @override
+  String get opsCallUs => '«Çáļļ ûš ng»';
+
+  @override
+  String get opsCallNotSetUp =>
+      '«Ôûř pĥôñé ļîñé îšñ\'ţ šéţ ûp ÿéţ. Ûšé Ğéţ ĥéļp áñð ŵé\'ļļ çômé báçķ ţô ÿôû. ng ang mga sa ay at ito para ng»';
 
   @override
   String opsMaintenanceCall(String hotline, String hours) {

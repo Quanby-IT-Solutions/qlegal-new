@@ -93,10 +93,15 @@ class ForcedUpdateScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   QButton.secondary(
-                    label: l10n.opsMaintenanceCall(
-                      contact.hotline,
-                      contact.hours,
-                    ),
+                    // **The number only when there is one.** `opsMaintenanceCall` is
+                    // "Call us: {hotline} · {hours}", and Annex E open item #9 leaves both
+                    // empty in every environment, production included — so this rendered
+                    // "Call us:  ·", a separator with nothing on either side of it.
+                    // `HelpScreen` already answers this the same way: keep the name, drop
+                    // the line that would be empty.
+                    label: contact.isConfigured
+                        ? l10n.opsMaintenanceCall(contact.hotline, contact.hours)
+                        : l10n.opsCallUs,
                     icon: Icons.call_outlined,
                     onPressed: contact.isConfigured ? onCall : null,
                     // **Why the phone is unavailable, not why the store was** (`QA-FND-2`).

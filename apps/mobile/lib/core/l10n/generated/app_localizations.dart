@@ -5838,6 +5838,18 @@ abstract class AppL10n {
   /// **'Need something urgently?'**
   String get opsMaintenanceUrgent;
 
+  /// OPS-1 / FR-GEN-10 — the Call control's label while no hotline is configured (Annex E open item #9). `opsMaintenanceCall` takes the number and the hours, and with nothing to substitute it renders "Call us:  ·" — a separator with nothing on either side of it. HelpScreen already answers this the same way: the affordance keeps its name and drops the line that would be empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Call us'**
+  String get opsCallUs;
+
+  /// OPS-1 / SF-08, SF-26 — why the maintenance screen's urgent contact card cannot be tapped. The card has no `disabledReason` slot, unlike the forced-update button, so without this it went silent at the moment it says "Need something urgently?". Points at the support affordance, which SupportScope keeps painted over this screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Our phone line isn\'t set up yet. Use Get help and we\'ll come back to you.'**
+  String get opsCallNotSetUp;
+
   /// OPS-1 / FR-GEN-10 — the hotline and its hours, read from FND-4's SupportContact rather than restated.
   ///
   /// In en, this message translates to:

@@ -87,7 +87,7 @@ class MaintenanceScreen extends StatelessWidget {
                   QCard(
                     semanticLabel:
                         '${l10n.opsMaintenanceUrgent}. '
-                        '${l10n.opsMaintenanceCall(contact.hotline, contact.hours)}',
+                        '${_contactLine(l10n, contact)}',
                     onTap: contact.isConfigured ? onCall : null,
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -107,10 +107,7 @@ class MaintenanceScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: AppSpacing.xxs),
                               Text(
-                                l10n.opsMaintenanceCall(
-                                  contact.hotline,
-                                  contact.hours,
-                                ),
+                                _contactLine(l10n, contact),
                                 style: theme.textTheme.bodyMedium,
                               ),
                             ],
@@ -141,3 +138,15 @@ class MaintenanceScreen extends StatelessWidget {
     );
   }
 }
+
+/// The line under "Need something urgently?".
+///
+/// **Says why, rather than going quiet.** `opsMaintenanceCall` is
+/// "Call us: {hotline} · {hours}", and Annex E open item #9 leaves both empty in every
+/// environment, production included — so this card rendered "Call us:  ·", a separator
+/// with nothing on either side of it, on the screen for the person who needs help now.
+/// Unlike the forced-update button this card has no `disabledReason` slot, so the
+/// explanation belongs in the card itself.
+String _contactLine(AppL10n l10n, SupportContact contact) => contact.isConfigured
+    ? l10n.opsMaintenanceCall(contact.hotline, contact.hours)
+    : l10n.opsCallNotSetUp;
