@@ -1653,7 +1653,6 @@ export function AppointmentMeetingContent({
 					<LiveKitRoomBoundary
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
-						video={apt?.sessionMode === "in_person"}
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
 						onError={e => {
@@ -1700,7 +1699,15 @@ export function AppointmentMeetingContent({
 									/>
 								) : null}
 								<MeetingVideoStage
-									requireCamera={false}
+									requireCamera={
+										!(
+											env.NODE_ENV === "development" &&
+											env.NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA === "true"
+										) &&
+										apt !== undefined &&
+										apt.kind !== "commission_hearing" &&
+										apt.sessionMode !== "in_person"
+									}
 									requireScreenShare={requireMeetingScreenShare}
 								/>
 							</div>

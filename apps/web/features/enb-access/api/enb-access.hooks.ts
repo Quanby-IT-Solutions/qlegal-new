@@ -43,8 +43,11 @@ export function useEnbAccessMyRequestsQuery(enabled = true) {
 	})
 }
 
-/** After AltPayNet redirects back to /enb-access?payment=return&requestId=… */
-export function useEnbAccessPaymentReturnFromAltPayNet(onSynced?: (requestId: string) => void) {
+/** After AltPayNet redirects back with ?payment=return&requestId=… */
+export function useEnbAccessPaymentReturnFromAltPayNet(
+	onSynced?: (requestId: string) => void,
+	returnPath = "/enb-access"
+) {
 	const queryClient = useQueryClient()
 	const searchParams = useSearchParams()
 	const onSyncedRef = React.useRef(onSynced)
@@ -62,7 +65,7 @@ export function useEnbAccessPaymentReturnFromAltPayNet(onSynced?: (requestId: st
 		if (requestId) onSyncedRef.current?.(requestId)
 	}, [queryClient])
 
-	useTlpePaymentReturnRefetch(refetchList, "/enb-access")
+	useTlpePaymentReturnRefetch(refetchList, returnPath)
 
 	return { returnRequestId }
 }

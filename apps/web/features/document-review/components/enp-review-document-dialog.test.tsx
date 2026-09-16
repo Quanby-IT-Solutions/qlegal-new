@@ -6,28 +6,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EnpReviewDocumentDialog } from "./enp-review-document-dialog"
 
-const { fetchReviewFileBlob, downloadReviewFile, useDocumentReviewClientKycIdQuery } = vi.hoisted(
-	() => ({
-		fetchReviewFileBlob: vi.fn(),
-		downloadReviewFile: vi.fn(),
-		useDocumentReviewClientKycIdQuery: vi.fn(),
-	})
-)
-
-vi.mock("../lib/review-file-actions", () => ({
-	fetchReviewFileBlob,
-	downloadReviewFile,
+const { useDocumentReviewClientKycIdQuery } = vi.hoisted(() => ({
+	useDocumentReviewClientKycIdQuery: vi.fn(),
 }))
 
 vi.mock("../api/document-review.hooks", () => ({
 	useDocumentReviewClientKycIdQuery,
 }))
 
+vi.mock("@/env", () => ({
+	env: { NEXT_PUBLIC_API_BASE_URL: "https://api.test" },
+}))
+
 describe("EnpReviewDocumentDialog", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
-		fetchReviewFileBlob.mockResolvedValue(new Blob(["%PDF"], { type: "application/pdf" }))
-		downloadReviewFile.mockResolvedValue(undefined)
 		useDocumentReviewClientKycIdQuery.mockReturnValue({
 			data: {
 				clientName: "Maya Cruz",
@@ -46,6 +39,13 @@ describe("EnpReviewDocumentDialog", () => {
 		vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock-pdf")
 		vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined)
 		vi.spyOn(window, "open").mockImplementation(() => null)
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				blob: async () => new Blob(["%PDF"], { type: "application/pdf" }),
+			})
+		)
 	})
 
 	it("opens an in-app dialog with PDF iframe and KYC panel (no window.open)", async () => {
@@ -80,7 +80,10 @@ describe("EnpReviewDocumentDialog", () => {
 		)
 
 		await user.click(screen.getByRole("button", { name: "Download PDF" }))
-		expect(downloadReviewFile).toHaveBeenCalledWith("file_1", "Affidavit.pdf")
+		expect(fetch).toHaveBeenCalledWith(
+			"https://api.test/v1/files/file_1",
+			expect.objectContaining({ credentials: "include" })
+		)
 	})
 
 	it("shows an empty KYC state when no images are on file", async () => {

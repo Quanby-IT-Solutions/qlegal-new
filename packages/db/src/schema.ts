@@ -222,6 +222,22 @@ export const tickets = createTable(
 			.notNull()
 			.default("received")
 			.$type<"received" | "in_progress" | "resolved" | "closed">(),
+		category: t
+			.text("category")
+			.notNull()
+			.default("other")
+			.$type<
+				| "auth"
+				| "appointment"
+				| "document"
+				| "payment"
+				| "kyc"
+				| "technical"
+				| "account"
+				| "messaging"
+				| "legal"
+				| "other"
+			>(),
 		authorId: t.text("author_id").references(() => users.id, { onDelete: "set null" }),
 		firstViewedAt: t.timestamp("first_viewed_at"),
 		firstViewedByUserId: t
@@ -232,6 +248,9 @@ export const tickets = createTable(
 	}),
 	t => [
 		index("tickets_author_created_at_idx").on(t.authorId, t.createdAt),
+		index("tickets_authenticated_created_at_idx")
+			.on(t.createdAt)
+			.where(sql`${t.authorId} IS NOT NULL`),
 		index("tickets_status_created_at_idx").on(t.status, t.createdAt),
 		index("tickets_first_viewed_at_idx").on(t.firstViewedAt),
 	]
@@ -1312,6 +1331,11 @@ export const auditEvents = createTable(
 		index("audit_events_actor_user_id_idx").on(t.actorUserId),
 		index("audit_events_sub_org_id_idx").on(t.subOrgId),
 		index("audit_events_event_type_idx").on(t.eventType),
+		index("audit_events_target_table_target_id_occurred_at_idx").on(
+			t.targetTable,
+			t.targetId,
+			t.occurredAt
+		),
 	]
 )
 
@@ -1521,6 +1545,7 @@ export const paymentIntents = createTable(
 				| "cancellation_fee"
 				| "token_purchase"
 				| "sub_org_token_allocation"
+				| "document_upload_limit"
 				| "other"
 			>(),
 		provider: t
@@ -3253,6 +3278,8 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default(sql`'[]'::jsonb`)
 			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
+		/** Aggregate client upload cap for this request (15 free; 25/50 after paid upgrade). */
+		uploadLimitMb: t.integer("upload_limit_mb").notNull().default(15),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -3819,9 +3846,13 @@ export const dmMessages = createTable(
 			.$type<"text" | "file" | "system" | "notification">(),
 		content: t.text("content").notNull(),
 		fileUrl: t.text("file_url"),
+		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt)]
+	t => [
+		index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt),
+		index("dm_messages_ticket_id_created_at_idx").on(t.ticketId, t.createdAt),
+	]
 )
 
 export const messageFilterTerms = createTable(
@@ -4527,6 +4558,7 @@ export const relations = defineRelations(
 				from: r.tickets.authorId,
 				to: r.users.id,
 			}),
+			messages: r.many.dmMessages(),
 		},
 		subOrgs: {
 			owner: r.one.users({
@@ -5390,6 +5422,10 @@ export const relations = defineRelations(
 			sender: r.one.users({
 				from: r.dmMessages.senderUserId,
 				to: r.users.id,
+			}),
+			ticket: r.one.tickets({
+				from: r.dmMessages.ticketId,
+				to: r.tickets.id,
 			}),
 		},
 		legalTemplateForms: {

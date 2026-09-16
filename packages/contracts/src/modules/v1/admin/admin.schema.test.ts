@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest"
 
+import { TicketAnalyticsInputSchema } from "../tickets/tickets.schema.js"
 import {
 	AdminListTicketsInputSchema,
+	AdminListTicketsResultSchema,
 	AdminListUsersResultSchema,
 	AdminMarkTicketViewedSchema,
 	AdminSubOrgUpdateSchema,
+	AdminTicketAnalyticsResultSchema,
 	AdminTicketSchema,
 	AdminUserSchema,
 } from "./admin.schema.js"
@@ -124,6 +127,8 @@ describe("AdminSubOrgUpdateSchema", () => {
 it("parses admin ticket read metadata", () => {
 	const result = AdminTicketSchema.safeParse({
 		id: 8,
+		ticketCode: "ACCT-8-TICKET",
+		category: "account",
 		name: "Grace Hopper",
 		email: "grace@example.test",
 		subject: "Account issue",
@@ -139,6 +144,10 @@ it("parses admin ticket read metadata", () => {
 	})
 
 	expect(result.success).toBe(true)
+	if (result.success) {
+		expect(result.data.ticketCode).toBe("ACCT-8-TICKET")
+		expect(result.data.category).toBe("account")
+	}
 })
 
 it("parses ticket read status filter", () => {
@@ -147,6 +156,49 @@ it("parses ticket read status filter", () => {
 	expect(result.readStatus).toBe("unread")
 })
 
+it("parses an admin ticket category filter", () => {
+	const result = AdminListTicketsInputSchema.parse({ category: "document" })
+
+	expect(result.category).toBe("document")
+})
+
+it("parses an admin ticket status group filter", () => {
+	expect(AdminListTicketsInputSchema.parse({ statusGroup: "active" }).statusGroup).toBe("active")
+	expect(AdminListTicketsInputSchema.parse({ statusGroup: "history" }).statusGroup).toBe("history")
+})
+
+it("parses admin ticket status counts", () => {
+	const result = AdminListTicketsResultSchema.parse({
+		items: [],
+		total: 10,
+		statusCounts: { received: 4, inProgress: 3, resolved: 2, closed: 1 },
+	})
+
+	expect(result.statusCounts).toEqual({ received: 4, inProgress: 3, resolved: 2, closed: 1 })
+})
+
 it("parses mark ticket viewed input", () => {
 	expect(AdminMarkTicketViewedSchema.parse({ id: 8 })).toEqual({ id: 8 })
+})
+
+it("parses superadmin ticket operational analytics", () => {
+	const input = TicketAnalyticsInputSchema.parse({
+		from: "2026-09-01",
+		to: "2026-09-03",
+		category: "technical",
+	})
+	const result = AdminTicketAnalyticsResultSchema.parse({
+		range: input,
+		totals: { submitted: 4, unread: 1, open: 1, inProgress: 1, resolved: 1, closed: 1 },
+		timing: {
+			responseRate: 75,
+			averageFirstResponseMinutes: 42.5,
+			averageResolutionMinutes: null,
+		},
+		categoryBreakdown: [{ key: "technical", count: 4 }],
+		statusBreakdown: [{ key: "resolved", count: 1 }],
+		trend: [{ date: "2026-09-01", submitted: 2, resolved: 1 }],
+	})
+
+	expect(result.timing.averageResolutionMinutes).toBeNull()
 })

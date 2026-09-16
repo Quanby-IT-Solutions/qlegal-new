@@ -44,10 +44,7 @@ export function DailyLivenessCard({ profile, onRefetch, className }: DailyLivene
 	async function runDailyLiveness() {
 		setLastError(null)
 		try {
-			const startMutate = startMut.mutateAsync as unknown as (vars: {
-				returnPath?: string
-			}) => Promise<{ redirectUrl?: string | null; alreadyVerified?: boolean }>
-			const result = await startMutate({
+			const result = await startMut.mutateAsync({
 				returnPath: profilePath(profile.role, { focus: "liveness" }),
 			})
 			if (result.alreadyVerified) {
@@ -74,7 +71,7 @@ export function DailyLivenessCard({ profile, onRefetch, className }: DailyLivene
 	return (
 		<Card
 			id="profile-daily-liveness"
-			className={cn("border-border/80 shadow-sm scroll-mt-24", className)}
+			className={cn("border-border/80 scroll-mt-24 shadow-sm", className)}
 		>
 			<CardHeader className="space-y-2 pb-3">
 				<div className="flex items-start justify-between gap-3">
@@ -94,10 +91,7 @@ export function DailyLivenessCard({ profile, onRefetch, className }: DailyLivene
 				{isComplete ? (
 					<p className="text-muted-foreground text-sm">
 						You&apos;re verified for today
-						{profile.dailyLivenessValidForDate
-							? ` (${profile.dailyLivenessValidForDate})`
-							: ""}
-						.
+						{profile.dailyLivenessValidForDate ? ` (${profile.dailyLivenessValidForDate})` : ""}.
 					</p>
 				) : (
 					<p className="text-sm leading-relaxed">

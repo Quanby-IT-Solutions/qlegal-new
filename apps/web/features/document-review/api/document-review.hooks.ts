@@ -5,11 +5,14 @@ import {
 	type AcceptDocumentReviewQuote,
 	type ApproveDocumentReviewRequest,
 	type CreateDocumentReviewRequest,
+	type CreateUploadLimitPaymentResult,
 	type DeclineDocumentReviewQuote,
 	type DocumentReviewClientKycId,
 	type DocumentReviewRequest,
+	type MeetingPaymentBrands,
 	type RejectDocumentReviewRequest,
 	type SendDocumentReviewQuote,
+	type UploadLimitPaymentStatus,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -209,6 +212,51 @@ export function useDocumentReviewClientKycIdQuery(
 		}),
 		enabled: Boolean(reviewRequestId) && (options?.enabled ?? true),
 		staleTime: 60_000,
+	})
+}
+
+export function useUploadLimitPaymentStatusQuery(options?: {
+	enabled?: boolean
+	paymentOptionCode?: string
+}) {
+	return useQuery<UploadLimitPaymentStatus>({
+		...api.documentReviewRequest.getUploadLimitPaymentStatus.queryOptions({
+			input: {
+				...(options?.paymentOptionCode
+					? { paymentOptionCode: options.paymentOptionCode }
+					: {}),
+			},
+		}),
+		enabled: options?.enabled !== false,
+		staleTime: 0,
+		refetchOnWindowFocus: true,
+	})
+}
+
+export function useUploadLimitPaymentBrandsQuery(options?: { enabled?: boolean }) {
+	return useQuery<MeetingPaymentBrands>({
+		...api.documentReviewRequest.listUploadLimitPaymentBrands.queryOptions({}),
+		enabled: options?.enabled !== false,
+		staleTime: 60_000,
+	})
+}
+
+export function useCreateUploadLimitPaymentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			targetLimitMb: 25 | 50
+			paymentOptionCode?: string
+		}) =>
+			(orpcClient as any).documentReviewRequest.createUploadLimitPayment(input) as Promise<
+				CreateUploadLimitPaymentResult
+			>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				predicate: q =>
+					JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
+			})
+		},
 	})
 }
 

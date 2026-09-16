@@ -634,3 +634,21 @@ export type MeetingEnbSignatureRequest = z.infer<typeof MeetingEnbSignatureReque
 export type MeetingEnbSigningWsEvent = z.infer<typeof MeetingEnbSigningWsEventSchema>
 export type MeetingSigningWsEvent = z.infer<typeof MeetingSigningWsEventSchema>
 export type SignMeetingEnbEntryInput = z.infer<typeof SignMeetingEnbEntryInputSchema>
+
+/** Short-lived signed download for an ENP KYC ID scan (meeting document preview). */
+export const MeetingEnpKycImageSchema = z.object({
+	fileObjectId: z.string(),
+	contentType: z.string(),
+	url: z.string().min(1),
+	expiresInSeconds: z.number().int().positive(),
+})
+
+export const MeetingEnpKycIdSchema = z.object({
+	enpName: z.string(),
+	governmentIdType: z.string().nullable(),
+	front: MeetingEnpKycImageSchema.nullable(),
+	back: MeetingEnpKycImageSchema.nullable(),
+})
+
+export type MeetingEnpKycImage = z.infer<typeof MeetingEnpKycImageSchema>
+export type MeetingEnpKycId = z.infer<typeof MeetingEnpKycIdSchema>

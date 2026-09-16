@@ -55,10 +55,9 @@ import {
 	isDocumentInstrumentSelectionValid,
 	resolveDocumentInstrumentTitle,
 } from "@/features/legal-templates/lib/document-instrument-options"
-import {
-	DocumentReviewQreditEstimate,
-	useDocumentReviewQreditPreview,
-} from "@/features/tokens/components/enp-session-qredit-estimate"
+import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
+import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
+import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import {
@@ -67,10 +66,7 @@ import {
 } from "../api/document-review.hooks"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
 import { downloadReviewFile } from "../lib/review-file-actions"
-import {
-	EnpReviewDocumentDialog,
-	type EnpReviewDocumentTarget,
-} from "./enp-review-document-dialog"
+import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { QuoteSigningModeField } from "./quote-signing-mode-field"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
@@ -368,351 +364,363 @@ export function SendReviewQuoteDialog({
 		qreditPreviewQ.insufficientQredits && qreditPreviewQ.shortfall > 0
 			? `You need ${formatQreditsLabel(qreditPreviewQ.shortfall)} more before you can send this quote. Buy Qredits on Profile.`
 			: undefined
+	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
+	const quotedClientTotalPhp = computeQuotationPesoPreview({
+		notarialFeePhp: totalPhp,
+		qreditsConsumed,
+	}).totalPhp
+	const showQreditQuotation =
+		!isConsultationQuote || (request ? sessionUsesVideoMeeting(request.sessionMode) : false)
 
 	return (
 		<>
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-				<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
-					<DialogHeader className="space-y-2 pb-1 text-left">
-						<DialogTitle className="text-lg">Send quote</DialogTitle>
-						<DialogDescription className="leading-relaxed">
-							{consultationOnlyQuote
-								? "Set your consultation fee and send the quote to the client."
-								: "Review each document and send quote."}
-							{isConsultationQuote
-								? " Consultation sessions are a meeting between you and the client — no notarization or signing."
-								: " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."}
-						</DialogDescription>
-					</DialogHeader>
+			<Dialog open={open} onOpenChange={onOpenChange}>
+				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
+						<DialogHeader className="space-y-2 pb-1 text-left">
+							<DialogTitle className="text-lg">Send quote</DialogTitle>
+							<DialogDescription className="leading-relaxed">
+								{consultationOnlyQuote
+									? "Set your consultation fee and send the quote to the client."
+									: "Review each document and send quote."}
+								{isConsultationQuote
+									? " Consultation sessions are a meeting between you and the client — no notarization or signing."
+									: " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."}
+							</DialogDescription>
+						</DialogHeader>
 
-					{request && (
-						<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
-							<section className="space-y-3">
-								<div className="flex items-baseline justify-between gap-3">
-									<h3 className="text-sm font-medium">
-										{consultationOnlyQuote ? "Consultation fee" : "Documents & fees"}
-									</h3>
-									{!consultationOnlyQuote ? (
-										<p className="text-muted-foreground text-xs">
-											{lines.length} document{lines.length === 1 ? "" : "s"}
-										</p>
-									) : null}
-								</div>
-
-								{consultationOnlyQuote ? (
-									<div className="bg-muted/20 space-y-2 rounded-lg border p-4">
-										<p className="text-muted-foreground text-sm">
-											This client requested a consultation without attaching documents. Set your fee
-											for the session.
-										</p>
-										<Label htmlFor="rq-consultation-fee">Consultation fee (PHP)</Label>
-										<Input
-											id="rq-consultation-fee"
-											type="number"
-											min={0}
-											step={1}
-											className="w-full"
-											placeholder="e.g. 500"
-											value={consultationFeePhp}
-											onChange={e => setConsultationFeePhp(e.target.value)}
-										/>
+						{request && (
+							<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
+								<section className="space-y-3">
+									<div className="flex items-baseline justify-between gap-3">
+										<h3 className="text-sm font-medium">
+											{consultationOnlyQuote ? "Consultation fee" : "Documents & fees"}
+										</h3>
+										{!consultationOnlyQuote ? (
+											<p className="text-muted-foreground text-xs">
+												{lines.length} document{lines.length === 1 ? "" : "s"}
+											</p>
+										) : null}
 									</div>
-								) : (
-									<div className="space-y-4">
-										{lines.map((line, index) => {
-											const isViewBusy =
-												fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
-											const isDownloadBusy =
-												fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
-											return (
-												<article
-													key={line.fileObjectId}
-													className="bg-muted/20 space-y-4 rounded-lg border p-4"
-												>
-													<div className="flex items-start justify-between gap-3 border-b pb-3">
-														<div className="min-w-0 space-y-1">
-															<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-																Document {index + 1}
-															</p>
-															<p className="truncate text-sm font-medium" title={line.label}>
-																{line.label}
-															</p>
-														</div>
-														<div className="flex shrink-0 gap-2">
-															<Button
-																type="button"
-																variant="outline"
-																size="sm"
-																disabled={fileBusy !== null}
-																onClick={() => handleView(line.fileObjectId, line.label)}
-															>
-																<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" />
-																<span className="ml-1.5">{isViewBusy ? "…" : "View"}</span>
-															</Button>
-															<Button
-																type="button"
-																variant="outline"
-																size="sm"
-																disabled={fileBusy !== null}
-																onClick={() => void handleDownload(line.fileObjectId, line.label)}
-															>
-																<HugeiconsIcon icon={Download04FreeIcons} className="size-3.5" />
-																<span className="ml-1.5">{isDownloadBusy ? "…" : "Save"}</span>
-															</Button>
-														</div>
-													</div>
 
-													<div className="grid gap-4 sm:grid-cols-2">
-														<div className="space-y-2 sm:col-span-2">
-															{catalogTypes.length > 0 ? (
-																<>
-																	<Label>Document type</Label>
+									{consultationOnlyQuote ? (
+										<div className="bg-muted/20 space-y-2 rounded-lg border p-4">
+											<p className="text-muted-foreground text-sm">
+												This client requested a consultation without attaching documents. Set your
+												fee for the session.
+											</p>
+											<Label htmlFor="rq-consultation-fee">Consultation fee (PHP)</Label>
+											<Input
+												id="rq-consultation-fee"
+												type="number"
+												min={0}
+												step={1}
+												className="w-full"
+												placeholder="e.g. 500"
+												value={consultationFeePhp}
+												onChange={e => setConsultationFeePhp(e.target.value)}
+											/>
+										</div>
+									) : (
+										<div className="space-y-4">
+											{lines.map((line, index) => {
+												const isViewBusy =
+													fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
+												const isDownloadBusy =
+													fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
+												return (
+													<article
+														key={line.fileObjectId}
+														className="bg-muted/20 space-y-4 rounded-lg border p-4"
+													>
+														<div className="flex items-start justify-between gap-3 border-b pb-3">
+															<div className="min-w-0 space-y-1">
+																<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+																	Document {index + 1}
+																</p>
+																<p className="truncate text-sm font-medium" title={line.label}>
+																	{line.label}
+																</p>
+															</div>
+															<div className="flex shrink-0 gap-2">
+																<Button
+																	type="button"
+																	variant="outline"
+																	size="sm"
+																	disabled={fileBusy !== null}
+																	onClick={() => handleView(line.fileObjectId, line.label)}
+																>
+																	<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" />
+																	<span className="ml-1.5">{isViewBusy ? "…" : "View"}</span>
+																</Button>
+																<Button
+																	type="button"
+																	variant="outline"
+																	size="sm"
+																	disabled={fileBusy !== null}
+																	onClick={() => void handleDownload(line.fileObjectId, line.label)}
+																>
+																	<HugeiconsIcon icon={Download04FreeIcons} className="size-3.5" />
+																	<span className="ml-1.5">{isDownloadBusy ? "…" : "Save"}</span>
+																</Button>
+															</div>
+														</div>
+
+														<div className="grid gap-4 sm:grid-cols-2">
+															<div className="space-y-2 sm:col-span-2">
+																{catalogTypes.length > 0 ? (
+																	<>
+																		<Label>Document type</Label>
+																		<Select
+																			value={line.enpDocumentTypeId || undefined}
+																			onValueChange={v => {
+																				const t = catalogTypes.find(bt => bt.id === v)
+																				patchLine(line.fileObjectId, {
+																					enpDocumentTypeId: v ?? "",
+																					...(t
+																						? {
+																								feePhp: String(
+																									seedQuotedFeePhp(t.pricePhp, line.edstCount)
+																								),
+																							}
+																						: {}),
+																				})
+																			}}
+																		>
+																			<SelectTrigger className="w-full">
+																				{catalogTypes.find(t => t.id === line.enpDocumentTypeId)
+																					?.name ?? "Select document type"}
+																			</SelectTrigger>
+																			<SelectContent>
+																				{catalogTypes.map(t => (
+																					<SelectItem key={t.id} value={t.id}>
+																						{t.name} · {formatPhpLabel(t.pricePhp)}
+																					</SelectItem>
+																				))}
+																			</SelectContent>
+																		</Select>
+																	</>
+																) : (
+																	<DocumentInstrumentSelect
+																		id={`rq-doc-type-${line.fileObjectId}`}
+																		selected={line.instrumentSelected}
+																		customTitle={line.instrumentCustomTitle}
+																		onSelectedChange={v =>
+																			patchLine(line.fileObjectId, { instrumentSelected: v })
+																		}
+																		onCustomTitleChange={v =>
+																			patchLine(line.fileObjectId, { instrumentCustomTitle: v })
+																		}
+																	/>
+																)}
+															</div>
+															{!isConsultationQuote ? (
+																<div className="space-y-2">
+																	<Label>Notarial act</Label>
 																	<Select
-																		value={line.enpDocumentTypeId || undefined}
-																		onValueChange={v => {
-																			const t = catalogTypes.find(bt => bt.id === v)
+																		value={line.notarizationType}
+																		onValueChange={v =>
 																			patchLine(line.fileObjectId, {
-																				enpDocumentTypeId: v ?? "",
-																				...(t
-																					? {
-																							feePhp: String(
-																								seedQuotedFeePhp(t.pricePhp, line.edstCount)
-																							),
-																						}
-																					: {}),
+																				notarizationType: v as NotarizationType,
 																			})
-																		}}
+																		}
 																	>
 																		<SelectTrigger className="w-full">
-																			{catalogTypes.find(t => t.id === line.enpDocumentTypeId)
-																				?.name ?? "Select document type"}
+																			{NOTARIZATION_TYPE_LABELS[line.notarizationType]}
 																		</SelectTrigger>
 																		<SelectContent>
-																			{catalogTypes.map(t => (
-																				<SelectItem key={t.id} value={t.id}>
-																					{t.name} · {formatPhpLabel(t.pricePhp)}
+																			{NOTARIZATION_TYPE_OPTIONS.filter(o =>
+																				actOptions.includes(o.value)
+																			).map(t => (
+																				<SelectItem key={t.value} value={t.value}>
+																					{t.label}
 																				</SelectItem>
 																			))}
 																		</SelectContent>
 																	</Select>
-																</>
-															) : (
-																<DocumentInstrumentSelect
-																	id={`rq-doc-type-${line.fileObjectId}`}
-																	selected={line.instrumentSelected}
-																	customTitle={line.instrumentCustomTitle}
-																	onSelectedChange={v =>
-																		patchLine(line.fileObjectId, { instrumentSelected: v })
-																	}
-																	onCustomTitleChange={v =>
-																		patchLine(line.fileObjectId, { instrumentCustomTitle: v })
+																</div>
+															) : null}
+															<div className="space-y-2">
+																<Label htmlFor={`rq-fee-${line.fileObjectId}`}>
+																	{isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"}
+																</Label>
+																<Input
+																	id={`rq-fee-${line.fileObjectId}`}
+																	type="number"
+																	min={0}
+																	step={1}
+																	className="w-full"
+																	placeholder={isConsultationQuote ? "e.g. 500" : "e.g. 1500"}
+																	value={line.feePhp}
+																	onChange={e =>
+																		patchLine(line.fileObjectId, { feePhp: e.target.value })
 																	}
 																/>
-															)}
+																<p className="text-muted-foreground text-xs">
+																	{isConsultationQuote
+																		? "Set the consultation fee for reviewing this document."
+																		: edstInclusiveFeePhp(line.edstCount) > 0
+																			? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. A ₱0 fee is not charged to the client.`
+																			: "Set the notarial fee for this document. ₱0 is allowed with or without DST stamps."}
+																</p>
+															</div>
 														</div>
 														{!isConsultationQuote ? (
-															<div className="space-y-2">
-																<Label>Notarial act</Label>
-																<Select
-																	value={line.notarizationType}
-																	onValueChange={v =>
+															<>
+																<QuoteSigningModeField
+																	idPrefix={`rq-signing-${line.fileObjectId}`}
+																	value={line.signingMode}
+																	onChange={signingMode =>
 																		patchLine(line.fileObjectId, {
-																			notarizationType: v as NotarizationType,
+																			signingMode,
+																			sessionSignerSlots: migrateSessionSignerSlotsToSigningMode(
+																				line.sessionSignerSlots,
+																				signingMode,
+																				line.sessionSignerSlots[0]?.scheduledAt ||
+																					new Date().toISOString()
+																			),
 																		})
 																	}
-																>
-																	<SelectTrigger className="w-full">
-																		{NOTARIZATION_TYPE_LABELS[line.notarizationType]}
-																	</SelectTrigger>
-																	<SelectContent>
-																		{NOTARIZATION_TYPE_OPTIONS.filter(o =>
-																			actOptions.includes(o.value)
-																		).map(t => (
-																			<SelectItem key={t.value} value={t.value}>
-																				{t.label}
-																			</SelectItem>
-																		))}
-																	</SelectContent>
-																</Select>
-															</div>
+																	disabled={sendQuote.isPending}
+																/>
+																<SessionSignerRolesField
+																	id={`rq-signers-${line.fileObjectId}`}
+																	value={line.sessionSignerSlots}
+																	signingMode={line.signingMode}
+																	sessionMode={request.sessionMode}
+																	onChange={sessionSignerSlots =>
+																		patchLine(line.fileObjectId, { sessionSignerSlots })
+																	}
+																	disabled={sendQuote.isPending}
+																/>
+															</>
 														) : null}
-														<div className="space-y-2">
-															<Label htmlFor={`rq-fee-${line.fileObjectId}`}>
-																{isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"}
-															</Label>
-															<Input
-																id={`rq-fee-${line.fileObjectId}`}
-																type="number"
-																min={0}
-																step={1}
-																className="w-full"
-																placeholder={isConsultationQuote ? "e.g. 500" : "e.g. 1500"}
-																value={line.feePhp}
-																onChange={e =>
-																	patchLine(line.fileObjectId, { feePhp: e.target.value })
+														{!isConsultationQuote ? (
+															<EdstQuoteAttach
+																editable
+																count={line.edstCount}
+																feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
+																documentType={
+																	catalogTypes.find(t => t.id === line.enpDocumentTypeId)?.name ||
+																	resolveDocumentInstrumentTitle(
+																		line.instrumentSelected,
+																		line.instrumentCustomTitle
+																	) ||
+																	line.label
 																}
-															/>
-															<p className="text-muted-foreground text-xs">
-																{isConsultationQuote
-																	? "Set the consultation fee for reviewing this document."
-																	: edstInclusiveFeePhp(line.edstCount) > 0
-																		? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. A ₱0 fee is not charged to the client.`
-																		: "Set the notarial fee for this document. ₱0 is allowed with or without DST stamps."}
-															</p>
-														</div>
-													</div>
-													{!isConsultationQuote ? (
-														<>
-															<QuoteSigningModeField
-																idPrefix={`rq-signing-${line.fileObjectId}`}
-																value={line.signingMode}
-																onChange={signingMode =>
+																onCountChange={edstCount =>
 																	patchLine(line.fileObjectId, {
-																		signingMode,
-																		sessionSignerSlots: migrateSessionSignerSlotsToSigningMode(
-																			line.sessionSignerSlots,
-																			signingMode,
-																			line.sessionSignerSlots[0]?.scheduledAt ||
-																				new Date().toISOString()
+																		edstCount,
+																		feePhp: String(
+																			adjustQuotedFeePhpForEdstCount(
+																				parseQuotedFeePhp(line.feePhp),
+																				line.edstCount,
+																				edstCount
+																			)
 																		),
 																	})
 																}
-																disabled={sendQuote.isPending}
 															/>
-															<SessionSignerRolesField
-																id={`rq-signers-${line.fileObjectId}`}
-																value={line.sessionSignerSlots}
-																signingMode={line.signingMode}
-																sessionMode={request.sessionMode}
-																onChange={sessionSignerSlots =>
-																	patchLine(line.fileObjectId, { sessionSignerSlots })
-																}
-																disabled={sendQuote.isPending}
-															/>
-														</>
-													) : null}
-													{!isConsultationQuote ? (
-														<EdstQuoteAttach
-															editable
-															count={line.edstCount}
-															feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
-															documentType={
-																catalogTypes.find(t => t.id === line.enpDocumentTypeId)?.name ||
-																resolveDocumentInstrumentTitle(
-																	line.instrumentSelected,
-																	line.instrumentCustomTitle
-																) ||
-																line.label
-															}
-															onCountChange={edstCount =>
-																patchLine(line.fileObjectId, {
-																	edstCount,
-																	feePhp: String(
-																		adjustQuotedFeePhpForEdstCount(
-																			parseQuotedFeePhp(line.feePhp),
-																			line.edstCount,
-																			edstCount
-																		)
-																	),
-																})
-															}
-														/>
-													) : null}
-												</article>
-											)
-										})}
-									</div>
-								)}
-							</section>
+														) : null}
+													</article>
+												)
+											})}
+										</div>
+									)}
+								</section>
 
-							<DocumentReviewQreditEstimate
-								reviewRequestId={request.id}
-								expectedSessionSignerCount={draftSessionSignerCount}
-								liveDraft={qreditLiveDraft}
-								appointmentPurpose={request.appointmentPurpose ?? "notarization"}
-								sessionMode={request.sessionMode}
-								signerCountLabel={
-									isConsultationQuote
-										? undefined
-										: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
-								}
-								enabled={open}
-							/>
+								{showQreditQuotation ? (
+									<SessionQuotationBreakdown
+										qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
+										qreditsConsumed={qreditsConsumed}
+										notarialFeePhp={totalPhp}
+										isLoading={qreditPreviewQ.isLoading}
+										isError={qreditPreviewQ.isError}
+										availableTokens={qreditPreviewQ.preview?.availableTokens}
+										tokenDebt={qreditPreviewQ.preview?.tokenDebt}
+										isEstimate={qreditPreviewQ.preview?.isEstimate ?? true}
+										isConsultation={isConsultationQuote}
+										signerCountLabel={
+											isConsultationQuote
+												? undefined
+												: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
+										}
+									/>
+								) : null}
 
-							<section className="space-y-2">
-								<Label htmlFor="rq-notes">Notes for client (optional)</Label>
-								<Textarea
-									id="rq-notes"
-									value={notes}
-									onChange={e => setNotes(e.target.value)}
-									rows={3}
-									placeholder="Add any instructions or context for the client…"
-									className="min-h-20 resize-none"
-								/>
-							</section>
+								<section className="space-y-2">
+									<Label htmlFor="rq-notes">Notes for client (optional)</Label>
+									<Textarea
+										id="rq-notes"
+										value={notes}
+										onChange={e => setNotes(e.target.value)}
+										rows={3}
+										placeholder="Add any instructions or context for the client…"
+										className="min-h-20 resize-none"
+									/>
+								</section>
 
-							{isVideoMeeting ? (
-								<RenRecordingPreferenceCheckbox
-									id="review-quote-enp-recording"
-									checked={enpRecordingRequested}
-									onCheckedChange={checked => {
-										setEnpRecordingRequested(checked)
-										if (checked) setHighlightRecording(false)
-									}}
-									disabled={sendQuote.isPending}
-									highlighted={highlightRecording}
-									containerRef={recordingCheckboxRef}
-									label="Record my screen in this session"
-								/>
-							) : null}
-						</form>
-					)}
-				</div>
-
-				<div className="bg-background flex shrink-0 flex-col gap-4 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-					<p className="text-muted-foreground text-sm leading-none">
-						Total quoted{" "}
-						<span className="text-foreground text-base font-semibold tabular-nums">
-							{formatPhpLabel(totalPhp)}
-						</span>
-					</p>
-					<div className="flex shrink-0 flex-row justify-end gap-2">
-						<Button
-							variant="outline"
-							onClick={() => onOpenChange(false)}
-							disabled={sendQuote.isPending}
-						>
-							Cancel
-						</Button>
-						<Button
-							type="submit"
-							form="send-review-quote-form"
-							disabled={
-								sendQuote.isPending ||
-								Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
-							}
-							title={qreditGateTitle}
-						>
-							{sendQuote.isPending ? "Sending…" : "Send quote"}
-						</Button>
+								{isVideoMeeting ? (
+									<RenRecordingPreferenceCheckbox
+										id="review-quote-enp-recording"
+										checked={enpRecordingRequested}
+										onCheckedChange={checked => {
+											setEnpRecordingRequested(checked)
+											if (checked) setHighlightRecording(false)
+										}}
+										disabled={sendQuote.isPending}
+										highlighted={highlightRecording}
+										containerRef={recordingCheckboxRef}
+										label="Record my screen in this session"
+									/>
+								) : null}
+							</form>
+						)}
 					</div>
-				</div>
-			</DialogContent>
-		</Dialog>
-		{request ? (
-			<EnpReviewDocumentDialog
-				open={reviewDialogOpen}
-				onOpenChange={next => {
-					setReviewDialogOpen(next)
-					if (!next) setReviewTarget(null)
-				}}
-				reviewRequestId={request.id}
-				clientName={request.clientName}
-				target={reviewTarget}
-				showClientKyc
-			/>
-		) : null}
+
+					<div className="bg-background flex shrink-0 flex-col gap-4 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+						<p className="text-muted-foreground text-sm leading-none">
+							Total quoted{" "}
+							<span className="text-foreground text-base font-semibold tabular-nums">
+								{formatPhpLabel(showQreditQuotation ? quotedClientTotalPhp : totalPhp)}
+							</span>
+						</p>
+						<div className="flex shrink-0 flex-row justify-end gap-2">
+							<Button
+								variant="outline"
+								onClick={() => onOpenChange(false)}
+								disabled={sendQuote.isPending}
+							>
+								Cancel
+							</Button>
+							<Button
+								type="submit"
+								form="send-review-quote-form"
+								disabled={
+									sendQuote.isPending ||
+									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
+								}
+								title={qreditGateTitle}
+							>
+								{sendQuote.isPending ? "Sending…" : "Send quote"}
+							</Button>
+						</div>
+					</div>
+				</DialogContent>
+			</Dialog>
+			{request ? (
+				<EnpReviewDocumentDialog
+					open={reviewDialogOpen}
+					onOpenChange={next => {
+						setReviewDialogOpen(next)
+						if (!next) setReviewTarget(null)
+					}}
+					reviewRequestId={request.id}
+					clientName={request.clientName}
+					target={reviewTarget}
+					showClientKyc
+				/>
+			) : null}
 		</>
 	)
 }

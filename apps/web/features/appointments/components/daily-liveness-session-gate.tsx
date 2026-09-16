@@ -96,7 +96,10 @@ export function DailyLivenessSessionGate({
 						</p>
 						<Link
 							href={livenessHref}
-							className={cn(buttonVariants({ size: compact ? "sm" : "default" }), "w-full sm:w-auto")}
+							className={cn(
+								buttonVariants({ size: compact ? "sm" : "default" }),
+								"w-full sm:w-auto"
+							)}
 						>
 							Go to Profile liveness
 						</Link>

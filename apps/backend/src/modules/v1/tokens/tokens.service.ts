@@ -43,7 +43,10 @@ import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { computeTokensMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
+import {
+	computeTokensMeetingPaymentBreakdown,
+	estimateAppointmentQreditsConsumed,
+} from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { meetingPaymentDevSkipConfigured } from "@/modules/v1/appointments/lib/meeting-payment-provider"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { EventsService } from "@/modules/v1/events/events.service"
@@ -68,11 +71,7 @@ import {
 	applySessionTokenDebit,
 	buildSessionTokenDebits,
 	estimateSessionTokenCharge,
-	expectedMeetingTimeBlocks,
 	isValidTokenPurchaseAmountPhp,
-	meetingEndsAtForTimeBlocks,
-	REN_MEETING_TOKEN_BLOCK_MS,
-	REN_MEETING_TOKEN_PER_BLOCK,
 	resolveOutstandingTokenDebts,
 	shouldCreditTokenPurchase,
 	summarizeSessionTokenDebits,
@@ -148,7 +147,7 @@ function outstandingDebtLabel(entryType: string): string {
 		case "session_time":
 			return "Meeting time (30 min)"
 		case "session_fee":
-			return "Session fee"
+			return "Session (1 Qredit per signer)"
 		case "kyc":
 			return "Identity verification (KYC)"
 		case "unspecified":
@@ -1110,9 +1109,8 @@ export class TokensService {
 	}
 
 	/**
-	 * Debit the ENP for Liveness + KYC and Blockchain storage (each per registered participant).
-	 * Recorded Live Session is charged only for REN/hybrid sessions, not in-person (IEN).
-	 * and a flat session KYC token. Shortfall increases ENP token_debt; idempotent
+	 * Debit the ENP for completed notarization sessions at 1 Qredit per registered
+	 * participant (including ENP). Shortfall increases ENP token_debt; idempotent
 	 * per (appointment, user, entryType).
 	 */
 	async chargeEnpTokensForCompletedSession(appointmentId: string): Promise<{
@@ -1149,7 +1147,7 @@ export class TokensService {
 		}
 
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
-		if (computed.legacyCharged) {
+		if (computed.alreadyCharged) {
 			const wallet = await this.loadWalletState(row.enpUserId)
 			return { charged: false, totalTokens: 0, ...wallet }
 		}
@@ -1244,8 +1242,8 @@ export class TokensService {
 	}
 
 	/**
-	 * Charge 1 ENP token per elapsed 30-minute REN meeting block (idempotent).
-	 * Extends `meetingEndsAt` to cover charged blocks and notifies the ENP.
+	 * REN meeting time blocks no longer charge Qredits (flat 1 Qredit per signer).
+	 * Kept as a no-op so LiveKit room sync call sites remain safe.
 	 */
 	async syncMeetingTimeBlocks(appointmentId: string): Promise<{
 		charged: boolean
@@ -1261,14 +1259,9 @@ export class TokensService {
 	}> {
 		const [row] = await db
 			.select({
-				appointmentId: appointments.id,
 				enpUserId: appointments.enpUserId,
-				sessionMode: appointments.sessionMode,
-				appointmentPurpose: appointments.appointmentPurpose,
 				roomId: sessionRooms.id,
-				startedAt: sessionRooms.startedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
-				endedAt: sessionRooms.endedAt,
 				timeBlocksCharged: sessionRooms.timeBlocksCharged,
 			})
 			.from(appointments)
@@ -1276,203 +1269,20 @@ export class TokensService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 
-		if (!row?.roomId || !row.startedAt) {
-			const emptyWallet = row?.enpUserId
-				? await this.loadWalletState(row.enpUserId)
-				: { availableTokens: 0, tokenDebt: 0 }
-			return {
-				charged: false,
-				blocksChargedTotal: 0,
-				blocksJustCharged: 0,
-				tokensCharged: 0,
-				meetingEndsAt: null,
-				nextBlockWillChargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
-				message: null,
-				...emptyWallet,
-				sessionRoomId: null,
-			}
-		}
-
-		const startedAt = row.startedAt
-		const roomId = row.roomId
-
-		const isRen =
-			row.sessionMode !== "in_person" &&
-			(row.appointmentPurpose ?? "notarization") !== "consultation"
-		if (!isRen || row.endedAt) {
-			const wallet = await this.loadWalletState(row.enpUserId)
-			return {
-				charged: false,
-				blocksChargedTotal: row.timeBlocksCharged ?? 0,
-				blocksJustCharged: 0,
-				tokensCharged: 0,
-				meetingEndsAt: row.meetingEndsAt?.toISOString() ?? null,
-				nextBlockWillChargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
-				message: null,
-				...wallet,
-				sessionRoomId: roomId,
-			}
-		}
-
-		const now = new Date()
-		const expected = expectedMeetingTimeBlocks(startedAt.getTime(), now.getTime())
-		let chargedBlocks = Math.max(0, row.timeBlocksCharged ?? 0)
-		let blocksJustCharged = 0
-		let tokensCharged = 0
-		let availableTokens = 0
-		let tokenDebt = 0
-
-		if (chargedBlocks < expected) {
-			await db.transaction(async tx => {
-				await this.ensureWalletTx(tx, row.enpUserId)
-				const existingTimeRows = await tx
-					.select({
-						id: clientTokenLedger.id,
-						metadata: clientTokenLedger.metadata,
-					})
-					.from(clientTokenLedger)
-					.where(
-						and(
-							eq(clientTokenLedger.appointmentId, appointmentId),
-							eq(clientTokenLedger.userId, row.enpUserId),
-							eq(clientTokenLedger.entryType, "session_time")
-						)
-					)
-				const chargedIndexes = new Set(
-					existingTimeRows
-						.map(r => Number((r.metadata as Record<string, unknown> | null)?.blockIndex))
-						.filter(n => Number.isFinite(n) && n > 0)
-				)
-
-				while (chargedBlocks < expected) {
-					const nextBlock = chargedBlocks + 1
-					if (!chargedIndexes.has(nextBlock)) {
-						const before = await this.loadWalletStateTx(tx, row.enpUserId)
-						const applied = applySessionTokenDebit({
-							availableTokens: before.availableTokens,
-							tokenDebt: before.tokenDebt,
-							chargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
-						})
-						await tx
-							.update(clientTokenWallets)
-							.set({
-								availableTokens: applied.availableTokens,
-								tokenDebt: applied.tokenDebt,
-								updatedAt: now,
-							})
-							.where(eq(clientTokenWallets.userId, row.enpUserId))
-						await tx.insert(clientTokenLedger).values({
-							userId: row.enpUserId,
-							amountTokens: -REN_MEETING_TOKEN_PER_BLOCK,
-							balanceAfterTokens: applied.availableTokens,
-							entryType: "session_time" satisfies ClientTokenLedgerEntryType,
-							appointmentId,
-							metadata: {
-								blockIndex: nextBlock,
-								blockMs: REN_MEETING_TOKEN_BLOCK_MS,
-								debitedFromBalance: applied.debitedFromBalance,
-								addedToDebt: applied.addedToDebt,
-								tokenDebtAfter: applied.tokenDebt,
-							},
-							createdAt: now,
-						})
-						chargedIndexes.add(nextBlock)
-						tokensCharged += REN_MEETING_TOKEN_PER_BLOCK
-						availableTokens = applied.availableTokens
-						tokenDebt = applied.tokenDebt
-					}
-
-					chargedBlocks = nextBlock
-					blocksJustCharged += 1
-				}
-
-				const endsAt = meetingEndsAtForTimeBlocks(startedAt.getTime(), chargedBlocks)
-				await tx
-					.update(sessionRooms)
-					.set({
-						timeBlocksCharged: chargedBlocks,
-						meetingEndsAt: endsAt,
-						updatedAt: now,
-					})
-					.where(eq(sessionRooms.id, roomId))
-			})
-		} else {
-			const endsAt = meetingEndsAtForTimeBlocks(startedAt.getTime(), chargedBlocks)
-			if (
-				!row.meetingEndsAt ||
-				row.meetingEndsAt.getTime() !== endsAt.getTime() ||
-				(row.timeBlocksCharged ?? 0) !== chargedBlocks
-			) {
-				await db
-					.update(sessionRooms)
-					.set({
-						timeBlocksCharged: chargedBlocks,
-						meetingEndsAt: endsAt,
-						updatedAt: now,
-					})
-					.where(eq(sessionRooms.id, roomId))
-			}
-			const wallet = await this.loadWalletState(row.enpUserId)
-			availableTokens = wallet.availableTokens
-			tokenDebt = wallet.tokenDebt
-		}
-
-		if (blocksJustCharged > 0) {
-			const wallet =
-				tokensCharged > 0
-					? { availableTokens, tokenDebt }
-					: await this.loadWalletState(row.enpUserId)
-			availableTokens = wallet.availableTokens
-			tokenDebt = wallet.tokenDebt
-			this.emitBalance(row.enpUserId, availableTokens, tokenDebt, { appointmentId })
-		} else {
-			const wallet = await this.loadWalletState(row.enpUserId)
-			availableTokens = wallet.availableTokens
-			tokenDebt = wallet.tokenDebt
-		}
-
-		const meetingEndsAt = meetingEndsAtForTimeBlocks(
-			startedAt.getTime(),
-			chargedBlocks
-		).toISOString()
-
-		let message: string | null = null
-		if (tokensCharged > 0 && chargedBlocks <= 1) {
-			message = "1 token charged for the first 30 minutes of this meeting."
-		} else if (tokensCharged > 0) {
-			message = "The next 30 minutes will charge 1 token. Your meeting time has been extended."
-		} else if (blocksJustCharged > 0 && chargedBlocks > 1) {
-			message = "Meeting time extended for the next 30 minutes."
-		}
-
-		if (blocksJustCharged > 0 || chargedBlocks > 0) {
-			const payload = {
-				sessionRoomId: roomId,
-				appointmentId,
-				meetingEndsAt,
-				timeBlocksCharged: chargedBlocks,
-				blocksJustCharged,
-				tokensCharged,
-				nextBlockWillChargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
-				message,
-				availableTokens,
-				tokenDebt,
-			}
-			this.events.emitToUser(row.enpUserId, "session:meeting-time-block", payload)
-			this.events.emitToSession(roomId, "session:meeting-time-block", payload)
-		}
+		const wallet = row?.enpUserId
+			? await this.loadWalletState(row.enpUserId)
+			: { availableTokens: 0, tokenDebt: 0 }
 
 		return {
-			charged: blocksJustCharged > 0,
-			blocksChargedTotal: chargedBlocks,
-			blocksJustCharged,
-			tokensCharged,
-			meetingEndsAt,
-			nextBlockWillChargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
-			message,
-			availableTokens,
-			tokenDebt,
-			sessionRoomId: roomId,
+			charged: false,
+			blocksChargedTotal: row?.timeBlocksCharged ?? 0,
+			blocksJustCharged: 0,
+			tokensCharged: 0,
+			meetingEndsAt: row?.meetingEndsAt?.toISOString() ?? null,
+			nextBlockWillChargeTokens: 0,
+			message: null,
+			...wallet,
+			sessionRoomId: row?.roomId ?? null,
 		}
 	}
 
@@ -2087,12 +1897,35 @@ export class TokensService {
 
 	private async resolveQuoteTotalPhp(appointmentId: string): Promise<number> {
 		const notarialFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
-		const breakdownTotal = computeTokensMeetingPaymentBreakdown(notarialFeePhp).totalPhp
 		const [row] = await db
-			.select({ clientUserId: appointments.clientUserId })
+			.select({
+				clientUserId: appointments.clientUserId,
+				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
+				sessionSignerRoles: appointments.sessionSignerRoles,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
+				enpUserId: appointments.enpUserId,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
+		const qreditsConsumed = row
+			? estimateAppointmentQreditsConsumed({
+					expectedSessionSignerCount: row.expectedSessionSignerCount,
+					sessionSignerRoles: row.sessionSignerRoles,
+					sessionMode: row.sessionMode,
+					appointmentPurpose: row.appointmentPurpose,
+					clientRecordingRequested: row.clientRecordingRequested,
+					enpRecordingRequested: row.enpRecordingRequested,
+					enpUserId: row.enpUserId,
+				})
+			: 0
+		const breakdownTotal = computeTokensMeetingPaymentBreakdown(
+			notarialFeePhp,
+			qreditsConsumed
+		).totalPhp
 		const outstanding = row?.clientUserId
 			? await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
 			: 0

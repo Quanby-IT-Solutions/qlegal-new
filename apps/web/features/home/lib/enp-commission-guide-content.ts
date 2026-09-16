@@ -1,3 +1,5 @@
+import { env } from "@/env"
+
 export interface EnpGuideExternalLink {
 	label: string
 	href: string
@@ -41,6 +43,8 @@ export interface EnpGuideCta {
 	description: string
 }
 
+const APP_URL = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
+
 const SC_PORTAL = "https://portal.judiciary.gov.ph/"
 const SC_APPLICATION_FORM = "https://sc.judiciary.gov.ph/enotarization/enp-application-form/"
 const JEPS = "https://epayment.judiciary.gov.ph/"
@@ -67,7 +71,7 @@ export const ENP_COMMISSION_GUIDE = {
 			links: [
 				{
 					label: "Create QLegal account",
-					href: "https://stg-qlegal.quanbyit.com/register",
+					href: `${APP_URL}/register`,
 				},
 			],
 		},
@@ -178,11 +182,11 @@ export const ENP_COMMISSION_GUIDE = {
 			links: [
 				{
 					label: "Go to dashboard",
-					href: "https://stg-qlegal.quanbyit.com/login",
+					href: `${APP_URL}/login`,
 				},
 				{
 					label: "Contact support",
-					href: "https://stg-qlegal.quanbyit.com/talk-to-sales",
+					href: `${APP_URL}/talk-to-sales`,
 				},
 			],
 		},

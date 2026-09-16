@@ -51,6 +51,8 @@ import type {
 	AdminSubOrgUpdate,
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
+	AdminTicketAnalyticsInput,
+	AdminTicketAnalyticsResult,
 	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdateEnpPartnerApplicationStatusInput,
 	AdminUpdatePartnerOrderStatusInput,
@@ -114,6 +116,16 @@ export function useAdminTicketsQuery(input: AdminListTicketsInput) {
 			input,
 			staleTime: 15 * 1000,
 		}),
+	})
+}
+
+export function useAdminTicketAnalyticsQuery(input: AdminTicketAnalyticsInput, enabled = true) {
+	return useQuery<AdminTicketAnalyticsResult>({
+		...api.admin.ticketAnalytics.queryOptions({
+			input,
+			staleTime: 30 * 1000,
+		}),
+		enabled,
 	})
 }
 

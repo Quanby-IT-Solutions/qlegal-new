@@ -1,16 +1,18 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 
+const ensureMutateAsync = vi.fn()
+
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useAppointmentQuery: () => ({ data: undefined }),
 }))
 
-vi.mock("@/features/appointments/components/booking-quote-payment-dialog", () => ({
-	BookingQuotePaymentDialog: () => null,
+vi.mock("@/features/appointments/components/booking-quote-payment-content", () => ({
+	BookingQuotePaymentContent: () => <div data-testid="inline-payment">Payment</div>,
 }))
 
 vi.mock("@/features/edst/components/edst-quote-attach", () => ({
@@ -22,7 +24,7 @@ vi.mock("../api/document-review.hooks", () => ({
 	useAcceptDocumentReviewQuoteMutation: () => ({ mutate: vi.fn(), isPending: false }),
 	useDeclineDocumentReviewQuoteMutation: () => ({ mutate: vi.fn(), isPending: false }),
 	useEnsureDocumentReviewQuoteAppointmentMutation: () => ({
-		mutateAsync: vi.fn(),
+		mutateAsync: ensureMutateAsync,
 		isPending: false,
 	}),
 }))
@@ -36,6 +38,8 @@ const requestFixture = {
 	quoteNotes: null,
 	quoteProposedSlots: [],
 	quoteAppointmentId: null,
+	expectedSessionSignerCount: 2,
+	sessionSignerRoles: ["enp", "principal"],
 	signingMode: "live",
 	files: [
 		{
@@ -55,15 +59,21 @@ const requestFixture = {
 describe("DocumentReviewQuoteDialog", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
+		ensureMutateAsync.mockResolvedValue({ appointmentId: "apt_1" })
 	})
 
-	it("keeps Pay now visible when the quote includes tall eDST content", () => {
+	it("shows quotation and inline payment in the same dialog (no Pay now step)", async () => {
 		render(<DocumentReviewQuoteDialog request={requestFixture} open onOpenChange={vi.fn()} />)
 
 		expect(screen.getByRole("heading", { name: "Review notary quote" })).toBeVisible()
-		expect(screen.getByText("Total: ₱300")).toBeVisible()
+		expect(screen.getByText("Quotation for review")).toBeVisible()
+		expect(screen.getByText("Platform fee")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Decline" })).toBeVisible()
-		expect(screen.getByRole("button", { name: "Pay now" })).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
+
+		await waitFor(() => {
+			expect(screen.getByTestId("inline-payment")).toBeVisible()
+		})
 	})
 
 	it("shows ₱0 line and total with left-aligned free-quote copy", () => {
@@ -97,5 +107,6 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.getByTestId("edst-attach")).toHaveTextContent("eDST ×1")
 		expect(screen.getByRole("button", { name: "Accept quote" })).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
+		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
 	})
 })

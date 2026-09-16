@@ -39,6 +39,7 @@ const requestFixture: DocumentReviewRequest = {
 	sessionSignerRoles: ["enp", "principal"],
 	sessionSignerSlots: [],
 	childAppointmentIds: [],
+	uploadLimitMb: 15,
 	respondedAt: null,
 	files: [
 		{

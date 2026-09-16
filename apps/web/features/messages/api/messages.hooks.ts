@@ -62,6 +62,7 @@ export function useSendMessageMutation() {
 			content: string
 			type?: "text" | "file"
 			fileUrl?: string
+			ticketId?: number
 		}) =>
 			(orpcClient as any).message.send({
 				...input,

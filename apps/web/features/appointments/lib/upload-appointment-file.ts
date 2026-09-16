@@ -5,19 +5,22 @@ import {
 } from "@/features/appointments/lib/convert-file-to-pdf"
 import { env } from "@/env"
 
-const MAX_BYTES = MEETING_DOCUMENT_MAX_BYTES
-
 /** Keep in sync with `SESSION_RECORDING_MAX_BYTES` in apps/backend file-buckets.ts */
 const MAX_RECORDING_BYTES = 4 * 1024 * 1024 * 1024
 
 /** Validates a PDF ready for DocOnChain signing (post client-side conversion). */
-export function validateMeetingDocumentFile(file: File): string | null {
+export function validateMeetingDocumentFile(
+	file: File,
+	maxBytes: number = MEETING_DOCUMENT_MAX_BYTES
+): string | null {
+	const limit = Math.max(1, Math.floor(maxBytes))
+	const limitMb = Math.max(1, Math.floor(limit / (1024 * 1024)))
 	const mime = file.type.toLowerCase()
 	if (mime !== "application/pdf") {
 		return "Only PDF files are allowed (required for DocOnChain signing)."
 	}
-	if (file.size > MAX_BYTES) {
-		return "File must be 25MB or smaller."
+	if (file.size > limit) {
+		return `File must be ${limitMb}MB or smaller.`
 	}
 	if (file.size <= 0) {
 		return "File is empty."
@@ -25,11 +28,14 @@ export function validateMeetingDocumentFile(file: File): string | null {
 	return null
 }
 
-export async function prepareMeetingDocumentPdf(file: File): Promise<File> {
-	const sourceError = validateMeetingDocumentSourceFile(file)
+export async function prepareMeetingDocumentPdf(
+	file: File,
+	maxBytes: number = MEETING_DOCUMENT_MAX_BYTES
+): Promise<File> {
+	const sourceError = validateMeetingDocumentSourceFile(file, maxBytes)
 	if (sourceError) throw new Error(sourceError)
-	const pdf = await ensureMeetingDocumentPdf(file)
-	const err = validateMeetingDocumentFile(pdf)
+	const pdf = await ensureMeetingDocumentPdf(file, maxBytes)
+	const err = validateMeetingDocumentFile(pdf, maxBytes)
 	if (err) throw new Error(err)
 	return pdf
 }

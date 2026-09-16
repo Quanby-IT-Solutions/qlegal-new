@@ -10,19 +10,6 @@ export const PRE_SIGNED_SESSION_SIGNER_COUNT_MIN = 1 as const
 
 export type SessionSigningMode = "live" | "pre_signed"
 
-/** Liveness + KYC & ID verification are always billed together per participant. */
-export const SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT = 1.5 as const
-
-export function sessionLivenessKycQredits(participantCount: number): number {
-	const count = Math.max(0, Math.floor(participantCount))
-	return count * SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT
-}
-
-/** Whole Qredits debited to the ENP wallet (ledger stores integers only). */
-export function sessionLivenessKycLedgerQredits(participantCount: number): number {
-	return Math.ceil(sessionLivenessKycQredits(participantCount))
-}
-
 /** Allows 1 for pre-signed IEN; live quotes still require ≥2 via validateSessionSignerRoles. */
 export const ExpectedSessionSignerCountSchema = z
 	.number()

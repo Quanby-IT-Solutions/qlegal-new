@@ -1,6 +1,9 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
 import {
 	ArrowLeft01Icon,
 	Attachment01Icon,
@@ -504,6 +507,22 @@ function MessageBubble({
 	isLast: boolean
 	peerImage: string | null
 }) {
+	const pathname = usePathname()
+	const ticketHref =
+		message.ticketId && message.ticketCode
+			? ((pathname.startsWith("/admin")
+					? `/admin/tickets/${message.ticketId}`
+					: `/submit-ticket?ticketId=${message.ticketId}`) as Route)
+			: null
+	const ticketLink = ticketHref ? (
+		<Link
+			href={ticketHref}
+			className="bg-background/15 hover:bg-background/25 inline-flex max-w-full rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide underline-offset-2 hover:underline"
+		>
+			{message.ticketCode}
+		</Link>
+	) : null
+
 	if (message.type === "system" || message.type === "notification") {
 		const passwordNotice = parseDocumentPasswordNotice(message.content)
 		const hearingNotice = passwordNotice ? null : parseCommissionHearingNotice(message.content)
@@ -513,6 +532,7 @@ function MessageBubble({
 					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#f3b11c]">
 						{systemSenderDisplayName(message.senderName)}
 					</p>
+					{ticketLink ? <div className="mt-2 text-center">{ticketLink}</div> : null}
 					{passwordNotice ? (
 						<div className="mt-2 space-y-2 text-left">
 							{passwordNotice.documentName ? (
@@ -610,6 +630,7 @@ function MessageBubble({
 				fallback={avatarFallback}
 			/>
 			<div className="space-y-0.5">
+				{ticketLink}
 				{showCaption ? (
 					<Chat.BubbleMessage>
 						<LinkifiedText
