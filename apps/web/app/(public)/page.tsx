@@ -10,6 +10,7 @@ import "@/features/home/landing-brand.css"
 import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
 import { LandingDeferredSections } from "@/features/home/components/landing-deferred-sections"
 import { LandingStructuredData } from "@/features/home/components/landing-structured-data"
+import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
 import { FAQ } from "@/features/home/faq"
 import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
@@ -73,13 +74,13 @@ export default async function Page() {
 					homeHref={homeHref}
 				/>
 				<main id="main">
-					{/* Wireframe order: hero → help paths → services → how it works →
-				    notarize options → network → partners → FAQ → footer */}
+					{/* Wireframe order: hero → ENS announcement → help paths → … */}
 					<Hero
 						isLoggedIn={Boolean(user)}
 						user={user ? { name: user.name, email: user.email, image: user.image } : null}
 						homeHref={homeHref}
 					/>
+					<EnsCommissionAnnouncement isLoggedIn={Boolean(user)} />
 					<LandingDeferredSections isLoggedIn={Boolean(user)} homeHref={homeHref} faq={<FAQ />} />
 				</main>
 				<ChatbotWidgetLoader />

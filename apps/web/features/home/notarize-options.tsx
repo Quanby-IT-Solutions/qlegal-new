@@ -12,10 +12,13 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
+import { startEnotarizationHref } from "@/features/home/lib/landing-cta-urls"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const options = [
 	{
+		id: "start-online" as const,
 		icon: LaptopIcon,
 		tone: "blue" as const,
 		title: "Remote Electronic Notarization (REN)",
@@ -27,11 +30,11 @@ const options = [
 		],
 		cta: {
 			label: "Start Online ENotarization",
-			href: "/book-appointments",
 			variant: "solid" as const,
 		},
 	},
 	{
+		id: "find-enp" as const,
 		icon: Location01Icon,
 		tone: "red" as const,
 		title: "In-Person Electronic Notarization (IEN)",
@@ -43,7 +46,6 @@ const options = [
 		],
 		cta: {
 			label: "Find an ENP Near You",
-			href: "/book-appointments",
 			variant: "outline" as const,
 		},
 	},
@@ -67,8 +69,11 @@ const toneStyles = {
 		pixelDark:
 			"linear-gradient(to right, color-mix(in srgb, var(--brand-royal-soft) 22%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--brand-royal-soft) 22%, transparent) 1px, transparent 1px)",
 		cta: [
-			"border-transparent bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90",
-			"dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90",
+			"border-transparent bg-[var(--brand-navy)] text-white",
+			"hover:bg-[color-mix(in_srgb,var(--brand-navy)_72%,#000000)]",
+			"[a]:hover:bg-[color-mix(in_srgb,var(--brand-navy)_72%,#000000)]",
+			"dark:bg-[var(--brand-royal)] dark:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]",
+			"dark:[a]:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]",
 		].join(" "),
 	},
 	red: {
@@ -88,20 +93,27 @@ const toneStyles = {
 		pixelDark:
 			"linear-gradient(to right, color-mix(in srgb, #ff8a8e 20%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, #ff8a8e 20%, transparent) 1px, transparent 1px)",
 		cta: [
-			"border-[var(--brand-navy)]/25 bg-white text-[var(--brand-navy)] hover:bg-white/90",
-			"dark:border-white/30 dark:bg-transparent dark:text-white dark:hover:bg-white/10",
+			"border-transparent bg-[var(--brand-red)] text-white",
+			"hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
+			"[a]:hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
 		].join(" "),
 	},
 } as const
 
-export function NotarizeOptions() {
+export function NotarizeOptions({
+	isLoggedIn = false,
+	homeHref = "/dashboard",
+}: {
+	isLoggedIn?: boolean
+	homeHref?: HomeHref
+}) {
 	return (
 		<section
 			id="notarize-options"
 			className="bg-background relative overflow-x-clip border-t border-[var(--brand-navy)]/8 py-12 sm:py-16 lg:py-20 dark:border-white/8"
 			aria-labelledby="notarize-options-title"
 		>
-			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
 				<MotionEffect
 					inView
 					fade
@@ -123,6 +135,11 @@ export function NotarizeOptions() {
 				<div className="mt-12 grid gap-6 lg:grid-cols-2">
 					{options.map((option, index) => {
 						const tone = toneStyles[option.tone]
+						const href =
+							option.id === "find-enp"
+								? "/register"
+								: startEnotarizationHref(isLoggedIn, homeHref)
+
 						return (
 							<MotionEffect
 								key={option.title}
@@ -212,7 +229,7 @@ export function NotarizeOptions() {
 											))}
 										</ul>
 										<Link
-											href={option.cta.href as Route}
+											href={href as Route}
 											className={cn(
 												buttonVariants({ size: "lg" }),
 												"mt-8 inline-flex h-12 w-full items-center justify-center gap-2 border transition-[transform,opacity,background-color,border-color,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:opacity-95 active:scale-[0.99]",

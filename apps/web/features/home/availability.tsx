@@ -38,7 +38,7 @@ const points = [
 export function Availability() {
 	return (
 		<section aria-labelledby="availability-title" className="border-y">
-			<div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+			<div className="mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 py-12 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32 lg:py-16">
 				<MotionEffect
 					inView
 					fade

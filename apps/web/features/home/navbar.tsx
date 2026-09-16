@@ -73,7 +73,7 @@ export function Navbar({
 		>
 			<nav
 				className={cn(
-					"mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 transition-[height] duration-300 sm:h-16 sm:gap-3 sm:px-6 lg:px-8",
+					"mx-auto flex h-14 w-full max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] items-center gap-2 px-4 transition-[height] duration-300 sm:h-16 sm:gap-3 sm:px-6 lg:px-8 xl:px-10 2xl:px-12",
 					isScrolled && "h-12 sm:h-14"
 				)}
 			>

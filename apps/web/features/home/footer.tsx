@@ -46,7 +46,6 @@ const navLinks = [
 	{ title: "Notarize Options", href: "/#notarize-options" },
 	{ title: "Network", href: "/#network" },
 	{ title: "Frequently Asked Questions", href: "/#faqs" },
-	{ title: "Contact", href: "/#contact" },
 ] as const
 
 const legalLinks = [
@@ -98,25 +97,33 @@ const organizationJsonLd = {
 	"sameAs": socialLinks.map(link => link.href),
 }
 
-function NpcRegistrationSeal({ className }: { className?: string }) {
+function NpcRegistrationSeal({
+	className,
+	size = "sm",
+}: {
+	className?: string
+	size?: "sm" | "md"
+}) {
+	const imageClassName = size === "md" ? "h-[4.75rem] w-auto sm:h-[5.25rem]" : "h-14 w-auto"
+
 	return (
 		<Dialog>
 			<DialogTrigger
 				type="button"
 				className={cn(
-					"group focus-visible:ring-ring inline-flex shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+					"group focus-visible:ring-ring inline-flex shrink-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
 					className
 				)}
 				aria-label="View National Privacy Commission DPO/DPS registration seal"
 			>
-				<span className="inline-flex rounded-lg border border-[var(--brand-navy)]/10 bg-white p-2 shadow-sm transition-[transform,box-shadow] duration-200 group-hover:scale-[1.02] group-hover:shadow-md dark:border-white/10">
+				<span className="inline-flex rounded-xl border border-[var(--brand-navy)]/8 bg-white p-2 shadow-[0_8px_24px_-14px_rgba(15,40,80,0.35)] transition-[transform,box-shadow] duration-200 group-hover:scale-[1.02] group-hover:shadow-[0_12px_28px_-12px_rgba(15,40,80,0.4)] dark:border-white/10 dark:bg-white">
 					<Image
 						src={NPC_SEAL_SRC}
 						alt={NPC_SEAL_ALT}
 						width={435}
 						height={573}
-						sizes="56px"
-						className="h-14 w-auto"
+						sizes={size === "md" ? "84px" : "56px"}
+						className={imageClassName}
 					/>
 				</span>
 			</DialogTrigger>
@@ -143,6 +150,29 @@ function NpcRegistrationSeal({ className }: { className?: string }) {
 	)
 }
 
+function NpcRegistrationCard({ className }: { className?: string }) {
+	return (
+		<div
+			className={cn(
+				"flex w-full max-w-xl items-center gap-4 rounded-2xl border border-[var(--brand-navy)]/8 bg-[color-mix(in_srgb,var(--brand-royal)_6%,#ffffff)] px-4 py-3.5 sm:gap-5 sm:px-5 sm:py-4",
+				"dark:border-white/10 dark:bg-[color-mix(in_srgb,var(--brand-royal)_14%,var(--brand-midnight-elevated))]",
+				className
+			)}
+		>
+			<NpcRegistrationSeal size="md" />
+			<div className="min-w-0 flex-1">
+				<p className="text-sm leading-snug font-bold tracking-tight text-[var(--brand-navy)] sm:text-[0.95rem] dark:text-white">
+					Registered with the National Privacy Commission
+				</p>
+				<p className="mt-1.5 text-xs leading-relaxed text-[var(--brand-navy)]/65 sm:text-[0.8rem] dark:text-white/65">
+					DPO/DPS registration under the Data Privacy Act of 2012 (RA 10173). Valid through January
+					14, 2027.
+				</p>
+			</div>
+		</div>
+	)
+}
+
 export function Footer() {
 	return (
 		<footer
@@ -154,7 +184,7 @@ export function Footer() {
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
 			/>
 
-			<div className="relative z-10 mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8 lg:pt-16">
+			<div className="relative z-10 mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 pt-14 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32 lg:pt-16">
 				<MotionEffect
 					inView
 					fade
@@ -247,36 +277,36 @@ export function Footer() {
 					delay={0.06}
 					transition={{ duration: 0.45, ease: "easeOut" }}
 				>
-					<div className="mt-12 flex flex-col gap-5 border-t border-[var(--brand-navy)]/10 pt-8 pb-10 sm:flex-row sm:items-center sm:justify-between dark:border-white/10 sm:pb-12">
-						<div className="flex items-center gap-3">
-							<NpcRegistrationSeal />
-							<p className="text-muted-foreground text-xs leading-relaxed">
+					<div className="mt-12 flex flex-col gap-5 border-t border-[var(--brand-navy)]/10 pt-8 pb-10 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:pb-12">
+						<NpcRegistrationCard className="max-w-xl sm:max-w-lg lg:max-w-xl" />
+
+						<div className="flex flex-col gap-3 sm:items-end sm:text-right">
+							<p className="text-muted-foreground text-xs leading-relaxed sm:text-[0.8rem]">
 								&copy; {COPYRIGHT_YEAR} {LANDING_BRAND.name}. All rights reserved.
 							</p>
-						</div>
-
-						<div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-							{legalLinks.map(link =>
-								link.external ? (
-									<a
-										key={link.title}
-										href={link.href}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
-									>
-										{link.title}
-									</a>
-								) : (
-									<Link
-										key={link.title}
-										href={link.href as Route}
-										className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
-									>
-										{link.title}
-									</Link>
-								)
-							)}
+							<div className="flex flex-wrap items-center gap-x-5 gap-y-2 sm:justify-end">
+								{legalLinks.map(link =>
+									link.external ? (
+										<a
+											key={link.title}
+											href={link.href}
+											target="_blank"
+											rel="noopener noreferrer"
+											className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
+										>
+											{link.title}
+										</a>
+									) : (
+										<Link
+											key={link.title}
+											href={link.href as Route}
+											className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
+										>
+											{link.title}
+										</Link>
+									)
+								)}
+							</div>
 						</div>
 					</div>
 				</MotionEffect>

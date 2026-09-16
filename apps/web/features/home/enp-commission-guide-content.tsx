@@ -195,7 +195,7 @@ export function EnpCommissionGuideContent() {
 							<span className="sr-only sm:not-sr-only">Home</span>
 						</Link>
 						<Logo href={"/" as Route} text="NotarioPH by QLegal" size="sm" />
-					</div>
+						</div>
 					<div className="flex items-center gap-2">
 						<Link
 							href={"/register" as Route}
