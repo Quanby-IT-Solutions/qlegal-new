@@ -71,6 +71,41 @@ void main() {
       }
     });
 
+    /// **And nothing calls it.** `biometricUnlockProvider` has no reader in `lib/`,
+    /// `unlock` is never invoked, and `lib/features/settings/` mentions biometrics
+    /// nowhere — so the ticket's "currently the toggle is absent" is still true even
+    /// though the authenticator behind it is now a real one. The prohibition above is
+    /// correct and, today, unreachable.
+    ///
+    /// Asserted so that **wiring it up breaks this test**, which is the moment the
+    /// prohibitions stop being theoretical and want a walkthrough of their own.
+    test('and there is no way for a user to reach it', () {
+      final Directory lib = Directory('lib');
+      final List<String> callers = <String>[];
+
+      for (final FileSystemEntity entity in lib.listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        if (entity.path.endsWith('.g.dart')) continue;
+        if (entity.path.endsWith('core/auth/biometric_unlock.dart')) continue;
+        if (entity.path.endsWith('core/auth/auth_provider.dart')) continue;
+
+        final String source = entity.readAsStringSync();
+        if (source.contains('biometricUnlockProvider') ||
+            source.contains('.unlock(')) {
+          callers.add(entity.path);
+        }
+      }
+
+      expect(
+        callers,
+        isEmpty,
+        reason:
+            'biometric unlock is now reachable from ${callers.join(", ")} — FR-AU-06 '
+            'prohibitions are live rather than theoretical, and QA-PLAT-2 AC2 needs '
+            'walking against the running app rather than read off the source',
+      );
+    });
+
     /// **The refusal is not only an `assert`.** An assert is compiled out of a release
     /// build, so a prohibition enforced by one alone would hold in testing and evaporate
     /// in production. `unlock` checks again at runtime.
