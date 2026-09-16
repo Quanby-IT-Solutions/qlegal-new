@@ -101,20 +101,40 @@ class RequestSubmissionController extends _$RequestSubmissionController {
   Future<SubmittedRequest?> build() async => null;
 
   Future<void> submit() async {
-    if (state.isLoading && state.hasValue == false) return;
+    // **`isLoading` alone** (QA-REQ-1 AC4). This read `state.isLoading && state.hasValue ==
+    // false`, which never holds once `build()` has returned: Riverpod retains the previous
+    // value when a notifier moves to `AsyncLoading`, so `hasValue` stays true for the whole
+    // submission and the guard waved every re-entry through. It only ever refused calls
+    // made before the first build resolved, which is the one moment there is no draft to
+    // submit anyway.
+    if (state.isLoading) return;
     final RequestDraft? draft = ref.read(requestDraftControllerProvider).value;
     if (draft == null) return;
 
-    final RequestDraft marked = draft.copyWith(
-      idempotencyKey: draft.idempotencyKey ?? RequestDraft.newIdempotencyKey(),
-      wasSubmitted: true,
-    );
-    await ref.read(requestDraftControllerProvider.notifier).record(marked);
-
+    // **Claimed before the first await, not after it** (QA-REQ-1 AC4).
+    //
+    // This used to be set after the draft write, which left the whole of that write as a
+    // window in which `isSubmitting` was still false — so Send was still enabled and the
+    // re-entry guard above still read a state that was not loading. Two taps inside it
+    // produced two `POST /document-review-requests`, and the server has no idempotency
+    // support (`WN-075`) to collapse them. The reconciliation in `_findExisting` cannot
+    // help either: it looks for a request the first POST has not finished creating.
+    //
+    // Assigning it here makes the claim synchronous, so the second tap is refused by the
+    // guard and the button disables in the same frame rather than a storage write later.
     state = const AsyncValue<SubmittedRequest?>.loading();
-    state = await AsyncValue.guard<SubmittedRequest?>(
-      () => ref.read(requestClientProvider).submit(marked),
-    );
+
+    // The draft write is inside the guard with the submission: a vault that refuses must
+    // surface as a failed submission the user can retry, not as a spinner that never ends.
+    state = await AsyncValue.guard<SubmittedRequest?>(() async {
+      final RequestDraft marked = draft.copyWith(
+        idempotencyKey:
+            draft.idempotencyKey ?? RequestDraft.newIdempotencyKey(),
+        wasSubmitted: true,
+      );
+      await ref.read(requestDraftControllerProvider.notifier).record(marked);
+      return ref.read(requestClientProvider).submit(marked);
+    });
     // The draft is cleared only once an appointment exists. Clearing it on failure would
     // lose seven answers because one request timed out.
     if (state.hasValue && state.value != null) {
