@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -76,10 +78,13 @@ PushGateway pushGateway(Ref ref) =>
 
 /// Raises the OS notification (NOT-1, `WN-149`).
 @Riverpod(keepAlive: true)
-NotificationPresenter notificationPresenter(Ref ref) =>
-    DeviceNotificationPresenter(
-      permission: ref.watch(notificationPermissionProvider),
-    );
+NotificationPresenter notificationPresenter(Ref ref) {
+  final DeviceNotificationPresenter presenter = DeviceNotificationPresenter(
+    permission: ref.watch(notificationPermissionProvider),
+  );
+  ref.onDispose(presenter.dispose);
+  return presenter;
+}
 
 /// **The join `PushGateway` never had** (`WN-149`).
 ///
@@ -131,6 +136,67 @@ PushDelivery pushDelivery(Ref ref) => PushDelivery(
 /// outlive every screen that could claim it.
 @Riverpod(keepAlive: true)
 PendingDeepLink pendingDeepLink(Ref ref) => PendingDeepLink();
+
+/// Turns a tapped notification into a pending destination (FR-NOT-03, `AC-F-05`).
+///
+/// **The writer `PendingDeepLink` never had.** The holder, its one-shot `take`, and the
+/// router's own gating were all built; nothing put anything in. This listens for taps the
+/// OS delivers while the app is running, and asks once for the tap that launched it from
+/// terminated.
+///
+/// It only *parks* the destination. Claiming it is the router's, because only the redirect
+/// knows whether the target's gate is satisfied yet — a link into a session route tapped
+/// while signed out has to wait for sign-in rather than be spent on a bounce to the login
+/// screen.
+@Riverpod(keepAlive: true)
+class NotificationTapRouter extends _$NotificationTapRouter {
+  @override
+  Future<void> build() async {
+    final NotificationPresenter presenter = ref.watch(
+      notificationPresenterProvider,
+    );
+    final PendingDeepLink pending = ref.watch(pendingDeepLinkProvider);
+
+    final StreamSubscription<String> subscription = presenter.taps.listen((
+      String raw,
+    ) {
+      _park(pending, raw, PushDeliveryState.foreground);
+    });
+    ref.onDispose(subscription.cancel);
+
+    // Asked for once, at the first moment the app has somewhere to send the answer.
+    final String? launch = await presenter.takeLaunchTap();
+    if (launch != null) {
+      _park(pending, launch, PushDeliveryState.terminated);
+    }
+  }
+
+  void _park(PendingDeepLink pending, String raw, PushDeliveryState state) {
+    final ({String id, String? path}) tap = PushPayload.readTapPayload(raw);
+    final String? path = tap.path;
+    if (path == null) {
+      // An unnamed or unrecognised route is not a dead end: the centre lists what
+      // happened, which is what the user tapped the banner to find out.
+      pending.offer(
+        DeepLinkIntent(path: AppRoutes.notifications, state: state),
+      );
+    } else {
+      pending.offer(DeepLinkIntent(path: path, state: state));
+    }
+    ref.read(notificationTapSignalProvider).value++;
+  }
+}
+
+/// Bumped whenever a destination is parked, so the router re-runs its redirect.
+///
+/// The tap arrives from the OS, outside any navigation, so nothing would otherwise ask
+/// the redirect to look again.
+@Riverpod(keepAlive: true)
+ValueNotifier<int> notificationTapSignal(Ref ref) {
+  final ValueNotifier<int> notifier = ValueNotifier<int>(0);
+  ref.onDispose(notifier.dispose);
+  return notifier;
+}
 
 /// Registers the device and retires the registration on sign-out (FR-NOT-01).
 ///

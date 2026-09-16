@@ -21,6 +21,15 @@ class _Presenter implements NotificationPresenter {
 
   @override
   Future<void> dismiss(String payloadId) async {}
+
+  /// Nothing taps a recorded notification: these suites are about what is *shown*.
+  /// Declared explicitly rather than inherited, so a presenter that should deliver taps
+  /// and does not is a compile error here rather than a silent empty stream.
+  @override
+  Stream<String> get taps => const Stream<String>.empty();
+
+  @override
+  Future<String?> takeLaunchTap() async => null;
 }
 
 /// A socket that records what it was asked, and can deliver an event on demand.

@@ -20,6 +20,15 @@ class _RecordingPresenter implements NotificationPresenter {
 
   @override
   Future<void> dismiss(String payloadId) async {}
+
+  /// Nothing taps a recorded notification: these suites are about what is *shown*.
+  /// Declared explicitly rather than inherited, so a presenter that should deliver taps
+  /// and does not is a compile error here rather than a silent empty stream.
+  @override
+  Stream<String> get taps => const Stream<String>.empty();
+
+  @override
+  Future<String?> takeLaunchTap() async => null;
 }
 
 /// `WN-149` — local notifications, and the one property that chose the package.

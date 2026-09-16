@@ -335,7 +335,7 @@ final class NotificationPresenterProvider
 }
 
 String _$notificationPresenterHash() =>
-    r'3b8bc3df1ee3fa8ca3bc06041462a604cfe8a6d0';
+    r'9d22b2baaab0e4315233abd756621d1e1b5333c8';
 
 /// **The join `PushGateway` never had** (`WN-149`).
 ///
@@ -506,6 +506,160 @@ final class PendingDeepLinkProvider
 }
 
 String _$pendingDeepLinkHash() => r'0301af6546790cd51f1507c86ead49526ce9869c';
+
+/// Turns a tapped notification into a pending destination (FR-NOT-03, `AC-F-05`).
+///
+/// **The writer `PendingDeepLink` never had.** The holder, its one-shot `take`, and the
+/// router's own gating were all built; nothing put anything in. This listens for taps the
+/// OS delivers while the app is running, and asks once for the tap that launched it from
+/// terminated.
+///
+/// It only *parks* the destination. Claiming it is the router's, because only the redirect
+/// knows whether the target's gate is satisfied yet — a link into a session route tapped
+/// while signed out has to wait for sign-in rather than be spent on a bounce to the login
+/// screen.
+
+@ProviderFor(NotificationTapRouter)
+const notificationTapRouterProvider = NotificationTapRouterProvider._();
+
+/// Turns a tapped notification into a pending destination (FR-NOT-03, `AC-F-05`).
+///
+/// **The writer `PendingDeepLink` never had.** The holder, its one-shot `take`, and the
+/// router's own gating were all built; nothing put anything in. This listens for taps the
+/// OS delivers while the app is running, and asks once for the tap that launched it from
+/// terminated.
+///
+/// It only *parks* the destination. Claiming it is the router's, because only the redirect
+/// knows whether the target's gate is satisfied yet — a link into a session route tapped
+/// while signed out has to wait for sign-in rather than be spent on a bounce to the login
+/// screen.
+final class NotificationTapRouterProvider
+    extends $AsyncNotifierProvider<NotificationTapRouter, void> {
+  /// Turns a tapped notification into a pending destination (FR-NOT-03, `AC-F-05`).
+  ///
+  /// **The writer `PendingDeepLink` never had.** The holder, its one-shot `take`, and the
+  /// router's own gating were all built; nothing put anything in. This listens for taps the
+  /// OS delivers while the app is running, and asks once for the tap that launched it from
+  /// terminated.
+  ///
+  /// It only *parks* the destination. Claiming it is the router's, because only the redirect
+  /// knows whether the target's gate is satisfied yet — a link into a session route tapped
+  /// while signed out has to wait for sign-in rather than be spent on a bounce to the login
+  /// screen.
+  const NotificationTapRouterProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'notificationTapRouterProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$notificationTapRouterHash();
+
+  @$internal
+  @override
+  NotificationTapRouter create() => NotificationTapRouter();
+}
+
+String _$notificationTapRouterHash() =>
+    r'059d875a0e927b58cec1192978bbe257fda2b358';
+
+/// Turns a tapped notification into a pending destination (FR-NOT-03, `AC-F-05`).
+///
+/// **The writer `PendingDeepLink` never had.** The holder, its one-shot `take`, and the
+/// router's own gating were all built; nothing put anything in. This listens for taps the
+/// OS delivers while the app is running, and asks once for the tap that launched it from
+/// terminated.
+///
+/// It only *parks* the destination. Claiming it is the router's, because only the redirect
+/// knows whether the target's gate is satisfied yet — a link into a session route tapped
+/// while signed out has to wait for sign-in rather than be spent on a bounce to the login
+/// screen.
+
+abstract class _$NotificationTapRouter extends $AsyncNotifier<void> {
+  FutureOr<void> build();
+  @$mustCallSuper
+  @override
+  void runBuild() {
+    build();
+    final ref = this.ref as $Ref<AsyncValue<void>, void>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AsyncValue<void>, void>,
+              AsyncValue<void>,
+              Object?,
+              Object?
+            >;
+    element.handleValue(ref, null);
+  }
+}
+
+/// Bumped whenever a destination is parked, so the router re-runs its redirect.
+///
+/// The tap arrives from the OS, outside any navigation, so nothing would otherwise ask
+/// the redirect to look again.
+
+@ProviderFor(notificationTapSignal)
+const notificationTapSignalProvider = NotificationTapSignalProvider._();
+
+/// Bumped whenever a destination is parked, so the router re-runs its redirect.
+///
+/// The tap arrives from the OS, outside any navigation, so nothing would otherwise ask
+/// the redirect to look again.
+
+final class NotificationTapSignalProvider
+    extends
+        $FunctionalProvider<
+          ValueNotifier<int>,
+          ValueNotifier<int>,
+          ValueNotifier<int>
+        >
+    with $Provider<ValueNotifier<int>> {
+  /// Bumped whenever a destination is parked, so the router re-runs its redirect.
+  ///
+  /// The tap arrives from the OS, outside any navigation, so nothing would otherwise ask
+  /// the redirect to look again.
+  const NotificationTapSignalProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'notificationTapSignalProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$notificationTapSignalHash();
+
+  @$internal
+  @override
+  $ProviderElement<ValueNotifier<int>> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  ValueNotifier<int> create(Ref ref) {
+    return notificationTapSignal(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(ValueNotifier<int> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<ValueNotifier<int>>(value),
+    );
+  }
+}
+
+String _$notificationTapSignalHash() =>
+    r'71adbf8e7b193340c798b99476236000e3ca7602';
 
 /// Registers the device and retires the registration on sign-out (FR-NOT-01).
 ///

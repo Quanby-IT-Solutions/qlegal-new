@@ -91,6 +91,25 @@ class PushPayload {
     return RouteRegistry.byName(name)?.path;
   }
 
+  /// What travels in the OS notification's own `payload` field (FR-NOT-03).
+  ///
+  /// **The route name travels with it, rather than being looked up later.** A tap that
+  /// launches a terminated app is resolved before any provider, store or session exists,
+  /// so anything the resolution needs has to be in the notification itself. The name is
+  /// still a *name*: [readTapPayload] resolves it through [RouteRegistry] at tap time, so
+  /// an unrecognised one opens the notification centre rather than a screen the sender
+  /// chose.
+  String get tapPayload => routeName == null ? id : '$id|$routeName';
+
+  /// Reads a [tapPayload] back. [path] is `null` when no route was named or the name is
+  /// not in the registry.
+  static ({String id, String? path}) readTapPayload(String raw) {
+    final int cut = raw.indexOf('|');
+    if (cut < 0) return (id: raw, path: null);
+    final String name = raw.substring(cut + 1);
+    return (id: raw.substring(0, cut), path: RouteRegistry.byName(name)?.path);
+  }
+
   /// What may appear on a locked screen (FR-NOT-06).
   ///
   /// Returns the app's name and a neutral sentence — never [title] or [body], both of

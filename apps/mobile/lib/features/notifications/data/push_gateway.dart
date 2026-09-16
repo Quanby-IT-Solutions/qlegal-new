@@ -98,6 +98,35 @@ class DeepLinkIntent {
   final PushDeliveryState state;
 }
 
+/// Where a claimed tap should send the user, or `null` to leave it parked (FR-NOT-03).
+///
+/// **Pure, and separate from the router for the reason `RouteRules.resolve` is** — the
+/// whole of AC4 is decided here and can be tested without an app.
+///
+/// The rule is narrow on purpose. It answers one question: *may this link be spent yet?*
+/// A link into a gated route, tapped while signed out, must stay parked — `RouteRules`
+/// would answer it by sending the user to sign-in, and the link would be spent on that
+/// bounce, so signing in would land them on Home having lost what they tapped. Everything
+/// past that, including the browse-only user who needs the verification explanation
+/// rather than a bounce, stays the router's to decide.
+/// Returns whether to [claim] the parked link, and where to [redirect] if anywhere. The
+/// two are not the same answer: a user already standing on the target has the link claimed
+/// so it cannot fire later, and is sent nowhere, because returning the current location is
+/// a redirect go_router reads as a loop.
+({bool claim, String? redirect}) deepLinkClaim({
+  required DeepLinkIntent? intent,
+  required bool isOpenRoute,
+  required bool hasSession,
+  required String location,
+}) {
+  if (intent == null) return (claim: false, redirect: null);
+  if (!isOpenRoute && !hasSession) return (claim: false, redirect: null);
+  return (
+    claim: true,
+    redirect: intent.path == location ? null : intent.path,
+  );
+}
+
 /// Holds a deep link that arrived before there was anywhere to send it (FR-NOT-03).
 ///
 /// **The terminated case is the whole reason this exists.** A tap that launches the app
@@ -109,6 +138,14 @@ class PendingDeepLink {
   DeepLinkIntent? _pending;
 
   bool get hasPending => _pending != null;
+
+  /// Looks without claiming.
+  ///
+  /// The router has to know **where** a parked link goes before it can decide whether it
+  /// may go there yet: a link into a session route tapped while signed out must stay
+  /// parked until sign-in, and [take]ing it to find that out would spend it on a bounce
+  /// to the login screen.
+  DeepLinkIntent? peek() => _pending;
 
   void offer(DeepLinkIntent intent) => _pending = intent;
 

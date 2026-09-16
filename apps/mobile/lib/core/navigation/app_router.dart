@@ -15,6 +15,8 @@ import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
+import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/features/notifications/data/push_gateway.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
@@ -202,6 +204,32 @@ void _recordReturnPath(Ref ref, String location) {
       .markLocation(ReturnPath(route: RouteRules.path(location)));
 }
 
+/// Claims a tapped notification's destination, if this pass can honour it (FR-NOT-03).
+///
+/// **Only when the gate is already satisfied.** `RouteRules` would answer a link into a
+/// session route, tapped while signed out, by sending the user to sign-in — and the link
+/// would be spent on that bounce, so signing in would land them on Home having lost what
+/// they tapped. Left parked instead, it is claimed by the pass that runs after sign-in,
+/// which is AC4's "redirects through sign-in and resumes the target".
+///
+/// The gate is read, not re-decided: anything past `open` waits for a session and the
+/// router's own rules handle the rest, including the browse-only user who needs the
+/// verification explanation rather than a bounce.
+String? _claimNotificationTap(Ref ref, String location) {
+  final PendingDeepLink holder = ref.read(pendingDeepLinkProvider);
+  final DeepLinkIntent? intent = holder.peek();
+  if (intent == null) return null;
+
+  final ({bool claim, String? redirect}) outcome = deepLinkClaim(
+    intent: intent,
+    isOpenRoute: RouteRegistry.byPath(intent.path)?.gate == RouteGate.open,
+    hasSession: ref.read(hasValidSessionProvider),
+    location: location,
+  );
+  if (outcome.claim) holder.take();
+  return outcome.redirect;
+}
+
 /// Provides the [GoRouter] instance configured with redirect logic
 /// based on onboarding and authentication state.
 ///
@@ -213,6 +241,17 @@ GoRouter appRouter(Ref ref) {
   // A notifier that fires whenever auth or onboarding state changes,
   // telling GoRouter to re-run its redirect callback.
   final refreshNotifier = ValueNotifier<int>(0);
+
+  // A tap arrives from the OS, outside any navigation, so nothing else would ask the
+  // redirect to look again.
+  final ValueNotifier<int> tapSignal = ref.read(notificationTapSignalProvider);
+  void onTapSignal() => refreshNotifier.value++;
+  tapSignal.addListener(onTapSignal);
+  ref.onDispose(() => tapSignal.removeListener(onTapSignal));
+
+  // Starts the listener that parks tapped notifications. Read rather than watched: this
+  // provider is app-lived and must not rebuild the router when it resolves.
+  ref.read(notificationTapRouterProvider);
 
   ref.listen(hasCompletedOnboardingProvider, (_, _) {
     refreshNotifier.value++;
@@ -267,6 +306,12 @@ GoRouter appRouter(Ref ref) {
       // in — and Annex A has its own resume (ONB-11) which knows about steps rather than
       // paths.
       _recordReturnPath(ref, state.matchedLocation);
+
+      // FR-NOT-03 / AC-F-05 — the user tapped a notification. Ahead of the ordinary rules
+      // because it is an explicit destination the user chose, where those rules answer
+      // the question "where should someone who has not chosen end up".
+      final String? tapped = _claimNotificationTap(ref, state.matchedLocation);
+      if (tapped != null) return tapped;
 
       // The rules themselves live in `RouteRules.resolve`, a pure function (`WN-083`).
       // This closure keeps only what it must: reading the providers, and latching the
