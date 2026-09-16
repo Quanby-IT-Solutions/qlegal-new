@@ -133,7 +133,7 @@ export function EnpPractice() {
 				</div>
 			</div>
 
-			<div className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:min-h-[36rem] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-0 lg:px-8 lg:py-20 xl:min-h-[40rem]">
+			<div className="relative z-10 mx-auto grid max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] items-center gap-10 px-6 py-12 sm:px-10 sm:py-16 lg:min-h-[36rem] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-0 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32 lg:py-20 xl:min-h-[40rem]">
 				<MotionEffect
 					inView
 					fade

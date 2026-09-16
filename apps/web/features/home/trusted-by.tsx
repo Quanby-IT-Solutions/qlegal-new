@@ -99,7 +99,7 @@ export function TrustedBy() {
 			className="bg-muted/25 relative overflow-x-clip border-y border-[var(--brand-navy)]/10 py-12 sm:py-16 dark:border-white/10"
 			aria-labelledby="partners-title"
 		>
-			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
 				<MotionEffect
 					inView
 					fade

@@ -39,7 +39,7 @@ const networkNodes = [
 	},
 	{
 		icon: Building03Icon,
-		title: "Law Firms • Banks Real Estate • Government",
+		title: "Law Firms • Banks • Real Estate • Government",
 		subtitle: "A more connected legal ecosystem",
 	},
 ] as const
@@ -67,7 +67,7 @@ export function NetworkSection() {
 				<div className="absolute inset-0 hidden bg-[linear-gradient(165deg,color-mix(in_srgb,var(--brand-royal)_28%,var(--brand-midnight))_0%,var(--brand-midnight-muted)_40%,color-mix(in_srgb,var(--brand-royal)_22%,var(--brand-midnight-elevated))_72%,var(--brand-midnight)_100%)] dark:block" />
 			</div>
 
-			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="relative z-10 mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
 				{/*
 				  Header grid keeps the script accent in its own column on xl+
 				  so it never overlaps the centered title/description.
@@ -102,9 +102,12 @@ export function NetworkSection() {
 						<li key={node.title} className="relative min-w-0">
 							{index < networkNodes.length - 1 ? (
 								<span
-									className="pointer-events-none absolute top-1/2 -right-3 z-10 hidden size-0 -translate-y-1/2 border-y-[5px] border-l-[8px] border-y-transparent border-l-[var(--brand-royal)]/45 lg:block xl:-right-3.5"
+									className="pointer-events-none absolute top-1/2 left-full z-20 hidden h-0.5 w-6 -translate-y-1/2 lg:block"
 									aria-hidden
-								/>
+								>
+									<span className="absolute inset-y-0 left-0 right-2 my-auto h-0.5 rounded-full bg-[var(--brand-royal)] dark:bg-[var(--brand-royal-soft)]" />
+									<span className="absolute top-1/2 right-0 size-0 -translate-y-1/2 border-y-[7px] border-l-[11px] border-y-transparent border-l-[var(--brand-royal)] dark:border-l-[var(--brand-royal-soft)]" />
+								</span>
 							) : null}
 
 							<MotionEffect
