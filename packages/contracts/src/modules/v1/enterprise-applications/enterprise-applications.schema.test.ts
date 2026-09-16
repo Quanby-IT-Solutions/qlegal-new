@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	CreateEnterpriseApplicationSchema,
 	EnterpriseApplicationCompanyStepSchema,
+	EnterpriseApplicationRepresentativesStepSchema,
 	EnterpriseApplicationTrainingStepSchema,
 } from "./enterprise-applications.schema.js"
 
@@ -35,6 +36,45 @@ describe("EnterpriseApplicationCompanyStepSchema", () => {
 		expect(result.success).toBe(false)
 		if (!result.success) {
 			expect(result.error.issues.some(issue => issue.message.includes("@gmail.com"))).toBe(true)
+		}
+	})
+
+	it("rejects free-text whitelist values that are not domains", () => {
+		const result = EnterpriseApplicationCompanyStepSchema.safeParse({
+			registeredCorporateName: "Republiq Creative Creations, Inc.",
+			tradeDbaName: "",
+			secDtiRegistrationNumber: "CS201234567",
+			tin: "123-456-789-000",
+			taxRegistrationType: "vat",
+			registeredHeadOfficeAddress: "12F Tower, Makati",
+			primaryCorporateWebsite: "",
+			whitelistedEmailDomains: "asdf, not a domain",
+		})
+		expect(result.success).toBe(false)
+		if (!result.success) {
+			expect(result.error.issues.some(issue => issue.message.includes("valid domain"))).toBe(true)
+		}
+	})
+})
+
+describe("EnterpriseApplicationRepresentativesStepSchema", () => {
+	it("rejects contact numbers that contain letters", () => {
+		const result = EnterpriseApplicationRepresentativesStepSchema.safeParse({
+			signatoryFullName: "Jane Doe",
+			signatoryCorporateTitle: "CEO",
+			signatoryEmail: "jane@acme.example",
+			signatoryPhone: "not-a-phone",
+			signatoryIdTypeAndNumber: "Passport EB123",
+			adminFullName: "John Admin",
+			adminCorporateTitle: "IT Director",
+			adminEmail: "admin@acme.example",
+			adminPhone: "09171234567",
+		})
+		expect(result.success).toBe(false)
+		if (!result.success) {
+			expect(
+				result.error.issues.some(issue => issue.message.toLowerCase().includes("mobile"))
+			).toBe(true)
 		}
 	})
 })

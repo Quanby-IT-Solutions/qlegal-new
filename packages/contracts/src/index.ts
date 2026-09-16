@@ -340,6 +340,7 @@ export {
 	ExpectedSessionSignerCountSchema,
 	isCalendarYmd,
 	OptionalPhoneSchema,
+	PhilippinePhoneSchema,
 } from "./modules/v1/shared/schemas.js"
 export type {
 	SessionSignerRole,
@@ -570,6 +571,7 @@ export type {
 export {
 	ENTERPRISE_APPLICATION_DOCUMENT_LABELS,
 	ENTERPRISE_APPLICATION_DOCUMENT_TYPES,
+	ENTERPRISE_EMAIL_DOMAIN_REGEX,
 	ENTERPRISE_PUBLIC_EMAIL_DOMAINS,
 	EnterpriseApplicationCompanyStepSchema,
 	EnterpriseApplicationComplianceStepSchema,
@@ -578,8 +580,10 @@ export {
 	EnterpriseApplicationScopeStepSchema,
 	EnterpriseApplicationTrainingStepSchema,
 	CreateEnterpriseApplicationSchema,
+	findInvalidEnterpriseEmailDomains,
 	findRestrictedEnterpriseEmailDomains,
 	isPublicEnterpriseEmailDomain,
+	isValidEnterpriseEmailDomain,
 	normalizeEnterpriseEmailDomain,
 	parseEnterpriseEmailDomains,
 } from "./modules/v1/enterprise-applications/enterprise-applications.schema.js"

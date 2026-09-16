@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { PhilippinePhoneSchema } from "../shared/schemas.js"
+
 export const EnterpriseTaxRegistrationTypeSchema = z.enum(["vat", "non_vat"])
 
 export const EnterpriseDeploymentMethodSchema = z.enum([
@@ -83,6 +85,29 @@ export function isPublicEnterpriseEmailDomain(raw: string): boolean {
 	return Boolean(domain) && PUBLIC_EMAIL_DOMAIN_SET.has(domain)
 }
 
+/**
+ * Corporate email domain after normalization (e.g. `yourcompany.com`).
+ * Requires a real hostname shape with a alphabetic TLD — rejects free text like `asdf`.
+ */
+export const ENTERPRISE_EMAIL_DOMAIN_REGEX =
+	/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
+
+export function isValidEnterpriseEmailDomain(raw: string): boolean {
+	const domain = normalizeEnterpriseEmailDomain(raw)
+	return Boolean(domain) && ENTERPRISE_EMAIL_DOMAIN_REGEX.test(domain)
+}
+
+export function findInvalidEnterpriseEmailDomains(raw: string): string[] {
+	const seen = new Set<string>()
+	const invalid: string[] = []
+	for (const domain of parseEnterpriseEmailDomains(raw)) {
+		if (ENTERPRISE_EMAIL_DOMAIN_REGEX.test(domain) || seen.has(domain)) continue
+		seen.add(domain)
+		invalid.push(domain)
+	}
+	return invalid
+}
+
 export const ENTERPRISE_APPLICATION_DOCUMENT_TYPES =
 	EnterpriseApplicationDocumentTypeSchema.options
 
@@ -156,6 +181,14 @@ export const EnterpriseApplicationCompanyStepSchema = z.object({
 				})
 				return
 			}
+			const invalid = findInvalidEnterpriseEmailDomains(value)
+			if (invalid.length > 0) {
+				ctx.addIssue({
+					code: "custom",
+					message: `Enter a valid domain (e.g. yourcompany.com), not "${invalid[0]}"`,
+				})
+				return
+			}
 			const restricted = findRestrictedEnterpriseEmailDomains(value)
 			if (restricted.length > 0) {
 				ctx.addIssue({
@@ -170,7 +203,7 @@ export const EnterpriseApplicationRepresentativesStepSchema = z.object({
 	signatoryFullName: z.string().min(1, "Signatory full name is required").max(255),
 	signatoryCorporateTitle: z.string().min(1, "Signatory title is required").max(255),
 	signatoryEmail: z.email("Enter a valid signatory email"),
-	signatoryPhone: z.string().min(1, "Signatory contact number is required").max(50),
+	signatoryPhone: PhilippinePhoneSchema,
 	signatoryIdTypeAndNumber: z
 		.string()
 		.min(1, "Presented ID type and number is required")
@@ -178,7 +211,7 @@ export const EnterpriseApplicationRepresentativesStepSchema = z.object({
 	adminFullName: z.string().min(1, "Administrator full name is required").max(255),
 	adminCorporateTitle: z.string().min(1, "Administrator title is required").max(255),
 	adminEmail: z.email("Enter a valid administrator email"),
-	adminPhone: z.string().min(1, "Administrator contact number is required").max(50),
+	adminPhone: PhilippinePhoneSchema,
 })
 
 export const EnterpriseApplicationScopeStepSchema = z.object({
