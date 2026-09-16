@@ -1237,7 +1237,7 @@ class AppL10nEn extends AppL10n {
       'You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Word documents and photos. If a page comes out blurry you can retake just that page — you won\'t have to start again.';
 
   @override
-  String get docCameraDeniedTitle => 'The camera is switched off for QLegal';
+  String get docCameraDeniedTitle => 'The camera is switched off for this app';
 
   @override
   String get docCameraDeniedBody =>
@@ -4811,7 +4811,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docCameraDeniedTitle =>
-      '«Ţĥé çáméřá îš šŵîţçĥéð ôff fôř QĻéğáļ ng ang mga sa ay»';
+      '«Ţĥé çáméřá îš šŵîţçĥéð ôff fôř ţĥîš ápp ng ang mga sa ay»';
 
   @override
   String get docCameraDeniedBody =>

@@ -2262,10 +2262,10 @@ abstract class AppL10n {
   /// **'You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Word documents and photos. If a page comes out blurry you can retake just that page — you won\'t have to start again.'**
   String get helpTopicAddDocumentBody;
 
-  /// DOC-1 / QA-DOC-1 AC5 — the camera permission was refused, so photographing pages cannot start. Names the cause; the route used to report this into a ScaffoldMessenger with no Scaffold on the page, so the user saw nothing at all.
+  /// DOC-1 / QA-DOC-1 AC5 — the camera permission was refused, so photographing pages cannot start. Names the cause; the route used to report this into a ScaffoldMessenger with no Scaffold on the page, so the user saw nothing at all. Says "this app" rather than a product name on purpose: CFBundleDisplayName is still the scaffolded "Mobile", so iOS Settings lists it under a name no copy in the app uses, and sending the user to look for "QLegal" would send them looking for something that is not there.
   ///
   /// In en, this message translates to:
-  /// **'The camera is switched off for QLegal'**
+  /// **'The camera is switched off for this app'**
   String get docCameraDeniedTitle;
 
   /// DOC-1 / QA-DOC-1 AC5 — the recovery. Names the one-tap route to Settings and the two routes that need no camera, so the state is never a dead end (SF-26).
