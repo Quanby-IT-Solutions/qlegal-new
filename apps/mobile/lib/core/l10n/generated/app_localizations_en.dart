@@ -2220,6 +2220,11 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String invMismatchBodyUnknownAccount(String invited) {
+    return 'It was sent to $invited, and you\'re signed in with a different account. Sign out and sign in with $invited to continue, or ask for a new invitation to this address.';
+  }
+
+  @override
   String invMismatchSwitch(String invited) {
     return 'Sign in as $invited';
   }
@@ -5794,6 +5799,11 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String invMismatchBody(String invited, String current) {
     return '«Îţ ŵáš šéñţ ţô $invited, áñð ÿôû\'řé šîğñéð îñ áš $current. Šîğñ ôûţ áñð šîğñ îñ ŵîţĥ $invited ţô çôñţîñûé, ôř ášķ fôř á ñéŵ îñvîţáţîôñ ţô ţĥîš áððřéšš. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String invMismatchBodyUnknownAccount(String invited) {
+    return '«Îţ ŵáš šéñţ ţô $invited, áñð ÿôû\'řé šîğñéð îñ ŵîţĥ á ðîfféřéñţ áççôûñţ. Šîğñ ôûţ áñð šîğñ îñ ŵîţĥ $invited ţô çôñţîñûé, ôř ášķ fôř á ñéŵ îñvîţáţîôñ ţô ţĥîš áððřéšš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
   }
 
   @override

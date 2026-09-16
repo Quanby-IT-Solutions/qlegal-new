@@ -112,6 +112,8 @@ class InvitationScreen extends StatelessWidget {
     }
 
     final ResolvedInvitation resolved = invitation!;
+    // A local, because a public field does not promote.
+    final String? currentAccount = signedInEmail;
     return switch (resolved.outcome) {
       InvitationOutcome.ready => _State(
         title: l10n.invPendingTitle,
@@ -152,10 +154,16 @@ class InvitationScreen extends StatelessWidget {
         title: l10n.invMismatchTitle,
         // **Both addresses**, because the user usually cannot remember which account
         // they are signed into — which is the entire cause of this state.
-        body: l10n.invMismatchBody(
-          resolved.invitedEmail ?? '',
-          signedInEmail ?? '',
-        ),
+        //
+        // **Except that the app cannot know the second one.** `AUTH-1`'s `Session` holds
+        // an opaque `accountReference` and no email, on purpose, so `InvitationRoute`
+        // passes `signedInEmail: null` — and this sentence then rendered "you're signed
+        // in as ." with a gap and a floating full stop. The variant describes the other
+        // account instead of naming it; the invited address, which is the one the user
+        // has to act on, is named in both.
+        body: currentAccount == null
+            ? l10n.invMismatchBodyUnknownAccount(resolved.invitedEmail ?? '')
+            : l10n.invMismatchBody(resolved.invitedEmail ?? '', currentAccount),
         icon: Icons.swap_horiz,
         primary: (
           label: l10n.invMismatchSwitch(resolved.invitedEmail ?? ''),

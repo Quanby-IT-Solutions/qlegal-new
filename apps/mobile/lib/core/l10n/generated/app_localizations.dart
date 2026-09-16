@@ -3852,6 +3852,12 @@ abstract class AppL10n {
   /// **'It was sent to {invited}, and you\'re signed in as {current}. Sign out and sign in with {invited} to continue, or ask for a new invitation to this address.'**
   String invMismatchBody(String invited, String current);
 
+  /// INV-1 / FR-INV-06 — the same sentence for the case the app actually reaches. AUTH-1's `Session` holds an opaque account reference and no email address, so the signed-in address is unknown at this screen and `invMismatchBody` would render a gap and a floating full stop. Names the invited address, which is the one the user needs, and describes the other rather than naming it.
+  ///
+  /// In en, this message translates to:
+  /// **'It was sent to {invited}, and you\'re signed in with a different account. Sign out and sign in with {invited} to continue, or ask for a new invitation to this address.'**
+  String invMismatchBodyUnknownAccount(String invited);
+
   /// INV-1 / FR-INV-06 — the first resolution path, naming the address so the user knows which to use.
   ///
   /// In en, this message translates to:

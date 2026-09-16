@@ -2557,6 +2557,12 @@
     "placeholders": { "invited": { "type": "String", "example": "maria@example.com" }, "current": { "type": "String", "example": "juan@example.com" } }
   },
 
+  "invMismatchBodyUnknownAccount": "It was sent to {invited}, and you're signed in with a different account. Sign out and sign in with {invited} to continue, or ask for a new invitation to this address.",
+  "@invMismatchBodyUnknownAccount": {
+    "description": "INV-1 / FR-INV-06 — the same sentence for the case the app actually reaches. AUTH-1's `Session` holds an opaque account reference and no email address, so the signed-in address is unknown at this screen and `invMismatchBody` would render a gap and a floating full stop. Names the invited address, which is the one the user needs, and describes the other rather than naming it.",
+    "placeholders": { "invited": { "type": "String", "example": "maria@example.com" } }
+  },
+
   "invMismatchSwitch": "Sign in as {invited}",
   "@invMismatchSwitch": {
     "description": "INV-1 / FR-INV-06 — the first resolution path, naming the address so the user knows which to use.",

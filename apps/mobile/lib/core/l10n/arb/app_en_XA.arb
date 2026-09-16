@@ -627,6 +627,7 @@
   "invRevokedBody": "«Ţĥé péřšôñ ŵĥô šéñţ îţ ĥáš çáñçéļļéð îţ. Îf ÿôû ŵéřé éxpéçţîñğ ţô šîğñ šôméţĥîñğ, ţĥéÿ'ļļ ķñôŵ ŵĥÿ. ng ang mga sa ay at ito para ng ang mga»",
   "invMismatchTitle": "«Ţĥîš îñvîţáţîôñ îš fôř á ðîfféřéñţ émáîļ ng ang mga sa ay»",
   "invMismatchBody": "«Îţ ŵáš šéñţ ţô {invited}, áñð ÿôû'řé šîğñéð îñ áš {current}. Šîğñ ôûţ áñð šîğñ îñ ŵîţĥ {invited} ţô çôñţîñûé, ôř ášķ fôř á ñéŵ îñvîţáţîôñ ţô ţĥîš áððřéšš. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
+  "invMismatchBodyUnknownAccount": "«Îţ ŵáš šéñţ ţô {invited}, áñð ÿôû'řé šîğñéð îñ ŵîţĥ á ðîfféřéñţ áççôûñţ. Šîğñ ôûţ áñð šîğñ îñ ŵîţĥ {invited} ţô çôñţîñûé, ôř ášķ fôř á ñéŵ îñvîţáţîôñ ţô ţĥîš áððřéšš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»",
   "invMismatchSwitch": "«Šîğñ îñ áš {invited} ng ang»",
   "invUnavailableTitle": "«Ŵé çáñ'ţ ôpéñ îñvîţáţîôñš ÿéţ ng ang mga sa»",
   "invUnavailableBody": "«Ôpéñîñğ îñvîţáţîôñš fřôm á ļîñķ îšñ'ţ fîñîšĥéð îñ ţĥé ápp ÿéţ. Ğéţ îñ ţôûçĥ áñð ŵé'ļļ fîñð ţĥé ðôçûméñţ fôř ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay»",
