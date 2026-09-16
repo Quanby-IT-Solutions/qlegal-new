@@ -927,6 +927,85 @@ export class TokensService {
 		}
 	}
 
+	/**
+	 * Debit exactly 1 Qredit when an ENP reschedules a REN meeting that is already in session.
+	 * Requires available balance (no debt allowed for this fee).
+	 */
+	async chargeEnpRenRescheduleToken(input: {
+		userId: string
+		appointmentId: string
+	}): Promise<{ charged: true; availableTokens: number; tokenDebt: number }> {
+		const appointmentId = input.appointmentId.trim()
+		if (!appointmentId) {
+			throw new ORPCError("BAD_REQUEST", { message: "Appointment is required" })
+		}
+
+		try {
+			const result = await db.transaction(async tx => {
+				await this.ensureWalletTx(tx, input.userId)
+				const before = await this.loadWalletStateTx(tx, input.userId)
+				if (before.availableTokens < 1) {
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							"You need at least 1 Qredit to reschedule a live REN meeting. Buy Qredits, then try again.",
+					})
+				}
+
+				const applied = applySessionTokenDebit({
+					availableTokens: before.availableTokens,
+					tokenDebt: before.tokenDebt,
+					chargeTokens: 1,
+				})
+				if (applied.addedToDebt > 0) {
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							"You need at least 1 Qredit to reschedule a live REN meeting. Buy Qredits, then try again.",
+					})
+				}
+
+				const now = new Date()
+				await tx
+					.update(clientTokenWallets)
+					.set({
+						availableTokens: applied.availableTokens,
+						tokenDebt: applied.tokenDebt,
+						updatedAt: now,
+					})
+					.where(eq(clientTokenWallets.userId, input.userId))
+
+				await tx.insert(clientTokenLedger).values({
+					userId: input.userId,
+					amountTokens: -1,
+					balanceAfterTokens: applied.availableTokens,
+					entryType: "ren_reschedule" satisfies ClientTokenLedgerEntryType,
+					appointmentId,
+					metadata: {
+						reason: "ren_in_session_reschedule",
+						debitedFromBalance: applied.debitedFromBalance,
+						addedToDebt: applied.addedToDebt,
+						tokenDebtAfter: applied.tokenDebt,
+					},
+					createdAt: now,
+				})
+
+				return {
+					charged: true as const,
+					availableTokens: applied.availableTokens,
+					tokenDebt: applied.tokenDebt,
+				}
+			})
+
+			this.emitBalance(input.userId, result.availableTokens, result.tokenDebt, {
+				reason: "ren_in_session_reschedule",
+				appointmentId,
+			})
+			return result
+		} catch (e) {
+			if (e instanceof ORPCError) throw e
+			throw e
+		}
+	}
+
 	async assertNoTokenDebt(enpUserId: string): Promise<void> {
 		const wallet = await this.loadWalletState(enpUserId)
 		if (wallet.tokenDebt > 0) {

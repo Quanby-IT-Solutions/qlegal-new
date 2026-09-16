@@ -395,6 +395,9 @@ export function useRescheduleRenSignerSlotsMutation() {
 					})
 				),
 				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+				queryClient.invalidateQueries({
+					predicate: q => JSON.stringify(q.queryKey).includes("token"),
+				}),
 			])
 		},
 	})

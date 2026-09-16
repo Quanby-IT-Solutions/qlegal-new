@@ -1942,6 +1942,7 @@ export type ClientTokenLedgerEntryType =
 	| "hearing_apply"
 	| "sub_org_grant"
 	| "storage_upgrade"
+	| "ren_reschedule"
 
 /** Append-only ledger for user token movements (client or ENP). */
 export const clientTokenLedger = createTable(
