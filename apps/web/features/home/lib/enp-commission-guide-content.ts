@@ -1,3 +1,9 @@
+import { env } from "@/env"
+
+function appHref(path: `/${string}`): string {
+	return `${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")}${path}`
+}
+
 export interface EnpGuideExternalLink {
 	label: string
 	href: string
@@ -64,7 +70,7 @@ export const ENP_COMMISSION_GUIDE = {
 					},
 				],
 			],
-			links: [{ label: "Create NotarioPH by QLegal account", href: "/register" }],
+			links: [{ label: "Create NotarioPH by QLegal account", href: appHref("/register") }],
 		},
 		{
 			id: "verify",
@@ -169,8 +175,8 @@ export const ENP_COMMISSION_GUIDE = {
 				],
 			],
 			links: [
-				{ label: "Go to dashboard", href: "/login" },
-				{ label: "Contact support", href: "/talk-to-sales" },
+				{ label: "Go to dashboard", href: appHref("/login") },
+				{ label: "Contact support", href: appHref("/talk-to-sales") },
 			],
 		},
 		{
@@ -195,7 +201,7 @@ export const ENP_COMMISSION_GUIDE = {
 	journey: {
 		title: "Your Journey to Becoming a NotarioPH by QLegal ENP",
 		steps: [
-			{ label: "Register", href: "/register" },
+			{ label: "Register", href: appHref("/register") },
 			{ label: "Verify", href: "#verify" },
 			{ label: "Get NotarioPH by QLegal Certified", href: "#certify" },
 			{
@@ -208,7 +214,7 @@ export const ENP_COMMISSION_GUIDE = {
 			{ label: "Activate Your ENP Account", href: "#activate" },
 			{
 				label: "Join NotarioPH by QLegal ENP Partner Network",
-				href: "/enp-partner-network",
+				href: appHref("/enp-partner-network"),
 			},
 		] satisfies EnpGuideJourneyStep[],
 	},
@@ -218,7 +224,7 @@ export const ENP_COMMISSION_GUIDE = {
 		actions: [
 			{
 				label: "Start ENP Enrollment",
-				href: "/register",
+				href: appHref("/register"),
 				variant: "default",
 				description: "Create your NotarioPH by QLegal account and begin as an Applicant-ENP.",
 			},
@@ -230,7 +236,7 @@ export const ENP_COMMISSION_GUIDE = {
 			},
 			{
 				label: "Join ENP Partner Network",
-				href: "/enp-partner-network",
+				href: appHref("/enp-partner-network"),
 				variant: "secondary",
 				description: "Submit the NotarioPH by QLegal ENP Partner Network application form.",
 			},

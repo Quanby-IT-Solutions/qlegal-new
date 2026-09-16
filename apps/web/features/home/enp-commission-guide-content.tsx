@@ -8,6 +8,7 @@ import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { env } from "@/env"
 import {
 	ENP_COMMISSION_GUIDE,
 	type EnpGuideBullet,
@@ -15,8 +16,22 @@ import {
 	type EnpGuideRichPart,
 } from "@/features/home/lib/enp-commission-guide-content"
 
+const appBase = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
+
+function isAppOriginHref(href: string) {
+	return href === appBase || href.startsWith(`${appBase}/`)
+}
+
 function isExternalHref(href: string) {
-	return href.startsWith("http://") || href.startsWith("https://")
+	if (!(href.startsWith("http://") || href.startsWith("https://"))) return false
+	return !isAppOriginHref(href)
+}
+
+function toInternalPath(href: string): string {
+	if (isAppOriginHref(href)) {
+		return href.slice(appBase.length) || "/"
+	}
+	return href
 }
 
 function ExternalHref({ href, children }: { href: string; children: ReactNode }) {
@@ -34,16 +49,17 @@ function ExternalHref({ href, children }: { href: string; children: ReactNode })
 }
 
 function InternalHref({ href, children }: { href: string; children: ReactNode }) {
-	if (href.startsWith("#")) {
+	const path = toInternalPath(href)
+	if (path.startsWith("#")) {
 		return (
-			<a href={href} className="text-primary font-medium underline-offset-2 hover:underline">
+			<a href={path} className="text-primary font-medium underline-offset-2 hover:underline">
 				{children}
 			</a>
 		)
 	}
 	return (
 		<Link
-			href={href as Route}
+			href={path as Route}
 			className="text-primary font-medium underline-offset-2 hover:underline"
 		>
 			{children}
@@ -118,7 +134,7 @@ function GuideCtaButton({ action }: { action: EnpGuideCta }) {
 					<HugeiconsIcon icon={ExternalLink} className="size-4" strokeWidth={2} />
 				</a>
 			) : (
-				<Link href={action.href as Route} className={className}>
+				<Link href={toInternalPath(action.href) as Route} className={className}>
 					{action.label}
 				</Link>
 			)}
@@ -154,7 +170,7 @@ function JourneyLink({
 		)
 	}
 	return (
-		<Link href={href as Route} className={className}>
+		<Link href={toInternalPath(href) as Route} className={className}>
 			{label}
 		</Link>
 	)
