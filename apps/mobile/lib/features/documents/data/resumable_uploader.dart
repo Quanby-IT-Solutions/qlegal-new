@@ -18,10 +18,39 @@ import 'package:mobile/features/documents/data/document_uploader.dart';
 /// **The server's count is authoritative, never this client's.** Before sending anything on
 /// a resume, the app asks how much arrived. A client that trusted its own tally would
 /// continue past a chunk that never landed, and the assembled file would be quietly wrong.
+///
+/// **And it has to ask the right session, which is what [_live] is for** (QA-DOC-1 AC3).
+/// `send` began by calling [_begin] unconditionally, on every attempt. `begin` on the
+/// server always `INSERT`s — it has no lookup by filename, mime or size — so a retry minted
+/// a brand-new session, asked *that* how much had arrived, was told zero, and sent the
+/// document from the start. Every byte of a 28 MB scan, twice, on mobile data, while the
+/// progress card dropped back to 0%. The offset arithmetic below was all correct and never
+/// had a non-zero number to work with.
+///
+/// `BEN5-T03` claimed to cover this and could not: its fake server answers a non-zero
+/// `receivedBytes` for a session the client created one line earlier, which is the one
+/// thing the real server will never do. `DOC1-T08` drives a server that behaves like the
+/// deployed one and counts the bytes it accepts.
 class ResumableDocumentUploader implements DocumentUploader {
-  const ResumableDocumentUploader(this._dio);
+  ResumableDocumentUploader(this._dio);
 
   final Dio _dio;
+
+  /// Upload sessions this transport has begun and not yet completed, by file.
+  ///
+  /// **Transport state, held in the transport.** The session id is not something the
+  /// queue or the domain has any use for; it is the name of a half-sent body on the other
+  /// end of this connection, and it lives exactly as long as that. The provider is
+  /// `keepAlive`, so one instance serves the whole app and a task that leaves the screen
+  /// it started on keeps its session.
+  ///
+  /// Keyed by path **and** size: a file that changed underneath us is a different upload,
+  /// and continuing the old session would assemble a document nobody chose.
+  ///
+  /// Not persisted, deliberately. This answers "the network dropped and came back", which
+  /// is what AC3 asks for. An app the OS kills mid-upload needs platform background
+  /// transfer, which `BackgroundTransfer` documents as unbuilt rather than faked.
+  final Map<String, String> _live = <String, String>{};
 
   static String get sessionsEndpoint =>
       '${ApiConstants.versionedUrl}/files/uploads';
@@ -58,11 +87,35 @@ class ResumableDocumentUploader implements DocumentUploader {
     }
 
     final int total = await file.length();
-    final String uploadId = await _begin(path, mimeType, total);
+    final String key = '$path:$total';
+
+    // **Reuse the session before beginning one.** This is the difference between resuming
+    // and restarting: `_begin` cannot find an existing upload, so an attempt that calls it
+    // has already thrown away everything the last attempt sent.
+    String? held = _live[key];
+    int? resumedFrom;
+    if (held != null) {
+      try {
+        resumedFrom = await _receivedBytes(held);
+      } on Object {
+        // Purged by the abandoned-fragment cron, or completed by an earlier attempt whose
+        // reply we never saw. Beginning again is the right answer, and saying so is what
+        // keeps it from looking like a resume that quietly sent everything twice.
+        QDiagnostics.debugPrint(
+          '[upload] the held session is gone; beginning a new one (`WN-221`)',
+        );
+        _live.remove(key);
+        held = null;
+      }
+    }
+
+    final String uploadId = held ?? await _begin(path, mimeType, total);
+    _live[key] = uploadId;
 
     // Always asked, never assumed: the server knows what it actually holds, and a resume
-    // that trusted the client's tally would skip a chunk that never landed.
-    int sent = await _receivedBytes(uploadId);
+    // that trusted the client's tally would skip a chunk that never landed. On a resume
+    // that question has just been answered, above, by the session that was kept.
+    int sent = resumedFrom ?? await _receivedBytes(uploadId);
     onProgress(sent, total);
 
     final RandomAccessFile handle = await file.open();
@@ -83,7 +136,11 @@ class ResumableDocumentUploader implements DocumentUploader {
       await handle.close();
     }
 
-    return _complete(uploadId);
+    final UploadReceipt receipt = await _complete(uploadId);
+    // Sent and assembled. Holding the id past this point would have the next upload of the
+    // same file resume a session the server has already closed.
+    _live.remove(key);
+    return receipt;
   }
 
   Future<String> _begin(String path, String mimeType, int total) async {
