@@ -283,6 +283,113 @@ export const salesLeads = createTable("sales_leads", t => ({
 }))
 
 // ============================================================================
+// ENTERPRISE APPLICATIONS (trial signup wizard)
+// ============================================================================
+
+export const enterpriseApplications = createTable(
+	"enterprise_applications",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		salesLeadId: t
+			.integer("sales_lead_id")
+			.references(() => salesLeads.id, { onDelete: "set null" }),
+		status: t
+			.text("status")
+			.notNull()
+			.default("new")
+			.$type<"new" | "contacted" | "qualified" | "closed">(),
+		registeredCorporateName: t.text("registered_corporate_name").notNull(),
+		tradeDbaName: t.text("trade_dba_name"),
+		secDtiRegistrationNumber: t.text("sec_dti_registration_number").notNull(),
+		tin: t.text("tin").notNull(),
+		taxRegistrationType: t
+			.text("tax_registration_type")
+			.notNull()
+			.$type<"vat" | "non_vat">(),
+		registeredHeadOfficeAddress: t.text("registered_head_office_address").notNull(),
+		primaryCorporateWebsite: t.text("primary_corporate_website").notNull(),
+		whitelistedEmailDomains: t.text("whitelisted_email_domains").notNull(),
+		signatoryFullName: t.text("signatory_full_name").notNull(),
+		signatoryCorporateTitle: t.text("signatory_corporate_title").notNull(),
+		signatoryEmail: t.text("signatory_email").notNull(),
+		signatoryPhone: t.text("signatory_phone").notNull(),
+		signatoryIdTypeAndNumber: t.text("signatory_id_type_and_number").notNull(),
+		adminFullName: t.text("admin_full_name").notNull(),
+		adminCorporateTitle: t.text("admin_corporate_title").notNull(),
+		adminEmail: t.text("admin_email").notNull(),
+		adminPhone: t.text("admin_phone").notNull(),
+		primaryObjective: t.text("primary_objective").notNull(),
+		estimatedMonthlyVolume: t.text("estimated_monthly_volume").notNull(),
+		deploymentMethodsJson: t.jsonb("deployment_methods_json").$type<string[]>().notNull(),
+		inHouseLegalTeamStatus: t
+			.text("in_house_legal_team_status")
+			.notNull()
+			.$type<"yes_in_house_enps" | "no_ondemand_network" | "hybrid_fallback_ondemand">(),
+		trainingScheduleOption: t
+			.text("training_schedule_option")
+			.notNull()
+			.$type<"standard" | "custom">(),
+		standardSlotTuesday: t.boolean("standard_slot_tuesday").notNull().default(false),
+		standardSlotThursday: t.boolean("standard_slot_thursday").notNull().default(false),
+		standardSlotSaturday: t.boolean("standard_slot_saturday").notNull().default(false),
+		customSchedule1: t.text("custom_schedule_1"),
+		customSchedule2: t.text("custom_schedule_2"),
+		customSchedule3: t.text("custom_schedule_3"),
+		approximateAttendees: t.text("approximate_attendees").notNull(),
+		signatureDataUrl: t.text("signature_data_url").notNull(),
+		signatoryPrintedName: t.text("signatory_printed_name").notNull(),
+		designatedCorporateTitle: t.text("designated_corporate_title").notNull(),
+		signedAtDate: t.text("signed_at_date").notNull(),
+		acceptedTermsAt: t.timestamp("accepted_terms_at").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("enterprise_applications_sales_lead_id_idx").on(t.salesLeadId),
+		index("enterprise_applications_status_idx").on(t.status),
+		index("enterprise_applications_created_at_idx").on(t.createdAt),
+	]
+)
+
+export const enterpriseApplicationDocuments = createTable(
+	"enterprise_application_documents",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		applicationId: t
+			.text("application_id")
+			.references(() => enterpriseApplications.id, { onDelete: "cascade" }),
+		documentType: t
+			.text("document_type")
+			.notNull()
+			.$type<
+				| "sec_dti_certificate"
+				| "articles_of_incorporation"
+				| "mayors_business_permit"
+				| "bir_2303"
+				| "secretary_certificate"
+				| "signatory_government_id"
+			>(),
+		fileName: t.text("file_name").notNull(),
+		mimeType: t.text("mime_type").notNull(),
+		sizeBytes: t.integer("size_bytes").notNull(),
+		/** Base64 payload for staging/submitted docs (low-volume sales intake). */
+		contentBase64: t.text("content_base64").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		expiresAt: t.timestamp("expires_at"),
+	}),
+	t => [
+		index("enterprise_application_documents_application_id_idx").on(t.applicationId),
+		index("enterprise_application_documents_expires_at_idx").on(t.expiresAt),
+	]
+)
+
+// ============================================================================
 // PARTNER ORDERS (Order Form)
 // ============================================================================
 
@@ -4250,6 +4357,8 @@ export const relations = defineRelations(
 		todos,
 		tickets,
 		salesLeads,
+		enterpriseApplications,
+		enterpriseApplicationDocuments,
 		partnerOrders,
 		onboardingPartners,
 		enpPartnerApplications,
@@ -5479,6 +5588,8 @@ export const schema: Record<string, unknown> = Object.assign(
 		todos,
 		tickets,
 		salesLeads,
+		enterpriseApplications,
+		enterpriseApplicationDocuments,
 		partnerOrders,
 		onboardingPartners,
 		enpPartnerApplications,

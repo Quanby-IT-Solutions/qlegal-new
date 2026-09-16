@@ -4,8 +4,12 @@ import * as React from "react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import { Button } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
 import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
+import { EnterpriseRegisterWizard } from "@/features/auth/register/components/enterprise-register-wizard"
+import { RegisterAccountTypeBack } from "@/features/auth/register/components/register-account-type-chooser"
+import type { RegisterAccountType } from "@/features/auth/register/lib/register-account-type"
 
 import { GoogleIcon } from "./social-icons"
 
@@ -19,8 +23,11 @@ interface SSOErrorDetails {
 
 interface AuthSignInCardProps {
 	viewMode: "login" | "register"
+	/** Set when register dialog is shown after account-type chooser. */
+	accountType?: RegisterAccountType | null
 	postAuthRedirectPath?: string | null
 	onSwitchMode: (next: "login" | "register") => void
+	onChangeAccountType?: (next: RegisterAccountType | null) => void
 	errorDetails: SSOErrorDetails | null
 	isPending: boolean
 	onGoogleSignIn: () => void
@@ -28,8 +35,10 @@ interface AuthSignInCardProps {
 
 export function AuthSignInCard({
 	viewMode,
+	accountType = null,
 	postAuthRedirectPath,
 	onSwitchMode,
+	onChangeAccountType,
 	errorDetails,
 	isPending,
 	onGoogleSignIn,
@@ -97,32 +106,57 @@ export function AuthSignInCard({
 		/>
 	)
 
-	const formContent = isRegister ? (
-		<>
-			{errorAlert}
-			{emailForm}
-		</>
-	) : (
-		<>
-			{emailForm}
-			{divider}
-			{errorAlert}
-			{googleButton}
-		</>
-	)
+	let formContent: React.ReactNode
+	if (!isRegister) {
+		formContent = (
+			<>
+				{emailForm}
+				{divider}
+				{errorAlert}
+				{googleButton}
+			</>
+		)
+	} else if (accountType === "enterprise") {
+		formContent = (
+			<EnterpriseRegisterWizard onBack={() => onChangeAccountType?.(null)} />
+		)
+	} else {
+		formContent = (
+			<>
+				{onChangeAccountType ? (
+					<RegisterAccountTypeBack
+						onBack={() => onChangeAccountType(null)}
+						label="Back to account types"
+					/>
+				) : null}
+				{errorAlert}
+				{emailForm}
+			</>
+		)
+	}
 
 	const formTransition = shouldReduceMotion
 		? { duration: 0 }
 		: { duration: 0.22, ease: "easeOut" as const }
 
+	const contentKey = !isRegister
+		? "login"
+		: accountType === "enterprise"
+			? "register-enterprise"
+			: "register-basic"
+
+	const showModeSegment = !isRegister || accountType === "basic"
+
 	return (
 		<div className="flex w-full flex-col gap-3">
-			<AuthModeSegment mode={viewMode} onChange={onSwitchMode} className="w-full" />
+			{showModeSegment ? (
+				<AuthModeSegment mode={viewMode} onChange={onSwitchMode} className="w-full" />
+			) : null}
 
-			<div className="overflow-hidden">
+			<div className={accountType === "enterprise" ? undefined : "overflow-hidden"}>
 				<AnimatePresence mode="wait" initial={false}>
 					<motion.div
-						key={viewMode}
+						key={contentKey}
 						initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
 						animate={{ opacity: 1, y: 0 }}
 						exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
@@ -134,8 +168,14 @@ export function AuthSignInCard({
 				</AnimatePresence>
 			</div>
 
-			<p className="text-muted-foreground border-border/60 border-t pt-3 text-center text-sm dark:border-white/10 dark:text-white/55">
-				{isRegister ? (
+			<p
+				className={cn(
+					"text-muted-foreground text-center text-sm dark:text-white/55",
+					accountType === "enterprise"
+						? "pt-1"
+						: "border-border/60 border-t pt-3 dark:border-white/10"
+				)}
+			>				{isRegister ? (
 					<>
 						Already have an account?{" "}
 						<button

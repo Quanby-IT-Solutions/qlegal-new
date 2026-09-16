@@ -1,4 +1,4 @@
-import { useMutation, useQuery, type UseMutationResult } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 
 import type {
 	CapturePresenceAnchorInput,
@@ -9,11 +9,28 @@ import type {
 	PresenceStatusResult,
 } from "@repo/contracts"
 
-import { orpc } from "@/services/orpc/client"
+import { orpc, orpcClient } from "@/services/orpc/client"
 import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
+
+type PresenceClient = {
+	session: {
+		presence: {
+			getPresenceStatus: (input: {
+				appointmentId: string
+			}) => Promise<PresenceStatusResult>
+			getEnpAnchorStatus: (input: {
+				appointmentId: string
+			}) => Promise<PresenceAnchorStatusResult>
+			capturePresence: (input: CapturePresenceInput) => Promise<PresenceCaptureResult>
+			captureEnpAnchor: (
+				input: CapturePresenceAnchorInput
+			) => Promise<PresenceAnchorCaptureResult>
+		}
+	}
+}
 
 /**
  * Polls the mutual presence gate state for the in-person QuickSign sign page. The
@@ -30,10 +47,15 @@ export function usePresenceStatusQuery(
 		...api.session.presence.getPresenceStatus.queryOptions({
 			input: { appointmentId: appointmentId ?? "__none__" },
 		}),
+		queryFn: async () =>
+			(orpcClient as unknown as PresenceClient).session.presence.getPresenceStatus({
+				appointmentId: appointmentId ?? "__none__",
+			}),
 		enabled: Boolean(appointmentId) && (options?.enabled ?? true),
 		staleTime: 5_000,
 		refetchInterval: query => {
-			if (query.state.data?.gateOpen) return false
+			const data = query.state.data
+			if (data?.gateOpen) return false
 			if (socketConnected) return false
 			return 4_000
 		},
@@ -48,6 +70,10 @@ export function useEnpAnchorStatusQuery(
 		...api.session.presence.getEnpAnchorStatus.queryOptions({
 			input: { appointmentId: appointmentId ?? "__none__" },
 		}),
+		queryFn: async () =>
+			(orpcClient as unknown as PresenceClient).session.presence.getEnpAnchorStatus({
+				appointmentId: appointmentId ?? "__none__",
+			}),
 		enabled: Boolean(appointmentId) && (options?.enabled ?? true),
 		staleTime: 5_000,
 		refetchInterval: query => {
@@ -58,22 +84,16 @@ export function useEnpAnchorStatusQuery(
 	})
 }
 
-export function useCapturePresenceMutation(): UseMutationResult<
-	PresenceCaptureResult,
-	Error,
-	CapturePresenceInput
-> {
+export function useCapturePresenceMutation() {
 	return useMutation({
-		...api.session.presence.capturePresence.mutationOptions(),
-	}) as UseMutationResult<PresenceCaptureResult, Error, CapturePresenceInput>
+		mutationFn: async (input: CapturePresenceInput) =>
+			(orpcClient as unknown as PresenceClient).session.presence.capturePresence(input),
+	})
 }
 
-export function useCaptureEnpAnchorMutation(): UseMutationResult<
-	PresenceAnchorCaptureResult,
-	Error,
-	CapturePresenceAnchorInput
-> {
+export function useCaptureEnpAnchorMutation() {
 	return useMutation({
-		...api.session.presence.captureEnpAnchor.mutationOptions(),
-	}) as UseMutationResult<PresenceAnchorCaptureResult, Error, CapturePresenceAnchorInput>
+		mutationFn: async (input: CapturePresenceAnchorInput) =>
+			(orpcClient as unknown as PresenceClient).session.presence.captureEnpAnchor(input),
+	})
 }
