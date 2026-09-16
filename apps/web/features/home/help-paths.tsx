@@ -123,15 +123,15 @@ export function HelpPaths({
 										<p className="mt-3 min-h-[3.5lh] flex-1 text-sm leading-relaxed text-[var(--brand-navy)]/75 dark:text-white/70">
 											{path.description}
 										</p>
-										<div className="mt-auto w-full max-w-xs pt-8">
+										<div className="mt-auto w-full max-w-xs pt-4">
 											<Link
 												href={href}
 												className={cn(
 													buttonVariants({
 														variant: path.ctaVariant === "solid" ? "default" : "outline",
-														size: "default",
+														size: "lg",
 													}),
-													"w-full justify-center",
+													"h-12 w-full justify-center gap-2 px-5 text-base font-semibold sm:h-14 sm:text-[1.05rem]",
 													path.ctaVariant === "solid"
 														? "bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90 dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90"
 														: "border-[var(--brand-navy)]/30 bg-white text-[var(--brand-navy)] hover:bg-white/90 dark:border-white/25 dark:bg-transparent dark:text-white dark:hover:bg-white/5"
@@ -141,7 +141,7 @@ export function HelpPaths({
 												<HugeiconsIcon
 													icon={ArrowRight01Icon}
 													strokeWidth={2}
-													className="size-4"
+													className="size-5"
 													aria-hidden
 												/>
 											</Link>
