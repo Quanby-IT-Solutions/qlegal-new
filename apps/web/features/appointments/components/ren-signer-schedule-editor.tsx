@@ -14,6 +14,7 @@ import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
+import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useRescheduleRenSignerSlotsMutation } from "@/features/appointments/api/appointments.hooks"
 import {
@@ -40,9 +41,14 @@ function slotsEqual(a: SessionSignerSlot[], b: SessionSignerSlot[]): boolean {
 export function RenSignerScheduleEditor({
 	appointment,
 	canEdit,
+	showLiveFeeNotice = true,
+	className,
 }: {
 	appointment: Appointment
 	canEdit: boolean
+	/** When false, parent (e.g. reschedule dialog) owns the live-fee copy. */
+	showLiveFeeNotice?: boolean
+	className?: string
 }) {
 	const slots = appointment.sessionSignerSlots ?? []
 	const childAppointmentIds = appointment.childAppointmentIds ?? []
@@ -125,7 +131,7 @@ export function RenSignerScheduleEditor({
 
 	if (!slots.length && !hasSplitChildren) {
 		return (
-			<div className="space-y-1 sm:col-span-2">
+			<div className={cn("min-w-0 space-y-1 sm:col-span-2", className)}>
 				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 					Schedule
 				</p>
@@ -137,7 +143,7 @@ export function RenSignerScheduleEditor({
 	if (!canEdit) {
 		if (hasSplitChildren) {
 			return (
-				<div className="space-y-2 sm:col-span-2">
+				<div className={cn("min-w-0 space-y-2 sm:col-span-2", className)}>
 					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 						Signer schedules
 					</p>
@@ -162,7 +168,7 @@ export function RenSignerScheduleEditor({
 			)
 		}
 		return (
-			<div className="space-y-1 sm:col-span-2">
+			<div className={cn("min-w-0 space-y-1 sm:col-span-2", className)}>
 				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 					Schedule
 				</p>
@@ -172,13 +178,16 @@ export function RenSignerScheduleEditor({
 	}
 
 	return (
-		<div className="space-y-3 sm:col-span-2" data-testid="ren-signer-schedule-editor">
+		<div
+			className={cn("min-w-0 w-full max-w-full space-y-3 sm:col-span-2", className)}
+			data-testid="ren-signer-schedule-editor"
+		>
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 				{hasSplitChildren ? "Signer schedules" : "Schedule"}
 			</p>
-			{appointment.status === "in_session" ? (
+			{showLiveFeeNotice && appointment.status === "in_session" ? (
 				<p
-					className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100 rounded-lg border px-3 py-2 text-xs leading-relaxed"
+					className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100 min-w-0 rounded-lg border px-3 py-2 text-xs leading-relaxed break-words"
 					data-testid="ren-schedule-live-fee-notice"
 				>
 					Updating schedules while in session ends the live meeting, returns this appointment to
@@ -187,21 +196,21 @@ export function RenSignerScheduleEditor({
 				</p>
 			) : null}
 			{hasSplitChildren ? (
-				<ul className="space-y-2">
+				<ul className="min-w-0 space-y-2">
 					{splitMeetings.map((meeting, index) => {
 						const slot = nonEnpDraft[index]
 						return (
 							<li
 								key={meeting.childAppointmentId}
-								className="grid gap-2 rounded-lg border p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)] sm:items-end"
+								className="grid min-w-0 gap-2 rounded-lg border p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)] sm:items-end"
 							>
-								<div className="space-y-1">
-									<p className="text-sm font-medium">{meeting.label}</p>
+								<div className="min-w-0 space-y-1">
+									<p className="text-sm font-medium break-words">{meeting.label}</p>
 									<p className="text-muted-foreground text-xs">
 										{roleLabelForSignerSchedule(meeting.role)} meeting
 									</p>
 								</div>
-								<div className="space-y-1.5">
+								<div className="min-w-0 space-y-1.5">
 									<Label
 										htmlFor={`ren-schedule-${meeting.childAppointmentId}`}
 										className="text-muted-foreground text-xs"
@@ -212,6 +221,7 @@ export function RenSignerScheduleEditor({
 										id={`ren-schedule-${meeting.childAppointmentId}`}
 										type="datetime-local"
 										min={scheduleMin}
+										className="max-w-full"
 										value={toDatetimeLocalValue(slot?.scheduledAt ?? meeting.scheduledAt)}
 										onChange={event => {
 											const nextValue = event.target.value
@@ -229,7 +239,7 @@ export function RenSignerScheduleEditor({
 					})}
 				</ul>
 			) : (
-				<div className="space-y-1.5">
+				<div className="min-w-0 space-y-1.5">
 					<Label htmlFor="ren-shared-schedule" className="text-muted-foreground text-xs">
 						Meeting time
 					</Label>
@@ -237,6 +247,7 @@ export function RenSignerScheduleEditor({
 						id="ren-shared-schedule"
 						type="datetime-local"
 						min={scheduleMin}
+						className="max-w-full"
 						value={toDatetimeLocalValue(displaySlots[0]?.scheduledAt ?? appointment.scheduledAt)}
 						onChange={event => {
 							const nextValue = event.target.value

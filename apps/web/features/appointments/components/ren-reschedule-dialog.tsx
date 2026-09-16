@@ -40,10 +40,11 @@ export function RenRescheduleDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="max-w-lg">
-				<DialogHeader>
+			{/* flex + sm:max-w-lg override DialogContent’s default grid / sm:max-w-sm so children can’t spill. */}
+			<DialogContent className="flex w-full max-w-[calc(100%-2rem)] flex-col overflow-x-hidden sm:max-w-lg">
+				<DialogHeader className="min-w-0 pr-8">
 					<DialogTitle>Reschedule meeting</DialogTitle>
-					<DialogDescription>
+					<DialogDescription className="break-words [overflow-wrap:anywhere]">
 						Update signer meeting times
 						{editableAppointment?.title ? ` for ${editableAppointment.title}` : ""}.
 					</DialogDescription>
@@ -58,18 +59,23 @@ export function RenRescheduleDialog({
 						Could not load the parent appointment for rescheduling.
 					</p>
 				) : editableAppointment ? (
-					<div className="space-y-3">
+					<div className="min-w-0 w-full max-w-full space-y-3">
 						{isLive ? (
 							<div
-								className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100 rounded-lg border px-3 py-2 text-sm"
+								className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100 min-w-0 rounded-lg border px-3 py-2 text-sm break-words"
 								data-testid="ren-reschedule-live-fee-notice"
 							>
 								This meeting is in session. Saving a new schedule ends the live room, returns the
-								appointment to confirmed, charges <strong>1 Qredit</strong>, and Start
-								meeting is available again only at the new signer schedule.
+								appointment to confirmed, charges <strong>1 Qredit</strong>, and Start meeting is
+								available again only at the new signer schedule.
 							</div>
 						) : null}
-						<RenSignerScheduleEditor appointment={editableAppointment} canEdit />
+						<RenSignerScheduleEditor
+							appointment={editableAppointment}
+							canEdit
+							showLiveFeeNotice={false}
+							className="sm:col-span-1"
+						/>
 					</div>
 				) : null}
 			</DialogContent>
