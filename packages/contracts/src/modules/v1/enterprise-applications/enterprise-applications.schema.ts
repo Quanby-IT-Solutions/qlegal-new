@@ -320,6 +320,7 @@ export const EnterpriseApplicationSchema = z.object({
 	customSchedule2: z.string().nullable(),
 	customSchedule3: z.string().nullable(),
 	approximateAttendees: z.string(),
+	signatureDataUrl: z.string().min(1),
 	signatoryPrintedName: z.string(),
 	designatedCorporateTitle: z.string(),
 	signedAtDate: z.string(),
