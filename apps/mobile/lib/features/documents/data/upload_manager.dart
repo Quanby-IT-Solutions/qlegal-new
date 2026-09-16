@@ -165,7 +165,6 @@ class UploadManager {
       );
     } on Object catch (error) {
       final UploadTask current = _tasks[task.id]!;
-      final bool offline = _connectivity.isOffline;
 
       // **Says why** (`WN-221`). This catch recorded nothing, and neither does the network
       // layer, so a failed upload produced "That didn't send" and not one line anywhere
@@ -178,6 +177,24 @@ class UploadManager {
       // `DioException`, so this printed `DioException [bad response]: null` — the one line
       // meant to name the reason naming nothing.
       final QFailure? failure = failureOf(error);
+
+      // **The request that just failed knows before the monitor does** (QA-DOC-1 AC3).
+      //
+      // `isOffline` reads a cached status, and the thing that updates it is
+      // `reportPossibleLoss()`, which `ShellInterceptor` fires **unawaited** on this very
+      // error. So the monitor is still mid-probe when this catch runs and answers
+      // "online", while the failure in hand is `FailureKind.offline`.
+      //
+      // The consequence was the exact state the class comment above forbids: `offline` is
+      // not `isAutomaticallyRetryable`, so a pure connectivity drop went straight to
+      // `failed` on attempt one and drew a red "That didn't send" with a Try again button
+      // — beside a banner already reading "No connection right now". Worse, a `failed`
+      // task is not one `_onConnectivityChanged` wakes, so the upload never resumed by
+      // itself: the user had to poke it, which is what `waitingForConnection` exists to
+      // make unnecessary. Watched on a real phone, 2 MB into a 19 MB document.
+      final bool offline =
+          _connectivity.isOffline || failure?.kind == FailureKind.offline;
+
       QDiagnostics.debugPrint(
         '[upload] attempt ${current.attempts}/$maxAttempts failed for '
         '${current.displayName} (${current.sentBytes}/${current.totalBytes} bytes, '
