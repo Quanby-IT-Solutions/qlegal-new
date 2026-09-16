@@ -199,6 +199,18 @@ function validateWhitelistedEmailDomains(value: string): string | undefined {
 	return result.error.issues[0]?.message ?? "Enter a valid corporate email domain"
 }
 
+function validateEnterprisePhone(value: string): string | undefined {
+	const result =
+		EnterpriseApplicationRepresentativesStepSchema.shape.signatoryPhone.safeParse(value)
+	if (result.success) return undefined
+	return result.error.issues[0]?.message ?? "Enter a valid contact number"
+}
+
+/** Keep digits and common phone formatting; strip letters and other junk. */
+function sanitizePhoneInput(value: string): string {
+	return value.replace(/[^\d+\s\-()]/g, "")
+}
+
 function fieldErrorMessage(errors: unknown[]): string | undefined {
 	for (const error of errors) {
 		if (typeof error === "string" && error.trim()) return error
@@ -655,16 +667,49 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 									/>
 								)}
 							</form.Field>
-							<form.Field name="signatoryPhone">
-								{field => (
-									<TextField
-										field={field}
-										label="Contact Number"
-										className={inputClassName}
-										labelClassName={labelClassName}
-										disabled={isSubmitting}
-									/>
-								)}
+							<form.Field
+								name="signatoryPhone"
+								validators={{
+									onChange: ({ value }) => validateEnterprisePhone(value),
+									onBlur: ({ value }) => validateEnterprisePhone(value),
+								}}
+							>
+								{field => {
+									const errorMessage = fieldErrorMessage(field.state.meta.errors)
+									const showError = Boolean(errorMessage) && field.state.value.trim().length > 0
+									return (
+										<Field data-invalid={showError || undefined}>
+											<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+												<FieldLabel htmlFor={field.name} className={labelClassName}>
+													Contact Number
+												</FieldLabel>
+												{showError ? (
+													<p
+														className="text-destructive text-xs font-medium"
+														role="alert"
+														aria-live="polite"
+													>
+														{errorMessage}
+													</p>
+												) : null}
+											</div>
+											<Input
+												id={field.name}
+												name={field.name}
+												type="tel"
+												inputMode="tel"
+												autoComplete="tel"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(sanitizePhoneInput(e.target.value))}
+												className={inputClassName}
+												disabled={isSubmitting}
+												placeholder="09XXXXXXXXX or +639XXXXXXXXX"
+												aria-invalid={showError || undefined}
+											/>
+										</Field>
+									)
+								}}
 							</form.Field>
 							<form.Field name="signatoryIdTypeAndNumber">
 								{field => (
@@ -714,16 +759,49 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 									/>
 								)}
 							</form.Field>
-							<form.Field name="adminPhone">
-								{field => (
-									<TextField
-										field={field}
-										label="Contact Number"
-										className={inputClassName}
-										labelClassName={labelClassName}
-										disabled={isSubmitting}
-									/>
-								)}
+							<form.Field
+								name="adminPhone"
+								validators={{
+									onChange: ({ value }) => validateEnterprisePhone(value),
+									onBlur: ({ value }) => validateEnterprisePhone(value),
+								}}
+							>
+								{field => {
+									const errorMessage = fieldErrorMessage(field.state.meta.errors)
+									const showError = Boolean(errorMessage) && field.state.value.trim().length > 0
+									return (
+										<Field data-invalid={showError || undefined}>
+											<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+												<FieldLabel htmlFor={field.name} className={labelClassName}>
+													Contact Number
+												</FieldLabel>
+												{showError ? (
+													<p
+														className="text-destructive text-xs font-medium"
+														role="alert"
+														aria-live="polite"
+													>
+														{errorMessage}
+													</p>
+												) : null}
+											</div>
+											<Input
+												id={field.name}
+												name={field.name}
+												type="tel"
+												inputMode="tel"
+												autoComplete="tel"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(sanitizePhoneInput(e.target.value))}
+												className={inputClassName}
+												disabled={isSubmitting}
+												placeholder="09XXXXXXXXX or +639XXXXXXXXX"
+												aria-invalid={showError || undefined}
+											/>
+										</Field>
+									)
+								}}
 							</form.Field>
 						</>
 					) : null}
