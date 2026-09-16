@@ -1,0 +1,142 @@
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { describe, expect, it, vi } from "vitest"
+
+import type { Appointment } from "@repo/contracts"
+
+import { toRowAppointment } from "../lib/appointment-row-model"
+import { AppointmentRow } from "./appointment-row"
+
+vi.mock("./appointment-payment-receipt-disclosure", () => ({
+	AppointmentPaymentReceiptDisclosure: () => null,
+}))
+
+function appointment(overrides: Partial<Appointment> = {}): Appointment {
+	return {
+		id: "apt_123",
+		clientId: "client_123",
+		clientName: "Maya Cruz",
+		enpId: "enp_123",
+		enpName: "Atty. Reyes",
+		title: "Document notarization",
+		description: null,
+		status: "in_session",
+		scheduledAt: "2026-08-11T10:00:00.000Z",
+		durationMinutes: 30,
+		location: null,
+		isVirtual: true,
+		meetingUrl: null,
+		notes: null,
+		notarizationType: "acknowledgment",
+		sessionMode: "remote",
+		appointmentPurpose: "notarization",
+		kind: "standard",
+		declineReason: null,
+		cancelledBy: null,
+		cancelReasonCode: null,
+		quoteSentAt: null,
+		quoteNotes: null,
+		quoteTotalPhp: null,
+		bookingPaymentMethod: "online",
+		confirmedAt: "2026-08-10T10:00:00.000Z",
+		documentsCount: 1,
+		canStart: false,
+		canRejoin: true,
+		enbSigningStatus: "not_started",
+		enbSigningStartedAt: null,
+		enbSigningCompletedAt: null,
+		refundRequestStatus: null,
+		releasedPaymentCredit: null,
+		appliedSavedPaymentCredit: null,
+		activeReassignmentProposal: null,
+		expectedSessionSignerCount: 2,
+		sessionSignerRoles: ["enp", "principal"],
+		parentAppointmentId: null,
+		childAppointmentIds: [],
+		createdAt: new Date("2026-08-10T09:00:00.000Z"),
+		updatedAt: new Date("2026-08-10T09:00:00.000Z"),
+		...overrides,
+	}
+}
+
+const noop = () => {}
+
+describe("AppointmentRow", () => {
+	it("shows Reschedule for in_session REN and calls onReschedule", async () => {
+		const onReschedule = vi.fn()
+		const row = toRowAppointment(appointment({ status: "in_session", sessionMode: "remote" }))
+
+		render(
+			<AppointmentRow
+				appointment={row}
+				onConfirm={noop}
+				onSendQuote={noop}
+				onCancel={noop}
+				onJoinLobby={noop}
+				onReschedule={onReschedule}
+				kycVerified
+				commissionBlocked={false}
+			/>
+		)
+
+		const button = screen.getByRole("button", { name: "Reschedule" })
+		expect(button).toBeVisible()
+		await userEvent.click(button)
+		expect(onReschedule).toHaveBeenCalledTimes(1)
+		expect(onReschedule.mock.calls[0]?.[0]?.id).toBe("apt_123")
+	})
+
+	it("hides Reschedule for consultation, ended, and in-person", () => {
+		const onReschedule = vi.fn()
+
+		const { rerender } = render(
+			<AppointmentRow
+				appointment={toRowAppointment(
+					appointment({
+						status: "in_session",
+						sessionMode: "remote",
+						appointmentPurpose: "consultation",
+					})
+				)}
+				onConfirm={noop}
+				onSendQuote={noop}
+				onCancel={noop}
+				onJoinLobby={noop}
+				onReschedule={onReschedule}
+				kycVerified
+				commissionBlocked={false}
+			/>
+		)
+		expect(screen.queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
+
+		rerender(
+			<AppointmentRow
+				appointment={toRowAppointment(appointment({ status: "ended", sessionMode: "remote" }))}
+				onConfirm={noop}
+				onSendQuote={noop}
+				onCancel={noop}
+				onJoinLobby={noop}
+				onReschedule={onReschedule}
+				kycVerified
+				commissionBlocked={false}
+			/>
+		)
+		expect(screen.queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
+
+		rerender(
+			<AppointmentRow
+				appointment={toRowAppointment(
+					appointment({ status: "confirmed", sessionMode: "in_person" })
+				)}
+				onConfirm={noop}
+				onSendQuote={noop}
+				onCancel={noop}
+				onJoinLobby={noop}
+				onReschedule={onReschedule}
+				kycVerified
+				commissionBlocked={false}
+			/>
+		)
+		expect(screen.queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
+	})
+})

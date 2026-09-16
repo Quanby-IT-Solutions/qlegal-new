@@ -264,23 +264,24 @@ export function useUploadLimitPaymentStatusQuery(options?: {
 		async (opts?: { syncFromRemote?: boolean }) => {
 			const search = typeof window !== "undefined" ? window.location.search : ""
 			const returningFromAltPayNet = isUploadLimitAltPayNetReturn(search)
-			const paymentIntentId =
+			const paymentIntentIdFromUrl =
 				typeof window !== "undefined"
 					? new URLSearchParams(search).get("paymentIntentId")?.trim() || undefined
 					: undefined
+			const prev = queryClient.getQueryData<UploadLimitPaymentStatus>(statusQueryKey)
+			const paymentIntentId =
+				paymentIntentIdFromUrl || prev?.paymentIntentId?.trim() || undefined
 			const tlpeTransactionId =
 				readTlpeTransactionIdFromReturnUrl(search) ||
 				(paymentIntentId ? readStoredTlpeCheckoutTransactionId(paymentIntentId) : undefined)
-			const prev = queryClient.getQueryData<UploadLimitPaymentStatus>(statusQueryKey)
-			const unpaidCheckoutOpen = Boolean(
-				prev && !prev.paid && (prev.checkoutUrl?.trim() || prev.qrCode?.trim())
-			)
 			const input = uploadLimitPaymentStatusInput({
 				paymentOptionCode: paymentOptionCodeRef.current,
 				...(tlpeTransactionId ? { tlpeTransactionId } : {}),
-				...(opts?.syncFromRemote || returningFromAltPayNet || unpaidCheckoutOpen
-					? { syncFromRemote: true }
-					: {}),
+				/**
+				 * Force remote sync only on explicit "I've paid" / AltPayNet return.
+				 * Do not force on every unpaid poll — that kept the UI stuck on "Checking…".
+				 */
+				...(opts?.syncFromRemote || returningFromAltPayNet ? { syncFromRemote: true } : {}),
 			})
 			return queryClient.fetchQuery({
 				queryKey: statusQueryKey,
@@ -348,14 +349,18 @@ export function useCreateUploadLimitPaymentMutation() {
 			(orpcClient as any).documentReviewRequest.createUploadLimitPayment(input) as Promise<
 				CreateUploadLimitPaymentResult
 			>,
-		onSuccess: async result => {
+		onSuccess: result => {
 			if (result.paymentIntentId) {
 				storeTlpeCheckoutTransactionId(result.paymentIntentId, result.checkoutUrl)
 			}
-			await queryClient.invalidateQueries({
-				predicate: q =>
-					JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
-			})
+			/** Seed status cache only — avoid invalidateQueries (CancelledError with overlapping polls). */
+			queryClient.setQueriesData(
+				{
+					predicate: q =>
+						JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
+				},
+				result
+			)
 		},
 	})
 }

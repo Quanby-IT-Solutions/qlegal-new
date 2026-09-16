@@ -202,6 +202,7 @@ import {
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
 import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
+import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import {
 	changedSessionSignerSlotIndexes,
 	formatIenScheduleLabel,
@@ -1371,22 +1372,22 @@ export class AppointmentsService {
 		}
 
 		const nextNonEnp = nonEnpSessionSignerSlots(nextSlots)
-		for (let i = 0; i < children.length; i++) {
-			const child = children[i]!
-			const slot = nextNonEnp[i]
-			if (!slot) continue
-			const prevChildSlots = (child.sessionSignerSlots ?? []) as SessionSignerSlot[]
-			const prevNonEnp = nonEnpSessionSignerSlots(prevChildSlots)[0]
-			const timeChanged =
-				!prevNonEnp ||
-				new Date(prevNonEnp.scheduledAt).getTime() !== new Date(slot.scheduledAt).getTime()
-			if (!timeChanged) continue
-			if (child.status === "in_session" || child.status === "ended") {
-				throw new ORPCError("BAD_REQUEST", {
-					message: `Cannot reschedule ${slot.role === "witness" ? "Witness" : "Client"} — that signer meeting has already started or ended`,
-				})
-			}
+		const liveAnalysis = analyzeRenLiveReschedule({
+			parentStatus: row.status,
+			children: children.map(child => ({
+				id: child.id,
+				status: child.status,
+				sessionSignerSlots: (child.sessionSignerSlots ?? null) as Array<{
+					role: string
+					scheduledAt: string
+				}> | null,
+			})),
+			nextNonEnpSlots: nextNonEnp,
+		})
+		if (liveAnalysis.error) {
+			throw new ORPCError("BAD_REQUEST", { message: liveAnalysis.error })
 		}
+		const { wasLive, liveChildIds } = liveAnalysis
 
 		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
 		const earliestAt = earliestIso ? new Date(earliestIso) : row.scheduledAt
@@ -1394,8 +1395,30 @@ export class AppointmentsService {
 		const quoteScheduledAt = areSignerSchedulesShared(nextNonEnp) ? earliestAt : null
 		const leadMinutes = env.APPOINTMENT_SESSION_LEAD_MINUTES
 		const touchedChildIds: string[] = []
+		const parentNextStatus =
+			wasLive && row.status === "in_session" ? ("confirmed" as const) : row.status
+		const roomEndIds = new Set<string>()
+		if (row.status === "in_session") roomEndIds.add(appointmentId)
+		for (const id of liveChildIds) roomEndIds.add(id)
+
+		if (wasLive) {
+			await this.tokens.chargeEnpRenRescheduleToken({
+				userId: row.enpUserId,
+				appointmentId,
+			})
+		}
 
 		await db.transaction(async tx => {
+			const parentCanStart =
+				children.length > 0
+					? false
+					: computeCanStart({
+							status: parentNextStatus,
+							scheduledAt: earliestAt,
+							durationMinutes: row.durationMinutes,
+							now,
+							leadMinutes,
+						})
 			await tx
 				.update(appointments)
 				.set({
@@ -1403,7 +1426,8 @@ export class AppointmentsService {
 					sessionSignerRoles: rolesFromSessionSignerSlots(nextSlots),
 					expectedSessionSignerCount: nextSlots.length,
 					scheduledAt: earliestAt,
-					canStart: children.length > 0 ? false : row.canStart,
+					...(parentNextStatus !== row.status ? { status: parentNextStatus } : {}),
+					canStart: parentCanStart,
 					updatedAt: now,
 				})
 				.where(eq(appointments.id, appointmentId))
@@ -1425,8 +1449,10 @@ export class AppointmentsService {
 					slot,
 				]
 				const scheduledAt = new Date(slot.scheduledAt)
+				const childNextStatus =
+					child.status === "in_session" ? ("confirmed" as const) : child.status
 				const canStart = computeCanStart({
-					status: child.status,
+					status: childNextStatus,
 					scheduledAt,
 					durationMinutes: child.durationMinutes,
 					now,
@@ -1439,6 +1465,7 @@ export class AppointmentsService {
 						sessionSignerSlots: childSlots,
 						sessionSignerRoles: rolesFromSessionSignerSlots(childSlots),
 						expectedSessionSignerCount: 2,
+						...(childNextStatus !== child.status ? { status: childNextStatus } : {}),
 						canStart,
 						updatedAt: now,
 					})
@@ -1481,6 +1508,17 @@ export class AppointmentsService {
 			}
 		})
 
+		for (const id of roomEndIds) {
+			try {
+				await this.sessions.endRoomForAppointment(id)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`endRoom after REN live reschedule appointment=…${id.slice(-8)}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+
 		await this.notifyRenSignerScheduleChanges({
 			enpUserId: row.enpUserId,
 			clientUserId: row.clientUserId,
@@ -1488,18 +1526,20 @@ export class AppointmentsService {
 			documentTitle: row.title,
 			nextSlots,
 			changedIndexes,
+			wasLive,
 		})
 
+		const emitStatus = parentNextStatus
 		const emitIds = [appointmentId, ...touchedChildIds]
 		for (const id of emitIds) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", {
 				appointmentId: id,
-				status: row.status,
+				status: emitStatus,
 			})
 			if (row.clientUserId && row.clientUserId !== row.enpUserId) {
 				this.events.emitToUser(row.clientUserId, "appointments:updated", {
 					appointmentId: id,
-					status: row.status,
+					status: emitStatus,
 				})
 			}
 		}
@@ -1514,6 +1554,7 @@ export class AppointmentsService {
 		documentTitle: string
 		nextSlots: SessionSignerSlot[]
 		changedIndexes: number[]
+		wasLive?: boolean
 	}): Promise<void> {
 		if (!args.clientUserId || args.clientUserId === args.enpUserId) return
 		const changedNonEnp = args.changedIndexes
@@ -1532,6 +1573,13 @@ export class AppointmentsService {
 			"",
 			...lines,
 			"",
+			...(args.wasLive
+				? [
+						"The live meeting was closed and the appointment is confirmed again for the new time.",
+						"1 Qredit was charged for rescheduling during an ongoing session.",
+						"",
+					]
+				: []),
 			"Open the appointment for the updated meeting times.",
 		].join("\n")
 

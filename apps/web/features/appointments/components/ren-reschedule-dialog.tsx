@@ -1,0 +1,77 @@
+"use client"
+
+import * as React from "react"
+
+import type { Appointment } from "@repo/contracts"
+
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import { Spinner } from "@/core/components/ui/spinner"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { RenSignerScheduleEditor } from "@/features/appointments/components/ren-signer-schedule-editor"
+import { renRescheduleTargetAppointmentId } from "@/features/appointments/lib/can-enp-reschedule-ren"
+
+export function RenRescheduleDialog({
+	open,
+	onOpenChange,
+	appointment,
+}: {
+	open: boolean
+	onOpenChange: (open: boolean) => void
+	appointment: Appointment | null
+}) {
+	const targetId = appointment
+		? renRescheduleTargetAppointmentId(appointment)
+		: undefined
+	const needsParentFetch = Boolean(
+		appointment?.parentAppointmentId?.trim() &&
+			appointment.parentAppointmentId.trim() !== appointment.id
+	)
+	const parentQ = useAppointmentQuery(needsParentFetch && open ? targetId : undefined)
+	const editableAppointment: Appointment | null = needsParentFetch
+		? ((parentQ.data as Appointment | undefined) ?? null)
+		: appointment
+	const isLive = editableAppointment?.status === "in_session"
+
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="max-w-lg">
+				<DialogHeader>
+					<DialogTitle>Reschedule meeting</DialogTitle>
+					<DialogDescription>
+						Update signer meeting times
+						{editableAppointment?.title ? ` for ${editableAppointment.title}` : ""}.
+					</DialogDescription>
+				</DialogHeader>
+
+				{needsParentFetch && parentQ.isLoading ? (
+					<div className="flex min-h-32 items-center justify-center">
+						<Spinner className="size-6" />
+					</div>
+				) : needsParentFetch && parentQ.isError ? (
+					<p className="text-destructive text-sm" role="alert">
+						Could not load the parent appointment for rescheduling.
+					</p>
+				) : editableAppointment ? (
+					<div className="space-y-3">
+						{isLive ? (
+							<div
+								className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100 rounded-lg border px-3 py-2 text-sm"
+								data-testid="ren-reschedule-live-fee-notice"
+							>
+								This meeting is in session. Saving a new schedule ends the live room, returns the
+								appointment to confirmed, and charges <strong>1 Qredit</strong>.
+							</div>
+						) : null}
+						<RenSignerScheduleEditor appointment={editableAppointment} canEdit />
+					</div>
+				) : null}
+			</DialogContent>
+		</Dialog>
+	)
+}

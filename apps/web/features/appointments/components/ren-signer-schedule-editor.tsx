@@ -101,13 +101,18 @@ export function RenSignerScheduleEditor({
 			return
 		}
 		try {
+			const wasLive = appointment.status === "in_session"
 			await reschedule.mutateAsync({
 				id: appointment.id,
 				sessionSignerSlots,
 			})
 			setDraftSlots(sessionSignerSlots)
 			setDirty(false)
-			toast.success("Signer schedules updated. The client was notified in Messages.")
+			toast.success(
+				wasLive
+					? "Schedules updated. The live meeting was closed and 1 Qredit was charged."
+					: "Signer schedules updated. The client was notified in Messages."
+			)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not update signer schedules."))
 		}
@@ -171,6 +176,15 @@ export function RenSignerScheduleEditor({
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 				{hasSplitChildren ? "Signer schedules" : "Schedule"}
 			</p>
+			{appointment.status === "in_session" ? (
+				<p
+					className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100 rounded-lg border px-3 py-2 text-xs leading-relaxed"
+					data-testid="ren-schedule-live-fee-notice"
+				>
+					Updating schedules while in session ends the live meeting, returns this appointment to
+					confirmed, and charges 1 Qredit.
+				</p>
+			) : null}
 			{hasSplitChildren ? (
 				<ul className="space-y-2">
 					{splitMeetings.map((meeting, index) => {

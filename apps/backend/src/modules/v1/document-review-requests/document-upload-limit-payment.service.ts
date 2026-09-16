@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, isNull } from "drizzle-orm"
+import { and, desc, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm"
 
 import type {
 	CreateUploadLimitPaymentInput,
@@ -36,9 +36,12 @@ import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
 } from "@/modules/v1/payments/lib/payment-settlement"
+import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { assertPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 
 const PURPOSE = "document_upload_limit" as const
+
+type PaymentIntentRow = typeof paymentIntents.$inferSelect
 
 function readTargetLimitMb(meta: Record<string, unknown> | null | undefined): number | null {
 	const raw = meta?.targetLimitMb
@@ -249,6 +252,104 @@ export class DocumentUploadLimitPaymentService {
 		})
 	}
 
+	/**
+	 * Poll AltPayNet and mark the intent succeeded when paid.
+	 * Also resurrects intents cancelled after the user already paid (create-new-checkout race).
+	 */
+	private async trySyncAndMarkPaid(
+		intent: PaymentIntentRow,
+		opts?: { force?: boolean; transactionIdHint?: string | null }
+	): Promise<PaymentIntentRow | null> {
+		if (!tlpeConfigured()) return null
+		const syncable =
+			intent.status === "pending" ||
+			intent.status === "processing" ||
+			intent.status === "cancelled"
+		if (!syncable) return null
+
+		const remote = await trySyncPaymentIntentFromTlpe({
+			intentId: intent.id,
+			externalId: intent.externalId,
+			metadata: intent.metadata,
+			transactionIdHint: opts?.transactionIdHint?.trim() || null,
+			log: this.log,
+			logLabel: "TLPE upload-limit sync failed",
+			force: opts?.force ?? false,
+		})
+		if (!remote) return null
+
+		if (!remote.paid) {
+			if ("terminal" in remote && remote.terminal && intent.status !== "cancelled") {
+				const [failed] = await db
+					.update(paymentIntents)
+					.set({ status: "failed", updatedAt: new Date() })
+					.where(
+						and(
+							eq(paymentIntents.id, intent.id),
+							inArray(paymentIntents.status, ["pending", "processing"])
+						)
+					)
+					.returning()
+				return failed ?? { ...intent, status: "failed" as const }
+			}
+			return null
+		}
+
+		const owned = await verifyGatewayOwnsIntentOrReject({
+			intent,
+			remote: {
+				transactionId: remote.transactionId,
+				merchantReferenceId: remote.merchantReferenceId,
+				amountPhp: remote.amountPhp,
+			},
+			actorUserId: intent.userId,
+			source: "document-upload-limit.trySyncAndMarkPaid",
+		})
+		if (!owned) return null
+
+		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
+		const [updated] = await db
+			.update(paymentIntents)
+			.set({
+				...capture,
+				...(remote.transactionId && (!intent.externalId || intent.externalId === intent.id)
+					? { externalId: remote.transactionId }
+					: {}),
+			})
+			.where(
+				and(
+					eq(paymentIntents.id, intent.id),
+					inArray(paymentIntents.status, ["pending", "processing", "cancelled"])
+				)
+			)
+			.returning()
+
+		const finalRow = updated ?? { ...intent, status: "succeeded" as const, paidAt: capture.paidAt }
+		if (finalRow.status === "succeeded") {
+			this.emitPaid(intent.userId, finalRow.id)
+		}
+		return finalRow
+	}
+
+	/** Cancelled checkouts from the last 48h that may still be paid on AltPayNet. */
+	private async findRecentCancelledWithCheckout(userId: string): Promise<PaymentIntentRow[]> {
+		const since = new Date(Date.now() - 48 * 60 * 60_000)
+		return db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.userId, userId),
+					eq(paymentIntents.purpose, PURPOSE),
+					eq(paymentIntents.status, "cancelled"),
+					isNotNull(paymentIntents.externalId),
+					gt(paymentIntents.createdAt, since)
+				)
+			)
+			.orderBy(desc(paymentIntents.createdAt))
+			.limit(5)
+	}
+
 	async listPaymentBrands(_ctx: QlegalSessionContext | null): Promise<MeetingPaymentBrands> {
 		await assertPaymentsModuleEnabled()
 		try {
@@ -270,16 +371,30 @@ export class DocumentUploadLimitPaymentService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await assertPaymentsModuleEnabled()
 
+		const force = Boolean(input?.syncFromRemote)
+		const hint = input?.tlpeTransactionId
 		let active = await this.findActiveIntent(ctx.userId)
-		if (active && (input?.syncFromRemote || input?.tlpeTransactionId)) {
-			const synced = await trySyncPaymentIntentFromTlpe(active, {
-				force: Boolean(input.syncFromRemote),
-				transactionIdHint: input.tlpeTransactionId,
+		if (active) {
+			const synced = await this.trySyncAndMarkPaid(active, {
+				force,
+				transactionIdHint: hint,
 			})
 			if (synced) {
 				active = synced
-				if (synced.status === "succeeded") {
-					this.emitPaid(ctx.userId, synced.id)
+			}
+		}
+
+		/** Recover payments that were cancelled after the user already paid on AltPayNet. */
+		if (!active || active.status !== "succeeded") {
+			const cancelled = await this.findRecentCancelledWithCheckout(ctx.userId)
+			for (const row of cancelled) {
+				const revived = await this.trySyncAndMarkPaid(row, {
+					force: force || Boolean(hint),
+					transactionIdHint: hint,
+				})
+				if (revived?.status === "succeeded") {
+					active = revived
+					break
 				}
 			}
 		}
@@ -322,6 +437,59 @@ export class DocumentUploadLimitPaymentService {
 					...this.shapeStatus(current, existingPaid),
 					paymentIntentId: existingPaid.id,
 					status: existingPaid.status,
+				}
+			}
+		}
+
+		/**
+		 * Sync open (and recently cancelled) checkouts before cancelling — otherwise a paid
+		 * AltPayNet transaction is orphaned when we create a replacement checkout.
+		 */
+		const brandPreference = input.paymentOptionCode?.trim() || undefined
+		const openIntent = await this.findActiveIntent(ctx.userId)
+		if (openIntent) {
+			const syncedOpen = await this.trySyncAndMarkPaid(openIntent, { force: true })
+			if (syncedOpen?.status === "succeeded") {
+				const current = await this.resolveCurrentLimitMb(ctx.userId)
+				return {
+					...this.shapeStatus(current, syncedOpen),
+					paymentIntentId: syncedOpen.id,
+					status: syncedOpen.status,
+				}
+			}
+			const openMeta =
+				typeof openIntent.metadata === "object" && openIntent.metadata
+					? (openIntent.metadata as Record<string, unknown>)
+					: {}
+			const openTarget = readTargetLimitMb(openMeta)
+			const openBrand =
+				(typeof openMeta.paymentBrandLabel === "string" && openMeta.paymentBrandLabel.trim()) ||
+				(typeof openMeta.paymentOptionCode === "string" && openMeta.paymentOptionCode.trim()) ||
+				null
+			const openCheckout =
+				(typeof openMeta.checkoutUrl === "string" && openMeta.checkoutUrl.trim()) ||
+				(typeof openMeta.qrCode === "string" && openMeta.qrCode.trim()) ||
+				null
+			const sameTier = openTarget === targetLimitMb
+			const sameBrand = !brandPreference || openBrand === brandPreference
+			if (sameTier && sameBrand && openCheckout) {
+				const current = await this.resolveCurrentLimitMb(ctx.userId)
+				return {
+					...this.shapeStatus(current, openIntent),
+					paymentIntentId: openIntent.id,
+					status: openIntent.status,
+				}
+			}
+		}
+
+		for (const cancelled of await this.findRecentCancelledWithCheckout(ctx.userId)) {
+			const revived = await this.trySyncAndMarkPaid(cancelled, { force: true })
+			if (revived?.status === "succeeded") {
+				const current = await this.resolveCurrentLimitMb(ctx.userId)
+				return {
+					...this.shapeStatus(current, revived),
+					paymentIntentId: revived.id,
+					status: revived.status,
 				}
 			}
 		}

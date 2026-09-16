@@ -67,8 +67,9 @@ export function UploadLimitUpgradeDialog({
 	})
 	useUploadLimitPaymentRealtimeSync(open)
 	const status = statusQ.data
+	/** Load brands as soon as the dialog opens — do not wait on status success (that hid APN on status errors/pending). */
 	const brandsQ = useUploadLimitPaymentBrandsQuery({
-		enabled: open && statusQ.isSuccess && !status?.paid,
+		enabled: open && !status?.paid,
 	})
 	const brands = brandsQ.data?.brands
 	const createPayment = useCreateUploadLimitPaymentMutation()
@@ -131,9 +132,10 @@ export function UploadLimitUpgradeDialog({
 	}, [statusQ])
 
 	useRefetchOnPaymentReturn(syncStatusFromTlpe, open && !status?.paid)
-	useTlpePaymentReturnRefetch(syncStatusFromTlpe, "/upload-document")
+	useTlpePaymentReturnRefetch(syncStatusFromTlpe, "/book-appointments")
 
 	const selectedOption = options.find(o => o.targetLimitMb === targetLimitMb) ?? null
+	const showPaymentMethods = !status?.paid
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -178,19 +180,37 @@ export function UploadLimitUpgradeDialog({
 							</p>
 						) : null}
 
-						{brandsQ.isLoading ? (
-							<p className="text-muted-foreground text-xs">Loading payment methods…</p>
-						) : brandsQ.isError ? (
+						{statusQ.isError ? (
 							<p className="text-destructive text-xs" role="alert">
-								{getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")}
+								{getOrpcMutationErrorMessage(
+									statusQ.error,
+									"Could not load payment status. Try closing and opening again."
+								)}
 							</p>
-						) : brands && brands.length > 0 ? (
-							<MeetingPaymentBrandPicker
-								brands={brands}
-								selectedLabel={selectedBrandLabel}
-								onSelect={setSelectedBrandLabel}
-								disabled={preparing || createPayment.isPending}
-							/>
+						) : null}
+
+						{showPaymentMethods ? (
+							brandsQ.isLoading || brandsQ.isPending ? (
+								<p className="text-muted-foreground text-xs">Loading payment methods…</p>
+							) : brandsQ.isError ? (
+								<p className="text-destructive text-xs" role="alert">
+									{getOrpcMutationErrorMessage(
+										brandsQ.error,
+										"Could not load AltPayNet payment methods."
+									)}
+								</p>
+							) : brands && brands.length > 0 ? (
+								<MeetingPaymentBrandPicker
+									brands={brands}
+									selectedLabel={selectedBrandLabel}
+									onSelect={setSelectedBrandLabel}
+									disabled={preparing || createPayment.isPending}
+								/>
+							) : brandsQ.isSuccess ? (
+								<p className="text-destructive text-xs" role="alert">
+									No AltPayNet payment methods are available right now. Try again shortly.
+								</p>
+							) : null
 						) : null}
 
 						{preparing ? (
@@ -214,17 +234,7 @@ export function UploadLimitUpgradeDialog({
 							</p>
 						) : null}
 
-						<div className="flex justify-end gap-2">
-							{status && !status.paid ? (
-								<Button
-									type="button"
-									variant="secondary"
-									disabled={statusQ.isFetching}
-									onClick={syncStatusFromTlpe}
-								>
-									{statusQ.isFetching ? "Checking…" : "I've paid"}
-								</Button>
-							) : null}
+						<div className="flex justify-end">
 							<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 								Close
 							</Button>

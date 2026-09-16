@@ -38,7 +38,8 @@ export function tlpeDocumentUploadLimitCallbackUrl(paymentIntentId: string): str
 		paymentIntentId,
 		uploadLimit: "1",
 	})
-	return appUrlWithPath(`/upload-document?${params.toString()}`)
+	/** Upload flow lives under Book Appointment — do not use /upload-document (redirect drops params). */
+	return appUrlWithPath(`/book-appointments?${params.toString()}`)
 }
 
 /** AltPayNet redirect after client token purchase checkout. */

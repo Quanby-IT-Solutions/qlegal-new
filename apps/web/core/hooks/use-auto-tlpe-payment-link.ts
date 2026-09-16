@@ -66,6 +66,8 @@ export function useAutoTlpePaymentLink({
 	const failedBrandRef = React.useRef<string | null>(null)
 	const mutateAsyncRef = React.useRef(createPayment.mutateAsync)
 	const [checkoutError, setCheckoutError] = React.useState<string | null>(null)
+	/** True from create start until linkReady (or failure) — avoids recreate/cancel loops. */
+	const [awaitingCheckout, setAwaitingCheckout] = React.useState(false)
 
 	React.useEffect(() => {
 		mutateAsyncRef.current = createPayment.mutateAsync
@@ -76,34 +78,43 @@ export function useAutoTlpePaymentLink({
 		failedBrandRef.current = null
 		if (creatingForBrandRef.current !== selectedBrandLabel) {
 			creatingForBrandRef.current = null
+			setAwaitingCheckout(false)
 		}
 		setCheckoutError(prev => (prev === null ? prev : null))
 	}, [selectedBrandLabel])
+
+	React.useEffect(() => {
+		if (linkReady || paymentStatus?.paid) {
+			creatingForBrandRef.current = null
+			setAwaitingCheckout(false)
+		}
+	}, [linkReady, paymentStatus?.paid])
 
 	React.useEffect(() => {
 		if (!enabled || !selectedBrandLabel) return
 		if (paymentStatus?.paid) {
 			creatingForBrandRef.current = null
 			failedBrandRef.current = null
+			setAwaitingCheckout(false)
 			return
 		}
 		if (linkReady) {
 			creatingForBrandRef.current = null
 			failedBrandRef.current = null
+			setAwaitingCheckout(false)
 			return
 		}
 		if (failedBrandRef.current === selectedBrandLabel) return
+		/** Keep the guard until linkReady so we do not cancel a fresh checkout by recreating. */
 		if (creatingForBrandRef.current === selectedBrandLabel) return
 		if (createPayment.isPending) return
 
 		creatingForBrandRef.current = selectedBrandLabel
+		setAwaitingCheckout(true)
 		void mutateAsyncRef
 			.current({ paymentOptionCode: selectedBrandLabel })
 			.then(() => {
 				failedBrandRef.current = null
-				if (creatingForBrandRef.current === selectedBrandLabel) {
-					creatingForBrandRef.current = null
-				}
 				setCheckoutError(prev => (prev === null ? prev : null))
 			})
 			.catch(error => {
@@ -112,6 +123,7 @@ export function useAutoTlpePaymentLink({
 				if (creatingForBrandRef.current === selectedBrandLabel) {
 					creatingForBrandRef.current = null
 				}
+				setAwaitingCheckout(false)
 				setCheckoutError(message)
 				toast.error(message)
 			})
@@ -121,7 +133,10 @@ export function useAutoTlpePaymentLink({
 		paymentUrl: linkReady ? paymentUrl : "",
 		linkReady,
 		preparing:
-			Boolean(selectedBrandLabel) && !linkReady && !checkoutError && createPayment.isPending,
+			Boolean(selectedBrandLabel) &&
+			!linkReady &&
+			!checkoutError &&
+			(createPayment.isPending || awaitingCheckout),
 		checkoutError,
 	}
 }
