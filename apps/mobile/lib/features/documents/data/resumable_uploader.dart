@@ -221,9 +221,25 @@ class ResumableDocumentUploader implements DocumentUploader {
   }
 
   Future<UploadReceipt> _complete(String uploadId) async {
-    final Response<Object?> response = await _dio.post<Object?>(
-      completeEndpoint(uploadId),
-    );
+    // **What the server answered, when it refuses the last step** (`WN-221`).
+    //
+    // Completion is where every byte has already arrived and the document still does not
+    // exist, so it is the failure the user pays most for — and the one the queue's log
+    // could say least about. `FailureMapper` folds every status it does not name into
+    // `unknown`, which reaches the log as `QL90` and identifies nothing: a refused
+    // assembly, a closed connection and a status nobody mapped all read the same. The
+    // status and the Dio type are what tell them apart.
+    final Response<Object?> response;
+    try {
+      response = await _dio.post<Object?>(completeEndpoint(uploadId));
+    } on DioException catch (error) {
+      QDiagnostics.debugPrint(
+        '[upload] complete refused: type=${error.type.name} '
+        'status=${error.response?.statusCode ?? 'none'} '
+        'cause=${error.error?.runtimeType ?? 'none'}',
+      );
+      rethrow;
+    }
     final Object? body = response.data;
     final Map<String, Object?>? map = body is Map<String, Object?>
         ? body
