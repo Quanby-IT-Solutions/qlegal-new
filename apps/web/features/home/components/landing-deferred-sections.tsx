@@ -46,8 +46,8 @@ const Footer = dynamic(() => import("@/features/home/footer").then(mod => mod.Fo
 })
 
 export function LandingDeferredSections({
-	isLoggedIn: _isLoggedIn,
-	homeHref: _homeHref,
+	isLoggedIn,
+	homeHref,
 	faq,
 }: {
 	isLoggedIn: boolean
@@ -58,11 +58,11 @@ export function LandingDeferredSections({
 	// section headings and made mobile cards appear half-width under parallax.
 	return (
 		<div className="overflow-x-clip">
-			<HelpPaths />
-			<ServicesGrid />
+			<HelpPaths isLoggedIn={isLoggedIn} homeHref={homeHref} />
+			<ServicesGrid isLoggedIn={isLoggedIn} homeHref={homeHref} />
 			<HowItWorks />
 			<ForBusinesses />
-			<NotarizeOptions />
+			<NotarizeOptions isLoggedIn={isLoggedIn} homeHref={homeHref} />
 			<NetworkSection />
 			<EnpPractice />
 			{faq}

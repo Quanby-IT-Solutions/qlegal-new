@@ -21,6 +21,7 @@ import { HeroTrustGrid } from "@/features/home/components/hero-trust-grid"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { HeroAtmosphere } from "@/features/home/hero-atmosphere"
+import { startEnotarizationHref } from "@/features/home/lib/landing-cta-urls"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const orbitItems = [
@@ -365,7 +366,7 @@ export function Hero({
 							) : (
 								<>
 									<Link
-										href={"/book-appointments" as Route}
+										href={startEnotarizationHref(false, homeHref) as Route}
 										className={cn(
 											buttonVariants({ size: "lg" }),
 											"h-12 w-full bg-[var(--brand-red)] px-6 hover:bg-[var(--brand-red)]/90 sm:w-auto"
@@ -374,7 +375,7 @@ export function Hero({
 										Start ENotarization
 									</Link>
 									<Link
-										href={"/book-appointments" as Route}
+										href={"/register" as Route}
 										className={cn(
 											buttonVariants({ variant: "outline", size: "lg" }),
 											"h-12 w-full border-[var(--brand-navy)]/25 bg-white px-6 text-[var(--brand-navy)] hover:bg-white/90 sm:w-auto",

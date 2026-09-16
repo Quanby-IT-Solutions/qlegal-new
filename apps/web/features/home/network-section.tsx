@@ -39,7 +39,7 @@ const networkNodes = [
 	},
 	{
 		icon: Building03Icon,
-		title: "Law Firms • Banks Real Estate • Government",
+		title: "Law Firms • Banks • Real Estate • Government",
 		subtitle: "A more connected legal ecosystem",
 	},
 ] as const

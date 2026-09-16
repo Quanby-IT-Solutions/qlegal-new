@@ -13,8 +13,10 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { cn } from "@/core/lib/utils"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { BrandWave } from "@/features/home/brand-wave"
 import { landingCardHoverClassName } from "@/features/home/lib/landing-card-styles"
+import { findEnpUrl, startEnotarizationHref } from "@/features/home/lib/landing-cta-urls"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const services = [
@@ -70,14 +72,20 @@ const servicesJsonLd = {
 			"@type": "Service",
 			"name": service.title,
 			"description": service.description,
-			"url": `/book-appointments?document=${service.slug}`,
+			"url": findEnpUrl(`document=${service.slug}`),
 			"serviceType": "Electronic notarization",
 			"areaServed": "PH",
 		},
 	})),
 }
 
-export function ServicesGrid() {
+export function ServicesGrid({
+	isLoggedIn = false,
+	homeHref = "/dashboard",
+}: {
+	isLoggedIn?: boolean
+	homeHref?: HomeHref
+}) {
 	return (
 		<section
 			id="services"
@@ -133,7 +141,7 @@ export function ServicesGrid() {
 				*/}
 				<ul className="mt-8 grid list-none grid-cols-1 gap-4 sm:mt-10 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
 					{services.map((service, index) => {
-						const href = `/book-appointments?document=${service.slug}` as Route
+						const href = startEnotarizationHref(isLoggedIn, homeHref) as Route
 
 						return (
 							<li key={service.slug} className="min-w-0">

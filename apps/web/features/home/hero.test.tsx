@@ -12,11 +12,20 @@ describe("Hero", () => {
 		).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: /start enotarization/i })).toHaveAttribute(
 			"href",
-			"/book-appointments"
+			"/login"
 		)
 		expect(screen.getByRole("link", { name: /find an enp/i })).toHaveAttribute(
 			"href",
-			"/book-appointments"
+			"/register"
+		)
+	})
+
+	it("sends signed-in users to their dashboard from the hero CTA", () => {
+		render(<Hero isLoggedIn homeHref="/dashboard" />)
+
+		expect(screen.getByRole("link", { name: /go to dashboard/i })).toHaveAttribute(
+			"href",
+			"/dashboard"
 		)
 	})
 })

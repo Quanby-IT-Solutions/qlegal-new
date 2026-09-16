@@ -12,10 +12,13 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
+import { startEnotarizationHref } from "@/features/home/lib/landing-cta-urls"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const options = [
 	{
+		id: "start-online" as const,
 		icon: LaptopIcon,
 		tone: "blue" as const,
 		title: "Remote Electronic Notarization (REN)",
@@ -27,11 +30,11 @@ const options = [
 		],
 		cta: {
 			label: "Start Online ENotarization",
-			href: "/book-appointments",
 			variant: "solid" as const,
 		},
 	},
 	{
+		id: "find-enp" as const,
 		icon: Location01Icon,
 		tone: "red" as const,
 		title: "In-Person Electronic Notarization (IEN)",
@@ -43,7 +46,6 @@ const options = [
 		],
 		cta: {
 			label: "Find an ENP Near You",
-			href: "/book-appointments",
 			variant: "outline" as const,
 		},
 	},
@@ -94,7 +96,13 @@ const toneStyles = {
 	},
 } as const
 
-export function NotarizeOptions() {
+export function NotarizeOptions({
+	isLoggedIn = false,
+	homeHref = "/dashboard",
+}: {
+	isLoggedIn?: boolean
+	homeHref?: HomeHref
+}) {
 	return (
 		<section
 			id="notarize-options"
@@ -123,6 +131,11 @@ export function NotarizeOptions() {
 				<div className="mt-12 grid gap-6 lg:grid-cols-2">
 					{options.map((option, index) => {
 						const tone = toneStyles[option.tone]
+						const href =
+							option.id === "find-enp"
+								? "/register"
+								: startEnotarizationHref(isLoggedIn, homeHref)
+
 						return (
 							<MotionEffect
 								key={option.title}
@@ -212,7 +225,7 @@ export function NotarizeOptions() {
 											))}
 										</ul>
 										<Link
-											href={option.cta.href as Route}
+											href={href as Route}
 											className={cn(
 												buttonVariants({ size: "lg" }),
 												"mt-8 inline-flex h-12 w-full items-center justify-center gap-2 border transition-[transform,opacity,background-color,border-color,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:opacity-95 active:scale-[0.99]",
