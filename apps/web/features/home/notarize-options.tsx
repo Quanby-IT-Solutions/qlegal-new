@@ -69,8 +69,11 @@ const toneStyles = {
 		pixelDark:
 			"linear-gradient(to right, color-mix(in srgb, var(--brand-royal-soft) 22%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--brand-royal-soft) 22%, transparent) 1px, transparent 1px)",
 		cta: [
-			"border-transparent bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90",
-			"dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90",
+			"border-transparent bg-[var(--brand-navy)] text-white",
+			"hover:bg-[color-mix(in_srgb,var(--brand-navy)_72%,#000000)]",
+			"[a]:hover:bg-[color-mix(in_srgb,var(--brand-navy)_72%,#000000)]",
+			"dark:bg-[var(--brand-royal)] dark:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]",
+			"dark:[a]:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]",
 		].join(" "),
 	},
 	red: {
@@ -90,8 +93,9 @@ const toneStyles = {
 		pixelDark:
 			"linear-gradient(to right, color-mix(in srgb, #ff8a8e 20%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, #ff8a8e 20%, transparent) 1px, transparent 1px)",
 		cta: [
-			"border-[var(--brand-navy)]/25 bg-white text-[var(--brand-navy)] hover:bg-white/90",
-			"dark:border-white/30 dark:bg-transparent dark:text-white dark:hover:bg-white/10",
+			"border-transparent bg-[var(--brand-red)] text-white",
+			"hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
+			"[a]:hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
 		].join(" "),
 	},
 } as const

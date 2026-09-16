@@ -354,7 +354,9 @@ export function Hero({
 									href={homeHref as Route}
 									className={cn(
 										buttonVariants({ size: "lg" }),
-										"h-12 w-full bg-[var(--brand-red)] px-6 hover:bg-[var(--brand-red)]/90 sm:w-auto"
+										"h-12 w-full bg-[var(--brand-red)] px-6 text-white sm:w-auto",
+										"hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
+										"[a]:hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]"
 									)}
 								>
 									{homeHref === "/admin"
@@ -369,7 +371,12 @@ export function Hero({
 										href={startEnotarizationHref(false, homeHref) as Route}
 										className={cn(
 											buttonVariants({ size: "lg" }),
-											"h-12 w-full bg-[var(--brand-red)] px-6 hover:bg-[var(--brand-red)]/90 sm:w-auto"
+											"h-12 w-full bg-[var(--brand-navy)] px-6 text-white sm:w-auto",
+											"hover:bg-[color-mix(in_srgb,var(--brand-navy)_72%,#000000)]",
+											"[a]:hover:bg-[color-mix(in_srgb,var(--brand-navy)_72%,#000000)]",
+											"dark:bg-[var(--brand-royal)]",
+											"dark:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]",
+											"dark:[a]:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]"
 										)}
 									>
 										Start ENotarization
@@ -377,9 +384,10 @@ export function Hero({
 									<Link
 										href={"/register" as Route}
 										className={cn(
-											buttonVariants({ variant: "outline", size: "lg" }),
-											"h-12 w-full border-[var(--brand-navy)]/25 bg-white px-6 text-[var(--brand-navy)] hover:bg-white/90 sm:w-auto",
-											"dark:border-white/45 dark:bg-white/10 dark:text-white dark:hover:border-white/60 dark:hover:bg-white/15"
+											buttonVariants({ size: "lg" }),
+											"h-12 w-full border-transparent bg-[var(--brand-red)] px-6 text-white sm:w-auto",
+											"hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
+											"[a]:hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]"
 										)}
 									>
 										Find an ENP
