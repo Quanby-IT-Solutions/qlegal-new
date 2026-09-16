@@ -78,6 +78,13 @@ function formatTimestamp(iso: string | Date): string {
 	return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
 }
 
+function meetingReadyScheduleLine(quoteScheduledAt: string): string {
+	const scheduledMs = new Date(quoteScheduledAt).getTime()
+	const label = formatSlotIso(quoteScheduledAt)
+	if (Number.isNaN(scheduledMs) || !label) return "The appointment session is ready."
+	return scheduledMs > Date.now() ? `Scheduled for ${label}` : `Ready since ${label}`
+}
+
 function hasQuotedFees(request: DocumentReviewRequest): boolean {
 	return request.files.some(f => typeof f.feePhp === "number" && f.feePhp > 0)
 }
@@ -701,7 +708,7 @@ export function DocumentReviewCard({
 								</p>
 								<p className="text-muted-foreground mt-0.5">
 									{r.quoteScheduledAt
-										? `Ready since ${formatSlotIso(r.quoteScheduledAt)}`
+										? meetingReadyScheduleLine(r.quoteScheduledAt)
 										: "The appointment session is ready."}
 								</p>
 							</ReviewCallout>
