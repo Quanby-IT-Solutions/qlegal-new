@@ -1055,6 +1055,7 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"hearing_apply",
 	"sub_org_grant",
 	"storage_upgrade",
+	"ren_reschedule",
 ])
 
 /** Admin list filter — session charges by kind (legacy session_fee still supported). */
@@ -1076,6 +1077,7 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"hearing_apply",
 	"sub_org_grant",
 	"storage_upgrade",
+	"ren_reschedule",
 ])
 
 export const AdminListTokenTransactionsInputSchema = z.object({
