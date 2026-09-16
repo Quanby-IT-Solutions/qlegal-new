@@ -7,10 +7,16 @@ import {
 /** Flat notarization rate: 1 Qredit per session participant (includes ENP). */
 export const SESSION_QREDITS_PER_SIGNER = 1 as const
 
+/** Flat +1 Qredit when the client opts into session recording (video/REN only). */
+export const SESSION_RECORDING_QREDITS_CLIENT = 1 as const
+
+/** Flat +1 Qredit when the ENP opts into session recording (video/REN only). */
+export const SESSION_RECORDING_QREDITS_ENP = 1 as const
+
 /** @deprecated REN time billing removed — kept for import compatibility. */
 export const REN_MEETING_TOKEN_PER_BLOCK = 1 as const
 
-/** @deprecated Per-function billing removed. */
+/** @deprecated Prefer {@link SESSION_RECORDING_QREDITS_CLIENT} / {@link SESSION_RECORDING_QREDITS_ENP}. */
 export const SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT = 1 as const
 /** @deprecated Per-function billing removed. */
 export const SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT = 1 as const
@@ -27,9 +33,14 @@ export type SessionTokenChargeEstimateInput = {
 	/** Notarization (signing) vs consultation (view-only meeting). */
 	appointmentPurpose?: "notarization" | "consultation"
 	/**
-	 * Recording opt-ins remain for product behavior; they no longer affect Qredit math.
+	 * Client recording opt-in (upload/booking). Adds {@link SESSION_RECORDING_QREDITS_CLIENT}
+	 * for video/REN sessions.
 	 */
 	clientRecordingRequested?: boolean
+	/**
+	 * ENP recording opt-in (quote). Adds {@link SESSION_RECORDING_QREDITS_ENP}
+	 * for video/REN sessions.
+	 */
 	enpRecordingRequested?: boolean
 	/** Required for backend parity; estimates skip debits when empty. */
 	enpUserId: string
@@ -105,20 +116,64 @@ export function buildSignerQreditBreakdown(
 	return breakdown
 }
 
-/** @deprecated Prefer {@link buildSignerQreditBreakdown}. */
+/** Flat recording opt-in lines for video/REN sessions (stackable client + ENP). */
+export function buildRecordingOptInQreditBreakdown(input: {
+	sessionMode: "remote" | "in_person" | "hybrid"
+	clientRecordingRequested?: boolean | null
+	enpRecordingRequested?: boolean | null
+}): { label: string; tokens: number }[] {
+	if (input.sessionMode === "in_person") return []
+	const breakdown: { label: string; tokens: number }[] = []
+	if (Boolean(input.clientRecordingRequested)) {
+		breakdown.push({
+			label: "Client recording × 1 Qredit",
+			tokens: SESSION_RECORDING_QREDITS_CLIENT,
+		})
+	}
+	if (Boolean(input.enpRecordingRequested)) {
+		breakdown.push({
+			label: "ENP recording × 1 Qredit",
+			tokens: SESSION_RECORDING_QREDITS_ENP,
+		})
+	}
+	return breakdown
+}
+
+/** Extra Qredits from recording opt-ins (0 for IEN / in-person). */
+export function recordingOptInQreditTotal(input: {
+	sessionMode: "remote" | "in_person" | "hybrid"
+	clientRecordingRequested?: boolean | null
+	enpRecordingRequested?: boolean | null
+}): number {
+	return buildRecordingOptInQreditBreakdown(input).reduce((sum, row) => sum + row.tokens, 0)
+}
+
+/** @deprecated Prefer {@link buildSignerQreditBreakdown} + {@link buildRecordingOptInQreditBreakdown}. */
 export function buildRenSessionTokenBreakdown(
 	roles: SessionParticipantRoles,
-	_options?: {
+	options?: {
 		includeRecordedLive?: boolean
 		includePrincipalRecordedLive?: boolean
 		includeWitnessRecordedLive?: boolean
 		includeEnpRecordedLive?: boolean
 	}
 ): { label: string; tokens: number }[] {
-	return buildSignerQreditBreakdown(roles)
+	const breakdown = buildSignerQreditBreakdown(roles)
+	const clientRecording =
+		Boolean(options?.includePrincipalRecordedLive) || Boolean(options?.includeRecordedLive)
+	const enpRecording =
+		Boolean(options?.includeEnpRecordedLive) || Boolean(options?.includeRecordedLive)
+	return [
+		...breakdown,
+		...buildRecordingOptInQreditBreakdown({
+			sessionMode: "remote",
+			clientRecordingRequested: clientRecording,
+			enpRecordingRequested: enpRecording,
+		}),
+	]
 }
 
-/** @deprecated Recording no longer affects billing. */
+/** @deprecated Prefer {@link buildRecordingOptInQreditBreakdown}. */
 export function renRecordedLiveInclusion(input: {
 	sessionMode: "remote" | "in_person" | "hybrid"
 	clientRecordingRequested?: boolean | null
@@ -140,7 +195,7 @@ export function renRecordedLiveInclusion(input: {
 	}
 }
 
-/** @deprecated Recording no longer affects billing. */
+/** @deprecated Prefer flat recording opt-in totals. */
 export function recordedLiveParticipantCount(
 	roles: SessionParticipantRoles,
 	inclusion: ReturnType<typeof renRecordedLiveInclusion>
@@ -183,8 +238,10 @@ function estimateConsultationSessionTokenCharge(
 		}
 	}
 
+	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
 	const totalTokens =
-		CONSULTATION_SESSION_PARTICIPANT_COUNT * SESSION_QREDITS_PER_SIGNER
+		CONSULTATION_SESSION_PARTICIPANT_COUNT * SESSION_QREDITS_PER_SIGNER +
+		recordingOptInQreditTotal(input)
 
 	return {
 		expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -195,7 +252,7 @@ function estimateConsultationSessionTokenCharge(
 		livekitTokens: 0,
 		kycTokens: 0,
 		totalTokens,
-		breakdown: buildConsultationSessionTokenBreakdown(),
+		breakdown: [...buildConsultationSessionTokenBreakdown(), ...recordingBreakdown],
 		meetingTimeNote: null,
 	}
 }
@@ -234,7 +291,9 @@ export function estimateSessionTokenCharge(
 	const roles = signerRoles
 		? sessionParticipantRolesFromSignerRoles(signerRoles)
 		: sessionParticipantRoles(participantCount)
-	const totalTokens = participantCount * SESSION_QREDITS_PER_SIGNER
+	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
+	const totalTokens =
+		participantCount * SESSION_QREDITS_PER_SIGNER + recordingOptInQreditTotal(input)
 
 	return {
 		expectedSessionSignerCount,
@@ -245,7 +304,7 @@ export function estimateSessionTokenCharge(
 		livekitTokens: 0,
 		kycTokens: 0,
 		totalTokens,
-		breakdown: buildSignerQreditBreakdown(roles),
+		breakdown: [...buildSignerQreditBreakdown(roles), ...recordingBreakdown],
 		meetingTimeNote: null,
 	}
 }

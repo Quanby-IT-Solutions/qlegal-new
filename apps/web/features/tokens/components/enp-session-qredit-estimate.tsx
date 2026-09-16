@@ -35,9 +35,9 @@ export type DocumentReviewQreditLiveDraft = {
 	documentCount: number
 	sessionMode: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
-	/** Client recording opt-in from upload (Principal Recorded Live lines). */
+	/** Client recording opt-in from upload (+1 Qredit on video/REN). */
 	clientRecordingRequested?: boolean
-	/** ENP recording opt-in from quote checkbox (ENP Recorded Live lines). */
+	/** ENP recording opt-in from quote checkbox (+1 Qredit on video/REN). */
 	enpRecordingRequested?: boolean
 }
 
@@ -164,28 +164,34 @@ export function useAppointmentQreditPreview(
 		enabled: opts?.enabled,
 	})
 
+	const clientRecordingRequested = opts?.clientRecordingRequested
+	const enpRecordingRequested = opts?.enpRecordingRequested
+	const sessionMode = opts?.sessionMode
+	const appointmentPurpose = opts?.appointmentPurpose
+	const expectedSessionSignerCount = opts?.expectedSessionSignerCount
+
 	const preview = React.useMemo((): SessionTokenChargePreview | undefined => {
 		if (!previewQ.data) return undefined
-		if (opts?.clientRecordingRequested === undefined && opts?.enpRecordingRequested === undefined) {
+		if (clientRecordingRequested === undefined && enpRecordingRequested === undefined) {
 			return previewQ.data
 		}
-		if (!opts?.sessionMode) return previewQ.data
+		if (!sessionMode) return previewQ.data
 		return mergeLiveDraftPreview(previewQ.data, {
 			expectedSessionSignerCount:
-				previewQ.data.expectedSessionSignerCount ?? opts.expectedSessionSignerCount ?? 2,
+				previewQ.data.expectedSessionSignerCount ?? expectedSessionSignerCount ?? 2,
 			documentCount: previewQ.data.documentCount,
-			sessionMode: opts.sessionMode,
-			appointmentPurpose: opts.appointmentPurpose,
-			clientRecordingRequested: Boolean(opts.clientRecordingRequested),
-			enpRecordingRequested: Boolean(opts.enpRecordingRequested),
+			sessionMode,
+			appointmentPurpose,
+			clientRecordingRequested: Boolean(clientRecordingRequested),
+			enpRecordingRequested: Boolean(enpRecordingRequested),
 		})
 	}, [
 		previewQ.data,
-		opts?.clientRecordingRequested,
-		opts?.enpRecordingRequested,
-		opts?.sessionMode,
-		opts?.appointmentPurpose,
-		opts?.expectedSessionSignerCount,
+		clientRecordingRequested,
+		enpRecordingRequested,
+		sessionMode,
+		appointmentPurpose,
+		expectedSessionSignerCount,
 	])
 
 	return {
@@ -212,7 +218,7 @@ export function AppointmentQreditEstimate({
 	className?: string
 	/**
 	 * When set with sessionMode (e.g. while composing a booking quote), recomputes
-	 * Recorded Live Session lines from live opt-in flags instead of persisted ones.
+	 * recording opt-in Qredit lines from live flags instead of persisted ones.
 	 */
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean

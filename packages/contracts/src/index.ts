@@ -800,6 +800,7 @@ export {
 } from "./modules/v1/tokens/tokens.schema.js"
 export {
 	buildConsultationSessionTokenBreakdown,
+	buildRecordingOptInQreditBreakdown,
 	buildRenSessionTokenBreakdown,
 	buildSignerQreditBreakdown,
 	CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -807,9 +808,12 @@ export {
 	recordedLiveParticipantCount,
 	REN_MEETING_TOKEN_PER_BLOCK,
 	renRecordedLiveInclusion,
+	recordingOptInQreditTotal,
 	SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,
 	SESSION_QREDITS_PER_SIGNER,
 	SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+	SESSION_RECORDING_QREDITS_CLIENT,
+	SESSION_RECORDING_QREDITS_ENP,
 	sessionParticipantRoles,
 	type SessionTokenChargeEstimate,
 	type SessionTokenChargeEstimateInput,
