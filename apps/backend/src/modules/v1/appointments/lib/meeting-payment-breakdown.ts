@@ -1,4 +1,10 @@
-import type { MeetingFeeBreakdown } from "@repo/contracts"
+import {
+	defaultSessionSignerRoles,
+	estimateSessionTokenCharge,
+	TOKEN_PHP_PER_TOKEN,
+	type MeetingFeeBreakdown,
+	type SessionSignerRole,
+} from "@repo/contracts"
 
 import { env } from "@/config/env.config"
 
@@ -15,26 +21,67 @@ function feeFromBps(amountPhp: number, bps: number): number {
 	return Math.round((amountPhp * bps) / 10_000)
 }
 
+export function normalizeQreditsConsumed(qreditsConsumed: number | undefined | null): number {
+	if (qreditsConsumed == null || !Number.isFinite(qreditsConsumed)) return 0
+	return Math.max(0, Math.floor(qreditsConsumed))
+}
+
+export function qreditsFeePhpFromConsumed(qreditsConsumed: number): number {
+	return normalizeQreditsConsumed(qreditsConsumed) * TOKEN_PHP_PER_TOKEN
+}
+
+/** Flat session Qredit count from appointment fields (same formula as ENP wallet debit). */
+export function estimateAppointmentQreditsConsumed(input: {
+	expectedSessionSignerCount?: number | null
+	sessionSignerRoles?: SessionSignerRole[] | null
+	sessionMode: "remote" | "in_person" | "hybrid"
+	appointmentPurpose?: "notarization" | "consultation" | null
+	clientRecordingRequested?: boolean | null
+	enpRecordingRequested?: boolean | null
+	enpUserId?: string | null
+	documentCount?: number
+}): number {
+	const declaredCount = Math.max(2, Math.floor(input.expectedSessionSignerCount ?? 2))
+	const estimate = estimateSessionTokenCharge({
+		expectedSessionSignerCount: declaredCount,
+		sessionSignerRoles: input.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount),
+		documentCount: Math.max(0, Math.floor(input.documentCount ?? 0)),
+		sessionMode: input.sessionMode,
+		appointmentPurpose: input.appointmentPurpose ?? "notarization",
+		clientRecordingRequested: Boolean(input.clientRecordingRequested),
+		enpRecordingRequested: Boolean(input.enpRecordingRequested),
+		enpUserId: input.enpUserId?.trim() || "system",
+	})
+	return estimate.totalTokens
+}
+
 export interface MeetingPaymentBreakdownInput {
 	/** TLPE brand label from GET /options; drives AltPayNet MDR estimate. */
 	paymentBrandLabel?: string | null
+	/** Flat session Qredits (1 per signer); billed to the client at TOKEN_PHP_PER_TOKEN. */
+	qreditsConsumed?: number
 }
 
-/** Notarial document fees → convenience, AltPayNet MDR pass-through, VAT, and client total (PHP integers). */
+/** Notarial + Qredit ₱ → AltPayNet MDR pass-through, VAT, and client total (PHP integers). */
 export function computeMeetingPaymentBreakdown(
 	notarialFeePhp: number,
 	input: MeetingPaymentBreakdownInput = {}
 ): MeetingFeeBreakdown {
 	const notarial = Math.max(0, Math.floor(notarialFeePhp))
-	const convenienceFeePhp = feeFromBps(notarial, env.MEETING_CONVENIENCE_FEE_BPS)
-	const preProcessing = notarial + convenienceFeePhp
-	const processingFeePhp = computeAltPayNetProcessingFeePhp(preProcessing, input.paymentBrandLabel)
-	const vatBase = preProcessing + processingFeePhp
+	const qreditsConsumed = normalizeQreditsConsumed(input.qreditsConsumed)
+	const qreditsFeePhp = qreditsFeePhpFromConsumed(qreditsConsumed)
+	const feeBase = notarial + qreditsFeePhp
+	/** Legacy field retained in the contract; convenience fee is no longer charged. */
+	const convenienceFeePhp = 0
+	const processingFeePhp = computeAltPayNetProcessingFeePhp(feeBase, input.paymentBrandLabel)
+	const vatBase = feeBase + processingFeePhp
 	const vatPhp = feeFromBps(vatBase, env.MEETING_VAT_BPS)
 	const totalPhp = vatBase + vatPhp
 
 	return {
 		notarialFeePhp: notarial,
+		qreditsConsumed,
+		qreditsFeePhp,
 		convenienceFeePhp,
 		processingFeePhp,
 		vatPhp,
@@ -43,16 +90,24 @@ export function computeMeetingPaymentBreakdown(
 	}
 }
 
-/** Online tokens path: notarial + VAT only — no platform convenience fee or AltPayNet MDR. */
-export function computeTokensMeetingPaymentBreakdown(notarialFeePhp: number): MeetingFeeBreakdown {
+/** Online tokens path: notarial + Qredit ₱ + VAT — no AltPayNet MDR. */
+export function computeTokensMeetingPaymentBreakdown(
+	notarialFeePhp: number,
+	qreditsConsumed = 0
+): MeetingFeeBreakdown {
 	const notarial = Math.max(0, Math.floor(notarialFeePhp))
+	const consumed = normalizeQreditsConsumed(qreditsConsumed)
+	const qreditsFeePhp = qreditsFeePhpFromConsumed(consumed)
 	const convenienceFeePhp = 0
 	const processingFeePhp = 0
-	const vatPhp = feeFromBps(notarial, env.MEETING_VAT_BPS)
-	const totalPhp = notarial + vatPhp
+	const vatBase = notarial + qreditsFeePhp
+	const vatPhp = feeFromBps(vatBase, env.MEETING_VAT_BPS)
+	const totalPhp = vatBase + vatPhp
 
 	return {
 		notarialFeePhp: notarial,
+		qreditsConsumed: consumed,
+		qreditsFeePhp,
 		convenienceFeePhp,
 		processingFeePhp,
 		vatPhp,
@@ -61,15 +116,22 @@ export function computeTokensMeetingPaymentBreakdown(notarialFeePhp: number): Me
 	}
 }
 
-/** In-person cash: notarial fees only (no platform, MDR, or VAT pass-through). */
-export function computeCashMeetingPaymentBreakdown(notarialFeePhp: number): MeetingFeeBreakdown {
+/** In-person cash: notarial + Qredit ₱ only (no platform, MDR, or VAT pass-through). */
+export function computeCashMeetingPaymentBreakdown(
+	notarialFeePhp: number,
+	qreditsConsumed = 0
+): MeetingFeeBreakdown {
 	const notarial = Math.max(0, Math.floor(notarialFeePhp))
+	const consumed = normalizeQreditsConsumed(qreditsConsumed)
+	const qreditsFeePhp = qreditsFeePhpFromConsumed(consumed)
 	return {
 		notarialFeePhp: notarial,
+		qreditsConsumed: consumed,
+		qreditsFeePhp,
 		convenienceFeePhp: 0,
 		processingFeePhp: 0,
 		vatPhp: 0,
-		totalPhp: notarial,
+		totalPhp: notarial + qreditsFeePhp,
 		processingFeeLabel: "Cash",
 	}
 }

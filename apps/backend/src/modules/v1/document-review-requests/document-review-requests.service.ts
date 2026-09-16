@@ -5,6 +5,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 import {
 	clampPreSignedSessionSignerCount,
 	defaultSessionSignerRoles,
+	normalizeDocumentUploadLimitMb,
 	normalizeEdstCount,
 	pickSessionSignerRolesForEstimate,
 	resolveQuotedFeeAndEdst,
@@ -65,7 +66,11 @@ import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
-import { MEETING_DOCUMENT_REQUEST_MAX_BYTES } from "../files/file-buckets"
+import {
+	assertMeetingDocumentRequestTotalBytes,
+	MEETING_DOCUMENT_REQUEST_MAX_BYTES,
+	requestMaxBytesForLimitMb,
+} from "../files/file-buckets"
 import { FilesService } from "../files/files.service"
 import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
@@ -75,6 +80,7 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { TokensService } from "../tokens/tokens.service"
+import { DocumentUploadLimitPaymentService } from "./document-upload-limit-payment.service"
 import {
 	assertEnpCanViewClientKycForReview,
 	emptyClientKycIdPayload,
@@ -208,7 +214,8 @@ export class DocumentReviewRequestsService {
 		private readonly ienAttestation: IenAttestationService,
 		private readonly quicksign: QuicksignService,
 		private readonly tokens: TokensService,
-		private readonly googleCalendar: GoogleCalendarService
+		private readonly googleCalendar: GoogleCalendarService,
+		private readonly uploadLimitPayment: DocumentUploadLimitPaymentService
 	) {}
 
 	private enqueueCalendarSync(
@@ -521,8 +528,18 @@ export class DocumentReviewRequestsService {
 		await this.assertClientUploadFiles(
 			ctx.userId,
 			input.documents.map(d => d.fileObjectId),
-			{ skipTotalSizeLimit: appointmentPurpose === "consultation" }
+			{
+				skipTotalSizeLimit: appointmentPurpose === "consultation",
+				maxBytes: requestMaxBytesForLimitMb(
+					await this.uploadLimitPayment.resolveCurrentLimitMb(ctx.userId)
+				),
+			}
 		)
+
+		const uploadLimitMb = await this.uploadLimitPayment.consumeUpgradeForRequest({
+			userId: ctx.userId,
+			paymentIntentId: input.uploadLimitPaymentIntentId,
+		})
 
 		// Keep every client upload as a separate review file (even byte-identical PDFs).
 		const seenFileIds = new Set<string>()
@@ -558,6 +575,7 @@ export class DocumentReviewRequestsService {
 				status: targetEnpId ? "pending" : "open",
 				proposedSlots,
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
+				uploadLimitMb,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -2922,7 +2940,7 @@ export class DocumentReviewRequestsService {
 	private async assertClientUploadFiles(
 		clientUserId: string,
 		fileIds: string[],
-		options?: { skipTotalSizeLimit?: boolean }
+		options?: { skipTotalSizeLimit?: boolean; maxBytes?: number }
 	): Promise<void> {
 		if (fileIds.length === 0) return
 
@@ -2946,6 +2964,10 @@ export class DocumentReviewRequestsService {
 
 		if (options?.skipTotalSizeLimit) return
 
+		const maxBytes = Math.max(
+			1,
+			Math.floor(options?.maxBytes ?? MEETING_DOCUMENT_REQUEST_MAX_BYTES)
+		)
 		const totalBytes = rows.reduce((sum, row) => {
 			const size =
 				typeof row.sizeBytes === "number" && Number.isFinite(row.sizeBytes) && row.sizeBytes >= 0
@@ -2953,10 +2975,12 @@ export class DocumentReviewRequestsService {
 					: 0
 			return sum + size
 		}, 0)
-		if (totalBytes > MEETING_DOCUMENT_REQUEST_MAX_BYTES) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: `Total upload size cannot exceed ${Math.floor(MEETING_DOCUMENT_REQUEST_MAX_BYTES / (1024 * 1024))}MB per request`,
-			})
+		try {
+			assertMeetingDocumentRequestTotalBytes(totalBytes, maxBytes)
+		} catch (err) {
+			const message =
+				err instanceof Error ? err.message : `Total upload size cannot exceed ${Math.floor(maxBytes / (1024 * 1024))}MB per request`
+			throw new ORPCError("BAD_REQUEST", { message })
 		}
 	}
 
@@ -3856,6 +3880,7 @@ export class DocumentReviewRequestsService {
 					fallbackScheduledAt:
 						dateToIsoOrNull(row.quoteScheduledAt) ?? dateToIsoOrEpoch(row.createdAt),
 				}),
+				uploadLimitMb: normalizeDocumentUploadLimitMb(row.uploadLimitMb),
 				respondedAt: dateToIsoOrNull(row.respondedAt),
 				files: filesByRequest.get(row.id) ?? [],
 				createdAt: dateToIsoOrEpoch(row.createdAt),

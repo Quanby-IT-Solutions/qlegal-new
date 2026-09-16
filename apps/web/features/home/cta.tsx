@@ -27,7 +27,7 @@ const plans = [
 			"Pay in Cash or Online",
 			"Electronic documentary stamp purchase",
 			"Secured messaging",
-			"Unlimited Document Upload (<25Mb)",
+			"Unlimited Document Upload (15MB free; upgrade to 25MB or 50MB)",
 			"Secured document upload and Review",
 			"Password-secured Document Verification",
 			"Personal Client Workspace",

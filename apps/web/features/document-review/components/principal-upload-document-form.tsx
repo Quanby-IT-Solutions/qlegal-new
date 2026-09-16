@@ -7,7 +7,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
-import type { NotaryDirectoryEntry, UserProfile } from "@repo/contracts"
+import type { DocumentUploadLimitMb, NotaryDirectoryEntry, UserProfile } from "@repo/contracts"
+import { DOCUMENT_UPLOAD_LIMIT_BASE_MB } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
@@ -19,7 +20,10 @@ import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
-import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
+import {
+	useCreateDocumentReviewRequestMutation,
+	useUploadLimitPaymentStatusQuery,
+} from "../api/document-review.hooks"
 import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import {
@@ -107,8 +111,25 @@ export function PrincipalUploadDocumentForm({
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
+	const [uploadLimitMb, setUploadLimitMb] =
+		React.useState<DocumentUploadLimitMb>(DOCUMENT_UPLOAD_LIMIT_BASE_MB)
+	const [uploadLimitPaymentIntentId, setUploadLimitPaymentIntentId] = React.useState<string | null>(
+		null
+	)
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
+	const uploadLimitStatusQ = useUploadLimitPaymentStatusQuery({ enabled: kycVerified })
+
+	React.useEffect(() => {
+		const status = uploadLimitStatusQ.data
+		if (!status) return
+		if (status.currentLimitMb > uploadLimitMb) {
+			setUploadLimitMb(status.currentLimitMb)
+		}
+		if (status.paid && status.paymentIntentId) {
+			setUploadLimitPaymentIntentId(status.paymentIntentId)
+		}
+	}, [uploadLimitMb, uploadLimitStatusQ.data])
 
 	const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
 	const isConsultation = appointmentPurpose === "consultation"
@@ -168,6 +189,9 @@ export function PrincipalUploadDocumentForm({
 					displayName: doc.displayName,
 				})),
 				proposedSlots: [],
+				...(uploadLimitPaymentIntentId
+					? { uploadLimitPaymentIntentId }
+					: {}),
 			})
 			toast.success(
 				lockedEnp
@@ -302,6 +326,12 @@ export function PrincipalUploadDocumentForm({
 							onChange={setUploadedDocs}
 							onUploadingChange={setDocsUploading}
 							skipTotalUploadLimit={isConsultation}
+							uploadLimitMb={uploadLimitMb}
+							allowUploadLimitUpgrade={!isConsultation}
+							onUploadLimitChange={({ limitMb, paymentIntentId }) => {
+								setUploadLimitMb(limitMb)
+								setUploadLimitPaymentIntentId(paymentIntentId)
+							}}
 						/>
 					)}
 				</section>

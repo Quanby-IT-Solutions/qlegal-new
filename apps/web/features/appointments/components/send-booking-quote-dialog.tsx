@@ -54,7 +54,9 @@ import {
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
-import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
+import { useAppointmentQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
+import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
+import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
 type NotarizationType = Appointment["notarizationType"]
 
@@ -255,6 +257,21 @@ export function SendBookingQuoteDialog({
 		return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
 	}, 0)
 
+	const qreditPreviewQ = useAppointmentQreditPreview(appointment?.id, {
+		enabled: open && Boolean(appointment),
+		expectedSessionSignerCount: appointment?.expectedSessionSignerCount,
+		sessionMode: appointment?.sessionMode,
+		appointmentPurpose: appointment?.appointmentPurpose ?? "notarization",
+		clientRecordingRequested: Boolean(appointment?.clientRecordingRequested),
+		enpRecordingRequested,
+	})
+	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
+	const quotedClientTotalPhp = computeQuotationPesoPreview({
+		notarialFeePhp: totalPhp,
+		qreditsConsumed,
+	}).totalPhp
+	const showQreditQuotation = Boolean(appointment)
+
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
@@ -451,19 +468,23 @@ export function SendBookingQuoteDialog({
 								/>
 							) : null}
 
-							{appointment ? (
-								<AppointmentQreditEstimate
-									appointmentId={appointment.id}
-									expectedSessionSignerCount={appointment.expectedSessionSignerCount}
-									enabled={open}
-									sessionMode={appointment.sessionMode}
-									appointmentPurpose={appointment.appointmentPurpose ?? "notarization"}
-									clientRecordingRequested={Boolean(appointment.clientRecordingRequested)}
-									enpRecordingRequested={enpRecordingRequested}
+							{showQreditQuotation ? (
+								<SessionQuotationBreakdown
+									qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
+									qreditsConsumed={qreditsConsumed}
+									notarialFeePhp={totalPhp}
+									isLoading={qreditPreviewQ.isLoading}
+									isError={qreditPreviewQ.isError}
+									availableTokens={qreditPreviewQ.preview?.availableTokens}
+									tokenDebt={qreditPreviewQ.preview?.tokenDebt}
+									isEstimate={qreditPreviewQ.preview?.isEstimate ?? false}
+									signerCountLabel={`${appointment?.expectedSessionSignerCount ?? qreditPreviewQ.preview?.expectedSessionSignerCount ?? 2} signers for this session (including you and the principal).`}
 								/>
 							) : null}
 
-							<p className="text-sm font-medium">Total quoted: {formatPhpLabel(totalPhp)}</p>
+							<p className="text-sm font-medium">
+								Total quoted: {formatPhpLabel(quotedClientTotalPhp)}
+							</p>
 						</form>
 					)}
 				</div>

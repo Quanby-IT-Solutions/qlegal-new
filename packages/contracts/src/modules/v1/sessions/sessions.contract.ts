@@ -32,6 +32,7 @@ import {
 	MeetingDocumentPlotLinkResultSchema,
 	MeetingEnbSignatureRequestSchema,
 	MeetingEnbSigningStatusSchema,
+	MeetingEnpKycIdSchema,
 	MeetingIdSchema,
 	MeetingSignerParticipantSchema,
 	NotarialSessionSchema,
@@ -276,6 +277,17 @@ export const sessionsContract = {
 		})
 		.input(ListMeetingSignerParticipantsInputSchema)
 		.output(z.array(MeetingSignerParticipantSchema)),
+
+	getMeetingEnpKycId: oc
+		.route({
+			method: "GET",
+			path: "/sessions/meetings/{meetingId}/enp-kyc-id",
+			summary:
+				"Signed ENP government ID images for meeting document preview (participants only)",
+			tags: ["Sessions"],
+		})
+		.input(MeetingIdSchema)
+		.output(MeetingEnpKycIdSchema),
 
 	listMeetingDocumentSignerAssignments: oc
 		.route({

@@ -149,6 +149,53 @@ export function DocumentReviewQreditEstimate({
 	)
 }
 
+export function useAppointmentQreditPreview(
+	appointmentId: string | null | undefined,
+	opts?: {
+		enabled?: boolean
+		expectedSessionSignerCount?: number
+		clientRecordingRequested?: boolean
+		enpRecordingRequested?: boolean
+		sessionMode?: "remote" | "in_person" | "hybrid"
+		appointmentPurpose?: "notarization" | "consultation"
+	}
+) {
+	const previewQ = useSessionTokenChargePreviewQuery(appointmentId, {
+		enabled: opts?.enabled,
+	})
+
+	const preview = React.useMemo((): SessionTokenChargePreview | undefined => {
+		if (!previewQ.data) return undefined
+		if (opts?.clientRecordingRequested === undefined && opts?.enpRecordingRequested === undefined) {
+			return previewQ.data
+		}
+		if (!opts?.sessionMode) return previewQ.data
+		return mergeLiveDraftPreview(previewQ.data, {
+			expectedSessionSignerCount:
+				previewQ.data.expectedSessionSignerCount ?? opts.expectedSessionSignerCount ?? 2,
+			documentCount: previewQ.data.documentCount,
+			sessionMode: opts.sessionMode,
+			appointmentPurpose: opts.appointmentPurpose,
+			clientRecordingRequested: Boolean(opts.clientRecordingRequested),
+			enpRecordingRequested: Boolean(opts.enpRecordingRequested),
+		})
+	}, [
+		previewQ.data,
+		opts?.clientRecordingRequested,
+		opts?.enpRecordingRequested,
+		opts?.sessionMode,
+		opts?.appointmentPurpose,
+		opts?.expectedSessionSignerCount,
+	])
+
+	return {
+		...previewQ,
+		preview,
+		shortfall: sessionQreditShortfall(preview),
+		insufficientQredits: hasInsufficientSessionQredits(preview),
+	}
+}
+
 export function AppointmentQreditEstimate({
 	appointmentId,
 	expectedSessionSignerCount,
@@ -172,30 +219,15 @@ export function AppointmentQreditEstimate({
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
 }) {
-	const previewQ = useSessionTokenChargePreviewQuery(appointmentId, { enabled })
-	const preview = React.useMemo((): SessionTokenChargePreview | undefined => {
-		if (!previewQ.data) return undefined
-		if (clientRecordingRequested === undefined && enpRecordingRequested === undefined) {
-			return previewQ.data
-		}
-		if (!sessionMode) return previewQ.data
-		return mergeLiveDraftPreview(previewQ.data, {
-			expectedSessionSignerCount:
-				previewQ.data.expectedSessionSignerCount ?? expectedSessionSignerCount ?? 2,
-			documentCount: previewQ.data.documentCount,
-			sessionMode,
-			appointmentPurpose,
-			clientRecordingRequested: Boolean(clientRecordingRequested),
-			enpRecordingRequested: Boolean(enpRecordingRequested),
-		})
-	}, [
-		previewQ.data,
+	const previewQ = useAppointmentQreditPreview(appointmentId, {
+		enabled,
+		expectedSessionSignerCount,
 		clientRecordingRequested,
 		enpRecordingRequested,
 		sessionMode,
 		appointmentPurpose,
-		expectedSessionSignerCount,
-	])
+	})
+	const preview = previewQ.preview
 	const count = expectedSessionSignerCount ?? preview?.expectedSessionSignerCount ?? 2
 	const isEstimate = preview?.isEstimate ?? false
 

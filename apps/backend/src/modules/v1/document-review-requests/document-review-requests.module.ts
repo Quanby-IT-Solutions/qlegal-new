@@ -11,6 +11,8 @@ import { QuicksignModule } from "../quicksign/quicksign.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { DocumentReviewRequestsController } from "./document-review-requests.controller"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
+import { DocumentUploadLimitPaymentService } from "./document-upload-limit-payment.service"
+import { TlpeModule } from "@/services/tlpe/tlpe.module"
 
 @Module({
 	imports: [
@@ -21,9 +23,14 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 		forwardRef(() => IenAttestationModule),
 		QuicksignModule,
 		TokensModule,
+		TlpeModule,
 	],
 	controllers: [DocumentReviewRequestsController],
-	providers: [DocumentReviewRequestsService, emailAdapterProvider],
-	exports: [DocumentReviewRequestsService],
+	providers: [
+		DocumentReviewRequestsService,
+		DocumentUploadLimitPaymentService,
+		emailAdapterProvider,
+	],
+	exports: [DocumentReviewRequestsService, DocumentUploadLimitPaymentService],
 })
 export class DocumentReviewRequestsModule {}

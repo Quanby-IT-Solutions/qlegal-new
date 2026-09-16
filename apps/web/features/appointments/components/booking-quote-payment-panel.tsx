@@ -33,8 +33,18 @@ import {
 	MeetingPaymentBrandPicker,
 	MeetingPaymentLinkDisplay,
 } from "@/features/appointments/components/meeting/meeting-payment-panel"
+import {
+	computeAltPayNetProcessingFeePreviewPhp,
+	formatAltPayNetMdrPreviewHint,
+} from "@/features/appointments/lib/altpaynet-mdr-preview"
 import { VisaClickToPayCheckout } from "@/features/payments/components/visa-click-to-pay-checkout"
 import { isVisaClickToPayBrand } from "@/features/payments/lib/visa-click-to-pay-brand"
+
+export type BookingQuoteOnlineFacilityPreview = {
+	brandLabel: string
+	processingFeePhp: number
+	processingFeeLabel: string
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -47,12 +57,27 @@ interface BookingQuotePaymentPanelProps {
 	appointmentId: string
 	enabled?: boolean
 	onPaid?: () => void
+	/**
+	 * When true, skip MeetingFeeBreakdownView — quote review already shows the
+	 * client quotation (Platform fee / VAT) and a second breakdown confuses totals.
+	 */
+	hideFeeBreakdown?: boolean
+	/**
+	 * Notarial + Platform fee ₱ used for MDR before payment status loads
+	 * (matches quotation subtotal).
+	 */
+	quoteFeeBasePhp?: number
+	/** Notifies parent when TLPE brand (and thus AltPayNet MDR) changes. */
+	onOnlineFacilityPreviewChange?: (preview: BookingQuoteOnlineFacilityPreview | null) => void
 }
 
 export function BookingQuotePaymentPanel({
 	appointmentId,
 	enabled = true,
 	onPaid,
+	hideFeeBreakdown = false,
+	quoteFeeBasePhp,
+	onOnlineFacilityPreviewChange,
 }: BookingQuotePaymentPanelProps) {
 	const queryClient = useQueryClient()
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
@@ -100,6 +125,37 @@ export function BookingQuotePaymentPanel({
 			return defaultPaymentBrandLabel(brands)
 		})
 	}, [brands])
+
+	const feeBasePhp = React.useMemo(() => {
+		const breakdown = status?.breakdown
+		if (breakdown) {
+			return Math.max(0, breakdown.notarialFeePhp) + Math.max(0, breakdown.qreditsFeePhp ?? 0)
+		}
+		return Math.max(0, Math.floor(quoteFeeBasePhp ?? 0))
+	}, [quoteFeeBasePhp, status?.breakdown])
+
+	React.useEffect(() => {
+		if (!onOnlineFacilityPreviewChange) return
+		if (!enabled || paid || !selectedBrandLabel) {
+			onOnlineFacilityPreviewChange(null)
+			return
+		}
+		const processingFeePhp = computeAltPayNetProcessingFeePreviewPhp(
+			feeBasePhp,
+			selectedBrandLabel
+		)
+		onOnlineFacilityPreviewChange({
+			brandLabel: selectedBrandLabel,
+			processingFeePhp,
+			processingFeeLabel: formatAltPayNetMdrPreviewHint(selectedBrandLabel),
+		})
+	}, [
+		enabled,
+		feeBasePhp,
+		onOnlineFacilityPreviewChange,
+		paid,
+		selectedBrandLabel,
+	])
 
 	const refetchStatus = React.useCallback(async () => {
 		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
@@ -262,7 +318,7 @@ export function BookingQuotePaymentPanel({
 
 	return (
 		<div className="space-y-3">
-			{status?.breakdown ? (
+			{!hideFeeBreakdown && status?.breakdown ? (
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
 					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
@@ -281,6 +337,16 @@ export function BookingQuotePaymentPanel({
 						</p>
 					) : null}
 				</div>
+			) : null}
+
+			{hideFeeBreakdown && (status?.outstandingCancellationFeePhp ?? 0) > 0 ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					+ {formatPhp(Number(status?.outstandingCancellationFeePhp))} prior cancellation
+					{(status?.outstandingCancellationFeeCount ?? 0) > 1
+						? ` fees (${status?.outstandingCancellationFeeCount})`
+						: " fee"}{" "}
+					— added at checkout (no MDR/VAT on this line).
+				</p>
 			) : null}
 
 			{devSimulateEnabled ? (

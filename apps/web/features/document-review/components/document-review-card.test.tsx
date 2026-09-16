@@ -57,6 +57,7 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		expectedSessionSignerCount: 2,
 		sessionSignerRoles: ["enp", "principal"],
 		sessionSignerSlots: [],
+		uploadLimitMb: 15,
 		respondedAt: null,
 		files: [],
 		createdAt: "2026-09-04T00:00:00.000Z",

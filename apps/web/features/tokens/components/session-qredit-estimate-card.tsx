@@ -92,8 +92,8 @@ export function SessionQreditEstimateCard({
 				{preview.isEstimate ? (
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{isConsultation
-							? "Consultation sessions do not include notarization, signing, or blockchain charges."
-							: "Final Qredits may change when you send the quote with signer counts per document."}
+							? "Consultation sessions charge 1 Qredit per participant (ENP + client) for remote meetings; in-person consultation is free of Qredits."
+							: "1 Qredit per signer (including you). Final total uses the signer count on the quote."}
 					</p>
 				) : (
 					<p className="text-muted-foreground text-xs leading-relaxed">

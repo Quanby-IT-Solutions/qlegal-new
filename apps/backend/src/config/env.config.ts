@@ -149,9 +149,9 @@ export const env = createEnv({
 		/** HMAC-SHA256 of raw JSON body; Hitpay-Signature header on webhooks */
 		HITPAY_WEBHOOK_SALT: z.string().optional(),
 
-		/** Meeting session payment: convenience fee on notarial subtotal (basis points; 500 = 5%). */
-		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(500),
-		/** VAT on notarial + convenience + processing (basis points; 1200 = 12%). */
+		/** @deprecated Unused — meeting convenience fee is no longer charged (kept for env compatibility). */
+		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(0),
+		/** VAT on notarial + platform (Qredit ₱) + processing (basis points; 1200 = 12%). */
 		MEETING_VAT_BPS: z.coerce.number().int().nonnegative().default(1200),
 		/** AltPayNet QR Ph MDR flat pass-through (PHP per transaction; proposal: ₱15 @ T+3). */
 		MEETING_QRPH_MDR_FLAT_PHP: z.coerce.number().int().nonnegative().default(15),

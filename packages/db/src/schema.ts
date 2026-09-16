@@ -1626,6 +1626,7 @@ export const paymentIntents = createTable(
 				| "cancellation_fee"
 				| "token_purchase"
 				| "sub_org_token_allocation"
+				| "document_upload_limit"
 				| "other"
 			>(),
 		provider: t
@@ -3358,6 +3359,8 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default(sql`'[]'::jsonb`)
 			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
+		/** Aggregate client upload cap for this request (15 free; 25/50 after paid upgrade). */
+		uploadLimitMb: t.integer("upload_limit_mb").notNull().default(15),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
