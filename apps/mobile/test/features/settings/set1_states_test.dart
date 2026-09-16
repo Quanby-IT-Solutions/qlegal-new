@@ -69,6 +69,30 @@ void main() {
     });
   });
 
+  group('QA-SET-1 — AC5: version and build, which sit below the fold', () {
+    /// **Scrolled, because the capture is now the phone's viewport.** The criterion asks
+    /// for the version and build to be *displayed*, and they are at the very bottom of
+    /// Settings — so on a 375x667 screen the top-of-page capture cannot evidence them.
+    /// Scrolling happens after every check has run against the untouched layout.
+    testWidgets('the foot of Settings, at 100 / 150 / 200 %', (
+      WidgetTester tester,
+    ) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'set-1/settings-foot',
+        builder: (BuildContext context) => settings(isVerified: false),
+        beforeCapture: (WidgetTester tester) async {
+          await tester.scrollUntilVisible(
+            find.textContaining('1.0.0'),
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pump();
+        },
+      );
+    });
+  });
+
   group('QA-SET-1 — AC4: the sign-out guard', () {
     /// The dialog SF-24 requires: it names what is affected and states the consequence,
     /// rather than asking "Are you sure?". Captured because the criterion is about what

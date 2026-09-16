@@ -18,6 +18,20 @@ const List<double> kEvidenceTextScales = <double>[1.0, 1.5, 2.0];
 /// prove nothing: truncation at 200% scale happens on small screens first.
 const Size kSmallestSupportedScreen = Size(375, 667);
 
+/// The boundary evidence is captured from: the **viewport**, not the content inside it.
+///
+/// **A screenshot has to show what a phone shows.** The harness wraps the widget under
+/// test in its own `RepaintBoundary` to measure it, and under `PumpChrome.component` that
+/// boundary sits *inside* a `SingleChildScrollView` — where height is unbounded, so it
+/// renders at the content's natural extent. Capturing it produced a Settings image 4,586
+/// pixels tall, three and a half screens in one strip, which is not a view any user has.
+/// This boundary is outside the chrome, so it is exactly [kSmallestSupportedScreen].
+///
+/// The *checks* are unaffected and still see everything: overflow raises during layout,
+/// truncation is read off the paragraphs, and tap targets are counted including the ones
+/// scrolled below the fold.
+const Key kViewportBoundaryKey = Key('snapshot-viewport');
+
 /// Renders a component the way the app renders it.
 ///
 /// Every widget test in this ticket goes through here rather than building its own
@@ -109,18 +123,21 @@ Future<void> pumpComponent(
           // SF-09 actually requires to be correct.
           disableAnimations: true,
         ),
-        child: switch (chrome) {
-          PumpChrome.component => Scaffold(
-            body: SafeArea(
-              child: SingleChildScrollView(
-                padding: AppLayout.pagePadding,
-                child: child,
+        child: RepaintBoundary(
+          key: kViewportBoundaryKey,
+          child: switch (chrome) {
+            PumpChrome.component => Scaffold(
+              body: SafeArea(
+                child: SingleChildScrollView(
+                  padding: AppLayout.pagePadding,
+                  child: child,
+                ),
               ),
             ),
-          ),
-          PumpChrome.bare => Scaffold(body: child),
-          PumpChrome.page => child,
-        },
+            PumpChrome.bare => Scaffold(body: child),
+            PumpChrome.page => child,
+          },
+        ),
       ),
     ),
   );

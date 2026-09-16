@@ -93,6 +93,7 @@ class SnapshotHarness {
     Size surfaceSize = kSmallestSupportedScreen,
     String? fontFamily,
     PumpChrome chrome = PumpChrome.component,
+    Future<void> Function(WidgetTester tester)? beforeCapture,
   }) async {
     // Disposed in `finally` rather than by `addTearDown`: the framework verifies that no
     // handle is outstanding *before* tear-downs run, so a tear-down would fail every test
@@ -129,6 +130,7 @@ class SnapshotHarness {
           captureName: '$name@$percent',
           checkAccessibility: checkAccessibility,
           chrome: chrome,
+          beforeCapture: beforeCapture,
         );
         heights[scale] = rendered.textHeight;
         targetCounts[scale] = rendered.tapTargets;
@@ -167,6 +169,7 @@ class SnapshotHarness {
     Size surfaceSize = kSmallestSupportedScreen,
     String? fontFamily,
     PumpChrome chrome = PumpChrome.component,
+    Future<void> Function(WidgetTester tester)? beforeCapture,
   }) {
     return verify(
       tester,
@@ -181,6 +184,7 @@ class SnapshotHarness {
       surfaceSize: surfaceSize,
       fontFamily: fontFamily,
       chrome: chrome,
+      beforeCapture: beforeCapture,
     );
   }
 
@@ -196,6 +200,7 @@ class SnapshotHarness {
     required String captureName,
     bool checkAccessibility = true,
     PumpChrome chrome = PumpChrome.component,
+    Future<void> Function(WidgetTester tester)? beforeCapture,
   }) async {
     final Key key = Key('snapshot-$captureName');
 
@@ -263,7 +268,16 @@ class SnapshotHarness {
     ).length;
 
     if (capture) {
-      await captureEvidence(tester, key, captureName);
+      // **Runs after every check and only when capturing**, so a scrolled capture cannot
+      // change what was verified: overflow, truncation and the tap-target count are all
+      // taken from the untouched first layout above.
+      //
+      // Needed because the capture is now the viewport (`kViewportBoundaryKey`), so
+      // anything below the fold is evidenced by scrolling to it rather than by rendering
+      // the whole scroll extent into one very tall strip.
+      if (beforeCapture != null) await beforeCapture(tester);
+      // The viewport, not the inner measuring boundary — see `kViewportBoundaryKey`.
+      await captureEvidence(tester, kViewportBoundaryKey, captureName);
     }
     return _Rendered(
       height: contentHeight,
