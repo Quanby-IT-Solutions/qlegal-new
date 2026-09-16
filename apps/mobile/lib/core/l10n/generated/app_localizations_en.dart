@@ -1668,6 +1668,17 @@ class AppL10nEn extends AppL10n {
       'Choose the closest one, so your notary knows what they\'re being asked to do.';
 
   @override
+  String get reqDocumentNeeded => 'Add a document to continue.';
+
+  @override
+  String get reqInstrumentNeeded =>
+      'Choose what kind of document this is to continue.';
+
+  @override
+  String get reqReviewIncomplete =>
+      'Finish the earlier steps to send this request.';
+
+  @override
   String get reqInstrumentOther => 'Something else';
 
   @override
@@ -5212,6 +5223,17 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqInstrumentIntro =>
       '«Çĥôôšé ţĥé çļôšéšţ ôñé, šô ÿôûř ñôţářÿ ķñôŵš ŵĥáţ ţĥéÿ\'řé béîñğ ášķéð ţô ðô. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get reqDocumentNeeded => '«Áðð á ðôçûméñţ ţô çôñţîñûé. ng ang mga»';
+
+  @override
+  String get reqInstrumentNeeded =>
+      '«Çĥôôšé ŵĥáţ ķîñð ôf ðôçûméñţ ţĥîš îš ţô çôñţîñûé. ng ang mga sa ay at»';
+
+  @override
+  String get reqReviewIncomplete =>
+      '«Fîñîšĥ ţĥé éářļîéř šţépš ţô šéñð ţĥîš řéqûéšţ. ng ang mga sa ay at»';
 
   @override
   String get reqInstrumentOther => '«Šôméţĥîñğ éļšé ng ang»';

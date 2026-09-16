@@ -201,11 +201,16 @@ class _DocumentStep extends StatelessWidget {
         // the create contract, so a document with no instrument cannot be sent — and being
         // told that at submit, four steps later, is the trap `WN-076` describes.
         onPressed: draft.isComplete(RequestStep.document) ? onAdvance : null,
+        // SF-08 — a disabled control says *why*. These were the step's two introductions
+        // ("Choose whichever is easiest.", "Choose the closest one…"), which explain what
+        // the step is for and name nothing that is missing — and the first of them also
+        // renders as the guidance card a few lines below, so the same sentence appeared
+        // twice on one screen, once as advice and once as a reason.
         disabledReason: draft.isComplete(RequestStep.document)
             ? null
             : draft.documentId == null
-            ? l10n.docAddIntro
-            : l10n.reqInstrumentIntro,
+            ? l10n.reqDocumentNeeded
+            : l10n.reqInstrumentNeeded,
         analyticsAction: 'request_document_chosen',
       ),
       children: <Widget>[
@@ -445,8 +450,11 @@ class _ReviewStep extends StatelessWidget {
         // SF-08: whenever this is not pressable it must say why — including while a
         // submission is in flight, and when no handler was supplied at all.
         onPressed: isSubmitting || !draft.isReadyForReview ? null : onConfirm,
+        // SF-08 again: `isReadyForReview` is every step but this one, so the reason names
+        // the earlier steps rather than the instrument, which is only one of the things
+        // that can be missing.
         disabledReason: !draft.isReadyForReview
-            ? l10n.reqInstrumentIntro
+            ? l10n.reqReviewIncomplete
             : (isSubmitting || onConfirm == null)
             ? l10n.shellLoadingBody
             : null,

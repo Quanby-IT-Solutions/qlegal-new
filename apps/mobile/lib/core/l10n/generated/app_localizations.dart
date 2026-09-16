@@ -2910,6 +2910,24 @@ abstract class AppL10n {
   /// **'Choose the closest one, so your notary knows what they\'re being asked to do.'**
   String get reqInstrumentIntro;
 
+  /// QA-REQ-1 AC1 / SF-08 — why Continue is disabled on the document step when no file has been added. A reason, not the step's introduction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a document to continue.'**
+  String get reqDocumentNeeded;
+
+  /// QA-REQ-1 AC1 / SF-08 — why Continue is disabled once a document is added but its instrument type is not set.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what kind of document this is to continue.'**
+  String get reqInstrumentNeeded;
+
+  /// QA-REQ-1 AC2 / SF-08 — why Send is disabled on review while any earlier step is incomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish the earlier steps to send this request.'**
+  String get reqReviewIncomplete;
+
   /// REQ-1 — the escape from a list of common instruments. Always offered: the catalogue is the common ones, not every one.
   ///
   /// In en, this message translates to:
