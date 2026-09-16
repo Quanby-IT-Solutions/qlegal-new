@@ -30,6 +30,8 @@ class AddDocumentScreen extends StatelessWidget {
     this.rejection,
     this.upload,
     this.onRetryUpload,
+    this.isCameraDenied = false,
+    this.onOpenSettings,
   });
 
   final void Function(DocumentSource source) onChoose;
@@ -50,6 +52,19 @@ class AddDocumentScreen extends StatelessWidget {
   /// Set when the last choice was refused (FR-DOC-03). Shown in place, above the routes,
   /// so the next attempt is made with the reason still on screen.
   final UploadRejection? rejection;
+
+  /// True once the OS has told us the camera is refused (QA-DOC-1 AC5).
+  ///
+  /// **On the screen, not in a snackbar.** The route reported this through
+  /// `ScaffoldMessenger`, and a pushed page here owns no `Scaffold` — `QPage.hierarchical`
+  /// wraps it in a `Builder` and a `ColoredBox`, and neither of this feature's screens is
+  /// one. The message went to the request wizard's `Scaffold` underneath, behind an opaque
+  /// full-screen page, so tapping "Take photos of paper pages" with the camera off did
+  /// nothing observable at all.
+  final bool isCameraDenied;
+
+  /// Opens the OS settings page for the app. AC5's one-tap recovery.
+  final VoidCallback? onOpenSettings;
 
   static String titleFor(AppL10n l10n, DocumentSource source) =>
       switch (source) {
@@ -156,6 +171,54 @@ class AddDocumentScreen extends StatelessWidget {
 
                       if (upload case final UploadTask task) ...<Widget>[
                         UploadProgressCard(task: task, onRetry: onRetryUpload),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      // **AC5's recovery, above the routes.** Two of the three routes
+                      // need no camera at all, so the state is never a dead end (SF-26):
+                      // the copy names Settings and names them.
+                      if (isCameraDenied) ...<Widget>[
+                        Semantics(
+                          liveRegion: true,
+                          child: QCard(
+                            tone: QCardTone.tinted,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.no_photography_outlined,
+                                      color: theme.colorScheme.error,
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Expanded(
+                                      child: Text(
+                                        l10n.docCameraDeniedTitle,
+                                        style: theme.textTheme.titleMedium,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  l10n.docCameraDeniedBody,
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                                if (onOpenSettings case final VoidCallback open) ...<Widget>[
+                                  const SizedBox(height: AppSpacing.sm),
+                                  QButton.secondary(
+                                    label: l10n.docCameraOpenSettings,
+                                    onPressed: open,
+                                    icon: Icons.settings_outlined,
+                                    analyticsAction: 'open_settings_after_camera_denial',
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
                         const SizedBox(height: AppSpacing.md),
                       ],
 

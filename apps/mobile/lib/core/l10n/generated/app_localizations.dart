@@ -2262,6 +2262,24 @@ abstract class AppL10n {
   /// **'You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Word documents and photos. If a page comes out blurry you can retake just that page — you won\'t have to start again.'**
   String get helpTopicAddDocumentBody;
 
+  /// DOC-1 / QA-DOC-1 AC5 — the camera permission was refused, so photographing pages cannot start. Names the cause; the route used to report this into a ScaffoldMessenger with no Scaffold on the page, so the user saw nothing at all.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera is switched off for QLegal'**
+  String get docCameraDeniedTitle;
+
+  /// DOC-1 / QA-DOC-1 AC5 — the recovery. Names the one-tap route to Settings and the two routes that need no camera, so the state is never a dead end (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'Turn the camera on in Settings to photograph your pages. You can also choose a file already on this phone, or from Google Drive or iCloud.'**
+  String get docCameraDeniedBody;
+
+  /// DOC-1 / QA-DOC-1 AC5 — opens the OS settings page for the app. Its own key rather than reusing onbCameraOpenSettings: the onboarding copy belongs to identity verification and must stay free to change without moving this one.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get docCameraOpenSettings;
+
   /// DOC-1 / FR-DOC-01 — a chosen route could not run: no camera, a refused permission, or a picker the platform would not open. Names the other routes because one of them will work.
   ///
   /// In en, this message translates to:

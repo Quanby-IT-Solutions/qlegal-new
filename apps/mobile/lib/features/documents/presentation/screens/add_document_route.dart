@@ -14,6 +14,8 @@ import 'package:mobile/features/documents/domain/upload_task.dart';
 import 'package:mobile/features/documents/presentation/screens/add_document_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/capture_pages_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
+import 'package:mobile/features/onboarding/domain/camera_permission.dart';
+import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 
 part 'add_document_route.g.dart';
 
@@ -55,6 +57,10 @@ class AddDocumentRoute extends ConsumerStatefulWidget {
 class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
   UploadRejection? _rejection;
   bool _busy = false;
+
+  /// The OS has refused the camera, and the user is being offered the way back
+  /// (QA-DOC-1 AC5).
+  bool _cameraDenied = false;
 
   /// The upload the user is waiting on, redrawn on every chunk (`WN-220`).
   ///
@@ -110,8 +116,19 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
 
   Future<void> _choose(DocumentSource source) async {
     if (source == DocumentSource.photos) {
+      // **Asked before the picker opens, not discovered by watching it fail** (AC5).
+      //
+      // `identity_route` has gated its capture screen on this since ONB-7, and documents
+      // never did: it opened `image_picker`, which answers `camera_access_denied` for a
+      // refused permission, and `PlatformDocumentPicker` collapses every reason into
+      // `DocumentChoiceUnavailable`. So a refusal, a restriction on a managed device and
+      // a missing platform channel were one outcome, reported through a snackbar this
+      // route cannot show. The result on a real phone was a tap that did nothing.
+      if (!await _cameraIsUsable()) return;
+
       setState(() {
         _rejection = null;
+        _cameraDenied = false;
         _session = const CaptureSession.empty();
       });
       await _addPage();
@@ -135,6 +152,27 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
       case ChosenDocument file:
         await _finish(<ChosenDocument>[file]);
     }
+  }
+
+  /// Whether photographing may start, offering the way back when it may not.
+  ///
+  /// `notRequested` is prompted through our own seam rather than left to the picker: it
+  /// records that the one iOS prompt has been spent, which is the fact
+  /// `DeviceCameraPermission` exists to keep — a status read alone cannot tell "never
+  /// asked" from "refused" on iOS.
+  Future<bool> _cameraIsUsable() async {
+    final CameraPermission permission = ref.read(cameraPermissionProvider);
+    CameraPermissionStatus status = await permission.status();
+    if (status == CameraPermissionStatus.notRequested) {
+      status = await permission.request();
+    }
+    if (!mounted) return false;
+    if (status == CameraPermissionStatus.granted) return true;
+    setState(() {
+      _cameraDenied = true;
+      _session = null;
+    });
+    return false;
   }
 
   Future<void> _addPage() async {
@@ -236,6 +274,10 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
       onChoose: _busy ? (DocumentSource _) {} : _choose,
       onBack: widget.onBack,
       rejection: _rejection,
+      isCameraDenied: _cameraDenied,
+      onOpenSettings: _cameraDenied
+          ? () => unawaited(ref.read(cameraPermissionProvider).openSettings())
+          : null,
       // Cleared once it is done: the wizard has already taken the id and moved on, and a
       // "Sent" card left behind on the choices reads as something still to deal with.
       upload: upload?.state == UploadState.completed ? null : upload,

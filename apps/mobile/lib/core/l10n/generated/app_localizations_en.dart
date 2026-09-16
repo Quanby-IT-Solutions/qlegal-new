@@ -1237,6 +1237,16 @@ class AppL10nEn extends AppL10n {
       'You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Word documents and photos. If a page comes out blurry you can retake just that page — you won\'t have to start again.';
 
   @override
+  String get docCameraDeniedTitle => 'The camera is switched off for QLegal';
+
+  @override
+  String get docCameraDeniedBody =>
+      'Turn the camera on in Settings to photograph your pages. You can also choose a file already on this phone, or from Google Drive or iCloud.';
+
+  @override
+  String get docCameraOpenSettings => 'Open Settings';
+
+  @override
   String get docSourceUnavailable =>
       'We couldn\'t open that just now. Try one of the other ways to add your document.';
 
@@ -4798,6 +4808,17 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get helpTopicAddDocumentBody =>
       '«Ÿôû çáñ pĥôţôğřápĥ pápéř páğéš ôñé áţ á ţîmé, çĥôôšé á fîļé áļřéáðÿ ôñ ţĥîš pĥôñé, ôř pîçķ ôñé fřôm Ğôôğļé Ðřîvé ôř îÇļôûð. Ŵé áççépţ PÐFš, Ŵôřð ðôçûméñţš áñð pĥôţôš. Îf á páğé çôméš ôûţ bļûřřÿ ÿôû çáñ řéţáķé ĵûšţ ţĥáţ páğé — ÿôû ŵôñ\'ţ ĥávé ţô šţářţ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get docCameraDeniedTitle =>
+      '«Ţĥé çáméřá îš šŵîţçĥéð ôff fôř QĻéğáļ ng ang mga sa ay»';
+
+  @override
+  String get docCameraDeniedBody =>
+      '«Ţûřñ ţĥé çáméřá ôñ îñ Šéţţîñğš ţô pĥôţôğřápĥ ÿôûř páğéš. Ÿôû çáñ áļšô çĥôôšé á fîļé áļřéáðÿ ôñ ţĥîš pĥôñé, ôř fřôm Ğôôğļé Ðřîvé ôř îÇļôûð. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get docCameraOpenSettings => '«Ôpéñ Šéţţîñğš ng ang»';
 
   @override
   String get docSourceUnavailable =>
