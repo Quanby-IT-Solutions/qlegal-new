@@ -31,6 +31,7 @@ import {
 	type AppointmentStatus,
 } from "../lib/labels"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
+import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -63,9 +64,9 @@ function formatAppointmentDate(iso: string): string {
 
 function DetailItem({ label, value }: { label: string; value: React.ReactNode }) {
 	return (
-		<div className="space-y-1">
+		<div className="min-w-0 space-y-1">
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</p>
-			<div className="text-sm font-medium">{value}</div>
+			<div className="text-sm leading-snug font-medium break-words">{value}</div>
 		</div>
 	)
 }
@@ -169,6 +170,65 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const headerScheduleLabel = showPerChildMeetingStarts
 		? "Separate signer meetings"
 		: formatAppointmentDate(appointment.scheduledAt)
+	const displayTitle = formatAppointmentTitleDisplay(appointment.title)
+
+	const headerActions = (
+		<>
+			{appointment.status === "quote_sent" ? (
+				<Button type="button" onClick={() => setQuoteReviewOpen(true)}>
+					Review quote
+				</Button>
+			) : null}
+			{isClientForAppointment ? (
+				<ClientCancelAppointmentButton appointment={appointment} />
+			) : null}
+			{isEnpForAppointment ? (
+				<EnpCancelAppointmentButton
+					appointment={appointment}
+					onCancelled={() => void appointmentQ.refetch()}
+				/>
+			) : null}
+			{showStartAction ? (
+				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
+					Start meeting
+				</Link>
+			) : null}
+			{showPrepareLobbyAction ? (
+				<>
+					<Button
+						type="button"
+						disabled
+						title="Start opens shortly before the scheduled signing time."
+					>
+						Start meeting
+					</Button>
+					<Link
+						href={`/appointments/${appointment.id}/lobby` as Route}
+						className={buttonVariants({ variant: "outline" })}
+					>
+						Prepare lobby
+					</Link>
+				</>
+			) : null}
+			{showJoinAction ? (
+				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
+					Join meeting
+				</Link>
+			) : null}
+			{showSplitRenActions ? (
+				<SplitRenChildMeetingActions
+					childAppointmentIds={childAppointmentIds}
+					slots={appointment.sessionSignerSlots ?? []}
+				/>
+			) : null}
+			{showWaitingForEnp ? (
+				<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
+			) : null}
+			{showKycHint ? (
+				<span className="text-muted-foreground text-xs">Verify identity on Profile to join</span>
+			) : null}
+		</>
+	)
 
 	return (
 		<div className="space-y-5">
@@ -179,118 +239,75 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				onResponded={() => setQuoteReviewOpen(false)}
 			/>
 
-			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-				<div className="space-y-2">
-					<Link
-						href={"/appointments" as Route}
-						className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2")}
-					>
-						Back to appointments
-					</Link>
-					<div className="space-y-2">
-						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl leading-tight font-semibold">{appointment.title}</h1>
-							{isConsultation ? <Badge variant="outline">Consultation</Badge> : null}
-							<Badge variant={STATUS_VARIANT[appointment.status]}>
-								{STATUS_LABELS[appointment.status]}
-							</Badge>
-							{appointment.status === "confirmed" ? (
-								<AppointmentQuotePaymentHoldNotice
-									appointmentId={appointment.id}
-									status={appointment.status}
-								/>
-							) : null}
+			<header className="min-w-0 space-y-4">
+				<Link
+					href={"/appointments" as Route}
+					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2 w-fit")}
+				>
+					Back to appointments
+				</Link>
+
+				<div className="min-w-0 space-y-3">
+					<div className="min-w-0 space-y-2">
+						<h1
+							className="text-foreground max-w-3xl text-xl leading-snug font-semibold text-pretty sm:text-2xl"
+							title={appointment.title}
+						>
+							{displayTitle}
+						</h1>
+						<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+							<div className="flex flex-wrap items-center gap-2">
+								{isConsultation ? <Badge variant="outline">Consultation</Badge> : null}
+								<Badge variant={STATUS_VARIANT[appointment.status]}>
+									{STATUS_LABELS[appointment.status]}
+								</Badge>
+								{appointment.status === "confirmed" ? (
+									<AppointmentQuotePaymentHoldNotice
+										appointmentId={appointment.id}
+										status={appointment.status}
+									/>
+								) : null}
+							</div>
+							<p className="text-muted-foreground text-sm">{headerScheduleLabel}</p>
 						</div>
-						<p className="text-muted-foreground text-sm">{headerScheduleLabel}</p>
 					</div>
-				</div>
 
-				<div className="flex flex-wrap items-center gap-2">
-					{appointment.status === "quote_sent" ? (
-						<Button type="button" onClick={() => setQuoteReviewOpen(true)}>
-							Review quote
-						</Button>
-					) : null}
-					{isClientForAppointment ? (
-						<ClientCancelAppointmentButton appointment={appointment} />
-					) : null}
-					{isEnpForAppointment ? (
-						<EnpCancelAppointmentButton
-							appointment={appointment}
-							onCancelled={() => void appointmentQ.refetch()}
-						/>
-					) : null}
-					{showStartAction ? (
-						<Link
-							href={`/appointments/${appointment.id}/lobby` as Route}
-							className={buttonVariants()}
-						>
-							Start meeting
-						</Link>
-					) : null}
-					{showPrepareLobbyAction ? (
-						<>
-							<Button
-								type="button"
-								disabled
-								title="Start opens shortly before the scheduled signing time."
-							>
-								Start meeting
-							</Button>
-							<Link
-								href={`/appointments/${appointment.id}/lobby` as Route}
-								className={buttonVariants({ variant: "outline" })}
-							>
-								Prepare lobby
-							</Link>
-						</>
-					) : null}
-					{showJoinAction ? (
-						<Link
-							href={`/appointments/${appointment.id}/lobby` as Route}
-							className={buttonVariants()}
-						>
-							Join meeting
-						</Link>
-					) : null}
-					{showSplitRenActions ? (
-						<SplitRenChildMeetingActions
-							childAppointmentIds={childAppointmentIds}
-							slots={appointment.sessionSignerSlots ?? []}
-						/>
-					) : null}
-					{showWaitingForEnp ? (
-						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
-					) : null}
-					{showKycHint ? (
-						<span className="text-muted-foreground text-xs">
-							Verify identity on Profile to join
-						</span>
-					) : null}
+					<div className="flex flex-wrap items-center gap-2">{headerActions}</div>
 				</div>
-			</div>
+			</header>
 
-			<div className="grid gap-4 lg:grid-cols-[1.4fr_0.9fr]">
-				<Card>
+			<div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)]">
+				<Card className="min-w-0">
 					<CardHeader>
 						<AppointmentStatusSummary appointment={appointment} />
 					</CardHeader>
-					<CardContent className="grid gap-4 sm:grid-cols-2">
-						<DetailItem label="Notary" value={appointment.enpName} />
-						<DetailItem label="Client" value={appointment.clientName} />
-						<DetailItem label="Session" value={SESSION_MODE_LABELS[appointment.sessionMode]} />
-						<DetailItem
-							label="Notarization"
-							value={
-								isConsultation
-									? "Consultation"
-									: NOTARIZATION_TYPE_LABELS[appointment.notarizationType]
-							}
-						/>
+					<CardContent className="space-y-5">
+						<div className="grid min-w-0 max-w-2xl gap-x-8 gap-y-4 sm:grid-cols-2">
+							<DetailItem label="Notary" value={appointment.enpName} />
+							<DetailItem label="Client" value={appointment.clientName} />
+							<DetailItem label="Session" value={SESSION_MODE_LABELS[appointment.sessionMode]} />
+							<DetailItem
+								label="Notarization"
+								value={
+									isConsultation
+										? "Consultation"
+										: NOTARIZATION_TYPE_LABELS[appointment.notarizationType]
+								}
+							/>
+							{!isRenSession && !hasSplitRenChildren ? (
+								<div className="sm:col-span-2">
+									<DetailItem
+										label="Schedule"
+										value={formatAppointmentDate(appointment.scheduledAt)}
+									/>
+								</div>
+							) : null}
+							<DetailItem label="Documents" value={documentsLabel} />
+						</div>
 						{isRenSession ? (
 							<RenSignerScheduleEditor appointment={appointment} canEdit={canEditRenSchedules} />
 						) : hasSplitRenChildren ? (
-							<div className="space-y-2 sm:col-span-2">
+							<div className="min-w-0 space-y-2">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 									Signer schedules
 								</p>
@@ -298,20 +315,17 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									Separate signer meetings are scheduled for this appointment.
 								</p>
 							</div>
-						) : (
-							<DetailItem label="Schedule" value={formatAppointmentDate(appointment.scheduledAt)} />
-						)}
+						) : null}
 						{showGuestInviteActions ? (
 							<AppointmentGuestInviteActions
 								appointment={appointment}
 								childAppointmentIds={showPerChildMeetingStarts ? childAppointmentIds : []}
 							/>
 						) : null}
-						<DetailItem label="Documents" value={documentsLabel} />
 					</CardContent>
 				</Card>
 
-				<Card>
+				<Card className="min-w-0">
 					<CardHeader>
 						<CardTitle>Payment and changes</CardTitle>
 						<CardDescription>Current payment, receipt, and notary change status.</CardDescription>

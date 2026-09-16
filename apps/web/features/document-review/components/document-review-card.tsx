@@ -43,6 +43,7 @@ import {
 	subscribePrincipalReviewAttention,
 } from "../lib/principal-review-approved-signal"
 import { downloadReviewFile } from "../lib/review-file-actions"
+import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 
@@ -325,6 +326,7 @@ export function DocumentReviewCard({
 	const showConsultationBadge = isEnp && isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
 	const showEnpReviewQuoteLink = isEnp && r.status === "pending" && Boolean(detailHref)
+	const displayTitle = formatAppointmentTitleDisplay(r.title)
 	const partyLine = isEnp
 		? r.status === "open"
 			? `From ${r.clientName} · shared pool`
@@ -506,10 +508,10 @@ export function DocumentReviewCard({
 					<CardHeader className="border-b pb-3">
 						<div className="flex min-w-0 flex-col gap-2">
 							<CardTitle
-								className="min-w-0 text-sm leading-snug break-words [overflow-wrap:anywhere]"
+								className="min-w-0 text-sm leading-snug break-words"
 								title={r.title}
 							>
-								{r.title}
+								{displayTitle}
 							</CardTitle>
 							<div className="flex shrink-0 flex-wrap items-center gap-1.5">
 								{showConsultationBadge ? (
@@ -611,10 +613,10 @@ export function DocumentReviewCard({
 						<div className="min-w-0 flex-1 space-y-1.5">
 							<div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2">
 								<h3
-									className="min-w-0 flex-1 text-sm leading-snug font-semibold break-words [overflow-wrap:anywhere]"
+									className="min-w-0 flex-1 text-sm leading-snug font-semibold break-words"
 									title={r.title}
 								>
-									{r.title}
+									{displayTitle}
 								</h3>
 								<div className="flex shrink-0 flex-wrap items-center gap-1.5">
 									{showConsultationBadge ? (
