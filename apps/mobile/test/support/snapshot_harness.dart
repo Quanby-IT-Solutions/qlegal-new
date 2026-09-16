@@ -94,6 +94,7 @@ class SnapshotHarness {
     String? fontFamily,
     PumpChrome chrome = PumpChrome.component,
     Future<void> Function(WidgetTester tester)? beforeCapture,
+    String? shellLocation,
   }) async {
     // Disposed in `finally` rather than by `addTearDown`: the framework verifies that no
     // handle is outstanding *before* tear-downs run, so a tear-down would fail every test
@@ -131,6 +132,7 @@ class SnapshotHarness {
           checkAccessibility: checkAccessibility,
           chrome: chrome,
           beforeCapture: beforeCapture,
+          shellLocation: shellLocation,
         );
         heights[scale] = rendered.textHeight;
         targetCounts[scale] = rendered.tapTargets;
@@ -170,6 +172,7 @@ class SnapshotHarness {
     String? fontFamily,
     PumpChrome chrome = PumpChrome.component,
     Future<void> Function(WidgetTester tester)? beforeCapture,
+    String? shellLocation,
   }) {
     return verify(
       tester,
@@ -185,6 +188,7 @@ class SnapshotHarness {
       fontFamily: fontFamily,
       chrome: chrome,
       beforeCapture: beforeCapture,
+      shellLocation: shellLocation,
     );
   }
 
@@ -201,6 +205,7 @@ class SnapshotHarness {
     bool checkAccessibility = true,
     PumpChrome chrome = PumpChrome.component,
     Future<void> Function(WidgetTester tester)? beforeCapture,
+    String? shellLocation,
   }) async {
     final Key key = Key('snapshot-$captureName');
 
@@ -221,6 +226,7 @@ class SnapshotHarness {
       surfaceSize: surfaceSize,
       theme: AppTheme.light(fontFamily: fontFamily),
       chrome: chrome,
+      shellLocation: shellLocation,
     );
 
     // 1 — nothing overflowed during layout. An overflow raises, so a clean run is

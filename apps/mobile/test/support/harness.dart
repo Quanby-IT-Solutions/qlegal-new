@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/navigation/app_shell.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
@@ -67,6 +70,23 @@ Future<void> pumpComponentRaw(WidgetTester tester, Widget child) async {
   await tester.pump(AppMotion.slow);
 }
 
+/// Puts the tabbed shell around a page, so a capture shows the bottom bar the user sees.
+///
+/// **Only the four tabbed screens.** `QAppShell` renders nothing for a route that is not a
+/// `NavDestination`, so passing a pushed route's path is harmless but pointless — Settings,
+/// the invitation landing and the request wizard have no bar in the running app either.
+///
+/// The bar is a `bottomNavigationBar`, so it *reserves* its height rather than floating
+/// over the body: nothing can hide behind it, and the reason to include it is fidelity —
+/// without it a capture shows content occupying space the bar owns, and the screen looks
+/// taller than it is.
+///
+/// `ProviderScope` because `QAppShell` is a `ConsumerWidget`. It is added only when the
+/// shell is asked for, so no existing test gains a scope it did not have.
+Widget _withShell(String? location, Widget page) => location == null
+    ? page
+    : ProviderScope(child: QAppShell(location: location, child: page));
+
 /// How much page chrome the harness puts around the widget under test.
 enum PumpChrome {
   /// A `Scaffold` and a scrolling body — right for a component, which does not own its
@@ -95,6 +115,7 @@ Future<void> pumpComponent(
   Locale locale = AppLocale.english,
   bool boldText = false,
   bool highContrast = false,
+  String? shellLocation,
 }) async {
   await tester.binding.setSurfaceSize(surfaceSize);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -125,7 +146,7 @@ Future<void> pumpComponent(
         ),
         child: RepaintBoundary(
           key: kViewportBoundaryKey,
-          child: switch (chrome) {
+          child: _withShell(shellLocation, switch (chrome) {
             PumpChrome.component => Scaffold(
               body: SafeArea(
                 child: SingleChildScrollView(
@@ -136,7 +157,7 @@ Future<void> pumpComponent(
             ),
             PumpChrome.bare => Scaffold(body: child),
             PumpChrome.page => child,
-          },
+          }),
         ),
       ),
     ),
