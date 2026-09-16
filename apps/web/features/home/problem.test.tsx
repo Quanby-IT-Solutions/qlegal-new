@@ -3,14 +3,6 @@ import { describe, expect, it, vi } from "vitest"
 
 import { Problem } from "./problem"
 
-vi.mock("@/features/home/components/pillars-enp-verify-qr", () => ({
-	PillarsEnpVerifyQr: () => (
-		<a href="/verify/enp-commission" aria-label="Scan QR code to verify ENP commission status">
-			Verify ENP Commission
-		</a>
-	),
-}))
-
 vi.mock("@/features/home/ui/motion-effect", () => ({
 	MotionEffect: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) => {
 		const {
@@ -26,37 +18,40 @@ vi.mock("@/features/home/ui/motion-effect", () => ({
 }))
 
 describe("Problem", () => {
-	it("shows ENP commission QR link and document verification button", () => {
+	it("shows the verified-identity pillars and CTAs", () => {
 		render(<Problem />)
 
 		expect(
-			screen.getByRole("link", { name: /scan qr code to verify enp commission status/i })
-		).toHaveAttribute("href", "/verify/enp-commission")
-
-		const verifyDocLink = screen.getByRole("link", {
-			name: /verify a QLegal notarized document/i,
-		})
-		expect(verifyDocLink).toHaveAttribute("href", "/verify/document")
+			screen.getByRole("heading", {
+				name: /every notarization is securely linked to a verified identity/i,
+			})
+		).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: /let's get started/i })).toHaveAttribute(
+			"href",
+			"/register"
+		)
+		expect(screen.getByRole("link", { name: /request an enterprise demo/i })).toHaveAttribute(
+			"href",
+			"/talk-to-sales"
+		)
+		expect(
+			screen.getByRole("link", { name: /explore notarioph by qlegal for enterprise/i })
+		).toHaveAttribute("href", "/register/business")
+		expect(screen.getByRole("link", { name: /talk to our api team/i })).toHaveAttribute(
+			"href",
+			"/talk-to-sales"
+		)
 	})
 
-	it("uses natural alignment and QLegal branding for the enterprise cards", () => {
+	it("uses NotarioPH by QLegal branding for the enterprise pillars", () => {
 		render(<Problem />)
 
-		const highVolumeCard = screen.getByRole("heading", {
-			name: "High-Volume Notarization",
-		}).parentElement
-		const integrationCard = screen.getByRole("heading", {
-			name: "Enterprise-Ready Integration",
-		}).parentElement
-		const firstCard = screen.getByRole("heading", { name: "Notarize in Minutes" }).parentElement
-
-		expect(highVolumeCard?.querySelector("p")).toHaveClass("text-left")
-		expect(integrationCard?.querySelector("p")).toHaveClass("text-left")
-		expect(firstCard?.querySelector("p")).toHaveClass("text-justify")
-		expect(screen.getByRole("link", { name: "Explore QLegal for Business" })).toHaveAttribute(
-			"href",
-			"/register/business"
-		)
+		expect(
+			screen.getByRole("heading", { name: "Built for High-Volume Notarization" })
+		).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Enterprise-Ready Integration" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Notarize in Minutes" })).toBeInTheDocument()
+		expect(screen.queryByText("Explore QLegal for Business")).not.toBeInTheDocument()
 		expect(screen.queryByText("Explore Quanby Legal for Business")).not.toBeInTheDocument()
 	})
 })

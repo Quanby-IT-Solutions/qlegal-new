@@ -10,7 +10,7 @@ describe("EnpPractice", () => {
 		expect(
 			screen.getByRole("heading", { name: /take your notarial practice online/i })
 		).toBeInTheDocument()
-		expect(screen.getByText(/be part of the notarioph network/i)).toBeInTheDocument()
+		expect(screen.getByText(/be part of the notarioph by qlegal network/i)).toBeInTheDocument()
 		expect(screen.getByText("Digital Workspace")).toBeInTheDocument()
 		expect(screen.getByText("Connect with Clients")).toBeInTheDocument()
 		expect(screen.getByText("Secure Workflows")).toBeInTheDocument()

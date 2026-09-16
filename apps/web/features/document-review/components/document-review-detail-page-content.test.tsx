@@ -102,7 +102,8 @@ vi.mock("@/features/appointments/components/client-cancel-appointment-button", (
 }))
 
 vi.mock("next/navigation", () => ({
-	useRouter: () => ({ push: vi.fn() }),
+	useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+	useSearchParams: () => new URLSearchParams(),
 }))
 
 vi.mock("./document-review-quote-dialog", () => ({
