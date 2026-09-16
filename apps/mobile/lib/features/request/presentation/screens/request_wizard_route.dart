@@ -17,6 +17,7 @@ import 'package:mobile/features/request/data/notary_directory.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/documents/data/document_intake.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
@@ -139,6 +140,28 @@ class RequestSubmissionController extends _$RequestSubmissionController {
     // lose seven answers because one request timed out.
     if (state.hasValue && state.value != null) {
       await ref.read(requestDraftControllerProvider.notifier).clear();
+
+      // **Nothing else tells the list** (QA-DOC-2 F1).
+      //
+      // `WN-161` keeps the four tabs alive, which removed the refetch that switching tabs
+      // used to do by accident, and `WN-183` made a pull the deliberate replacement.
+      // Neither covers a document created while the app is open, so the Documents tab kept
+      // answering with the list it fetched at launch. Watched on a real phone: a request
+      // sent at 14:35:49, the Documents tab opened at 14:35:52, and it said "No documents
+      // yet" -- the same sentence `WN-176` was written to kill, reached by a different
+      // route.
+      //
+      // Refreshing rather than invalidating, because the cached rows are already correct
+      // apart from the new one; invalidating would drop the screen back through its
+      // loading state for a list it is holding.
+      try {
+        await ref.read(documentListControllerProvider.notifier).refresh();
+      } on Object {
+        // **A list that did not refresh is not a failed submission.** The request itself
+        // succeeded and the user is being told so; turning this into an error would report
+        // the wrong thing entirely. The list can say it is out of date, a pull is still
+        // there, and the next launch reads the server anyway.
+      }
     }
   }
 }
