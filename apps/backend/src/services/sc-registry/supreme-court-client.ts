@@ -331,7 +331,20 @@ export async function submitConsolidatedNotarialAct(
 	payload: ScConsolidatedPayload,
 	token: string
 ): Promise<{ nrid: string; nrn: string }> {
-	const resp = await supremeCourtRequest("POST", "/public-use/consolidated", payload, token)
+	let resp: Record<string, unknown>
+	try {
+		resp = await supremeCourtRequest("POST", "/public-use/consolidated", payload, token)
+	} catch (e) {
+		const msg = e instanceof Error ? e.message : String(e)
+		if (/rejected/i.test(msg)) {
+			throw new Error(
+				`${msg} SC rejects consolidated create when the notary or facility is not active. ` +
+					`NPN=${payload.notaryPublicNumber} RN=${payload.rollNumber} NFN=${payload.notaryFacilityNumber}. ` +
+					`Confirm SUPREME_COURT_NFN is the facility number issued for enotary.judiciary.gov.ph/prod (not the old NFN-2025-… value).`
+			)
+		}
+		throw e
+	}
 	const nrid =
 		(typeof resp.notarialRegistryID === "string" && resp.notarialRegistryID) ||
 		(typeof resp.nrid === "string" && resp.nrid) ||

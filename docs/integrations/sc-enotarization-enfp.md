@@ -6,6 +6,8 @@ QLegal integrates with the **Supreme Court of the Philippines eNotarization API*
 
 **Base URL (prod):** `https://enotary.judiciary.gov.ph/prod`
 
+**How to test:** [sc-enotarization-enfp-testing.md](./sc-enotarization-enfp-testing.md) (smoke script, Postman, in-app Sync)
+
 ---
 
 ## Code map

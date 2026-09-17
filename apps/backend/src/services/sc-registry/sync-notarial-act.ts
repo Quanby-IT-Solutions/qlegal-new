@@ -109,6 +109,11 @@ export async function syncNotarialActToSupremeCourt(
 			"ENP profile must include roll number (RN) and notary public number (NPN) before Supreme Court sync."
 		)
 	}
+	if (!nfn) {
+		throw new Error(
+			"SUPREME_COURT_NFN (Notary Facility Number) is required before Supreme Court sync."
+		)
+	}
 
 	const { rawStatus, normalizedStatus } = await queryNotaryCommissionStatus({ token, npn, rn })
 	if (isScCommissionStatusBlocked(normalizedStatus)) {
