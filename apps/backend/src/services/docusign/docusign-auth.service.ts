@@ -60,6 +60,21 @@ export class DocusignAuthService {
 	}
 
 	private async getSession(): Promise<CachedToken> {
+		// Every DocuSign API call reaches the network through here, so this is the one
+		// place that can make the provider switch total. `isConfigured()` only asks
+		// whether the credentials work, and they keep working after the switch — so a
+		// call site that forgets its `usesDocusignForLiveSigning()` gate would sign
+		// through DocuSign silently while the rest of the flow builds DocOnChain
+		// artifacts for the same document. Refusing the token turns that into a loud
+		// failure naming the setting, instead of a half-DocuSign document nobody
+		// notices until the notarized PDF is wrong.
+		if (env.DOCUMENT_SIGNING_PROVIDER !== "docusign") {
+			throw new Error(
+				`DOCUMENT_SIGNING_PROVIDER=${env.DOCUMENT_SIGNING_PROVIDER}, so DocuSign must not be ` +
+					`called. Set DOCUMENT_SIGNING_PROVIDER=docusign to use it.`
+			)
+		}
+
 		if (!this.isConfigured()) {
 			throw new Error("DocuSign is not configured")
 		}
