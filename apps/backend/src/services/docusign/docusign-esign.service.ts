@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common"
+import { describeUnusableDocusignEnvelopeId } from "./lib/docusign-envelope-id.js"
 import docusign from "docusign-esign"
 
 import { docusignEmbeddedReturnUrl, env } from "@/config/env.config"
@@ -356,6 +357,11 @@ export class DocusignEsignService {
 			signedDateTime: string | null
 		}>
 	}> {
+		// The signer-facing read, so it names the vendor that owns the document rather than
+		// letting DocuSign answer with its own error about a malformed GUID.
+		const unusable = describeUnusableDocusignEnvelopeId(envelopeId)
+		if (unusable) throw new Error(unusable)
+
 		const { apiClient, accountId } = await this.auth.getApiClient()
 		const envelopesApi = new docusign.EnvelopesApi(apiClient)
 		const envelope = await envelopesApi.getEnvelope(accountId, envelopeId)
