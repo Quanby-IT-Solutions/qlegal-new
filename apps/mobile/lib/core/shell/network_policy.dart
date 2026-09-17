@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:developer' as developer;
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
@@ -146,7 +145,10 @@ class ShellInterceptor extends Interceptor {
     // builds are tree-shaken out of a release binary — the user-facing guarantee is
     // unchanged, and nothing is logged on a device in the field.
     if (kDebugMode) {
-      developer.log(describeServerRefusal(err, failure), name: 'qlegal.net');
+      // `debugPrint`, not `developer.log`. The latter reaches the Dart VM service — the
+      // `flutter run` console and DevTools — and never appears in `adb logcat`, which is
+      // where anyone debugging a handset actually looks. Written the slow way once already.
+      debugPrint('[qlegal.net] ${describeServerRefusal(err, failure)}');
     }
 
     if (failure.kind == FailureKind.offline) {
