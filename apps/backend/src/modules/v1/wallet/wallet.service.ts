@@ -4,7 +4,6 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm"
 
 import {
 	CLIENT_CANCELLATION_FEE_PHP,
-	TOKEN_PHP_PER_TOKEN,
 	WALLET_REFUND_MIN_PHP,
 	type ClientCancelPreview,
 	type EnpWallet,
@@ -19,7 +18,6 @@ import {
 	appointments,
 	clientCancellationFeeDebts,
 	clientProfiles,
-	clientTokenLedger,
 	clientWalletLedger,
 	clientWallets,
 	enpWalletLedger,
@@ -577,49 +575,23 @@ export class WalletService {
 			.orderBy(desc(paymentIntents.paidAt))
 			.limit(1)
 
-		const creditToTokenPhp = intent ? Math.floor(intent.amount) : 0
-		const creditToTokenTokens = Math.floor(creditToTokenPhp / 30)
-		const tokenCreditRows = await db
-			.select({ remainingValuePhp: clientTokenLedger.remainingValuePhp })
-			.from(clientTokenLedger)
+		const creditToWalletPhp = intent ? Math.floor(intent.amount) : 0
+		const walletBalancePhp = await this.loadAvailableBalancePhp(ctx.userId)
+		const appliedRows = await db
+			.select({ amountPhp: clientWalletLedger.amountPhp, entryType: clientWalletLedger.entryType })
+			.from(clientWalletLedger)
 			.where(
 				and(
-					eq(clientTokenLedger.userId, ctx.userId),
-					inArray(clientTokenLedger.entryType, ["cancel_credit", "cancel_credit_migration"]),
-					isNotNull(clientTokenLedger.remainingValuePhp),
-					gt(clientTokenLedger.remainingValuePhp, 0)
+					eq(clientWalletLedger.appointmentId, appointmentId),
+					inArray(clientWalletLedger.entryType, ["quote_apply", "quote_apply_reversal"])
 				)
 			)
-		const reusableTokenCreditPhp = tokenCreditRows.reduce(
-			(sum, row) => sum + Math.max(0, row.remainingValuePhp ?? 0),
-			0
-		)
-		const reusableTokenCreditTokens = Math.floor(reusableTokenCreditPhp / 30)
-		const tokenCreditAppliedRows = await db
-			.select({
-				entryType: clientTokenLedger.entryType,
-				creditValuePhp: clientTokenLedger.creditValuePhp,
-				metadata: clientTokenLedger.metadata,
-			})
-			.from(clientTokenLedger)
-			.where(
-				and(
-					eq(clientTokenLedger.appointmentId, appointmentId),
-					inArray(clientTokenLedger.entryType, ["quote_apply", "quote_apply_reversal"])
-				)
-			)
-		const tokenCreditAppliedPhp = tokenCreditAppliedRows.reduce((sum, row) => {
-			const amount =
-				typeof row.creditValuePhp === "number"
-					? Math.abs(row.creditValuePhp)
-					: Math.abs(Number((row.metadata as Record<string, unknown> | null)?.appliedPhp ?? 0))
+		const walletAppliedPhp = appliedRows.reduce((sum, row) => {
+			const amount = Math.abs(row.amountPhp)
 			return row.entryType === "quote_apply" ? sum + amount : sum - amount
 		}, 0)
 		/** Applied funds are restored on cancel — fee is deferred to the next quote. */
-		const projectedBalance =
-			reusableTokenCreditPhp +
-			creditToTokenTokens * TOKEN_PHP_PER_TOKEN +
-			Math.max(0, tokenCreditAppliedPhp)
+		const projectedBalance = walletBalancePhp + creditToWalletPhp + Math.max(0, walletAppliedPhp)
 		const deferFeeToNextQuotePhp = cancellationFeePhp
 		const requiresCancellationFeePayment = false
 		const netTokenCreditAfterCancelPhp = projectedBalance
@@ -628,14 +600,15 @@ export class WalletService {
 			appointmentId,
 			isFirstFreeCancellation,
 			cancellationFeePhp,
-			reusableTokenCreditTokens,
-			reusableTokenCreditPhp,
-			creditToTokenPhp,
-			creditToTokenTokens,
+			/** Legacy field names: values are PHP wallet amounts (tokens unused for clients). */
+			reusableTokenCreditTokens: 0,
+			reusableTokenCreditPhp: walletBalancePhp,
+			creditToTokenPhp: creditToWalletPhp,
+			creditToTokenTokens: 0,
 			requiresCancellationFeePayment,
 			deferFeeToNextQuotePhp,
 			netTokenCreditAfterCancelPhp,
-			netTokenCreditAfterCancelTokens: Math.floor(netTokenCreditAfterCancelPhp / 30),
+			netTokenCreditAfterCancelTokens: 0,
 		}
 	}
 
@@ -1376,8 +1349,14 @@ export class WalletService {
 		input: {
 			userId: string
 			amountPhp: number
-			debitEntryType: "quote_apply" | "cancellation_fee" | "refund_pending"
+			debitEntryType:
+				| "quote_apply"
+				| "cancellation_fee"
+				| "refund_pending"
+				| "upload_limit_purchase"
 			appointmentId?: string
+			/** When set, debit ledger rows reference this intent instead of the source credit's. */
+			paymentIntentId?: string | null
 			metadata?: Record<string, unknown>
 		}
 	): Promise<void> {
@@ -1387,7 +1366,7 @@ export class WalletService {
 			.where(
 				and(
 					eq(clientWalletLedger.userId, input.userId),
-					inArray(clientWalletLedger.entryType, ["cancel_credit", "migration"]),
+					inArray(clientWalletLedger.entryType, ["cancel_credit", "migration", "top_up"]),
 					isNotNull(clientWalletLedger.remainingPhp),
 					gt(clientWalletLedger.remainingPhp, 0)
 				)
@@ -1410,7 +1389,10 @@ export class WalletService {
 				amountPhp: -take,
 				entryType: input.debitEntryType,
 				appointmentId: input.appointmentId ?? null,
-				paymentIntentId: credit.paymentIntentId,
+				paymentIntentId:
+					input.paymentIntentId !== undefined
+						? input.paymentIntentId
+						: credit.paymentIntentId,
 				sourceLedgerId: credit.id,
 				metadata: input.metadata ?? null,
 			})
@@ -1422,5 +1404,117 @@ export class WalletService {
 				message: "Insufficient QLegal Wallet credit allocation",
 			})
 		}
+	}
+
+	/** Idempotent credit after AltPayNet wallet_topup succeeds. */
+	async creditFromSucceededTopUp(intent: PaymentIntentRow): Promise<{
+		creditedPhp: number
+		availableBalancePhp: number
+	}> {
+		if (intent.purpose !== "wallet_topup") {
+			return { creditedPhp: 0, availableBalancePhp: await this.loadAvailableBalancePhp(intent.userId) }
+		}
+		if (intent.status !== "succeeded") {
+			return { creditedPhp: 0, availableBalancePhp: await this.loadAvailableBalancePhp(intent.userId) }
+		}
+		const amountPhp = Math.max(0, Math.floor(Number(intent.amount) || 0))
+		if (amountPhp <= 0) {
+			return { creditedPhp: 0, availableBalancePhp: await this.loadAvailableBalancePhp(intent.userId) }
+		}
+
+		return db.transaction(async tx => {
+			const existing = await tx
+				.select({ id: clientWalletLedger.id })
+				.from(clientWalletLedger)
+				.where(
+					and(
+						eq(clientWalletLedger.paymentIntentId, intent.id),
+						eq(clientWalletLedger.entryType, "top_up")
+					)
+				)
+				.limit(1)
+			if (existing[0]) {
+				const bal = await this.loadAvailableBalancePhpTx(tx, intent.userId)
+				return { creditedPhp: 0, availableBalancePhp: bal }
+			}
+
+			const availableBalancePhp = await this.appendLedgerTx(tx, {
+				userId: intent.userId,
+				amountPhp,
+				entryType: "top_up",
+				remainingPhp: amountPhp,
+				paymentIntentId: intent.id,
+				metadata: { source: "wallet_topup" },
+			})
+			return { creditedPhp: amountPhp, availableBalancePhp }
+		})
+	}
+
+	/**
+	 * Debit peso wallet for a document upload-limit upgrade and record a succeeded
+	 * synthetic payment intent so existing entitlement resolution still works.
+	 * Burns FIFO remainingPhp on top_up / cancel_credit / migration credits.
+	 */
+	async debitForUploadLimitUpgrade(input: {
+		userId: string
+		amountPhp: number
+		targetLimitMb: number
+		fromLimitMb: number
+	}): Promise<{ paymentIntentId: string; availableBalancePhp: number }> {
+		const amountPhp = Math.max(0, Math.floor(input.amountPhp))
+		if (amountPhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", { message: "Upgrade amount must be positive" })
+		}
+
+		return db.transaction(async tx => {
+			const balance = await this.loadAvailableBalancePhpTx(tx, input.userId)
+			if (balance < amountPhp) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Insufficient wallet balance (need ₱${amountPhp.toLocaleString("en-PH")}, have ₱${balance.toLocaleString("en-PH")})`,
+				})
+			}
+
+			const now = new Date()
+			const [intent] = await tx
+				.insert(paymentIntents)
+				.values({
+					userId: input.userId,
+					amount: amountPhp,
+					currency: "PHP",
+					status: "succeeded",
+					description: `Document upload limit upgrade to ${input.targetLimitMb} MB (wallet)`,
+					purpose: "document_upload_limit",
+					provider: "wallet",
+					paidAt: now,
+					metadata: {
+						targetLimitMb: input.targetLimitMb,
+						fromLimitMb: input.fromLimitMb,
+						paidWithWallet: true,
+					},
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+
+			if (!intent) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Could not create wallet upload-limit payment",
+				})
+			}
+
+			await this.allocateFromCreditsTx(tx, {
+				userId: input.userId,
+				amountPhp,
+				debitEntryType: "upload_limit_purchase",
+				paymentIntentId: intent.id,
+				metadata: {
+					targetLimitMb: input.targetLimitMb,
+					fromLimitMb: input.fromLimitMb,
+				},
+			})
+
+			const availableBalancePhp = await this.loadAvailableBalancePhpTx(tx, input.userId)
+			return { paymentIntentId: intent.id, availableBalancePhp }
+		})
 	}
 }

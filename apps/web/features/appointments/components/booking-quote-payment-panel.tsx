@@ -4,6 +4,7 @@ import * as React from "react"
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
@@ -27,6 +28,10 @@ import {
 	useCreateBookingQuotePaymentMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useSimulateMeetingPaymentMutation } from "@/features/appointments/api/meeting.hooks"
+import {
+	useApplyWalletToQuoteMutation,
+	useRemoveWalletFromQuoteMutation,
+} from "@/features/appointments/api/wallet.hooks"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import {
 	defaultPaymentBrandLabel,
@@ -88,12 +93,20 @@ export function BookingQuotePaymentPanel({
 	})
 	const createPayment = useCreateBookingQuotePaymentMutation(appointmentId)
 	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
+	const applyWallet = useApplyWalletToQuoteMutation()
+	const removeWallet = useRemoveWalletFromQuoteMutation()
 
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const activeCheckoutBrand = status?.selectedPaymentBrand ?? null
 	const hasActiveCheckout = Boolean(status?.checkoutUrl?.trim() || status?.qrCode?.trim())
+	const walletBalancePhp = Math.max(0, Math.floor(status?.reusableTokenCreditPhp ?? 0))
+	const walletAppliedPhp = Math.max(0, Math.floor(status?.tokenCreditAppliedPhp ?? 0))
+	const walletBusy = applyWallet.isPending || removeWallet.isPending
+	const totalFeePhp = status?.totalFeePhp ?? 0
+	const amountDuePhp =
+		typeof status?.amountDuePhp === "number" ? status.amountDuePhp : Math.max(0, totalFeePhp)
 
 	const syncedCheckoutBrandRef = React.useRef(false)
 	React.useEffect(() => {
@@ -107,7 +120,7 @@ export function BookingQuotePaymentPanel({
 	}, [activeCheckoutBrand, createPayment.isPending, hasActiveCheckout, paid])
 
 	const brandsQ = useBookingQuotePaymentBrandsQuery(appointmentId, {
-		enabled: enabled && statusQ.isSuccess && !paid && !devSimulateEnabled,
+		enabled: enabled && statusQ.isSuccess && !paid && !devSimulateEnabled && amountDuePhp > 0,
 	})
 	const brands = brandsQ.data?.brands
 	const brandsErrorMessage = brandsQ.isError
@@ -235,7 +248,12 @@ export function BookingQuotePaymentPanel({
 	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
 
 	const useLiveCheckout =
-		enabled && !paid && !devSimulateEnabled && Boolean(brands?.length) && !visaClickToPaySelected
+		enabled &&
+		!paid &&
+		!devSimulateEnabled &&
+		amountDuePhp > 0 &&
+		Boolean(brands?.length) &&
+		!visaClickToPaySelected
 
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: useLiveCheckout,
@@ -266,9 +284,6 @@ export function BookingQuotePaymentPanel({
 	}
 
 	const activeBrandLabel = status?.selectedPaymentBrand ?? null
-	const totalFeePhp = status?.totalFeePhp ?? 0
-	const amountDuePhp =
-		typeof status?.amountDuePhp === "number" ? status.amountDuePhp : Math.max(0, totalFeePhp)
 
 	if (paid) {
 		const savedCreditPhp = status?.paidWithTokenCreditPhp ?? 0
@@ -284,7 +299,7 @@ export function BookingQuotePaymentPanel({
 					/>
 					<AlertTitle className="text-emerald-800 dark:text-emerald-200">
 						{paidWithSavedCredit ? (
-							<>Saved payment applied · {formatPhp(savedCreditPhp)}</>
+							<>Wallet applied · {formatPhp(savedCreditPhp)}</>
 						) : (
 							<>Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}</>
 						)}
@@ -292,8 +307,7 @@ export function BookingQuotePaymentPanel({
 					<AlertDescription>
 						{paidWithSavedCredit ? (
 							<p className="text-muted-foreground text-left text-xs leading-relaxed">
-								Your saved balance from a cancelled booking covered this quote. No new checkout was
-								required.
+								Your QLegal Wallet balance covered this quote. No new checkout was required.
 							</p>
 						) : null}
 						<PaymentSettlementHint
@@ -347,6 +361,82 @@ export function BookingQuotePaymentPanel({
 						: " fee"}{" "}
 					— added at checkout (no MDR/VAT on this line).
 				</p>
+			) : null}
+
+			{!paid && (walletBalancePhp > 0 || walletAppliedPhp > 0) ? (
+				<div className="space-y-2 rounded-lg border border-dashed p-3">
+					<div className="flex flex-wrap items-baseline justify-between gap-2">
+						<p className="text-sm font-medium">
+							Wallet
+							{walletBalancePhp > 0 ? (
+								<span className="text-muted-foreground font-normal">
+									{" "}
+									· {formatPhp(walletBalancePhp)} available
+								</span>
+							) : null}
+						</p>
+						{walletAppliedPhp > 0 ? (
+							<p className="text-muted-foreground text-xs">
+								Applied {formatPhp(walletAppliedPhp)}
+								{amountDuePhp > 0 ? ` · ${formatPhp(amountDuePhp)} left to pay` : ""}
+							</p>
+						) : null}
+					</div>
+					<div className="flex flex-wrap gap-2">
+						{walletBalancePhp > 0 && amountDuePhp > 0 ? (
+							<Button
+								type="button"
+								size="sm"
+								disabled={walletBusy || createPayment.isPending}
+								onClick={() => {
+									void applyWallet.mutateAsync(appointmentId).then(
+										result => {
+											if (result?.fullyCovered) onPaid?.()
+										},
+										e =>
+											toast.error(
+												getOrpcMutationErrorMessage(e, "Could not apply wallet balance.")
+											)
+									)
+								}}
+							>
+								{applyWallet.isPending ? "Applying…" : "Apply wallet"}
+							</Button>
+						) : null}
+						{walletAppliedPhp > 0 ? (
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								disabled={walletBusy || createPayment.isPending}
+								onClick={() => {
+									void removeWallet.mutateAsync(appointmentId).then(
+										() => undefined,
+										e =>
+											toast.error(
+												getOrpcMutationErrorMessage(e, "Could not remove wallet balance.")
+											)
+									)
+								}}
+							>
+								{removeWallet.isPending ? "Removing…" : "Remove wallet"}
+							</Button>
+						) : null}
+					</div>
+					{applyWallet.isError ? (
+						<p className="text-destructive text-xs" role="alert">
+							{getOrpcMutationErrorMessage(applyWallet.error, "Could not apply wallet balance.")}
+						</p>
+					) : null}
+					{removeWallet.isError ? (
+						<p className="text-destructive text-xs" role="alert">
+							{getOrpcMutationErrorMessage(
+								removeWallet.error,
+								"Could not remove wallet balance."
+							)}
+						</p>
+					) : null}
+				</div>
 			) : null}
 
 			{devSimulateEnabled ? (

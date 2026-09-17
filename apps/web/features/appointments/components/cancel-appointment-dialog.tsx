@@ -104,7 +104,7 @@ export function CancelAppointmentDialog({
 					{creditToTokenPhp > 0 ? (
 						<div>
 							Your online payment of <strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong>{" "}
-							will be saved as a credit toward your next booking quote.
+							will be saved to your QLegal Wallet as peso credit for your next booking.
 						</div>
 					) : null}
 					{isFirstFreeCancellation ? (
