@@ -35,9 +35,9 @@ export type DocumentReviewQreditLiveDraft = {
 	documentCount: number
 	sessionMode: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
-	/** Client recording opt-in from upload (Principal Recorded Live lines). */
+	/** Client recording opt-in from upload (+1 Qredit on video/REN). */
 	clientRecordingRequested?: boolean
-	/** ENP recording opt-in from quote checkbox (ENP Recorded Live lines). */
+	/** ENP recording opt-in from quote checkbox (+1 Qredit on video/REN). */
 	enpRecordingRequested?: boolean
 }
 
@@ -149,30 +149,27 @@ export function DocumentReviewQreditEstimate({
 	)
 }
 
-export function AppointmentQreditEstimate({
-	appointmentId,
-	expectedSessionSignerCount,
-	enabled = true,
-	className,
-	clientRecordingRequested,
-	enpRecordingRequested,
-	sessionMode,
-	appointmentPurpose = "notarization",
-}: {
-	appointmentId: string
-	expectedSessionSignerCount?: number
-	enabled?: boolean
-	className?: string
-	/**
-	 * When set with sessionMode (e.g. while composing a booking quote), recomputes
-	 * Recorded Live Session lines from live opt-in flags instead of persisted ones.
-	 */
-	clientRecordingRequested?: boolean
-	enpRecordingRequested?: boolean
-	sessionMode?: "remote" | "in_person" | "hybrid"
-	appointmentPurpose?: "notarization" | "consultation"
-}) {
-	const previewQ = useSessionTokenChargePreviewQuery(appointmentId, { enabled })
+export function useAppointmentQreditPreview(
+	appointmentId: string | null | undefined,
+	opts?: {
+		enabled?: boolean
+		expectedSessionSignerCount?: number
+		clientRecordingRequested?: boolean
+		enpRecordingRequested?: boolean
+		sessionMode?: "remote" | "in_person" | "hybrid"
+		appointmentPurpose?: "notarization" | "consultation"
+	}
+) {
+	const previewQ = useSessionTokenChargePreviewQuery(appointmentId, {
+		enabled: opts?.enabled,
+	})
+
+	const clientRecordingRequested = opts?.clientRecordingRequested
+	const enpRecordingRequested = opts?.enpRecordingRequested
+	const sessionMode = opts?.sessionMode
+	const appointmentPurpose = opts?.appointmentPurpose
+	const expectedSessionSignerCount = opts?.expectedSessionSignerCount
+
 	const preview = React.useMemo((): SessionTokenChargePreview | undefined => {
 		if (!previewQ.data) return undefined
 		if (clientRecordingRequested === undefined && enpRecordingRequested === undefined) {
@@ -196,6 +193,47 @@ export function AppointmentQreditEstimate({
 		appointmentPurpose,
 		expectedSessionSignerCount,
 	])
+
+	return {
+		...previewQ,
+		preview,
+		shortfall: sessionQreditShortfall(preview),
+		insufficientQredits: hasInsufficientSessionQredits(preview),
+	}
+}
+
+export function AppointmentQreditEstimate({
+	appointmentId,
+	expectedSessionSignerCount,
+	enabled = true,
+	className,
+	clientRecordingRequested,
+	enpRecordingRequested,
+	sessionMode,
+	appointmentPurpose = "notarization",
+}: {
+	appointmentId: string
+	expectedSessionSignerCount?: number
+	enabled?: boolean
+	className?: string
+	/**
+	 * When set with sessionMode (e.g. while composing a booking quote), recomputes
+	 * recording opt-in Qredit lines from live flags instead of persisted ones.
+	 */
+	clientRecordingRequested?: boolean
+	enpRecordingRequested?: boolean
+	sessionMode?: "remote" | "in_person" | "hybrid"
+	appointmentPurpose?: "notarization" | "consultation"
+}) {
+	const previewQ = useAppointmentQreditPreview(appointmentId, {
+		enabled,
+		expectedSessionSignerCount,
+		clientRecordingRequested,
+		enpRecordingRequested,
+		sessionMode,
+		appointmentPurpose,
+	})
+	const preview = previewQ.preview
 	const count = expectedSessionSignerCount ?? preview?.expectedSessionSignerCount ?? 2
 	const isEstimate = preview?.isEstimate ?? false
 

@@ -20,6 +20,7 @@ import { EnpClientInviteModule } from "./enp-client-invite/enp-client-invite.mod
 import { EnpCommissionApplicationsModule } from "./enp-commission-applications/enp-commission-applications.module"
 import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
 import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
+import { EnterpriseApplicationsModule } from "./enterprise-applications/enterprise-applications.module"
 import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
 import { EventsModule } from "./events/events.module"
 import { FilesModule } from "./files/files.module"
@@ -60,6 +61,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		IntegrationModule,
 		TicketsModule,
 		SalesLeadsModule,
+		EnterpriseApplicationsModule,
 		SecretaryModule,
 		PartnerOrdersModule,
 		EnpPartnerApplicationsModule,

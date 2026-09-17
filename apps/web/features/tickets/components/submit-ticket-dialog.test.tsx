@@ -24,6 +24,33 @@ vi.mock("@/features/tickets/api/tickets.hooks", () => ({
 	useSubmitMyTicketMutation: () => submitTicket,
 }))
 
+/** Base UI menus inside dialogs often fail to open in jsdom; stub the control. */
+vi.mock("@/core/components/radio-dropdown", () => ({
+	RadioDropdown: ({
+		value,
+		onValueChange,
+		options,
+		"aria-label": ariaLabel,
+	}: {
+		value: string
+		onValueChange: (value: string) => void
+		options: readonly { value: string; label: string }[]
+		"aria-label"?: string
+	}) => (
+		<select
+			aria-label={ariaLabel}
+			value={value}
+			onChange={event => onValueChange(event.target.value)}
+		>
+			{options.map(option => (
+				<option key={option.value} value={option.value}>
+					{option.label}
+				</option>
+			))}
+		</select>
+	),
+}))
+
 describe("SubmitTicketDialog", () => {
 	it("submits the selected category for an authenticated ticket", async () => {
 		submitTicket.mutateAsync.mockResolvedValue({
@@ -53,8 +80,7 @@ describe("SubmitTicketDialog", () => {
 		)
 
 		await user.type(screen.getByLabelText("Subject"), "Contract question")
-		await user.click(screen.getByRole("button", { name: "Category" }))
-		await user.click(screen.getByRole("menuitemradio", { name: "Legal" }))
+		await user.selectOptions(screen.getByLabelText("Category"), "legal")
 		await user.type(screen.getByLabelText("Concern"), "Please review this contract.")
 		await user.click(screen.getByRole("button", { name: "Submit ticket" }))
 

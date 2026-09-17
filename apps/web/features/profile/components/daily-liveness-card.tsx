@@ -85,7 +85,7 @@ export function DailyLivenessCard({ profile, onRefetch, className }: DailyLivene
 					<div className="space-y-1">
 						<CardTitle className="text-base">Today&apos;s liveness</CardTitle>
 						<CardDescription>
-							Complete a HyperVerge selfie check once per calendar day (Asia/Manila). REN lobby and
+							Complete a selfie check once per calendar day (Asia/Manila). REN lobby and
 							IEN presence use this daily pass instead of a per-meeting check.
 						</CardDescription>
 					</div>

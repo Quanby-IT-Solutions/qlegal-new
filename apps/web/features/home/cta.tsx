@@ -9,7 +9,7 @@ import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const businessCtas = [
-	{ label: " Join QLegal for Business", href: "/register/business" as Route, primary: true },
+	{ label: "Join QLegal for Business", href: "/register?type=enterprise" as Route, primary: true },
 	{ label: "Talk to Sales", href: "/talk-to-sales" as Route, primary: false },
 	{ label: "Book an Enterprise Demo", href: "/talk-to-sales" as Route, primary: false },
 ] as const
@@ -27,7 +27,7 @@ const plans = [
 			"Pay in Cash or Online",
 			"Electronic documentary stamp purchase",
 			"Secured messaging",
-			"Unlimited Document Upload (<25Mb)",
+			"Unlimited Document Upload (15MB free; upgrade to 25MB or 50MB)",
 			"Secured document upload and Review",
 			"Password-secured Document Verification",
 			"Personal Client Workspace",

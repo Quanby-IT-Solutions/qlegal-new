@@ -91,6 +91,7 @@ import {
 	partnerOrders,
 	paymentIntents,
 	registryActs,
+	enterpriseApplications,
 	salesLeads,
 	secretarySubOrgMemberships,
 	subOrgAdminInvites,
@@ -1234,7 +1235,7 @@ export class AdminService {
 			.where(inArray(enpProfiles.subOrgId, subOrgIds))
 		const [clientTotal] = await db
 			.select({ n: count() })
-			.from(clientProfiles)
+				.from(clientProfiles)
 			.where(inArray(clientProfiles.firmSubOrgId, subOrgIds))
 		const [hvPending] =
 			tenantUserIds.length === 0
@@ -1472,42 +1473,42 @@ export class AdminService {
 		subOrgName: string | null
 	}): AdminUser {
 		const { user: u, enp, client } = row
-		const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
+			const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
 		const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
 
 		let identityStatus: AdminUser["identityStatus"] = "unverified"
 		let certificateStatus: AdminUser["certificateStatus"] = "none"
-		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
+			if (enp) {
+				if (enp.identityStatus === "pending") identityStatus = "pending"
+				else if (enp.identityStatus === "verified") identityStatus = "verified"
+				else if (enp.identityStatus === "failed") identityStatus = "rejected"
 
-			if (enp.certificateStatus === "none") certificateStatus = "none"
-			else if (enp.certificateStatus === "certified") certificateStatus = "active"
-			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
-		}
+				if (enp.certificateStatus === "none") certificateStatus = "none"
+				else if (enp.certificateStatus === "certified") certificateStatus = "active"
+				else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
+			}
 
 		return {
-			id: u.id,
-			email: u.email,
-			name: u.name,
+				id: u.id,
+				email: u.email,
+				name: u.name,
 			phone,
-			role,
-			complianceAuditAccess: u.complianceAuditAccess ?? false,
-			identityStatus,
-			certificateStatus,
-			...(enp
-				? {
-						certificateId: enp.certificateId,
+				role,
+				complianceAuditAccess: u.complianceAuditAccess ?? false,
+				identityStatus,
+				certificateStatus,
+				...(enp
+					? {
+							certificateId: enp.certificateId,
 						hasQlearnCertificate: isQlearnCertificateNumber(enp.certificateId),
-						certificateFileObjectId: enp.certificateFileObjectId,
+							certificateFileObjectId: enp.certificateFileObjectId,
 						courseCompletedAt: enp.courseCompletedAt?.toISOString() ?? null,
-						scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
-						scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
-					}
-				: {}),
-			isActive: u.deletedAt === null,
-			createdAt: u.createdAt.toISOString(),
+							scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
+							scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
+						}
+					: {}),
+				isActive: u.deletedAt === null,
+				createdAt: u.createdAt.toISOString(),
 			subOrgName: enp ? row.subOrgName : null,
 		}
 	}
@@ -2678,7 +2679,10 @@ export class AdminService {
 		return this.toAdminTicket(updated)
 	}
 
-	private toAdminSalesLead(row: typeof salesLeads.$inferSelect): AdminSalesLead {
+	private toAdminSalesLead(
+		row: typeof salesLeads.$inferSelect,
+		enterpriseApplicationId: string | null = null
+	): AdminSalesLead {
 		return {
 			id: row.id,
 			firstName: row.firstName,
@@ -2690,6 +2694,7 @@ export class AdminService {
 			helpTopic: row.helpTopic,
 			helpDetails: row.helpDetails,
 			status: row.status,
+			enterpriseApplicationId,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
 		}
@@ -2745,7 +2750,13 @@ export class AdminService {
 			throw new NotFoundException(`Sales lead ${id} not found`)
 		}
 
-		return this.toAdminSalesLead(row)
+		const [application] = await db
+			.select({ id: enterpriseApplications.id })
+			.from(enterpriseApplications)
+			.where(eq(enterpriseApplications.salesLeadId, id))
+			.limit(1)
+
+		return this.toAdminSalesLead(row, application?.id ?? null)
 	}
 
 	async updateSalesLeadStatus(id: number, status: AdminSalesLead["status"], actorUserId: string) {
