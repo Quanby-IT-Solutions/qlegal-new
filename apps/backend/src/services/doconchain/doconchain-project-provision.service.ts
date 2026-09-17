@@ -9,7 +9,8 @@ import { renderNotarialStampPdf } from "@/services/notarized-pdf/render-notarial
 import { db } from "@/common/database/database.client"
 import {
 	doconchainDevMockOnFailure,
-	publicAppUrl,
+	env,
+	publicAppUrlForDoconchainCommissionQr,
 	usesDocusignForLiveSigning,
 } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
@@ -18,6 +19,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
 import {
 	buildDoconchainStampJsonFromEnpRow,
+	describeDoconchainStampQuanbyUrl,
 	type AppointmentSessionMode,
 	type DoconchainNotarialBookStampFields,
 	type DoconchainStampLayout,
@@ -26,6 +28,10 @@ import { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-d
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
 import { DOCONCHAIN_UPLOAD_FILENAME } from "./doconchain-multipart"
+import {
+	ensureDoconchainEnpMembershipForProjectCreate,
+	isDoconchainUnauthorizedError,
+} from "./lib/ensure-doconchain-enp-project-access"
 
 export type DoconchainProjectCreateResult = {
 	uuid: string
@@ -133,6 +139,13 @@ export class DoconchainProjectProvisionService {
 		if (!commission.ok) {
 			throw new Error(commission.detail)
 		}
+		const rollNo = enp.rollNo?.trim() ?? ""
+		const commissionNo = enp.npnCommissionNo?.trim() ?? ""
+		if (!rollNo || !commissionNo) {
+			throw new Error(
+				"ENP roll number and NPN commission number are required on the profile before notarizing. Update Profile → Commission details so the seal QR can link to commission status."
+			)
+		}
 		if (!args.subOrgIds.length) {
 			throw new Error("No sub-organization context for file access")
 		}
@@ -147,7 +160,7 @@ export class DoconchainProjectProvisionService {
 			layout: args.stampLayout ?? "presigned",
 			notarialBook: args.notarialBook,
 			entryNumber: args.entryNumber,
-			publicAppUrl: publicAppUrl(),
+			publicAppUrl: publicAppUrlForDoconchainCommissionQr(),
 		})
 
 		if (usesDocusignForLiveSigning(signingMode)) {
@@ -168,65 +181,106 @@ export class DoconchainProjectProvisionService {
 		)
 		const pdf = await readableToBuffer(stream)
 		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
+		const quanbyUrl = describeDoconchainStampQuanbyUrl(docStamp)
+		const commissionQrOrigin = (() => {
+			try {
+				return quanbyUrl ? new URL(quanbyUrl).origin : null
+			} catch {
+				return null
+			}
+		})()
+		if (!quanbyUrl?.includes("commission=") || !quanbyUrl.includes("roll=")) {
+			this.log.warn(
+				`DC stamp quanby_url missing commission/roll query params ${args.logContext} enpUserId=${args.enpUserId} quanbyUrl=${quanbyUrl ?? "—"}`
+			)
+		} else {
+			this.log.log(
+				`DC stamp quanby_url ${args.logContext} enpUserId=${args.enpUserId} quanbyUrl=${quanbyUrl} origin=${commissionQrOrigin ?? "—"}`
+			)
+			if (env.DOCONCHAIN_API_URL?.includes("sb-api2.doconchain.com")) {
+				this.log.warn(
+					`DC prelive (sb-api2): ENP Commission QR requires DocOnChain partner config for quanby_url on org ${env.DOCONCHAIN_ORGANIZATION_ID ?? "—"}. If the seal QR still opens sb-app DOC Verify, ask DocOnChain to enable Quanby commission redirect on prelive.`
+				)
+			}
+		}
 		const devMock = doconchainDevMockOnFailure()
 		const tokenOpts = {
 			allowOrgFallback: false,
 			preferGenerated: true,
 			allowMock: devMock || !this.dc.isConfigured(),
 		}
-		const maxCreateAttempts = 3
-		// One password for the whole create/retry series so DC + our DB never drift across attempts.
+		const maxCreateAttempts = 2
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
+		let membershipEnsured = false
+
+		const ensureMembership = async (force = false) => {
+			if (membershipEnsured && !force) return
+			await ensureDoconchainEnpMembershipForProjectCreate(this.dc, {
+				enpUserId: args.enpUserId,
+				email: enp.email.trim(),
+				firstName: enp.firstName?.trim() ?? "",
+				lastName: enp.lastName?.trim() ?? "",
+			})
+			membershipEnsured = true
+		}
+
+		await ensureMembership()
 
 		for (let attempt = 0; attempt < maxCreateAttempts; attempt++) {
-			// Reuse the ENP JWT across create retries. Reminting revokes the prior DocOnChain
-			// api_token and kills short links that depended on it (SESSION ENDED).
 			const token = await this.dc.getAccessToken(enp.email, tokenOpts)
 			if (this.dc.isSensitiveLoggingEnabled()) {
 				this.log.warn(`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`)
 			}
-			const { uuid } = await this.dc.createProjectFromPdf({
-				token,
-				pdf,
-				// Adapter forces DOCONCHAIN_UPLOAD_FILENAME; title is never used in multipart.
-				filename: DOCONCHAIN_UPLOAD_FILENAME,
-				documentStampJson: docStamp,
-				creatorAsViewer: args.creatorAsViewer ?? false,
-				userListEditable: false,
-				projectType: "DOCUMENT",
-				documentPassword,
-				allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
-			})
+
+			let uuid: string
+			try {
+				const created = await this.dc.createProjectFromPdf({
+					token,
+					pdf,
+					filename: DOCONCHAIN_UPLOAD_FILENAME,
+					documentStampJson: docStamp,
+					creatorAsViewer: args.creatorAsViewer ?? false,
+					userListEditable: false,
+					projectType: "DOCUMENT",
+					documentPassword,
+					allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
+				})
+				uuid = created.uuid
+			} catch (createErr) {
+				const msg = createErr instanceof Error ? createErr.message : String(createErr)
+				if (isDoconchainUnauthorizedError(msg) && attempt < maxCreateAttempts - 1) {
+					this.log.warn(
+						`DC create unauthorized ${args.logContext} email=${enp.email}; ensuring membership and retrying (${attempt + 2}/${maxCreateAttempts})`
+					)
+					await this.dc.clearTokenCacheForEmail(enp.email)
+					membershipEnsured = false
+					await ensureMembership(true)
+					continue
+				}
+				throw createErr
+			}
 
 			if (token.startsWith("mock_dc_token_")) {
 				return { uuid, documentPassword }
 			}
 
+			// Soft-accept on prelive: flag=0 is common; notario opens plot anyway and normalizes.
 			const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
 				token,
 				projectUuid: uuid,
 			})
-			if (apiIntegrated !== false) {
-				if (this.dc.isSensitiveLoggingEnabled()) {
-					this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
-				} else {
-					this.log.debug(
-						`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"} password=set`
-					)
-				}
-				return { uuid, documentPassword }
-			}
-
-			if (attempt < maxCreateAttempts - 1) {
+			if (apiIntegrated === false) {
 				this.log.warn(
-					`DC project ${args.logContext} uuid=…${uuid.slice(-12)} has is_api_integration=0; retrying create (${attempt + 2}/${maxCreateAttempts})`
+					`DC project ${args.logContext} uuid=…${uuid.slice(-12)} reports is_api_integration=0; accepting create (plot will normalize ENTERPRISE_API workspace params)`
 				)
-				continue
 			}
-
-			this.log.warn(
-				`DC project ${args.logContext} uuid=…${uuid.slice(-12)} still has is_api_integration=0 after ${maxCreateAttempts} attempts`
-			)
+			if (this.dc.isSensitiveLoggingEnabled()) {
+				this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
+			} else {
+				this.log.debug(
+					`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"} password=set`
+				)
+			}
 			return { uuid, documentPassword }
 		}
 

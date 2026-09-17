@@ -5,17 +5,28 @@ import { ClientDashboardGuidesMenu } from "@/features/guided-tours/components/cl
 import { StartEnpDashboardTourButton } from "@/features/guided-tours/components/start-enp-dashboard-tour-button"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
 
+function welcomeTitleFromProfile(profile: UserProfile | null): string {
+	const parts = profile?.name?.trim().split(/\s+/).filter(Boolean) ?? []
+	if (parts.length === 0) return "Welcome back"
+
+	if (profile?.role === "enp") {
+		const lastName = parts.length > 1 ? parts[parts.length - 1] : parts[0]
+		return `Welcome back, Atty ${lastName}`
+	}
+
+	return `Welcome back, ${parts[0]}`
+}
+
 export function DashboardHeader({ initialProfile }: { initialProfile: UserProfile | null }) {
 	const isEnp = initialProfile?.role === "enp"
-	const firstName = initialProfile?.name?.trim().split(/\s+/)[0]
-	const welcomeTitle = firstName ? `Welcome back, ${firstName}` : "Welcome back"
+	const welcomeTitle = welcomeTitleFromProfile(initialProfile)
 
 	return (
 		<PageHeader
 			title={welcomeTitle}
 			description={
 				isEnp
-					? "Certification, KYC, Supreme Court commission status, and shortcuts to appointments and QuickSign."
+					? "Certification, KYC, Supreme Court commission status, and shortcuts to appointments and IEN sessions."
 					: undefined
 			}
 			actions={

@@ -22,10 +22,6 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
-import {
-	downloadLmsCertificate,
-	isLmsCertificateDownloadAvailable,
-} from "@/features/integration/lib/lms-certificate-download"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
@@ -35,6 +31,7 @@ import {
 } from "@/features/profile/lib/validate-notarial-credentials"
 
 import { AttestationTemplateProfileCard } from "./attestation-template-profile-card"
+import { DailyLivenessCard } from "./daily-liveness-card"
 import { EditableCard } from "./editable-card"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
@@ -277,17 +274,25 @@ export function ProfilePageContent({
 
 	React.useEffect(() => {
 		const focus = searchParams.get("focus")
-		if (focus !== "kyc" && focus !== "notarial" && focus !== "tokens" && focus !== "attestation") {
+		if (
+			focus !== "kyc" &&
+			focus !== "liveness" &&
+			focus !== "notarial" &&
+			focus !== "tokens" &&
+			focus !== "attestation"
+		) {
 			return
 		}
 		const targetId =
 			focus === "kyc"
 				? "profile-kyc-verification"
-				: focus === "notarial"
-					? "profile-notarial-credentials"
-					: focus === "attestation"
-						? "profile-attestation-text"
-						: "profile-tokens"
+				: focus === "liveness"
+					? "profile-daily-liveness"
+					: focus === "notarial"
+						? "profile-notarial-credentials"
+						: focus === "attestation"
+							? "profile-attestation-text"
+							: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -424,7 +429,6 @@ export function ProfilePageContent({
 		profile.role === "admin" ||
 		profile.role === "super_admin" ||
 		profile.role === "sub_org_admin"
-	const isCertified = isEnp && profile.certificateStatus === "active"
 	const showPersonalAddress = isClient || isEnp
 
 	const accountTypeCard = (
@@ -912,35 +916,6 @@ export function ProfilePageContent({
 		</div>
 	) : null
 
-	const certificateCard =
-		isEnp && isCertified ? (
-			<Card className="border-border/80 shadow-sm">
-				<CardHeader>
-					<CardTitle>Certificate</CardTitle>
-				</CardHeader>
-				<CardContent className="space-y-4">
-					<p className="text-muted-foreground text-sm">
-						Your ENP certificate is available for download.
-					</p>
-					<Button
-						variant="outline"
-						className="w-full"
-						onClick={() => {
-							if (isLmsCertificateDownloadAvailable(profile.certificateId)) {
-								void downloadLmsCertificate()
-								return
-							}
-							toast.message("Certificate PDF", {
-								description: "Download will be available from your certification record.",
-							})
-						}}
-					>
-						Download my certificate
-					</Button>
-				</CardContent>
-			</Card>
-		) : null
-
 	if (isEnp) {
 		return (
 			<div className="flex flex-col gap-5">
@@ -962,7 +937,9 @@ export function ProfilePageContent({
 							onRefetch={refetchProfile}
 							className="flex h-full flex-col"
 						/>
-						{certificateCard}
+						{profile.dailyLivenessRequired ? (
+							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
+						) : null}
 						<div id={tourAnchors.profileDocumentTypes} className="scroll-mt-24">
 							<EnpDocumentTypesCard />
 						</div>
@@ -982,7 +959,12 @@ export function ProfilePageContent({
 		<div className="space-y-6">
 			{accountTypeCard}
 			{profile.role === "client" || isEnpLike ? (
-				<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+				<>
+					<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+					{profile.dailyLivenessRequired ? (
+						<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
+					) : null}
+				</>
 			) : null}
 			{personalInformationCard}
 		</div>

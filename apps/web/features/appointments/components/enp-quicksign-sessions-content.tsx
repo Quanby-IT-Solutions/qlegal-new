@@ -57,7 +57,7 @@ export function EnpQuicksignSessionsContent() {
 
 	function handleResume(project: QuicksignProject) {
 		primeQuicksignProjectResume(project.id, { ienFromReview: true })
-		router.push("/quicksign" as Route)
+		router.push("/ien-session" as Route)
 	}
 
 	return (
@@ -79,10 +79,10 @@ export function EnpQuicksignSessionsContent() {
 				<div className="text-muted-foreground space-y-3 rounded-lg border border-dashed p-8 text-center text-sm">
 					<p>No in-progress in-person sessions.</p>
 					<Link
-						href={"/quicksign" as Route}
+						href={"/ien-session" as Route}
 						className={cn(buttonVariants({ size: "sm" }), "inline-flex")}
 					>
-						Start QuickSign
+						Start IEN Session
 					</Link>
 				</div>
 			) : (

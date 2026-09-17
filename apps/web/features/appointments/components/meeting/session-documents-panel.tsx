@@ -58,6 +58,7 @@ import { orpc } from "@/services/orpc/client"
 import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
+import { canUploadMeetingDocuments } from "@/features/appointments/lib/consultation-meeting-access"
 import {
 	canDownloadSessionChargesReceipt,
 	lineItemsFromAttachments,
@@ -84,6 +85,7 @@ import {
 	useLinkMeetingDocumentMutation,
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
+	useMeetingEnpKycIdQuery,
 	useMeetingSignerParticipantsQuery,
 	useMeetingSigningUpdatedSync,
 	usePrincipalMeetingDocumentUploadMutation,
@@ -97,6 +99,7 @@ import {
 } from "../../lib/meeting-access"
 import { DocumentActions } from "./document/document-actions"
 import type { SignerParticipant } from "./document/meeting-signer-types"
+import { DocumentPreviewWithKycDialog } from "./document-preview-with-kyc-dialog"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import { MeetingPaymentStatusStrip } from "./meeting-payment-status-strip"
 import { SessionChargesExportButtons } from "./session-charges-export-buttons"
@@ -459,8 +462,10 @@ function DocumentInstrumentCard({
 	isInPersonQuickSign,
 	sessionPollsDoconchain,
 	isConsultationViewOnly = false,
+	documentFeesEditable,
 	sessionMode,
 	clientUserId,
+	expectedSessionSignerCount,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -486,8 +491,10 @@ function DocumentInstrumentCard({
 	sessionPollsDoconchain: boolean
 	/** Consultation REN: documents are view-only; DocOnChain/signing is disabled. */
 	isConsultationViewOnly?: boolean
+	documentFeesEditable: boolean
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	clientUserId?: string
+	expectedSessionSignerCount?: number
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(
 		isConsultationViewOnly ? undefined : meetingId,
@@ -557,6 +564,42 @@ function DocumentInstrumentCard({
 	const [feeDraft, setFeeDraft] = React.useState(() => feeDraftFromFeePhp(attachment.feePhp))
 	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
+	const [originalPreviewOpen, setOriginalPreviewOpen] = React.useState(false)
+	const [notarizedPreviewOpen, setNotarizedPreviewOpen] = React.useState(false)
+	const useInAppOriginalPreview = sessionMode === "remote" || sessionMode === "hybrid"
+	/** Clients/signers on REN/hybrid: sealed PDF opens in-app with ENP ID (not a new tab). */
+	const useClientNotarizedInAppPreview = useInAppOriginalPreview && !isEnp
+	const documentPreviewOpen = originalPreviewOpen || notarizedPreviewOpen
+	const showEnpKycInPreview = useInAppOriginalPreview && !isEnp
+	const enpKycQ = useMeetingEnpKycIdQuery(meetingId, {
+		enabled: documentPreviewOpen && showEnpKycInPreview,
+	})
+	const enpDisplayName =
+		enpKycQ.data?.enpName?.trim() ||
+		participants.find(p => p.role === "enp")?.displayName?.trim() ||
+		"Notary"
+	const enpKycPanel = showEnpKycInPreview
+		? {
+				name: enpDisplayName,
+				governmentIdType: enpKycQ.data?.governmentIdType?.trim() || null,
+				front: enpKycQ.data?.front
+					? {
+							url: enpKycQ.data.front.url,
+							contentType: enpKycQ.data.front.contentType,
+						}
+					: null,
+				back: enpKycQ.data?.back
+					? {
+							url: enpKycQ.data.back.url,
+							contentType: enpKycQ.data.back.contentType,
+						}
+					: null,
+				loading: enpKycQ.isLoading,
+				error: enpKycQ.isError,
+				emptyMessage: "No KYC ID image is on file for this notary yet.",
+				errorMessage: "Could not load the notary’s KYC ID for this meeting.",
+			}
+		: null
 	const isCreatingProjectThis =
 		createProject.isPending && createProject.variables?.fileObjectId === attachment.fileObjectId
 	const assignedSignerCount = assignments?.signers.length ?? 0
@@ -640,6 +683,10 @@ function DocumentInstrumentCard({
 	}
 
 	async function handleViewNotarizedPdf() {
+		if (useClientNotarizedInAppPreview) {
+			setNotarizedPreviewOpen(true)
+			return
+		}
 		setNotarizedPdfOpening(true)
 		try {
 			await viewNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
@@ -666,7 +713,7 @@ function DocumentInstrumentCard({
 	}
 
 	const metaLine = [typeLabel, sizeText, mimeLabel(attachment.mimeType)].join(" · ")
-	const showFeeEditor = !isConsultationViewOnly && isEnp && !signingComplete
+	const showFeeEditor = !isConsultationViewOnly && isEnp && documentFeesEditable && !signingComplete
 	const showFeeReadOnly =
 		!showFeeEditor &&
 		!isConsultationViewOnly &&
@@ -675,6 +722,7 @@ function DocumentInstrumentCard({
 		savedFeePhp > 0
 
 	return (
+		<>
 		<Card data-size="sm" className="flex min-h-0 flex-col gap-3 overflow-visible py-3 shadow-sm">
 			<CardHeader className="gap-1 px-3 pb-0">
 				<div className="flex items-start justify-between gap-2">
@@ -706,18 +754,31 @@ function DocumentInstrumentCard({
 			<CardContent className="flex flex-1 flex-col gap-3 px-3 pt-0 pb-4">
 				{isConsultationViewOnly ? (
 					<div className="flex flex-wrap items-center gap-2">
-						<a
-							href={originalHref}
-							target="_blank"
-							rel="noopener noreferrer"
-							title="View document (requires sign-in)"
-							className={cn(
-								buttonVariants({ variant: "outline", size: "sm" }),
-								"inline-flex h-8 text-xs"
-							)}
-						>
-							View
-						</a>
+						{useInAppOriginalPreview ? (
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								className="h-8 text-xs"
+								title="View document"
+								onClick={() => setOriginalPreviewOpen(true)}
+							>
+								View
+							</Button>
+						) : (
+							<a
+								href={originalHref}
+								target="_blank"
+								rel="noopener noreferrer"
+								title="View document (requires sign-in)"
+								className={cn(
+									buttonVariants({ variant: "outline", size: "sm" }),
+									"inline-flex h-8 text-xs"
+								)}
+							>
+								View
+							</a>
+						)}
 						<a
 							href={originalHref}
 							download={downloadName}
@@ -871,18 +932,31 @@ function DocumentInstrumentCard({
 								)
 							) : isPreSigned ? (
 								<>
-									<a
-										href={originalHref}
-										target="_blank"
-										rel="noopener noreferrer"
-										title="Pre-signed document (requires sign-in)"
-										className={cn(
-											buttonVariants({ variant: "outline", size: "sm" }),
-											"inline-flex h-8 text-xs"
-										)}
-									>
-										View
-									</a>
+									{useInAppOriginalPreview ? (
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="h-8 text-xs"
+											title="Pre-signed document"
+											onClick={() => setOriginalPreviewOpen(true)}
+										>
+											View
+										</Button>
+									) : (
+										<a
+											href={originalHref}
+											target="_blank"
+											rel="noopener noreferrer"
+											title="Pre-signed document (requires sign-in)"
+											className={cn(
+												buttonVariants({ variant: "outline", size: "sm" }),
+												"inline-flex h-8 text-xs"
+											)}
+										>
+											View
+										</a>
+									)}
 									<a
 										href={originalHref}
 										download={downloadName}
@@ -952,18 +1026,31 @@ function DocumentInstrumentCard({
 								)
 							) : (
 								<>
-									<a
-										href={originalHref}
-										target="_blank"
-										rel="noopener noreferrer"
-										title="Original upload (requires sign-in)"
-										className={cn(
-											buttonVariants({ variant: "outline", size: "sm" }),
-											"inline-flex h-8 text-xs"
-										)}
-									>
-										View
-									</a>
+									{useInAppOriginalPreview ? (
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="h-8 text-xs"
+											title="Original upload"
+											onClick={() => setOriginalPreviewOpen(true)}
+										>
+											View
+										</Button>
+									) : (
+										<a
+											href={originalHref}
+											target="_blank"
+											rel="noopener noreferrer"
+											title="Original upload (requires sign-in)"
+											className={cn(
+												buttonVariants({ variant: "outline", size: "sm" }),
+												"inline-flex h-8 text-xs"
+											)}
+										>
+											View
+										</a>
+									)}
 									<a
 										href={originalHref}
 										download={downloadName}
@@ -1089,12 +1176,43 @@ function DocumentInstrumentCard({
 								presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
 								sessionMode={sessionMode}
 								clientUserId={clientUserId}
+								expectedSessionSignerCount={expectedSessionSignerCount}
+								documentExpectedSessionSignerCount={attachment.expectedSessionSignerCount}
 							/>
 						) : null}
 					</>
 				) : null}
 			</CardContent>
 		</Card>
+		{useInAppOriginalPreview ? (
+			<>
+				<DocumentPreviewWithKycDialog
+					open={originalPreviewOpen}
+					onOpenChange={setOriginalPreviewOpen}
+					fileObjectId={attachment.fileObjectId}
+					displayName={docName}
+					description={
+						showEnpKycInPreview
+							? "Review the document alongside the notary’s government ID."
+							: "Review the uploaded document."
+					}
+					kyc={enpKycPanel}
+				/>
+				{useClientNotarizedInAppPreview ? (
+					<DocumentPreviewWithKycDialog
+						open={notarizedPreviewOpen}
+						onOpenChange={setNotarizedPreviewOpen}
+						pdfSourceUrl={notarizedViewHref}
+						downloadPdfSourceUrl={notarizedDownloadHref}
+						downloadFilename={notarizedDownloadName}
+						displayName={docName}
+						description="Review the notarized document alongside the notary’s government ID."
+						kyc={enpKycPanel}
+					/>
+				) : null}
+			</>
+		) : null}
+		</>
 	)
 }
 
@@ -1223,10 +1341,19 @@ export function SessionDocumentsPanel({
 	)
 	const currentUserId = profile?.id
 	const currentUserEmail = profile?.email
-	const canUploadDocuments = isEnp || (isClient && !isGuestParticipant && items.length === 0)
+	const canUploadDocuments = canUploadMeetingDocuments({
+		isConsultation: isConsultationViewOnly,
+		isEnp,
+		isClient,
+		isGuestParticipant,
+		documentCount: items.length,
+	})
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
-	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus)
+	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus, {
+		isConsultation: isConsultationViewOnly,
+	})
+	const documentFeesEditable = !uploadsLocked
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 
 	const pendingInitiationDocs = React.useMemo(
@@ -1348,21 +1475,35 @@ export function SessionDocumentsPanel({
 					)
 					return
 				}
-				if (payload.feePhp === null || payload.feePhp === undefined || payload.feePhp <= 0) {
-					toast.error("Enter a notarization fee greater than zero (PHP).")
-					return
+				if (isConsultationViewOnly) {
+					const { fileObjectId } = await uploadAppointmentAttachmentFile({
+						file: payload.file,
+						subOrgId,
+					})
+					await linkDoc.mutateAsync({
+						fileObjectId,
+						documentName: payload.documentName,
+						documentType: payload.documentType,
+						enpDocumentTypeId: payload.enpDocumentTypeId,
+						feePhp: 0,
+					})
+				} else {
+					if (payload.feePhp === null || payload.feePhp === undefined || payload.feePhp <= 0) {
+						toast.error("Enter a notarization fee greater than zero (PHP).")
+						return
+					}
+					const { fileObjectId } = await uploadAppointmentAttachmentFile({
+						file: payload.file,
+						subOrgId,
+					})
+					await linkDoc.mutateAsync({
+						fileObjectId,
+						documentName: payload.documentName,
+						documentType: payload.documentType,
+						enpDocumentTypeId: payload.enpDocumentTypeId,
+						feePhp: payload.feePhp,
+					})
 				}
-				const { fileObjectId } = await uploadAppointmentAttachmentFile({
-					file: payload.file,
-					subOrgId,
-				})
-				await linkDoc.mutateAsync({
-					fileObjectId,
-					documentName: payload.documentName,
-					documentType: payload.documentType,
-					enpDocumentTypeId: payload.enpDocumentTypeId,
-					feePhp: payload.feePhp,
-				})
 			} else {
 				await principalUpload.mutateAsync({
 					file: payload.file,
@@ -1403,8 +1544,10 @@ export function SessionDocumentsPanel({
 				isInPersonQuickSign={isInPersonQuickSign}
 				sessionPollsDoconchain={sessionPollsDoconchain}
 				isConsultationViewOnly={isConsultationViewOnly}
+				documentFeesEditable={documentFeesEditable}
 				sessionMode={appointment?.sessionMode}
 				clientUserId={appointment?.clientId}
+				expectedSessionSignerCount={appointment?.expectedSessionSignerCount}
 			/>
 		))
 	}
@@ -1416,7 +1559,7 @@ export function SessionDocumentsPanel({
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
 						{isConsultationViewOnly
-							? "Consultation session — both parties can view and download the documents below. DocOnChain signing is not available."
+							? "Consultation session — you and the client can upload, view, and download documents here. DocOnChain signing is not available."
 							: uploadsLocked
 								? "Session payment is complete. You can continue signing and reviewing session documents."
 								: isEnp
@@ -1618,6 +1761,7 @@ export function SessionDocumentsPanel({
 					}}
 					isSubmitting={isUploadSubmitting}
 					isEnp={isEnp}
+					consultationMode={isConsultationViewOnly}
 					bookedDocumentType={uploadTarget}
 					defaultFeePhp={uploadTarget?.pricePhpSnapshot}
 					notarizationType={appointment.notarizationType}

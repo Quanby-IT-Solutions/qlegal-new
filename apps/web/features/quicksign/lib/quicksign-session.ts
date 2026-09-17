@@ -259,7 +259,7 @@ export function clearPersistedQuicksignSession(): void {
 	}
 }
 
-/** Pin a QuickSign project before navigating to `/quicksign` so resume picks the right session. */
+/** Pin a QuickSign project before navigating to `/ien-session` so resume picks the right session. */
 export function primeQuicksignProjectResume(
 	projectId: string,
 	options?: { ienFromReview?: boolean }

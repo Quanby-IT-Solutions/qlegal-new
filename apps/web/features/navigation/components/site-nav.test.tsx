@@ -71,6 +71,10 @@ vi.mock("@/features/navigation/components/enp-quote-paid-notifier", () => ({
 	EnpQuotePaidNotifier: () => null,
 }))
 
+vi.mock("@/features/navigation/components/client-enp-reassignment-notifier", () => ({
+	ClientEnpReassignmentNotifier: () => null,
+}))
+
 vi.mock("@/features/navigation/components/principal-document-approved-notifier", () => ({
 	PrincipalDocumentApprovedNotifier: () => null,
 }))
@@ -173,6 +177,9 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		id: "user-1",
 		identityLastExpiredAt: null,
 		identityStatus: "verified",
+		dailyLivenessRequired: false,
+		dailyLivenessComplete: true,
+		dailyLivenessValidForDate: null,
 		identityVerificationValidityDays: 365,
 		lmsCertificationEnabled: false,
 		commissionApplicationsModuleEnabled: false,
@@ -180,6 +187,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		appointmentsModuleEnabled: false,
 		tokenPurchaseModuleEnabled: false,
 		tokenGrantFromSubOrg: false,
+		requiresTokenPurchaseSupplementAcknowledgement: false,
 		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,

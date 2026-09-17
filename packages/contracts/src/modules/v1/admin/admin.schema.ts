@@ -27,7 +27,16 @@ import {
 	UserRoleEnum,
 } from "../shared/enums.js"
 import { BoundedJsonRecordSchema, HexColorSchema } from "../shared/schemas.js"
-import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
+import {
+	TicketAnalyticsRangeSchema,
+	TicketCategoryBreakdownSchema,
+	TicketCategorySchema,
+	TicketPrioritySchema,
+	TicketStatusBreakdownSchema,
+	TicketStatusGroupSchema,
+	TicketStatusSchema,
+	type TicketAnalyticsInputSchema,
+} from "../tickets/tickets.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
 	"enp",
@@ -82,6 +91,8 @@ export const AdminListUsersInputSchema = z.object({
 	createdAtPreset: AdminListUsersCreatedAtPresetEnum.optional().default("all"),
 	certificateFilter: AdminListUsersCertificateFilterEnum.optional().default("all"),
 	includeDeleted: z.coerce.boolean().optional().default(false),
+	/** Filter ENPs by firm sub-organization. */
+	subOrgId: z.string().min(1).optional(),
 })
 
 export const AdminUserSummarySchema = z.object({
@@ -317,6 +328,12 @@ export const AdminDoconchainSubOrgSchema = z.object({
 	adminEmail: z.string().nullable().optional(),
 	/** True when a sub-org admin invite exists and has not been accepted. */
 	adminInvitePending: z.boolean().optional(),
+	/** Linked QLegal firm sub-org id when provisioned. */
+	qlegalSubOrgId: z.string().nullable().optional(),
+	/** ENPs attributed to this sub-org via onboarding selection. */
+	enpSignupCount: z.number().int().nonnegative().optional(),
+	/** ENP Partner Network lead applications for this sub-org. */
+	enpPartnerApplicationCount: z.number().int().nonnegative().optional(),
 })
 
 export const AdminDoconchainSubOrgTypeSchema = z.object({
@@ -488,6 +505,36 @@ export const AdminDoconchainDeleteSubOrgMemberSchema = z.object({
 /** Delete a DocOnChain sub-organization (must have no members/admins). */
 export const AdminDoconchainDeleteSubOrgSchema = z.object({
 	subOrganizationUuid: z.string().min(1),
+})
+
+export const AdminDoconchainParentOrgSyncStatusSchema = z.enum([
+	"joined",
+	"already_member",
+	"skipped_not_configured",
+	"skipped_no_email",
+	"failed",
+])
+
+export const AdminDoconchainParentOrgSyncItemSchema = z.object({
+	email: z.string(),
+	status: AdminDoconchainParentOrgSyncStatusSchema,
+	message: z.string().nullable(),
+	organizationId: z.string().nullable(),
+})
+
+export const AdminDoconchainParentOrgSyncInputSchema = z
+	.object({
+		emails: z.array(z.string().email()).min(1).max(200).optional(),
+		syncAllNonDeleted: z.boolean().optional(),
+		limit: z.number().int().min(1).max(200).optional(),
+	})
+	.refine(data => Boolean(data.emails?.length) || data.syncAllNonDeleted === true, {
+		message: "Provide at least one email or set syncAllNonDeleted",
+	})
+
+export const AdminDoconchainParentOrgSyncResultSchema = z.object({
+	organizationId: z.string().nullable(),
+	results: z.array(AdminDoconchainParentOrgSyncItemSchema),
 })
 
 export const AdminCommissionStatusEnum = z.enum(["active", "expired", "suspended"])
@@ -702,6 +749,8 @@ export const AdminCancellationAnalyticsSchema = z.object({
 
 export const AdminTicketSchema = z.object({
 	id: z.number().int().positive(),
+	ticketCode: z.string(),
+	category: TicketCategorySchema,
 	name: z.string(),
 	email: z.string().email(),
 	subject: z.string(),
@@ -709,6 +758,9 @@ export const AdminTicketSchema = z.object({
 	concern: z.string(),
 	status: TicketStatusSchema,
 	authorId: z.string().nullable(),
+	firstViewedAt: z.string().nullable(),
+	firstViewedByUserId: z.string().nullable(),
+	isUnread: z.boolean(),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 })
@@ -717,13 +769,51 @@ export const AdminListTicketsInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
 	offset: z.coerce.number().int().min(0).optional().default(0),
 	status: TicketStatusSchema.optional(),
+	statusGroup: TicketStatusGroupSchema.optional(),
 	priority: TicketPrioritySchema.optional(),
+	category: TicketCategorySchema.optional(),
+	readStatus: z.enum(["all", "unread", "viewed"]).optional().default("all"),
 	q: z.string().trim().max(255).optional(),
 })
 
 export const AdminListTicketsResultSchema = z.object({
 	items: z.array(AdminTicketSchema),
 	total: z.number().int().nonnegative(),
+	statusCounts: z.object({
+		received: z.number().int().nonnegative(),
+		inProgress: z.number().int().nonnegative(),
+		resolved: z.number().int().nonnegative(),
+		closed: z.number().int().nonnegative(),
+	}),
+})
+
+export const AdminTicketAnalyticsResultSchema = z.object({
+	range: TicketAnalyticsRangeSchema,
+	totals: z.object({
+		submitted: z.number().int().nonnegative(),
+		unread: z.number().int().nonnegative(),
+		open: z.number().int().nonnegative(),
+		inProgress: z.number().int().nonnegative(),
+		resolved: z.number().int().nonnegative(),
+		closed: z.number().int().nonnegative(),
+	}),
+	timing: z.object({
+		/** Percent of submitted tickets with a linked superadmin response. */
+		responseRate: z.number().min(0).max(100),
+		/** Null when no linked support message exists in the selected cohort. */
+		averageFirstResponseMinutes: z.number().nonnegative().nullable(),
+		/** Null when no selected ticket has a resolved/closed status audit. */
+		averageResolutionMinutes: z.number().nonnegative().nullable(),
+	}),
+	categoryBreakdown: z.array(TicketCategoryBreakdownSchema),
+	statusBreakdown: z.array(TicketStatusBreakdownSchema),
+	trend: z.array(
+		z.object({
+			date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+			submitted: z.number().int().nonnegative(),
+			resolved: z.number().int().nonnegative(),
+		})
+	),
 })
 
 export const AdminTicketIdSchema = z.object({
@@ -734,6 +824,8 @@ export const AdminUpdateTicketStatusSchema = z.object({
 	id: z.coerce.number().int().positive(),
 	status: TicketStatusSchema,
 })
+
+export const AdminMarkTicketViewedSchema = AdminTicketIdSchema
 
 export type ChatbotKnowledgeItem = z.infer<typeof ChatbotKnowledgeItemSchema>
 export type AdminListChatbotKnowledgeInput = z.infer<typeof AdminListChatbotKnowledgeInputSchema>
@@ -765,7 +857,11 @@ export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecent
 export type AdminListTicketsInput = z.infer<typeof AdminListTicketsInputSchema>
 export type AdminListTicketsResult = z.infer<typeof AdminListTicketsResultSchema>
 export type AdminTicket = z.infer<typeof AdminTicketSchema>
+export type AdminTicketAnalyticsInput = z.infer<typeof TicketAnalyticsInputSchema>
+export type AdminTicketAnalyticsResult = z.infer<typeof AdminTicketAnalyticsResultSchema>
+export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>
 export type AdminUpdateTicketStatusInput = z.infer<typeof AdminUpdateTicketStatusSchema>
+export type AdminMarkTicketViewedInput = z.infer<typeof AdminMarkTicketViewedSchema>
 
 export const AdminSalesLeadSchema = z.object({
 	id: z.number().int().positive(),
@@ -778,6 +874,7 @@ export const AdminSalesLeadSchema = z.object({
 	helpTopic: SalesLeadHelpTopicSchema,
 	helpDetails: z.string().nullable(),
 	status: SalesLeadStatusSchema,
+	enterpriseApplicationId: z.string().nullable().optional(),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 })
@@ -886,6 +983,8 @@ export const AdminEnpPartnerApplicationSchema = z.object({
 	affiliatedWithEnf: EnpPartnerApplicationYesNoSchema,
 	enfName: z.string().nullable(),
 	enfAccreditation: z.string().nullable(),
+	subOrgId: z.string().nullable().optional(),
+	subOrgName: z.string().nullable().optional(),
 	hasElectronicSeal: EnpPartnerApplicationYesNoSchema,
 	serviceCoverage: z.array(z.string()),
 	availability: z.array(z.string()),
@@ -909,6 +1008,7 @@ export const AdminListEnpPartnerApplicationsInputSchema = z.object({
 	offset: z.coerce.number().int().min(0).default(0),
 	status: EnpPartnerApplicationStatusSchema.optional(),
 	q: z.string().max(255).optional(),
+	subOrgId: z.string().min(1).optional(),
 })
 
 export const AdminListEnpPartnerApplicationsResultSchema = z.object({
@@ -954,6 +1054,8 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"quote_apply_reversal",
 	"hearing_apply",
 	"sub_org_grant",
+	"storage_upgrade",
+	"ren_reschedule",
 ])
 
 /** Admin list filter — session charges by kind (legacy session_fee still supported). */
@@ -974,6 +1076,8 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"quote_apply_reversal",
 	"hearing_apply",
 	"sub_org_grant",
+	"storage_upgrade",
+	"ren_reschedule",
 ])
 
 export const AdminListTokenTransactionsInputSchema = z.object({
@@ -1058,6 +1162,12 @@ export type AdminDoconchainSubOrgType = z.infer<typeof AdminDoconchainSubOrgType
 export type AdminDoconchainMovedMember = z.infer<typeof AdminDoconchainMovedMemberSchema>
 export type AdminDoconchainOrgMember = z.infer<typeof AdminDoconchainOrgMemberSchema>
 export type AdminDoconchainSubOrgMember = z.infer<typeof AdminDoconchainSubOrgMemberSchema>
+export type AdminDoconchainParentOrgSyncItem = z.infer<
+	typeof AdminDoconchainParentOrgSyncItemSchema
+>
+export type AdminDoconchainParentOrgSyncResult = z.infer<
+	typeof AdminDoconchainParentOrgSyncResultSchema
+>
 export type ChatbotOcrUpload = z.infer<typeof ChatbotOcrUploadSchema>
 export type AdminChatbotOcrExtractInput = z.infer<typeof AdminChatbotOcrExtractSchema>
 export type AdminApproveChatbotOcrUploadInput = z.infer<typeof AdminApproveChatbotOcrUploadSchema>

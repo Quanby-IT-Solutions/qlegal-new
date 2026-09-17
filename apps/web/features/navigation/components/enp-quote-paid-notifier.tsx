@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
+import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
 import type { Appointment } from "@repo/contracts"
@@ -63,6 +64,15 @@ function quotePaidCopy(appointment: Appointment): { title: string; description: 
 	}
 }
 
+function quotePaidAppointmentsHref(appointment: Appointment): "/appointments" {
+	try {
+		const date = format(parseISO(appointment.scheduledAt), "yyyy-MM-dd")
+		return `/appointments?tab=sessions&date=${encodeURIComponent(date)}` as "/appointments"
+	} catch {
+		return "/appointments"
+	}
+}
+
 /**
  * In-app toast + OS desktop notification (+ optional sound/voice) when a client
  * pays or accepts a booking quote. Respects Settings → Notifications preferences.
@@ -97,6 +107,7 @@ export function EnpQuotePaidNotifier() {
 			void queryClient.invalidateQueries({
 				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 			})
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 
 			void fetchAppointment(appointmentId).then(appointment => {
 				if (!appointment || appointment.status !== "confirmed") return
@@ -116,9 +127,10 @@ export function EnpQuotePaidNotifier() {
 				}
 
 				const copy = quotePaidCopy(appointment)
+				const appointmentsHref = quotePaidAppointmentsHref(appointment)
 				const toastId = `quote-paid-${appointmentId}`
 				const goToAppointments = () => {
-					router.push("/appointments")
+					router.push(appointmentsHref)
 				}
 
 				toast.message(copy.title, {
@@ -135,7 +147,7 @@ export function EnpQuotePaidNotifier() {
 					title: copy.title,
 					body: copy.description,
 					tag: toastId,
-					href: "/appointments",
+					href: appointmentsHref,
 					onClickNavigate: goToAppointments,
 				})
 			})

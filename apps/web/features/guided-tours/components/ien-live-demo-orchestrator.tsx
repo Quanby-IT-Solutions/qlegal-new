@@ -29,7 +29,7 @@ export function IenLiveDemoOrchestrator() {
 
 	React.useEffect(() => {
 		return registerSessionDemoHandlers({
-			navigateToQuicksign: () => router.push("/quicksign"),
+			navigateToQuicksign: () => router.push("/ien-session"),
 			navigateToAppointments: () => router.replace("/appointments"),
 		})
 	}, [router])

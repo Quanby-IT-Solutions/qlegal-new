@@ -44,8 +44,8 @@ export function PlotConfirmDialog({
 						Did you finish plotting signatures for <strong>{label}</strong>?
 						<br />
 						<br />
-						Choose <strong>Yes</strong> only if signature and date fields are placed for each
-						signer. Closing without answering can leave the DocOnChain project unusable.
+						DocOnChain plot links are single-use after the plotter closes. To keep this session
+						moving, either answer records plotting as complete.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter className="gap-2 sm:justify-end">
@@ -55,7 +55,7 @@ export function PlotConfirmDialog({
 						size="sm"
 						className="text-xs"
 						disabled={isConfirming}
-						onClick={() => onOpenChange(false)}
+						onClick={onConfirm}
 					>
 						No
 					</Button>

@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
 import {
 	AcceptDocumentReviewQuoteResponseSchema,
 	AcceptDocumentReviewQuoteSchema,
@@ -8,15 +9,20 @@ import {
 	ApproveDocumentReviewRequestResponseSchema,
 	ApproveDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
+	CreateUploadLimitPaymentInputSchema,
+	CreateUploadLimitPaymentResultSchema,
 	DeclineDocumentReviewQuoteSchema,
+	DocumentReviewClientKycIdSchema,
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
 	EnsureDocumentReviewQuoteAppointmentResponseSchema,
 	EnsureDocumentReviewQuoteAppointmentSchema,
+	GetUploadLimitPaymentStatusInputSchema,
 	PrepareDocumentReviewQuicksignSigningResponseSchema,
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
 	SendDocumentReviewQuoteSchema,
+	UploadLimitPaymentStatusSchema,
 } from "./document-review-requests.schema.js"
 
 export const documentReviewRequestsContract = {
@@ -150,4 +156,44 @@ export const documentReviewRequestsContract = {
 		})
 		.input(DocumentReviewRequestIdSchema)
 		.output(DocumentReviewRequestSchema),
+
+	getClientKycId: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/{id}/client-kyc-id",
+			summary:
+				"ENP (or secretary) loads the client's stored KYC ID image(s) for in-app document review",
+			tags: ["Document Review Requests"],
+		})
+		.input(DocumentReviewRequestIdSchema)
+		.output(DocumentReviewClientKycIdSchema),
+
+	getUploadLimitPaymentStatus: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/upload-limit/payment-status",
+			summary: "Client upload-limit upgrade payment status and available tiers",
+			tags: ["Document Review Requests"],
+		})
+		.input(GetUploadLimitPaymentStatusInputSchema)
+		.output(UploadLimitPaymentStatusSchema),
+
+	listUploadLimitPaymentBrands: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/upload-limit/payment-brands",
+			summary: "List TLPE brands for document upload-limit upgrade checkout",
+			tags: ["Document Review Requests"],
+		})
+		.output(MeetingPaymentBrandsSchema),
+
+	createUploadLimitPayment: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/upload-limit/payment",
+			summary: "Create TLPE checkout to raise this request's aggregate upload limit",
+			tags: ["Document Review Requests"],
+		})
+		.input(CreateUploadLimitPaymentInputSchema)
+		.output(CreateUploadLimitPaymentResultSchema),
 }

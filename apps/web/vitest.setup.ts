@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom"
 
-import { vi } from "vitest"
+import { afterEach, vi } from "vitest"
 
 // jsdom does not implement matchMedia, while Embla (used by the carousel
 // component) reads it during initialization. Keep the browser API available
@@ -47,6 +47,11 @@ class MockResizeObserver {
 }
 
 vi.stubGlobal("ResizeObserver", MockResizeObserver)
+
+afterEach(() => {
+	// Base UI Select locks body scroll while open; reset between tests.
+	document.body.style.overflow = ""
+})
 
 // Provide stub env vars so @t3-oss/env-nextjs validation passes during tests
 // eslint-disable-next-line no-restricted-properties

@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
 import { assertMeetingParticipantAccess } from "./meeting-participation"
 
@@ -24,6 +25,10 @@ jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
 	},
+}))
+
+jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
+	secretaryCanActForEnp: jest.fn(async () => false),
 }))
 
 function createCtx(userId: string): QlegalSessionContext {
@@ -49,6 +54,8 @@ function mockSelectLimit(rows: unknown[]) {
 describe("assertMeetingParticipantAccess", () => {
 	beforeEach(() => {
 		;(db.select as jest.Mock).mockReset()
+		;(secretaryCanActForEnp as jest.Mock).mockReset()
+		;(secretaryCanActForEnp as jest.Mock).mockResolvedValue(false)
 	})
 
 	it("allows the ENP without querying guests", async () => {
@@ -62,6 +69,16 @@ describe("assertMeetingParticipantAccess", () => {
 		await expect(
 			assertMeetingParticipantAccess(createCtx("client-1"), createAppointment())
 		).resolves.toBeUndefined()
+		expect(db.select).not.toHaveBeenCalled()
+	})
+
+	it("allows an assigned secretary without querying guests", async () => {
+		;(secretaryCanActForEnp as jest.Mock).mockResolvedValue(true)
+
+		await expect(
+			assertMeetingParticipantAccess(createCtx("secretary-1"), createAppointment())
+		).resolves.toBeUndefined()
+		expect(secretaryCanActForEnp).toHaveBeenCalledWith("secretary-1", "enp-1")
 		expect(db.select).not.toHaveBeenCalled()
 	})
 

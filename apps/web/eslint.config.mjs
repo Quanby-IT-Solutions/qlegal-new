@@ -10,6 +10,16 @@ export default defineConfig(
 	appConfig,
 	restrictEnvAccess,
 	{
+		files: ["**/*.test.ts", "**/*.test.tsx"],
+		languageOptions: {
+			parserOptions: {
+				project: "./tsconfig.test.json",
+				projectService: false,
+				tsconfigRootDir: import.meta.dirname,
+			},
+		},
+	},
+	{
 		files: ["features/legal-templates/**/*.tsx"],
 		rules: {
 			"react/no-unescaped-entities": "off",

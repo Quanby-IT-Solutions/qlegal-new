@@ -10,6 +10,7 @@ import {
 	normalizeEdstCount,
 	notarialBookFeePhp,
 	quotedFeePhpWithEdstFloor,
+	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
 } from "./edst.schema.js"
 
@@ -42,11 +43,24 @@ describe("quoted notarial fee includes DST", () => {
 		expect(adjustQuotedFeePhpForEdstCount(2000, 3, 1)).toBe(1940)
 	})
 
-	it("never lets the fee drop below the DST for the selected stamps", () => {
-		expect(adjustQuotedFeePhpForEdstCount(0, 1, 3)).toBe(90)
+	it("never lets a positive fee drop below the DST for the selected stamps", () => {
+		expect(adjustQuotedFeePhpForEdstCount(30, 1, 3)).toBe(90)
 		expect(quotedFeePhpWithEdstFloor(50, 3)).toBe(90)
 		expect(quotedFeePhpWithEdstFloor(1500, 3)).toBe(1500)
 		expect(edstInclusiveFeePhp(3)).toBe(90)
+	})
+
+	it("allows an explicit ₱0 fee even when DST stamps are attached", () => {
+		expect(quotedFeePhpWithEdstFloor(0, 3)).toBe(0)
+		expect(adjustQuotedFeePhpForEdstCount(0, 1, 3)).toBe(0)
+	})
+
+	it("keeps eDST stamps on a ₱0 quote without charging DST", () => {
+		expect(resolveQuotedFeeAndEdst(0, 3)).toEqual({ feePhp: 0, edstCount: 3 })
+		expect(notarialBookFeePhp(0, 3)).toBe(0)
+		expect(quotedFeePhpWithEdstFloor(0, 1)).toBe(0)
+		expect(adjustQuotedFeePhpForEdstCount(0, 0, 1)).toBe(0)
+		expect(resolveQuotedFeeAndEdst(50, 3)).toEqual({ feePhp: 90, edstCount: 3 })
 	})
 })
 
@@ -69,6 +83,15 @@ describe("notarialBookFeePhp", () => {
 })
 
 describe("BookingQuoteLineItemSchema edstCount", () => {
+	it("accepts a zero PHP fee", () => {
+		const result = BookingQuoteLineItemSchema.parse({
+			fileObjectId: "file-1",
+			notarizationType: "acknowledgment",
+			feePhp: 0,
+		})
+		expect(result.feePhp).toBe(0)
+	})
+
 	it("defaults omitted stamp count to 0", () => {
 		const result = BookingQuoteLineItemSchema.parse({
 			fileObjectId: "file-1",
@@ -87,5 +110,29 @@ describe("BookingQuoteLineItemSchema edstCount", () => {
 		})
 		expect(result.edstCount).toBe(2)
 		expect(result.edstCount * EDST_AMOUNT_PHP).toBe(60)
+	})
+
+	it("accepts pre-signed ENP-only session signers", () => {
+		const result = BookingQuoteLineItemSchema.parse({
+			fileObjectId: "file-1",
+			notarizationType: "acknowledgment",
+			feePhp: 30,
+			signingMode: "pre_signed",
+			expectedSessionSignerCount: 1,
+			sessionSignerRoles: ["enp"],
+		})
+		expect(result.sessionSignerRoles).toEqual(["enp"])
+	})
+
+	it("rejects live quotes with only ENP", () => {
+		const result = BookingQuoteLineItemSchema.safeParse({
+			fileObjectId: "file-1",
+			notarizationType: "acknowledgment",
+			feePhp: 1500,
+			signingMode: "live",
+			expectedSessionSignerCount: 1,
+			sessionSignerRoles: ["enp"],
+		})
+		expect(result.success).toBe(false)
 	})
 })

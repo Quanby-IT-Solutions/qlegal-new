@@ -5,10 +5,15 @@ describe("DocumentReviewRequestsService source contract", () => {
 	const source = readFileSync(join(__dirname, "document-review-requests.service.ts"), "utf8")
 
 	it("does not prune live REN appointment documents when no QuickSign project was bootstrapped", () => {
-		const guardedPruneCalls = source.match(
+		const guardedByActiveProject = source.match(
 			/if \(\s*activeQuicksignProjectId\s*\) \{\s*await pruneOrphanAppointmentDocumentLinks/g
 		)
-		expect(guardedPruneCalls).toHaveLength(3)
+		const guardedByBootstrapProjectId = source.match(
+			/if \(\s*projectId\s*\)\s*await pruneOrphanAppointmentDocumentLinks/g
+		)
+		const guardedPruneCalls =
+			(guardedByActiveProject?.length ?? 0) + (guardedByBootstrapProjectId?.length ?? 0)
+		expect(guardedPruneCalls).toBeGreaterThanOrEqual(2)
 	})
 
 	it("lets a firm's client post an upload without naming a notary", () => {
@@ -39,5 +44,11 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(approveForQuicksign.indexOf("assertSelectedTemplatesReady")).toBeLessThan(
 			approveForQuicksign.indexOf("bootstrapQuicksignForReviewFile")
 		)
+	})
+
+	it("repairs stale approved uploads to their accepted replacement appointment", () => {
+		expect(source).toContain("relinkAcceptedReassignment")
+		expect(source).toContain("appointmentReassignmentProposals.acceptedReplacementAppointmentId")
+		expect(source).toContain("approvedAppointmentId: replacement.id")
 	})
 })

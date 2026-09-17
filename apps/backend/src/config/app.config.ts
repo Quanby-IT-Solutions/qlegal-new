@@ -13,6 +13,7 @@ const logger = new Logger("AppConfig")
 // the raw incoming req.path (global prefix + oRPC's "/v1" contract prefix), not just the
 // oRPC route's own path, since that's what actually arrives on the wire.
 const OCR_EXTRACT_ROUTE = "/api/v1/admin/chatbot/ocr/extract"
+const ENTERPRISE_APPLICATION_SUBMIT_ROUTE = "/api/v1/enterprise-applications"
 
 /**
  * BEN-5 — resumable upload chunks arrive as raw bytes, not JSON.
@@ -49,6 +50,7 @@ function configureBodyParser(app: INestApplication): void {
 	// route instead of raising the limit globally via app.use().
 	const defaultJsonParser = buildJsonParser("1mb")
 	const ocrJsonParser = buildJsonParser("12mb")
+	const enterpriseAppJsonParser = buildJsonParser("2mb")
 	// BEN-5. A chunk is bounded well below the 4 GB whole-file ceiling: the point of
 	// chunking is that no single request has to succeed in one go on a bad connection.
 	const chunkParser = express.raw({ type: () => true, limit: "16mb" })
@@ -57,7 +59,12 @@ function configureBodyParser(app: INestApplication): void {
 			chunkParser(req, res, next)
 			return
 		}
-		const parser = req.path === OCR_EXTRACT_ROUTE ? ocrJsonParser : defaultJsonParser
+		const parser =
+			req.path === OCR_EXTRACT_ROUTE
+				? ocrJsonParser
+				: req.path === ENTERPRISE_APPLICATION_SUBMIT_ROUTE && req.method === "POST"
+					? enterpriseAppJsonParser
+					: defaultJsonParser
 		parser(req, res, next)
 	})
 	httpAdapter.use(express.urlencoded({ extended: true }))

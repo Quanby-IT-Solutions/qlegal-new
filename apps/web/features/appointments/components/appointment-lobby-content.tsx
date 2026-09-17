@@ -66,6 +66,7 @@ import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
+import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
 import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
@@ -76,8 +77,8 @@ import {
 	shouldRedirectEndedPrincipalLobby,
 } from "../lib/meeting-access"
 import { AttestationTemplateReadinessCard } from "./attestation-templates/attestation-template-readiness-card"
+import { DailyLivenessSessionGate } from "./daily-liveness-session-gate"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
-import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 import {
 	RenSessionAttestationPanel,
 	useRenLobbyAttestationState,
@@ -251,11 +252,21 @@ export function AppointmentLobbyContent({
 	const isEnpLobbyHint = Boolean(
 		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
 	)
+	const lobbyTemplateKeys = React.useMemo(() => {
+		if (!aptHint) return []
+		const roles: IenAttestationRole[] = ["enp", "principal"]
+		return roles.map(role => ({
+			notarizationType: aptHint.notarizationType,
+			sessionMode: aptHint.sessionMode,
+			signingMode: documentSigningMode,
+			role,
+		}))
+	}, [aptHint, documentSigningMode])
 	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
 		{
-			appointmentId,
+			selected: lobbyTemplateKeys,
 		},
-		{ enabled: isEnpLobbyHint }
+		{ enabled: isEnpLobbyHint && lobbyTemplateKeys.length > 0 }
 	)
 	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
 	const templatesQ = useIenAttestationTemplatesQuery({ enabled: isEnpLobbyHint })
@@ -273,7 +284,6 @@ export function AppointmentLobbyContent({
 
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
-	const lobbyReturnShell = adminShell ? "admin" : "site"
 	const currentUserId = session?.user?.id
 
 	const meetingAptEarly = apt
@@ -513,6 +523,11 @@ export function AppointmentLobbyContent({
 		(isCommissionHearing ? isEnpForAppointment : isClientForAppointment)
 	const hearingOutsideStartWindow =
 		isEnaHost && meetingApt?.status === "confirmed" && meetingApt.canStart === false
+	const renOutsideStartWindow =
+		!isCommissionHearing &&
+		isEnpForAppointment &&
+		meetingApt?.status === "confirmed" &&
+		meetingApt.canStart === false
 	const canEnterMeeting =
 		isGuestInvite ||
 		(isEnaHost &&
@@ -523,6 +538,7 @@ export function AppointmentLobbyContent({
 			meetingApt?.status === "in_session" &&
 			meetingApt.canRejoin) ||
 		(!isCommissionHearing &&
+			!renOutsideStartWindow &&
 			(isEnpForAppointment ||
 				(isClientForAppointment && meetingApt?.status === "in_session" && meetingApt.canRejoin)))
 	const enterButtonLabel = busy
@@ -547,26 +563,28 @@ export function AppointmentLobbyContent({
 		isEnpForAppointment && !isCommissionHearing && templateReadiness?.ready === false
 
 	const enterBlockedReason = !identityOk
-		? "Complete the liveness check before entering this session."
+		? "Complete today's liveness check on your Profile before entering this session."
 		: !geoOk
 			? "Complete the location verification before entering this session."
 			: !attestationOk
 				? "Confirm the notarial acknowledgment before entering this session."
 				: enpTemplateMissing
-					? "Set attestation text before starting this session."
+					? "Set attestation template before starting this session."
 					: hearingOutsideStartWindow
 						? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
-						: isGuestInvite && !guestPrejoinReady
-							? "Complete the guest pre-join checks before entering this session."
-							: isEnpForAppointment && commissionBlocked && !isCommissionHearing
-								? "Your notarial commission must be active to start this session."
-								: !canEnterMeeting && meetingNotStartedYet
-									? isCommissionHearing
-										? "The ENA has not started this hearing yet."
-										: "The notary has not started this meeting yet."
-									: !canEnterMeeting
-										? "You cannot enter this session from the lobby yet."
-										: null
+						: renOutsideStartWindow
+							? "This meeting is not open yet. Start activates shortly before the scheduled signing time."
+							: isGuestInvite && !guestPrejoinReady
+								? "Complete the guest pre-join checks before entering this session."
+								: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+									? "Your notarial commission must be active to start this session."
+									: !canEnterMeeting && meetingNotStartedYet
+										? isCommissionHearing
+											? "The ENA has not started this hearing yet."
+											: "The notary has not started this meeting yet."
+										: !canEnterMeeting
+											? "You cannot enter this session from the lobby yet."
+											: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function persistLobbyAttestations(): Promise<boolean> {
@@ -601,7 +619,7 @@ export function AppointmentLobbyContent({
 			return
 		}
 		if (enpTemplateMissing) {
-			setMeetErr("Set attestation text before starting this session.")
+			setMeetErr("Set attestation template before starting this session.")
 			return
 		}
 		try {
@@ -618,6 +636,16 @@ export function AppointmentLobbyContent({
 			}
 			if (!meetingApt) return
 			if (meetingApt.status === "confirmed") {
+				if (
+					!isCommissionHearing &&
+					isEnpForAppointment &&
+					meetingApt.canStart === false
+				) {
+					setMeetErr(
+						"This meeting is not open yet. Start activates shortly before the scheduled signing time."
+					)
+					return
+				}
 				const canStartSession = isCommissionHearing ? isEnaHost : isEnpForAppointment
 				if (!canStartSession) {
 					setMeetErr(
@@ -645,7 +673,7 @@ export function AppointmentLobbyContent({
 		}
 	}
 
-	const sessionOpen = canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow
+	const sessionOpen = canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow && !renOutsideStartWindow
 
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -662,8 +690,8 @@ export function AppointmentLobbyContent({
 						? "You were invited to join a live notarization. Complete the checks below, then enter the meeting."
 						: isCommissionHearing
 							? isEnaHost
-								? "Complete liveness and location verification, then start the virtual summary hearing when it is time."
-								: "Complete liveness and location verification, then join when the ENA opens the hearing."
+								? "Complete today's liveness and location verification, then start the virtual summary hearing when it is time."
+								: "Complete today's liveness and location verification, then join when the ENA opens the hearing."
 							: "Confirm each step below before opening the encrypted meeting room."}
 				</p>
 			</header>
@@ -701,13 +729,7 @@ export function AppointmentLobbyContent({
 				</Card>
 
 				{!isGuestInvite ? (
-					<LobbyHypervergeLivenessCheck
-						className="lg:col-span-6"
-						appointmentId={appointmentId}
-						guestInviteToken={guestInviteToken}
-						returnShell={lobbyReturnShell}
-						onVerifiedChange={setIdentityOk}
-					/>
+					<DailyLivenessSessionGate className="lg:col-span-6" onVerifiedChange={setIdentityOk} />
 				) : null}
 
 				{!isGuestInvite ? (
@@ -771,7 +793,7 @@ export function AppointmentLobbyContent({
 									attestationGateActive ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
 								)}
 							>
-								<LobbyReadinessStep label="Identity liveness" done={identityOk} />
+								<LobbyReadinessStep label="Today's liveness" done={identityOk} />
 								<LobbyReadinessStep label="Location verified" done={geoOk} />
 								{attestationGateActive ? (
 									<LobbyReadinessStep
@@ -792,6 +814,13 @@ export function AppointmentLobbyContent({
 								checks above, then start the session when the scheduled time arrives. The applicant
 								will join from their lobby after completing the same checks.
 							</p>
+						) : null}
+
+						{isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing ? (
+							<AppointmentQreditEstimate
+								appointmentId={appointmentId}
+								expectedSessionSignerCount={meetingApt.expectedSessionSignerCount}
+							/>
 						) : null}
 
 						{hearingOutsideStartWindow ? (

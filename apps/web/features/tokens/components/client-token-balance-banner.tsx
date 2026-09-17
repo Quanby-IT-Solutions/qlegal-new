@@ -11,6 +11,7 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { useTokenBalanceQuery } from "../api/tokens.hooks"
+import { formatQreditsLabel } from "../lib/token-display"
 import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
 import { TokenCoinMark } from "./token-coin-mark"
 
@@ -47,15 +48,14 @@ export function ClientTokenBalanceBanner({
 				<TokenCoinMark size="md" />
 				<div className="min-w-0">
 					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-						Available tokens
+						Available Qredits
 					</p>
 					<p className="font-poppins text-foreground mt-1 text-3xl font-bold tracking-tight tabular-nums">
 						{tokens.toLocaleString("en-PH")}
 					</p>
 					{tokenDebt > 0 ? (
 						<p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
-							Outstanding debt: {tokenDebt.toLocaleString("en-PH")} token
-							{tokenDebt === 1 ? "" : "s"} — clear before starting a session.
+							Outstanding debt: {formatQreditsLabel(tokenDebt)} — clear before starting a session.
 						</p>
 					) : fromCancellationTokens > 0 ? (
 						<p className="text-muted-foreground mt-1 text-sm">
@@ -75,7 +75,7 @@ export function ClientTokenBalanceBanner({
 					href={profilePath(role, { focus: "tokens" }) as Route}
 					className={cn(buttonVariants({ size: "sm" }), "shrink-0 self-start sm:self-center")}
 				>
-					Request tokens
+					Request Qredits
 				</Link>
 			) : tokenPurchaseDisabled ? (
 				<span
@@ -92,7 +92,7 @@ export function ClientTokenBalanceBanner({
 					href={profilePath(role, { focus: "tokens" }) as Route}
 					className={cn(buttonVariants({ size: "sm" }), "shrink-0 self-start sm:self-center")}
 				>
-					Purchase Tokens
+					Purchase Qredits
 				</Link>
 			)}
 		</section>

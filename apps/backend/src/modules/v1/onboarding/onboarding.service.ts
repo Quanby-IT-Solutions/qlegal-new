@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common"
+import { Injectable, Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, eq } from "drizzle-orm"
@@ -80,6 +80,8 @@ function completedStepsBefore(
 
 @Injectable()
 export class OnboardingService {
+	private readonly log = new Logger(OnboardingService.name)
+
 	constructor(
 		private readonly hypervergeClient: HypervergeClient,
 		private readonly integration: IntegrationService,
@@ -97,6 +99,30 @@ export class OnboardingService {
 			{ kycLogs: this.hypervergeKycLogs, files: this.files },
 			{ txnId: txn.id, userId: txn.userId, hvTransactionId }
 		)
+	}
+
+	/** Respond to the Web SDK immediately; HyperVerge OCR + token charge can take several seconds. */
+	private scheduleKycSuccessSideEffects(
+		txn: { id: string; userId: string },
+		hvTransactionId: string
+	): void {
+		void (async () => {
+			try {
+				await this.tokens.chargeKycToken({
+					userId: txn.userId,
+					hypervergeTransactionId: txn.id,
+				})
+				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, hvTransactionId)
+				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, hvTransactionId)
+				this.scheduleKycArtifactSync(txn, hvTransactionId)
+				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`KYC success side effects failed for user ${txn.userId} transaction ${hvTransactionId}: ${msg}`
+				)
+			}
+		})()
 	}
 
 	/**
@@ -340,14 +366,7 @@ export class OnboardingService {
 				now,
 			})
 			if (dbStatus === "success" && workflowKind !== "liveness") {
-				await this.tokens.chargeKycToken({
-					userId: txn.userId,
-					hypervergeTransactionId: txn.id,
-				})
-				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-				this.scheduleKycArtifactSync(txn, tid)
-				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+				this.scheduleKycSuccessSideEffects(txn, tid)
 			}
 			return { ok: true as const }
 		}
@@ -463,14 +482,7 @@ export class OnboardingService {
 		})
 
 		if (dbStatus === "success" && workflowKind !== "liveness") {
-			await this.tokens.chargeKycToken({
-				userId: txn.userId,
-				hypervergeTransactionId: txn.id,
-			})
-			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-			this.scheduleKycArtifactSync(txn, tid)
-			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			this.scheduleKycSuccessSideEffects(txn, tid)
 		}
 
 		return { ok: true as const }

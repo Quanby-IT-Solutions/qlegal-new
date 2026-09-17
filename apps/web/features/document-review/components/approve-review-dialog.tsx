@@ -65,17 +65,17 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 				notes: notes.trim() || undefined,
 			})
 			if (!result.quicksign) {
-				throw new Error("QuickSign bootstrap was not returned")
+				throw new Error("IEN session bootstrap was not returned")
 			}
 			clearPersistedQuicksignSession()
 			saveReviewQuicksignBootstrap({ ...result.quicksign, fromReview: true })
 			toast.success(
 				result.quicksign.queue.totalDocuments > 1
-					? `Approved — starting QuickSign (document 1 of ${result.quicksign.queue.totalDocuments})`
-					: "Approved — opening QuickSign"
+					? `Approved - starting IEN session (document 1 of ${result.quicksign.queue.totalDocuments})`
+					: "Approved - opening IEN session"
 			)
 			onOpenChange(false)
-			router.push("/quicksign")
+			router.push("/ien-session")
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Approval failed")
 		}
@@ -89,7 +89,7 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 				<DialogHeader>
 					<DialogTitle>Approve for in-person (IEN)</DialogTitle>
 					<DialogDescription>
-						Start QuickSign for this in-person review. Remote (REN) requests use the quote flow
+						Start an IEN session for this in-person review. Remote (REN) requests use the quote flow
 						instead.
 					</DialogDescription>
 				</DialogHeader>
@@ -98,8 +98,8 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 					<div className="space-y-4">
 						<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
 							{fileCount > 1
-								? `All ${fileCount} reviewed documents will be processed one at a time in QuickSign.`
-								: "The reviewed document will open in QuickSign for in-person signing."}
+								? `All ${fileCount} reviewed documents will be processed one at a time in the IEN session.`
+								: "The reviewed document will open in the IEN session for in-person signing."}
 						</p>
 
 						<div className="space-y-1.5">
@@ -142,7 +142,7 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 						Cancel
 					</Button>
 					<Button onClick={() => void submit()} disabled={!request || approve.isPending}>
-						{approve.isPending ? "Approving…" : "Approve & Open QuickSign"}
+						{approve.isPending ? "Approving…" : "Approve & Open IEN Session"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

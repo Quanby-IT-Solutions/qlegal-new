@@ -9,6 +9,46 @@ import {
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import { PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
+import { PaymentIntentStatusEnum } from "../shared/enums.js"
+import {
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	ExpectedSessionSignerCountSchema,
+	SessionSignerRoleSchema,
+	SessionSignerRolesSchema,
+	SessionSignerSlotsSchema,
+} from "../shared/schemas.js"
+import {
+	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
+	DocumentUploadLimitMbSchema,
+	DocumentUploadLimitTargetMbSchema,
+} from "./document-upload-limit.js"
+
+export {
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	ExpectedSessionSignerCountSchema,
+	SessionSignerRoleSchema,
+	SessionSignerRolesSchema,
+	SessionSignerSlotsSchema,
+}
+export type { SessionSignerRole, SessionSignerSlot } from "../shared/schemas.js"
+export {
+	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
+	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
+	DOCUMENT_UPLOAD_LIMIT_MID_MB,
+	DOCUMENT_UPLOAD_LIMIT_STEP_PHP,
+	DocumentUploadLimitMbSchema,
+	DocumentUploadLimitTargetMbSchema,
+	bytesForUploadLimitMb,
+	normalizeDocumentUploadLimitMb,
+	resolveUploadLimitUpgradePricePhp,
+	uploadLimitUpgradeOptions,
+} from "./document-upload-limit.js"
+export type { DocumentUploadLimitMb, DocumentUploadLimitTargetMb } from "./document-upload-limit.js"
 
 export const DocumentReviewRequestStatusEnum = z.enum([
 	"open",
@@ -36,6 +76,16 @@ export const DocumentReviewRequestFileSchema = z.object({
 	feePhp: z.number().int().nonnegative().nullable(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.default(0),
+	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
+	signingMode: SigningModeEnum.default("live"),
+	/** ENP sets per document when sending a quote. */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	),
+	/** ENP sets the role for each expected session signer. */
+	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
+	/** Per-signer role + schedule set when sending the quote. */
+	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	enpDocumentTypeId: z.string().nullable(),
 	quicksignProjectId: z.string().nullable(),
 	createdAt: z.string(),
@@ -64,6 +114,8 @@ export const DocumentReviewRequestSchema = z.object({
 	sessionMode: AppointmentSessionModeEnum,
 	signingMode: SigningModeEnum,
 	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+	clientRecordingRequested: z.boolean().default(false),
+	enpRecordingRequested: z.boolean().default(false),
 	status: DocumentReviewRequestStatusEnum,
 	/** ISO timestamps the client suggested (may be empty) */
 	proposedSlots: z.array(z.string()),
@@ -81,11 +133,23 @@ export const DocumentReviewRequestSchema = z.object({
 	/** Staging appointment for Pay now / TLPE checkout while quote is open. */
 	quoteAppointmentId: z.string().nullable().optional(),
 	approvedAppointmentId: z.string().nullable(),
+	/** Split-REN child meetings under the approved parent appointment (ENP + one signer each). */
+	childAppointmentIds: z.array(z.string()).optional().default([]),
 	approvedPath: DocumentReviewApprovalPathEnum.nullable(),
 	activeQuicksignProjectId: z.string().nullable(),
 	quicksignQueue: DocumentReviewQuicksignQueueSchema.nullable(),
 	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
 	notarizationComplete: z.boolean().default(false),
+	/** Total signers expected in session (ENP + principal + co-signers). */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	),
+	/** Role for each expected session signer across the quoted session. */
+	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
+	/** Per-signer role + schedule across the quoted session. */
+	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
+	/** Aggregate upload cap for this request (15 free; 25/50 after paid upgrade). */
+	uploadLimitMb: DocumentUploadLimitMbSchema.default(DOCUMENT_UPLOAD_LIMIT_BASE_MB),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -93,34 +157,55 @@ export const DocumentReviewRequestSchema = z.object({
 	updatedAt: z.string(),
 })
 
-export const CreateDocumentReviewRequestSchema = z.object({
-	/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
-	enpId: z.string().min(1).optional(),
-	title: z.string().min(1).max(255),
-	note: z.string().max(2000).optional(),
-	notarizationType: AppointmentNotarizationTypeEnum.optional(),
-	sessionMode: AppointmentSessionModeEnum.default("remote"),
-	/** IEN uploads: principal confirms signatures were affixed before the notary session. */
-	signingMode: SigningModeEnum.default("live").optional(),
-	/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
-	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
-	/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
-	documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
-	/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */
-	documents: z
-		.array(
-			z.object({
-				fileObjectId: z.string().min(1),
-				displayName: z.string().min(1).max(255).optional(),
-				/** Instrument / document type for this file (same label → same Document Type group). */
-				documentType: z.string().min(1).max(255),
+export const CreateDocumentReviewRequestSchema = z
+	.object({
+		/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
+		enpId: z.string().min(1).optional(),
+		title: z.string().min(1).max(255),
+		note: z.string().max(2000).optional(),
+		notarizationType: AppointmentNotarizationTypeEnum.optional(),
+		sessionMode: AppointmentSessionModeEnum.default("remote"),
+		/** IEN uploads: principal confirms signatures were affixed before the notary session. */
+		signingMode: SigningModeEnum.default("live").optional(),
+		/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
+		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+		/** Client opt-in for REN room recording (ignored for in-person). */
+		clientRecordingRequested: z.boolean().default(false).optional(),
+		/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
+		documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
+		/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */
+		documents: z
+			.array(
+				z.object({
+					fileObjectId: z.string().min(1),
+					displayName: z.string().min(1).max(255).optional(),
+					/** Instrument / document type — set by the ENP when sending a quote. */
+					documentType: z.string().min(1).max(255).optional(),
+				})
+			)
+			.max(100)
+			.default([]),
+		/** Optional ISO timestamps the client suggests (0–3 allowed) */
+		proposedSlots: z.array(z.string()).max(3).optional().default([]),
+		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+		).optional(),
+		/**
+		 * Succeeded `document_upload_limit` payment intent to apply as this request's
+		 * aggregate upload cap (consumed on create).
+		 */
+		uploadLimitPaymentIntentId: z.string().min(1).optional(),
+	})
+	.superRefine((value, ctx) => {
+		const purpose = value.appointmentPurpose ?? "notarization"
+		if (purpose === "notarization" && value.documents.length < 1) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["documents"],
+				message: "Attach at least one document for notarization.",
 			})
-		)
-		.min(1)
-		.max(10),
-	/** Optional ISO timestamps the client suggests (0–3 allowed) */
-	proposedSlots: z.array(z.string()).max(3).optional().default([]),
-})
+		}
+	})
 
 export const DocumentReviewRequestIdSchema = z.object({
 	id: z.coerce.string(),
@@ -163,8 +248,23 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	quoteProposedSlots: z.array(z.string()).max(5).optional().default([]),
 	durationMinutes: z.number().int().positive().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
+	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
+	signingMode: SigningModeEnum.optional(),
 	notes: z.string().max(2000).optional(),
-	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
+	/** ENP opt-in for REN room recording (requires their tab/screen share). */
+	enpRecordingRequested: z.boolean().default(false).optional(),
+	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
+	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
+	/** Required when consultation has no documents — stored on the review as quoteFeePhp. */
+	consultationFeePhp: z.number().int().nonnegative().optional(),
+}).superRefine((value, ctx) => {
+	if (value.lineItems.length === 0 && typeof value.consultationFeePhp !== "number") {
+		ctx.addIssue({
+			code: z.ZodIssueCode.custom,
+			path: ["consultationFeePhp"],
+			message: "Set a consultation fee when there are no documents to quote.",
+		})
+	}
 })
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
@@ -256,3 +356,65 @@ export type PrepareDocumentReviewQuicksignSigning = z.infer<
 export type PrepareDocumentReviewQuicksignSigningResponse = z.infer<
 	typeof PrepareDocumentReviewQuicksignSigningResponseSchema
 >
+
+export const CreateUploadLimitPaymentInputSchema = z.object({
+	targetLimitMb: DocumentUploadLimitTargetMbSchema,
+	paymentOptionCode: z.string().min(1).optional(),
+})
+
+export const GetUploadLimitPaymentStatusInputSchema = z
+	.object({
+		paymentOptionCode: z.string().min(1).optional(),
+		tlpeTransactionId: z.string().min(1).optional(),
+		syncFromRemote: z.boolean().optional(),
+	})
+	.optional()
+	.default({})
+
+export const UploadLimitUpgradeOptionSchema = z.object({
+	targetLimitMb: DocumentUploadLimitTargetMbSchema,
+	amountPhp: z.number().int().positive(),
+})
+
+export const UploadLimitPaymentStatusSchema = z.object({
+	currentLimitMb: DocumentUploadLimitMbSchema,
+	targetLimitMb: DocumentUploadLimitTargetMbSchema.nullable(),
+	amountPhp: z.number().int().nonnegative(),
+	paid: z.boolean(),
+	paymentIntentId: z.string().nullable(),
+	status: PaymentIntentStatusEnum.nullable(),
+	qrCode: z.string().nullable(),
+	checkoutUrl: z.string().nullable(),
+	paymentProvider: z.literal("tlpe").optional(),
+	tlpeTestMode: z.boolean().optional(),
+	selectedPaymentBrand: z.string().nullable().optional(),
+	upgradeOptions: z.array(UploadLimitUpgradeOptionSchema),
+	...PaymentSettlementFieldsSchema.shape,
+})
+
+export const CreateUploadLimitPaymentResultSchema = UploadLimitPaymentStatusSchema.extend({
+	paymentIntentId: z.string(),
+	status: PaymentIntentStatusEnum,
+})
+
+export type CreateUploadLimitPaymentInput = z.infer<typeof CreateUploadLimitPaymentInputSchema>
+export type UploadLimitPaymentStatus = z.infer<typeof UploadLimitPaymentStatusSchema>
+export type CreateUploadLimitPaymentResult = z.infer<typeof CreateUploadLimitPaymentResultSchema>
+
+/** Short-lived signed download for a client KYC ID scan (ENP review dialog). */
+export const DocumentReviewClientKycImageSchema = z.object({
+	fileObjectId: z.string(),
+	contentType: z.string(),
+	url: z.string().min(1),
+	expiresInSeconds: z.number().int().positive(),
+})
+
+export const DocumentReviewClientKycIdSchema = z.object({
+	clientName: z.string(),
+	governmentIdType: z.string().nullable(),
+	front: DocumentReviewClientKycImageSchema.nullable(),
+	back: DocumentReviewClientKycImageSchema.nullable(),
+})
+
+export type DocumentReviewClientKycImage = z.infer<typeof DocumentReviewClientKycImageSchema>
+export type DocumentReviewClientKycId = z.infer<typeof DocumentReviewClientKycIdSchema>

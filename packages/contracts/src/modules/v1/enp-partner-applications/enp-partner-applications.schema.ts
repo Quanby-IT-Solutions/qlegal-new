@@ -39,6 +39,8 @@ export const EnpPartnerApplicationObjectSchema = z.object({
 	affiliatedWithEnf: EnpPartnerApplicationYesNoSchema,
 	enfName: z.string().max(255),
 	enfAccreditation: z.string().max(500),
+	/** Firm sub-organization for ENP onboarding attribution. */
+	subOrgId: z.string().min(1, "Partner group is required"),
 	hasElectronicSeal: EnpPartnerApplicationYesNoSchema,
 	serviceCoverage: z.array(z.string()).min(1, "Select at least one service coverage"),
 	availability: z.array(z.string()).min(1, "Select at least one availability option"),
@@ -95,6 +97,7 @@ export const CreateEnpPartnerApplicationSchema = EnpPartnerApplicationObjectSche
 export const EnpPartnerApplicationSchema = EnpPartnerApplicationObjectSchema.extend({
 	id: z.number().int().positive(),
 	status: EnpPartnerApplicationStatusSchema.default("new"),
+	subOrgName: z.string().nullable().optional(),
 	createdAt: dateLikeSchema,
 	updatedAt: dateLikeSchema,
 })

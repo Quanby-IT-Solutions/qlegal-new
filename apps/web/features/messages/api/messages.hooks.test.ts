@@ -13,6 +13,8 @@ function message(id: string): Message {
 		type: "text",
 		content: id,
 		fileUrl: null,
+		ticketId: null,
+		ticketCode: null,
 		isRead: true,
 		createdAt: new Date("2026-08-19T00:00:00.000Z"),
 		updatedAt: new Date("2026-08-19T00:00:00.000Z"),

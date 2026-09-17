@@ -1,12 +1,12 @@
 import { ImageResponse } from "next/og"
 
-export const alt = "NotarioPH — 24/7 electronic notarization in the Philippines"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+
+export const alt = `${LANDING_BRAND.name} — 24/7 electronic notarization in the Philippines`
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"
 
-const NAVY = "#021a4a"
-const ROYAL = "#0346b4"
-const RED = "#ba1318"
+const { navy, royal, red } = LANDING_BRAND.colors
 
 export default async function OpengraphImage() {
 	return new ImageResponse(
@@ -29,7 +29,7 @@ export default async function OpengraphImage() {
 					left: 0,
 					right: 0,
 					height: 12,
-					background: `linear-gradient(90deg, ${NAVY} 0%, ${ROYAL} 100%)`,
+					background: `linear-gradient(90deg, ${navy} 0%, ${royal} 100%)`,
 				}}
 			/>
 
@@ -42,17 +42,17 @@ export default async function OpengraphImage() {
 						width: 56,
 						height: 56,
 						borderRadius: 14,
-						background: `linear-gradient(135deg, ${NAVY} 0%, ${ROYAL} 100%)`,
+						background: `linear-gradient(135deg, ${navy} 0%, ${royal} 100%)`,
 						color: "#ffffff",
 						fontSize: 30,
 						fontWeight: 700,
 					}}
 				>
-					N
+					Q
 				</div>
-				<div style={{ display: "flex", fontSize: 32, fontWeight: 600, color: NAVY }}>
-					Notario
-					<span style={{ color: RED }}>PH</span>
+				<div style={{ display: "flex", fontSize: 32, fontWeight: 600, color: navy }}>
+					Quanby
+					<span style={{ color: red, marginLeft: 8 }}>Legal</span>
 				</div>
 			</div>
 
@@ -64,7 +64,7 @@ export default async function OpengraphImage() {
 						fontWeight: 700,
 						lineHeight: 1.05,
 						letterSpacing: "-0.02em",
-						color: NAVY,
+						color: navy,
 					}}
 				>
 					24/7 electronic notarization
@@ -77,12 +77,12 @@ export default async function OpengraphImage() {
 						fontWeight: 700,
 						lineHeight: 1.05,
 						letterSpacing: "-0.02em",
-						background: `linear-gradient(90deg, ${NAVY} 0%, ${ROYAL} 100%)`,
+						background: `linear-gradient(90deg, ${navy} 0%, ${royal} 100%)`,
 						backgroundClip: "text",
 						color: "transparent",
 					}}
 				>
-					anywhere in the Philippines
+					Anytime, Anywhere within the Philippines
 				</div>
 				<div style={{ display: "flex", marginTop: 28, fontSize: 30, color: "#52525b" }}>
 					Supreme Court–accredited ENF · Secure · Trusted
@@ -95,7 +95,7 @@ export default async function OpengraphImage() {
 						display: "flex",
 						padding: "10px 22px",
 						borderRadius: 999,
-						background: `linear-gradient(135deg, ${NAVY} 0%, ${ROYAL} 100%)`,
+						background: `linear-gradient(135deg, ${navy} 0%, ${royal} 100%)`,
 						color: "#ffffff",
 						fontSize: 26,
 						fontWeight: 600,

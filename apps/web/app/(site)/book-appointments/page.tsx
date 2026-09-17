@@ -17,26 +17,31 @@ import { BookNotarizationContent } from "@/features/notary-directory/components/
 import { BookNotarizationSkeleton } from "@/features/notary-directory/components/book-notarization-skeleton"
 
 export const metadata: Metadata = {
-	title: "Book Appointment",
+	title: "Notarize",
 }
 
 export default async function BookAppointmentsPage() {
 	const initialProfile = await loadSessionBootstrap()
 	const availability = resolveModuleAvailability(initialProfile, "notarizeModuleEnabled")
 	const moduleEnabled = availability === "enabled"
-	const availabilityUnknown = availability === "unknown"
+	// The dedicated "status unavailable" card below is the better surface for a
+	// state we could not read, so every unknown lands there -- not just a null
+	// bootstrap. A flag that is missing rather than false is equally unknown.
+	const bootstrapUnavailable = availability === "unknown"
 
 	return (
 		<div className="space-y-6">
 			<PageHeader
-				title="Book Appointment"
+				title="Notarize"
 				description={
 					moduleEnabled
-						? "Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN), in-person (IEN), or hybrid review — your notary validates the document and either sends a quote for a video session or approves it for QuickSign."
-						: "Notarization is temporarily paused on this platform."
+						? "Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN), in-person (IEN), or hybrid review — your notary validates the document and either sends a quote for a video session or approves it for an IEN session."
+						: bootstrapUnavailable
+							? "We could not confirm notarization availability. Please try again."
+							: "Notarization is temporarily paused on this platform."
 				}
 				actions={
-					moduleEnabled ? undefined : (
+					moduleEnabled || bootstrapUnavailable ? undefined : (
 						<Link
 							href={"/dashboard" as Route}
 							className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -50,14 +55,31 @@ export default async function BookAppointmentsPage() {
 				<Suspense fallback={<BookNotarizationSkeleton />}>
 					<BookNotarizationContent />
 				</Suspense>
+			) : bootstrapUnavailable ? (
+				<Card>
+					<CardHeader>
+						<CardTitle>Notarization status unavailable</CardTitle>
+						<CardDescription>
+							We could not load your session status. This can happen if the profile service is slow
+							or temporarily unreachable.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="flex flex-wrap gap-2">
+						<a href="/book-appointments" className={buttonVariants({ variant: "default" })}>
+							Try again
+						</a>
+						<Link href={"/dashboard" as Route} className={buttonVariants({ variant: "outline" })}>
+							Return to dashboard
+						</Link>
+					</CardContent>
+				</Card>
 			) : (
 				<Card>
 					<CardHeader>
-						<CardTitle>{availabilityUnknown ? "We could not load this page" : "Notarization paused"}</CardTitle>
+						<CardTitle>Notarization paused</CardTitle>
 						<CardDescription>
-							{availabilityUnknown
-								? "We could not reach your account just now, so we cannot tell whether this is available. This is usually temporary — please try again."
-								: "Notarization will resume once Electronic Notaries Public (ENPs) are accredited by the Supreme Court. You can continue using other features in the meantime."}
+							Notarization will resume once Electronic Notaries Public (ENPs) are accredited by the
+							Supreme Court. You can continue using other features in the meantime.
 						</CardDescription>
 					</CardHeader>
 					<CardContent>

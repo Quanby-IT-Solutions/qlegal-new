@@ -23,8 +23,7 @@ export interface LandingAccountUser {
 	image?: string | null
 }
 
-const lightPrimaryMenuContentClassName =
-	"w-60 **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:bg-primar5y! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:text-primary-foreground! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:**:text-primary-foreground! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:bg-primary! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:text-primary-foreground! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:**:text-primary-foreground! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:bg-foreground/10! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:text-accent-foreground! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:**:text-accent-foreground! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:bg-foreground/10! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:text-accent-foreground! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground!"
+const lightPrimaryMenuContentClassName = "w-60"
 
 export function LandingAccountMenu({
 	user,

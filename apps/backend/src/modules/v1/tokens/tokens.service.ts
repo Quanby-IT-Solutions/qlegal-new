@@ -17,6 +17,8 @@ import {
 	appointments,
 	clientTokenLedger,
 	clientTokenWallets,
+	documentReviewRequestFiles,
+	documentReviewRequests,
 	enpProfiles,
 	meetingSignatureRequests,
 	paymentIntents,
@@ -41,7 +43,11 @@ import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { computeTokensMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
+import {
+	computeTokensMeetingPaymentBreakdown,
+	estimateAppointmentQreditsConsumed,
+} from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
+import { meetingPaymentDevSkipConfigured } from "@/modules/v1/appointments/lib/meeting-payment-provider"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { EventsService } from "@/modules/v1/events/events.service"
 import {
@@ -52,17 +58,20 @@ import {
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import {
+	defaultSessionSignerRoles,
+	pickSessionSignerRolesForEstimate,
+	quotedSessionSignerCountForFile,
+} from "./lib/session-signer-roles"
+import {
 	applySessionTokenDebit,
 	buildSessionTokenDebits,
-	expectedMeetingTimeBlocks,
+	estimateSessionTokenCharge,
 	isValidTokenPurchaseAmountPhp,
-	meetingEndsAtForTimeBlocks,
-	REN_MEETING_TOKEN_BLOCK_MS,
-	REN_MEETING_TOKEN_PER_BLOCK,
 	resolveOutstandingTokenDebts,
 	shouldCreditTokenPurchase,
 	summarizeSessionTokenDebits,
@@ -73,6 +82,7 @@ import {
 	tokensToCreditFromPurchaseAmount,
 	type SessionTokenDebit,
 } from "./lib/token-purchase"
+import { assertAndRecordTokenPurchaseSupplementAcknowledgement } from "./lib/token-purchase-supplement"
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
@@ -97,6 +107,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"quote_apply_reversal",
 		"hearing_apply",
 		"sub_org_grant",
+		"storage_upgrade",
 	])
 	const entryType = knownTypes.has(row.entryType)
 		? (row.entryType as TokenLedgerEntry["entryType"])
@@ -126,17 +137,17 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 function outstandingDebtLabel(entryType: string): string {
 	switch (entryType) {
 		case "session_liveness":
-			return "Session liveness"
+			return "Liveness + KYC & ID Verification"
 		case "session_livekit":
-			return "Session LiveKit"
+			return "Recorded Live Session"
 		case "session_documents":
-			return "Session documents"
+			return "Blockchain doc storage & security"
 		case "session_kyc":
 			return "Session KYC"
 		case "session_time":
 			return "Meeting time (30 min)"
 		case "session_fee":
-			return "Session fee"
+			return "Session (1 Qredit per signer)"
 		case "kyc":
 			return "Identity verification (KYC)"
 		case "unspecified":
@@ -272,6 +283,26 @@ export class TokensService {
 
 	async listPaymentBrands(ctx: QlegalSessionContext | null): Promise<MeetingPaymentBrands> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		if (meetingPaymentDevSkipConfigured()) {
+			return {
+				integrationProcess: "easy_payment_link",
+				brands: [
+					{
+						code: "DEV_SKIP",
+						label: "Dev simulate (no charge)",
+						checkoutProcess: "easy_payment_link_selector",
+						processSummary:
+							"Development payment skip — tokens are credited immediately without AltPayNet.",
+						clientSteps: [
+							"Confirm the purchase amount",
+							"Tokens are credited instantly (MEETING_PAYMENT_DEV_SKIP)",
+						],
+					},
+				],
+			}
+		}
+
 		if (!tlpeConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
 				message: "AltPayNet TLPE is not configured on this server",
@@ -287,13 +318,18 @@ export class TokensService {
 
 	async createPurchase(
 		ctx: QlegalSessionContext | null,
-		input: { amountPhp: number; paymentOptionCode?: string }
+		input: { amountPhp: number; paymentOptionCode?: string; acknowledgedSupplement?: true }
 	): Promise<CreateTokenPurchaseResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		await assertFirmEnpCannotSelfPurchase(ctx.userId)
 
 		await assertTokenPurchaseModuleEnabled()
+
+		await assertAndRecordTokenPurchaseSupplementAcknowledgement(
+			ctx.userId,
+			input.acknowledgedSupplement
+		)
 
 		const amountPhp = Math.floor(input.amountPhp)
 		if (!isValidTokenPurchaseAmountPhp(amountPhp)) {
@@ -302,11 +338,70 @@ export class TokensService {
 			})
 		}
 		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp)
+		const devSkip = meetingPaymentDevSkipConfigured()
 
-		if (!tlpeConfigured()) {
+		if (!devSkip && !tlpeConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
 				message: "AltPayNet TLPE is not configured on this server",
 			})
+		}
+
+		if (devSkip) {
+			const now = new Date()
+			await db
+				.update(paymentIntents)
+				.set({ status: "cancelled", updatedAt: now })
+				.where(
+					and(
+						eq(paymentIntents.userId, ctx.userId),
+						eq(paymentIntents.purpose, "token_purchase"),
+						inArray(paymentIntents.status, ["pending", "processing"])
+					)
+				)
+
+			const [intent] = await db
+				.insert(paymentIntents)
+				.values({
+					userId: ctx.userId,
+					amount: amountPhp,
+					currency: "PHP",
+					status: "succeeded",
+					description: `Token purchase · ${tokensToCredit} tokens (dev simulated)`,
+					purpose: "token_purchase",
+					provider: "tlpe",
+					metadata: {
+						tokensToCredit,
+						simulatedDev: true,
+						paymentOptionCode: "DEV_SKIP",
+						paymentBrandLabel: "Dev simulate (no charge)",
+					},
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+
+			if (!intent) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Could not create payment intent",
+				})
+			}
+
+			await this.creditFromSucceededPurchase(intent)
+			const wallet = await this.loadWalletState(ctx.userId)
+			this.emitBalance(ctx.userId, wallet.availableTokens, wallet.tokenDebt, {
+				paymentIntentId: intent.id,
+			})
+
+			return {
+				paymentIntentId: intent.id,
+				checkoutUrl: null,
+				tokensToCredit,
+				amountPhp,
+				status: "succeeded",
+				qrCode: null,
+				selectedPaymentBrand: "Dev simulate (no charge)",
+				tlpeTestMode: true,
+			}
 		}
 
 		const explicitPreference = input.paymentOptionCode?.trim() || undefined
@@ -591,6 +686,46 @@ export class TokensService {
 		}
 	}
 
+	/** Block ENP review actions when wallet balance cannot cover the estimated session Qredits. */
+	async assertSufficientSessionQredits(input: {
+		enpUserId: string
+		expectedSessionSignerCount: number
+		sessionSignerRoles?: ("enp" | "principal" | "witness")[]
+		documentCount: number
+		sessionMode: "remote" | "in_person" | "hybrid"
+		appointmentPurpose?: "notarization" | "consultation"
+		clientRecordingRequested?: boolean
+		enpRecordingRequested?: boolean
+	}): Promise<void> {
+		const enpUserId = input.enpUserId.trim()
+		if (!enpUserId) return
+
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: input.expectedSessionSignerCount,
+			sessionSignerRoles: input.sessionSignerRoles,
+			documentCount: input.documentCount,
+			sessionMode: input.sessionMode,
+			appointmentPurpose: input.appointmentPurpose,
+			clientRecordingRequested: Boolean(input.clientRecordingRequested),
+			enpRecordingRequested: Boolean(input.enpRecordingRequested),
+			enpUserId,
+		})
+		const wallet = await this.loadWalletState(enpUserId)
+		if (wallet.availableTokens >= estimate.totalTokens) return
+
+		const shortfall = estimate.totalTokens - wallet.availableTokens
+		const shortfallLabel = Number.isInteger(shortfall)
+			? `${shortfall} Qredit${shortfall === 1 ? "" : "s"}`
+			: `${shortfall.toFixed(1)} Qredits`
+		const totalLabel = Number.isInteger(estimate.totalTokens)
+			? `${estimate.totalTokens} Qredit${estimate.totalTokens === 1 ? "" : "s"}`
+			: `${estimate.totalTokens.toFixed(1)} Qredits`
+
+		throw new ORPCError("FORBIDDEN", {
+			message: `You need at least ${totalLabel} for this session. Buy ${shortfallLabel} more on Profile before approving this upload.`,
+		})
+	}
+
 	/**
 	 * Charge 1 token when identity KYC (onboarding) HyperVerge succeeds for an ENP.
 	 * Clients are not charged (Profile KYC is free). Idempotent on hypervergeTransactionId.
@@ -792,6 +927,85 @@ export class TokensService {
 		}
 	}
 
+	/**
+	 * Debit exactly 1 Qredit when an ENP reschedules a REN meeting that is already in session.
+	 * Requires available balance (no debt allowed for this fee).
+	 */
+	async chargeEnpRenRescheduleToken(input: {
+		userId: string
+		appointmentId: string
+	}): Promise<{ charged: true; availableTokens: number; tokenDebt: number }> {
+		const appointmentId = input.appointmentId.trim()
+		if (!appointmentId) {
+			throw new ORPCError("BAD_REQUEST", { message: "Appointment is required" })
+		}
+
+		try {
+			const result = await db.transaction(async tx => {
+				await this.ensureWalletTx(tx, input.userId)
+				const before = await this.loadWalletStateTx(tx, input.userId)
+				if (before.availableTokens < 1) {
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							"You need at least 1 Qredit to reschedule a live REN meeting. Buy Qredits, then try again.",
+					})
+				}
+
+				const applied = applySessionTokenDebit({
+					availableTokens: before.availableTokens,
+					tokenDebt: before.tokenDebt,
+					chargeTokens: 1,
+				})
+				if (applied.addedToDebt > 0) {
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							"You need at least 1 Qredit to reschedule a live REN meeting. Buy Qredits, then try again.",
+					})
+				}
+
+				const now = new Date()
+				await tx
+					.update(clientTokenWallets)
+					.set({
+						availableTokens: applied.availableTokens,
+						tokenDebt: applied.tokenDebt,
+						updatedAt: now,
+					})
+					.where(eq(clientTokenWallets.userId, input.userId))
+
+				await tx.insert(clientTokenLedger).values({
+					userId: input.userId,
+					amountTokens: -1,
+					balanceAfterTokens: applied.availableTokens,
+					entryType: "ren_reschedule" satisfies ClientTokenLedgerEntryType,
+					appointmentId,
+					metadata: {
+						reason: "ren_in_session_reschedule",
+						debitedFromBalance: applied.debitedFromBalance,
+						addedToDebt: applied.addedToDebt,
+						tokenDebtAfter: applied.tokenDebt,
+					},
+					createdAt: now,
+				})
+
+				return {
+					charged: true as const,
+					availableTokens: applied.availableTokens,
+					tokenDebt: applied.tokenDebt,
+				}
+			})
+
+			this.emitBalance(input.userId, result.availableTokens, result.tokenDebt, {
+				reason: "ren_in_session_reschedule",
+				appointmentId,
+			})
+			return result
+		} catch (e) {
+			if (e instanceof ORPCError) throw e
+			throw e
+		}
+	}
+
 	async assertNoTokenDebt(enpUserId: string): Promise<void> {
 		const wallet = await this.loadWalletState(enpUserId)
 		if (wallet.tokenDebt > 0) {
@@ -815,6 +1029,12 @@ export class TokensService {
 				id: appointments.id,
 				enpUserId: appointments.enpUserId,
 				clientUserId: appointments.clientUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
+				sessionSignerRoles: appointments.sessionSignerRoles,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -823,31 +1043,153 @@ export class TokensService {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
 		if (row.enpUserId !== ctx.userId && row.clientUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP or client can view session token charges",
-			})
+			const canAct = row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))
+			if (!canAct) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned ENP or client can view session token charges",
+				})
+			}
 		}
 
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
-		const wallet = await this.loadWalletState(ctx.userId)
+		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
+		const declaredRoles = row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: declaredCount,
+			sessionSignerRoles: declaredRoles,
+			documentCount: computed.documentCount,
+			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			clientRecordingRequested: Boolean(row.clientRecordingRequested),
+			enpRecordingRequested: Boolean(row.enpRecordingRequested),
+			enpUserId: row.enpUserId,
+		})
+		const walletUserId = row.enpUserId === ctx.userId ? ctx.userId : row.enpUserId
+		const wallet = await this.loadWalletState(walletUserId)
+
 		return {
 			appointmentId,
-			livenessTokens: computed.summary.livenessTokens,
-			documentTokens: computed.summary.documentTokens,
-			livekitTokens: computed.summary.livekitTokens,
-			kycTokens: computed.summary.kycTokens,
-			totalTokens: computed.summary.totalTokens,
-			participantCount: computed.summary.payerCount,
-			documentCount: computed.documentCount,
+			expectedSessionSignerCount: declaredCount,
+			livenessTokens: estimate.livenessTokens,
+			documentTokens: estimate.documentTokens,
+			livekitTokens: estimate.livekitTokens,
+			kycTokens: estimate.kycTokens,
+			totalTokens: estimate.totalTokens,
+			participantCount: estimate.participantCount,
+			documentCount: estimate.documentCount,
 			alreadyCharged: computed.alreadyCharged,
+			isEstimate: false,
+			breakdown: estimate.breakdown,
+			meetingTimeNote: estimate.meetingTimeNote,
 			availableTokens: wallet.availableTokens,
 			tokenDebt: wallet.tokenDebt,
 		}
 	}
 
+	async getDocumentReviewTokenEstimate(
+		ctx: QlegalSessionContext | null,
+		reviewRequestId: string
+	): Promise<SessionTokenChargePreview> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select({
+				id: documentReviewRequests.id,
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+				sessionMode: documentReviewRequests.sessionMode,
+				appointmentPurpose: documentReviewRequests.appointmentPurpose,
+				expectedSessionSignerCount: documentReviewRequests.expectedSessionSignerCount,
+				status: documentReviewRequests.status,
+				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
+				clientRecordingRequested: documentReviewRequests.clientRecordingRequested,
+				enpRecordingRequested: documentReviewRequests.enpRecordingRequested,
+			})
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, reviewRequestId))
+			.limit(1)
+		if (!row) {
+			throw new ORPCError("NOT_FOUND", { message: "Document review request not found" })
+		}
+
+		const enpUserId = row.enpUserId ?? ctx.userId
+		const canView =
+			ctx.userId === enpUserId ||
+			(row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))) ||
+			(row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId)))
+		if (!canView) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can view session Qredit estimates",
+			})
+		}
+
+		const fileRows = await db
+			.select({
+				expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
+				sessionSignerRoles: documentReviewRequestFiles.sessionSignerRoles,
+				signingMode: documentReviewRequestFiles.signingMode,
+				feePhp: documentReviewRequestFiles.feePhp,
+			})
+			.from(documentReviewRequestFiles)
+			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId))
+		const documentCount = fileRows.length
+		const quotedFiles = fileRows.filter(f => typeof f.feePhp === "number" && f.feePhp > 0)
+		const quotedSignerCounts = quotedFiles.map(f => quotedSessionSignerCountForFile(f))
+		const declaredCount =
+			quotedSignerCounts.length > 0
+				? Math.max(...quotedSignerCounts)
+				: quotedSessionSignerCountForFile({
+						expectedSessionSignerCount: row.expectedSessionSignerCount,
+						signingMode: row.signingMode,
+					})
+		const declaredRoles =
+			quotedFiles.length > 0
+				? pickSessionSignerRolesForEstimate(quotedFiles)
+				: (row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount))
+		const quoteFinalized = quotedSignerCounts.length > 0
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: declaredCount,
+			sessionSignerRoles: declaredRoles,
+			documentCount,
+			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			clientRecordingRequested: Boolean(row.clientRecordingRequested),
+			enpRecordingRequested: Boolean(row.enpRecordingRequested),
+			enpUserId,
+		})
+		const wallet = await this.loadWalletState(enpUserId)
+
+		return {
+			reviewRequestId,
+			expectedSessionSignerCount: declaredCount,
+			livenessTokens: estimate.livenessTokens,
+			documentTokens: estimate.documentTokens,
+			livekitTokens: estimate.livekitTokens,
+			kycTokens: estimate.kycTokens,
+			totalTokens: estimate.totalTokens,
+			participantCount: estimate.participantCount,
+			documentCount: estimate.documentCount,
+			alreadyCharged: false,
+			isEstimate: !quoteFinalized,
+			breakdown: estimate.breakdown,
+			meetingTimeNote: estimate.meetingTimeNote,
+			availableTokens: wallet.availableTokens,
+			tokenDebt: wallet.tokenDebt,
+		}
+	}
+
+	private async userIsCertifiedEnp(userId: string): Promise<boolean> {
+		const [row] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.certificateStatus, "certified")))
+			.limit(1)
+		return Boolean(row)
+	}
+
 	/**
-	 * Debit the ENP for liveness + LiveKit (per registered participant), documents,
-	 * and a flat session KYC token. Shortfall increases ENP token_debt; idempotent
+	 * Debit the ENP for completed notarization sessions at 1 Qredit per registered
+	 * participant (including ENP). Shortfall increases ENP token_debt; idempotent
 	 * per (appointment, user, entryType).
 	 */
 	async chargeEnpTokensForCompletedSession(appointmentId: string): Promise<{
@@ -870,6 +1212,10 @@ export class TokensService {
 				id: appointments.id,
 				enpUserId: appointments.enpUserId,
 				clientUserId: appointments.clientUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -880,7 +1226,7 @@ export class TokensService {
 		}
 
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
-		if (computed.legacyCharged) {
+		if (computed.alreadyCharged) {
 			const wallet = await this.loadWalletState(row.enpUserId)
 			return { charged: false, totalTokens: 0, ...wallet }
 		}
@@ -975,8 +1321,8 @@ export class TokensService {
 	}
 
 	/**
-	 * Charge 1 ENP token per elapsed 30-minute REN meeting block (idempotent).
-	 * Extends `meetingEndsAt` to cover charged blocks and notifies the ENP.
+	 * REN meeting time blocks no longer charge Qredits (flat 1 Qredit per signer).
+	 * Kept as a no-op so LiveKit room sync call sites remain safe.
 	 */
 	async syncMeetingTimeBlocks(appointmentId: string): Promise<{
 		charged: boolean
@@ -992,14 +1338,9 @@ export class TokensService {
 	}> {
 		const [row] = await db
 			.select({
-				appointmentId: appointments.id,
 				enpUserId: appointments.enpUserId,
-				sessionMode: appointments.sessionMode,
-				appointmentPurpose: appointments.appointmentPurpose,
 				roomId: sessionRooms.id,
-				startedAt: sessionRooms.startedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
-				endedAt: sessionRooms.endedAt,
 				timeBlocksCharged: sessionRooms.timeBlocksCharged,
 			})
 			.from(appointments)
@@ -1007,203 +1348,20 @@ export class TokensService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 
-		if (!row?.roomId || !row.startedAt) {
-			const emptyWallet = row?.enpUserId
-				? await this.loadWalletState(row.enpUserId)
-				: { availableTokens: 0, tokenDebt: 0 }
-			return {
-				charged: false,
-				blocksChargedTotal: 0,
-				blocksJustCharged: 0,
-				tokensCharged: 0,
-				meetingEndsAt: null,
-				nextBlockWillChargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
-				message: null,
-				...emptyWallet,
-				sessionRoomId: null,
-			}
-		}
-
-		const startedAt = row.startedAt
-		const roomId = row.roomId
-
-		const isRen =
-			row.sessionMode !== "in_person" &&
-			(row.appointmentPurpose ?? "notarization") !== "consultation"
-		if (!isRen || row.endedAt) {
-			const wallet = await this.loadWalletState(row.enpUserId)
-			return {
-				charged: false,
-				blocksChargedTotal: row.timeBlocksCharged ?? 0,
-				blocksJustCharged: 0,
-				tokensCharged: 0,
-				meetingEndsAt: row.meetingEndsAt?.toISOString() ?? null,
-				nextBlockWillChargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
-				message: null,
-				...wallet,
-				sessionRoomId: roomId,
-			}
-		}
-
-		const now = new Date()
-		const expected = expectedMeetingTimeBlocks(startedAt.getTime(), now.getTime())
-		let chargedBlocks = Math.max(0, row.timeBlocksCharged ?? 0)
-		let blocksJustCharged = 0
-		let tokensCharged = 0
-		let availableTokens = 0
-		let tokenDebt = 0
-
-		if (chargedBlocks < expected) {
-			await db.transaction(async tx => {
-				await this.ensureWalletTx(tx, row.enpUserId)
-				const existingTimeRows = await tx
-					.select({
-						id: clientTokenLedger.id,
-						metadata: clientTokenLedger.metadata,
-					})
-					.from(clientTokenLedger)
-					.where(
-						and(
-							eq(clientTokenLedger.appointmentId, appointmentId),
-							eq(clientTokenLedger.userId, row.enpUserId),
-							eq(clientTokenLedger.entryType, "session_time")
-						)
-					)
-				const chargedIndexes = new Set(
-					existingTimeRows
-						.map(r => Number((r.metadata as Record<string, unknown> | null)?.blockIndex))
-						.filter(n => Number.isFinite(n) && n > 0)
-				)
-
-				while (chargedBlocks < expected) {
-					const nextBlock = chargedBlocks + 1
-					if (!chargedIndexes.has(nextBlock)) {
-						const before = await this.loadWalletStateTx(tx, row.enpUserId)
-						const applied = applySessionTokenDebit({
-							availableTokens: before.availableTokens,
-							tokenDebt: before.tokenDebt,
-							chargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
-						})
-						await tx
-							.update(clientTokenWallets)
-							.set({
-								availableTokens: applied.availableTokens,
-								tokenDebt: applied.tokenDebt,
-								updatedAt: now,
-							})
-							.where(eq(clientTokenWallets.userId, row.enpUserId))
-						await tx.insert(clientTokenLedger).values({
-							userId: row.enpUserId,
-							amountTokens: -REN_MEETING_TOKEN_PER_BLOCK,
-							balanceAfterTokens: applied.availableTokens,
-							entryType: "session_time" satisfies ClientTokenLedgerEntryType,
-							appointmentId,
-							metadata: {
-								blockIndex: nextBlock,
-								blockMs: REN_MEETING_TOKEN_BLOCK_MS,
-								debitedFromBalance: applied.debitedFromBalance,
-								addedToDebt: applied.addedToDebt,
-								tokenDebtAfter: applied.tokenDebt,
-							},
-							createdAt: now,
-						})
-						chargedIndexes.add(nextBlock)
-						tokensCharged += REN_MEETING_TOKEN_PER_BLOCK
-						availableTokens = applied.availableTokens
-						tokenDebt = applied.tokenDebt
-					}
-
-					chargedBlocks = nextBlock
-					blocksJustCharged += 1
-				}
-
-				const endsAt = meetingEndsAtForTimeBlocks(startedAt.getTime(), chargedBlocks)
-				await tx
-					.update(sessionRooms)
-					.set({
-						timeBlocksCharged: chargedBlocks,
-						meetingEndsAt: endsAt,
-						updatedAt: now,
-					})
-					.where(eq(sessionRooms.id, roomId))
-			})
-		} else {
-			const endsAt = meetingEndsAtForTimeBlocks(startedAt.getTime(), chargedBlocks)
-			if (
-				!row.meetingEndsAt ||
-				row.meetingEndsAt.getTime() !== endsAt.getTime() ||
-				(row.timeBlocksCharged ?? 0) !== chargedBlocks
-			) {
-				await db
-					.update(sessionRooms)
-					.set({
-						timeBlocksCharged: chargedBlocks,
-						meetingEndsAt: endsAt,
-						updatedAt: now,
-					})
-					.where(eq(sessionRooms.id, roomId))
-			}
-			const wallet = await this.loadWalletState(row.enpUserId)
-			availableTokens = wallet.availableTokens
-			tokenDebt = wallet.tokenDebt
-		}
-
-		if (blocksJustCharged > 0) {
-			const wallet =
-				tokensCharged > 0
-					? { availableTokens, tokenDebt }
-					: await this.loadWalletState(row.enpUserId)
-			availableTokens = wallet.availableTokens
-			tokenDebt = wallet.tokenDebt
-			this.emitBalance(row.enpUserId, availableTokens, tokenDebt, { appointmentId })
-		} else {
-			const wallet = await this.loadWalletState(row.enpUserId)
-			availableTokens = wallet.availableTokens
-			tokenDebt = wallet.tokenDebt
-		}
-
-		const meetingEndsAt = meetingEndsAtForTimeBlocks(
-			startedAt.getTime(),
-			chargedBlocks
-		).toISOString()
-
-		let message: string | null = null
-		if (tokensCharged > 0 && chargedBlocks <= 1) {
-			message = "1 token charged for the first 30 minutes of this meeting."
-		} else if (tokensCharged > 0) {
-			message = "The next 30 minutes will charge 1 token. Your meeting time has been extended."
-		} else if (blocksJustCharged > 0 && chargedBlocks > 1) {
-			message = "Meeting time extended for the next 30 minutes."
-		}
-
-		if (blocksJustCharged > 0 || chargedBlocks > 0) {
-			const payload = {
-				sessionRoomId: roomId,
-				appointmentId,
-				meetingEndsAt,
-				timeBlocksCharged: chargedBlocks,
-				blocksJustCharged,
-				tokensCharged,
-				nextBlockWillChargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
-				message,
-				availableTokens,
-				tokenDebt,
-			}
-			this.events.emitToUser(row.enpUserId, "session:meeting-time-block", payload)
-			this.events.emitToSession(roomId, "session:meeting-time-block", payload)
-		}
+		const wallet = row?.enpUserId
+			? await this.loadWalletState(row.enpUserId)
+			: { availableTokens: 0, tokenDebt: 0 }
 
 		return {
-			charged: blocksJustCharged > 0,
-			blocksChargedTotal: chargedBlocks,
-			blocksJustCharged,
-			tokensCharged,
-			meetingEndsAt,
-			nextBlockWillChargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
-			message,
-			availableTokens,
-			tokenDebt,
-			sessionRoomId: roomId,
+			charged: false,
+			blocksChargedTotal: row?.timeBlocksCharged ?? 0,
+			blocksJustCharged: 0,
+			tokensCharged: 0,
+			meetingEndsAt: row?.meetingEndsAt?.toISOString() ?? null,
+			nextBlockWillChargeTokens: 0,
+			message: null,
+			...wallet,
+			sessionRoomId: row?.roomId ?? null,
 		}
 	}
 
@@ -1598,7 +1756,14 @@ export class TokensService {
 
 	private async computeSessionChargeInputs(
 		appointmentId: string,
-		row: { enpUserId: string; clientUserId: string }
+		row: {
+			enpUserId: string
+			clientUserId: string
+			sessionMode: "remote" | "in_person" | "hybrid"
+			appointmentPurpose?: "notarization" | "consultation" | null
+			clientRecordingRequested?: boolean | null
+			enpRecordingRequested?: boolean | null
+		}
 	): Promise<{
 		alreadyCharged: boolean
 		legacyCharged: boolean
@@ -1668,6 +1833,10 @@ export class TokensService {
 			clientUserId: row.clientUserId,
 			witnessUserIds,
 			documentCount,
+			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			clientRecordingRequested: Boolean(row.clientRecordingRequested),
+			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 		})
 		const summary = summarizeSessionTokenDebits(debits)
 
@@ -1807,12 +1976,35 @@ export class TokensService {
 
 	private async resolveQuoteTotalPhp(appointmentId: string): Promise<number> {
 		const notarialFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
-		const breakdownTotal = computeTokensMeetingPaymentBreakdown(notarialFeePhp).totalPhp
 		const [row] = await db
-			.select({ clientUserId: appointments.clientUserId })
+			.select({
+				clientUserId: appointments.clientUserId,
+				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
+				sessionSignerRoles: appointments.sessionSignerRoles,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
+				enpUserId: appointments.enpUserId,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
+		const qreditsConsumed = row
+			? estimateAppointmentQreditsConsumed({
+					expectedSessionSignerCount: row.expectedSessionSignerCount,
+					sessionSignerRoles: row.sessionSignerRoles,
+					sessionMode: row.sessionMode,
+					appointmentPurpose: row.appointmentPurpose,
+					clientRecordingRequested: row.clientRecordingRequested,
+					enpRecordingRequested: row.enpRecordingRequested,
+					enpUserId: row.enpUserId,
+				})
+			: 0
+		const breakdownTotal = computeTokensMeetingPaymentBreakdown(
+			notarialFeePhp,
+			qreditsConsumed
+		).totalPhp
 		const outstanding = row?.clientUserId
 			? await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
 			: 0

@@ -6,6 +6,7 @@ import type {
 	CreateMeetingPaymentResult,
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
+	MeetingEnpKycId,
 	MeetingPaymentBrands,
 	MeetingPaymentStatus,
 	MeetingRecording,
@@ -86,7 +87,14 @@ export function useStartSessionRecordingMutation() {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.startRecording({ id: sessionRoomId }) as Promise<{
 				recordingActive: boolean
-				reason?: "started" | "already_active" | "not_configured" | "ended" | "finalized" | "failed"
+				reason?:
+					| "started"
+					| "already_active"
+					| "not_configured"
+					| "ended"
+					| "finalized"
+					| "failed"
+					| "skipped"
 				message?: string | null
 				recordingStartedAt?: string | null
 			}>,
@@ -522,6 +530,20 @@ export function useListMeetingDocumentSignersQuery(
 			return false
 		},
 		refetchIntervalInBackground: false,
+	})
+}
+
+/** ENP government ID images for in-meeting document preview (participants only). */
+export function useMeetingEnpKycIdQuery(
+	meetingId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery<MeetingEnpKycId>({
+		...api.session.getMeetingEnpKycId.queryOptions({
+			input: { meetingId: meetingId ?? "__skip__" },
+		}),
+		enabled: Boolean(meetingId) && (options?.enabled ?? true),
+		staleTime: 60_000,
 	})
 }
 

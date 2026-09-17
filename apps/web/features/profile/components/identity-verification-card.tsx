@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
@@ -13,7 +14,9 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn } from "@/core/lib/utils"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
 import { isIdentityRenewalPending } from "@/features/kyc/lib/identity-renewal-pending"
 import { identityExpiryRenewalDescription } from "@/features/kyc/lib/identity-reverification-copy"
@@ -21,6 +24,11 @@ import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
 } from "@/features/kyc/lib/kyc-verification-gate"
+import {
+	isProfileGovernmentIdDetailsPending,
+	pollProfileAfterKycSuccess,
+} from "@/features/kyc/lib/profile-government-id-details-pending"
+import { formatGovernmentIdTypeLabel } from "@/features/profile/lib/format-government-id-type-label"
 
 function statusLabel(status: UserProfile["identityStatus"]): string {
 	switch (status) {
@@ -80,6 +88,7 @@ export function IdentityVerificationCard({
 	className?: string
 	variant?: "full" | "status" | "government-id"
 }) {
+	const profileQ = useAuthProfileMeQuery(profile)
 	const hv = useHyperVergeSdk({
 		skipExpiryGate: true,
 		initialProfile: profile,
@@ -87,6 +96,13 @@ export function IdentityVerificationCard({
 			onRefetch()
 		},
 	})
+	const govIdDetailsPending = isProfileGovernmentIdDetailsPending(profile)
+
+	React.useEffect(() => {
+		if (!govIdDetailsPending) return
+
+		void pollProfileAfterKycSuccess(() => profileQ.refetch())
+	}, [govIdDetailsPending, profileQ.refetch])
 	const renewalPending = isIdentityRenewalPending(profile)
 
 	const govIdBlocked = profile.governmentIdValidation?.blocked === true
@@ -120,7 +136,10 @@ export function IdentityVerificationCard({
 	const managesGovernmentIdExpiry = profile.role === "enp" || profile.role === "client"
 	const identityVerified = profile.identityStatus === "verified"
 	const govIdReminder = identityVerified ? governmentIdExpiryReminderBadge(profile) : null
-	const idTypeLabel = profile.governmentIdType?.trim() || "Government ID"
+	const idTypeLabel =
+		formatGovernmentIdTypeLabel(profile.governmentIdType) ||
+		profile.governmentIdType?.trim() ||
+		"Government ID"
 	const expiryKind = profile.governmentIdExpiryKind
 
 	const statusSection = (
@@ -157,59 +176,81 @@ export function IdentityVerificationCard({
 								: "Start verification"}
 				</Button>
 			) : null}
-			{hv.error ? <p className="text-destructive text-xs break-words">{hv.error}</p> : null}
+			{hv.error && !identityVerified ? (
+				<p className="text-destructive text-xs break-words">{hv.error}</p>
+			) : null}
 		</>
 	)
 
 	const governmentIdSection =
 		managesGovernmentIdExpiry && identityVerified ? (
-			<div className="bg-muted/40 space-y-3 rounded-md border px-3 py-2.5">
-				<div className="space-y-1">
-					<p className="text-muted-foreground text-xs font-medium">ID used for verification</p>
-					<p className="text-sm font-medium">{idTypeLabel}</p>
+			govIdDetailsPending ? (
+				<div
+					className="bg-muted/40 space-y-3 rounded-md border px-3 py-2.5"
+					aria-busy="true"
+					aria-live="polite"
+				>
+					<div className="space-y-2">
+						<Skeleton className="h-3 w-36" />
+						<Skeleton className="h-4 w-48" />
+					</div>
+					<div className="space-y-2">
+						<Skeleton className="h-3 w-24" />
+						<Skeleton className="h-4 w-40" />
+					</div>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						Loading ID details from your verification…
+					</p>
 				</div>
-				{expiryKind === "dated" && profile.governmentIdExpiry ? (
+			) : (
+				<div className="bg-muted/40 space-y-3 rounded-md border px-3 py-2.5">
 					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium">Expiration</p>
-						<div className="flex flex-wrap items-center gap-2">
-							<p className="text-sm font-medium">
-								{formatGovernmentIdExpiry(profile.governmentIdExpiry)}
+						<p className="text-muted-foreground text-xs font-medium">ID used for verification</p>
+						<p className="text-sm font-medium">{idTypeLabel}</p>
+					</div>
+					{expiryKind === "dated" && profile.governmentIdExpiry ? (
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium">Expiration</p>
+							<div className="flex flex-wrap items-center gap-2">
+								<p className="text-sm font-medium">
+									{formatGovernmentIdExpiry(profile.governmentIdExpiry)}
+								</p>
+								{govIdReminder ? (
+									<Badge variant={govIdReminder.variant} className="w-fit">
+										{govIdReminder.label}
+									</Badge>
+								) : null}
+							</div>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								This date is set from your verification and cannot be edited here. Complete
+								verification again if it does not match your physical ID.
 							</p>
-							{govIdReminder ? (
-								<Badge variant={govIdReminder.variant} className="w-fit">
-									{govIdReminder.label}
+						</div>
+					) : expiryKind === "none" ? (
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium">Expiration</p>
+							<div className="flex flex-wrap items-center gap-2">
+								<p className="text-sm font-medium">No expiration date</p>
+								<Badge variant="secondary" className="w-fit">
+									No expiration
 								</Badge>
-							) : null}
+							</div>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								This ID does not have an expiration date. Captured from your verification.
+							</p>
 						</div>
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							This date is set from your HyperVerge verification and cannot be edited here. Complete
-							verification again if it does not match your physical ID.
-						</p>
-					</div>
-				) : expiryKind === "none" ? (
-					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium">Expiration</p>
-						<div className="flex flex-wrap items-center gap-2">
-							<p className="text-sm font-medium">No expiration date</p>
-							<Badge variant="secondary" className="w-fit">
-								No expiration
-							</Badge>
+					) : (
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium">Expiration</p>
+							<p className="text-muted-foreground text-sm leading-relaxed">
+								We could not read an expiration date from your ID during verification. Run identity
+								verification again with a clear photo of your government-issued ID if your card
+								shows an expiry date.
+							</p>
 						</div>
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							This ID does not have an expiration date. Captured from your verification.
-						</p>
-					</div>
-				) : (
-					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium">Expiration</p>
-						<p className="text-muted-foreground text-sm leading-relaxed">
-							We could not read an expiration date from your ID during verification. Run identity
-							verification again with a clear photo of your government-issued ID if your card shows
-							an expiry date.
-						</p>
-					</div>
-				)}
-			</div>
+					)}
+				</div>
+			)
 		) : (
 			<p className="text-muted-foreground text-sm leading-relaxed">
 				Complete identity verification to capture your government ID type and expiration details.

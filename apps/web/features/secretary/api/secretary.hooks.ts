@@ -1,15 +1,20 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	CreateSecretaryDocumentReviewInput,
+	CreateSecretaryReassignmentProposalInput,
 	SecretaryAssignedEnp,
+	SecretaryCancelledAppointment,
+	SecretaryFirmClient,
 	SecretaryOverview,
+	SecretaryReassignmentCandidate,
 	SecretaryScopedFilterInput,
 	SecretaryScopedListInput,
 } from "@repo/contracts"
 
-import { orpc } from "@/services/orpc/client"
+import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -44,6 +49,71 @@ export function useSecretaryAppointmentsQuery(
 	})
 }
 
+export function useSecretaryCancelledAppointmentsQuery(
+	input: SecretaryScopedListInput,
+	options?: { enabled?: boolean }
+) {
+	return useQuery<{
+		items: SecretaryCancelledAppointment[]
+		total: number
+		limit: number
+		offset: number
+	}>({
+		...api.secretary.cancelledAppointments.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+		enabled: options?.enabled ?? true,
+	})
+}
+
+export function useSecretaryAppointmentReassignmentsQuery(
+	input: SecretaryScopedListInput,
+	options?: { enabled?: boolean }
+) {
+	return useQuery({
+		...api.secretary.appointmentReassignments.queryOptions({ input }),
+		staleTime: 15 * 1000,
+		enabled: options?.enabled ?? true,
+	})
+}
+
+export function useSecretaryReassignmentCandidatesQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery<SecretaryReassignmentCandidate[]>({
+		...api.secretary.reassignmentCandidates.queryOptions({
+			input: { appointmentId: appointmentId ?? "__none__" },
+			staleTime: 30 * 1000,
+		}),
+		enabled: Boolean(appointmentId) && (options?.enabled ?? true),
+	})
+}
+
+export function useCreateSecretaryReassignmentProposalMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: CreateSecretaryReassignmentProposalInput) =>
+			(orpcClient as any).secretary.createReassignmentProposal(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.secretary.key() })
+		},
+	})
+}
+
+export function useFinalizeSecretaryCancellationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; reason?: string }) =>
+			(orpcClient as any).secretary.finalizeCancellation(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.secretary.key() })
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
 export function useSecretaryDocumentReviewsQuery(
 	input: SecretaryScopedListInput,
 	options?: { enabled?: boolean }
@@ -54,6 +124,30 @@ export function useSecretaryDocumentReviewsQuery(
 			staleTime: 20 * 1000,
 		}),
 		enabled: options?.enabled ?? true,
+	})
+}
+
+export function useSecretaryFirmClientsQuery(
+	input: { q?: string; limit?: number } = {},
+	options?: { enabled?: boolean }
+) {
+	return useQuery<SecretaryFirmClient[]>({
+		...api.secretary.firmClients.queryOptions({
+			input,
+			staleTime: 30 * 1000,
+		}),
+		enabled: options?.enabled ?? true,
+	})
+}
+
+export function useCreateSecretaryDocumentReviewMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: CreateSecretaryDocumentReviewInput) =>
+			(orpcClient as any).secretary.createDocumentReview(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.secretary.key() })
+		},
 	})
 }
 

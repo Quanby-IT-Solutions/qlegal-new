@@ -312,6 +312,8 @@ describe("OnboardingService", () => {
 	})
 
 	describe("syncHypervergeSdkCallback", () => {
+		const flushMicrotasks = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+
 		function mockProfileSelects() {
 			mockDb.select.mockReturnValueOnce({
 				from: () => ({
@@ -384,6 +386,7 @@ describe("OnboardingService", () => {
 				transactionId: "tid-1",
 				status: "success",
 			})
+			await flushMicrotasks()
 
 			expect(out).toEqual({ ok: true })
 			expect((service as any).tokens.chargeKycToken).toHaveBeenCalledWith({

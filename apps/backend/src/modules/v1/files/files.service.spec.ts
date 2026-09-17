@@ -47,6 +47,15 @@ jest.mock("@repo/db/schema", () => {
 	}
 })
 
+jest.mock("@repo/contracts", () => {
+	const ren = jest.requireActual(
+		"../../../../../../packages/contracts/src/modules/v1/appointments/ren-recording-preference.ts"
+	)
+	return {
+		canAccessRenSessionRecording: ren.canAccessRenSessionRecording,
+	}
+})
+
 jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn().mockResolvedValue(false),
 }))

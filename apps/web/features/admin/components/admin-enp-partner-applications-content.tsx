@@ -2,6 +2,9 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
+import { Csv01Icon, Loading03Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import type { AdminEnpPartnerApplication } from "@repo/contracts"
 
@@ -26,11 +29,14 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { useAdminEnpPartnerApplicationsQuery } from "@/features/admin/api/admin.hooks"
+import { downloadAdminEnpPartnerApplicationsCsv } from "@/features/admin/lib/export-admin-enp-partner-applications"
+import { useEnpOnboardingSubOrgsQuery } from "@/features/enp-onboarding/api/enp-onboarding-sub-orgs.hooks"
 
 const PAGE_SIZE = 20
 
 type ApplicationStatus = AdminEnpPartnerApplication["status"]
 type StatusFilter = ApplicationStatus | "all"
+type PartnerFilter = string | "all"
 
 const STATUS_OPTIONS: StatusFilter[] = ["all", "new", "under_review", "approved", "rejected"]
 
@@ -68,12 +74,21 @@ function enpStatusLabel(status: AdminEnpPartnerApplication["electronicNotaryStat
 	}
 }
 
-export function AdminEnpPartnerApplicationsContent() {
+export function AdminEnpPartnerApplicationsContent({
+	applicationsBasePath = "/admin/enp-partner-applications",
+}: {
+	applicationsBasePath?: string
+}) {
 	const router = useRouter()
 	const [page, setPage] = React.useState(0)
 	const [searchInput, setSearchInput] = React.useState("")
 	const [query, setQuery] = React.useState("")
 	const [status, setStatus] = React.useState<StatusFilter>("all")
+	const [partnerFilter, setPartnerFilter] = React.useState<PartnerFilter>("all")
+	const [exporting, setExporting] = React.useState(false)
+
+	const subOrgsQ = useEnpOnboardingSubOrgsQuery()
+	const subOrgs = subOrgsQ.data?.items ?? []
 
 	React.useEffect(() => {
 		const timer = window.setTimeout(() => {
@@ -89,6 +104,7 @@ export function AdminEnpPartnerApplicationsContent() {
 		offset,
 		...(query ? { q: query } : {}),
 		...(status !== "all" ? { status } : {}),
+		...(partnerFilter !== "all" ? { subOrgId: partnerFilter } : {}),
 	})
 
 	const items = applicationsQ.data?.items ?? []
@@ -97,6 +113,38 @@ export function AdminEnpPartnerApplicationsContent() {
 	const canNext = offset + PAGE_SIZE < total
 	const rangeStart = total > 0 ? offset + 1 : 0
 	const rangeEnd = Math.min(offset + items.length, total)
+
+	const selectedPartnerLabel =
+		partnerFilter === "all"
+			? "All partners"
+			: (subOrgs.find(subOrg => subOrg.id === partnerFilter)?.name ?? "Partner")
+
+	const exportMeta = React.useMemo(
+		() => ({
+			search: query,
+			statusFilter: status,
+			partnerFilter: selectedPartnerLabel,
+		}),
+		[query, status, selectedPartnerLabel]
+	)
+
+	function handleExportCsv() {
+		if (items.length === 0) {
+			toast.error("No loaded applications to export.")
+			return
+		}
+		setExporting(true)
+		try {
+			downloadAdminEnpPartnerApplicationsCsv(items, exportMeta)
+			toast.success(
+				`Exported ${items.length} loaded application${items.length === 1 ? "" : "s"} as CSV.`
+			)
+		} catch {
+			toast.error("Could not generate CSV.")
+		} finally {
+			setExporting(false)
+		}
+	}
 
 	return (
 		<Card>
@@ -107,25 +155,66 @@ export function AdminEnpPartnerApplicationsContent() {
 						Review ENP Partner Network applications submitted from the public form.
 					</p>
 				</div>
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-					<Input
-						value={searchInput}
-						onChange={event => setSearchInput(event.target.value)}
-						placeholder="Search by name, email, law office, roll no…"
-						className="sm:max-w-sm"
-					/>
-					<Select value={status} onValueChange={value => setStatus(value as StatusFilter)}>
-						<SelectTrigger className="sm:w-48">
-							<SelectValue>{status === "all" ? "All statuses" : prettyLabel(status)}</SelectValue>
-						</SelectTrigger>
-						<SelectContent>
-							{STATUS_OPTIONS.map(option => (
-								<SelectItem key={option} value={option}>
-									{option === "all" ? "All statuses" : prettyLabel(option)}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
+				<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+					<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+						<Input
+							value={searchInput}
+							onChange={event => setSearchInput(event.target.value)}
+							placeholder="Search by name, email, law office, roll no…"
+							className="sm:max-w-sm"
+						/>
+						<Select value={status} onValueChange={value => setStatus(value as StatusFilter)}>
+							<SelectTrigger className="sm:w-48">
+								<SelectValue>{status === "all" ? "All statuses" : prettyLabel(status)}</SelectValue>
+							</SelectTrigger>
+							<SelectContent>
+								{STATUS_OPTIONS.map(option => (
+									<SelectItem key={option} value={option}>
+										{option === "all" ? "All statuses" : prettyLabel(option)}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<Select
+							value={partnerFilter}
+							onValueChange={value => {
+								setPartnerFilter(value as PartnerFilter)
+								setPage(0)
+							}}
+							disabled={subOrgsQ.isPending}
+						>
+							<SelectTrigger className="sm:w-52">
+								<SelectValue>{selectedPartnerLabel}</SelectValue>
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All partners</SelectItem>
+								{subOrgs.map(subOrg => (
+									<SelectItem key={subOrg.id} value={subOrg.id}>
+										{subOrg.name}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={exporting || applicationsQ.isPending || items.length === 0}
+						onClick={handleExportCsv}
+						aria-label="Export loaded applications page as CSV"
+					>
+						{exporting ? (
+							<HugeiconsIcon
+								icon={Loading03Icon}
+								className="size-3.5 animate-spin"
+								strokeWidth={2}
+							/>
+						) : (
+							<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
+						)}
+						Export page CSV
+					</Button>
 				</div>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -149,6 +238,7 @@ export function AdminEnpPartnerApplicationsContent() {
 							<TableHeader>
 								<TableRow>
 									<TableHead>Applicant</TableHead>
+									<TableHead>Partner</TableHead>
 									<TableHead>Law office</TableHead>
 									<TableHead>ENP status</TableHead>
 									<TableHead>Submitted</TableHead>
@@ -163,6 +253,13 @@ export function AdminEnpPartnerApplicationsContent() {
 											<div className="font-medium">{application.fullName}</div>
 											<div className="text-muted-foreground text-xs">{application.email}</div>
 										</TableCell>
+										<TableCell>
+											{application.subOrgName ? (
+												<div className="text-sm">{application.subOrgName}</div>
+											) : (
+												<span className="text-muted-foreground text-sm">—</span>
+											)}
+										</TableCell>
 										<TableCell>{application.lawOffice}</TableCell>
 										<TableCell>{enpStatusLabel(application.electronicNotaryStatus)}</TableCell>
 										<TableCell>{new Date(application.createdAt).toLocaleString()}</TableCell>
@@ -176,9 +273,7 @@ export function AdminEnpPartnerApplicationsContent() {
 												type="button"
 												variant="outline"
 												size="sm"
-												onClick={() =>
-													router.push(`/admin/enp-partner-applications/${application.id}`)
-												}
+												onClick={() => router.push(`${applicationsBasePath}/${application.id}`)}
 											>
 												View
 											</Button>

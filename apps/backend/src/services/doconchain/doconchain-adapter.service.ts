@@ -4,6 +4,7 @@ import type { Response as ExpressResponse } from "express"
 
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
+import { describeDoconchainStampQuanbyUrl } from "@/utils/build-doconchain-document-stamp"
 import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import {
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
@@ -14,12 +15,17 @@ import {
 	pdfLooksLikeDoconchainCertificateOfCompletion,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
 
+import {
+	isDoconchainTokenUpstreamOutage,
+	shouldRetryDoconchainGenerateTokenWithJson,
+} from "./doconchain-generate-token-retry.js"
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
 	buildDoconchainCreateProjectMultipart,
 	buildDoconchainMultipartBody,
 	DOCONCHAIN_UPLOAD_FILENAME,
 } from "./doconchain-multipart.js"
+import { isDoconchainParentOrgMemberRow } from "./doconchain-parent-org-membership.js"
 import {
 	isDoconchainProjectCompleted,
 	parseDoconchainProjectDetailsBody,
@@ -38,6 +44,15 @@ import {
 	type DoconchainVerificationDetails,
 } from "./doconchain-verification-details.js"
 import {
+	invalidatePersistedDoconchainApiTokensForEmail,
+	persistDoconchainApiToken,
+} from "./lib/doconchain-api-token-store.js"
+import {
+	isDoconchainCreateProjectUuidShape,
+	isDoconchainVaultItemUuidShape,
+	shouldSkipDoconchainProjectHttp,
+} from "./lib/doconchain-project-uuid-shape.js"
+import {
 	collectMemberListCandidates,
 	collectMemberRows,
 	isNumericDoconchainId,
@@ -48,7 +63,10 @@ import {
 	preferNumericDoconchainIds,
 	resolveNumericOrganizationId,
 } from "./lib/numeric-org-id.js"
-import { resolveDoconchainApiCredentialsForEmail } from "./lib/resolve-doconchain-api-credentials.js"
+import {
+	resolveDoconchainApiCredentialsForEmail,
+	resolveDoconchainApiCredentialsForSubOrganization,
+} from "./lib/resolve-doconchain-api-credentials.js"
 import {
 	deleteNotarizedPdfBytesCache,
 	readNotarizedPdfBytesCache,
@@ -158,10 +176,13 @@ function parseJwtExpMs(token: string): number | null {
 }
 
 /**
- * When DocOnChain returns a non-JWT / opaque bearer, avoid reminting every 5 minutes —
- * each `/generate/token` call revokes the previous api_tokens row (SESSION ENDED in browser).
+ * When DocOnChain returns a non-JWT / opaque bearer, reuse for ~6 months (DocOnChain
+ * `api_tokens.expires_at`). Each `/generate/token` call revokes the previous row
+ * (SESSION ENDED / revoked `api_token` on open plot links).
  */
-const DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS = 12 * 60 * 60 * 1000
+const DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS = 180 * 24 * 60 * 60 * 1000
+/** After Cloudflare/DocOnChain 5xx on /generate/token, fail-fast for this long (no remint stampede). */
+const DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS = 30_000
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -201,6 +222,11 @@ const MEETING_NOTARIZED_PDF_CACHE_TTL_MS = 90_000
 const MEETING_VAULT_RETRY_COOLDOWN_MS = 60_000
 /** Short TTL for `GET /my/projects/{uuid}` — meeting + QuickSign polls overlap heavily. */
 const PROJECT_DETAILS_CACHE_MS = 10_000
+/**
+ * After `/my/projects` + `/api/v2/projects` all miss (404 / E_ROUTE_NOT_FOUND), skip reminting
+ * HTTP for this long so UI polls cannot stampede DocOnChain with a bad stored id.
+ */
+const PROJECT_GET_MISS_COOLDOWN_MS = 10 * 60_000
 /** When vault metadata probe is negative, do not re-page vault list for this long. */
 const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
 /**
@@ -208,6 +234,16 @@ const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
  * remounts / focus / concurrent queries cannot stampede DocOnChain organizations/credits/types.
  */
 const ADMIN_ORG_OVERVIEW_CACHE_MS = 5 * 60_000
+/** Parent-org roster from GET /organization/members — coalesce pagination bursts. */
+const ORGANIZATION_MEMBER_ROWS_CACHE_MS = 5 * 60_000
+/** Resolved parent-org membership for auto-join skip (GET /profile/me). */
+const PARENT_ORG_MEMBERSHIP_CACHE_MS = 24 * 60 * 60_000
+/** Brief backoff when roster lookup fails so retries are not immediate stampedes. */
+const PARENT_ORG_MEMBERSHIP_UNKNOWN_CACHE_MS = 2 * 60_000
+/** Email search hit on GET /organization/members?search=… */
+const ORGANIZATION_MEMBER_SEARCH_FOUND_CACHE_MS = 5 * 60_000
+/** Negative search — short so post-join roster lag can still resolve. */
+const ORGANIZATION_MEMBER_SEARCH_MISS_CACHE_MS = 60_000
 
 type MeetingNotarizedPdfCacheEntry = {
 	url: string | null
@@ -242,6 +278,13 @@ export class DoconchainAdapterService {
 	private readonly tokenCache = new Map<string, TokenCacheEntry>()
 	/** Do not call /generate/token for this email until this timestamp (DocOnChain 429 cooldown). */
 	private readonly tokenRateLimitUntil = new Map<string, number>()
+	/** Fail-fast after DocOnChain/Cloudflare 5xx so concurrent callers do not each wait for another 504. */
+	private readonly tokenOutageUntil = new Map<string, number>()
+	/** Coalesce concurrent /generate/token mints for the same email+client. */
+	private readonly tokenMintInflight = new Map<
+		string,
+		Promise<{ token: string } | { failure: string }>
+	>()
 	private readonly meetingNotarizedPdfCache = new Map<string, MeetingNotarizedPdfCacheEntry>()
 	/** Throttle repeated vault diagnostic lines (same key, 60s). */
 	private readonly vaultDiagLogAt = new Map<string, number>()
@@ -249,6 +292,8 @@ export class DoconchainAdapterService {
 		string,
 		{ expiresAt: number; details: DoconchainProjectDetailsSnapshot | null }
 	>()
+	/** Do not call DocOnChain project GET routes until this timestamp (per create-project id). */
+	private readonly projectGetMissUntil = new Map<string, number>()
 	private readonly vaultPublishProbeCache = new Map<string, { until: number; published: boolean }>()
 	private parentOrganizationOverviewCache: {
 		expiresAt: number
@@ -269,6 +314,22 @@ export class DoconchainAdapterService {
 	private subOrganizationTypesInflight: Promise<
 		Awaited<ReturnType<DoconchainAdapterService["fetchSubOrganizationTypes"]>>
 	> | null = null
+	private readonly organizationMemberRowsCache = new Map<
+		string,
+		{ expiresAt: number; rows: Array<Record<string, unknown>> }
+	>()
+	private readonly organizationMemberRowsInflight = new Map<
+		string,
+		Promise<Array<Record<string, unknown>>>
+	>()
+	private readonly parentOrgMembershipCache = new Map<
+		string,
+		{ expiresAt: number; value: boolean | "unknown" }
+	>()
+	private readonly organizationMemberSearchCache = new Map<
+		string,
+		{ expiresAt: number; row: Record<string, unknown> | null }
+	>()
 	private sensitiveLoggingWarned = false
 
 	/** Drop admin org/credits/sub-org list caches after create, transfer, delete, or invite. */
@@ -279,6 +340,23 @@ export class DoconchainAdapterService {
 		this.parentOrganizationOverviewInflight = null
 		this.subOrganizationsInflight = null
 		this.subOrganizationTypesInflight = null
+		this.invalidateOrganizationMemberCaches()
+	}
+
+	/** Drop GET /organization/members caches after join, move, or roster mutation. */
+	invalidateOrganizationMemberCaches(email?: string): void {
+		this.organizationMemberRowsCache.clear()
+		this.organizationMemberRowsInflight.clear()
+		if (email) {
+			const normalized = email.trim().toLowerCase()
+			if (normalized) {
+				this.parentOrgMembershipCache.delete(normalized)
+				this.organizationMemberSearchCache.delete(normalized)
+			}
+			return
+		}
+		this.parentOrgMembershipCache.clear()
+		this.organizationMemberSearchCache.clear()
 	}
 
 	isSensitiveLoggingEnabled(): boolean {
@@ -344,7 +422,7 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Drop the in-process cached JWT for this email so the next {@link getAccessToken}
+	 * Drop the in-process + persisted JWT for this email so the next {@link getAccessToken}
 	 * calls `POST /api/v2/generate/token`.
 	 *
 	 * **Only call on real 401 / unauthorized responses.** DocOnChain revokes the previous
@@ -352,7 +430,7 @@ export class DoconchainAdapterService {
 	 * open plot/sign browser session with "SESSION ENDED". Do not clear the cache on every
 	 * plot/sign/link mint — reuse one JWT per user until near expiry.
 	 */
-	clearTokenCacheForEmail(email: string): void {
+	async clearTokenCacheForEmail(email: string): Promise<void> {
 		const prefix = email.toLowerCase().trim()
 		if (!prefix) return
 		let removed = 0
@@ -365,6 +443,10 @@ export class DoconchainAdapterService {
 		for (const key of this.tokenRateLimitUntil.keys()) {
 			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenRateLimitUntil.delete(key)
 		}
+		for (const key of this.tokenOutageUntil.keys()) {
+			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenOutageUntil.delete(key)
+		}
+		await invalidatePersistedDoconchainApiTokensForEmail(prefix)
 		if (removed > 0) {
 			this.log.warn(
 				`DC token cache cleared email=${email} entries=${removed} (next getAccessToken remints and can SESSION-END open tabs)`
@@ -389,16 +471,6 @@ export class DoconchainAdapterService {
 			}
 		}
 		return 10_000
-	}
-
-	private cachedTokenStillValid(
-		cached: TokenCacheEntry | undefined,
-		now: number,
-		opts: { rateLimited: boolean }
-	): cached is TokenCacheEntry {
-		if (!cached || now >= cached.expiresAtMs) return false
-		if (opts.rateLimited) return true
-		return now < cached.expiresAtMs - 30_000
 	}
 
 	private async requestGenerateToken(
@@ -435,6 +507,10 @@ export class DoconchainAdapterService {
 		}
 
 		if (!res.ok) {
+			// Do not double-fetch on 5xx/504 — Cloudflare gateway timeouts already take ~15–30s each.
+			if (!shouldRetryDoconchainGenerateTokenWithJson(res.status)) {
+				return { ok: false, status: res.status, raw, json }
+			}
 			res = await fetch(endpoint, {
 				method: "POST",
 				headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -488,18 +564,42 @@ export class DoconchainAdapterService {
 		clientSecret: string
 	): Promise<{ token: string } | { failure: string }> {
 		const cacheKey = this.tokenCacheKey(email, clientKey)
+		const inflight = this.tokenMintInflight.get(cacheKey)
+		if (inflight) return inflight
+
+		const work = this.mintAndCacheTokenForEmailUncoalesced(email, baseUrl, clientKey, clientSecret)
+		this.tokenMintInflight.set(cacheKey, work)
+		try {
+			return await work
+		} finally {
+			if (this.tokenMintInflight.get(cacheKey) === work) {
+				this.tokenMintInflight.delete(cacheKey)
+			}
+		}
+	}
+
+	private async mintAndCacheTokenForEmailUncoalesced(
+		email: string,
+		baseUrl: string,
+		clientKey: string,
+		clientSecret: string
+	): Promise<{ token: string } | { failure: string }> {
+		const cacheKey = this.tokenCacheKey(email, clientKey)
 		const endpoint = `${baseUrl.replace(/\/$/, "")}/api/v2/generate/token`
 		const now = Date.now()
+		const outageUntil = this.tokenOutageUntil.get(cacheKey) ?? 0
+		if (now < outageUntil) {
+			const waitSec = Math.ceil((outageUntil - now) / 1000)
+			return {
+				failure: `${email}: DocOnChain /generate/token recently timed out or returned 5xx; retry in ~${waitSec}s`,
+			}
+		}
 		const rateLimitUntil = this.tokenRateLimitUntil.get(cacheKey) ?? 0
 		const rateLimited = now < rateLimitUntil
 		const cached = this.tokenCache.get(cacheKey)
 
-		if (this.cachedTokenStillValid(cached, now, { rateLimited })) {
-			this.logDcVerbose(
-				`DC token cache hit email=${email} expiresInSec=${Math.max(0, Math.floor((cached.expiresAtMs - now) / 1000))}`
-			)
-			return { token: cached.token }
-		}
+		// Always call POST /api/v2/generate/token. Cached / Postgres bearers can stay
+		// accepted locally after DocOnChain has already revoked them.
 
 		if (rateLimited && !cached) {
 			const waitMs = Math.min(rateLimitUntil - now, 60_000)
@@ -516,15 +616,21 @@ export class DoconchainAdapterService {
 				const expMs = jwtExp ?? Date.now() + DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS
 				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
 				this.tokenRateLimitUntil.delete(cacheKey)
+				this.tokenOutageUntil.delete(cacheKey)
+				await persistDoconchainApiToken({
+					email,
+					clientKey,
+					token: result.token,
+					expiresAtMs: expMs,
+				})
 
 				if (this.isSensitiveLoggingEnabled()) {
 					this.log.warn(
 						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
 					)
 				} else {
-					// Always visible: proves whether we remint (revokes prior DocOnChain api_tokens).
 					this.log.log(
-						`DC token minted (cache miss) email=${email} jwtExp=${jwtExp ? "yes" : "opaque/12h"} token=${this.formatBearerForLogs(result.token)}`
+						`DC token minted email=${email} jwtExp=${jwtExp ? "yes" : "opaque/6mo"} token=${this.formatBearerForLogs(result.token)}`
 					)
 				}
 				return { token: result.token }
@@ -552,6 +658,13 @@ export class DoconchainAdapterService {
 				}
 			}
 
+			if (isDoconchainTokenUpstreamOutage(result.status, result.raw)) {
+				this.tokenOutageUntil.set(cacheKey, Date.now() + DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS)
+				this.log.warn(
+					`DC token upstream outage for ${email} status=${result.status}; cooldown ${DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS / 1000}s (no remint loop)`
+				)
+			}
+
 			return {
 				failure: `${email}: ${result.status} ${result.raw.slice(0, 200)}`,
 			}
@@ -563,10 +676,9 @@ export class DoconchainAdapterService {
 	/**
 	 * Bearer for DocOnChain API.
 	 *
-	 * **One JWT per DocOnChain user email** is cached in-process and reused until near JWT
-	 * expiry (or until {@link clearTokenCacheForEmail} after a 401). Reminting via
-	 * `POST /api/v2/generate/token` revokes prior tokens for that api_client and kills open
-	 * DocOnChain browser sessions (short sign/plot links die → SESSION ENDED).
+	 * Always mints via `POST /api/v2/generate/token` (in-process / Postgres reuse is skipped).
+	 * Concurrent mints for the same email+client are coalesced. DocOnChain revokes the previous
+	 * `api_tokens` row for that client/user, which can SESSION-END open plot/sign tabs.
 	 *
 	 * ENPs who belong to a Quanby firm linked to a DocOnChain sub-org mint JWTs with that
 	 * sub-org's stored `client_key` / `client_secret` via `POST …/api/v2/generate/token`.
@@ -577,8 +689,9 @@ export class DoconchainAdapterService {
 	 * runs anyway. A static token must belong to the **same DC user** as the vault/project owner or `GET /vault/items/...`
 	 * returns **401** (`E_UNAUTHORIZED_ACCESS`).
 	 *
-	 * Otherwise: `POST .../api/v2/generate/token` with `client_key`, `client_secret`, and `email` (ENP then optional org
-	 * fallback from {@link doconchainOrgEmailFallback} — org fallback is skipped for sub-org credentials).
+	 * Otherwise: `POST .../api/v2/generate/token` with `client_key`, `client_secret`, and `email`.
+	 * Org fallback is skipped for sub-org credentials so sub-org plotting uses the linked
+	 * sub-org client key/secret and the ENP email only.
 	 */
 	async getAccessToken(
 		enpEmail: string,
@@ -638,6 +751,10 @@ export class DoconchainAdapterService {
 			}
 			lastTokenFailure = minted.failure
 			this.log.warn(`DC token failed for ${email}: ${minted.failure.replace(/^[^:]+:\s*/, "")}`)
+			// Same DocOnChain outage — do not cascade org-email fallback into another 504 wait.
+			if (isDoconchainTokenUpstreamOutage(0, minted.failure) || /\b5\d\d\b/.test(minted.failure)) {
+				break
+			}
 		}
 
 		// DocOnChain staging can temporarily fail token minting (e.g. Redis MISCONF). If a static token is configured,
@@ -717,6 +834,21 @@ export class DoconchainAdapterService {
 		}
 		fields.document_password = documentPassword
 
+		// Must be on `fields` before multipart framing — otherwise DocOnChain never receives
+		// top-level quanby_url and the seal QR falls back to DOC Verify.
+		const quanbyUrl = describeDoconchainStampQuanbyUrl(args.documentStampJson)
+		if (quanbyUrl) {
+			fields.quanby_url = quanbyUrl
+		}
+		this.log.log(
+			`DC create project request endpoint=/api/v2/projects userType=ENTERPRISE_API pdfBytes=${args.pdf.length} stampBytes=${Buffer.byteLength(args.documentStampJson, "utf8")} type=${fields.type} creatorAsViewer=${fields.creator_as_viewer} userListEditable=${fields.user_list_editable} passwordSet=${Boolean(documentPassword)} quanbyUrl=${quanbyUrl ?? "—"}`
+		)
+		if (quanbyUrl?.includes("localhost") || quanbyUrl?.includes("127.0.0.1")) {
+			this.log.warn(
+				`DC stamp quanby_url uses a loopback host (${quanbyUrl}) — set DOCONCHAIN_COMMISSION_QR_PUBLIC_URL to a public HTTPS origin so the ENP Commission QR opens /verify/enp-commission`
+			)
+		}
+
 		// Guard at the API boundary: ignore caller filenames (titles break multipart) and
 		// reject bad/encrypted bytes before DocOnChain sees them.
 		assertDoconchainUploadablePdf(args.pdf)
@@ -725,10 +857,6 @@ export class DoconchainAdapterService {
 			fields,
 			pdf: args.pdf,
 		})
-
-		this.log.log(
-			`DC create project request endpoint=/api/v2/projects userType=ENTERPRISE_API pdfBytes=${args.pdf.length} stampBytes=${Buffer.byteLength(args.documentStampJson, "utf8")} type=${fields.type} creatorAsViewer=${fields.creator_as_viewer} userListEditable=${fields.user_list_editable} passwordSet=${Boolean(documentPassword)}`
-		)
 
 		const res = await fetch(
 			`${baseUrl.replace(/\/$/, "")}/api/v2/projects?user_type=ENTERPRISE_API`,
@@ -764,10 +892,16 @@ export class DoconchainAdapterService {
 		const uuid = (data.uuid ?? data.project_uuid ?? data.id) as string | undefined
 		if (!uuid)
 			throw new Error(`DC create project missing uuid: ${JSON.stringify(json).slice(0, 300)}`)
+		const uuidTrimmed = String(uuid).trim()
+		if (!isDoconchainCreateProjectUuidShape(uuidTrimmed)) {
+			throw new Error(
+				`DC create project returned non-create-project id (…${uuidTrimmed.slice(-12)} len=${uuidTrimmed.length}); refusing to persist (avoids /projects E_ROUTE_NOT_FOUND loops)`
+			)
+		}
 		this.log.log(
-			`DC create project response status=${res.status} uuid=${uuid} payloadKeys=${this.payloadKeysForLog(json)}`
+			`DC create project response status=${res.status} uuid=${uuidTrimmed} payloadKeys=${this.payloadKeysForLog(json)}`
 		)
-		return { uuid }
+		return { uuid: uuidTrimmed }
 	}
 
 	/**
@@ -790,11 +924,17 @@ export class DoconchainAdapterService {
 	}): Promise<void> {
 		const allowMock = args.allowMock ?? true
 		const baseUrl = env.DOCONCHAIN_API_URL
+		const projectUuid = args.projectUuid.trim()
 		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) {
 			if (!allowMock) {
 				throw new Error("DOCONCHAIN add signer requires a valid configured token and base URL.")
 			}
 			return
+		}
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+			throw new Error(
+				`DocOnChain add-signer refused: id is not a create-project slug (…${projectUuid.slice(-12)} len=${projectUuid.length})`
+			)
 		}
 
 		const signerType = args.signerType ?? "GUEST"
@@ -815,7 +955,7 @@ export class DoconchainAdapterService {
 		} as const
 
 		const root = baseUrl.replace(/\/$/, "")
-		const encodedUuid = encodeURIComponent(args.projectUuid.trim())
+		const encodedUuid = encodeURIComponent(projectUuid)
 		// Enterprise doc: POST /projects/{uuid}/signers — try legacy host path first, then v2.
 		const urls = [
 			`${root}/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
@@ -914,7 +1054,55 @@ export class DoconchainAdapterService {
 			json = null
 		}
 		const memberId = this.extractMemberIdFromDoconchainPayload(json, args.email)
+		this.invalidateOrganizationMemberCaches(args.email)
 		return { memberId, alreadyMember }
+	}
+
+	/**
+	 * `GET /api/v2/organization/members` — true when email is on the configured parent org roster.
+	 * Returns `"unknown"` when DocOnChain is not configured or the roster lookup fails.
+	 */
+	async isEmailMemberOfConfiguredParentOrganization(email: string): Promise<boolean | "unknown"> {
+		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		if (!organizationId || !this.isConfigured()) return "unknown"
+		const normalized = email.trim().toLowerCase()
+		if (!normalized) return "unknown"
+
+		const cached = this.parentOrgMembershipCache.get(normalized)
+		if (cached && Date.now() < cached.expiresAt) {
+			return cached.value
+		}
+
+		try {
+			const result = await this.withParentOrgAuthRetry(async token => {
+				const searched = await this.searchOrganizationMemberRowByEmail(token, normalized)
+				if (searched) {
+					const mapped = this.mapOrganizationMemberRow(searched)
+					return isDoconchainParentOrgMemberRow(mapped.organizationId, organizationId)
+				}
+				const rows = await this.fetchOrganizationMemberRowsWithToken(token)
+				const match = rows.find(row => this.recordMentionsEmail(row, normalized))
+				if (!match) return false
+				const mapped = this.mapOrganizationMemberRow(match)
+				return isDoconchainParentOrgMemberRow(mapped.organizationId, organizationId)
+			})
+			this.parentOrgMembershipCache.set(normalized, {
+				expiresAt: Date.now() + PARENT_ORG_MEMBERSHIP_CACHE_MS,
+				value: result,
+			})
+			return result
+		} catch (err) {
+			this.log.warn(
+				`DC parent membership check failed for ${normalized}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			this.parentOrgMembershipCache.set(normalized, {
+				expiresAt: Date.now() + PARENT_ORG_MEMBERSHIP_UNKNOWN_CACHE_MS,
+				value: "unknown",
+			})
+			return "unknown"
+		}
 	}
 
 	/**
@@ -949,6 +1137,32 @@ export class DoconchainAdapterService {
 	}
 
 	private async fetchOrganizationMemberRowsWithToken(
+		token: string
+	): Promise<Array<Record<string, unknown>>> {
+		const now = Date.now()
+		const cached = this.organizationMemberRowsCache.get(token)
+		if (cached && now < cached.expiresAt) {
+			return cached.rows
+		}
+		const inflight = this.organizationMemberRowsInflight.get(token)
+		if (inflight) return inflight
+
+		const promise = this.fetchOrganizationMemberRowsUncached(token)
+			.then(rows => {
+				this.organizationMemberRowsCache.set(token, {
+					expiresAt: Date.now() + ORGANIZATION_MEMBER_ROWS_CACHE_MS,
+					rows,
+				})
+				return rows
+			})
+			.finally(() => {
+				this.organizationMemberRowsInflight.delete(token)
+			})
+		this.organizationMemberRowsInflight.set(token, promise)
+		return promise
+	}
+
+	private async fetchOrganizationMemberRowsUncached(
 		token: string
 	): Promise<Array<Record<string, unknown>>> {
 		const first = await this.fetchOrganizationMembersPageWithToken(token, 1)
@@ -1220,7 +1434,7 @@ export class DoconchainAdapterService {
 		}
 		const unwrapped = this.unwrapDoconchainData(json)
 		const root = this.asRecord(unwrapped) ?? this.asRecord(json) ?? {}
-		return {
+		const result = {
 			id: this.readStringField(root, "id", "member_id", "memberId") ?? args.memberId,
 			organizationId: this.readStringField(root, "organization_id", "organizationId"),
 			role: this.readStringField(root, "role"),
@@ -1228,6 +1442,8 @@ export class DoconchainAdapterService {
 			name: this.readStringField(root, "name"),
 			status: this.readStringField(root, "status"),
 		}
+		this.invalidateOrganizationMemberCaches(result.email ?? undefined)
+		return result
 	}
 
 	/**
@@ -1280,7 +1496,10 @@ export class DoconchainAdapterService {
 		if (!res.ok && !alreadyExists) {
 			throw new Error(`DC add sub-org member failed (${res.status}): ${raw.slice(0, 400)}`)
 		}
-		if (alreadyExists) return { added: false, alreadyExists: true }
+		if (alreadyExists) {
+			this.invalidateOrganizationMemberCaches(args.email)
+			return { added: false, alreadyExists: true }
+		}
 		let json: unknown = null
 		try {
 			json = raw ? JSON.parse(raw) : null
@@ -1293,6 +1512,7 @@ export class DoconchainAdapterService {
 				this.readStringField(root, "message", "error") ?? "DocOnChain rejected the member add"
 			throw new Error(`DC add sub-org member failed: ${detail}`)
 		}
+		this.invalidateOrganizationMemberCaches(args.email)
 		return { added: true, alreadyExists: false }
 	}
 
@@ -1318,7 +1538,7 @@ export class DoconchainAdapterService {
 
 	/**
 	 * Add a member to a DocOnChain sub-org.
-	 * Prefer POST sub-org members; fall back to auto-join, then parent join + move.
+	 * Prefer POST sub-org members; fall back to moving an existing organization member.
 	 * A successful DocOnChain add/move is enough — the sub-org member list can lag.
 	 */
 	async joinMemberToDoconchainSubOrganization(args: {
@@ -1329,13 +1549,6 @@ export class DoconchainAdapterService {
 		doconchainOrganizationId: string
 		subOrganizationUuid: string
 	}): Promise<void> {
-		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
-		if (!parentOrganizationId) {
-			throw new Error(
-				"DocOnChain parent organization ID is not configured (DOCONCHAIN_ORGANIZATION_ID)."
-			)
-		}
-
 		const email = args.email.trim().toLowerCase()
 		const role = args.role?.trim() || "Member"
 		const targetOrgId = args.doconchainOrganizationId.trim()
@@ -1377,9 +1590,10 @@ export class DoconchainAdapterService {
 			return false
 		}
 
-		await this.withParentOrgAuthRetry(async token => {
+		await this.withSubOrgAuthRetry(liveUuid, numericOrgId, async token => {
+			let directAddErr: unknown
 			try {
-				const addResult = await this.addMemberToDoconchainSubOrganizationWithToken(token, {
+				await this.addMemberToDoconchainSubOrganizationWithToken(token, {
 					email: args.email.trim(),
 					firstName: args.firstName.trim(),
 					lastName: args.lastName.trim(),
@@ -1389,116 +1603,59 @@ export class DoconchainAdapterService {
 					organizationName: live?.name,
 					organizationType: live?.type,
 				})
-				if (await waitUntilInTargetOrg()) return
-				this.log.warn(
-					`DC add sub-org member ${addResult.alreadyExists ? "already-exists" : "ok"} for ${email} but they are not in the sub-org roster; trying move`
-				)
+				return
 			} catch (addErr) {
+				directAddErr = addErr
+				const fallbackAction = this.isDoconchainExistingOrganizationEmailError(addErr)
+					? "will try moving existing organization member"
+					: "skipping organization-member fallback"
 				this.log.warn(
-					`DC add sub-org member failed for ${email}; trying auto-join + move: ${
+					`DC add sub-org member failed for ${email}; ${fallbackAction}: ${
 						addErr instanceof Error ? addErr.message : String(addErr)
 					}`
 				)
 			}
 
-			let directMemberId: string | null = null
-			try {
-				const directJoin = await this.autoJoinMemberInOrganization({
-					token,
-					email: args.email.trim(),
-					firstName: args.firstName.trim(),
-					lastName: args.lastName.trim(),
-					role,
-					organizationId: numericOrgId,
-				})
-				directMemberId = directJoin.memberId
-				if (await waitUntilInTargetOrg()) return
-				if (directMemberId) {
-					try {
-						await this.moveOrganizationMemberWithToken(token, {
-							memberId: directMemberId,
-							organizationId: numericOrgId,
-							role,
-						})
-						if (await waitUntilInTargetOrg()) return
-					} catch (moveErr) {
-						this.log.warn(
-							`DC move of directly resolved member failed for ${email}: ${
-								moveErr instanceof Error ? moveErr.message : String(moveErr)
-							}`
-						)
-					}
-				}
-			} catch (directErr) {
-				this.log.warn(
-					`DC direct sub-org auto-join failed for ${email}; trying parent join + move: ${
-						directErr instanceof Error ? directErr.message : String(directErr)
-					}`
+			if (this.isDoconchainExistingOrganizationEmailError(directAddErr)) {
+				const moved = await this.withParentOrgAuthRetry(parentToken =>
+					this.moveExistingOrganizationMemberToSubOrg(parentToken, email, numericOrgId, role)
 				)
+				if (moved) return
 			}
-
 			if (await inTargetOrg()) return
-
-			const joined = await this.autoJoinMemberInOrganization({
-				token,
-				email: args.email.trim(),
-				firstName: args.firstName.trim(),
-				lastName: args.lastName.trim(),
-				role,
-				organizationId: parentOrganizationId,
-			})
-
-			const { ids: memberIds, foundInRoster } = await this.collectMemberIdsForMove(
-				token,
-				email,
-				directMemberId ?? joined.memberId
-			)
-			if (memberIds.length === 0) {
-				if (await waitUntilInTargetOrg()) return
-				throw new Error(
-					foundInRoster
-						? `Joined parent org and found ${email} but DocOnChain did not return a member id to move into the sub-organization`
-						: `Joined parent org but could not find member ${email} to move into the sub-organization`
-				)
-			}
-
-			let lastMoveErr: unknown
-			for (const memberId of memberIds) {
-				try {
-					const moved = await this.moveOrganizationMemberWithToken(token, {
-						memberId,
-						organizationId: numericOrgId,
-						role,
-					})
-					if (await waitUntilInTargetOrg()) return
-					if (
-						this.sameDoconchainOrgId(moved.organizationId, numericOrgId) ||
-						this.sameDoconchainOrgId(moved.organizationId, targetOrgId) ||
-						this.sameDoconchainOrgId(moved.organizationId, liveUuid)
-					) {
-						if (await waitUntilInTargetOrg()) return
-					}
-					lastMoveErr = new Error(
-						`DC move returned 200 for ${email} but they are not listed in the sub-organization`
-					)
-					this.log.warn(
-						`DC move returned 200 for ${email} memberId=${memberId} target=${numericOrgId} responseOrg=${moved.organizationId ?? "none"}; roster still empty`
-					)
-				} catch (err) {
-					lastMoveErr = err
-					this.log.warn(
-						`DC move failed for ${email} memberId=${memberId} org=${numericOrgId}: ${
-							err instanceof Error ? err.message : String(err)
-						}`
-					)
-				}
-			}
-
 			if (await waitUntilInTargetOrg()) return
-			throw lastMoveErr instanceof Error
-				? lastMoveErr
-				: new Error(`Failed to add ${email} to the sub-organization`)
+			if (directAddErr instanceof Error) throw directAddErr
+			throw new Error(`Failed to add ${email} to the sub-organization`)
 		})
+	}
+
+	private isDoconchainExistingOrganizationEmailError(err: unknown): boolean {
+		const message = err instanceof Error ? err.message : String(err)
+		return /email that already exist in another organization/i.test(message)
+	}
+
+	private async moveExistingOrganizationMemberToSubOrg(
+		token: string,
+		email: string,
+		organizationId: string,
+		role: string
+	): Promise<boolean> {
+		const row = await this.findOrganizationMemberRowByEmailWithRetry(token, email)
+		if (!row) {
+			this.log.warn(`DC duplicate email ${email} was not found in the parent organization roster`)
+			return false
+		}
+		const memberId = this.extractMoveMemberIdsFromRow(row)[0]
+		if (!memberId) {
+			this.log.warn(`DC duplicate email ${email} did not include a movable member id`)
+			return false
+		}
+		await this.moveOrganizationMemberWithToken(token, {
+			memberId,
+			organizationId,
+			role,
+		})
+		return true
 	}
 
 	private async collectMemberIdsForMove(
@@ -1594,19 +1751,6 @@ export class DoconchainAdapterService {
 		)
 	}
 
-	private sameDoconchainOrgId(
-		left: string | null | undefined,
-		right: string | null | undefined
-	): boolean {
-		const a = left?.trim()
-		const b = right?.trim()
-		if (!a || !b) return false
-		if (a === b) return true
-		const na = Number(a)
-		const nb = Number(b)
-		return Number.isFinite(na) && Number.isFinite(nb) && na === nb
-	}
-
 	private async findOrganizationMemberRowByEmailWithRetry(
 		token: string,
 		email: string
@@ -1631,14 +1775,24 @@ export class DoconchainAdapterService {
 		token: string,
 		email: string
 	): Promise<Record<string, unknown> | null> {
-		for (const query of [{ search: email }, { email }, { q: email }] as Array<
+		const normalized = email.trim().toLowerCase()
+		const cached = this.organizationMemberSearchCache.get(normalized)
+		if (cached && Date.now() < cached.expiresAt) {
+			return cached.row
+		}
+
+		for (const query of [{ search: normalized }, { email: normalized }, { q: normalized }] as Array<
 			Record<string, string>
 		>) {
 			try {
 				const { rows } = await this.fetchOrganizationMembersPageWithToken(token, 1, query)
-				const match = rows.find(row => this.recordMentionsEmail(row, email))
+				const match = rows.find(row => this.recordMentionsEmail(row, normalized))
 				if (match) {
-					this.log.log(`DC parent roster search listed ${email}`)
+					this.log.log(`DC parent roster search listed ${normalized}`)
+					this.organizationMemberSearchCache.set(normalized, {
+						expiresAt: Date.now() + ORGANIZATION_MEMBER_SEARCH_FOUND_CACHE_MS,
+						row: match,
+					})
 					return match
 				}
 			} catch (err) {
@@ -1649,6 +1803,10 @@ export class DoconchainAdapterService {
 				)
 			}
 		}
+		this.organizationMemberSearchCache.set(normalized, {
+			expiresAt: Date.now() + ORGANIZATION_MEMBER_SEARCH_MISS_CACHE_MS,
+			row: null,
+		})
 		return null
 	}
 
@@ -1812,13 +1970,18 @@ export class DoconchainAdapterService {
 	 */
 	async getSignLink(args: { token: string; projectUuid: string; email: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL
-		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
-			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
-			return `${app.replace(/\/$/, "")}/sign-mock/${args.projectUuid}?email=${encodeURIComponent(args.email)}`
-		}
-
 		const signerEmail = args.email.trim()
 		const projectUuid = args.projectUuid.trim()
+		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
+			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
+			return `${app.replace(/\/$/, "")}/sign-mock/${projectUuid}?email=${encodeURIComponent(signerEmail)}`
+		}
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+			throw new Error(
+				`DocOnChain sign-link refused: id is not a create-project slug (…${projectUuid.slice(-12)} len=${projectUuid.length})`
+			)
+		}
+
 		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link/generate?email=${encodeURIComponent(signerEmail)}`
 
 		const res = await fetch(url, {
@@ -1873,10 +2036,8 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Expand a one-time `link.doconchain.com/…` plot URL via GET + `redirect: manual`.
-	 * Callers must open the **returned long URL** (never the short link again — expand burns it).
-	 * Inject ENTERPRISE_API workspace params on the long URL after expand; do not rely on the
-	 * redirect target (it often omits `user_type`/`rm` and opens the signer shell).
+	 * Expand a one-time `link.doconchain.com/…` URL via GET + `redirect: manual`.
+	 * Used only for diagnostics — plot flow opens the short link in the browser instead.
 	 */
 	async expandDoconchainShortPlotLinkOnce(shortLink: string): Promise<string> {
 		const trimmed = shortLink.trim()
@@ -1937,11 +2098,8 @@ export class DoconchainAdapterService {
 
 	/**
 	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
-	 * Uses the ENP (project owner) bearer token.
-	 *
-	 * Prefer returning the raw API URL. When DocOnChain returns `link.doconchain.com/…`, callers
-	 * must {@link expandDoconchainShortPlotLinkOnce} and open the **expanded** URL (never the short
-	 * link after a server resolve — that burns the one-time redirect).
+	 * Uses the ENP (project owner) bearer token. Returns a one-time short link; open it in the
+	 * browser (do not expand server-side).
 	 */
 	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL
@@ -1950,15 +2108,19 @@ export class DoconchainAdapterService {
 			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
 			return `${app.replace(/\/$/, "")}/plot-mock/${projectUuid}`
 		}
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+			throw new Error(
+				`DocOnChain plot-link refused: id is not a create-project slug (…${projectUuid.slice(-12)} len=${projectUuid.length})`
+			)
+		}
 
 		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link?user_type=ENTERPRISE_API`
 
 		const res = await fetch(url, {
 			method: "POST",
 			headers: {
-				"Authorization": `Bearer ${args.token}`,
-				"Accept": "application/json",
-				"Content-Type": "application/json",
+				Authorization: `Bearer ${args.token}`,
+				Accept: "application/json",
 			},
 		})
 		const raw = await res.text()
@@ -2602,6 +2764,7 @@ export class DoconchainAdapterService {
 		apiBaseUrl: string,
 		projectUuid: string
 	): Promise<string | undefined> {
+		if (!projectUuid.trim() || shouldSkipDoconchainProjectHttp(projectUuid)) return undefined
 		const vaultRoot = this.doconchainVaultListHostRoot(apiBaseUrl)
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
@@ -2665,6 +2828,17 @@ export class DoconchainAdapterService {
 	}): Promise<DoconchainProjectDetailsSnapshot | null> {
 		const projectUuid = args.projectUuid.trim()
 		if (!projectUuid) return null
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+			this.log.warn(
+				`DC getProjectDetails skipped: id is not a create-project slug (…${projectUuid.slice(-12)} len=${projectUuid.length})`
+			)
+			return null
+		}
+
+		const missUntil = this.projectGetMissUntil.get(projectUuid) ?? 0
+		if (!args.bypassCache && Date.now() < missUntil) {
+			return null
+		}
 
 		const cacheKey = projectUuid
 		if (!args.bypassCache) {
@@ -2676,6 +2850,11 @@ export class DoconchainAdapterService {
 
 		const parsed = await this.fetchProjectGetJson(args.token, projectUuid)
 		const details = parsed ? parseDoconchainProjectDetailsBody(parsed) : null
+		if (!details) {
+			this.projectGetMissUntil.set(projectUuid, Date.now() + PROJECT_GET_MISS_COOLDOWN_MS)
+		} else {
+			this.projectGetMissUntil.delete(projectUuid)
+		}
 		this.projectDetailsCache.set(cacheKey, {
 			expiresAt: Date.now() + PROJECT_DETAILS_CACHE_MS,
 			details,
@@ -2705,6 +2884,17 @@ export class DoconchainAdapterService {
 	private async fetchProjectGetJson(token: string, projectUuid: string): Promise<unknown | null> {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl || !projectUuid || token.startsWith("mock_dc_token_")) return null
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+			this.log.warn(
+				`DC project GET skipped: id is not a create-project slug …${projectUuid.slice(-12)} len=${projectUuid.length} (avoid /my/projects + /projects E_ROUTE_NOT_FOUND loops)`
+			)
+			return null
+		}
+
+		const missUntil = this.projectGetMissUntil.get(projectUuid) ?? 0
+		if (Date.now() < missUntil) {
+			return null
+		}
 
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(baseUrl, projectUuid)) {
 			let res: Response
@@ -2717,11 +2907,17 @@ export class DoconchainAdapterService {
 			}
 			if (!res.ok) continue
 			try {
-				return (await res.json()) as unknown
+				const json = (await res.json()) as unknown
+				this.projectGetMissUntil.delete(projectUuid)
+				return json
 			} catch {
 				continue
 			}
 		}
+		this.projectGetMissUntil.set(projectUuid, Date.now() + PROJECT_GET_MISS_COOLDOWN_MS)
+		this.log.warn(
+			`DC project GET miss for …${projectUuid.slice(-12)}; cooldown ${PROJECT_GET_MISS_COOLDOWN_MS / 1000}s (no remount/poll stampede)`
+		)
 		return null
 	}
 
@@ -2731,6 +2927,7 @@ export class DoconchainAdapterService {
 		apiBaseUrl: string,
 		projectUuid: string
 	): Promise<string | undefined> {
+		if (!projectUuid.trim() || shouldSkipDoconchainProjectHttp(projectUuid)) return undefined
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
 			try {
@@ -2816,6 +3013,12 @@ export class DoconchainAdapterService {
 		projectUuid: string
 	): Promise<boolean | null> {
 		if (!projectUuid || token.startsWith("mock_dc_token_")) return null
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+			this.log.warn(
+				`DC is_api_integration check skipped: id is not a create-project slug …${projectUuid.slice(-12)} len=${projectUuid.length}`
+			)
+			return null
+		}
 		const parsed = await this.fetchProjectGetJson(token, projectUuid)
 		if (!parsed) return null
 		const record = this.extractProjectGetRecord(parsed)
@@ -3353,6 +3556,14 @@ export class DoconchainAdapterService {
 		projectUuid: string,
 		diag?: DcDownloadProbeDiag
 	): Promise<string | undefined> {
+		if (!projectUuid.trim() || shouldSkipDoconchainProjectHttp(projectUuid)) {
+			if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+				this.log.warn(
+					`DC projects/…/download skipped: id is not a create-project slug …${projectUuid.slice(-12)} len=${projectUuid.length}`
+				)
+			}
+			return undefined
+		}
 		const apiPrefix = this.doconchainApiV2Prefix(apiBaseUrl)
 		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl)
 		const enc = encodeURIComponent(projectUuid)
@@ -3479,7 +3690,16 @@ export class DoconchainAdapterService {
 		const root = baseUrl.replace(/\/$/, "")
 		/** Host for vault HTTP only (strips trailing `/api/v2`). Use for resolving relative PDF paths — not the versioned project API base. */
 		const vaultPublicRoot = this.doconchainVaultListHostRoot(baseUrl)
-		const { token, projectUuid } = args
+		const token = args.token
+		const projectUuid = args.projectUuid.trim()
+		if (!projectUuid) {
+			return { outcome: "vault_item_not_found", detail: "Missing DocOnChain project UUID" }
+		}
+		if (isDoconchainVaultItemUuidShape(projectUuid)) {
+			this.log.warn(
+				`DC resolveVaultNotarizedPdf: stored id looks like vault item UUID …${projectUuid.slice(-12)} — project APIs will be skipped; vault paths only`
+			)
+		}
 		const listPageCap = Math.min(
 			Math.max(1, args.maxVaultListPages ?? VAULT_LIST_MAX_PAGES),
 			VAULT_LIST_MAX_PAGES
@@ -4876,8 +5096,10 @@ export class DoconchainAdapterService {
 	}): Promise<Buffer | null> {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl) return null
+		const projectUuid = args.projectUuid.trim()
+		if (!projectUuid || shouldSkipDoconchainProjectHttp(projectUuid)) return null
 		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
-		const url = `${apiV2}/projects/${encodeURIComponent(args.projectUuid)}/passport?user_type=ENTERPRISE_API&view=${encodeURIComponent(args.view)}`
+		const url = `${apiV2}/projects/${encodeURIComponent(projectUuid)}/passport?user_type=ENTERPRISE_API&view=${encodeURIComponent(args.view)}`
 		let res: Response
 		try {
 			res = await fetch(url, {
@@ -4996,7 +5218,9 @@ export class DoconchainAdapterService {
 		projectUuid: string
 	}): Promise<{ certificateUrl: string | null; view: string | null }> {
 		const projectUuid = args.projectUuid.trim()
-		if (!projectUuid) return { certificateUrl: null, view: null }
+		if (!projectUuid || shouldSkipDoconchainProjectHttp(projectUuid)) {
+			return { certificateUrl: null, view: null }
+		}
 
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl) return { certificateUrl: null, view: null }
@@ -5421,7 +5645,7 @@ export class DoconchainAdapterService {
 			let refreshToken = false
 			for (let attempt = 0; attempt < 2; attempt++) {
 				if (refreshToken) {
-					this.clearTokenCacheForEmail(orgEmail)
+					await this.clearTokenCacheForEmail(orgEmail)
 				}
 				const token = await this.getAccessToken(orgEmail, {
 					allowMock: false,
@@ -5552,9 +5776,64 @@ export class DoconchainAdapterService {
 			const message = err instanceof Error ? err.message : String(err)
 			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
 			this.log.warn("DC parent-org API returned 401; clearing org token cache and retrying once")
-			this.clearTokenCacheForEmail(orgEmail)
+			await this.clearTokenCacheForEmail(orgEmail)
 			return operation(await this.getParentOrgAccessToken())
 		}
+	}
+
+	private async withSubOrgAuthRetry<T>(
+		subOrganizationUuid: string,
+		doconchainOrganizationId: string,
+		operation: (token: string) => Promise<T>
+	): Promise<T> {
+		const orgEmail = doconchainOrgEmailFallback()?.trim()
+		if (!orgEmail) {
+			throw new Error("DocOnChain org email is not configured (DOCONCHAIN_ORG_EMAIL).")
+		}
+		try {
+			return await operation(
+				await this.getSubOrgAccessToken(subOrganizationUuid, doconchainOrganizationId)
+			)
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
+			this.log.warn("DC sub-org API returned 401; clearing org token cache and retrying once")
+			await this.clearTokenCacheForEmail(orgEmail)
+			return operation(
+				await this.getSubOrgAccessToken(subOrganizationUuid, doconchainOrganizationId)
+			)
+		}
+	}
+
+	private async getSubOrgAccessToken(
+		subOrganizationUuid: string,
+		doconchainOrganizationId: string
+	): Promise<string> {
+		const orgEmail = doconchainOrgEmailFallback()?.trim()
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) {
+			throw new Error("DocOnChain is not configured (DOCONCHAIN_API_URL).")
+		}
+		if (!orgEmail) {
+			throw new Error("DocOnChain org email is not configured (DOCONCHAIN_ORG_EMAIL).")
+		}
+		const credentials = await resolveDoconchainApiCredentialsForSubOrganization(
+			subOrganizationUuid,
+			doconchainOrganizationId
+		)
+		if (!credentials?.clientKey || !credentials.clientSecret) {
+			throw new Error(
+				`No stored DocOnChain client credentials for sub-organization ${subOrganizationUuid}`
+			)
+		}
+		const minted = await this.mintAndCacheTokenForEmail(
+			orgEmail,
+			baseUrl,
+			credentials.clientKey,
+			credentials.clientSecret
+		)
+		if ("token" in minted) return minted.token
+		throw new Error(`Could not obtain DocOnChain sub-org token. Last failure: ${minted.failure}`)
 	}
 
 	private async getParentOrgAccessToken(): Promise<string> {

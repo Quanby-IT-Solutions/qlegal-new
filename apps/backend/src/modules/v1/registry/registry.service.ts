@@ -57,6 +57,8 @@ import {
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
+	clientTokenLedger,
+	clientTokenWallets,
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enbAccessRequests,
@@ -71,6 +73,7 @@ import {
 	registryActs,
 	registryProtestProceedings,
 	users,
+	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
 import {
@@ -91,13 +94,25 @@ import { env } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { atomicDebitTokenWallet } from "@/modules/v1/payments/lib/atomic-balance"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
+import { TOKEN_PHP_PER_TOKEN, TOKEN_SIGNUP_BONUS } from "@/modules/v1/tokens/lib/token-purchase"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
+import {
+	computeInitialStorageExpiresAt,
+	deriveRegistryStorageValidation,
+	extendStorageExpiresAt,
+	isRegistryStorageExpired,
+	registryStorageExpiredHttpBody,
+	STORAGE_UPGRADE_TOKENS,
+} from "./lib/registry-storage-validation"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
+import { explicitFeePhp, positiveFeePhp, resolveRegistryFeePhp } from "./resolve-registry-fee-php"
 import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
@@ -232,33 +247,6 @@ function fileLabelFromS3Key(key: string): string {
 	} catch {
 		return base
 	}
-}
-
-function parseFeesFromDescription(description: string | null): number | null {
-	if (!description) return null
-	const m = description.match(/Fees:\s*PHP\s*(\d+)/i)
-	if (!m?.[1]) return null
-	const n = Number.parseInt(m[1], 10)
-	return Number.isFinite(n) ? n : null
-}
-
-/** Treat 0 / negative / missing as unset so `??` defaults are not blocked by a literal 0. */
-function positiveFeePhp(value: number | null | undefined): number | null {
-	if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) return null
-	return value
-}
-
-function resolveRegistryFeePhp(args: {
-	appointmentDocumentFeePhp?: number | null
-	appointmentDocumentEdstCount?: number | null
-	projectDescription?: string | null
-	defaultFeePhp: number
-}): number {
-	const base =
-		positiveFeePhp(args.appointmentDocumentFeePhp) ??
-		positiveFeePhp(parseFeesFromDescription(args.projectDescription ?? null)) ??
-		args.defaultFeePhp
-	return notarialBookFeePhp(base, args.appointmentDocumentEdstCount ?? 0)
 }
 
 /** Reserved DocOnChain stamp row that was never filled in by meeting populate. */
@@ -397,11 +385,13 @@ function entryNumberForActFields(row: {
 function rowToAct(
 	row: typeof registryActs.$inferSelect,
 	sessionMode: "remote" | "in_person" | "hybrid" | null = null,
-	appointmentPurpose: string | null = null
+	appointmentPurpose: string | null = null,
+	now = new Date()
 ): RegistryAct {
 	const parties = row.parties as { name: string; role: string }[]
 	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode } =
 		parseRegistryActDescription(row.description)
+	const storage = deriveRegistryStorageValidation(row.storageExpiresAt, now)
 
 	return {
 		id: row.id,
@@ -437,6 +427,9 @@ function rowToAct(
 		ienNotarialAttestations: [],
 		partyIdentityEvidence: [],
 		enbAccessRequests: [],
+		storageExpiresAt: storage.storageExpiresAt,
+		storageStatus: storage.status,
+		storageDaysRemaining: storage.daysRemaining,
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
 	}
@@ -478,7 +471,8 @@ export class RegistryService {
 		private readonly files: FilesService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly enbBackup: EnbBackupService,
-		private readonly hypervergeKycLogs: HypervergeKycLogsService
+		private readonly hypervergeKycLogs: HypervergeKycLogsService,
+		private readonly events: EventsService
 	) {}
 
 	private scheduleEnbBackup(actId: string): void {
@@ -1075,7 +1069,9 @@ export class RegistryService {
 					r => r.signerRole === "principal" && r.status === "signed"
 				)
 				const isPreSigned = project.signingMode === "pre_signed"
-				let dcCompleted = dcDetails ? isDoconchainProjectCompleted(dcDetails) : false
+				let dcCompleted =
+					project.status === "completed" ||
+					(dcDetails ? isDoconchainProjectCompleted(dcDetails) : false)
 				if (useDocusignLive && projectUuid) {
 					try {
 						const state = await signingProvider.getState({
@@ -1130,9 +1126,16 @@ export class RegistryService {
 					project.description,
 					project.title
 				)
+				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+					enpUserId: args.enpUserId,
+					fileObjectId: link.fileObjectId,
+					appointmentId: args.appointmentId,
+				})
 				const feePhp = resolveRegistryFeePhp({
 					appointmentDocumentFeePhp: link.feePhp,
 					appointmentDocumentEdstCount: link.edstCount,
+					reviewDocumentFeePhp: reviewQuote?.feePhp,
+					reviewDocumentEdstCount: reviewQuote?.edstCount,
 					projectDescription: project.description,
 					defaultFeePhp,
 				})
@@ -1294,6 +1297,7 @@ export class RegistryService {
 						scSyncedAt: null,
 						scRejectionReason: null,
 						scExternalRef: null,
+						storageExpiresAt: computeInitialStorageExpiresAt(candidate.executedAt),
 						...enbFields,
 						createdAt: now,
 						updatedAt: now,
@@ -2213,6 +2217,7 @@ export class RegistryService {
 	): Promise<void> {
 		const { row } = await this.loadActRowForEnp(enpUserId, actId)
 		await this.assertActVisibleInNotarialBookAsync(row)
+		this.assertStorageAllowsPdfAccess(row)
 		const documentFileObjectId = parseRegistryActDescription(row.description).documentFileObjectId
 		if (!documentFileObjectId) {
 			throw new BadRequestException(
@@ -2243,6 +2248,7 @@ export class RegistryService {
 	): Promise<void> {
 		const { row } = await this.loadActRowForEnp(enpUserId, actId)
 		await this.assertActVisibleInNotarialBookAsync(row)
+		this.assertStorageAllowsPdfAccess(row)
 		const parsed = parseRegistryActDescription(row.description)
 		if (!parsed.documentFileObjectId) {
 			throw new BadRequestException(
@@ -2269,6 +2275,97 @@ export class RegistryService {
 			title: row.title,
 			allowPasswordDecrypt: opts?.allowPasswordDecrypt === true,
 		})
+	}
+
+	private assertStorageAllowsPdfAccess(row: typeof registryActs.$inferSelect): void {
+		if (!isRegistryStorageExpired(row.storageExpiresAt)) return
+		throw new ForbiddenException(registryStorageExpiredHttpBody())
+	}
+
+	/**
+	 * Extend ENB PDF access by 1 year for 1 ENP token.
+	 * Extends from max(now, current storageExpiresAt).
+	 */
+	async upgradeStorage(enpUserId: string, actId: string): Promise<RegistryAct> {
+		const insufficientMsg = `Buy at least ${STORAGE_UPGRADE_TOKENS} token (₱${TOKEN_PHP_PER_TOKEN}) to upgrade storage by 1 year.`
+
+		const result = await db.transaction(async tx => {
+			const [row] = await tx
+				.select()
+				.from(registryActs)
+				.where(and(eq(registryActs.id, actId), eq(registryActs.enpUserId, enpUserId)))
+				.limit(1)
+			if (!row) throw new NotFoundException("Registry act not found")
+			await this.assertActVisibleInNotarialBookAsync(row)
+
+			const now = new Date()
+			const nextExpiry = extendStorageExpiresAt(row.storageExpiresAt, now)
+
+			const insertedWallet = await tx
+				.insert(clientTokenWallets)
+				.values({
+					userId: enpUserId,
+					availableTokens: TOKEN_SIGNUP_BONUS,
+					tokenDebt: 0,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoNothing()
+				.returning({ userId: clientTokenWallets.userId })
+
+			if (insertedWallet.length > 0) {
+				await tx.insert(clientTokenLedger).values({
+					userId: enpUserId,
+					amountTokens: TOKEN_SIGNUP_BONUS,
+					balanceAfterTokens: TOKEN_SIGNUP_BONUS,
+					entryType: "signup_bonus" satisfies ClientTokenLedgerEntryType,
+					metadata: { reason: "new_user_welcome", tokens: TOKEN_SIGNUP_BONUS },
+					createdAt: now,
+				})
+			}
+
+			const debited = await atomicDebitTokenWallet(tx, {
+				userId: enpUserId,
+				tokens: STORAGE_UPGRADE_TOKENS,
+				now,
+			})
+			if (!debited) {
+				throw new ForbiddenException(insufficientMsg)
+			}
+
+			await tx.insert(clientTokenLedger).values({
+				userId: enpUserId,
+				amountTokens: -STORAGE_UPGRADE_TOKENS,
+				balanceAfterTokens: debited.availableTokens,
+				entryType: "storage_upgrade" satisfies ClientTokenLedgerEntryType,
+				metadata: { registryActId: actId, years: 1 },
+				createdAt: now,
+			})
+
+			const [updated] = await tx
+				.update(registryActs)
+				.set({ storageExpiresAt: nextExpiry, updatedAt: now })
+				.where(eq(registryActs.id, actId))
+				.returning()
+			if (!updated) throw new NotFoundException("Failed to upgrade storage")
+
+			return {
+				row: updated,
+				availableTokens: debited.availableTokens,
+				tokenDebt: debited.tokenDebt,
+			}
+		})
+
+		this.events.emitToUser(enpUserId, "tokens:balance-updated", {
+			availableTokens: result.availableTokens,
+			tokenDebt: result.tokenDebt,
+			registryActId: actId,
+		})
+		this.scheduleEnbBackup(result.row.id)
+
+		const sessionMode = await this.loadSessionModeForAct(result.row.appointmentId)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(result.row.appointmentId)
+		return rowToAct(result.row, sessionMode, appointmentPurpose)
 	}
 
 	private async backfillMissingEntryNumbers(
@@ -2461,6 +2558,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
 				...enbFields,
 				createdAt: now,
 				updatedAt: now,
@@ -2529,6 +2627,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				storageExpiresAt: computeInitialStorageExpiresAt(now),
 				...enbFields,
 				createdAt: now,
 				updatedAt: now,
@@ -2971,6 +3070,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
 				...enbFields,
 				createdAt: now,
 				updatedAt: now,
@@ -3045,8 +3145,27 @@ export class RegistryService {
 					)
 				)
 				.limit(1)
-			if (positiveFeePhp(docLink?.feePhp) !== null && docLink?.feePhp != null) {
-				reservedFeePhp = notarialBookFeePhp(docLink.feePhp, docLink.edstCount ?? 0)
+			const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+				enpUserId: args.enpUserId,
+				fileObjectId,
+				appointmentId,
+			})
+			const quotedFee = explicitFeePhp(docLink?.feePhp) ?? explicitFeePhp(reviewQuote?.feePhp)
+			if (quotedFee !== null) {
+				const edst =
+					explicitFeePhp(docLink?.feePhp) !== null
+						? (docLink?.edstCount ?? 0)
+						: (reviewQuote?.edstCount ?? docLink?.edstCount ?? 0)
+				reservedFeePhp = notarialBookFeePhp(quotedFee, edst)
+			}
+		} else {
+			const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+				enpUserId: args.enpUserId,
+				fileObjectId,
+			})
+			const quotedFee = explicitFeePhp(reviewQuote?.feePhp)
+			if (quotedFee !== null) {
+				reservedFeePhp = notarialBookFeePhp(quotedFee, reviewQuote?.edstCount ?? 0)
 			}
 		}
 
@@ -3071,6 +3190,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
 				...enbFields,
 				createdAt: now,
 				updatedAt: now,
@@ -3380,7 +3500,56 @@ export class RegistryService {
 		return removed
 	}
 
-	/** Repair acts that stored fee as null/0, or omitted attached eDST. */
+	/**
+	 * Document-review quote fee for an IEN/REN meeting document (via QuickSign project link).
+	 * Appointment docs often omit feePhp when the session is prepared without a paid quote shell.
+	 */
+	private async loadReviewQuoteFeeForMeetingDocument(args: {
+		enpUserId: string
+		fileObjectId: string
+		appointmentId?: string | null
+	}): Promise<{ feePhp: number | null; edstCount: number } | null> {
+		const fileObjectId = args.fileObjectId.trim()
+		if (!fileObjectId) return null
+
+		const baseWhere = and(
+			eq(quicksignProjects.enpUserId, args.enpUserId),
+			eq(quicksignProjects.documentFileObjectId, fileObjectId)
+		)
+		const appointmentId = args.appointmentId?.trim() || null
+
+		const selectFee = async (where: ReturnType<typeof and>) => {
+			const [row] = await db
+				.select({
+					feePhp: documentReviewRequestFiles.feePhp,
+					edstCount: documentReviewRequestFiles.edstCount,
+				})
+				.from(quicksignProjects)
+				.innerJoin(
+					documentReviewRequestFiles,
+					eq(documentReviewRequestFiles.quicksignProjectId, quicksignProjects.id)
+				)
+				.where(where)
+				.orderBy(desc(quicksignProjects.createdAt))
+				.limit(1)
+			if (!row) return null
+			return {
+				feePhp: typeof row.feePhp === "number" ? Math.floor(row.feePhp) : null,
+				edstCount: typeof row.edstCount === "number" ? Math.max(0, Math.floor(row.edstCount)) : 0,
+			}
+		}
+
+		if (appointmentId) {
+			const scoped = await selectFee(
+				and(baseWhere, eq(quicksignProjects.appointmentId, appointmentId))
+			)
+			if (scoped) return scoped
+		}
+
+		return selectFee(baseWhere)
+	}
+
+	/** Repair acts that stored the wrong fee (null → default ₱500, or omitted eDST). */
 	private async backfillMissingRegistryFees(enpUserId: string): Promise<number> {
 		const [enpProf] = await db
 			.select({ directoryBaseFeePhp: enpProfiles.directoryBaseFeePhp })
@@ -3402,6 +3571,8 @@ export class RegistryService {
 
 			let appointmentFee: number | null = null
 			let appointmentEdstCount = 0
+			let reviewFee: number | null = null
+			let reviewEdstCount = 0
 			const parsed = parseRegistryActDescription(row.description)
 			if (row.appointmentId && parsed.documentFileObjectId) {
 				const [docLink] = await db
@@ -3417,15 +3588,61 @@ export class RegistryService {
 						)
 					)
 					.limit(1)
-				appointmentFee = positiveFeePhp(docLink?.feePhp)
+				appointmentFee = explicitFeePhp(docLink?.feePhp)
 				appointmentEdstCount = docLink?.edstCount ?? 0
+
+				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+					enpUserId,
+					fileObjectId: parsed.documentFileObjectId,
+					appointmentId: row.appointmentId,
+				})
+				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
+				reviewEdstCount = reviewQuote?.edstCount ?? 0
+
+				// Persist waived/quoted fee onto appointment docs that were created without it (IEN).
+				if (
+					appointmentFee === null &&
+					reviewFee !== null &&
+					docLink &&
+					parsed.documentFileObjectId
+				) {
+					await db
+						.update(appointmentDocuments)
+						.set({ feePhp: reviewFee, edstCount: reviewEdstCount })
+						.where(
+							and(
+								eq(appointmentDocuments.appointmentId, row.appointmentId),
+								eq(appointmentDocuments.fileObjectId, parsed.documentFileObjectId)
+							)
+						)
+					appointmentFee = reviewFee
+					appointmentEdstCount = reviewEdstCount
+				}
+			} else if (parsed.documentFileObjectId) {
+				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+					enpUserId,
+					fileObjectId: parsed.documentFileObjectId,
+				})
+				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
+				reviewEdstCount = reviewQuote?.edstCount ?? 0
 			}
 
-			if (positiveFeePhp(row.feePhp) !== null && appointmentEdstCount <= 0) continue
+			const hasExplicitQuote = appointmentFee !== null || reviewFee !== null
+			// Keep existing positive fees unless we have an explicit quote (incl. ₱0) or eDST to fold in.
+			if (
+				!hasExplicitQuote &&
+				positiveFeePhp(row.feePhp) !== null &&
+				appointmentEdstCount <= 0 &&
+				reviewEdstCount <= 0
+			) {
+				continue
+			}
 
 			const feePhp = resolveRegistryFeePhp({
 				appointmentDocumentFeePhp: appointmentFee,
 				appointmentDocumentEdstCount: appointmentEdstCount,
+				reviewDocumentFeePhp: reviewFee,
+				reviewDocumentEdstCount: reviewEdstCount,
 				projectDescription: row.description,
 				defaultFeePhp,
 			})

@@ -20,6 +20,10 @@ const TrustedBy = dynamic(() => import("@/features/home/trusted-by").then(mod =>
 	ssr: false,
 	loading: () => <SectionFallback className="min-h-40" />,
 })
+const WhyQLegal = dynamic(() => import("@/features/home/why-qlegal").then(mod => mod.WhyQLegal), {
+	ssr: false,
+	loading: () => <SectionFallback id="why-qlegal" className="min-h-[900px]" />,
+})
 const Problem = dynamic(() => import("@/features/home/problem").then(mod => mod.Problem), {
 	ssr: false,
 	loading: () => <SectionFallback className="min-h-[620px]" />,
@@ -29,15 +33,6 @@ const HowItWorks = dynamic(
 	{
 		ssr: false,
 		loading: () => <SectionFallback id="how-it-works" className="min-h-[760px]" />,
-	}
-)
-const DeferredDemoVideo = dynamic(
-	() => import("@/features/home/components/deferred-demo-video").then(mod => mod.DeferredDemoVideo),
-	{
-		ssr: false,
-		loading: () => (
-			<SectionFallback id="demo" className="min-h-[640px] md:min-h-[800px] lg:min-h-[1000px]" />
-		),
 	}
 )
 const Features = dynamic(() => import("@/features/home/features").then(mod => mod.Features), {
@@ -77,9 +72,9 @@ export function LandingDeferredSections({
 		<>
 			<EnsCommissionAnnouncement isLoggedIn={isLoggedIn} />
 			<TrustedBy />
+			<WhyQLegal />
 			<Problem />
 			<HowItWorks />
-			<DeferredDemoVideo />
 			<Features />
 			<Availability />
 			<CTA />

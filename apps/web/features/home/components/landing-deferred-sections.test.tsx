@@ -11,12 +11,12 @@ vi.mock("@/features/home/ens-commission-announcement", () => ({
 vi.mock("@/features/home/trusted-by", () => ({
 	TrustedBy: () => <section data-testid="trusted" />,
 }))
+vi.mock("@/features/home/why-qlegal", () => ({
+	WhyQLegal: () => <section id="why-qlegal" data-testid="why-qlegal" />,
+}))
 vi.mock("@/features/home/problem", () => ({ Problem: () => <section data-testid="problem" /> }))
 vi.mock("@/features/home/how-it-works", () => ({
 	HowItWorks: () => <section data-testid="how-it-works" />,
-}))
-vi.mock("@/features/home/components/deferred-demo-video", () => ({
-	DeferredDemoVideo: () => <section data-testid="demo-video" />,
 }))
 vi.mock("@/features/home/features", () => ({ Features: () => <section data-testid="features" /> }))
 vi.mock("@/features/home/availability", () => ({
@@ -40,7 +40,14 @@ describe("LandingDeferredSections", () => {
 			/>
 		)
 
-		for (const id of ["how-it-works", "solutions", "get-started", "faqs", "demo", "contact"]) {
+		for (const id of [
+			"why-qlegal",
+			"how-it-works",
+			"solutions",
+			"get-started",
+			"faqs",
+			"contact",
+		]) {
 			expect(document.querySelectorAll(`#${id}`)).toHaveLength(1)
 		}
 	})
@@ -57,9 +64,9 @@ describe("LandingDeferredSections", () => {
 		const ids = [
 			"ens",
 			"trusted",
+			"why-qlegal",
 			"problem",
 			"how-it-works",
-			"demo-video",
 			"features",
 			"availability",
 			"cta",

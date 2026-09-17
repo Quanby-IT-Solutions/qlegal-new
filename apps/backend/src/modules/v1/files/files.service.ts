@@ -14,46 +14,7 @@ import { finished, pipeline } from "node:stream/promises"
 import { and, eq, inArray, isNull, like, or } from "drizzle-orm"
 import type { Express, Response } from "express"
 
-/**
- * The Word formats LibreOffice converts. `.doc` is here and `.docx` is not enough: the
- * legacy format is what clients actually arrive with, and it is the one `mammoth` — and so
- * the browser's own converter — cannot read at all (`WN-173`).
- */
-/**
- * What the converter is asked to turn into a PDF.
- *
- * **Photographs belong here as much as Word documents do.** FR-DOC-02's first upload route
- * is "photograph paper pages", and the picker offers it first — but a photograph arrived as
- * a JPEG and stayed one, and `createProjectUuidFromPdfFile` refuses anything that is not a
- * PDF with "Signing requires a PDF". So the app's most prominent way to bring in a document
- * produced a document that could not be notarised.
- *
- * The image formats are exactly those Gotenberg's LibreOffice route accepts. `image/heic`
- * and `image/heif` are deliberately absent — LibreOffice cannot read them, so listing them
- * would swap a stored HEIC for a failed conversion and the same stored HEIC. iOS's picker
- * re-encodes to JPEG on the way out, so the camera path does not produce them; a HEIC
- * arriving from the file picker is refused by `assertConvertibleImage` below.
- */
-const CONVERTIBLE_MIMES = new Set<string>([
-	"application/msword",
-	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-	"image/jpeg",
-	"image/png",
-	"image/tiff",
-	"image/bmp",
-	"image/gif",
-])
-
-/** A conversion that has not answered by now is not going to save this upload. */
-const CONVERT_TIMEOUT_MS = 30_000
-
-
-/** Gotenberg's own default. Legibility is a legal requirement, so this is not tuned down. */
-const COMPRESS_IMAGE_QUALITY = 80
-
-/** Longer than the Word conversion: a 40MB scan is a lot of images to re-encode. */
-const COMPRESS_TIMEOUT_MS = 120_000
-
+import { canAccessRenSessionRecording } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -99,6 +60,46 @@ import {
 import { shouldOptimizeForSigning } from "./lib/should-optimize-for-signing"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
+
+/**
+ * The Word formats LibreOffice converts. `.doc` is here and `.docx` is not enough: the
+ * legacy format is what clients actually arrive with, and it is the one `mammoth` — and so
+ * the browser's own converter — cannot read at all (`WN-173`).
+ */
+/**
+ * What the converter is asked to turn into a PDF.
+ *
+ * **Photographs belong here as much as Word documents do.** FR-DOC-02's first upload route
+ * is "photograph paper pages", and the picker offers it first — but a photograph arrived as
+ * a JPEG and stayed one, and `createProjectUuidFromPdfFile` refuses anything that is not a
+ * PDF with "Signing requires a PDF". So the app's most prominent way to bring in a document
+ * produced a document that could not be notarised.
+ *
+ * The image formats are exactly those Gotenberg's LibreOffice route accepts. `image/heic`
+ * and `image/heif` are deliberately absent — LibreOffice cannot read them, so listing them
+ * would swap a stored HEIC for a failed conversion and the same stored HEIC. iOS's picker
+ * re-encodes to JPEG on the way out, so the camera path does not produce them; a HEIC
+ * arriving from the file picker is refused by `assertConvertibleImage` below.
+ */
+const CONVERTIBLE_MIMES = new Set<string>([
+	"application/msword",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	"image/jpeg",
+	"image/png",
+	"image/tiff",
+	"image/bmp",
+	"image/gif",
+])
+
+/** A conversion that has not answered by now is not going to save this upload. */
+const CONVERT_TIMEOUT_MS = 30_000
+
+
+/** Gotenberg's own default. Legibility is a legal requirement, so this is not tuned down. */
+const COMPRESS_IMAGE_QUALITY = 80
+
+/** Longer than the Word conversion: a 40MB scan is a lot of images to re-encode. */
+const COMPRESS_TIMEOUT_MS = 120_000
 
 function splitClientDisplayName(name: string): { firstName: string; lastName: string } {
 	const trimmed = name.trim()
@@ -316,6 +317,36 @@ export class FilesService {
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 			storagePersonUserId: args.notaryUserId,
+		})
+	}
+
+	/**
+	 * Secretary uploads a document-review attachment owned by the client under the
+	 * assigned ENP's sub-org (so create-on-behalf can assert client file ownership).
+	 */
+	async uploadAppointmentAttachmentForNotaryOnBehalf(args: {
+		secretaryUserId: string
+		clientUserId: string
+		notaryUserId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		if (!(await secretaryCanActForEnp(args.secretaryUserId, args.notaryUserId))) {
+			throw new BadRequestException("You can only upload for ENPs assigned to you")
+		}
+		const [client] = await db
+			.select({ userId: clientProfiles.userId })
+			.from(clientProfiles)
+			.innerJoin(users, eq(users.id, clientProfiles.userId))
+			.where(and(eq(clientProfiles.userId, args.clientUserId), isNull(users.deletedAt)))
+			.limit(1)
+		if (!client) {
+			throw new BadRequestException("Client not found")
+		}
+		await assertSameFirmOrIndependent(args.clientUserId, args.notaryUserId)
+		return this.uploadAppointmentAttachmentForNotary({
+			notaryUserId: args.notaryUserId,
+			userId: args.clientUserId,
+			file: args.file,
 		})
 	}
 
@@ -850,6 +881,11 @@ export class FilesService {
 				appointmentId: appointmentDocuments.appointmentId,
 				clientUserId: appointments.clientUserId,
 				enpUserId: appointments.enpUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				kind: appointments.kind,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointmentDocuments)
 			.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
@@ -857,15 +893,34 @@ export class FilesService {
 			.limit(1)
 
 		if (appointment) {
-			const isParty =
-				appointment.clientUserId === ctx.userId || appointment.enpUserId === ctx.userId
+			const isEnpParty = appointment.enpUserId === ctx.userId
+			const isClientParty = appointment.clientUserId === ctx.userId
+			const isParty = isEnpParty || isClientParty
 			const isGuest = isParty
 				? false
 				: await isSessionRoomGuestForAppointment(appointment.appointmentId, ctx.userId)
-			if (isParty || isGuest) {
-				return row
+			const isSecretary =
+				!isParty && !isGuest
+					? await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)
+					: false
+
+			if (row.purpose === "session_recording") {
+				const viewerRole = isEnpParty || isSecretary ? "enp" : isClientParty ? "client" : "guest"
+				if (
+					!canAccessRenSessionRecording({
+						sessionMode: appointment.sessionMode,
+						appointmentPurpose: appointment.appointmentPurpose,
+						kind: appointment.kind,
+						viewerRole,
+						clientRecordingRequested: appointment.clientRecordingRequested,
+						enpRecordingRequested: appointment.enpRecordingRequested,
+					})
+				) {
+					return null
+				}
 			}
-			if (await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)) {
+
+			if (isParty || isGuest || isSecretary) {
 				return row
 			}
 		}

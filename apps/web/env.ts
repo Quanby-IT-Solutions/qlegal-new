@@ -78,6 +78,18 @@ export const env = createEnv({
 				.regex(/^G-[A-Z0-9]+$/)
 				.optional()
 		),
+		/** Google Ads conversion ID (e.g. AW-123456789). Unset skips Ads conversion config. */
+		NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z
+				.string()
+				.regex(/^AW-\d+$/)
+				.optional()
+		),
+		NEXT_PUBLIC_GOOGLE_ADS_NOTARIZE_START_LABEL: z.string().min(1).optional(),
+		NEXT_PUBLIC_GOOGLE_ADS_TALK_TO_SALES_LABEL: z.string().min(1).optional(),
+		NEXT_PUBLIC_GOOGLE_ADS_BUSINESS_SALES_LABEL: z.string().min(1).optional(),
+		NEXT_PUBLIC_GOOGLE_ADS_ENP_APPLICATION_LABEL: z.string().min(1).optional(),
 	},
 
 	/**
@@ -109,6 +121,15 @@ export const env = createEnv({
 		NEXT_PUBLIC_HOME_DEMO_VIDEO_URL: process.env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL,
 		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: process.env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID,
 		NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
+		NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID: process.env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID,
+		NEXT_PUBLIC_GOOGLE_ADS_NOTARIZE_START_LABEL:
+			process.env.NEXT_PUBLIC_GOOGLE_ADS_NOTARIZE_START_LABEL,
+		NEXT_PUBLIC_GOOGLE_ADS_TALK_TO_SALES_LABEL:
+			process.env.NEXT_PUBLIC_GOOGLE_ADS_TALK_TO_SALES_LABEL,
+		NEXT_PUBLIC_GOOGLE_ADS_BUSINESS_SALES_LABEL:
+			process.env.NEXT_PUBLIC_GOOGLE_ADS_BUSINESS_SALES_LABEL,
+		NEXT_PUBLIC_GOOGLE_ADS_ENP_APPLICATION_LABEL:
+			process.env.NEXT_PUBLIC_GOOGLE_ADS_ENP_APPLICATION_LABEL,
 	},
 
 	/**

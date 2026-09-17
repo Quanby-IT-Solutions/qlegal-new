@@ -40,7 +40,7 @@ const STATUS_OPTIONS: StatusFilter[] = ["all", "new", "contacted", "qualified", 
 const HELP_TOPIC_OPTIONS: { value: HelpTopicFilter; label: string }[] = [
 	{ value: "all", label: "All topics" },
 	{ value: "demo", label: "Product demo" },
-	{ value: "enterprise", label: "Enterprise plans" },
+	{ value: "enterprise", label: "Enterprise firm setup" },
 	{ value: "integration", label: "API / integration" },
 	{ value: "partnership", label: "Partnership" },
 	{ value: "other", label: "Something else" },
@@ -71,7 +71,11 @@ function statusBadgeVariant(
 	}
 }
 
-export function AdminSalesLeadsContent() {
+export function AdminSalesLeadsContent({
+	leadsBasePath = "/admin/sales-leads",
+}: {
+	leadsBasePath?: string
+}) {
 	const router = useRouter()
 	const [page, setPage] = React.useState(0)
 	const [searchInput, setSearchInput] = React.useState("")
@@ -109,7 +113,8 @@ export function AdminSalesLeadsContent() {
 				<div>
 					<CardTitle>Sales inquiries</CardTitle>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Review Contact Sales form submissions and track follow-up status.
+						Review Contact Sales and Enterprise account signup inquiries. For Enterprise firm
+						setup leads, open the inquiry then create the firm on ENP Onboarding.
 					</p>
 				</div>
 				<div className="grid grid-cols-1 gap-3 sm:max-w-4xl sm:grid-cols-3">
@@ -223,7 +228,7 @@ export function AdminSalesLeadsContent() {
 												type="button"
 												variant="outline"
 												size="sm"
-												onClick={() => router.push(`/admin/sales-leads/${lead.id}`)}
+												onClick={() => router.push(`${leadsBasePath}/${lead.id}`)}
 											>
 												View
 											</Button>

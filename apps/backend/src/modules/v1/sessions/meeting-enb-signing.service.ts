@@ -173,6 +173,11 @@ export class MeetingEnbSigningService {
 				message: "Only the assigned notary can start ENB signing",
 			})
 		}
+		if ((apt.appointmentPurpose ?? "notarization") === "consultation") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Complete notarization is not available for consultation sessions.",
+			})
+		}
 		if (!this.enbOperationsAllowed(apt)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: this.isIenQuicksignAppointment(apt)
