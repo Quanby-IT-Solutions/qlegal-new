@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -66,6 +67,15 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
   /// The page could not be loaded at all — no network, a dead link, a provider outage.
   bool _loadFailed = false;
 
+  /// What the WebView said, kept for the debug-only detail line below the copy.
+  ///
+  /// **Not shown in release.** FR-GEN-05 keeps engine strings off a user's screen, and
+  /// `ERR_CLEARTEXT_NOT_PERMITTED` is exactly the kind of thing it means. But the approved
+  /// sentence is identical for a dead host, a blocked scheme and a vendor error page, and
+  /// during development that difference is the entire diagnosis — it had been written only
+  /// to a terminal that is easy to miss.
+  String? _loadErrorDetail;
+
   /// An outcome has been reported. Guards against reporting twice: the return URL can
   /// arrive as a navigation request *and* as a URL change, and marking a signature twice
   /// would be a second write against a completed act.
@@ -94,6 +104,7 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
     if (url == null || url.isEmpty || url == _loaded) return;
     _loaded = url;
     _loadFailed = false;
+    _loadErrorDetail = null;
     _reported = false;
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -120,7 +131,17 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
               '[signing] the signing page did not load: '
               '${error.errorCode} ${error.description}',
             );
-            if (mounted) setState(() => _loadFailed = true);
+            if (mounted) {
+              setState(() {
+                _loadFailed = true;
+                // Host only, never the link: a sign link is single-use and carries the
+                // signer's token in its query.
+                final String host = Uri.tryParse(_loaded ?? '')?.host ?? '';
+                _loadErrorDetail =
+                    '${error.errorCode} ${error.description}'
+                    '${host.isEmpty ? '' : ' — $host'}';
+              });
+            }
           },
         ),
       )
@@ -197,7 +218,16 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
 
     // A page that never arrived is not a page the user should be staring at. Before this
     // the sheet showed the WebView's own blank white rectangle, indefinitely.
-    if (_loadFailed) return _message(theme, l10n.vidSignFailed, isError: true);
+    if (_loadFailed) {
+      final String? detail = _loadErrorDetail;
+      return _message(
+        theme,
+        kDebugMode && detail != null
+            ? '${l10n.vidSignFailed}\n\n$detail'
+            : l10n.vidSignFailed,
+        isError: true,
+      );
+    }
 
     final WebViewController? web = _web;
     if (web == null || widget.isBusy) {
