@@ -49,6 +49,26 @@ class BrandAssets {
   /// and never a dependency of the legal journey.
   static const String fromSiargaoWhite = 'assets/brand/from-siargao-white.png';
 
+  /// The same campaign script in the supplied **primary** colourway — navy
+  /// lettering with the red underline swash — copied unmodified from the same
+  /// package. Used where the script sits on light imagery or a light surface,
+  /// which is where [fromSiargaoWhite] would disappear.
+  ///
+  /// **The composition is the package's, not ours.** The supplied lockup sets
+  /// the phrase on two lines; the approved entry-screen reference sets it on
+  /// one. Re-flowing it here would be re-composing a brand lockup, which the
+  /// package's own README forbids — "Do not rebuild the exact lockup" — so the
+  /// supplied file ships as supplied until a single-line master is provided.
+  ///
+  /// **One file, no density buckets, unlike [fromSiargaoWhite].** The supplied
+  /// 600 px export already exceeds what the largest placement asks for — the
+  /// script is drawn at [AppSizing.illustrationSm], about 180 dp wide, which is
+  /// 540 px at 3x. A 1200 and an 1800 px variant would add 700 kB to every
+  /// download to supply detail no screen can show, and the brand pack has a
+  /// PERF-06 ceiling that is close enough to matter.
+  static const String fromSiargaoPrimary =
+      'assets/brand/from-siargao-primary.png';
+
   /// The script lockup's intrinsic aspect ratio, from the supplied file (600 × 241).
   static const double fromSiargaoAspectRatio = 600 / 241;
 

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" width="120" height="80" role="img">
+  <!-- Schematic national ID card: portrait, field lines and a biometric mark. A diagram of
+       the card's anatomy, not a depiction of a real one — no issuing-authority logotype,
+       no national emblem, no readable field. -->
+  <rect x="4" y="8" width="112" height="64" rx="7" fill="#F4F8FF" stroke="#C9DCF7" stroke-width="1.5"/>
+  <rect x="4" y="8" width="112" height="14" rx="7" fill="#E8F1FF"/>
+  <rect x="4" y="15" width="112" height="7" fill="#E8F1FF"/>
+  <rect x="12" y="12" width="30" height="6" rx="3" fill="#1E4DB7" opacity="0.65"/>
+
+  <!-- Portrait placeholder -->
+  <rect x="12" y="28" width="28" height="34" rx="4" fill="#DCE9FB"/>
+  <circle cx="26" cy="40" r="6.5" fill="#9FB8DA"/>
+  <path d="M15 60c1.7-7 6.4-10.6 11-10.6S35.3 53 37 60Z" fill="#9FB8DA"/>
+
+  <!-- Field lines -->
+  <rect x="47" y="30" width="38" height="5" rx="2.5" fill="#0E2D66" opacity="0.55"/>
+  <rect x="47" y="40" width="34" height="4" rx="2" fill="#B8C7DE"/>
+  <rect x="47" y="48" width="40" height="4" rx="2" fill="#B8C7DE"/>
+  <rect x="47" y="56" width="26" height="4" rx="2" fill="#B8C7DE"/>
+
+  <!-- Biometric mark: concentric ridges, abstract -->
+  <g fill="none" stroke="#1E4DB7" stroke-width="1.6" stroke-linecap="round" opacity="0.7">
+    <path d="M101 52.5a6 6 0 0 0-12 0"/>
+    <path d="M104 52.5a9 9 0 0 0-18 0"/>
+    <path d="M98 52.5a3 3 0 0 0-6 0"/>
+  </g>
+  <circle cx="95" cy="38" r="2.4" fill="#1E4DB7" opacity="0.6"/>
+</svg>

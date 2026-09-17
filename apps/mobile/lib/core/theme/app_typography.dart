@@ -83,6 +83,23 @@ class AppTypeScale {
     letterSpacing: 0,
   );
 
+  /// The reach line above an entry-screen headline — "ANYWHERE IN THE PHILIPPINES".
+  ///
+  /// **The capitals and the tracking are the role, not the string.** The catalogue stores
+  /// the phrase in sentence case (`onbWelcomeEyebrow`) and the screen renders it in
+  /// capitals, so a locale written in a script that has no capitals is never asked for
+  /// them. Widely tracked because capitals set solid read as a block; the spacing is what
+  /// turns them back into words.
+  ///
+  /// Sized at the 14 pt floor rather than below it: SF-01 admits no smaller readable text,
+  /// and an eyebrow is read, not decoration.
+  static const TextStyle eyebrow = TextStyle(
+    fontSize: 14,
+    fontWeight: FontWeight.w600,
+    height: 20 / 14,
+    letterSpacing: 2.8,
+  );
+
   static const Map<String, TextStyle> roles = <String, TextStyle>{
     'display': display,
     'headingLarge': headingLarge,
@@ -96,6 +113,7 @@ class AppTypeScale {
     'labelMedium': labelMedium,
     'labelSmall': labelSmall,
     'caption': caption,
+    'eyebrow': eyebrow,
   };
 
   static const Set<String> bodyRoles = <String>{

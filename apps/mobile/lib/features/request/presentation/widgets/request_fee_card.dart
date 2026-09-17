@@ -20,6 +20,14 @@ class RequestFeeCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.reqQuoteFeesTitle,
+              style: theme.textTheme.titleLarge,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
           if (fee.isConsistent) ...<Widget>[
             _FeeLine(
               label: l10n.reqReviewFeeNotarial,

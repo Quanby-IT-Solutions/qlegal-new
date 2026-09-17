@@ -158,6 +158,11 @@ void main() {
 
     int captureAdds = 0;
     await _pump(tester, _capture(onAddPage: () => captureAdds++));
+    // Reached, like the act and mode options below: the capture page lists every
+    // captured page above the "add another" panel, so with more than a page or two the
+    // panel is below the fold by design.
+    await tester.ensureVisible(find.byKey(_captureAdd));
+    await tester.pumpAndSettle();
     _expectInside(tester, _captureAdd, _reference);
     await tester.tap(find.byKey(_captureAdd));
     expect(captureAdds, 1);
@@ -181,9 +186,11 @@ void main() {
         onMode: (SessionMode mode) => chosenMode = mode,
       ),
     );
+    // The header sits tight under the safe area, as the onboarding steps do — the room
+    // above it is the status bar's, not a gap this screen reserves.
     expect(
       tester.getRect(find.byKey(const Key('request-wizard-progress'))).top,
-      greaterThanOrEqualTo(AppSpacing.xl),
+      greaterThanOrEqualTo(0),
     );
     _expectInside(tester, _modeLast, _reference, bottomInset: 0);
     await tester.tap(find.byKey(_modeLast));

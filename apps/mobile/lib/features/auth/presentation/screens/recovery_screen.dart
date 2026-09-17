@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/auth/recovery.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -52,60 +55,101 @@ class RecoveryScreen extends StatelessWidget {
       index: 1,
       count: 2,
       child: Scaffold(
-        body: QReadableWidth(
-          child: SafeArea(
-            child: Column(
-              children: <Widget>[
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: AppSpacing.sm),
-                    child: QBackControl(
-                      label: l10n.commonBack,
-                      onPressed: onBack,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: AppLayout.pagePadding,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          key: const Key('recovery-title'),
-                          l10n.recoveryTitle,
-                          style: theme.textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          l10n.recoveryIntro,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+        // The campaign band is pinned below the scroll view so FND-4's pill floats over
+        // artwork rather than over a control. See [QCampaignFooter].
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: <Widget>[
+              Expanded(
+                child: SingleChildScrollView(
+                  child: QReadableWidth(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppLayout.pageGutter,
+                        AppSpacing.xxs,
+                        AppLayout.pageGutter,
+                        AppSpacing.md,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            key: const Key('recovery-header'),
+                            children: <Widget>[
+                              QBackControl(
+                                label: l10n.commonBack,
+                                onPressed: onBack,
+                                showLabel: false,
+                              ),
+                              const SizedBox(width: AppSpacing.xxs),
+                              QBrandLockup(
+                                height: AppSizing.brandLockupHeight,
+                                semantics: QImageSemantics.informative(
+                                  l10n.appTitle,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.xl),
-
-                        for (final RecoveryRoute route in RecoveryRoute.values)
-                          Padding(
-                            key: route == RecoveryRoute.chat
-                                ? const Key('recovery-last-content')
-                                : null,
-                            padding: const EdgeInsets.only(
-                              bottom: AppSpacing.sm,
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            l10n.authEyebrow.toUpperCase(),
+                            style: theme
+                                .extension<QTypography>()!
+                                .eyebrow
+                                .copyWith(color: theme.colorScheme.primary),
+                          ),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            key: const Key('recovery-title'),
+                            l10n.recoveryTitle,
+                            style: theme.textTheme.displaySmall,
+                          ),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            l10n.recoveryIntro,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
-                            child: _RouteCard(
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+
+                          for (final RecoveryRoute route
+                              in RecoveryRoute.values) ...<Widget>[
+                            _RouteCard(
                               route: route,
                               options: options,
                               onChoose: onChoose,
+                              // The reference marks the first route, and what it means is
+                              // "this one needs nobody else" — so it follows availability
+                              // rather than being pinned to a row that may be shut.
+                              isRecommended:
+                                  route == RecoveryRoute.email &&
+                                  options.isAvailable(route),
                             ),
+                            const SizedBox(
+                              height: AppSizing.minNeighbourSpacing,
+                            ),
+                          ],
+
+                          // SF-26 in a card: the way out that is left when the user has
+                          // lost the address and the number both.
+                          QJourneyRow(
+                            key: const Key('recovery-last-content'),
+                            icon: QIcons.information,
+                            title: l10n.recoveryNoAccessTitle,
+                            detail: l10n.recoveryNoAccessDetail,
+                            tone: QCardTone.tinted,
+                            showDivider: true,
                           ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+              const QCampaignFooter(),
+            ],
           ),
         ),
       ),
@@ -118,16 +162,26 @@ class _RouteCard extends StatelessWidget {
     required this.route,
     required this.options,
     required this.onChoose,
+    required this.isRecommended,
   });
 
   final RecoveryRoute route;
   final RecoveryOptions options;
   final void Function(RecoveryRoute route) onChoose;
+  final bool isRecommended;
 
   static IconData iconFor(RecoveryRoute route) => switch (route) {
     RecoveryRoute.email => Icons.mail_outline,
     RecoveryRoute.call => Icons.phone_outlined,
     RecoveryRoute.chat => Icons.chat_bubble_outline,
+  };
+
+  /// The reference draws these rows with the app's own tinted tile, so they use its icon
+  /// set rather than the platform glyphs the unavailable card still carries.
+  static String tileFor(RecoveryRoute route) => switch (route) {
+    RecoveryRoute.email => QIcons.email,
+    RecoveryRoute.call => QIcons.phone,
+    RecoveryRoute.chat => QIcons.chat,
   };
 
   static String titleFor(AppL10n l10n, RecoveryRoute route) => switch (route) {
@@ -162,12 +216,13 @@ class _RouteCard extends StatelessWidget {
     final String subtitle = subtitleFor(l10n, route, options);
 
     if (available) {
-      return QOptionTile(
+      return QJourneyRow(
+        icon: tileFor(route),
         title: title,
-        description: subtitle,
-        icon: iconFor(route),
-        semanticLabel: '$title. $subtitle',
+        detail: subtitle,
+        badge: isRecommended ? l10n.recoveryRecommended : null,
         onTap: () => onChoose(route),
+        hint: subtitle,
       );
     }
 

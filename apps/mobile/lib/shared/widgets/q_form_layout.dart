@@ -157,46 +157,68 @@ class _QFormLayoutState extends State<QFormLayout> {
                   padding: EdgeInsets.only(bottom: keyboardInset),
                   child: KeyedSubtree(
                     key: const Key('q-form-action-region'),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight:
-                            (constraints.maxHeight - keyboardInset) *
-                            QFormLayout.maxPinnedFraction,
-                      ),
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.only(
-                          left: widget.padding.left,
-                          right: widget.padding.right,
-                          // FND-4's persistent affordance floats bottom-right over every route.
-                          // Without this reservation it lands on top of the pinned action —
-                          // covering the one control the screen exists to offer. FND-4 owns the
-                          // number; this consumes it, so no screen has to know.
-                          // `padding.bottom` **already carries** FND-4's gutter: `SupportScope`
-                          // adds it to the bottom inset for every screen it wraps (`WN-097`).
-                          // Adding it a second time here reserved it twice and left a visible
-                          // gap under the pinned action.
-                          bottom: widget.padding.bottom,
-                          top: AppSpacing.md,
+                    // **Opaque, because content scrolls underneath it.** The region is
+                    // pinned over the scroll view, so on a page long enough to scroll a
+                    // transparent one prints the primary action's label on top of
+                    // whatever paragraph happens to be behind it — two sentences
+                    // interleaved, neither readable. The short fade above the band is
+                    // what stops it reading as a hard edge cutting a line in half.
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: <Color>[
+                            Theme.of(
+                              context,
+                            ).colorScheme.surface.withValues(alpha: 0),
+                            Theme.of(context).colorScheme.surface,
+                          ],
+                          stops: const <double>[0, AppLayout.pinnedFadeStop],
                         ),
-                        // The same cap as the content above it, or the action would sit
-                        // wider than the form it completes.
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              maxWidth: AppLayout.maxContentWidth,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                widget.primaryAction,
-                                if (widget.secondaryAction != null) ...<Widget>[
-                                  const SizedBox(
-                                    height: AppSizing.minNeighbourSpacing,
-                                  ),
-                                  widget.secondaryAction!,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight:
+                              (constraints.maxHeight - keyboardInset) *
+                              QFormLayout.maxPinnedFraction,
+                        ),
+                        child: SingleChildScrollView(
+                          padding: EdgeInsets.only(
+                            left: widget.padding.left,
+                            right: widget.padding.right,
+                            // FND-4's persistent affordance floats bottom-right over every route.
+                            // Without this reservation it lands on top of the pinned action —
+                            // covering the one control the screen exists to offer. FND-4 owns the
+                            // number; this consumes it, so no screen has to know.
+                            // `padding.bottom` **already carries** FND-4's gutter: `SupportScope`
+                            // adds it to the bottom inset for every screen it wraps (`WN-097`).
+                            // Adding it a second time here reserved it twice and left a visible
+                            // gap under the pinned action.
+                            bottom: widget.padding.bottom,
+                            top: AppSpacing.md,
+                          ),
+                          // The same cap as the content above it, or the action would sit
+                          // wider than the form it completes.
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: AppLayout.maxContentWidth,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  widget.primaryAction,
+                                  if (widget.secondaryAction !=
+                                      null) ...<Widget>[
+                                    const SizedBox(
+                                      height: AppSizing.minNeighbourSpacing,
+                                    ),
+                                    widget.secondaryAction!,
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),

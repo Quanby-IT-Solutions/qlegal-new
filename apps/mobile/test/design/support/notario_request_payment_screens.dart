@@ -199,9 +199,13 @@ RequestWizardScreen _wizard(RequestStep step) => RequestWizardScreen(
   onAdvance: _noop,
   onConfirm: _noop,
   onAddDocument: _noop,
+  // The review summary's Edit links are drawn only where there is somewhere to jump.
+  onEditStep: _ignoreStep,
   instrumentTypes: const <String>['Deed of Sale', 'Affidavit'],
   onDocumentTypeChosen: _ignoreString,
 );
+
+void _ignoreStep(RequestStep _) {}
 
 Widget _booking(BookingInviteOutcome outcome) => BookingInviteScreen(
   invite: ResolvedBookingInvite(

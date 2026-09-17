@@ -139,7 +139,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      extensions: <ThemeExtension<dynamic>>[semantic],
+      extensions: <ThemeExtension<dynamic>>[semantic, QTypography.from(text)],
       scaffoldBackgroundColor: scheme.surface,
       fontFamily: fontFamily,
       textTheme: text,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/theme/app_typography.dart';
 
 /// Semantic colours that Material's [ColorScheme] has no slot for.
 ///
@@ -175,4 +176,39 @@ extension QSemanticColorsContext on BuildContext {
   /// bare `MaterialApp` in someone's test does not crash on a missing extension.
   QSemanticColors get semanticColors =>
       Theme.of(this).extension<QSemanticColors>() ?? QSemanticColors.light();
+}
+
+/// Type roles that Material's [TextTheme] has no slot for.
+///
+/// The sibling of [QSemanticColors], and it exists for the same reason: `TextTheme` has
+/// fifteen slots and the NotarioPH scale has sixteen roles, so without this the one that
+/// does not fit would be reached for straight out of [AppTypeScale] — losing the family
+/// the theme applies, which is the bug that once rendered half the evidence pack in the
+/// placeholder font.
+@immutable
+class QTypography extends ThemeExtension<QTypography> {
+  const QTypography({required this.eyebrow});
+
+  /// Built from [text] so the role inherits the family and ink the theme already resolved.
+  factory QTypography.from(TextTheme text) => QTypography(
+    eyebrow: AppTypeScale.eyebrow.copyWith(
+      fontFamily: text.labelLarge?.fontFamily,
+      color: text.labelLarge?.color,
+    ),
+  );
+
+  /// The reach line above an entry-screen headline (`AppTypeScale.eyebrow`).
+  final TextStyle eyebrow;
+
+  @override
+  QTypography copyWith({TextStyle? eyebrow}) =>
+      QTypography(eyebrow: eyebrow ?? this.eyebrow);
+
+  @override
+  QTypography lerp(ThemeExtension<QTypography>? other, double t) {
+    if (other is! QTypography) return this;
+    return QTypography(
+      eyebrow: TextStyle.lerp(eyebrow, other.eyebrow, t) ?? eyebrow,
+    );
+  }
 }

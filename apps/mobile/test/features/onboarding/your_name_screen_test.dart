@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/name_validation.dart';
 import 'package:mobile/features/onboarding/domain/registration_details.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_name_screen.dart';
@@ -31,6 +30,17 @@ void main() {
       ),
     );
   });
+
+  /// A surface tall enough to hold the whole form.
+  ///
+  /// **The action is no longer pinned below a fixed layout — the page scrolls.** On the
+  /// default 800 x 600 test window Continue sits below the fold, and a tap on it lands on
+  /// nothing rather than failing loudly. Tests that measure a phone viewport set their own
+  /// size after calling this.
+  Future<void> tallSurface(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 2600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+  }
 
   Widget screen({
     void Function(String, String, String, String)? onContinue,
@@ -112,11 +122,12 @@ void main() {
     testWidgets('two labelled single-column fields, verbatim', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text("What's your name?"), findsOneWidget);
-      expect(find.text("Let's start with the basics."), findsOneWidget);
+      expect(find.text('CREATE YOUR ACCOUNT'), findsOneWidget);
+      expect(find.text('Your name.'), findsOneWidget);
       expect(find.text('First name'), findsOneWidget);
       expect(find.text('Enter your first name'), findsOneWidget);
       expect(find.text('Last name'), findsOneWidget);
@@ -157,6 +168,7 @@ void main() {
     testWidgets('a middle name with digits is refused, as on the web', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       bool advanced = false;
       await tester.pumpWidget(
         screen(onContinue: (_, _, _, _) => advanced = true),
@@ -182,6 +194,7 @@ void main() {
     testWidgets('middle name and suffix, optional — a recorded deviation', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       // **ONB-4 excluded these, and the Client asked for them** (`WN-100`). The ticket
       // says "Out of scope: Optional middle name/suffix unless present in Annex A (they
       // are not — excluded)", and the reason was that Annex A screen 4 does not draw them.
@@ -204,6 +217,7 @@ void main() {
     testWidgets('the keyboard is configured for names (AC 2)', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.pumpWidget(screen());
       await tester.pump();
 
@@ -227,6 +241,7 @@ void main() {
     testWidgets('typing rubbish shows nothing until Continue is pressed', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.pumpWidget(screen());
       await tester.pump();
 
@@ -245,6 +260,7 @@ void main() {
     testWidgets('empty submit shows a plain-language error beneath the field', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       bool advanced = false;
       await tester.pumpWidget(
         screen(
@@ -270,6 +286,7 @@ void main() {
     testWidgets('the error carries an icon, not colour alone (SF-06, SF-07)', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.pumpWidget(screen());
       await tester.pump();
       await tester.tap(find.text('Continue'));
@@ -287,6 +304,7 @@ void main() {
     testWidgets(
       'disallowed characters are named in words the user can act on',
       (WidgetTester tester) async {
+        await tallSurface(tester);
         await tester.pumpWidget(screen());
         await tester.pump();
 
@@ -302,6 +320,7 @@ void main() {
     );
 
     testWidgets('valid input advances, trimmed', (WidgetTester tester) async {
+      await tallSurface(tester);
       String? gotFirst;
       String? gotLast;
       await tester.pumpWidget(
@@ -326,6 +345,7 @@ void main() {
 
   group('ONB4-T04 — entered values persist (FR-ON-RES-02)', () {
     testWidgets('restored values are shown', (WidgetTester tester) async {
+      await tallSurface(tester);
       await tester.pumpWidget(screen(first: 'Juan', last: 'Dela Cruz'));
       await tester.pump();
 
@@ -336,6 +356,7 @@ void main() {
     testWidgets('every edit is reported, not only on leaving', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       final List<String> saves = <String>[];
       await tester.pumpWidget(
         screen(
@@ -364,6 +385,7 @@ void main() {
       testWidgets('it names the ID and the notarial record', (
         WidgetTester tester,
       ) async {
+        await tallSurface(tester);
         await tester.pumpWidget(screen());
         await tester.pump();
 
@@ -375,6 +397,7 @@ void main() {
 
   group('ONB4-T06 — the funnel records step 4, and every scale holds', () {
     testWidgets('mounting reports step 4', (WidgetTester tester) async {
+      await tallSurface(tester);
       await tester.pumpWidget(screen());
       await tester.pump();
 
@@ -386,6 +409,7 @@ void main() {
     });
 
     testWidgets('100 / 150 / 200 %', (WidgetTester tester) async {
+      await tallSurface(tester);
       await SnapshotHarness.verify(
         tester,
         name: 'onb-4/your-name',
@@ -401,6 +425,7 @@ void main() {
     testWidgets('390x844 keeps the title, guidance, and action separated', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(screen());
@@ -412,36 +437,40 @@ void main() {
       final Rect title = tester.getRect(
         find.byKey(const Key('your-name-title')),
       );
+      expectInsideTask2Surface(title);
+      expect(header.top, greaterThanOrEqualTo(0));
+      expect(header.bottom, lessThanOrEqualTo(title.top));
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+
+      // **This screen scrolls on a phone, and the other onboarding screens do not.**
+      // Four name fields is what does it — two of them optional, both kept because the
+      // Client asked for them and the deviation was signed off (`WN-100`, `WN-137`). So
+      // the action is reached rather than always on screen, and what must hold is that it
+      // lands inside the surface with the guidance still above it.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('your-name-primary')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
       final Rect action = tester.getRect(
         find.byKey(const Key('your-name-primary')),
       );
-      expectInsideTask2Surface(title);
-      expectInsideTask2Surface(action);
-      expect(header.top, greaterThanOrEqualTo(AppSpacing.md));
-      expect(header.bottom, lessThanOrEqualTo(title.top));
-
-      expect(title.left, greaterThanOrEqualTo(0));
-      expect(title.right, lessThanOrEqualTo(390));
-      expect(title.top, greaterThanOrEqualTo(0));
-      expect(action.bottom, lessThanOrEqualTo(844));
-      await tester.drag(
-        find.byKey(const Key('q-form-content-scroll')),
-        const Offset(0, -96),
-      );
-      await tester.pumpAndSettle();
       final Rect guidance = tester.getRect(
         find.byKey(const Key('your-name-last-content')),
       );
-      expectInsideTask2Surface(guidance);
+      expectInsideTask2Surface(action);
       expectVerticallySeparated(guidance, action);
-      expect(guidance.bottom, lessThanOrEqualTo(action.top));
-      expect(guidance.top, greaterThanOrEqualTo(0));
+      expect(action.bottom, lessThanOrEqualTo(844));
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('and with values restored, which is the taller layout', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       // Named for what it shows. The harness renders; it cannot tap, so it cannot reach
       // the submitted state — an evidence file called "-error" that shows no error is
       // worse than no file. The error state's own scale behaviour belongs to
@@ -459,6 +488,7 @@ void main() {
     });
 
     testWidgets('and at +40% message length', (WidgetTester tester) async {
+      await tallSurface(tester);
       await SnapshotHarness.verifyPseudoLocalised(
         tester,
         name: 'onb-4/your-name-pseudo',

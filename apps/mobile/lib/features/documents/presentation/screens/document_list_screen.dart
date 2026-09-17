@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
@@ -114,11 +116,29 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
+                    QBrandLockup(
+                      height: AppSizing.brandLockupHeight,
+                      semantics: QImageSemantics.informative(l10n.appTitle),
+                    ),
+                    Text(
+                      l10n.authEyebrow.toUpperCase(),
+                      style: theme.extension<QTypography>()!.eyebrow.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
                     Semantics(
                       header: true,
                       child: Text(
                         l10n.docListTitle,
-                        style: theme.textTheme.headlineMedium,
+                        style: theme.textTheme.displaySmall,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      l10n.docListSubtitle,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -126,10 +146,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                     // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
                     // is read before the rows it qualifies rather than after them.
                     if (widget.list.isStale) ...<Widget>[
-                      _StaleNotice(
-                        retrievedAt: widget.list.retrievedAt,
-                        now: widget.now ?? DateTime.now(),
-                      ),
+                      _OfflineBanner(onRetry: widget.onRefresh),
                       const SizedBox(height: AppSpacing.md),
                     ],
 
@@ -139,6 +156,11 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                         controller: _search,
                         keyboardType: TextInputType.text,
                         autocorrect: false,
+                        // The magnifier inside the box rather than on a tinted tile
+                        // beside it: the reference's search is a single line with a
+                        // placeholder, and the boxed field's label-above-input shape
+                        // turns that one line into a tall card with an empty second row.
+                        prefixIcon: const Icon(Icons.search),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                     ],
@@ -203,6 +225,14 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                           documents: shown.inProgress,
                           onOpen: widget.onOpen,
                           onGetHelp: widget.onGetHelp,
+                          // The reference's "See all (n)". It narrows to this section's
+                          // pile — the only thing it could honestly do, since the section
+                          // is already showing every document in it.
+                          onSeeAll: counts.length > 1
+                              ? () => setState(
+                                  () => _filter = shown.inProgress.first.status,
+                                )
+                              : null,
                         ),
                       if (shown.completed.isNotEmpty)
                         _Section(
@@ -210,7 +240,24 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                           documents: shown.completed,
                           onOpen: widget.onOpen,
                           onGetHelp: widget.onGetHelp,
+                          onSeeAll: counts.length > 1
+                              ? () => setState(
+                                  () => _filter = shown.completed.first.status,
+                                )
+                              : null,
                         ),
+                    ],
+
+                    // **After the rows, not before them.** The banner above says the list
+                    // is old; this says how old and what to do about it, and the reference
+                    // sets it where the user arrives having already read the documents it
+                    // qualifies.
+                    if (widget.list.isStale) ...<Widget>[
+                      const SizedBox(height: AppSpacing.sm),
+                      _LastUpdatedCard(
+                        retrievedAt: widget.list.retrievedAt,
+                        now: widget.now ?? DateTime.now(),
+                      ),
                     ],
                   ],
                 ),
@@ -390,8 +437,101 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
-class _StaleNotice extends StatelessWidget {
-  const _StaleNotice({required this.retrievedAt, required this.now});
+/// The offline banner the reference sets above the list.
+///
+/// **Error-toned but not an error.** Nothing has gone wrong and nothing the user did
+/// caused it; what the tone says is "stop and read this before you trust the rows below".
+/// The icon carries the same thing as the words, so the notice survives a greyscale render
+/// (SF-06, SF-07).
+class _OfflineBanner extends StatelessWidget {
+  const _OfflineBanner({required this.onRetry});
+
+  /// Null where there is nothing to fetch — the button is not drawn rather than drawn
+  /// dead.
+  final Future<void> Function()? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.errorContainer,
+          borderRadius: AppRadius.cardAll,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SizedBox.square(
+              dimension: MediaQuery.textScalerOf(
+                context,
+              ).scale(AppSizing.minTouchTarget),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.error.withValues(alpha: _discTint),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.wifi_off,
+                  size: AppSizing.iconMd,
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    l10n.docListOfflineTitle,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                  Text(
+                    l10n.docListOfflineBody,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onErrorContainer,
+                    ),
+                  ),
+                  if (onRetry != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xs),
+                    // Left-aligned under the copy rather than beside it: the reference
+                    // sets it in a column of its own, and at this width that column is
+                    // narrower than the word inside it.
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: QButton.primary(
+                        key: const Key('document-list-retry'),
+                        label: l10n.shellRetryAction,
+                        onPressed: () => onRetry!(),
+                        analyticsAction: 'retry_document_list',
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// How much of the error colour the icon's disc carries.
+  static const double _discTint = 0.12;
+}
+
+/// How old the list is, and the one thing that will make it new again.
+class _LastUpdatedCard extends StatelessWidget {
+  const _LastUpdatedCard({required this.retrievedAt, required this.now});
 
   final DateTime? retrievedAt;
   final DateTime now;
@@ -403,25 +543,39 @@ class _StaleNotice extends StatelessWidget {
     final DateTime? at = retrievedAt;
 
     return Semantics(
-      liveRegion: true,
+      container: true,
       child: QCard(
         tone: QCardTone.tinted,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             // Icon and words together — the notice must not depend on the tint (SF-07).
-            QIcon(QIcons.warning, color: theme.colorScheme.onSurfaceVariant),
-            const SizedBox(width: AppSpacing.xs),
+            QIcon(QIcons.information, color: theme.colorScheme.primary),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: Text(
-                at == null
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
                     // Never invents a time. "Last updated" with a made-up value is worse
                     // than admitting we do not know.
-                    ? l10n.docListOfflineNoticeUnknown
-                    : l10n.docListOfflineNotice(
-                        DocumentListScreen.staleness(l10n, at, now),
-                      ),
-                style: theme.textTheme.bodyMedium,
+                    at == null
+                        ? l10n.docListLastUpdatedUnknown
+                        : l10n.docListLastUpdated(
+                            DocumentListScreen.staleness(l10n, at, now),
+                          ),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.secondary,
+                    ),
+                  ),
+                  Text(
+                    l10n.docListLastUpdatedBody,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -437,6 +591,7 @@ class _Section extends StatelessWidget {
     required this.onOpen,
     required this.onGetHelp,
     this.title,
+    this.onSeeAll,
   });
 
   /// Null under a status filter, where the chip is the heading.
@@ -445,6 +600,10 @@ class _Section extends StatelessWidget {
   final void Function(DocumentSummary) onOpen;
   final void Function(DocumentSummary) onGetHelp;
 
+  /// Narrows the list to this section's status. Null when there is only one pile, where
+  /// narrowing to it would change nothing.
+  final VoidCallback? onSeeAll;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -452,11 +611,23 @@ class _Section extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         if (title != null) ...<Widget>[
-          Semantics(
-            header: true,
-            child: Text(title!, style: theme.textTheme.titleMedium),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(title!, style: theme.textTheme.titleLarge),
+                ),
+              ),
+              if (onSeeAll != null)
+                QTapTarget(
+                  child: TextButton(
+                    onPressed: onSeeAll,
+                    child: Text(context.l10n.docListSeeAll(documents.length)),
+                  ),
+                ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.xs),
         ],
         for (final DocumentSummary document in documents)
           Padding(
@@ -567,12 +738,11 @@ class _DocumentRow extends StatelessWidget {
           // with the title for one row's width is what overflows once the words get
           // longer, which for a Filipino translation they will. The status is still text
           // *and* icon (SF-07): the icon is the leading one.
-          Text(
-            label,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          // **A badge on its own line, not beside the title.** The reference sets it in
+          // a second column; at this width, with a Filipino status name, that column is
+          // what overflows — and losing the last word of a status is losing the row's
+          // point. Given the full width it is the reference's pill and it still wraps.
+          QStatusBadge(label: label, tone: status.tone),
           if (detail != null || date != null) ...<Widget>[
             const SizedBox(height: AppSpacing.xxs),
             Text(

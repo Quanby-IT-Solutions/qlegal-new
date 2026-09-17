@@ -581,16 +581,21 @@ void main() {
       await tester.pump();
 
       expect(find.text('Affidavit'), findsOneWidget);
+      // The banner says the list is old; the card beneath the rows says how old.
+      expect(find.text("You're offline."), findsOneWidget);
       expect(
-        find.textContaining('last updated 2 hours ago'),
+        find.textContaining('Last updated: 2 hours ago'),
         findsOneWidget,
         reason:
             '"may not be current" without a time leaves the user unable to judge how much '
             'to trust it',
       );
+      // The state carries a mark as well as a tint, so it survives greyscale (SF-07).
+      expect(find.byIcon(Icons.wifi_off), findsOneWidget);
       expect(
         find.byWidgetPredicate(
-          (Widget widget) => widget is QIcon && widget.asset == QIcons.warning,
+          (Widget widget) =>
+              widget is QIcon && widget.asset == QIcons.information,
         ),
         findsOneWidget,
       );
@@ -611,8 +616,9 @@ void main() {
         ),
       );
       await tester.pump();
+      expect(find.text("You're offline."), findsOneWidget);
       expect(
-        find.text("You're offline. This list may not be current."),
+        find.text("We don't know when this list was last updated."),
         findsOneWidget,
       );
     });

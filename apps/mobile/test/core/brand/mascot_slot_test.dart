@@ -9,7 +9,6 @@ import 'package:lottie/lottie.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/brand/mascot_slot.dart';
-import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.dart';
 
 import '../../support/harness.dart';
 
@@ -125,7 +124,7 @@ void main() {
       await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        slot(QeePose.waving, height: WelcomeScreen.mascotHeight),
+        slot(QeePose.waving, height: QMascotSlot.annexAHeight),
       );
       await tester.pump();
 
@@ -147,7 +146,7 @@ void main() {
       // A square box at his height clipped the raised hand, which is exactly what one
       // was doing (`WN-084`).
       final Size box = tester.getSize(find.byType(QMascotSlot));
-      expect(box.height, WelcomeScreen.mascotHeight);
+      expect(box.height, QMascotSlot.annexAHeight);
       expect(box.width, greaterThan(box.height));
 
       // And he clears the clip on both sides rather than sitting flush against it.

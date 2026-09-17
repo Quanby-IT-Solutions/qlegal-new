@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/onboarding/domain/accepted_id.dart';
 import 'package:mobile/core/security_notice/security_notice_barrel.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/domain/camera_permission.dart';
@@ -34,7 +35,7 @@ void main() {
 
   Widget screen({
     void Function(String)? onConsent,
-    List<String> acceptedIds = const <String>[],
+    List<AcceptedId> acceptedIds = const <AcceptedId>[],
     String? noticeVersion,
   }) => MaterialApp(
     theme: AppTheme.light(),
@@ -60,16 +61,29 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text("Let's verify your identity"), findsOneWidget);
+      expect(find.text('ALMOST THERE'), findsOneWidget);
+      expect(find.text('Verify your identity.'), findsOneWidget);
       expect(
-        find.text(
-          'Because notarization is a legal process, we need to confirm that you are really you.',
-        ),
+        find.textContaining('keeps your notarization secure and legally'),
         findsOneWidget,
       );
-      expect(find.text('Secure & private'), findsOneWidget);
-      expect(find.text('Quick & easy'), findsOneWidget);
-      expect(find.text('Legally compliant'), findsOneWidget);
+
+      // **The three assurance pills are gone, and what replaced them says more.** The
+      // approved reference draws a "Your information is protected" card in their place —
+      // three points that each name what is protected and how, where the pills were three
+      // adjectives. The board supersedes Annex A for this redesign, and nothing the pills
+      // asserted is now unsaid: secure, private and compliant are all still on the screen,
+      // with the detail that makes them checkable.
+      expect(find.text('Your information is protected'), findsOneWidget);
+      expect(find.text('Secure & encrypted'), findsOneWidget);
+      expect(find.text('Used only for verification'), findsOneWidget);
+      expect(find.text('Reviewed under privacy safeguards'), findsOneWidget);
+
+      // And the reference's preview of what the user is agreeing to next.
+      expect(find.text('What happens next?'), findsOneWidget);
+      expect(find.text('Capture your ID'), findsOneWidget);
+      expect(find.text('Take a liveness check'), findsOneWidget);
+      expect(find.text('Finish review'), findsOneWidget);
 
       // FND-5's component, consumed not rebuilt.
       expect(find.byType(QSecurityNotice), findsOneWidget);
@@ -82,7 +96,7 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text('IDs we accept'), findsOneWidget);
+      expect(find.text('Supported Government IDs'), findsOneWidget);
       expect(
         find.textContaining("We'll show the full list"),
         findsOneWidget,
@@ -108,13 +122,24 @@ void main() {
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
-        screen(acceptedIds: const <String>['Philippine Passport', 'UMID']),
+        screen(
+          acceptedIds: const <AcceptedId>[
+            AcceptedId(
+              label: 'Philippine Passport',
+              art: AcceptedIdArt.passport,
+            ),
+            AcceptedId(label: 'UMID'),
+          ],
+        ),
       );
       await tester.pump();
 
+      // The Client's words, verbatim — and the drawing beside them is chosen by the app,
+      // which is the only half of the pair the app is allowed to decide.
       expect(find.text('Philippine Passport'), findsOneWidget);
       expect(find.text('UMID'), findsOneWidget);
       expect(find.textContaining("We'll show the full list"), findsNothing);
+      expect(find.byType(QIllustration), findsOneWidget);
     });
   });
 
@@ -326,28 +351,35 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(screen());
       await tester.pumpAndSettle();
+
       final Rect title = tester.getRect(
         find.byKey(const Key('identity-intro-title')),
       );
+      expectInsideTask2Surface(title);
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+
+      // **This screen is long by design and the action is no longer pinned.** It explains
+      // what is about to be collected, what protects it and what happens next, before
+      // asking for consent — so the consent control and Continue are reached rather than
+      // always on screen. What must hold is that consent stays above the action it
+      // unlocks, and that both land inside the surface once scrolled to.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('identity-intro-primary')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
       final Rect action = tester.getRect(
         find.byKey(const Key('identity-intro-primary')),
       );
-      expectInsideTask2Surface(title);
+      final Rect consent = tester.getRect(
+        find.byKey(const Key('identity-intro-consent')),
+      );
       expectInsideTask2Surface(action);
-      expect(title.left, greaterThanOrEqualTo(0));
-      expect(title.right, lessThanOrEqualTo(390));
-      expect(action.bottom, lessThanOrEqualTo(812));
-      await tester.ensureVisible(
-        find.byKey(const Key('identity-intro-last-content')),
-      );
-      await tester.pumpAndSettle();
-      final Rect last = tester.getRect(
-        find.byKey(const Key('identity-intro-last-content')),
-      );
-      expectInsideTask2Surface(last);
-      expectVerticallySeparated(last, action);
-      expect(last.top, greaterThanOrEqualTo(0));
-      expect(last.bottom, lessThanOrEqualTo(action.top));
+      expectVerticallySeparated(consent, action);
+      expect(consent.bottom, lessThanOrEqualTo(action.top));
     });
 
     testWidgets('390x844 keeps the accepted-ID card clear of the footer', (
@@ -356,18 +388,41 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        screen(acceptedIds: const <String>['Philippine Passport', 'UMID']),
+        screen(
+          acceptedIds: const <AcceptedId>[
+            AcceptedId(
+              label: 'Philippine Passport',
+              art: AcceptedIdArt.passport,
+            ),
+            AcceptedId(label: 'UMID'),
+          ],
+        ),
       );
       await tester.pumpAndSettle();
 
+      // The card is near the top of a long, scrolling page; the action is at the end of
+      // it. What must hold is that the card fits the width, and the order — you are told
+      // which documents count before you are asked to agree to hand one over.
       final Rect acceptedIds = tester.getRect(
         find.byKey(const Key('identity-intro-accepted-ids')),
       );
+      expect(acceptedIds.left, greaterThanOrEqualTo(0));
+      expect(acceptedIds.right, lessThanOrEqualTo(390));
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('identity-intro-primary')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       final Rect action = tester.getRect(
         find.byKey(const Key('identity-intro-primary')),
       );
-      expectInsideTask2Surface(acceptedIds);
-      expectVerticallySeparated(acceptedIds, action);
+      expectInsideTask2Surface(action);
+      expectVerticallySeparated(
+        tester.getRect(find.byKey(const Key('identity-intro-accepted-ids'))),
+        action,
+      );
     });
 
     testWidgets('mounting reports step 7', (WidgetTester tester) async {

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" width="120" height="80" role="img">
+  <!-- Schematic passport booklet. The cover colour is the only thing taken from life;
+       the centre mark is a plain shield outline and deliberately **not** a coat of arms,
+       which is a state emblem and not ours to draw. -->
+  <rect x="38" y="4" width="44" height="72" rx="5" fill="#6E1B2B"/>
+  <rect x="38" y="4" width="5" height="72" rx="2.5" fill="#000000" opacity="0.18"/>
+
+  <!-- Upper legend -->
+  <rect x="49" y="15" width="24" height="3.5" rx="1.75" fill="#C8A45C" opacity="0.85"/>
+
+  <!-- Emblem placeholder: a shield outline, no device inside it -->
+  <path d="M60 27c4.6 1.9 7.6 2.6 10 2.8v9.5c0 6.4-4.2 10.6-10 13.2-5.8-2.6-10-6.8-10-13.2v-9.5c2.4-.2 5.4-.9 10-2.8Z"
+        fill="none" stroke="#C8A45C" stroke-width="1.8" stroke-linejoin="round"/>
+
+  <!-- Lower legend -->
+  <rect x="47" y="60" width="28" height="3.5" rx="1.75" fill="#C8A45C" opacity="0.85"/>
+  <rect x="53" y="67" width="16" height="3" rx="1.5" fill="#C8A45C" opacity="0.55"/>
+</svg>

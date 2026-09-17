@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -40,6 +41,8 @@ void main() {
 
   Widget screen({
     ValueChanged<OnboardingIntent>? onChoose,
+    VoidCallback? onContinue,
+    VoidCallback? onGetHelp,
     OnboardingIntent? selected,
   }) => MaterialApp(
     theme: AppTheme.light(),
@@ -50,6 +53,7 @@ void main() {
       service: analytics,
       child: ChooseOptionScreen(
         onChoose: onChoose ?? (OnboardingIntent _) {},
+        onContinue: onContinue ?? () {},
         onBack: () {},
         selected: selected,
       ),
@@ -75,9 +79,13 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text('What would you like to do today?'), findsOneWidget);
+      expect(find.text('GET STARTED WITH NOTARIOPH'), findsOneWidget);
+      expect(find.text('Choose an option.'), findsOneWidget);
       expect(
-        find.text('This helps us personalize your experience.'),
+        find.text(
+          'Tell us what you need today so we can guide you to the right '
+          'next step.',
+        ),
         findsOneWidget,
       );
       for (final String label in <String>[
@@ -88,18 +96,58 @@ void main() {
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
-      expect(find.byType(QOptionTile), findsNWidgets(4));
+      // Four choices and nothing else. The help row that used to follow them is gone:
+      // FND-4's pill floats over every route, and a second offer of the same thing reads
+      // as a fifth option on a screen whose whole job is to present four.
+      expect(find.byType(QJourneyRow), findsNWidgets(4));
+      expect(
+        tester
+            .widgetList<QJourneyRow>(find.byType(QJourneyRow))
+            .where((QJourneyRow r) => r.selected != null),
+        hasLength(4),
+      );
     });
 
-    testWidgets('one task per screen — no competing primary action (SF-12)', (
+    testWidgets('choosing records, and only Continue advances', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(screen());
+      // **The reference made this a two-step choice**, where ONB-3 was written as one
+      // tap. Picking a row must therefore *not* move the user on — and Continue must be
+      // unavailable, with a reason, until there is something to continue with (SF-08).
+      await tester.binding.setSurfaceSize(const Size(390, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      int continues = 0;
+      final List<OnboardingIntent> chosen = <OnboardingIntent>[];
+      await tester.pumpWidget(
+        screen(onChoose: chosen.add, onContinue: () => continues++),
+      );
       await tester.pump();
 
-      // The cards are the action. A Continue button here would be a second thing to
-      // decide about, on the screen whose whole job is one decision.
-      expect(find.byType(QButton), findsNothing);
+      final Finder primary = find.byKey(const Key('choose-option-primary'));
+      expect(tester.widget<QButton>(primary).onPressed, isNull);
+      expect(find.text('Choose an option above to continue.'), findsOneWidget);
+
+      await tester.tap(find.text('Notarize a document'));
+      await tester.pump();
+      expect(chosen, <OnboardingIntent>[OnboardingIntent.notarize]);
+      expect(continues, 0, reason: 'picking is not the same act as going');
+    });
+
+    testWidgets('once chosen, Continue advances', (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      int continues = 0;
+      await tester.pumpWidget(
+        screen(
+          selected: OnboardingIntent.notarize,
+          onContinue: () => continues++,
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('choose-option-primary')));
+      await tester.pump();
+      expect(continues, 1);
     });
 
     testWidgets('every option meets the SF-10 touch target', (
@@ -249,65 +297,73 @@ void main() {
     },
   );
 
-  group(
-    'ONB3-T04 — each option is individually focusable and announced (AC 4)',
-    () {
-      testWidgets('four separate semantic nodes, one per option', (
-        WidgetTester tester,
-      ) async {
-        final SemanticsHandle handle = tester.ensureSemantics();
-        await tester.pumpWidget(screen());
-        await tester.pump();
+  group('ONB3-T04 — each option is individually focusable and announced (AC 4)', () {
+    testWidgets('four separate semantic nodes, one per option', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await tester.pumpWidget(screen());
+      await tester.pump();
 
-        try {
-          for (final String label in <String>[
-            'Notarize a document',
-            'Sign a document',
-            'I was invited to sign',
-            "I'm just exploring",
-          ]) {
-            expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
-          }
-        } finally {
-          handle.dispose();
+      try {
+        for (final String label in <String>[
+          'Notarize a document Start a new online notarization request.',
+          'Sign a document Sign a document that is ready for you.',
+          'I was invited to sign Open a signing invitation sent to you.',
+          "I'm just exploring Look around first. No ID needed yet.",
+        ]) {
+          expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
         }
-      });
+      } finally {
+        handle.dispose();
+      }
+    });
 
-      testWidgets('the current choice is announced as selected on return', (
-        WidgetTester tester,
-      ) async {
-        final SemanticsHandle handle = tester.ensureSemantics();
-        await tester.pumpWidget(screen(selected: OnboardingIntent.sign));
-        await tester.pump();
+    testWidgets('the current choice is announced as selected on return', (
+      WidgetTester tester,
+    ) async {
+      // **Handed to the platform, not spelled out in English.** `selected` on the node
+      // is what makes VoiceOver and TalkBack say "selected" in the user's own language,
+      // and `inMutuallyExclusiveGroup` is what makes them say it of a *choice* rather
+      // than of a toggle. A hand-built "… selected" string would be one more phrase to
+      // translate and would read twice on platforms that add their own.
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await tester.pumpWidget(screen(selected: OnboardingIntent.sign));
+      await tester.pump();
 
-        try {
-          expect(
-            find.bySemanticsLabel('Sign a document selected'),
-            findsOneWidget,
-          );
-        } finally {
-          handle.dispose();
-        }
-      });
+      try {
+        expect(
+          tester.getSemantics(
+            find.bySemanticsLabel(
+              'Sign a document Sign a document that is ready for you.',
+            ),
+          ),
+          isSemantics(isSelected: true, isInMutuallyExclusiveGroup: true),
+        );
+      } finally {
+        handle.dispose();
+      }
+    });
 
-      testWidgets('tapping reports the intent to the caller', (
-        WidgetTester tester,
-      ) async {
-        final List<OnboardingIntent> chosen = <OnboardingIntent>[];
-        await tester.pumpWidget(screen(onChoose: chosen.add));
-        await tester.pump();
+    testWidgets('tapping reports the intent to the caller', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final List<OnboardingIntent> chosen = <OnboardingIntent>[];
+      await tester.pumpWidget(screen(onChoose: chosen.add));
+      await tester.pump();
 
-        // Scrolled to first: DES-22's column cap (`WN-242`) narrows the content, so on
-        // the default 800x600 test surface the third option sits below the fold.
-        await tester.ensureVisible(find.text('I was invited to sign'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('I was invited to sign'));
-        await tester.pump();
+      // Scrolled to first: DES-22's column cap (`WN-242`) narrows the content, so on
+      // the default 800x600 test surface the third option sits below the fold.
+      await tester.ensureVisible(find.text('I was invited to sign'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('I was invited to sign'));
+      await tester.pump();
 
-        expect(chosen, <OnboardingIntent>[OnboardingIntent.invited]);
-      });
-    },
-  );
+      expect(chosen, <OnboardingIntent>[OnboardingIntent.invited]);
+    });
+  });
 
   group('ONB3-T05 — the funnel records step 3', () {
     testWidgets('mounting reports; choosing reports which option', (
@@ -355,7 +411,9 @@ void main() {
         chrome: PumpChrome.page,
         builder: (BuildContext context) => ChooseOptionScreen(
           onChoose: (OnboardingIntent _) {},
+          onContinue: () {},
           onBack: () {},
+          selected: OnboardingIntent.notarize,
         ),
       );
     });
@@ -367,7 +425,9 @@ void main() {
         chrome: PumpChrome.page,
         builder: (BuildContext context) => ChooseOptionScreen(
           onChoose: (OnboardingIntent _) {},
+          onContinue: () {},
           onBack: () {},
+          selected: OnboardingIntent.notarize,
         ),
       );
     });

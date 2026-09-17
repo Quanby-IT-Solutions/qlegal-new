@@ -193,7 +193,7 @@ void main() {
         helpWith(isChatAvailable: false),
         chrome: PumpChrome.page,
       );
-      expect(find.text('Chat with us'), findsNothing);
+      expect(find.text('Chat with support'), findsNothing);
       // The hotline is still there, which is what makes this a missing option rather
       // than a dead end (SF-26).
       expect(find.text('Call us'), findsOneWidget);
@@ -203,7 +203,7 @@ void main() {
         helpWith(isChatAvailable: true),
         chrome: PumpChrome.page,
       );
-      expect(find.text('Chat with us'), findsOneWidget);
+      expect(find.text('Chat with support'), findsOneWidget);
     });
   });
 

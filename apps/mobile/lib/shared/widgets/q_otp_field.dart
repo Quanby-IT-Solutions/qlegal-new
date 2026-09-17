@@ -129,63 +129,70 @@ class _QOtpFieldState extends State<QOtpField> {
   }
 
   Widget _field(ThemeData theme, double box, double rowWidth) {
-    return Semantics(
-      // One control, one name, one value. `textField` rather than six unnamed boxes.
-      textField: true,
-      label: widget.label,
-      value: widget.controller.text,
-      child: Stack(
-        alignment: Alignment.center,
-        children: <Widget>[
-          // The boxes are decoration. `ExcludeSemantics` keeps them out of the tree a
-          // screen reader walks, so the digits are not read out one node at a time.
-          ExcludeSemantics(child: _boxes(theme, box)),
+    return MergeSemantics(
+      // **Merged, so the control is one node the size of the row it looks like.** The
+      // editable box inside shrink-wraps to a line of invisible text — 23dp — and left
+      // as its own node that is what an accessibility service measures against SF-10,
+      // even though every pixel of the 64dp row focuses it. Merging also stops the field
+      // being announced twice, once by this label and once by its own.
+      child: Semantics(
+        // One control, one name, one value. `textField` rather than six unnamed boxes.
+        textField: true,
+        label: widget.label,
+        value: widget.controller.text,
+        child: Stack(
+          alignment: Alignment.center,
+          children: <Widget>[
+            // The boxes are decoration. `ExcludeSemantics` keeps them out of the tree a
+            // screen reader walks, so the digits are not read out one node at a time.
+            ExcludeSemantics(child: _boxes(theme, box)),
 
-          // The real field. Sized to the boxes rather than hidden off-screen: an
-          // off-screen field is one iOS declines to show the "From Messages" suggestion
-          // for, and a zero-size one cannot be tapped.
-          SizedBox(
-            // Exactly the row's width, so every box is over the field and a tap anywhere
-            // in the row focuses it.
-            width: rowWidth,
-            height: QOtpField.boxHeight,
-            child: TextField(
-              controller: widget.controller,
-              focusNode: _focus,
-              enabled: widget.enabled,
-              autofocus: widget.autofocus,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.done,
-              // AC 2 — the OS fills it, and this is the hint that lets it.
-              autofillHints: const <String>[AutofillHints.oneTimeCode],
-              autocorrect: false,
-              enableSuggestions: false,
-              maxLength: widget.length,
-              // Digits only, but **not** a formatter that rejects a paste wholesale: a
-              // pasted "123 456" or "Your code is 123456" keeps its digits rather than
-              // being dropped, because that is what people actually paste.
-              inputFormatters: <TextInputFormatter>[
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(widget.length),
-              ],
-              showCursor: false,
-              // Invisible, not absent: the text is rendered by the boxes.
-              style: const TextStyle(color: Colors.transparent, height: 0.01),
-              cursorColor: Colors.transparent,
-              decoration: const InputDecoration(
-                filled: false,
-                fillColor: Colors.transparent,
-                counterText: '',
-                border: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
+            // The real field. Sized to the boxes rather than hidden off-screen: an
+            // off-screen field is one iOS declines to show the "From Messages" suggestion
+            // for, and a zero-size one cannot be tapped.
+            SizedBox(
+              // Exactly the row's width, so every box is over the field and a tap anywhere
+              // in the row focuses it.
+              width: rowWidth,
+              height: QOtpField.boxHeight,
+              child: TextField(
+                controller: widget.controller,
+                focusNode: _focus,
+                enabled: widget.enabled,
+                autofocus: widget.autofocus,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                // AC 2 — the OS fills it, and this is the hint that lets it.
+                autofillHints: const <String>[AutofillHints.oneTimeCode],
+                autocorrect: false,
+                enableSuggestions: false,
+                maxLength: widget.length,
+                // Digits only, but **not** a formatter that rejects a paste wholesale: a
+                // pasted "123 456" or "Your code is 123456" keeps its digits rather than
+                // being dropped, because that is what people actually paste.
+                inputFormatters: <TextInputFormatter>[
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(widget.length),
+                ],
+                showCursor: false,
+                // Invisible, not absent: the text is rendered by the boxes.
+                style: const TextStyle(color: Colors.transparent, height: 0.01),
+                cursorColor: Colors.transparent,
+                decoration: const InputDecoration(
+                  filled: false,
+                  fillColor: Colors.transparent,
+                  counterText: '',
+                  border: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
+                ),
+                // The selection toolbar stays, so paste is reachable by long-press.
+                enableInteractiveSelection: true,
               ),
-              // The selection toolbar stays, so paste is reachable by long-press.
-              enableInteractiveSelection: true,
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

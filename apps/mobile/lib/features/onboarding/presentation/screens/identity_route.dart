@@ -13,6 +13,7 @@ import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/step_back.dart';
 import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
+import 'package:mobile/features/onboarding/domain/accepted_id.dart';
 import 'package:mobile/features/onboarding/domain/id_capture.dart';
 import 'package:mobile/features/onboarding/presentation/screens/id_capture_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/identity_intro_screen.dart';
@@ -38,6 +39,8 @@ class IdentityIntroRoute extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => IdentityIntroScreen(
+    // Annex E open item #6, answered by the approved board. See [approvedAcceptedIds].
+    acceptedIds: approvedAcceptedIds(context.l10n),
     // The recorder is ONB-7's held seam; consent moves the user on locally and the record
     // is written when the transport exists.
     // **Pushed, so the way back is a fact rather than a guess.** `go` replaced the

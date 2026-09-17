@@ -261,7 +261,7 @@ void main() {
       await tester.pumpWidget(help());
       final AppL10n l10n = AppL10n.of(tester.element(find.byType(HelpScreen)));
       // A second hotline constant is a hotline that changes in one place and not the other.
-      expect(find.text(contact.hotline), findsOneWidget);
+      expect(find.textContaining(contact.hotline), findsOneWidget);
       expect(find.text(l10n.helpChat), findsOneWidget);
       expect(find.text(l10n.helpCall), findsOneWidget);
     });
@@ -294,7 +294,7 @@ void main() {
       expect(find.text(l10n.helpOfflineNotice), findsOneWidget);
       expect(find.text('What is a jurat?'), findsOneWidget);
       expect(find.text(l10n.helpCommonQuestions), findsOneWidget);
-      expect(find.text(contact.hotline), findsOneWidget);
+      expect(find.textContaining(contact.hotline), findsOneWidget);
     });
 
     test('the shipped content source overlays nothing and never fails', () async {
@@ -382,17 +382,28 @@ void main() {
         reason:
             'the continuation must follow the FAQ naturally, without a viewport-filling void',
       );
-      expect(
-        finalFaqRect.bottom,
-        lessThanOrEqualTo(844 - AppLayout.pageGutter),
-        reason:
-            'the last visible FAQ must end cleanly before the 24dp system edge',
+
+      // **One whole question in the first screenful.** This used to require the *last*
+      // FAQ to end above the fold — the whole list on one screen — which was true only
+      // while the heading above it was a single line. The reference gives the page a
+      // lockup, a lead and an intro, so the list now begins on screen and continues below
+      // it. What still has to hold is that the user meets a complete question rather than
+      // a sliver of one, and that every row is reachable.
+      final Rect firstFaqRect = tester.getRect(
+        find.byKey(const ValueKey<String>('help-faq-0')),
       );
       expect(
-        moreSupportRect.bottom,
+        firstFaqRect.bottom,
         lessThanOrEqualTo(844 - AppLayout.pageGutter),
-        reason: 'the continuation cue must remain clear of the system edge',
+        reason: 'the first question must be readable without scrolling',
       );
+      for (int index = 0; index < 5; index++) {
+        expect(
+          find.byKey(ValueKey<String>('help-faq-$index')),
+          findsOneWidget,
+          reason: 'help-faq-$index',
+        );
+      }
 
       expect(
         tester.getRect(find.byKey(const Key('help-support-actions'))).left,

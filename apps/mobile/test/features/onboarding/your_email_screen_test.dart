@@ -35,6 +35,16 @@ void main() {
     );
   });
 
+  /// A surface tall enough to hold the whole form.
+  ///
+  /// The action is no longer pinned below a fixed layout — the page scrolls — so on the
+  /// default 800 x 600 test window Continue sits below the fold and a tap on it lands on
+  /// nothing. Tests that measure a phone viewport set their own size after calling this.
+  Future<void> tallSurface(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 2600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+  }
+
   Widget screen({
     Future<EmailSubmission> Function(String, String)? onSubmit,
     VoidCallback? onAdvance,
@@ -150,13 +160,16 @@ void main() {
     testWidgets('one field, and copy that says why', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text("What's your email?"), findsOneWidget);
+      expect(find.text('CREATE YOUR ACCOUNT'), findsOneWidget);
+      expect(find.text('Your email.'), findsOneWidget);
       expect(
         find.text(
-          "We'll use your email to secure your account and send important updates.",
+          "We'll use your email for account access and important updates. "
+          'Create a secure password to keep your account safe.',
         ),
         findsOneWidget,
       );
@@ -165,13 +178,21 @@ void main() {
       // "single email field", and the account it creates is the one `apps/web` creates —
       // which needs a password, because the web app can only sign in with a password or
       // Google. An account with no credential is one its owner cannot use there at all.
-      expect(find.byType(QTextField), findsNWidgets(2));
+      // **Three fields now.** Two were already a recorded deviation (`WN-100`): ONB-5
+      // AC 1 says "single email field", and the account it creates is the one `apps/web`
+      // creates — which needs a password, because the web app can only sign in with a
+      // password or Google. The third is the reference's confirmation, which earns its
+      // place because this screen never shows the password back: a typo is not a mistake
+      // the user can see, it is one they meet at the sign-in screen.
+      expect(find.byType(QTextField), findsNWidgets(3));
       expect(find.text('Create a password'), findsOneWidget);
+      expect(find.text('Confirm password'), findsOneWidget);
     });
 
     testWidgets('the keyboard is configured for an address', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.pumpWidget(screen());
       await tester.pump();
 
@@ -194,6 +215,7 @@ void main() {
     testWidgets('the approved plain pattern, by example', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.pumpWidget(screen());
       await tester.pump();
 
@@ -201,6 +223,7 @@ void main() {
       // The screen now also asks for a password (`WN-100`), so a submit that is
       // meant to reach the registrar has to satisfy it.
       await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -218,6 +241,7 @@ void main() {
     testWidgets('nothing is shown while the user is still typing', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.pumpWidget(screen());
       await tester.pump();
       await tester.enterText(find.byType(TextField).first, 'ju');
@@ -229,6 +253,7 @@ void main() {
     testWidgets('a malformed address never reaches the backend', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       final List<String> submitted = <String>[];
       await tester.pumpWidget(
         screen(
@@ -244,6 +269,7 @@ void main() {
       // The screen now also asks for a password (`WN-100`), so a submit that is
       // meant to reach the registrar has to satisfy it.
       await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -255,6 +281,7 @@ void main() {
     testWidgets('it offers sign-in and carries the address', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       String? signInWith;
       await tester.pumpWidget(
         screen(
@@ -269,6 +296,7 @@ void main() {
       // The screen now also asks for a password (`WN-100`), so a submit that is
       // meant to reach the registrar has to satisfy it.
       await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -293,6 +321,7 @@ void main() {
     });
 
     testWidgets('it does not advance to ONB-6', (WidgetTester tester) async {
+      await tallSurface(tester);
       bool advanced = false;
       await tester.pumpWidget(
         screen(
@@ -306,6 +335,7 @@ void main() {
       // The screen now also asks for a password (`WN-100`), so a submit that is
       // meant to reach the registrar has to satisfy it.
       await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -317,6 +347,7 @@ void main() {
     testWidgets('accepted → ONB-6, with the address normalised', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       final List<String> submitted = <String>[];
       bool advanced = false;
       await tester.pumpWidget(
@@ -337,6 +368,7 @@ void main() {
       // The screen now also asks for a password (`WN-100`), so a submit that is
       // meant to reach the registrar has to satisfy it.
       await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -347,6 +379,7 @@ void main() {
     testWidgets('a real failure uses the shared error surface, with a way back', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.pumpWidget(
         screen(
           onSubmit: (String _, String _) async =>
@@ -359,6 +392,7 @@ void main() {
       // The screen now also asks for a password (`WN-100`), so a submit that is
       // meant to reach the registrar has to satisfy it.
       await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -371,6 +405,7 @@ void main() {
     testWidgets('the failure card is scrolled into view, not left below the fold', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       // Found on device: the user typed an address, tapped Continue, and the explanation
       // rendered under the pinned action where they never saw it. `QFormLayout` scrolls
       // its children, so the card was reachable — but only by a user who knew to look.
@@ -386,10 +421,15 @@ void main() {
       await tester.pump();
 
       await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
-      // The screen now also asks for a password (`WN-100`), so a submit that is
-      // meant to reach the registrar has to satisfy it.
+      // The screen now also asks for a password (`WN-100`) and a confirmation, so a
+      // submit that is meant to reach the registrar has to satisfy both.
       await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.tap(find.text('Continue'));
+      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      // **Submitted from the keyboard, not by tapping.** The point of this test is a
+      // small screen, where the action is below the fold — and scrolling to it is exactly
+      // what the user has not done when the failure arrives. The confirm field's "done"
+      // action submits, which is the path a user who never sees the button takes.
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
       final Rect card = tester.getRect(find.byType(QErrorView));
@@ -410,6 +450,7 @@ void main() {
     testWidgets('the Google shortcut is offered here too, and gated the same way', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       // A user who scrolled past it on screen 4 has no other chance to take it, and this
       // is the screen whose cost — type an address, wait for a code, type that too —
       // Google removes entirely (`WN-093`).
@@ -451,30 +492,42 @@ void main() {
     testWidgets('390x844 keeps title, final field, and action separated', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(screen());
       await tester.pumpAndSettle();
+
       final Rect title = tester.getRect(
         find.byKey(const Key('your-email-title')),
       );
+      expectInsideTask2Surface(title);
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+
+      // Three fields and a rules card make this page taller than a phone, so the action
+      // is reached rather than always on screen. What must hold is that it lands inside
+      // the surface with the last field still above it.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('your-email-primary')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
       final Rect action = tester.getRect(
         find.byKey(const Key('your-email-primary')),
       );
-      final Rect last = tester.getRect(
+      final Rect lastField = tester.getRect(
         find.byKey(const Key('your-email-last-content')),
       );
-      expectInsideTask2Surface(title);
-      expectInsideTask2Surface(last);
       expectInsideTask2Surface(action);
-      expectVerticallySeparated(last, action);
-      expect(title.left, greaterThanOrEqualTo(0));
-      expect(title.right, lessThanOrEqualTo(390));
+      expectVerticallySeparated(lastField, action);
       expect(action.bottom, lessThanOrEqualTo(844));
-      expect(last.bottom, lessThanOrEqualTo(action.top));
     });
 
     testWidgets('mounting reports step 5', (WidgetTester tester) async {
+      await tallSurface(tester);
       await tester.pumpWidget(screen());
       await tester.pump();
 
@@ -486,6 +539,7 @@ void main() {
     });
 
     testWidgets('100 / 150 / 200 %', (WidgetTester tester) async {
+      await tallSurface(tester);
       await SnapshotHarness.verify(
         tester,
         name: 'onb-5/your-email',
@@ -501,12 +555,17 @@ void main() {
       );
     });
 
-    testWidgets('the form and pinned action never share layout space', (
+    testWidgets('the keyboard never leaves the action unreachable', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
+      // **The action is no longer pinned, so there is no gutter to reserve.** What
+      // replaced that guarantee is this one: with the keyboard up, on the smallest
+      // supported screen, at 200% font scale, the page still lays out without overflowing
+      // and the action can be scrolled to and pressed.
       await tester.pumpWidget(
         MediaQuery(
           data: const MediaQueryData(
@@ -519,23 +578,23 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('your-email-primary')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
       final Rect action = tester.getRect(
-        find.widgetWithText(QButton, 'Continue'),
+        find.byKey(const Key('your-email-primary')),
       );
-      final SingleChildScrollView content = tester
-          .widget<SingleChildScrollView>(
-            find.byKey(const Key('q-form-content-scroll')),
-          );
-      final EdgeInsets reserved = content.padding! as EdgeInsets;
-      expect(
-        reserved.bottom,
-        greaterThanOrEqualTo(action.height + AppSpacing.xs),
-      );
+      expect(action.top, greaterThanOrEqualTo(0.0));
       expect(action.bottom, lessThanOrEqualTo(kSmallestSupportedScreen.height));
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('and at +40% message length', (WidgetTester tester) async {
+      await tallSurface(tester);
       await SnapshotHarness.verifyPseudoLocalised(
         tester,
         name: 'onb-5/your-email-pseudo',

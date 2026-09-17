@@ -94,15 +94,19 @@ extension _QButtonRendering on QButton {
       return Text(label, textAlign: TextAlign.center);
     }
 
+    final Widget glyph = leading != null
+        ? ExcludeSemantics(child: leading!)
+        : Icon(icon, size: AppSizing.iconMd);
+    // `leading` is artwork that stands in *front* of the label by definition, so only a
+    // plain icon can take the trailing side.
+    final bool trailing = leading == null && iconAlignment == IconAlignment.end;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        if (leading != null)
-          ExcludeSemantics(child: leading!)
-        else
-          Icon(icon, size: AppSizing.iconMd),
-        const SizedBox(width: AppSpacing.sm),
+        if (!trailing) ...<Widget>[glyph, const SizedBox(width: AppSpacing.sm)],
         Flexible(child: Text(label)),
+        if (trailing) ...<Widget>[const SizedBox(width: AppSpacing.sm), glyph],
       ],
     );
   }

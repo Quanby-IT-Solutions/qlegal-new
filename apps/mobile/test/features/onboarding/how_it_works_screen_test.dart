@@ -29,108 +29,156 @@ void main() {
     );
   });
 
-  Widget screen({VoidCallback? onContinue, VoidCallback? onBack}) =>
-      MaterialApp(
-        theme: AppTheme.light(),
-        locale: AppLocale.english,
-        localizationsDelegates: AppL10n.localizationsDelegates,
-        supportedLocales: AppLocale.supported,
-        home: AnalyticsScope(
-          service: analytics,
-          child: HowItWorksScreen(
-            onContinue: onContinue ?? () {},
-            onBack: onBack ?? () {},
-            onSignIn: () {},
-          ),
-        ),
-      );
+  Widget screen({
+    VoidCallback? onContinue,
+    VoidCallback? onBack,
+    VoidCallback? onGetHelp,
+  }) => MaterialApp(
+    theme: AppTheme.light(),
+    locale: AppLocale.english,
+    localizationsDelegates: AppL10n.localizationsDelegates,
+    supportedLocales: AppLocale.supported,
+    home: AnalyticsScope(
+      service: analytics,
+      child: HowItWorksScreen(
+        onContinue: onContinue ?? () {},
+        onBack: onBack ?? () {},
+        onSignIn: () {},
+      ),
+    ),
+  );
 
-  group('ONB2-T01 — the four steps match Annex A (AC 1)', () {
-    testWidgets('all four, in order, one short sentence each', (
+  group('ONB2-T01 — the four steps match the reference (AC 1)', () {
+    testWidgets('all four, in order, one short line each', (
       WidgetTester tester,
     ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text("Let's make notarization simple."), findsOneWidget);
+      expect(find.text('ANYWHERE IN THE PHILIPPINES'), findsOneWidget);
+      expect(find.text('How online notarization works'), findsOneWidget);
       expect(
-        find.text("A few quick steps and you're on your way."),
+        find.text(
+          'A simple 4-step process to complete your notarization securely, '
+          'wherever you are in the Philippines.',
+        ),
         findsOneWidget,
       );
 
       for (final (String title, String detail) in <(String, String)>[
-        ('Upload', 'your document'),
-        ('Verify', 'your identity'),
-        ('Meet with', 'a notary'),
-        ('Receive your', 'notarized document'),
+        ('Upload your document', 'Choose a PDF, JPG or PNG.'),
+        ('Verify your identity', 'A quick ID and face check.'),
+        ('Meet with your notary', 'Join at your scheduled time.'),
+        ('Receive your document', 'Download it safely online.'),
       ]) {
         expect(find.text(title), findsOneWidget, reason: title);
         expect(find.text(detail), findsOneWidget, reason: detail);
       }
 
-      expect(find.byType(QStepList), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(QStepList),
-          matching: find.byType(QCard),
-        ),
-        findsNothing,
-        reason:
-            'the reference uses a compact open step list, not four large cards',
-      );
-      expect(find.text('Get started'), findsOneWidget);
+      // The four steps, drawn as cards the way the reference does — and only those.
+      // The help row is gone; FND-4's pill already floats over this route.
+      expect(find.byType(QJourneyRow), findsNWidgets(4));
+      expect(find.text('Continue'), findsOneWidget);
       expect(find.text('Sign in'), findsOneWidget);
     });
 
     testWidgets('the steps are read in the order they happen', (
       WidgetTester tester,
     ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(screen());
       await tester.pump();
 
       double topOf(String title) => tester.getRect(find.text(title)).top;
-      expect(topOf('Upload'), lessThan(topOf('Verify')));
-      expect(topOf('Verify'), lessThan(topOf('Meet with')));
-      expect(topOf('Meet with'), lessThan(topOf('Receive your')));
+      expect(
+        topOf('Upload your document'),
+        lessThan(topOf('Verify your identity')),
+      );
+      expect(
+        topOf('Verify your identity'),
+        lessThan(topOf('Meet with your notary')),
+      );
+      expect(
+        topOf('Meet with your notary'),
+        lessThan(topOf('Receive your document')),
+      );
+    });
+
+    testWidgets('the screen makes no second offer of help', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      // FND-4's pill floats over every route outside the shell, and its audit exists to
+      // catch exactly this: a per-screen help card looks like coverage, duplicates the
+      // affordance that is always there, and disappears the moment the screen changes.
+      expect(find.byKey(const Key('how-it-works-help')), findsNothing);
+      expect(
+        tester
+            .widgetList<QJourneyRow>(find.byType(QJourneyRow))
+            .where((QJourneyRow r) => r.tone == QCardTone.tinted),
+        isEmpty,
+      );
     });
   });
 
   group('ONB2-T02 — the steps are content, not controls (technical note)', () {
-    testWidgets('nothing in the list is a button or a tap target', (
+    testWidgets('no step is a button, a tap target, or a chevron', (
       WidgetTester tester,
     ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      // Only the back control and the primary action are actionable. A switch-control
-      // user should reach "Continue" in one move, not five.
-      final Finder inList = find.descendant(
-        of: find.byType(QStepList),
-        matching: find.byType(QButton),
-      );
-      expect(inList, findsNothing);
+      // A switch-control user should reach Continue in one move, not five. And the
+      // reference's per-step chevron is deliberately absent: it would promise a
+      // destination this screen does not have.
+      final Finder steps = find.byKey(const Key('how-it-works-last-content'));
+      for (final Type interactive in <Type>[QButton, InkWell]) {
+        expect(
+          find.descendant(of: steps, matching: find.byType(interactive)),
+          findsNothing,
+          reason: '$interactive inside the step list',
+        );
+      }
       expect(
-        find.descendant(
-          of: find.byType(QStepList),
-          matching: find.byType(InkWell),
-        ),
+        find.descendant(of: steps, matching: find.byIcon(Icons.chevron_right)),
         findsNothing,
+        reason:
+            'a chevron that leads nowhere is a promise the screen cannot keep',
+      );
+      expect(
+        tester
+            .widgetList<QJourneyRow>(
+              find.descendant(of: steps, matching: find.byType(QJourneyRow)),
+            )
+            .where((QJourneyRow r) => r.onTap != null),
+        isEmpty,
       );
     });
 
     testWidgets('each step is announced as one sentence, not two fragments', (
       WidgetTester tester,
     ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final SemanticsHandle handle = tester.ensureSemantics();
       await tester.pumpWidget(screen());
       await tester.pump();
 
       try {
         for (final String spoken in <String>[
-          'Upload your document',
-          'Verify your identity',
-          'Meet with a notary',
-          'Receive your notarized document',
+          'Upload your document Choose a PDF, JPG or PNG.',
+          'Verify your identity A quick ID and face check.',
+          'Meet with your notary Join at your scheduled time.',
+          'Receive your document Download it safely online.',
         ]) {
           expect(
             find.bySemanticsLabel(spoken),
@@ -152,26 +200,27 @@ void main() {
   });
 
   group('ONB2-T03 — the progress indicator is graphic *and* text (SF-20)', () {
-    testWidgets('position is announced even though the numbers are not drawn', (
+    testWidgets('it draws the phase and announces which phase it is', (
       WidgetTester tester,
     ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final SemanticsHandle handle = tester.ensureSemantics();
       await tester.pumpWidget(screen());
       await tester.pump();
 
       try {
-        expect(find.byType(QStepProgressBar), findsOneWidget);
-        final QStepProgressBar bar = tester.widget<QStepProgressBar>(
-          find.byType(QStepProgressBar),
-        );
-        expect(bar.currentStep, 2);
-        expect(bar.totalSteps, 10);
+        final QStepDots dots = tester.widget<QStepDots>(find.byType(QStepDots));
+        expect(dots.currentStep, 2);
+        expect(dots.totalSteps, 3);
+        expect(find.text('STEP 2 OF 3'), findsOneWidget);
+
+        // **The drawn label counts a phase; the spoken one says so.** Onboarding is ten
+        // steps and this counts the first three, so a bare "step 2 of 3" would describe
+        // a journey that does not exist to the one user who cannot see the eyebrow.
         expect(
-          bar.stepLabel,
-          'How it works',
-          reason:
-              'SF-20: a progress bar with no accessible value is a decoration, not an '
-              'indicator',
+          find.bySemanticsLabel('Step 2 of 3, getting started'),
+          findsOneWidget,
         );
       } finally {
         handle.dispose();
@@ -213,6 +262,8 @@ void main() {
     testWidgets('mounting reports, and continuing reports', (
       WidgetTester tester,
     ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       int continues = 0;
       await tester.pumpWidget(screen(onContinue: () => continues++));
       await tester.pump();
@@ -224,7 +275,7 @@ void main() {
       expect(viewed, containsPair('step_index', 2));
 
       sink.clear();
-      await tester.tap(find.text('Get started'));
+      await tester.tap(find.text('Continue'));
       await tester.pump();
 
       expect(continues, 1);
@@ -246,20 +297,30 @@ void main() {
       final Rect title = tester.getRect(
         find.byKey(const Key('how-it-works-title')),
       );
+      expectInsideTask2Surface(title);
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+
+      // **The action is not pinned, so it is reached rather than always on screen.**
+      // In the placeholder font a widget test renders in — every glyph a square of the
+      // font size, and so wider than any real face — this page is taller than the phone.
+      // What has to hold is that the action is reachable and laid out inside the surface
+      // once scrolled to, and that the steps stay above it.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('how-it-works-primary')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       final Rect action = tester.getRect(
         find.byKey(const Key('how-it-works-primary')),
       );
       final Rect last = tester.getRect(
         find.byKey(const Key('how-it-works-last-content')),
       );
-      expectInsideTask2Surface(title);
-      expectInsideTask2Surface(last);
       expectInsideTask2Surface(action);
       expectVerticallySeparated(last, action);
-      expect(title.left, greaterThanOrEqualTo(0));
-      expect(title.right, lessThanOrEqualTo(390));
       expect(action.bottom, lessThanOrEqualTo(844));
-      expect(last.bottom, lessThanOrEqualTo(action.top));
     });
 
     for (final double scale in SnapshotHarness.contractualScales) {

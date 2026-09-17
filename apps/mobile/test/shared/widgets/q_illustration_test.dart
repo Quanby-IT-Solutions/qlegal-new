@@ -34,6 +34,10 @@ void main() {
         final File base = File(asset);
         expect(base.existsSync(), isTrue, reason: '$asset is not on disk');
 
+        // **A vector has no density.** An SVG is rasterised at whatever size it is drawn
+        // at, so a `2.0x` copy of one would be the same file shipped twice.
+        if (asset.endsWith('.svg')) continue;
+
         // `2.0x`/`3.0x` are resolved as variants of the file beside them. A bucket that is
         // absent does not fail — it silently serves the 1x image to a 3x screen, which
         // looks like a blurry asset rather than a missing one.
@@ -62,7 +66,9 @@ void main() {
           .whereType<File>()
           .where(
             (File file) =>
-                file.path.endsWith('.png') || file.path.endsWith('.webp'),
+                file.path.endsWith('.png') ||
+                file.path.endsWith('.webp') ||
+                file.path.endsWith('.svg'),
           )
           .map((File f) => 'assets/illustrations/${f.uri.pathSegments.last}')
           .toSet();

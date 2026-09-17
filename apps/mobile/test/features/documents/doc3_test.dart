@@ -331,9 +331,10 @@ void main() {
       await tester.pumpWidget(wrap(threePages));
       await tester.pump();
 
+      // Tiles now, as the reference draws them — a mark over its name rather than a bar.
       final double gap =
-          tester.getTopLeft(find.widgetWithText(QButton, 'Delete')).dx -
-          tester.getBottomRight(find.widgetWithText(QButton, 'Rename')).dx;
+          tester.getTopLeft(find.widgetWithText(InkWell, 'Delete')).dx -
+          tester.getBottomRight(find.widgetWithText(InkWell, 'Rename')).dx;
       expect(
         gap,
         greaterThanOrEqualTo(AppSizing.destructiveNeighbourSpacing),
@@ -484,20 +485,18 @@ void main() {
         expect(find.byType(InteractiveViewer), findsNothing);
         expect(find.byTooltip('Next page'), findsNothing);
         expect(find.byTooltip('Zoom in'), findsNothing);
-        final Rect recovery = tester.getRect(
-          find.ancestor(
-            of: find.text('Get help with this'),
-            matching: find.byType(QButton),
-          ),
+        // The panel and the three tiles beneath it, with no page-sized void between.
+        final Rect panel = tester.getRect(
+          find.byKey(const Key('document-preview-unavailable')),
         );
         final Rect rename = tester.getRect(
           find.ancestor(
             of: find.text('Rename'),
-            matching: find.byType(QButton),
+            matching: find.byType(InkWell),
           ),
         );
         expect(
-          rename.top - recovery.bottom,
+          rename.top - panel.bottom,
           lessThanOrEqualTo(AppSpacing.huge),
           reason:
               'an unavailable preview must not reserve a fake page-height void',
@@ -526,6 +525,9 @@ void main() {
             'controls for a document that is not there are taps that do nothing',
       );
 
+      // Help is one of the three tiles beneath the panel now, not a button inside it.
+      await tester.ensureVisible(find.text('Get help with this'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Get help with this'));
       await tester.pumpAndSettle();
       expect(helped, 1);

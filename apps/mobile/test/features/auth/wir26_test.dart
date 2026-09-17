@@ -152,7 +152,7 @@ void main() {
       // and was removed by request (`WN-134`), so the assertion moves to the two that
       // remain — the password sign-in itself and AUTH-3's recovery.
       expect(find.text('Sign in'), findsOneWidget);
-      expect(find.text("Can't get in?"), findsOneWidget);
+      expect(find.text('Forgot password?'), findsOneWidget);
     });
 
     test(

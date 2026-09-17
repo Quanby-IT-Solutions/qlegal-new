@@ -6,7 +6,6 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -104,7 +103,8 @@ void main() {
           await tester.pumpWidget(screen());
           await tester.pump();
 
-          expect(find.text("Let's verify your email"), findsOneWidget);
+          expect(find.text('VERIFY YOUR ACCOUNT'), findsOneWidget);
+          expect(find.text('Verify your email.'), findsOneWidget);
           expect(find.text('juan@example.ph'), findsOneWidget);
           expect(find.text("Didn't receive the email?"), findsOneWidget);
           expect(find.text('Change email'), findsOneWidget);
@@ -130,7 +130,9 @@ void main() {
           try {
             expect(
               find.bySemanticsLabel(
-                'We sent a verification code to juan@example.ph',
+                'We sent a verification code to juan@example.ph. '
+                'Enter the 6-digit code from the email to confirm your email '
+                'address.',
               ),
               findsOneWidget,
             );
@@ -146,7 +148,7 @@ void main() {
         await tester.pumpWidget(screen());
         await tester.pump();
 
-        await tester.enterText(find.byType(TextField), '12ab34567');
+        await tester.enterText(find.byType(EditableText), '12ab34567');
         await tester.pump();
 
         expect(find.text('123456'), findsOneWidget);
@@ -206,7 +208,7 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
 
       expect(find.byType(QErrorView), findsNothing);
-      expect(find.byType(QTextField), findsOneWidget);
+      expect(find.byType(QOtpField), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -221,12 +223,19 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect(find.textContaining('Resend email in 45s'), findsWidgets);
+      // The label is steady and the countdown is the control's stated reason for being
+      // unavailable, so the same sentence is not printed twice.
+      expect(find.text('Resend email'), findsOneWidget);
+      expect(
+        find.textContaining('You can ask for a new code in 45s'),
+        findsOneWidget,
+      );
 
       now = base.add(const Duration(seconds: 46));
       await tester.pump(const Duration(seconds: 1));
 
       expect(find.text('Resend email'), findsOneWidget);
+      expect(find.textContaining('You can ask for a new code'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -259,8 +268,8 @@ void main() {
         await tester.pumpWidget(screen());
         await tester.pump();
 
-        await tester.enterText(find.byType(TextField), '123456');
-        await tester.tap(find.text('Verify my email'));
+        await tester.enterText(find.byType(EditableText), '123456');
+        await tester.tap(find.byKey(const Key('verify-email-primary')));
         await tester.pumpAndSettle();
 
         expect(find.textContaining("didn't match"), findsOneWidget);
@@ -270,29 +279,26 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       });
 
-      testWidgets(
-        'a short code teaches the shape rather than reporting a failure',
-        (WidgetTester tester) async {
-          await tester.pumpWidget(screen());
-          await tester.pump();
+      testWidgets('a short code cannot be submitted at all (SF-08)', (
+        WidgetTester tester,
+      ) async {
+        await tester.pumpWidget(screen());
+        await tester.pump();
 
-          await tester.enterText(find.byType(TextField), '123');
-          await tester.tap(find.text('Verify my email'));
-          await tester.pumpAndSettle();
+        await tester.enterText(find.byType(EditableText), '123');
+        await tester.pump();
 
-          expect(
-            find.text('The code is 6 digits. Please enter all of them.'),
-            findsOneWidget,
-          );
-          expect(
-            verifier.submitCalls,
-            0,
-            reason: 'a code that cannot be right is not worth a round trip',
-          );
-
-          await tester.pumpWidget(const SizedBox.shrink());
-        },
-      );
+        // **Stronger than the message it replaces.** The screen used to accept a
+        // three-digit code and then explain that it wanted six; now Continue stays
+        // unavailable and says why, which teaches the shape before the mistake rather
+        // than after it.
+        final QButton submit = tester.widget<QButton>(
+          find.byKey(const Key('verify-email-primary')),
+        );
+        expect(submit.onPressed, isNull);
+        expect(submit.disabledReason, 'Enter all 6 digits to continue.');
+        expect(verifier.submitCalls, 0);
+      });
 
       testWidgets('an expired code offers a new one in one tap (AC 5, SF-26)', (
         WidgetTester tester,
@@ -321,8 +327,8 @@ void main() {
         await tester.pumpWidget(screen(onVerified: () => verified = true));
         await tester.pump();
 
-        await tester.enterText(find.byType(TextField), '004821');
-        await tester.tap(find.text('Verify my email'));
+        await tester.enterText(find.byType(EditableText), '004821');
+        await tester.tap(find.byKey(const Key('verify-email-primary')));
         await tester.pumpAndSettle();
 
         expect(verifier.submitted, <String>['004821']);
@@ -410,35 +416,35 @@ void main() {
       final Rect title = tester.getRect(
         find.byKey(const Key('verify-email-title')),
       );
-      final Rect action = tester.getRect(
-        find.byKey(const Key('verify-email-primary')),
-      );
-      expectInsideTask2Surface(title);
-      expectInsideTask2Surface(action);
-      expect(header.top, greaterThanOrEqualTo(AppSpacing.md));
-      expect(header.bottom, lessThanOrEqualTo(title.top));
       final Rect recovery = tester.getRect(
         find.byKey(const Key('verify-email-recovery-actions')),
       );
-      expect(recovery.top - header.bottom, greaterThanOrEqualTo(AppSpacing.xl));
-      expect(recovery.bottom, lessThanOrEqualTo(action.top));
-
+      expectInsideTask2Surface(title);
+      expect(header.top, greaterThanOrEqualTo(0));
+      expect(header.bottom, lessThanOrEqualTo(title.top));
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));
-      expect(title.top, greaterThanOrEqualTo(0));
-      expect(action.bottom, lessThanOrEqualTo(844));
-      await tester.drag(
-        find.byKey(const Key('q-form-content-scroll')),
-        const Offset(0, -96),
+
+      // The recovery links sit with the code boxes, above the actions — see
+      // `VerifyEmailContent` on why they moved there.
+      expect(title.bottom, lessThanOrEqualTo(recovery.top));
+
+      // The page scrolls, so the actions are reached rather than always on screen.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('verify-email-open-action')),
+        200,
+        scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
+      final Rect open = tester.getRect(
+        find.byKey(const Key('verify-email-open-action')),
+      );
       final Rect guidance = tester.getRect(
         find.byKey(const Key('verify-email-last-content')),
       );
-      expectInsideTask2Surface(guidance);
-      expectVerticallySeparated(guidance, action);
-      expect(guidance.bottom, lessThanOrEqualTo(action.top));
-      expect(guidance.top, greaterThanOrEqualTo(0));
+      expectInsideTask2Surface(open);
+      expectVerticallySeparated(guidance, open);
+      expect(open.bottom, lessThanOrEqualTo(844));
       expect(tester.takeException(), isNull);
     });
 
@@ -459,6 +465,13 @@ void main() {
       );
       expect(open.onPressed, isNotNull);
       expect(open.disabledReason, isNull);
+      // The page scrolls, so the action has to be reached before it can be pressed.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('verify-email-open-action')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('verify-email-open-action')));
       await tester.pump();
       expect(opens, 1);

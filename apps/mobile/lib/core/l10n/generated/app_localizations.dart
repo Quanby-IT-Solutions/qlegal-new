@@ -144,17 +144,11 @@ abstract class AppL10n {
   /// **'Page not found: {location}'**
   String routeNotFound(String location);
 
-  /// Annex A screen 1 — the legacy mascot greeting, adapted as a NotarioPH product welcome.
+  /// The campaign reach line above an entry-screen headline, on every screen that carries one. Stored in sentence case and rendered in capitals by the screen, so a locale written in a script that has no capitals is never asked for them.
   ///
   /// In en, this message translates to:
-  /// **'Not an ad. An experience.'**
-  String get onbWelcomeGreeting;
-
-  /// Annex A screen 1 — first body line.
-  ///
-  /// In en, this message translates to:
-  /// **'See how online notarization fits into life from anywhere.'**
-  String get onbWelcomeIntro;
+  /// **'Anywhere in the Philippines'**
+  String get campaignAnywhereInPh;
 
   /// The campaign script lockup's screen-reader label — the supplied artwork's own phrase, exposed as the campaign zip's accessibility note requires when the phrase is not otherwise visible on the screen.
   ///
@@ -162,17 +156,101 @@ abstract class AppL10n {
   /// **'From Siargao. Notarized.'**
   String get campaignFromSiargao;
 
-  /// Annex A screen 1 — second body line.
+  /// Annex A screen 1 — the headline. Deliberately the same promise as onbHowItWorksTitle: the entry screen makes it and screen 2 expands it.
   ///
   /// In en, this message translates to:
-  /// **'From Siargao. Notarized.'**
-  String get onbWelcomeReassurance;
+  /// **'Let\'s make notarization simple.'**
+  String get onbWelcomeHeadline;
+
+  /// Annex A screen 1 — the paragraph under the headline.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete important transactions online with clear guidance and a commissioned notary.'**
+  String get onbWelcomeBody;
+
+  /// The upload step, named. Shown on Annex A screen 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload your document'**
+  String get onbStepUploadTitle;
+
+  /// The identity step, named. Shown on Annex A screen 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your identity'**
+  String get onbStepVerifyTitle;
+
+  /// The notary-session step, named. Shown on Annex A screen 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Meet with your notary'**
+  String get onbStepNotaryTitle;
+
+  /// The delivery step, named. Shortened so it holds one line at phone width; the word notarized moved into the detail, where it still reads. Shown on Annex A screen 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive your document'**
+  String get onbStepReceiveTitle;
 
   /// Annex A screen 1 — primary action.
   ///
   /// In en, this message translates to:
-  /// **'Continue to NotarioPH'**
+  /// **'Get started'**
   String get onbWelcomeAction;
+
+  /// Annex A screen 2 — the headline.
+  ///
+  /// In en, this message translates to:
+  /// **'How online notarization works'**
+  String get onbHowItWorksHeadline;
+
+  /// Annex A screen 2 — the paragraph under the headline.
+  ///
+  /// In en, this message translates to:
+  /// **'A simple 4-step process to complete your notarization securely, wherever you are in the Philippines.'**
+  String get onbHowItWorksBody;
+
+  /// Annex A screen 2 — the header step indicator's drawn label. Counts the getting-started phase, not the whole ten-step flow; onbHowItWorksPhaseSpoken is what says so out loud.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}'**
+  String onbHowItWorksPhase(int current, int total);
+
+  /// Annex A screen 2 — what the header indicator announces. Names the phase, because a bare 'step 2 of 3' would describe a three-screen journey that does not exist: onboarding is ten steps and this counts the first three.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}, getting started'**
+  String onbHowItWorksPhaseSpoken(int current, int total);
+
+  /// Annex A screen 2 — step 1 detail.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a PDF, JPG or PNG.'**
+  String get onbHowStepUploadLine;
+
+  /// Annex A screen 2 — step 2 detail.
+  ///
+  /// In en, this message translates to:
+  /// **'A quick ID and face check.'**
+  String get onbHowStepVerifyLine;
+
+  /// Annex A screen 2 — step 3 detail.
+  ///
+  /// In en, this message translates to:
+  /// **'Join at your scheduled time.'**
+  String get onbHowStepNotaryLine;
+
+  /// Annex A screen 2 — step 4 detail.
+  ///
+  /// In en, this message translates to:
+  /// **'Download it safely online.'**
+  String get onbHowStepReceiveLine;
+
+  /// Annex A screen 2 — primary action.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get onbHowItWorksContinue;
 
   /// Annex A screen 2 — heading adapted only to the NotarioPH product name (DES-33).
   ///
@@ -417,7 +495,7 @@ abstract class AppL10n {
   /// Annex A screen 8 — heading, verbatim (DES-33).
   ///
   /// In en, this message translates to:
-  /// **'Take a photo of your ID'**
+  /// **'Capture your ID'**
   String get onbIdCaptureTitle;
 
   /// Annex A screen 8 — instruction.
@@ -447,7 +525,7 @@ abstract class AppL10n {
   /// Annex A screen 9 — heading, verbatim (DES-33).
   ///
   /// In en, this message translates to:
-  /// **'One last quick check'**
+  /// **'Get ready to verify your face.'**
   String get onbLivenessTitle;
 
   /// Annex A screen 9 — subtitle.
@@ -912,12 +990,6 @@ abstract class AppL10n {
   /// **'You are offline. Your work is saved.'**
   String get shellOfflineIndicatorSemantics;
 
-  /// ONB-1 — AC 4 requires a visually subordinate sign-in entry for a returning user without a session. Annex A screen 1 does not draw one (conflict raised as WN-022), so the wording is Developer-authored pending the Copy Deck and the placement is submitted for DSG-1.
-  ///
-  /// In en, this message translates to:
-  /// **'Already have an account?'**
-  String get onbWelcomeSignInPrompt;
-
   /// ONB-1 — the subordinate sign-in action. Rendered as a tertiary control at full touch-target size (SF-10), so it is subordinate in weight without being harder to hit.
   ///
   /// In en, this message translates to:
@@ -1014,6 +1086,72 @@ abstract class AppL10n {
   /// **'What would you like to do today?'**
   String get onbChooseOptionTitle;
 
+  /// Annex A screen 3 — the phase line above the headline. Stored in sentence case and rendered in capitals by the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Get started with NotarioPH'**
+  String get onbChooseOptionEyebrow;
+
+  /// Annex A screen 3 — the headline.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an option.'**
+  String get onbChooseOptionHeadline;
+
+  /// Annex A screen 3 — the paragraph under the headline.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell us what you need today so we can guide you to the right next step.'**
+  String get onbChooseOptionBody;
+
+  /// Annex A screen 3 — the header step indicator's drawn label. Counts the getting-started phase, not the whole ten-step flow.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}'**
+  String onbChooseOptionPhase(int current, int total);
+
+  /// Annex A screen 3 — what the header indicator announces. Names the phase, because a bare count would describe a three-screen journey that does not exist.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}, getting started'**
+  String onbChooseOptionPhaseSpoken(int current, int total);
+
+  /// Annex A screen 3 — what the notarize choice does.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a new online notarization request.'**
+  String get onbIntentNotarizeDetail;
+
+  /// Annex A screen 3 — what the sign choice does.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign a document that is ready for you.'**
+  String get onbIntentSignDetail;
+
+  /// Annex A screen 3 — what the invitation choice does.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a signing invitation sent to you.'**
+  String get onbIntentInvitedDetail;
+
+  /// Annex A screen 3 — what the browse-only choice does. Says the identity step is deferred, which is the whole point of the option (FR-ON-RES-03).
+  ///
+  /// In en, this message translates to:
+  /// **'Look around first. No ID needed yet.'**
+  String get onbIntentExploreDetail;
+
+  /// Annex A screen 3 — primary action. Advances once a choice is made.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get onbChooseOptionContinue;
+
+  /// Annex A screen 3 — why Continue is unavailable before a choice is made (SF-08: a disabled control explains itself).
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an option above to continue.'**
+  String get onbChooseOptionNoChoiceYet;
+
   /// Annex A screen 3 — the line beneath the heading, verbatim.
   ///
   /// In en, this message translates to:
@@ -1061,6 +1199,42 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'What\'s your name?'**
   String get onbYourNameTitle;
+
+  /// The create-your-account phase line, on every screen in that phase. Stored in sentence case and rendered in capitals by the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your account'**
+  String get onbCreateAccountEyebrow;
+
+  /// Annex A screen 4 — the headline.
+  ///
+  /// In en, this message translates to:
+  /// **'Your name.'**
+  String get onbYourNameHeadline;
+
+  /// Annex A screen 4 — the paragraph under the headline. The reference adds a second sentence about reviewing details later; the guidance note below the fields says it, so it is not said twice.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll use your name for your NotarioPH account and to personalize your experience.'**
+  String get onbYourNameBody;
+
+  /// The create-your-account phase counter, drawn. Counts that phase — name, email, verify, identity — not the whole ten-step flow.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}'**
+  String onbAccountPhase(int current, int total);
+
+  /// What the create-your-account phase counter announces. Names the phase, because a bare count would describe a four-screen journey that does not exist.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}, creating your account'**
+  String onbAccountPhaseSpoken(int current, int total);
+
+  /// Annex A screen 4 — confirms the form is ready to submit. Shown only once both required fields hold a usable name, so it reports rather than predicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Required fields completed'**
+  String get onbYourNameReady;
 
   /// Annex A screen 4 — the line beneath the heading, verbatim.
   ///
@@ -1158,6 +1332,78 @@ abstract class AppL10n {
   /// **'What\'s your email?'**
   String get onbYourEmailTitle;
 
+  /// Annex A screen 5 — the headline.
+  ///
+  /// In en, this message translates to:
+  /// **'Your email.'**
+  String get onbYourEmailHeadline;
+
+  /// Annex A screen 5 — the paragraph under the headline.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll use your email for account access and important updates. Create a secure password to keep your account safe.'**
+  String get onbYourEmailBody;
+
+  /// Annex A screen 5 — the second password field. A password this flow cannot show back to the user is one a typo locks them out of, so it is typed twice.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm password'**
+  String get onbConfirmPasswordLabel;
+
+  /// Annex A screen 5 — the confirm field's placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Type your password again'**
+  String get onbConfirmPasswordHint;
+
+  /// Annex A screen 5 — shown under the confirm field when the two entries differ. Names what happened, not who is at fault (SF-19).
+  ///
+  /// In en, this message translates to:
+  /// **'Those two passwords are different. Please check both.'**
+  String get onbPasswordMismatch;
+
+  /// Annex A screen 5 — how a satisfied password rule is announced. The drawn tick is invisible to a screen reader, so the state is said in words.
+  ///
+  /// In en, this message translates to:
+  /// **'Done: {rule}'**
+  String onbPasswordRuleMetSpoken(String rule);
+
+  /// Annex A screen 5 — how an unsatisfied password rule is announced.
+  ///
+  /// In en, this message translates to:
+  /// **'Still needed: {rule}'**
+  String onbPasswordRuleUnmetSpoken(String rule);
+
+  /// Annex A screen 5 — heading of the live rules card.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password must have:'**
+  String get onbPasswordRulesTitle;
+
+  /// Annex A screen 5 — the one rule the account system actually enforces. The reference lists four more (upper case, lower case, a number, a symbol); apps/web registers with z.string().min(8) and nothing else, so stating them here would either be false or would refuse passwords the web accepts for the same account.
+  ///
+  /// In en, this message translates to:
+  /// **'At least {count} characters'**
+  String onbPasswordRuleLength(int count);
+
+  /// Annex A screen 5 — the second live rule: the confirmation matches.
+  ///
+  /// In en, this message translates to:
+  /// **'The same in both boxes'**
+  String get onbPasswordRuleMatch;
+
+  /// Annex A screen 5 — shown once the address and both passwords are usable.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account details are valid!'**
+  String get onbAccountValidTitle;
+
+  /// Annex A screen 5 — the line under onbAccountValidTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re all set to continue.'**
+  String get onbAccountValidBody;
+
   /// Annex A screen 5 — verbatim. AC 1 requires copy explaining that the email secures the account and delivers updates; the annex already says exactly that.
   ///
   /// In en, this message translates to:
@@ -1254,11 +1500,65 @@ abstract class AppL10n {
   /// **'Resend email'**
   String get onbVerifyResend;
 
+  /// Annex A screen 6 — why Resend is unavailable (SF-08). Distinct from the button's own label: passing the countdown to both printed the same sentence twice, once on the control and once under it.
+  ///
+  /// In en, this message translates to:
+  /// **'You can ask for a new code in {seconds}s.'**
+  String onbVerifyResendWait(int seconds);
+
   /// ONB-6 AC 3 — the countdown, announced as well as drawn. Counted from the server's own resendAvailableAt, not from a client guess: showing 60 seconds and then failing with 429 is worse than showing the truth (WN-029).
   ///
   /// In en, this message translates to:
   /// **'Resend email in {seconds}s'**
   String onbVerifyResendIn(int seconds);
+
+  /// Annex A screen 6 — the phase line above the headline. Stored in sentence case and rendered in capitals by the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your account'**
+  String get onbVerifyEyebrow;
+
+  /// Annex A screen 6 — the headline.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your email.'**
+  String get onbVerifyHeadline;
+
+  /// Annex A screen 6 — the first line under the headline. The address is interpolated so it can be emphasised on its own, which is how the reference sets it.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ve sent a verification email to {email}.'**
+  String onbVerifySentToEmail(String email);
+
+  /// Annex A screen 6 — the second line under the headline.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit code from the email to confirm your email address.'**
+  String get onbVerifyCodeInstruction;
+
+  /// Annex A screen 6 — heading of the guidance row above the actions.
+  ///
+  /// In en, this message translates to:
+  /// **'Open your email app'**
+  String get onbVerifyOpenAppTitle;
+
+  /// Annex A screen 6 — the guidance row's detail. Names the button rather than saying 'tap below', because the row itself is not the control: the reference draws a chevron on it and a button under it, which would be two controls for one destination.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Open Email below to find the verification message.'**
+  String get onbVerifyOpenAppDetail;
+
+  /// Annex A screen 6 — submits the code. Subordinate to Open Email in the reference, because a code cannot be typed before it has been read.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get onbVerifyContinue;
+
+  /// Annex A screen 6 — why Continue is unavailable before the code is complete (SF-08: a disabled control explains itself).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter all 6 digits to continue.'**
+  String get onbVerifyCodeIncomplete;
 
   /// Annex A screen 6 — recovery link, verbatim. Reopens screen 5 with the address editable and nothing lost.
   ///
@@ -1338,10 +1638,118 @@ abstract class AppL10n {
   /// **'What this means for you'**
   String get onbAssuranceListLabel;
 
+  /// Annex A screen 7 — the phase line above the headline. Stored in sentence case and rendered in capitals by the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Almost there'**
+  String get onbIdentityEyebrow;
+
+  /// Annex A screen 7 — the headline.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your identity.'**
+  String get onbIdentityHeadline;
+
+  /// Annex A screen 7 — the paragraph under the headline. Says why the step exists before asking for a government ID and a photograph of a face.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity verification keeps your notarization secure and legally compliant. It helps us confirm you are you, protects against fraud, and meets regulatory requirements in the Philippines.'**
+  String get onbIdentityBody;
+
+  /// Annex A screen 7 — the line under the accepted-ID heading.
+  ///
+  /// In en, this message translates to:
+  /// **'You may use any of the following valid and unexpired IDs:'**
+  String get onbAcceptedIdsSubtitle;
+
+  /// Annex A screen 7 — heading of the data-protection card.
+  ///
+  /// In en, this message translates to:
+  /// **'Your information is protected'**
+  String get onbProtectionHeading;
+
+  /// Annex A screen 7 — protection point 1.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure & encrypted'**
+  String get onbProtectionEncryptedTitle;
+
+  /// Annex A screen 7 — protection point 1, detail.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is protected with industry-standard encryption and stored securely.'**
+  String get onbProtectionEncryptedDetail;
+
+  /// Annex A screen 7 — protection point 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Used only for verification'**
+  String get onbProtectionPurposeTitle;
+
+  /// Annex A screen 7 — protection point 2, detail.
+  ///
+  /// In en, this message translates to:
+  /// **'Your information is used solely to verify your identity and will not be used for other purposes.'**
+  String get onbProtectionPurposeDetail;
+
+  /// Annex A screen 7 — protection point 3.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviewed under privacy safeguards'**
+  String get onbProtectionSafeguardsTitle;
+
+  /// Annex A screen 7 — protection point 3, detail.
+  ///
+  /// In en, this message translates to:
+  /// **'Handled by licensed notaries and in compliance with applicable data privacy laws in the Philippines.'**
+  String get onbProtectionSafeguardsDetail;
+
+  /// Annex A screen 7 — heading of the three-step preview.
+  ///
+  /// In en, this message translates to:
+  /// **'What happens next?'**
+  String get onbWhatNextHeading;
+
+  /// Annex A screen 7 — next step 1.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture your ID'**
+  String get onbWhatNextCaptureTitle;
+
+  /// Annex A screen 7 — next step 1, detail.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a clear photo of your valid ID.'**
+  String get onbWhatNextCaptureDetail;
+
+  /// Annex A screen 7 — next step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a liveness check'**
+  String get onbWhatNextLivenessTitle;
+
+  /// Annex A screen 7 — next step 2, detail.
+  ///
+  /// In en, this message translates to:
+  /// **'A quick selfie to confirm you\'re a real person.'**
+  String get onbWhatNextLivenessDetail;
+
+  /// Annex A screen 7 — next step 3.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish review'**
+  String get onbWhatNextReviewTitle;
+
+  /// Annex A screen 7 — next step 3, detail.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll verify your information and notify you shortly.'**
+  String get onbWhatNextReviewDetail;
+
   /// ONB-7 AC 1 — heads the accepted-ID list. The list itself is Annex E open item #6 and is Client-authored legal copy (DES-32); nothing is listed until it is supplied.
   ///
   /// In en, this message translates to:
-  /// **'IDs we accept'**
+  /// **'Supported Government IDs'**
   String get onbAcceptedIdsHeading;
 
   /// ONB-7 — shown while open item #6 is unanswered. States what is missing without guessing at it: naming an ID the Client has not approved would be the Developer authoring regulatory copy (DES-32). SF-26: the forward path is the support affordance already on screen.
@@ -1349,6 +1757,24 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We\'ll show the full list of accepted IDs here. In the meantime, our team can tell you whether yours will work.'**
   String get onbAcceptedIdsUnavailable;
+
+  /// Annex A screen 7 — one entry of the accepted-ID list, transcribed from the approved design pack (screen 07). Client-authored regulatory copy (DES-32): change it only when the Client changes it.
+  ///
+  /// In en, this message translates to:
+  /// **'Driver\'s License'**
+  String get onbAcceptedIdDriversLicense;
+
+  /// Annex A screen 7 — one entry of the accepted-ID list, transcribed from the approved design pack (screen 07). Client-authored regulatory copy (DES-32): change it only when the Client changes it.
+  ///
+  /// In en, this message translates to:
+  /// **'Passport'**
+  String get onbAcceptedIdPassport;
+
+  /// Annex A screen 7 — one entry of the accepted-ID list, transcribed from the approved design pack (screen 07). Client-authored regulatory copy (DES-32): change it only when the Client changes it.
+  ///
+  /// In en, this message translates to:
+  /// **'PhilSys ID (National ID)'**
+  String get onbAcceptedIdPhilsys;
 
   /// ONB-7 AC 2 — the affirmative, unbundled consent action (SEC-08). Covers identity verification and nothing else: consent bundled with anything further would not be consent under RA 10173. Never pre-ticked. Developer-authored pending the Copy Deck and Client legal review.
   ///
@@ -1410,11 +1836,17 @@ abstract class AppL10n {
   /// **'Identity intro'**
   String get onbStepIdentityIntro;
 
-  /// Annex A screen 8 — the line beneath the heading, verbatim.
+  /// Annex A screen 8 — the line beneath the heading, verbatim. Names the side, because each side is its own screen (AC 4) and 'your ID' left the user to guess which one.
   ///
   /// In en, this message translates to:
-  /// **'Place your ID inside the frame.'**
+  /// **'Place the front of your ID inside the frame.'**
   String get onbIdCaptureIntro;
+
+  /// ONB-8 AC 4 — the screen-8 instruction for the second side. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Place the back of your ID inside the frame.'**
+  String get onbIdCaptureBackIntro;
 
   /// ONB-8 AC 4 — each side is its own one-task screen with its own guidance. Developer-authored pending the Copy Deck.
   ///
@@ -1422,11 +1854,17 @@ abstract class AppL10n {
   /// **'Now the back of your ID'**
   String get onbIdCaptureBackTitle;
 
-  /// Annex A screen 8 — approved checkmark tip 1, verbatim. AC 1 requires these exactly.
+  /// Annex A screen 8 — approved checkmark tip 1, verbatim. AC 1 requires these exactly. The board states each tip as a short claim with the instruction beneath it; the claim is what a reader skimming three ticks actually reads.
   ///
   /// In en, this message translates to:
-  /// **'Make sure all corners are visible'**
+  /// **'Full ID visible'**
   String get onbIdTipCorners;
+
+  /// Annex A screen 8 — the line beneath tip 1, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure all corners are inside the frame.'**
+  String get onbIdTipCornersDetail;
 
   /// Annex A screen 8 — approved checkmark tip 2, verbatim.
   ///
@@ -1434,11 +1872,35 @@ abstract class AppL10n {
   /// **'Avoid glare and shadows'**
   String get onbIdTipGlare;
 
+  /// Annex A screen 8 — the line beneath tip 2, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Use good lighting for a clear photo.'**
+  String get onbIdTipGlareDetail;
+
   /// Annex A screen 8 — approved checkmark tip 3, verbatim.
   ///
   /// In en, this message translates to:
-  /// **'Make sure text is readable'**
+  /// **'Text must be readable'**
   String get onbIdTipReadable;
+
+  /// Annex A screen 8 — the line beneath tip 3, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Ensure the details are clear and in focus.'**
+  String get onbIdTipReadableDetail;
+
+  /// Annex A screen 8 — the torch toggle beside the shutter. Drawn only where something can actually switch a light on; see IdCaptureScreen.onToggleFlash.
+  ///
+  /// In en, this message translates to:
+  /// **'Flash'**
+  String get onbIdFlash;
+
+  /// ONB-8 — SF-30 name for the framed sample. Says 'example' out loud because the panel is a picture of a well-framed ID, not a live camera view, and a screen-reader user has no other way to tell.
+  ///
+  /// In en, this message translates to:
+  /// **'Example: a government ID placed inside the capture frame'**
+  String get onbIdSampleLabel;
 
   /// ONB-8 — SF-30: names the tip list so a screen reader introduces three tips rather than reading three loose phrases. Developer-authored pending the Copy Deck.
   ///
@@ -1455,7 +1917,7 @@ abstract class AppL10n {
   /// ONB-8 AC 6 — the clearly-labelled gallery-select secondary action. Annex A draws an unlabelled icon; DES-27 pairs every icon with a label. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'Choose from gallery'**
+  /// **'Upload from gallery'**
   String get onbIdChooseFromGallery;
 
   /// ONB-8 AC 3 — the review step. Developer-authored pending the Copy Deck.
@@ -1554,11 +2016,65 @@ abstract class AppL10n {
   /// **'ID verification'**
   String get onbStepIdVerification;
 
-  /// Annex A screen 9 — the line beneath the heading, verbatim.
+  /// Annex A screen 9 — the line beneath the heading, verbatim. Says why the check exists, which is what a nervous user is actually asking at this point.
   ///
   /// In en, this message translates to:
-  /// **'Look at the camera and follow the instructions.'**
+  /// **'We\'ll check that you\'re a real person to keep your documents and identity safe.'**
   String get onbLivenessIntro;
+
+  /// Annex A screen 9 — the small title beside the back control, naming the check the user is about to take.
+  ///
+  /// In en, this message translates to:
+  /// **'Liveness check'**
+  String get onbLivenessEyebrow;
+
+  /// Annex A screen 9 — briefing step 1 of 3, verbatim. Read *before* the check starts; the one-at-a-time instructions delivered during it (SF-18) are onbLivenessStep*.
+  ///
+  /// In en, this message translates to:
+  /// **'Center your face'**
+  String get onbLivenessPrepCentreTitle;
+
+  /// Annex A screen 9 — the line beneath briefing step 1, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Position your face within the frame.'**
+  String get onbLivenessPrepCentreDetail;
+
+  /// Annex A screen 9 — briefing step 2 of 3, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Look at the camera'**
+  String get onbLivenessPrepCameraTitle;
+
+  /// Annex A screen 9 — the line beneath briefing step 2, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep a neutral, natural expression.'**
+  String get onbLivenessPrepCameraDetail;
+
+  /// Annex A screen 9 — briefing step 3 of 3, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn your head when prompted'**
+  String get onbLivenessPrepTurnTitle;
+
+  /// Annex A screen 9 — the line beneath briefing step 3, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll ask you to look left and right.'**
+  String get onbLivenessPrepTurnDetail;
+
+  /// Annex A screen 9 — the reassurance card above the primary action, verbatim. The duration is the thing a user hesitating over a face scan wants to know first.
+  ///
+  /// In en, this message translates to:
+  /// **'This only takes a few seconds.'**
+  String get onbLivenessDurationTitle;
+
+  /// Annex A screen 9 — the line beneath the reassurance card's heading, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'It helps us prevent fraud and keep your notarization secure.'**
+  String get onbLivenessDurationBody;
 
   /// ONB-9 — the first instruction. One at a time (SF-18), spoken as well as shown (SF-32). Developer-authored pending the Copy Deck.
   ///
@@ -1641,13 +2157,13 @@ abstract class AppL10n {
   /// ONB-9 AC 6 — states that the alternative is equivalent, not lesser. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'If this check is difficult, a member of our team can verify you directly. It takes a few minutes and works the same way.'**
+  /// **'Takes a few minutes and works the same way.'**
   String get onbLivenessAssistedBody;
 
   /// ONB-9 AC 6 / SF-35 — the one-tap route to support-completed verification. Present from the start, not only after a failure. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'Verify with our team instead'**
+  /// **'I need human assistance'**
   String get onbLivenessAssistedAction;
 
   /// ONB-9 AC 6 — releases the user rather than parking them on a screen (SF-26). Developer-authored pending the Copy Deck.
@@ -1713,7 +2229,7 @@ abstract class AppL10n {
   /// AUTH-2 — the OTP screen heading, verbatim from mock_otp.png. Proposed design pending DSG-1 approval (DES-02).
   ///
   /// In en, this message translates to:
-  /// **'Enter your code'**
+  /// **'Verify it\'s you.'**
   String get mfaTitle;
 
   /// AUTH-2 AC 1 — names the exact address the code went to, so a user who mistyped it can see that rather than wait. Verbatim from mock_otp.png.
@@ -1752,64 +2268,94 @@ abstract class AppL10n {
   /// **'A new code is on its way.'**
   String get mfaResendAnnouncement;
 
-  /// AUTH-2 AC 4 / SF-23 — verbatim from mock_otp.png. States the five-minute floor on the screen where a senior user is most likely to feel rushed.
+  /// AUTH-2 — the primary action, verbatim from the approved reference. Names the act rather than the direction, which "Continue" did not.
   ///
   /// In en, this message translates to:
-  /// **'Take your time — this code won\'t expire for 5 minutes.'**
-  String get mfaReassurance;
+  /// **'Verify'**
+  String get mfaVerifyAction;
 
-  /// AUTH-2 AC 3 — SF-19's what happened → why → what to do, and never blames: no 'you entered', no 'incorrect'. Developer-authored pending the Copy Deck.
+  /// AUTH-2 — the reference's second action, drawn only where a second factor exists. There is one today, so it is not shown; see OtpChallengeContent.onTryAnotherMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Try another method'**
+  String get mfaTryAnotherMethod;
+
+  /// AUTH-2 — the countdown beside the code boxes, verbatim from the approved reference. The same instant as the resend wait: email-mfa.service.ts sets resendAvailableAt = expiresAt, so one number is the truth for both (WN-038).
+  ///
+  /// In en, this message translates to:
+  /// **'Code expires in {countdown}'**
+  String mfaCodeExpiresIn(String countdown);
+
+  /// AUTH-2 — the reassurance card above the footer, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is protected'**
+  String get mfaProtectedTitle;
+
+  /// AUTH-2 — the line beneath the reassurance card's heading, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'We use multi-factor authentication to keep your information secure.'**
+  String get mfaProtectedDetail;
+
+  /// AUTH-2 — the heading of the refusal card, verbatim from the approved reference. The sentence beneath it says what to do.
+  ///
+  /// In en, this message translates to:
+  /// **'That code isn\'t working.'**
+  String get mfaErrorWrongCodeTitle;
+
+  /// AUTH-2 AC 3 — plain, and blames nobody (SF-19). Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
   /// **'That code doesn\'t match. Check the six digits in your email and enter them again.'**
   String get mfaErrorWrongCode;
 
-  /// AUTH-2 AC 3 — recoverable by resending, and says so rather than leaving the user to work it out. Developer-authored pending the Copy Deck.
+  /// AUTH-2 AC 3 — states the limit and the way out in one sentence. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
   /// **'That code has expired. Codes last 5 minutes — send a new one and we\'ll email it straight away.'**
   String get mfaErrorExpired;
 
-  /// AUTH-2 AC 3 — the server's 'No active OTP found.' in plain language. Developer-authored pending the Copy Deck.
+  /// AUTH-2 AC 3 — the server has no challenge on file; the way out is a resend. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
   /// **'We don\'t have a code waiting for you. Send a new one to continue.'**
   String get mfaErrorNoChallenge;
 
-  /// AUTH-2 AC 3 — checked on the device before submitting, so a short code is a hint rather than a round trip that comes back as a failure.
+  /// AUTH-2 AC 3 — caught on the client before anything is sent. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
   /// **'Please enter all 6 digits.'**
   String get mfaCodeIncomplete;
 
-  /// AUTH-2 — the busy state of the primary action (FR-GEN-09).
+  /// AUTH-2 — the primary action's loading label, and its disabled reason (SF-08). Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
   /// **'Checking your code'**
   String get mfaSubmitting;
 
-  /// AUTH-2 — shown when the MFA transport is missing (R-01). Says the app cannot do it, never that the user did something wrong.
+  /// AUTH-2 — shown when the MFA transport is missing (R-01). States the situation without pretending. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
   /// **'We can\'t check your code yet'**
   String get mfaUnavailableTitle;
 
-  /// AUTH-2 — the honest unavailable state. Routes to FND-4 support rather than to a retry that cannot succeed.
+  /// AUTH-2 — SF-26: the forward path is the support affordance already on screen. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
   /// **'Signing in on this app isn\'t finished yet, so we can\'t send or check codes here. Get help and we\'ll sort it out with you.'**
   String get mfaUnavailableBody;
 
-  /// AUTH-1 sign-in screen heading. Sentence case, matching every other screen title in the app.
+  /// AUTH-1 sign-in screen heading, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
-  /// **'Welcome back'**
+  /// **'Welcome back.'**
   String get signInTitle;
 
   /// AUTH-1 sign-in screen sub-heading.
   ///
   /// In en, this message translates to:
-  /// **'Sign in to continue'**
+  /// **'Sign in to continue with NotarioPH.'**
   String get signInSubtitle;
 
   /// AUTH-1 — the primary sign-in button. Matches onbWelcomeSignInAction, which is the same act named on Annex A screen 1.
@@ -1817,6 +2363,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Sign in'**
   String get signInAction;
+
+  /// AUTH-1/AUTH-2 — the letterspaced line above the heading on the auth screens, verbatim from the approved references. Rendered in caps by the screen, so the catalogue keeps it in sentence case for locales with no case.
+  ///
+  /// In en, this message translates to:
+  /// **'Anywhere in the Philippines'**
+  String get authEyebrow;
+
+  /// AUTH-1 — the recovery entry on the sign-in screen, verbatim from the approved reference. Deliberately narrower than recoveryEntry ("Can't get in?"), which titles the screen it opens and covers more than a forgotten password.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot password?'**
+  String get signInForgotPassword;
 
   /// AUTH-1 — the password field label on the sign-in screen.
   ///
@@ -1857,7 +2415,7 @@ abstract class AppL10n {
   /// AUTH-1 — opens Annex A screen 3, which is where a NotarioPH account is actually made; there is no separate registration form. Was hardcoded English on the screen.
   ///
   /// In en, this message translates to:
-  /// **'Sign Up'**
+  /// **'Create an account'**
   String get signInCreateAccountAction;
 
   /// AUTH-1 — separates signing in with an email and password from continuing with Google. One word, because it is a separator and not an instruction; the two controls either side already say what they do.
@@ -1923,25 +2481,25 @@ abstract class AppL10n {
   /// AUTH-3 — the recovery screen heading, verbatim from mock_recovery.png. Proposed design pending DSG-1 approval (DES-02).
   ///
   /// In en, this message translates to:
-  /// **'Can\'t get in?'**
+  /// **'Recover your account'**
   String get recoveryTitle;
 
   /// AUTH-3 — verbatim from mock_recovery.png. Puts the choice with the user rather than prescribing a route, and opens by saying it is not their fault.
   ///
   /// In en, this message translates to:
-  /// **'No problem. Choose the way that\'s easiest for you.'**
+  /// **'Regain access to your NotarioPH account through any of the available recovery methods.'**
   String get recoveryIntro;
 
   /// AUTH-3 — route 1, verbatim from mock_recovery.png.
   ///
   /// In en, this message translates to:
-  /// **'Reset by email'**
+  /// **'Reset password by email'**
   String get recoveryEmailTitle;
 
   /// AUTH-3 — verbatim from mock_recovery.png. The backend genuinely sends a link here (Better Auth sendResetPassword), unlike ONB-6 where the annex said link and the service sends a code.
   ///
   /// In en, this message translates to:
-  /// **'We\'ll send you a simple link'**
+  /// **'We\'ll send a secure link to your registered email address.'**
   String get recoveryEmailSubtitle;
 
   /// AUTH-3 — route 2, verbatim from mock_recovery.png.
@@ -1980,6 +2538,24 @@ abstract class AppL10n {
   /// **'Chat isn\'t switched on in the app yet'**
   String get recoveryChatUnavailable;
 
+  /// AUTH-3 — the pill beside the first route on the approved reference. Marks the route that works without waiting for anyone, not a route that is better in some absolute sense.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended'**
+  String get recoveryRecommended;
+
+  /// AUTH-3 — the heading of the card beneath the routes, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'No longer have access to your usual recovery method?'**
+  String get recoveryNoAccessTitle;
+
+  /// AUTH-3 — the line beneath that heading, verbatim from the approved reference. SF-26: the route that is left when every other one is closed.
+  ///
+  /// In en, this message translates to:
+  /// **'You can contact our support team for further assistance and account verification.'**
+  String get recoveryNoAccessDetail;
+
   /// AUTH-3 AC 3 / SF-26 — the forward path attached to every unavailable route, so no card is ever an end in itself.
   ///
   /// In en, this message translates to:
@@ -1989,13 +2565,13 @@ abstract class AppL10n {
   /// AUTH-3 — the reset-by-email step. One question per screen (SF-04). Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'What\'s your email address?'**
+  /// **'Reset your password'**
   String get recoveryEmailPromptTitle;
 
   /// AUTH-3 — says what will happen before it happens. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'We\'ll send a link to this address so you can set a new password.'**
+  /// **'Enter your email address and we\'ll send you a password reset link if it\'s associated with a NotarioPH account.'**
   String get recoveryEmailPromptBody;
 
   /// AUTH-3 — the field label.
@@ -2007,7 +2583,7 @@ abstract class AppL10n {
   /// AUTH-3 — the primary action, naming the outcome rather than saying Submit (SF-19).
   ///
   /// In en, this message translates to:
-  /// **'Send the link'**
+  /// **'Send reset link'**
   String get recoveryEmailAction;
 
   /// AUTH-3 — the busy state (FR-GEN-09).
@@ -2064,6 +2640,18 @@ abstract class AppL10n {
   /// **'We couldn\'t send the link just now. Try again, or use one of the other ways in.'**
   String get recoveryErrorFailed;
 
+  /// AUTH-3 — the security card above the footer, verbatim from the approved reference. Explains why the outcome is the same whatever address is entered, which otherwise reads as the app failing to find the account.
+  ///
+  /// In en, this message translates to:
+  /// **'For your security, we don\'t reveal whether an account exists with this email address.'**
+  String get recoveryPrivacyNotice;
+
+  /// AUTH-3 / SF-26 — returns to the three routes from the email form, verbatim from the approved reference. Not a help affordance: it goes to the recovery chooser, not to SUP-1.
+  ///
+  /// In en, this message translates to:
+  /// **'I need another recovery method'**
+  String get recoveryAnotherMethod;
+
   /// AUTH-3 — checked on the device so a typo is a hint rather than a silent non-delivery. Uses a reserved documentation domain (RFC 2606), unlike ONB-5's approved copy — see WN-036 F-10.
   ///
   /// In en, this message translates to:
@@ -2079,43 +2667,43 @@ abstract class AppL10n {
   /// NAV-1 — adapted from the Annex A-2 screen 1 greeting without the legacy emoji. Time-of-day aware because the annex shows 'Good morning'.
   ///
   /// In en, this message translates to:
-  /// **'Good morning, {name}'**
+  /// **'Good morning, {name}!'**
   String homeGreetingMorning(String name);
 
   /// NAV-1 — the afternoon form of the Annex A-2 greeting.
   ///
   /// In en, this message translates to:
-  /// **'Good afternoon, {name}'**
+  /// **'Good afternoon, {name}!'**
   String homeGreetingAfternoon(String name);
 
   /// NAV-1 — the evening form of the Annex A-2 greeting.
   ///
   /// In en, this message translates to:
-  /// **'Good evening, {name}'**
+  /// **'Good evening, {name}!'**
   String homeGreetingEvening(String name);
 
   /// NAV-1 — used when no name is known. Greeting someone by a blank or by 'user' is worse than greeting them warmly without a name.
   ///
   /// In en, this message translates to:
-  /// **'Welcome back'**
+  /// **'Welcome back!'**
   String get homeGreetingNoName;
 
   /// NAV-1 — the Annex A-2 legacy mascot line, adapted as calm product guidance.
   ///
   /// In en, this message translates to:
-  /// **'Guidance is available whenever you need it.'**
+  /// **'Ready to get things notarized today? We\'re here to make it simple.'**
   String get homeGreetingSubtitle;
 
   /// NAV-1 / FR-NAV-01 — the one dominant primary action, verbatim from Annex A-2 screen 1.
   ///
   /// In en, this message translates to:
-  /// **'Need a document notarized?'**
+  /// **'Start a notarization.'**
   String get homePrimaryTitle;
 
   /// NAV-1 / FR-NAV-01 — verbatim from Annex A-2 screen 1.
   ///
   /// In en, this message translates to:
-  /// **'Start notarization'**
+  /// **'Start a notarization'**
   String get homePrimaryAction;
 
   /// NAV-1 — Annex A-2 screen 1 section heading, verbatim.
@@ -2127,31 +2715,79 @@ abstract class AppL10n {
   /// NAV-1 — Annex A-2 screen 1, verbatim. Goes to the Documents tab.
   ///
   /// In en, this message translates to:
-  /// **'See all'**
+  /// **'View all'**
   String get homeDocumentsSeeAll;
 
-  /// NAV-1 — Annex A-2 screen 1, verbatim.
+  /// NAV-1 — the campaign line over the hero photograph, verbatim from the approved reference. Client campaign copy (DES-32): it names the campaign's face and is not ours to reword. Rendered in caps by the screen, so the catalogue keeps it in sentence case for locales with no case.
   ///
   /// In en, this message translates to:
-  /// **'Need help?'**
-  String get homeHelpTitle;
+  /// **'Same Nadine. A bigger tomorrow.'**
+  String get homeHeroEyebrow;
 
-  /// NAV-1 — the Annex A-2 support label, adapted to the NotarioPH product name and sentence case.
+  /// NAV-1 — the line beneath the hero card's heading, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
-  /// **'Talk to NotarioPH support'**
-  String get homeHelpSubtitle;
+  /// **'Get your documents notarized online, anywhere in the Philippines.'**
+  String get homePrimaryBody;
+
+  /// NAV-1 — heads the documents still being worked on, verbatim from the approved reference. Kept apart from statusInProgress: one names a section, the other labels a badge, and they are free to diverge in translation.
+  ///
+  /// In en, this message translates to:
+  /// **'In Progress'**
+  String get homeSectionInProgress;
+
+  /// NAV-1 — heads the finished documents, verbatim from the approved reference. Kept apart from statusCompleted for the same reason as homeSectionInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get homeSectionCompleted;
+
+  /// NAV-1 — the filled card an account with no activity gets instead of the campaign hero, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Start your first notarization.'**
+  String get homeFirstTitle;
+
+  /// NAV-1 — the whole journey in one sentence, for someone who has never been through it. Verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload your document, verify your identity, meet with a notary online, and get your notarized document — all in one place.'**
+  String get homeFirstBody;
+
+  /// NAV-1 — the first reassurance beneath the empty state, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe and secure'**
+  String get homeAssuranceSafeTitle;
+
+  /// NAV-1 — the line beneath homeAssuranceSafeTitle, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Your information is protected.'**
+  String get homeAssuranceSafeDetail;
+
+  /// NAV-1 — the second reassurance beneath the empty state, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast and convenient'**
+  String get homeAssuranceFastTitle;
+
+  /// NAV-1 — the line beneath homeAssuranceFastTitle, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete your notarization online.'**
+  String get homeAssuranceFastDetail;
 
   /// NAV-1 / FR-NAV-06 — the empty state. Never a blank area (FR-GEN-09). Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'Nothing here yet'**
+  /// **'You don\'t have any notarization activity yet.'**
   String get homeEmptyDocumentsTitle;
 
   /// NAV-1 / FR-NAV-06 — says what will fill the space rather than that it is empty. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'When you notarize or sign something, it will appear here so you can find it again.'**
+  /// **'Get started by creating a new notarization request. Your documents and completed notarizations will appear here.'**
   String get homeEmptyDocumentsBody;
 
   /// NAV-1 / FR-NAV-05 — shown when a browse-only user starts a transaction. States the requirement without implying they did something wrong. Developer-authored pending the Copy Deck.
@@ -2199,13 +2835,13 @@ abstract class AppL10n {
   /// DOC-1 / FR-DOC-01 — the add-document heading. Annex A-2 screen 3 says "Upload your document"; "Add" is used because photographing pages is not uploading a file and the screen offers all three routes. Submitted with WN-042.
   ///
   /// In en, this message translates to:
-  /// **'Upload your document'**
+  /// **'Add document'**
   String get docAddTitle;
 
   /// DOC-1 — puts the choice with the user rather than ranking the routes. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'Accepted formats: PDF, JPG, PNG.'**
+  /// **'Choose how you\'d like to provide your document. Make sure it\'s clear, complete, and easy to read.'**
   String get docAddIntro;
 
   /// DOC-1 / FR-DOC-01 — route 1 of three, plainly labelled.
@@ -2243,6 +2879,60 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Pick from your cloud files'**
   String get docSourceCloudSubtitle;
+
+  /// DOC-1 — the letterspaced line above the add-document heading, verbatim from the approved reference. Rendered in caps by the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Add document'**
+  String get docAddEyebrow;
+
+  /// DOC-1 / FR-DOC-03 — heads the accepted types on the facts card, verbatim from the approved reference. The list itself is docFactsFormatsDetail, transcribed from the server rather than from the reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Supported formats'**
+  String get docFactsFormatsTitle;
+
+  /// DOC-1 / FR-DOC-03 — what file-buckets.ts actually accepts for the qlegal-documents bucket: application/pdf, .docx, and any image/*. The reference lists PDF, JPG, JPEG, PNG and HEIC, which both omits Word and enumerates image types the server does not distinguish.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF, Word documents, and photos.'**
+  String get docFactsFormatsDetail;
+
+  /// DOC-1 / FR-DOC-03 — heads the size limit, verbatim from the approved reference. The row is drawn only where a limit is configured; see UploadConstraints and Annex E open item #8.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum file size'**
+  String get docFactsSizeTitle;
+
+  /// DOC-1 / FR-DOC-03 — the configured limit, never a Developer guess. The reference says 20 MB; the server's effective ceiling on this route is 4 GB, which is the absence of a product limit rather than one (WN-042).
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {limit} per document.'**
+  String docFactsSizeDetail(String limit);
+
+  /// DOC-1 — heads the readability guidance on the facts card, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure it\'s clear'**
+  String get docFactsClearTitle;
+
+  /// DOC-1 — the readability guidance, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'The document should be complete, in focus, and all information should be visible and readable.'**
+  String get docFactsClearDetail;
+
+  /// DOC-1 / FR-DOC-03 — heads the safety line. The reference says "Your privacy matters — files are securely uploaded and encrypted", which is a claim about storage this app cannot verify; what it can say is what the pipeline actually does, which docLimitsTypesOnly already stated.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked before your notary sees it'**
+  String get docFactsSafetyTitle;
+
+  /// DOC-1 / FR-DOC-03 — the safety line, carried over from docLimitsTypesOnly so the fact survives the card's restructuring.
+  ///
+  /// In en, this message translates to:
+  /// **'We check every file for safety before your notary sees it.'**
+  String get docFactsSafetyDetail;
 
   /// DOC-1 / FR-DOC-03 — stated BEFORE any upload attempt. No size is named because Annex E open item #8 owns the value and a stated limit is a promise about what will work. See WN-042.
   ///
@@ -2301,8 +2991,38 @@ abstract class AppL10n {
   /// DOC-1 / FR-DOC-02 — the multi-page capture screen. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'Photograph your pages'**
+  /// **'Review captured pages'**
   String get docCaptureTitle;
+
+  /// DOC-1 — the letterspaced line above the capture heading, verbatim from the approved reference. Rendered in caps by the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload document'**
+  String get docCaptureEyebrow;
+
+  /// DOC-1 — the line beneath the capture heading, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure the pages are in the correct order and all information is clear and readable.'**
+  String get docCaptureSubtitle;
+
+  /// DOC-1 — the dashed panel beneath the captured pages, verbatim from the approved reference. Distinct from docCaptureAddPage, which is the first-page action on an empty screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Add another page'**
+  String get docCaptureAddAnother;
+
+  /// DOC-1 — the line beneath docCaptureAddAnother, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture more pages if needed.'**
+  String get docCaptureAddAnotherDetail;
+
+  /// DOC-1 — the notice directly above the finishing action, verbatim from the approved reference. Says what the user is agreeing to by continuing.
+  ///
+  /// In en, this message translates to:
+  /// **'Please confirm the pages are in the correct order and all details are clear and readable.'**
+  String get docCaptureConfirm;
 
   /// DOC-1 / FR-DOC-02 — the on-screen page count the criterion requires.
   ///
@@ -2433,7 +3153,7 @@ abstract class AppL10n {
   /// DOC-2 — the list heading, verbatim from Annex A-2 screen 10.
   ///
   /// In en, this message translates to:
-  /// **'My Documents'**
+  /// **'My documents'**
   String get docListTitle;
 
   /// DOC-2 — the search field, verbatim from Annex A-2 screen 10.
@@ -2441,6 +3161,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Search documents'**
   String get docListSearchHint;
+
+  /// DOC-2 — the line beneath the list heading, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your notarization requests in one place.'**
+  String get docListSubtitle;
+
+  /// DOC-2 — narrows the list to one section's status, verbatim from the approved reference. The count is that section's, so the link says how many it is about to show.
+  ///
+  /// In en, this message translates to:
+  /// **'See all ({count})'**
+  String docListSeeAll(int count);
 
   /// DOC-2 — the first chip in the status filter row, which clears the filter and shows every document. Deliberately one word: it sits beside status names the Copy Deck already approved (docStatus*), and the row reads as a set.
   ///
@@ -2700,6 +3432,36 @@ abstract class AppL10n {
   /// **'Get help with this'**
   String get docListGetHelp;
 
+  /// DOC-2 / FR-DOC-09 — the heading of the offline banner, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re offline.'**
+  String get docListOfflineTitle;
+
+  /// DOC-2 / FR-DOC-09 — the line beneath the offline heading, verbatim from the approved reference. Says the list is old without claiming it is wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'You may be viewing cached information. Some details may be outdated.'**
+  String get docListOfflineBody;
+
+  /// DOC-2 / NFR-OFF-04 — the card beneath the list, verbatim from the approved reference. The reference prints a clock time; this prints the same relative phrase the rest of the screen uses, so one list does not describe its own age two ways.
+  ///
+  /// In en, this message translates to:
+  /// **'Last updated: {when}'**
+  String docListLastUpdated(String when);
+
+  /// DOC-2 — used when the cache has no timestamp. Never invents one.
+  ///
+  /// In en, this message translates to:
+  /// **'We don\'t know when this list was last updated.'**
+  String get docListLastUpdatedUnknown;
+
+  /// DOC-2 / NFR-OFF-04 — what to do about it, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the internet to see the latest documents and updates.'**
+  String get docListLastUpdatedBody;
+
   /// DOC-2 / FR-DOC-09 / NFR-OFF-04 — the staleness indication. Names when, because 'may not be current' without a time leaves the user unable to judge how much to trust it.
   ///
   /// In en, this message translates to:
@@ -2819,6 +3581,24 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Getting your document…'**
   String get docPreviewOpening;
+
+  /// DOC-3 — the heading of the empty preview panel, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview unavailable'**
+  String get docPreviewUnavailableTitle;
+
+  /// DOC-3 — the line beneath the empty preview panel, verbatim from the approved reference. The missing preview is not a missing document, and the user's next step is unaffected.
+  ///
+  /// In en, this message translates to:
+  /// **'You can still proceed with your notarization. The document will be securely processed during your session.'**
+  String get docPreviewUnavailableReassurance;
+
+  /// DOC-3 — the timestamp on the document's summary card, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Last updated: {when}'**
+  String docPreviewLastUpdated(String when);
 
   /// DOC-3 — shown when the document cannot be fetched. Says the app cannot, never that the user did something wrong.
   ///
@@ -2973,14 +3753,20 @@ abstract class AppL10n {
   /// REQ-1 / FR-REQ-02 — the act step, asked in everyday terms. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'What does this document need?'**
+  /// **'Choose the notarial act'**
   String get reqActTitle;
 
   /// REQ-1 / FR-REQ-02 — points at the comparison helper without making it a prerequisite.
   ///
   /// In en, this message translates to:
-  /// **'Choose the one that matches what you were asked for. If you\'re not sure, we can explain the difference.'**
+  /// **'Select the type of notarial act you need. If you\'re not sure, we can help you.'**
   String get reqActIntro;
+
+  /// REQ-1 — the letterspaced line above each wizard step's heading, verbatim from the approved reference. Rendered in caps by the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'New notarization request'**
+  String get reqEyebrow;
 
   /// REQ-1 / FR-REQ-02 — the optional comparison helper, verbatim from the ticket.
   ///
@@ -3078,11 +3864,23 @@ abstract class AppL10n {
   /// **'Use this when the person receiving the document asked for a witness rather than a notarization.'**
   String get reqActWitnessDifference;
 
-  /// REQ-1 / FR-REQ-01 — the session-mode step.
+  /// REQ-1 / FR-REQ-01 — the session-mode step, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
-  /// **'How would you like to meet your notary?'**
+  /// **'Choose your session mode'**
   String get reqModeTitle;
+
+  /// REQ-1 / FR-REQ-01 — the line beneath the session-mode heading, verbatim from the approved reference. Says availability is not guaranteed before the user picks, rather than after.
+  ///
+  /// In en, this message translates to:
+  /// **'Select how you want the notarization to happen. Availability may depend on your document type and the notary\'s schedule.'**
+  String get reqModeIntro;
+
+  /// REQ-1 — the notice directly above the continuing action, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'You can review notary schedule availability in the next step.'**
+  String get reqModeNextStep;
 
   /// REQ-1 — session mode 'remote', named the way a user would say it.
   ///
@@ -3270,11 +4068,35 @@ abstract class AppL10n {
   /// **'Most sessions start within {window}.'**
   String reqScheduleOnDemandWait(String window);
 
-  /// REQ-1 / FR-REQ-05 — the review step. Says payment comes next, so nothing about it is a surprise.
+  /// REQ-1 / FR-REQ-05 — the review step, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
-  /// **'Check this over before you pay'**
+  /// **'Review your request'**
   String get reqReviewTitle;
+
+  /// REQ-1 / FR-REQ-05 — the line beneath the review heading, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the details below before submitting your notarization request.'**
+  String get reqReviewIntro;
+
+  /// REQ-1 — returns to the step that set a line, verbatim from the approved reference. Named for the act rather than the destination, because the destination is whichever step owns the line.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get reqReviewEdit;
+
+  /// REQ-1 / SF-30 — what a screen reader hears for an Edit link, because five links all called "Edit" are five identical announcements.
+  ///
+  /// In en, this message translates to:
+  /// **'Change {field}'**
+  String reqReviewEditHint(String field);
+
+  /// REQ-1 / WIR-14 — the notice directly above Send request, verbatim from the approved reference. The estimate on this screen is not a bill; the quote comes from the notary afterwards.
+  ///
+  /// In en, this message translates to:
+  /// **'You won\'t be charged yet. Fees are only charged after you accept a notary quote.'**
+  String get reqReviewNoChargeYet;
 
   /// REQ-1 / FR-REQ-05 — review row label.
   ///
@@ -3405,7 +4227,7 @@ abstract class AppL10n {
   /// WIR-14 / FR-REQ-02 — the confirmation after POST /appointments.
   ///
   /// In en, this message translates to:
-  /// **'Your request is with the notary'**
+  /// **'Request sent'**
   String get reqSentTitle;
 
   /// WIR-14 — what the user quotes to support.
@@ -3417,8 +4239,80 @@ abstract class AppL10n {
   /// WIR-14 — says what happens next and that no money has moved.
   ///
   /// In en, this message translates to:
-  /// **'We will tell you as soon as they send a price. Nothing is charged yet.'**
+  /// **'Our notary or service team will review your request and send you a quote or next step notification soon.'**
   String get reqSentBody;
+
+  /// WIR-14 — the line beneath the confirmation heading, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarization request has been submitted successfully.'**
+  String get reqSentSubtitle;
+
+  /// WIR-14 — labels the reference on the confirmation card, verbatim from the approved reference. Rendered in caps by the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Request reference'**
+  String get reqSentReferenceLabel;
+
+  /// WIR-14 — heads the payment notice on the confirmation, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'No charge has been made yet'**
+  String get reqSentNoChargeTitle;
+
+  /// WIR-14 — the line beneath reqSentNoChargeTitle, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'You will only be charged once you accept a quote from our notary, or when applicable based on the selected service.'**
+  String get reqSentNoChargeBody;
+
+  /// WIR-14 — heads the three steps on the confirmation, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'What happens next?'**
+  String get reqSentNextTitle;
+
+  /// WIR-14 — step 1 of the confirmation's what-happens-next, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Request review'**
+  String get reqSentNextReviewTitle;
+
+  /// WIR-14 — the line beneath step 1, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Our notary or service team will review your document and details.'**
+  String get reqSentNextReviewDetail;
+
+  /// WIR-14 — step 2 of the confirmation's what-happens-next, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive quote or schedule'**
+  String get reqSentNextQuoteTitle;
+
+  /// WIR-14 — the line beneath step 2, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ll get a notification with a quote or proposed schedule, if needed.'**
+  String get reqSentNextQuoteDetail;
+
+  /// WIR-14 — step 3 of the confirmation's what-happens-next, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Proceed when ready'**
+  String get reqSentNextProceedTitle;
+
+  /// WIR-14 — the line beneath step 3, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Once you accept the quote (if applicable), we\'ll guide you through the next steps.'**
+  String get reqSentNextProceedDetail;
+
+  /// WIR-14 — the confirmation's action, verbatim from the approved reference. Names where it goes, which "Continue" did not.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue to dashboard'**
+  String get reqSentContinue;
 
   /// WIR-14 — shown when a retried submission matched an existing appointment.
   ///
@@ -3426,11 +4320,35 @@ abstract class AppL10n {
   /// **'You had already sent this one, so we did not send it twice.'**
   String get reqSentAlready;
 
-  /// WIR-14 / FR-REQ-06 — the quote screen.
+  /// WIR-14 / FR-REQ-06 — the quote screen, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
-  /// **'Your price'**
+  /// **'Review your quote'**
   String get reqQuoteTitle;
+
+  /// WIR-14 / FR-REQ-06 — the line beneath the quote heading, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'The notary has reviewed your request and provided the available quote.'**
+  String get reqQuoteIntro;
+
+  /// WIR-14 / FR-REQ-06 — heads the breakdown, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial fees'**
+  String get reqQuoteFeesTitle;
+
+  /// WIR-14 — heads the preparation notice above the accepting action, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Before your session'**
+  String get reqQuoteBeforeTitle;
+
+  /// WIR-14 — the preparation notice, verbatim from the approved reference. Said before the price is accepted, because that is the last moment the session can still be declined.
+  ///
+  /// In en, this message translates to:
+  /// **'Please bring a valid government-issued ID and the original document to be notarized.'**
+  String get reqQuoteBeforeBody;
 
   /// WIR-14 — a quote that has not arrived is not an error.
   ///
@@ -3441,7 +4359,7 @@ abstract class AppL10n {
   /// WIR-14 — a separate, explicit action. Accepting is never folded into anything else.
   ///
   /// In en, this message translates to:
-  /// **'Accept this price'**
+  /// **'Accept quote'**
   String get reqQuoteAccept;
 
   /// WIR-14 — says what follows, so payment does not arrive unannounced.
@@ -3453,7 +4371,7 @@ abstract class AppL10n {
   /// REQ-2 — declines the ENP quote. The label used to read Cancel this request, which described the appointment flow it once called; declining a price does not cancel the request, and the document can be quoted again (WN-182).
   ///
   /// In en, this message translates to:
-  /// **'Decline this price'**
+  /// **'Decline'**
   String get reqQuoteCancel;
 
   /// WIR-14 / SF-24 — the consequence is stated before the action.
@@ -3519,7 +4437,7 @@ abstract class AppL10n {
   /// WIR-19 / FR-SUP-01 — the support conversation screen.
   ///
   /// In en, this message translates to:
-  /// **'Message us'**
+  /// **'Support chat'**
   String get supChatTitle;
 
   /// WIR-19 — an empty thread invites a first message rather than sitting blank (FR-GEN-09).
@@ -3585,20 +4503,44 @@ abstract class AppL10n {
   /// REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong.
   ///
   /// In en, this message translates to:
-  /// **'You\'re going to our payment page'**
+  /// **'Continue to payment'**
   String get payHandoffTitle;
 
   /// REQ-2 / FR-REQ-06 — signals the secure page and promises a definite outcome on return, which is the user story in one sentence. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'We\'ll open a secure page to take your payment. When you\'re done, come back here and we\'ll tell you straight away whether it went through.'**
+  /// **'You\'ll now be redirected to our secure payment provider to complete your payment. You may leave the app or continue in a provider-controlled payment flow.'**
   String get payHandoffBody;
 
   /// REQ-2 — names where the tap goes.
   ///
   /// In en, this message translates to:
-  /// **'Go to the payment page'**
+  /// **'Continue to payment'**
   String get payHandoffAction;
+
+  /// REQ-2 — labels the amount on the hand-off card, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Total amount due'**
+  String get payAmountDue;
+
+  /// REQ-2 / FR-REQ-07 — heads the notice above the hand-off action, verbatim from the approved reference. Said before leaving, because the app cannot say anything at all while the provider's page is open.
+  ///
+  /// In en, this message translates to:
+  /// **'Your payment is not yet complete.'**
+  String get payNotCompleteTitle;
+
+  /// REQ-2 / FR-REQ-07 — the line beneath payNotCompleteTitle, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Please wait for the confirmation page and return to the app after a successful payment.'**
+  String get payNotCompleteBody;
+
+  /// REQ-2 — leaves the hand-off without paying, verbatim from the approved reference. The quote is not declined by it; the user simply has not paid yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get payCancel;
 
   /// REQ-2 — the amount, restated at the hand-off so the last thing the user reads before leaving is what they will be charged.
   ///
@@ -4782,6 +5724,18 @@ abstract class AppL10n {
   /// **'The video wouldn\'t open. Go back to your document and join again — if it keeps happening, get in touch and we\'ll sort it out with you.'**
   String get vidSessionUnavailableBody;
 
+  /// NOT-1 — the letterspaced line above the notification centre's heading, verbatim from the approved reference. Rendered in caps by the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay informed'**
+  String get notCentreEyebrow;
+
+  /// NOT-1 — the line beneath the notification centre's heading, verbatim from the approved reference. Names what arrives here, so an empty list reads as nothing having happened rather than as something being broken.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates on your documents, sessions, payments and more.'**
+  String get notCentreSubtitle;
+
   /// NOT-1 — the notification centre heading, verbatim from Annex A-2 screen 11.
   ///
   /// In en, this message translates to:
@@ -5475,19 +6429,19 @@ abstract class AppL10n {
   /// SUP-1 — the help screen heading, verbatim from the proposed design.
   ///
   /// In en, this message translates to:
-  /// **'How can we help?'**
+  /// **'Help Centre'**
   String get helpTitle;
 
   /// SUP-1 / FND-4 — verbatim from the proposed design. FND-4 owns the channel; SUP-1 only places the entry point.
   ///
   /// In en, this message translates to:
-  /// **'Chat with us'**
+  /// **'Chat with support'**
   String get helpChat;
 
   /// SUP-1 — verbatim from the proposed design.
   ///
   /// In en, this message translates to:
-  /// **'Reply in minutes'**
+  /// **'Get real-time help from our team.'**
   String get helpChatSubtitle;
 
   /// SUP-1 / FND-4 — verbatim from the proposed design.
@@ -5495,6 +6449,42 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Call us'**
   String get helpCall;
+
+  /// SUP-1 — the line directly beneath the Help Centre heading, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re here to help.'**
+  String get helpLead;
+
+  /// SUP-1 — the paragraph beneath helpLead, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Get support, find answers, and make the most of your NotarioPH experience.'**
+  String get helpIntro;
+
+  /// SUP-1 — the line beneath the call row's heading, verbatim from the approved reference. The number and the hours sit below it, from FND-4's configuration rather than from this string.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak with a support specialist.'**
+  String get helpCallSubtitle;
+
+  /// SUP-1 / WIR-19 — shown beside the chat row when the support roster has someone on it. The reference also prints an average response time; nothing in the app measures one, so it is not claimed.
+  ///
+  /// In en, this message translates to:
+  /// **'Online now'**
+  String get helpChatOnline;
+
+  /// SUP-1 — the card at the foot of the Help Centre, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Support Hours'**
+  String get helpSupportHoursTitle;
+
+  /// SUP-1 — the line beneath the support hours, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'We aim to respond to all inquiries within 1 business day.'**
+  String get helpSupportHoursResponse;
 
   /// SUP-1 / FR-SUP-05 — the FAQ section heading, verbatim from the proposed design.
   ///
@@ -6015,7 +7005,7 @@ abstract class AppL10n {
   /// WIR-5 / FR-REQ-03 — the heading when a notary's booking link is opened.
   ///
   /// In en, this message translates to:
-  /// **'Book with this notary'**
+  /// **'Your booking link is ready'**
   String get bookInviteTitle;
 
   /// WIR-5 — names who shared the link and where they practise, so the user knows whose link they followed.
@@ -6024,11 +7014,53 @@ abstract class AppL10n {
   /// **'{notary} in {place} shared this link so you can book with them.'**
   String bookInviteBody(String notary, String place);
 
+  /// WIR-5 — the letterspaced line above the booking-link heading, verbatim from the approved reference. Rendered in caps by the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Notary appointment'**
+  String get bookInviteEyebrow;
+
+  /// WIR-5 — the line beneath the booking-link heading, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve been invited to continue with a notary.'**
+  String get bookInviteSubtitle;
+
+  /// WIR-5 — heads the explanation on the notary card. The reference says "Online appointment"; the session mode is chosen in the request wizard and is not known when a link is opened, so the heading names what the link does instead.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking with this notary'**
+  String get bookInviteHowTitle;
+
+  /// WIR-5 — the line beneath bookInviteHowTitle, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'This link will start your booking and connect you with this notary.'**
+  String get bookInviteHowDetail;
+
+  /// WIR-5 — the preparation notice above the continuing action, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Please have a valid government ID and your original document ready for the appointment.'**
+  String get bookInvitePrepare;
+
   /// WIR-5 — names the action and its outcome, never a generic Continue.
   ///
   /// In en, this message translates to:
-  /// **'Start with this notary'**
+  /// **'Continue with this notary'**
   String get bookInviteContinue;
+
+  /// WIR-5 — the letterspaced line above the heading when a link cannot be used. The reference says "BOOKING LINK EXPIRED"; the server returns one error for an expired token and an invalid one alike (WN-070), so the eyebrow names the subject rather than asserting which of the two happened.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking link'**
+  String get bookInviteProblemEyebrow;
+
+  /// WIR-5 / SF-26 — the other way forward when a link cannot be used, verbatim from the approved reference. The directory below it is the one that needs no link at all.
+  ///
+  /// In en, this message translates to:
+  /// **'If this link was sent to you by someone, ask them to issue a new booking link.'**
+  String get bookInviteAskSender;
 
   /// WIR-5 / SF-26 — the failure. The server cannot tell an invalid token from an expired one, so the copy covers both without guessing. See WN-070.
   ///
@@ -6048,16 +7080,40 @@ abstract class AppL10n {
   /// **'Find a notary'**
   String get bookInviteFindNotary;
 
+  /// WIR-5 — heads the panel on the could-not-check outcome, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re having trouble connecting'**
+  String get bookInviteCheckingPanelTitle;
+
+  /// WIR-5 — the line beneath bookInviteCheckingPanelTitle, verbatim from the approved reference. Names both causes, because the client cannot tell them apart.
+  ///
+  /// In en, this message translates to:
+  /// **'Our system can\'t verify this booking link right now. This may be due to a temporary network issue or a service interruption.'**
+  String get bookInviteCheckingPanelBody;
+
+  /// WIR-5 / SF-26 — heads the ways forward on the could-not-check outcome, verbatim from the approved reference.
+  ///
+  /// In en, this message translates to:
+  /// **'What you can do'**
+  String get bookInviteCheckingDoTitle;
+
+  /// WIR-5 / SF-26 — the ways forward, verbatim from the approved reference minus its "return to the app" clause, which needs a route this deep-link landing does not have. The last sentence is the important one: a user who cannot tell whether a tap did something will tap again.
+  ///
+  /// In en, this message translates to:
+  /// **'You can try again in a few moments, or find another notary if needed. No action has been taken on your behalf.'**
+  String get bookInviteCheckingDoBody;
+
   /// WIR-5 — the could-not-check outcome. Distinct from a dead link: the link may be perfectly good and we could not reach the server, and saying otherwise would be a guess.
   ///
   /// In en, this message translates to:
-  /// **'We couldn\'t check that link'**
+  /// **'We can\'t verify this booking link right now'**
   String get bookInviteCheckingTitle;
 
   /// WIR-5 — denies the wrong conclusion explicitly, the same shape as DEL-1's unverified-document copy.
   ///
   /// In en, this message translates to:
-  /// **'This doesn\'t mean the link is wrong — we couldn\'t reach NotarioPH. Try again in a moment, or find a notary yourself.'**
+  /// **'We\'re temporarily unable to validate this booking link due to a connection or service issue, so the status is uncertain. This doesn\'t mean the link is wrong.'**
   String get bookInviteCheckingBody;
 }
 

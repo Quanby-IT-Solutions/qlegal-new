@@ -68,12 +68,17 @@ void main() {
     expect(revealRect.bottom, lessThanOrEqualTo(fieldRect.bottom));
     expect(revealRect.width, greaterThanOrEqualTo(48));
     expect(revealRect.height, greaterThanOrEqualTo(48));
-    final Finder revealSemantics = find.bySemanticsLabel(l10n.onbPasswordShow);
+    // **Scoped to this field.** Annex A screen 5 now asks for the password twice, so a
+    // bare label finder matches the confirmation's control as well as this one.
+    final Finder revealSemantics = find.descendant(
+      of: passwordField,
+      matching: find.bySemanticsLabel(l10n.onbPasswordShow),
+    );
     expect(revealSemantics, findsOneWidget);
     final SemanticsFinder revealSemanticsNode = find.semantics.byLabel(
       l10n.onbPasswordShow,
     );
-    final SemanticsNode revealNode = revealSemanticsNode.evaluate().single;
+    final SemanticsNode revealNode = revealSemanticsNode.evaluate().first;
     expect(
       revealNode.getSemanticsData().hasAction(SemanticsAction.tap),
       isTrue,
@@ -87,11 +92,23 @@ void main() {
       isTrue,
     );
 
-    tester.semantics.tap(revealSemanticsNode);
+    // Dispatched to the node this test resolved, not by label: the confirmation field
+    // carries a control with the same label, and `semantics.tap` refuses two matches.
+    // ignore: deprecated_member_use
+    tester.binding.pipelineOwner.semanticsOwner!.performAction(
+      revealNode.id,
+      SemanticsAction.tap,
+    );
     await tester.pump();
-    final Finder hide = find.byTooltip(l10n.onbPasswordHide);
+    final Finder hide = find.descendant(
+      of: passwordField,
+      matching: find.byTooltip(l10n.onbPasswordHide),
+    );
     expect(hide, findsOneWidget);
-    final Finder hideSemantics = find.bySemanticsLabel(l10n.onbPasswordHide);
+    final Finder hideSemantics = find.descendant(
+      of: passwordField,
+      matching: find.bySemanticsLabel(l10n.onbPasswordHide),
+    );
     expect(hideSemantics, findsOneWidget);
     expect(
       tester

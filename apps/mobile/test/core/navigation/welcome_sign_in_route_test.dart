@@ -32,6 +32,13 @@ void main() {
           },
         ),
         GoRoute(
+          path: AppRoutes.help,
+          builder: (BuildContext context, GoRouterState state) {
+            navigated.add(state.uri.toString());
+            return const Scaffold(body: Text('help'));
+          },
+        ),
+        GoRoute(
           path: AppRoutes.howItWorks,
           builder: (BuildContext context, GoRouterState state) {
             navigated.add(state.uri.toString());
@@ -65,6 +72,14 @@ void main() {
     ),
   );
 
+  /// The approved design is taller than a phone, so a control below the fold would be
+  /// tapped at an offset that hit-tests nothing. These tests are about where a control
+  /// *goes*, so they give the screen room rather than scrolling to each one.
+  Future<void> tallSurface(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+  }
+
   group('ONB1-T09 — a returning user can always get out of onboarding', () {
     testWidgets('the sign-in entry is on screen 1 from the first run', (
       WidgetTester tester,
@@ -73,6 +88,7 @@ void main() {
       // where the onboarding flag reads false for someone who has had an account for a
       // year. There is nothing the app can read to tell them apart, so the entry is
       // unconditional.
+      await tallSurface(tester);
       final List<String> navigated = <String>[];
       await tester.pumpWidget(
         app(
@@ -82,13 +98,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Already have an account?'), findsOneWidget);
       expect(find.text('Sign in'), findsOneWidget);
     });
 
     testWidgets('tapping it reaches sign-in, not the next onboarding step', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       final List<String> navigated = <String>[];
       await tester.pumpWidget(
         app(
@@ -110,6 +126,7 @@ void main() {
     ) async {
       // The escape hatch must not have become the main road: FR-ON-01's flow is still
       // what the big button does.
+      await tallSurface(tester);
       final List<String> navigated = <String>[];
       await tester.pumpWidget(
         app(
@@ -119,7 +136,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Continue to NotarioPH'));
+      await tester.tap(find.text('Get started'));
       await tester.pumpAndSettle();
 
       expect(navigated, <String>[AppRoutes.howItWorks]);
@@ -137,7 +154,7 @@ void main() {
       ).readAsStringSync();
       final int welcome = source.indexOf('WelcomeScreen(');
       expect(welcome, greaterThan(-1));
-      final String route = source.substring(welcome, welcome + 1600);
+      final String route = source.substring(welcome, welcome + 2200);
       expect(route, contains('showSignIn: true'));
       expect(
         route,

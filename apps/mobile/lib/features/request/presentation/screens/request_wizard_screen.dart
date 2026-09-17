@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
@@ -26,6 +28,7 @@ class RequestWizardScreen extends StatelessWidget {
     this.onConfirm,
     this.isSubmitting = false,
     this.onAddDocument,
+    this.onEditStep,
     this.instrumentTypes = const <String>[],
     this.onDocumentTypeChosen,
   });
@@ -42,6 +45,9 @@ class RequestWizardScreen extends StatelessWidget {
   final void Function(String type)? onDocumentTypeChosen;
   final VoidCallback? onAddDocument;
 
+  /// Returns to a named step from the review summary. Null where the host cannot jump.
+  final void Function(RequestStep step)? onEditStep;
+
   @override
   Widget build(BuildContext context) {
     final AppL10n l10n = context.l10n;
@@ -56,27 +62,51 @@ class RequestWizardScreen extends StatelessWidget {
           bottom: false,
           child: Column(
             children: <Widget>[
+              // The reference's header: the way out and the brand on the left, the
+              // phase on the right — the same shape the onboarding steps carry.
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.xl,
-                  AppSpacing.lg,
+                  AppLayout.pageGutter,
+                  AppSpacing.xxs,
+                  AppLayout.pageGutter,
                   0,
                 ),
-                child: QStepProgressBar(
-                  key: const Key('request-wizard-progress'),
-                  currentStep: step.position,
-                  totalSteps: RequestStep.total,
-                  stepLabel: step.labelOf(l10n),
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: onBack,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    key: const Key('request-wizard-progress'),
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSizing.minNeighbourSpacing,
+                    runSpacing: AppSpacing.xs,
+                    children: <Widget>[
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          QBackControl(
+                            label: l10n.commonBack,
+                            onPressed: onBack,
+                            showLabel: false,
+                          ),
+                          const SizedBox(width: AppSpacing.xxs),
+                          QBrandLockup(
+                            height: AppSizing.brandLockupHeight,
+                            semantics: QImageSemantics.informative(
+                              l10n.appTitle,
+                            ),
+                          ),
+                        ],
+                      ),
+                      QStepDots(
+                        currentStep: step.position,
+                        totalSteps: RequestStep.total,
+                        label: l10n.onbAccountPhase(
+                          step.position,
+                          RequestStep.total,
+                        ),
+                        semanticLabel: step.labelOf(l10n),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -97,18 +127,23 @@ class RequestWizardScreen extends StatelessWidget {
       onDocumentTypeChosen: onDocumentTypeChosen,
     ),
     RequestStep.act => RequestActStep(
-      onChosen: (NotarialAct act) {
-        onDraftChanged(draft.copyWith(act: act));
-        onAdvance();
-      },
+      selected: draft.act,
+      // Records the choice and nothing else, as the reference draws it: the card shows
+      // a tick and Continue is what moves on. Advancing on the tap took the decision
+      // away from someone still reading the third option.
+      onChosen: (NotarialAct act) => onDraftChanged(draft.copyWith(act: act)),
+      onContinue: onAdvance,
     ),
     RequestStep.mode => RequestModeStep(
-      onChosen: (SessionMode mode) {
-        onDraftChanged(draft.copyWith(mode: mode));
-        onAdvance();
-      },
+      selected: draft.mode,
+      // Records the choice and nothing else; Continue is what moves on. Same reasoning
+      // as the act step above.
+      onChosen: (SessionMode mode) =>
+          onDraftChanged(draft.copyWith(mode: mode)),
+      onContinue: onAdvance,
     ),
     RequestStep.review => RequestReviewStep(
+      onEdit: onEditStep,
       draft: draft,
       fee: fee,
       onConfirm: onConfirm,

@@ -62,42 +62,30 @@ void main() {
     final Finder consent = find.byKey(consentKey);
     final Finder notice = find.byType(QSecurityNotice);
     final Finder action = find.byKey(const Key('identity-intro-primary'));
-    final Finder actionSurface = find.descendant(
-      of: action,
-      matching: find.byType(FilledButton),
+
+    // **The screen is long and nothing is pinned.** It sets out what will be collected,
+    // what protects it and what happens next before asking for consent, so the consent
+    // control and the action it unlocks are reached rather than always on screen. What
+    // must hold is the order — explainer, then the choice, then the act — and that
+    // consent cannot be skipped.
+    await tester.scrollUntilVisible(
+      action,
+      200,
+      scrollable: find.byType(Scrollable).first,
     );
-    final Rect actionRect = tester.getRect(actionSurface);
+    await tester.pumpAndSettle();
+
     expect(consent.hitTestable(), findsOneWidget);
     expect(
-      tester.getRect(consent).bottom,
-      lessThanOrEqualTo(tester.getRect(notice).top),
+      tester.getRect(notice).bottom,
+      lessThanOrEqualTo(tester.getRect(consent).top),
+      reason: 'the explainer is read before the choice is offered',
     );
     expect(
       tester.getRect(consent).bottom,
       lessThanOrEqualTo(tester.getRect(action).top),
+      reason: 'the choice is made before the act it unlocks',
     );
-    expect(tester.getRect(notice).bottom, lessThanOrEqualTo(actionRect.top));
-    for (final Icon check in tester.widgetList<Icon>(
-      find.byIcon(Icons.check_circle),
-    )) {
-      final Rect checkRect = tester.getRect(find.byWidget(check));
-      expect(
-        checkRect.overlaps(actionRect),
-        isFalse,
-        reason: 'an assurance check must not intersect the pinned action',
-      );
-      expect(
-        checkRect.top < 844 && checkRect.bottom > 844,
-        isFalse,
-        reason: 'an assurance check must not be clipped by the viewport edge',
-      );
-    }
-    final Finder heading = find.byKey(
-      const Key('identity-intro-assurance-heading'),
-    );
-    expect(heading, findsOneWidget);
-    expect(find.text('What this means for you'), findsOneWidget);
-    expect(tester.getRect(heading).bottom, lessThanOrEqualTo(actionRect.top));
     expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
 
     await tester.tap(action, warnIfMissed: false);

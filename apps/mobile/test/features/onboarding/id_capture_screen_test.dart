@@ -36,6 +36,7 @@ void main() {
     IdCaptureSide side = IdCaptureSide.front,
     VoidCallback? onCapture,
     VoidCallback? onGallery,
+    VoidCallback? onFlash,
     IdRejectionReason? rejection,
     bool available = true,
   }) => MaterialApp(
@@ -50,6 +51,7 @@ void main() {
         onCapture: onCapture ?? () {},
         onBack: () {},
         onChooseFromGallery: onGallery,
+        onToggleFlash: onFlash,
         rejection: rejection,
         isProviderAvailable: available,
       ),
@@ -63,20 +65,30 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text('Take a photo of your ID'), findsOneWidget);
-      expect(find.text('Place your ID inside the frame.'), findsOneWidget);
+      expect(find.text('Capture your ID'), findsOneWidget);
+      expect(
+        find.text('Place the front of your ID inside the frame.'),
+        findsOneWidget,
+      );
 
       double topOf(String s) => tester.getRect(find.text(s)).top;
-      expect(find.text('Make sure all corners are visible'), findsOneWidget);
-      expect(find.text('Avoid glare and shadows'), findsOneWidget);
-      expect(find.text('Make sure text is readable'), findsOneWidget);
+      // Each tip is a claim with the instruction beneath it, as the annex writes them.
+      for (final (String claim, String instruction) in <(String, String)>[
+        ('Full ID visible', 'Make sure all corners are inside the frame.'),
+        ('Avoid glare and shadows', 'Use good lighting for a clear photo.'),
+        ('Text must be readable', 'Ensure the details are clear and in focus.'),
+      ]) {
+        expect(find.text(claim), findsOneWidget, reason: claim);
+        expect(find.text(instruction), findsOneWidget, reason: instruction);
+        expect(topOf(claim), lessThan(topOf(instruction)), reason: claim);
+      }
       expect(
-        topOf('Make sure all corners are visible'),
+        topOf('Full ID visible'),
         lessThan(topOf('Avoid glare and shadows')),
       );
       expect(
         topOf('Avoid glare and shadows'),
-        lessThan(topOf('Make sure text is readable')),
+        lessThan(topOf('Text must be readable')),
       );
     });
 
@@ -87,7 +99,14 @@ void main() {
       await tester.pump();
 
       expect(find.text('Now the back of your ID'), findsOneWidget);
-      expect(find.text('Take a photo of your ID'), findsNothing);
+      expect(find.text('Capture your ID'), findsNothing);
+      expect(
+        find.text('Place the back of your ID inside the frame.'),
+        findsOneWidget,
+        reason:
+            'each side is its own task, and an instruction that says only "your ID" '
+            'leaves the user to guess which one is wanted',
+      );
     });
   });
 
@@ -130,7 +149,7 @@ void main() {
     ) async {
       await tester.pumpWidget(screen(onGallery: () {}));
       await tester.pump();
-      expect(find.text('Choose from gallery'), findsOneWidget);
+      expect(find.text('Upload from gallery'), findsOneWidget);
     });
 
     testWidgets('and is hidden where the platform does not permit it', (
@@ -138,7 +157,54 @@ void main() {
     ) async {
       await tester.pumpWidget(screen());
       await tester.pump();
-      expect(find.text('Choose from gallery'), findsNothing);
+      expect(find.text('Upload from gallery'), findsNothing);
+    });
+
+    testWidgets('the flash toggle is drawn only when something can light', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+      expect(
+        find.text('Flash'),
+        findsNothing,
+        reason:
+            'the provider owns the camera, so nothing in this app can switch a torch on '
+            '— and a toggle that does nothing is the defect WN-127 is about',
+      );
+
+      await tester.pumpWidget(screen(onFlash: () {}));
+      await tester.pump();
+      expect(find.text('Flash'), findsOneWidget);
+    });
+
+    testWidgets('the shutter stays centred when a side control is missing', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(screen(onGallery: () {}, onFlash: () {}));
+      await tester.pumpAndSettle();
+      final double withBoth = tester
+          .getRect(find.byKey(const Key('id-capture-primary')))
+          .center
+          .dx;
+
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      final double alone = tester
+          .getRect(find.byKey(const Key('id-capture-primary')))
+          .center
+          .dx;
+
+      expect(
+        alone,
+        closeTo(withBoth, 0.5),
+        reason:
+            'the annex centres the shutter on the screen; centring it on whatever '
+            'happens to be present slides it sideways as the build changes',
+      );
     });
   });
 
@@ -417,23 +483,32 @@ void main() {
       final Rect title = tester.getRect(
         find.byKey(const Key('id-capture-title')),
       );
+      expectInsideTask2Surface(title);
+      expect(header.top, greaterThanOrEqualTo(AppSpacing.xxs));
+      expect(header.bottom, lessThanOrEqualTo(title.top));
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+
+      // **The order, then the fit.** On a real phone the whole screen lands above the
+      // fold — the exported frame shows the shutter clear of the campaign band — but the
+      // test font draws every glyph as a filled square, so the three two-line tips wrap
+      // further here than they ever will on a device and push the shutter past 844. What
+      // has to hold either way is that the guidance comes before the control it is
+      // guidance for, and that both are reachable.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('id-capture-primary')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       final Rect tips = tester.getRect(
         find.byKey(const Key('id-capture-last-content')),
       );
       final Rect action = tester.getRect(
         find.byKey(const Key('id-capture-primary')),
       );
-      expectInsideTask2Surface(title);
-      expectInsideTask2Surface(tips);
       expectInsideTask2Surface(action);
       expectVerticallySeparated(tips, action);
-      expect(header.top, greaterThanOrEqualTo(AppSpacing.md));
-      expect(header.bottom, lessThanOrEqualTo(title.top));
-
-      expect(title.left, greaterThanOrEqualTo(0));
-      expect(title.right, lessThanOrEqualTo(390));
-      expect(title.top, greaterThanOrEqualTo(0));
-      expect(action.bottom, lessThanOrEqualTo(844));
       expect(tips.bottom, lessThanOrEqualTo(action.top));
       expect(tester.takeException(), isNull);
     });

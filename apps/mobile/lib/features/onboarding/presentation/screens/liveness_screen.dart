@@ -7,6 +7,7 @@ import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/a11y/motion_policy.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/liveness.dart';
@@ -63,7 +64,17 @@ class LivenessScreen extends StatefulWidget {
 
   /// The face circle. Annex A draws Qee inside it; the provider's viewfinder replaces
   /// that when INT-03 lands.
-  static const double faceCircleSize = 240;
+  ///
+  /// Sized to the reference's proportion of the page rather than to the old 240, which
+  /// took a third of the viewport and pushed the briefing below the fold.
+  static const double faceCircleSize = 120;
+
+  /// How far the framing brackets sit inside the circle's bounding box.
+  ///
+  /// The corners of that box are outside the circle; at this inset the brackets land on
+  /// the inscribed square, which is where the reference draws them and the only place
+  /// they read as a frame around a face rather than as marks floating beside one.
+  static const double faceBracketInset = faceCircleSize * 0.2;
 
   @override
   State<LivenessScreen> createState() => _LivenessScreenState();
@@ -164,36 +175,59 @@ class _LivenessScreenState extends State<LivenessScreen> {
       index: 9,
       count: 10,
       child: Scaffold(
+        // The campaign band is pinned below everything so FND-4's pill floats over
+        // artwork rather than over the primary action. See [QCampaignFooter].
         body: SafeArea(
+          bottom: false,
           child: Column(
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.sm,
+                  AppLayout.pageGutter,
                   AppSpacing.xs,
-                  AppSpacing.xl,
+                  AppLayout.pageGutter,
                   0,
                 ),
-                child: Row(
+                child: Column(
+                  key: const Key('liveness-header'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    QBackControl(
-                      label: l10n.commonBack,
-                      onPressed: widget.onBack,
+                    QBrandLockup(
+                      height: AppSizing.brandLockupHeight,
+                      semantics: QImageSemantics.informative(l10n.appTitle),
                     ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: QStepProgressBar(
-                        currentStep: 9,
-                        totalSteps: 10,
-                        stepLabel: l10n.onbStepLiveness,
-                        showStepLabel: false,
-                      ),
+                    Row(
+                      children: <Widget>[
+                        QBackControl(
+                          label: l10n.commonBack,
+                          onPressed: widget.onBack,
+                          showLabel: false,
+                        ),
+                        const SizedBox(width: AppSpacing.xxs),
+                        // The name of the check, beside the way out of it. A heading
+                        // rather than body text: it is what a screen reader should land
+                        // on when the user asks what this screen is.
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              l10n.onbLivenessEyebrow,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                color: theme.colorScheme.secondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
               Expanded(
                 child: QFormLayout(
+                  // The header above already carries the page's top gap; the form's own
+                  // would double it and the reassurance card is what falls off the bottom.
+                  padding: AppLayout.pagePadding.copyWith(top: AppSpacing.sm),
                   primaryAction: QButton.primary(
                     key: const Key('liveness-primary'),
                     label: counting
@@ -202,34 +236,54 @@ class _LivenessScreenState extends State<LivenessScreen> {
                     onPressed: widget.isRunning || counting
                         ? null
                         : _beginReadiness,
-                    icon: Icons.videocam_outlined,
+                    icon: Icons.arrow_forward,
+                    iconAlignment: IconAlignment.end,
                     disabledReason: counting
                         ? l10n.onbLivenessReadyBody
                         : (widget.isRunning ? l10n.shellLoadingBody : null),
                     analyticsAction: 'start_liveness_check',
                   ),
                   // SF-35: one tap, and present before any failure.
-                  secondaryAction: QButton.tertiary(
-                    label: l10n.onbLivenessAssistedAction,
-                    onPressed: widget.onRequestAssistance,
-                    fullWidth: true,
-                    analyticsAction: 'request_assisted_verification',
+                  //
+                  // **The link, and then the sentence that makes it an equal route.**
+                  // The reference draws the link alone; AC 6 asks for the alternative to
+                  // be framed as equivalent rather than as a concession, and a bare link
+                  // says nothing about what taking it costs. One line does.
+                  secondaryAction: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      QButton.tertiary(
+                        label: l10n.onbLivenessAssistedAction,
+                        onPressed: widget.onRequestAssistance,
+                        fullWidth: true,
+                        analyticsAction: 'request_assisted_verification',
+                      ),
+                      Text(
+                        l10n.onbLivenessAssistedBody,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                   children: <Widget>[
                     Text(
                       key: const Key('liveness-title'),
                       l10n.onbLivenessTitle,
-                      style: theme.textTheme.headlineSmall,
+                      style: theme.textTheme.displaySmall,
                     ),
-                    const SizedBox(height: AppSpacing.sm),
+                    const SizedBox(height: AppSpacing.xs),
                     Text(
                       l10n.onbLivenessIntro,
-                      style: theme.textTheme.bodyMedium,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: AppSpacing.xs),
 
                     Center(child: _FaceCircle(isActive: widget.isRunning)),
-                    const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: AppSpacing.xs),
 
                     if (step != null) ...<Widget>[
                       // SF-18: exactly one, and in the largest type on the screen —
@@ -243,26 +297,70 @@ class _LivenessScreenState extends State<LivenessScreen> {
                           textAlign: TextAlign.center,
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.md),
+                      const SizedBox(height: AppSpacing.sm),
                       _ProgressDots(current: step.position),
-                      const SizedBox(height: AppSpacing.lg),
+                      const SizedBox(height: AppSpacing.md),
                     ],
 
                     if (_failureMessage != null) ...<Widget>[
                       _FailureNotice(message: _failureMessage!),
-                      const SizedBox(height: AppSpacing.lg),
+                      const SizedBox(height: AppSpacing.md),
                     ],
 
-                    QGuidanceSlot(
+                    // The briefing, read before the camera opens. **Not the same thing
+                    // as the instructions delivered during the check**, which arrive one
+                    // at a time because SF-18 forbids a list to remember while a camera
+                    // is watching you — nothing is watching yet.
+                    //
+                    // No chevrons: these rows lead nowhere, and [QJourneyRow] draws one
+                    // only for a row that does.
+                    for (final (
+                          int number,
+                          String icon,
+                          String title,
+                          String detail,
+                        )
+                        in <(int, String, String, String)>[
+                          (
+                            1,
+                            QIcons.profile,
+                            l10n.onbLivenessPrepCentreTitle,
+                            l10n.onbLivenessPrepCentreDetail,
+                          ),
+                          (
+                            2,
+                            QIcons.camera,
+                            l10n.onbLivenessPrepCameraTitle,
+                            l10n.onbLivenessPrepCameraDetail,
+                          ),
+                          (
+                            3,
+                            QIcons.liveness,
+                            l10n.onbLivenessPrepTurnTitle,
+                            l10n.onbLivenessPrepTurnDetail,
+                          ),
+                        ]) ...<Widget>[
+                      QJourneyRow(
+                        icon: icon,
+                        number: number,
+                        title: title,
+                        detail: detail,
+                      ),
+                      const SizedBox(height: AppSizing.minNeighbourSpacing),
+                    ],
+
+                    QJourneyRow(
                       key: const Key('liveness-last-content'),
-                      title: l10n.onbLivenessAssistedTitle,
-                      message: l10n.onbLivenessAssistedBody,
+                      icon: QIcons.support,
+                      title: l10n.onbLivenessDurationTitle,
+                      detail: l10n.onbLivenessDurationBody,
                       tone: QCardTone.tinted,
+                      showDivider: true,
                     ),
-                    const SizedBox(height: AppSpacing.lg),
                   ],
                 ),
               ),
+              const QCampaignFooter(),
             ],
           ),
         ),
@@ -271,7 +369,12 @@ class _LivenessScreenState extends State<LivenessScreen> {
   }
 }
 
-/// The face circle, as drawn.
+/// The face circle, as drawn: a ringed portrait area with framing brackets at its corners.
+///
+/// **A target, not a preview.** There is no camera behind it — the provider's own
+/// full-screen check is what the primary action opens (INT-03) — so it shows where a face
+/// will go rather than pretending to show one. The brackets are the reference's, and they
+/// are what makes the circle read as a frame instead of an avatar.
 class _FaceCircle extends StatelessWidget {
   const _FaceCircle({required this.isActive});
 
@@ -285,24 +388,81 @@ class _FaceCircle extends StatelessWidget {
       child: SizedBox(
         width: LivenessScreen.faceCircleSize,
         height: LivenessScreen.faceCircleSize,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: theme.colorScheme.primary,
-              width: AppSizing.borderWidthSelected,
+        child: Stack(
+          alignment: Alignment.center,
+          children: <Widget>[
+            DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: theme.colorScheme.primaryContainer,
+                border: Border.all(
+                  color: isActive
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.primaryContainer,
+                  width: AppSizing.captureRingWidth,
+                ),
+              ),
+              child: const Center(
+                child: QIcon(
+                  QIcons.faceVerification,
+                  size: AppSizing.illustrationSm,
+                ),
+              ),
             ),
-          ),
-          child: const Center(
-            child: QIcon(
-              QIcons.faceVerification,
-              size: AppSizing.illustrationSm,
+            Padding(
+              padding: const EdgeInsets.all(LivenessScreen.faceBracketInset),
+              child: CustomPaint(
+                size: Size.square(LivenessScreen.faceCircleSize),
+                painter: _FrameBrackets(colour: theme.colorScheme.primary),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
+}
+
+/// The four corner brackets of the face frame.
+///
+/// Painted rather than assembled from boxes: four L-shapes are one path each, and four
+/// nested `Align`ed borders would be twelve widgets to say the same thing.
+class _FrameBrackets extends CustomPainter {
+  const _FrameBrackets({required this.colour});
+
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = colour
+      ..strokeWidth = AppSizing.borderWidthSelected * 2
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final double arm = size.width / 6;
+
+    for (final (double x, double dx) in <(double, double)>[
+      (0, 1),
+      (size.width, -1),
+    ]) {
+      for (final (double y, double dy) in <(double, double)>[
+        (0, 1),
+        (size.height, -1),
+      ]) {
+        canvas.drawPath(
+          Path()
+            ..moveTo(x, y + arm * dy)
+            ..lineTo(x, y)
+            ..lineTo(x + arm * dx, y),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FrameBrackets oldDelegate) =>
+      oldDelegate.colour != colour;
 }
 
 /// The progress dots, and their words.

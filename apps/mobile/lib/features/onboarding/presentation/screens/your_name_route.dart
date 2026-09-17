@@ -141,6 +141,7 @@ class _YourNameRouteState extends ConsumerState<YourNameRoute> {
       isGoogleBusy: _googleBusy,
       onContinue: (String first, String middle, String last, String suffix) =>
           context.push(AppRoutes.yourEmail),
+      onSignIn: () => context.go(AppRoutes.login),
       onBack: () => stepBack(context, AppRoutes.chooseOption),
     );
   }

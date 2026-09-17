@@ -92,15 +92,14 @@ void main() {
       await tester.pumpWidget(screen(onHandOff: () {}));
       await tester.pump();
 
-      expect(find.text("You're going to our payment page"), findsOneWidget);
-      expect(find.textContaining('secure page'), findsOneWidget);
+      expect(find.text('Continue to payment'), findsWidgets);
+      expect(find.textContaining('secure payment provider'), findsOneWidget);
       expect(
-        find.textContaining(
-          "we'll tell you straight away whether it went through",
-        ),
+        find.textContaining('return to the app after a successful payment'),
         findsOneWidget,
         reason:
-            'the promise of a definite outcome is the user story in one sentence',
+            'nothing can be said while the provider\'s page is open, so what to do on '
+            'return is said before leaving',
       );
       expect(
         find.textContaining('₱689'),
@@ -323,10 +322,20 @@ void main() {
       );
       await tester.pump();
 
-      // While submitting, the control renders its **loading** label — the action's own
-      // name is not on screen to be tapped, which is the strongest form of the guard.
+      // While submitting, the control renders its **loading** label and takes no handler.
+      // The action's own words are now the screen's heading too, so the guard is the
+      // control's own state rather than the absence of a string.
       expect(find.text('Setting up your payment'), findsWidgets);
-      expect(find.text('Go to the payment page'), findsNothing);
+      final QButton primary = tester.widget<QButton>(
+        find.byKey(const Key('payment-primary-action')),
+      );
+      expect(primary.isLoading, isTrue);
+      expect(primary.onPressed, isNull);
+      await tester.tap(
+        find.byKey(const Key('payment-primary-action')),
+        warnIfMissed: false,
+      );
+      await tester.pump();
       expect(handoffs, 0);
     });
 
@@ -488,7 +497,7 @@ void main() {
       expect(find.text('Cancel free up to 24 hours before.'), findsOneWidget);
 
       await tester.tap(
-        find.text('Go to the payment page'),
+        find.byKey(const Key('payment-primary-action')),
         warnIfMissed: false,
       );
       await tester.pumpAndSettle();
@@ -534,7 +543,7 @@ void main() {
         );
       }
       // Nothing to acknowledge, so nothing blocks the hand-off.
-      await tester.tap(find.text('Go to the payment page'));
+      await tester.tap(find.byKey(const Key('payment-primary-action')));
       await tester.pumpAndSettle();
       expect(handoffs, 1);
     });
@@ -551,7 +560,7 @@ void main() {
         find.text("We can't take payments in the app yet"),
         findsOneWidget,
       );
-      expect(find.text('Go to the payment page'), findsNothing);
+      expect(find.byKey(const Key('payment-primary-action')), findsNothing);
       expect(find.text('Get help with this'), findsOneWidget);
     });
 

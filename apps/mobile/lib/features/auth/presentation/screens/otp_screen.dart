@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/auth/mfa.dart';
 import 'package:mobile/core/auth/otp.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
@@ -221,16 +222,36 @@ class OtpScreenState extends State<OtpScreen> {
       count: 1,
       child: Scaffold(
         body: SafeArea(
+          bottom: false,
           child: Column(
             children: <Widget>[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: widget.onBack,
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppLayout.pageGutter,
+                  AppSpacing.xxs,
+                  AppLayout.pageGutter,
+                  0,
+                ),
+                child: Row(
+                  key: const Key('otp-header'),
+                  children: <Widget>[
+                    QBackControl(
+                      label: l10n.commonBack,
+                      onPressed: widget.onBack,
+                      showLabel: false,
+                    ),
+                    // Centred on the page rather than on what is left of it, so the back
+                    // control's width is held again on the far side.
+                    Expanded(
+                      child: Center(
+                        child: QBrandLockup(
+                          height: AppSizing.brandLockupHeight,
+                          semantics: QImageSemantics.informative(l10n.appTitle),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSizing.minTouchTarget),
+                  ],
                 ),
               ),
               Expanded(
@@ -238,6 +259,9 @@ class OtpScreenState extends State<OtpScreen> {
                     ? _challengeBody(l10n)
                     : OtpUnavailableContent(onBack: widget.onBack),
               ),
+              // The campaign band is pinned below everything so FND-4's pill floats over
+              // artwork rather than over the primary action. See [QCampaignFooter].
+              const QCampaignFooter(),
             ],
           ),
         ),
@@ -255,9 +279,11 @@ class OtpScreenState extends State<OtpScreen> {
       controller: _code,
       error: error,
       isBusy: _busy,
+      // While the code is alive the slot is the reference's countdown; once it is not,
+      // the same slot offers a new one.
       resendLabel: canResend
           ? l10n.mfaResendNow
-          : l10n.mfaResendIn(formatCountdown(wait)),
+          : l10n.mfaCodeExpiresIn(formatCountdown(wait)),
       onSubmit: _submit,
       onResend: canResend ? _resend : null,
     );

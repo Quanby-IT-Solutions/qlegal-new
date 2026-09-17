@@ -239,6 +239,15 @@ class QMascotSlot extends StatefulWidget {
     QeePose.neutral,
   };
 
+  /// The height Annex A screen 1 draws Qee at, in logical pixels.
+  ///
+  /// **A property of the artwork, not of any screen.** It used to live on `WelcomeScreen`,
+  /// which is where the mascot was first drawn — so when the approved entry design stopped
+  /// using a mascot, the number for how big Qee is went with it. It belongs here: it is
+  /// the reference geometry the MASCOT-T06 measurement checks, and it stays true whether
+  /// or not a particular screen is currently showing him.
+  static const double annexAHeight = 278;
+
   static bool hasArtworkFor(QeePose pose) => availablePoses.contains(pose);
 
   final QeePose pose;

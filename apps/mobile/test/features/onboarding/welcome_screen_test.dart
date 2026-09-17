@@ -34,9 +34,20 @@ void main() {
     );
   });
 
+  /// A surface tall enough to hold the whole approved design.
+  ///
+  /// The default 800x600 test window cuts the page in half, and a tap on a control below
+  /// the fold silently lands on nothing. Tests that *measure* the phone viewport set 390 x
+  /// 844 for themselves; these ones are about behaviour, so they give the screen room.
+  Future<void> tallSurface(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+  }
+
   Widget screen({
     VoidCallback? onGetStarted,
     VoidCallback? onSignIn,
+    VoidCallback? onGetHelp,
     bool showSignIn = true,
   }) => MaterialApp(
     theme: AppTheme.light(),
@@ -65,44 +76,41 @@ void main() {
     ),
   );
 
-  group('ONB1-T06 — the screen matches the campaign intro reference', () {
-    testWidgets(
-      'the campaign photograph, protected copy and actions are present',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(screen());
-        await tester.pump();
+  group('ONB1-T06 — the screen matches the approved entry reference', () {
+    testWidgets('the photograph, the promise and the actions are present', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
 
-        expect(find.bySemanticsLabel('NotarioPH'), findsWidgets);
-        expect(find.byType(QBrandLockup), findsOneWidget);
-        expect(find.text('Not an ad. An experience.'), findsOneWidget);
-        expect(
-          find.text(
-            'See how online notarization fits into life from anywhere.',
-          ),
-          findsOneWidget,
-        );
-        expect(find.text('Continue to NotarioPH'), findsOneWidget);
-        expect(
-          find.byType(QCard),
-          findsNothing,
-          reason:
-              'the campaign reference is image-led and does not use large floating panels',
-        );
+      expect(find.bySemanticsLabel('NotarioPH'), findsWidgets);
+      expect(find.byType(QBrandLockup), findsOneWidget);
+      expect(find.text('ANYWHERE IN THE PHILIPPINES'), findsOneWidget);
+      expect(find.text("Let's make notarization simple."), findsOneWidget);
+      expect(
+        find.text(
+          'Complete important transactions online with clear guidance and '
+          'a commissioned notary.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Get started'), findsOneWidget);
+      // No help row: FND-4's pill floats over this route already.
+      expect(find.text('Need help?'), findsNothing);
 
-        final Iterable<Image> images = tester.widgetList<Image>(
-          find.byType(Image),
-        );
-        expect(
-          images.where(
-            (Image image) =>
-                image.image is AssetImage &&
-                (image.image as AssetImage).assetName ==
-                    'assets/brand/campaign-intro.webp',
-          ),
-          isNotEmpty,
-        );
-      },
-    );
+      final Iterable<Image> images = tester.widgetList<Image>(
+        find.byType(Image),
+      );
+      expect(
+        images.where(
+          (Image image) =>
+              image.image is AssetImage &&
+              (image.image as AssetImage).assetName ==
+                  'assets/brand/campaign-intro.webp',
+        ),
+        isNotEmpty,
+      );
+    });
 
     testWidgets('exactly one primary action (FR-GEN-01, SF-12, DES-28)', (
       WidgetTester tester,
@@ -116,15 +124,48 @@ void main() {
       expect(primaries, hasLength(1));
     });
 
-    testWidgets(
-      'the campaign intro does not reuse an operational illustration',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(screen());
-        await tester.pump();
+    testWidgets('the entry screen does not reuse an operational illustration', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
 
-        expect(find.byType(QIllustration), findsNothing);
-      },
-    );
+      expect(find.byType(QIllustration), findsNothing);
+    });
+
+    testWidgets('no card promises a destination, because none has one', (
+      WidgetTester tester,
+    ) async {
+      // A chevron is a promise, and a decorative one is a lie told to the user most
+      // likely to trust it. The four steps left for screen 2 and the help row left for
+      // FND-4's pill, so nothing on this screen is a card that leads anywhere.
+      await tallSurface(tester);
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      expect(tester.widgetList<QCard>(find.byType(QCard)), isEmpty);
+      expect(find.widgetWithIcon(QCard, Icons.chevron_right), findsNothing);
+      expect(find.byKey(const Key('welcome-help')), findsNothing);
+    });
+
+    testWidgets('the four steps belong to screen 2, not here', (
+      WidgetTester tester,
+    ) async {
+      // The approved board repeats them on both screens; back to back in the app that is
+      // the same screen twice, since Get started leads straight to screen 2.
+      await tallSurface(tester);
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      expect(find.byType(QJourneyRow), findsNothing);
+      for (final String step in <String>[
+        'Verify your identity',
+        'Meet with your notary',
+        'Receive your document',
+      ]) {
+        expect(find.text(step), findsNothing, reason: step);
+      }
+    });
   });
 
   group('ONB1-T07 — no OS permission is requested on first launch (SEC-10)', () {
@@ -211,11 +252,11 @@ void main() {
     testWidgets('a returning user gets it, at full touch-target size', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       int signIns = 0;
       await tester.pumpWidget(screen(onSignIn: () => signIns++));
       await tester.pump();
 
-      expect(find.text('Already have an account?'), findsOneWidget);
       final Finder action = find.text('Sign in');
       expect(action, findsOneWidget);
 
@@ -237,7 +278,6 @@ void main() {
       await tester.pump();
 
       expect(find.text('Sign in'), findsNothing);
-      expect(find.text('Already have an account?'), findsNothing);
     });
 
     testWidgets('it is subordinate in weight to the primary', (
@@ -257,7 +297,7 @@ void main() {
   });
 
   group('ONB1-T11 — the primary action is not covered by the help affordance', () {
-    testWidgets('the pinned action clears FND-4\'s reserved gutter', (
+    testWidgets('the action can be brought clear of FND-4\'s reserved gutter', (
       WidgetTester tester,
     ) async {
       await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
@@ -269,8 +309,20 @@ void main() {
       // FND-4's affordance floats bottom-right over every route. Found on device: it
       // landed on top of the primary action — covering the one control the screen
       // exists to offer.
+      //
+      // **The action is no longer pinned**, so the fix is no longer "reserve a gutter
+      // under a fixed button" but "the user can always scroll it out from under the
+      // affordance". That is only true if something non-interactive follows it to the end
+      // of the scroll extent — which the campaign footer does. Asserted by scrolling to
+      // the bottom and measuring, rather than by trusting the footer to stay there.
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -2000),
+      );
+      await tester.pumpAndSettle();
+
       final Rect action = tester.getRect(
-        find.widgetWithText(QButton, 'Continue to NotarioPH'),
+        find.byKey(const Key('welcome-primary')),
       );
       expect(
         action.bottom,
@@ -300,16 +352,17 @@ void main() {
     testWidgets('the primary action reports, and carries no copy', (
       WidgetTester tester,
     ) async {
+      await tallSurface(tester);
       await tester.pumpWidget(screen());
       await tester.pump();
       sink.clear();
 
-      await tester.tap(find.text('Continue to NotarioPH'));
+      await tester.tap(find.text('Get started'));
       await tester.pump();
 
       expect(sink.names, contains('action_tapped'));
       expect(sink.payloads.last, containsPair('action', 'start_onboarding'));
-      expect(sink.payloads.toString(), isNot(contains('get started')));
+      expect(sink.payloads.toString(), isNot(contains('Get started')));
     });
 
     testWidgets('leaving without continuing reports the drop-off', (
@@ -333,12 +386,27 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pumpAndSettle();
       final Rect title = tester.getRect(find.byKey(const Key('welcome-title')));
+      expectInsideTask2Surface(title);
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+
+      // The approved design is taller than a phone, so the action is below the fold at
+      // rest. What must hold is that it is *reachable* and still laid out inside the
+      // surface horizontally once scrolled to.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('welcome-primary')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       final Rect action = tester.getRect(
         find.byKey(const Key('welcome-primary')),
       );
-      expectInsideTask2Surface(title);
       expectInsideTask2Surface(action);
-      expectVerticallySeparated(title, action);
+      expectVerticallySeparated(
+        tester.getRect(find.byKey(const Key('welcome-title'))),
+        action,
+      );
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));
       expect(action.bottom, lessThanOrEqualTo(844));

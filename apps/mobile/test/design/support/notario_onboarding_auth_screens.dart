@@ -13,12 +13,13 @@ import 'package:mobile/features/auth/presentation/screens/recovery_screen.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
 import 'package:mobile/features/onboarding/domain/id_capture.dart';
-import 'package:mobile/features/onboarding/domain/liveness.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/id_capture_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/id_review_screen.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/onboarding/domain/accepted_id.dart';
 import 'package:mobile/features/onboarding/presentation/screens/identity_intro_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/liveness_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
@@ -52,7 +53,13 @@ final List<NotarioScreenEntry> notarioOnboardingAuthScreens =
       _entry(
         'onboarding_choose_option',
         '03-onboarding-choose-option-final.png',
-        (_) => ChooseOptionScreen(onChoose: _ignoreIntent, onBack: _noop),
+        (_) => ChooseOptionScreen(
+          onChoose: _ignoreIntent,
+          onContinue: _noop,
+          onBack: _noop,
+          onSignIn: _noop,
+          selected: OnboardingIntent.notarize,
+        ),
       ),
       _entry(
         'onboarding_your_name',
@@ -85,7 +92,8 @@ final List<NotarioScreenEntry> notarioOnboardingAuthScreens =
       _entry(
         'onboarding_identity_intro',
         '07-onboarding-identity-intro-final.png',
-        (_) => IdentityIntroScreen(
+        (BuildContext context) => IdentityIntroScreen(
+          acceptedIds: approvedAcceptedIds(context.l10n),
           onConsent: _ignoreString,
           onBack: _noop,
           onLearnMoreAboutSecurity: _noop,
@@ -121,7 +129,6 @@ final List<NotarioScreenEntry> notarioOnboardingAuthScreens =
             hapticEnabled: false,
             soundEnabled: false,
           ),
-          currentStep: LivenessStep.turnRight,
         ),
       ),
       _entry(

@@ -32,6 +32,7 @@ class QCard extends StatelessWidget {
     this.padding = AppLayout.cardPadding,
     this.onTap,
     this.semanticLabel,
+    this.isSelected,
   }) : assert(
          onTap == null || semanticLabel != null,
          'SF-30: a tappable card is a control and must carry a label. '
@@ -49,6 +50,19 @@ class QCard extends StatelessWidget {
   /// Announced in place of the card's rendered contents, which are usually several
   /// separate nodes that read poorly one at a time.
   final String? semanticLabel;
+
+  /// Whether this card is a **choice**, and whether it is the chosen one.
+  ///
+  /// `null` — the default — means the card is not part of a single-choice set: no ring,
+  /// and nothing said about selection. `true` draws the chosen-option ring the onboarding
+  /// reference puts around a picked row.
+  ///
+  /// **A second channel, never the only one.** SF-07 requires selection to survive a
+  /// greyscale render, so the ring is thicker as well as differently coloured, the row
+  /// that uses it also draws a filled control, and the state is handed to the platform
+  /// below — which speaks "selected" in the user's own language rather than in a string
+  /// this app would have to translate itself.
+  final bool? isSelected;
 
   /// What the hero surface paints its content in, whatever the ambient theme.
   ///
@@ -82,7 +96,12 @@ class QCard extends StatelessWidget {
         QCardTone.neutral => theme.colorScheme.surface,
         QCardTone.hero => theme.colorScheme.secondary,
       },
-      border: tone == QCardTone.neutral
+      border: isSelected ?? false
+          ? Border.all(
+              color: theme.colorScheme.primary,
+              width: AppSizing.borderWidthSelected,
+            )
+          : tone == QCardTone.neutral
           ? Border.all(color: theme.colorScheme.outlineVariant)
           : null,
       borderRadius: AppRadius.cardAll,
@@ -111,6 +130,8 @@ class QCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: semanticLabel,
+      selected: isSelected,
+      inMutuallyExclusiveGroup: isSelected != null,
       excludeSemantics: true,
       child: QTapTarget(
         child: Material(

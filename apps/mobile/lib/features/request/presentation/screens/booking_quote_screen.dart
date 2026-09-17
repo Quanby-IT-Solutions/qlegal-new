@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/widgets/booking_quote_content.dart';
@@ -110,75 +113,183 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
       step: 'quote',
       index: 1,
       count: 1,
-      child: QFormLayout(
-        primaryAction: blocked == null
-            ? QButton.primary(
-                key: const Key('booking-quote-action'),
-                label:
-                    value != null &&
-                        value.isPaymentRequired &&
-                        widget.onPay != null
-                    ? l10n.reqQuotePayAction(
-                        PhFormats.currency(value.totalFeePhp),
-                      )
-                    : l10n.reqQuoteAccept,
-                // **Accepting is its own action.** FR-REQ-06 requires the breakdown in full
-                // before any payment step, and a price whose parts do not add up has not been
-                // shown in full — so it cannot be accepted, only queried.
-                // **One expression decides both** (`WN-184`). This was two — a condition for
-                // `onPressed` and a separate ladder for `disabledReason` — and they have now
-                // disagreed twice: `isAccepted` and `isBusy` disabled the control while the
-                // ladder returned null, which is the SF-08 assertion, on screen, in red, at the
-                // moment the user tapped Accept. Derived from a single value they cannot fall out
-                // of step.
-                onPressed:
-                    value != null &&
-                        value.isPaymentRequired &&
-                        widget.onPay != null
-                    ? () => widget.onPay!(_slot)
-                    : () => widget.onAccept(_slot),
-                analyticsAction: 'request_quote_accepted',
-              )
-            : _BlockedQuoteAction(
-                label:
-                    value != null &&
-                        value.isPaymentRequired &&
-                        widget.onPay != null
-                    ? l10n.reqQuotePayAction(
-                        PhFormats.currency(value.totalFeePhp),
-                      )
-                    : l10n.reqQuoteAccept,
-                reason: blocked,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppLayout.pageGutter,
               ),
-        secondaryAction: QButton.tertiary(
-          label: l10n.reqQuoteCancel,
-          // Same rule, same shape as the primary above: disabled and silent is the SF-08
-          // assertion, and this control had it too (`WN-184`).
-          onPressed: declineBlocked != null ? null : widget.onCancel,
-          disabledReason: declineBlocked,
-          analyticsAction: 'request_cancel_started',
-        ),
-        children: <Widget>[
-          QBackControl(label: l10n.commonBack, onPressed: widget.onBack),
-          const SizedBox(height: AppSpacing.xs),
-          Semantics(
-            header: true,
-            child: Text(
-              l10n.reqQuoteTitle,
-              style: theme.textTheme.headlineMedium,
+              child: Row(
+                children: <Widget>[
+                  QBackControl(
+                    label: l10n.commonBack,
+                    onPressed: widget.onBack,
+                    showLabel: false,
+                  ),
+                  // Centred on the page rather than on what is left of it, so the back
+                  // control's width is held again on the far side.
+                  Expanded(
+                    child: Center(
+                      child: QBrandLockup(
+                        height: AppSizing.brandLockupHeight,
+                        semantics: QImageSemantics.informative(l10n.appTitle),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSizing.minTouchTarget),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          BookingQuoteContent(
-            quote: value,
-            selectedSlot: _slot,
-            isAccepted: widget.isAccepted,
-            isAwaitingPayment: widget.isAwaitingPayment,
-            isBusy: widget.isBusy,
-            onSlotSelected: (DateTime slot) => setState(() => _slot = slot),
-            onCheckPayment: widget.onCheckPayment,
-          ),
-        ],
+            Expanded(
+              child: QFormLayout(
+                primaryAction: blocked == null
+                    ? QButton.primary(
+                        key: const Key('booking-quote-action'),
+                        label:
+                            value != null &&
+                                value.isPaymentRequired &&
+                                widget.onPay != null
+                            ? l10n.reqQuotePayAction(
+                                PhFormats.currency(value.totalFeePhp),
+                              )
+                            : l10n.reqQuoteAccept,
+                        icon: Icons.arrow_forward,
+                        iconAlignment: IconAlignment.end,
+                        // **Accepting is its own action.** FR-REQ-06 requires the breakdown in full
+                        // before any payment step, and a price whose parts do not add up has not been
+                        // shown in full — so it cannot be accepted, only queried.
+                        // **One expression decides both** (`WN-184`). This was two — a condition for
+                        // `onPressed` and a separate ladder for `disabledReason` — and they have now
+                        // disagreed twice: `isAccepted` and `isBusy` disabled the control while the
+                        // ladder returned null, which is the SF-08 assertion, on screen, in red, at the
+                        // moment the user tapped Accept. Derived from a single value they cannot fall out
+                        // of step.
+                        onPressed:
+                            value != null &&
+                                value.isPaymentRequired &&
+                                widget.onPay != null
+                            ? () => widget.onPay!(_slot)
+                            : () => widget.onAccept(_slot),
+                        analyticsAction: 'request_quote_accepted',
+                      )
+                    : _BlockedQuoteAction(
+                        label:
+                            value != null &&
+                                value.isPaymentRequired &&
+                                widget.onPay != null
+                            ? l10n.reqQuotePayAction(
+                                PhFormats.currency(value.totalFeePhp),
+                              )
+                            : l10n.reqQuoteAccept,
+                        reason: blocked,
+                      ),
+                secondaryAction: QButton.secondary(
+                  label: l10n.reqQuoteCancel,
+                  fullWidth: true,
+                  // Same rule, same shape as the primary above: disabled and silent is the SF-08
+                  // assertion, and this control had it too (`WN-184`).
+                  onPressed: declineBlocked != null ? null : widget.onCancel,
+                  disabledReason: declineBlocked,
+                  analyticsAction: 'request_cancel_started',
+                ),
+                children: <Widget>[
+                  Text(
+                    l10n.reqEyebrow.toUpperCase(),
+                    style: theme.extension<QTypography>()!.eyebrow.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.reqQuoteTitle,
+                      style: theme.textTheme.displaySmall,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    l10n.reqQuoteIntro,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  BookingQuoteContent(
+                    quote: value,
+                    selectedSlot: _slot,
+                    isAccepted: widget.isAccepted,
+                    isAwaitingPayment: widget.isAwaitingPayment,
+                    isBusy: widget.isBusy,
+                    onSlotSelected: (DateTime slot) =>
+                        setState(() => _slot = slot),
+                    onCheckPayment: widget.onCheckPayment,
+                  ),
+                  // **Before the price is accepted, not after.** Accepting settles the booking;
+                  // this is the last screen on which someone can still decline because they have
+                  // no ID to hand.
+                  if (value != null && !widget.isAccepted) ...<Widget>[
+                    const SizedBox(height: AppSpacing.sm),
+                    Semantics(
+                      container: true,
+                      label:
+                          '${l10n.reqQuoteBeforeTitle}. ${l10n.reqQuoteBeforeBody}',
+                      excludeSemantics: true,
+                      child: QCard(
+                        tone: QCardTone.tinted,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            SizedBox.square(
+                              dimension: MediaQuery.textScalerOf(
+                                context,
+                              ).scale(AppSizing.minTouchTarget),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.surface,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Center(
+                                  child: QIcon(
+                                    QIcons.information,
+                                    size: AppSizing.iconMd,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    l10n.reqQuoteBeforeTitle,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      color: theme.colorScheme.secondary,
+                                    ),
+                                  ),
+                                  Text(
+                                    l10n.reqQuoteBeforeBody,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

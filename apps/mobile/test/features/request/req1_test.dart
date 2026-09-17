@@ -107,17 +107,16 @@ void main() {
       await tester.pump();
 
       expect(
-        find.byType(QStepProgressBar),
+        find.byType(QStepDots),
         findsOneWidget,
         reason:
             'the technical note requires FND-1\'s component (DES-24), so the wizard reads '
-            'as the same product as onboarding',
+            'as the same product as onboarding — which is the discs the onboarding steps '
+            'carry, not the bar this screen used to draw alone',
       );
-      final QStepProgressBar bar = tester.widget<QStepProgressBar>(
-        find.byType(QStepProgressBar),
-      );
-      expect(bar.currentStep, 2);
-      expect(bar.totalSteps, 4);
+      final QStepDots dots = tester.widget<QStepDots>(find.byType(QStepDots));
+      expect(dots.currentStep, 2);
+      expect(dots.totalSteps, 4);
     });
 
     testWidgets('every step reports itself to the funnel', (
@@ -213,7 +212,27 @@ void main() {
       await tester.tap(find.text('Jurat'));
       await tester.pumpAndSettle();
 
+      // **Recorded, not advanced.** The reference ticks the card and leaves Continue to
+      // move on; advancing on the tap took the decision away from someone still reading
+      // the third option.
       expect(recorded?.act, NotarialAct.jurat);
+      expect(advanced, 0);
+
+      // With something chosen, Continue is what moves on — and until then it is
+      // unavailable rather than absent (SF-08).
+      await tester.pumpWidget(
+        wizard(
+          step: RequestStep.act,
+          draft: const RequestDraft(act: NotarialAct.jurat),
+          onAdvance: () => advanced++,
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Five acts above it, so it is reached rather than always on screen.
+      await tester.ensureVisible(find.byKey(const Key('request-act-continue')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('request-act-continue')));
+      await tester.pumpAndSettle();
       expect(advanced, 1);
     });
   });
@@ -427,7 +446,9 @@ void main() {
         int backs = 0;
         await tester.pumpWidget(wizard(step: step, onBack: () => backs++));
         await tester.pump();
-        await tester.tap(find.text('Back'));
+        // The header carries the control as a glyph now, as the onboarding steps do;
+        // its name is what a screen reader hears rather than what is drawn.
+        await tester.tap(find.bySemanticsLabel('Back'));
         await tester.pumpAndSettle();
         expect(backs, 1, reason: step.name);
       }

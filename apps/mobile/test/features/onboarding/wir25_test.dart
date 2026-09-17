@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/auth/http_auth_client.dart';
 import 'package:mobile/core/auth/session.dart';
 import 'package:mobile/core/shell/shell.dart';
@@ -302,30 +303,30 @@ void main() {
     });
   });
 
-  group(
-    'WIR25-T05 — the duplicate carries its address all the way (ONB-5 AC 3)',
-    () {
-      testWidgets('sign-in opens with the address already filled in', (
-        WidgetTester tester,
-      ) async {
-        // The route has always appended `?email=`; the screen has always ignored it, so
-        // "pre-filled" was never true (`WN-089`).
-        await tester.pumpWidget(
-          ProviderScope(
-            child: MaterialApp(
-              locale: AppLocale.english,
-              localizationsDelegates: AppL10n.localizationsDelegates,
-              supportedLocales: AppLocale.supported,
-              home: const LoginScreen(initialEmail: 'juan@example.ph'),
-            ),
+  group('WIR25-T05 — the duplicate carries its address all the way (ONB-5 AC 3)', () {
+    testWidgets('sign-in opens with the address already filled in', (
+      WidgetTester tester,
+    ) async {
+      // The route has always appended `?email=`; the screen has always ignored it, so
+      // "pre-filled" was never true (`WN-089`).
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            // The app's theme, because the screen reads a ThemeExtension from it —
+            // a bare MaterialApp has none and the eyebrow has nothing to draw with.
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            home: const LoginScreen(initialEmail: 'juan@example.ph'),
           ),
-        );
-        await tester.pump();
+        ),
+      );
+      await tester.pump();
 
-        expect(find.text('juan@example.ph'), findsOneWidget);
-      });
-    },
-  );
+      expect(find.text('juan@example.ph'), findsOneWidget);
+    });
+  });
 
   group('WIR25-T04 — resending goes to the anonymous route', () {
     test(

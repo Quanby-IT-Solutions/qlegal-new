@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/name_validation.dart';
 import 'package:mobile/features/onboarding/domain/registration_details.dart';
-import 'package:mobile/features/onboarding/presentation/widgets/your_name_form.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A screen 4 — Enter name (FR-ON-04, FR-ON-RES-02, SF-06, SF-07, SF-13, SF-19).
@@ -23,11 +24,22 @@ import 'package:mobile/shared/widgets/widgets.dart';
 ///
 /// The name rules are mirrored from the published `/api/v1` contract rather than invented
 /// — see [NameValidator], and the reason it matters.
+///
+/// **Four fields, where the reference draws two — and the four stay.** The board asks only
+/// for a first and a last name, and dropping the other two is what would make this screen
+/// fit a phone without scrolling. It is still the wrong trade: middle name and suffix are
+/// here because the Client asked for them (`WN-100`) and the product owner signed the
+/// deviation off on 2026-08-31 (`WN-137`), on the grounds that `apps/web` collects both and
+/// the two clients were otherwise filing different records for the same person — on a flow
+/// that goes on to check a government ID, where a Philippine middle name is part of the
+/// legal name. A signed-off requirement outranks a board's composition, so **this screen
+/// scrolls a little where the others do not.**
 class YourNameScreen extends StatefulWidget {
   const YourNameScreen({
     super.key,
     required this.onContinue,
     required this.onBack,
+    this.onSignIn,
     this.initialFirstName = '',
     this.initialMiddleName = '',
     this.initialLastName = '',
@@ -47,6 +59,9 @@ class YourNameScreen extends StatefulWidget {
   onContinue;
 
   final VoidCallback onBack;
+
+  /// The subordinate sign-in entry the reference draws under the primary action.
+  final VoidCallback? onSignIn;
 
   /// Restored from the draft store (FR-ON-RES-02).
   final String initialFirstName;
@@ -74,6 +89,15 @@ class YourNameScreen extends StatefulWidget {
   /// Whether the Google exchange is in flight.
   final bool isGoogleBusy;
 
+  /// The first screen of the create-your-account phase. See [QStepDots] on why the header
+  /// counts four while the funnel counts ten.
+  ///
+  /// **Four, not three.** The board writes "1 of 3" here, "2 of 4" on screen 5 and "4 of 4"
+  /// on screen 7; two of the three agree on four, and four is the number of screens the
+  /// phase actually has — name, email, verify, identity. The odd one out is this screen.
+  static const int phaseStep = 1;
+  static const int phaseLength = 4;
+
   @override
   State<YourNameScreen> createState() => _YourNameScreenState();
 }
@@ -85,11 +109,11 @@ class _YourNameScreenState extends State<YourNameScreen> {
   late final TextEditingController _middle = TextEditingController(
     text: widget.initialMiddleName,
   );
-  late final TextEditingController _suffix = TextEditingController(
-    text: widget.initialSuffix,
-  );
   late final TextEditingController _last = TextEditingController(
     text: widget.initialLastName,
+  );
+  late final TextEditingController _suffix = TextEditingController(
+    text: widget.initialSuffix,
   );
   final FocusNode _firstFocus = FocusNode();
   final FocusNode _lastFocus = FocusNode();
@@ -105,18 +129,18 @@ class _YourNameScreenState extends State<YourNameScreen> {
   @override
   void initState() {
     super.initState();
-    _first.addListener(_report);
-    _middle.addListener(_report);
-    _last.addListener(_report);
-    _suffix.addListener(_report);
+    _first.addListener(_onEdit);
+    _middle.addListener(_onEdit);
+    _last.addListener(_onEdit);
+    _suffix.addListener(_onEdit);
   }
 
-  void _report() => widget.onChanged?.call(
-    _first.text,
-    _middle.text,
-    _last.text,
-    _suffix.text,
-  );
+  /// Rebuilds as well as reports, because the readiness line below the fields is a
+  /// function of what is in them.
+  void _onEdit() {
+    setState(() {});
+    widget.onChanged?.call(_first.text, _middle.text, _last.text, _suffix.text);
+  }
 
   @override
   void dispose() {
@@ -128,6 +152,15 @@ class _YourNameScreenState extends State<YourNameScreen> {
     _lastFocus.dispose();
     super.dispose();
   }
+
+  /// Whether both required fields hold a name the contract will accept.
+  ///
+  /// **Reports, never predicts.** It is the same validator the submit path runs, so the
+  /// line under the fields cannot say "completed" about something that would then be
+  /// refused.
+  bool get _isReady =>
+      NameValidator.validate(_first.text) == null &&
+      NameValidator.validate(_last.text) == null;
 
   /// An optional field's message. It is never [NameProblem.empty] — that is what optional
   /// means — so the two remaining cases are the same words the required fields use.
@@ -183,6 +216,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
       QSemantics.announce(context, _messageFor(last, isFirst: false)!);
       return;
     }
+
     // Announced in the order they are read, so the message names the field above it.
     if (middle != null) {
       QSemantics.announce(context, _optionalMessage(middle)!);
@@ -203,6 +237,8 @@ class _YourNameScreenState extends State<YourNameScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final QTypography typography = theme.extension<QTypography>()!;
     final AppL10n l10n = context.l10n;
 
     return QAnalyticsStep(
@@ -212,61 +248,250 @@ class _YourNameScreenState extends State<YourNameScreen> {
       index: 4,
       count: 10,
       child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.sm,
-                  AppSpacing.md,
-                  AppSpacing.xl,
-                  0,
-                ),
-                child: RepaintBoundary(
-                  child: Row(
-                    key: const Key('your-name-header'),
-                    children: <Widget>[
-                      QBackControl(
-                        label: l10n.commonBack,
-                        onPressed: widget.onBack,
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: QStepProgressBar(
-                          currentStep: 4,
-                          totalSteps: 10,
-                          stepLabel: l10n.onbStepYourName,
-                          showStepLabel: false,
+        // The campaign band is pinned below the scroll view so FND-4's pill always floats
+        // over it rather than over a control. See [QCampaignFooter].
+        body: Column(
+          children: <Widget>[
+            Expanded(
+              child: SingleChildScrollView(
+                child: QReadableWidth(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      AppLayout.pageGutter,
+                      MediaQuery.paddingOf(context).top + AppSpacing.xxs,
+                      AppLayout.pageGutter,
+                      0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            key: const Key('your-name-header'),
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            runSpacing: AppSpacing.xs,
+                            children: <Widget>[
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  QBackControl(
+                                    label: l10n.commonBack,
+                                    onPressed: widget.onBack,
+                                    showLabel: false,
+                                  ),
+                                  const SizedBox(width: AppSpacing.xxs),
+                                  QBrandLockup(
+                                    height: AppSizing.brandLockupHeight,
+                                    semantics: QImageSemantics.informative(
+                                      l10n.appTitle,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              QStepDots(
+                                currentStep: YourNameScreen.phaseStep,
+                                totalSteps: YourNameScreen.phaseLength,
+                                label: l10n.onbAccountPhase(
+                                  YourNameScreen.phaseStep,
+                                  YourNameScreen.phaseLength,
+                                ),
+                                semanticLabel: l10n.onbAccountPhaseSpoken(
+                                  YourNameScreen.phaseStep,
+                                  YourNameScreen.phaseLength,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          l10n.onbCreateAccountEyebrow.toUpperCase(),
+                          style: typography.eyebrow.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          key: const Key('your-name-title'),
+                          l10n.onbYourNameHeadline,
+                          style: theme.textTheme.displayLarge,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          l10n.onbYourNameBody,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        if (widget.onUseGoogle != null) ...<Widget>[
+                          Center(
+                            child: GoogleSignInButton(
+                              onPressed: widget.isGoogleBusy
+                                  ? null
+                                  : widget.onUseGoogle,
+                              isLoading: widget.isGoogleBusy,
+                              semanticLabel: l10n.onbUseGoogleAction,
+                              loadingLabel: l10n.shellLoadingLabel,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          // SF-19: say what will be taken and what is gained, before
+                          // they commit.
+                          Text(
+                            l10n.onbUseGoogleHint,
+                            style: theme.textTheme.bodySmall,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        QTextField(
+                          label: l10n.onbFirstNameLabel,
+                          hintText: l10n.onbFirstNameHint,
+                          controller: _first,
+                          focusNode: _firstFocus,
+                          errorText: _messageFor(_firstProblem, isFirst: true),
+                          keyboardType: TextInputType.name,
+                          textCapitalization: TextCapitalization.words,
+                          autocorrect: false,
+                          textInputAction: TextInputAction.next,
+                          autofillHints: const <String>[
+                            AutofillHints.givenName,
+                          ],
+                          onSubmitted: (_) => _lastFocus.requestFocus(),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        QTextField(
+                          label: l10n.onbMiddleNameLabel,
+                          hintText: l10n.onbMiddleNameHint,
+                          controller: _middle,
+                          errorText: _optionalMessage(_middleProblem),
+                          keyboardType: TextInputType.name,
+                          textCapitalization: TextCapitalization.words,
+                          autocorrect: false,
+                          textInputAction: TextInputAction.next,
+                          autofillHints: const <String>[
+                            AutofillHints.middleName,
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        QTextField(
+                          label: l10n.onbLastNameLabel,
+                          hintText: l10n.onbLastNameHint,
+                          controller: _last,
+                          focusNode: _lastFocus,
+                          errorText: _messageFor(_lastProblem, isFirst: false),
+                          keyboardType: TextInputType.name,
+                          textCapitalization: TextCapitalization.words,
+                          autocorrect: false,
+                          textInputAction: TextInputAction.done,
+                          autofillHints: const <String>[
+                            AutofillHints.familyName,
+                          ],
+                          onSubmitted: (_) => _submit(),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        QTextField(
+                          label: l10n.onbSuffixLabel,
+                          hintText: l10n.onbSuffixHint,
+                          controller: _suffix,
+                          errorText: _optionalMessage(_suffixProblem),
+                          keyboardType: TextInputType.name,
+                          textCapitalization: TextCapitalization.words,
+                          autocorrect: false,
+                          textInputAction: TextInputAction.done,
+                          autofillHints: const <String>[
+                            AutofillHints.nameSuffix,
+                          ],
+                          onSubmitted: (_) => _submit(),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        QGuidanceSlot(
+                          key: const Key('your-name-last-content'),
+                          message: l10n.onbNameLegalNote,
+                          tone: QCardTone.tinted,
+                        ),
+                        if (_isReady) ...<Widget>[
+                          const SizedBox(height: AppSpacing.sm),
+                          _ReadyLine(message: l10n.onbYourNameReady),
+                        ],
+                        const SizedBox(height: AppSpacing.md),
+                        QButton.primary(
+                          key: const Key('your-name-primary'),
+                          label: l10n.onbContinueAction,
+                          onPressed: _submit,
+                          icon: Icons.arrow_forward,
+                          iconAlignment: IconAlignment.end,
+                          analyticsAction: 'continue_from_your_name',
+                        ),
+                        if (widget.onSignIn != null) ...<Widget>[
+                          const SizedBox(height: AppSpacing.xs),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primaryContainer,
+                              borderRadius: AppRadius.controlAll,
+                            ),
+                            child: QButton.tertiary(
+                              label: l10n.onbWelcomeSignInAction,
+                              onPressed: widget.onSignIn,
+                              fullWidth: true,
+                              analyticsAction: 'sign_in_from_your_name',
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.xs),
+                      ],
+                    ),
                   ),
                 ),
               ),
-              Expanded(
-                child: YourNameForm(
-                  fields: (
-                    first: _first,
-                    middle: _middle,
-                    last: _last,
-                    suffix: _suffix,
-                    firstFocus: _firstFocus,
-                    lastFocus: _lastFocus,
-                  ),
-                  errors: (
-                    first: _messageFor(_firstProblem, isFirst: true),
-                    middle: _optionalMessage(_middleProblem),
-                    last: _messageFor(_lastProblem, isFirst: false),
-                    suffix: _optionalMessage(_suffixProblem),
-                  ),
-                  onSubmit: _submit,
-                  onUseGoogle: widget.onUseGoogle,
-                  isGoogleBusy: widget.isGoogleBusy,
-                ),
-              ),
-            ],
-          ),
+            ),
+            const QCampaignFooter(),
+          ],
         ),
+      ),
+    );
+  }
+}
+
+/// "Required fields completed", with the tick the reference draws beside it.
+///
+/// **A live region, and one node.** It appears when the form becomes submittable, which is
+/// a state change a screen-reader user has no other way to notice — and read as two nodes
+/// it would announce a tick and then a sentence.
+class _ReadyLine extends StatelessWidget {
+  const _ReadyLine({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final QSemanticColors semantic = context.semanticColors;
+
+    return Semantics(
+      liveRegion: true,
+      label: message,
+      excludeSemantics: true,
+      child: Row(
+        children: <Widget>[
+          Icon(
+            Icons.check_circle,
+            size: AppSizing.iconMd,
+            color: semantic.success,
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Flexible(
+            child: Text(
+              message,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: semantic.success,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

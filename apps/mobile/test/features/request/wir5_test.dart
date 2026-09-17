@@ -149,34 +149,36 @@ void main() {
       expect(r.outcome, BookingInviteOutcome.notFoundOrExpired);
     });
 
-    testWidgets(
-      'the screen names who shared the link and where they practise',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(
-          screen(
-            const ResolvedBookingInvite(
-              outcome: BookingInviteOutcome.ready,
-              enpId: 'enp-1',
-              firstName: 'Maria',
-              lastName: 'Reyes',
-              city: 'Quezon City',
-              province: 'Metro Manila',
-            ),
+    testWidgets('the screen names who shared the link and where they practise', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        screen(
+          const ResolvedBookingInvite(
+            outcome: BookingInviteOutcome.ready,
+            enpId: 'enp-1',
+            firstName: 'Maria',
+            lastName: 'Reyes',
+            city: 'Quezon City',
+            province: 'Metro Manila',
           ),
-        );
-        final AppL10n l10n = AppL10n.of(
-          tester.element(find.byType(BookingInviteScreen)),
-        );
-        expect(find.text(l10n.bookInviteTitle), findsOneWidget);
-        expect(
-          find.text(
-            l10n.bookInviteBody('Maria Reyes', 'Quezon City, Metro Manila'),
-          ),
-          findsOneWidget,
-        );
-        expect(find.text(l10n.bookInviteContinue), findsOneWidget);
-      },
-    );
+        ),
+      );
+      final AppL10n l10n = AppL10n.of(
+        tester.element(find.byType(BookingInviteScreen)),
+      );
+      expect(find.text(l10n.bookInviteTitle), findsOneWidget);
+      // The reference gives the notary a card of their own: the name and the place are
+      // set apart rather than folded into one sentence, so the card still has to carry
+      // both — and the spoken label keeps them together for anyone who cannot see it.
+      expect(find.text('Maria Reyes'), findsOneWidget);
+      expect(find.text('Quezon City, Metro Manila'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Maria Reyes. Quezon City, Metro Manila')),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.bookInviteContinue), findsOneWidget);
+    });
   });
 
   // ───────────────────────────────────────────────────────────────────────────────────
@@ -255,8 +257,14 @@ void main() {
         l10n.bookInviteCheckingBody.toLowerCase(),
         contains("doesn't mean the link is wrong"),
       );
-      expect(find.text(l10n.commonContinue), findsOneWidget);
+      // The reference names the action for what it does rather than "Continue".
+      expect(find.text(l10n.shellRetryAction), findsOneWidget);
       expect(find.text(l10n.bookInviteFindNotary), findsOneWidget);
+      // SF-26 again, and the sentence that stops a second tap booking twice.
+      expect(
+        find.textContaining('No action has been taken on your behalf'),
+        findsOneWidget,
+      );
     });
 
     test(

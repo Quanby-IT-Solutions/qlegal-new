@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/auth/recovery.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/email_validation.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -94,20 +97,43 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
       index: 2,
       count: 2,
       child: Scaffold(
+        // The campaign band is pinned below everything so FND-4's pill floats over
+        // artwork rather than over a control. See [QCampaignFooter].
         body: SafeArea(
+          bottom: false,
           child: Column(
             children: <Widget>[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: widget.onBack,
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppLayout.pageGutter,
+                  AppSpacing.xxs,
+                  AppLayout.pageGutter,
+                  0,
+                ),
+                child: Row(
+                  key: const Key('recovery-email-header'),
+                  children: <Widget>[
+                    QBackControl(
+                      label: l10n.commonBack,
+                      onPressed: widget.onBack,
+                      showLabel: false,
+                    ),
+                    // Centred on the page rather than on what is left of it, so the back
+                    // control's width is held again on the far side.
+                    Expanded(
+                      child: Center(
+                        child: QBrandLockup(
+                          height: AppSizing.brandLockupHeight,
+                          semantics: QImageSemantics.informative(l10n.appTitle),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSizing.minTouchTarget),
+                  ],
                 ),
               ),
               Expanded(child: _sent ? _sentBody(l10n) : _formBody(l10n)),
+              const QCampaignFooter(),
             ],
           ),
         ),
@@ -118,55 +144,102 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
   Widget _formBody(AppL10n l10n) {
     final ThemeData theme = Theme.of(context);
 
-    return QFormLayout(
+    // **A scrolling page rather than [QFormLayout]'s pinned action.** The reference sets
+    // the security notice and the way back to the other routes *after* Send reset link;
+    // pinned, those land above a control that comes after them in the tree and focus then
+    // runs bottom-to-top through them (SF-30). The screen fits a phone, so the action is
+    // on screen anyway. Same reasoning as the sign-in screen.
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xl,
-        AppSpacing.sm,
-        AppSpacing.xl,
-        AppSpacing.xl,
+        AppLayout.pageGutter,
+        AppSpacing.xxs,
+        AppLayout.pageGutter,
+        AppSpacing.md,
       ),
-      primaryAction: QButton.primary(
-        key: const Key('recovery-email-primary'),
-        label: l10n.recoveryEmailAction,
-        onPressed: _busy ? null : _send,
-        isLoading: _busy,
-        loadingLabel: l10n.recoveryEmailSending,
-        disabledReason: _busy ? l10n.recoveryEmailSending : null,
-        analyticsAction: 'send_recovery_link',
+      child: QReadableWidth(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              l10n.authEyebrow.toUpperCase(),
+              textAlign: TextAlign.center,
+              style: theme.extension<QTypography>()!.eyebrow.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              key: const Key('recovery-email-title'),
+              l10n.recoveryEmailPromptTitle,
+              style: theme.textTheme.displaySmall,
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              l10n.recoveryEmailPromptBody,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            QTextField(
+              label: l10n.recoveryEmailFieldLabel,
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              textCapitalization: TextCapitalization.none,
+              autocorrect: false,
+              autofillHints: const <String>[AutofillHints.email],
+              // No placeholder: the reference uses one *instead of* a label, and this
+              // field already carries the label inside the box — "Email address" above
+              // "Enter your email address" is the same words twice, and at 310% the
+              // second line is the one that truncates.
+              leadingIcon: const Icon(Icons.email_outlined),
+              errorText: _error,
+              enabled: !_busy,
+              onChanged: (String _) {
+                if (_error != null) setState(() => _error = null);
+              },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            QButton.primary(
+              key: const Key('recovery-email-primary'),
+              label: l10n.recoveryEmailAction,
+              onPressed: _busy ? null : _send,
+              isLoading: _busy,
+              icon: Icons.arrow_forward,
+              iconAlignment: IconAlignment.end,
+              fullWidth: true,
+              loadingLabel: l10n.recoveryEmailSending,
+              disabledReason: _busy ? l10n.recoveryEmailSending : null,
+              analyticsAction: 'send_recovery_link',
+            ),
+            const SizedBox(height: AppSizing.minNeighbourSpacing),
+
+            // **Why the answer is the same whatever you type**, and the consequence of
+            // going through with it. The first is the reference's; the second was on this
+            // screen already and is still worth saying before the user commits, because
+            // finding a tablet signed out afterwards reads as something having gone wrong.
+            _SecurityNote(
+              key: const Key('recovery-email-last-content'),
+              lines: <String>[
+                l10n.recoveryPrivacyNotice,
+                l10n.recoverySignOutWarning,
+              ],
+            ),
+            const SizedBox(height: AppSizing.minNeighbourSpacing),
+            // SF-26: the way out when this address is not the one with the account.
+            QJourneyRow(
+              icon: QIcons.support,
+              title: l10n.recoveryAnotherMethod,
+              detail: l10n.recoveryIntro,
+              showDivider: true,
+              onTap: widget.onTryAnotherWay,
+              hint: l10n.recoveryIntro,
+            ),
+          ],
+        ),
       ),
-      children: <Widget>[
-        Text(
-          key: const Key('recovery-email-title'),
-          l10n.recoveryEmailPromptTitle,
-          style: theme.textTheme.headlineSmall,
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(l10n.recoveryEmailPromptBody, style: theme.textTheme.bodyLarge),
-        const SizedBox(height: AppSpacing.xl),
-
-        QTextField(
-          label: l10n.recoveryEmailFieldLabel,
-          controller: _email,
-          keyboardType: TextInputType.emailAddress,
-          textCapitalization: TextCapitalization.none,
-          autocorrect: false,
-          autofillHints: const <String>[AutofillHints.email],
-          errorText: _error,
-          enabled: !_busy,
-          onChanged: (String _) {
-            if (_error != null) setState(() => _error = null);
-          },
-        ),
-
-        const SizedBox(height: AppSpacing.lg),
-        // Said before the user commits, not after. Finding a tablet signed out afterwards
-        // reads as something having gone wrong.
-        QGuidanceSlot(
-          key: const Key('recovery-email-last-content'),
-          message: l10n.recoverySignOutWarning,
-          tone: QCardTone.tinted,
-        ),
-      ],
     );
   }
 
@@ -209,6 +282,75 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
         const SizedBox(height: AppSpacing.lg),
         Text(l10n.recoverySentNotArrived, style: theme.textTheme.titleMedium),
       ],
+    );
+  }
+}
+
+/// The tinted note the reference sets beneath the action: a tile, a rule, and body text.
+///
+/// **Body text, not a heading.** [QJourneyRow] would draw the first line bold, and these
+/// are two plain sentences of consequence rather than the name of something you can tap.
+class _SecurityNote extends StatelessWidget {
+  const _SecurityNote({super.key, required this.lines});
+
+  final List<String> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Semantics(
+      container: true,
+      child: QCard(
+        tone: QCardTone.tinted,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SizedBox.square(
+              // Scales with the text beside it, so the tile does not become a stamp next
+              // to four lines at 200%.
+              dimension: MediaQuery.textScalerOf(
+                context,
+              ).scale(AppSizing.minTouchTarget),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: AppRadius.controlAll,
+                ),
+                child: Center(
+                  child: QIcon(QIcons.shieldCheck, size: AppSizing.iconMd),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Container(
+              width: AppSizing.borderWidth,
+              height: MediaQuery.textScalerOf(
+                context,
+              ).scale(AppSizing.minTouchTarget),
+              color: theme.colorScheme.outlineVariant,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (final String line in lines) ...<Widget>[
+                    if (line != lines.first)
+                      const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      line,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

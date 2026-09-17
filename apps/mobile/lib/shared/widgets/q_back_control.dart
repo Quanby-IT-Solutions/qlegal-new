@@ -44,6 +44,12 @@ class QBackControl extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
+      // **The action, not only the role.** `excludeSemantics` drops everything beneath
+      // this node — including the `InkWell`'s tap action — so without handing the action
+      // up, the node announced itself as a button that assistive technology could not
+      // activate: VoiceOver and TalkBack would say "Back, button" and do nothing when
+      // double-tapped. Every screen in the app draws this control.
+      onTap: onPressed,
       excludeSemantics: true,
       child: QTapTarget(
         child: Material(

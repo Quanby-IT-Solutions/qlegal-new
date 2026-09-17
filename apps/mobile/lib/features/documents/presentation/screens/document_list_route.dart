@@ -285,6 +285,10 @@ class DocumentListRoute extends ConsumerWidget {
             // Still none: rendering a PDF's pages in-app is a separate job. The screen no
             // longer stops there, though — see `onOpen`.
             pageCount: 1,
+            // What the list already knows, so the preview's summary card does not have to
+            // ask for it again — or invent it.
+            status: document.status,
+            updatedAt: document.updatedAt,
           ),
           // **Only where the file can be found.** The list is three lists — appointments,
           // review requests and quicksign projects — and their ids are not

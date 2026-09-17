@@ -37,20 +37,64 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get onbWelcomeGreeting => 'Not an ad. An experience.';
-
-  @override
-  String get onbWelcomeIntro =>
-      'See how online notarization fits into life from anywhere.';
+  String get campaignAnywhereInPh => 'Anywhere in the Philippines';
 
   @override
   String get campaignFromSiargao => 'From Siargao. Notarized.';
 
   @override
-  String get onbWelcomeReassurance => 'From Siargao. Notarized.';
+  String get onbWelcomeHeadline => 'Let\'s make notarization simple.';
 
   @override
-  String get onbWelcomeAction => 'Continue to NotarioPH';
+  String get onbWelcomeBody =>
+      'Complete important transactions online with clear guidance and a commissioned notary.';
+
+  @override
+  String get onbStepUploadTitle => 'Upload your document';
+
+  @override
+  String get onbStepVerifyTitle => 'Verify your identity';
+
+  @override
+  String get onbStepNotaryTitle => 'Meet with your notary';
+
+  @override
+  String get onbStepReceiveTitle => 'Receive your document';
+
+  @override
+  String get onbWelcomeAction => 'Get started';
+
+  @override
+  String get onbHowItWorksHeadline => 'How online notarization works';
+
+  @override
+  String get onbHowItWorksBody =>
+      'A simple 4-step process to complete your notarization securely, wherever you are in the Philippines.';
+
+  @override
+  String onbHowItWorksPhase(int current, int total) {
+    return 'Step $current of $total';
+  }
+
+  @override
+  String onbHowItWorksPhaseSpoken(int current, int total) {
+    return 'Step $current of $total, getting started';
+  }
+
+  @override
+  String get onbHowStepUploadLine => 'Choose a PDF, JPG or PNG.';
+
+  @override
+  String get onbHowStepVerifyLine => 'A quick ID and face check.';
+
+  @override
+  String get onbHowStepNotaryLine => 'Join at your scheduled time.';
+
+  @override
+  String get onbHowStepReceiveLine => 'Download it safely online.';
+
+  @override
+  String get onbHowItWorksContinue => 'Continue';
 
   @override
   String get onbHowItWorksTitle => 'Let\'s make notarization simple.';
@@ -181,7 +225,7 @@ class AppL10nEn extends AppL10n {
   String get onbConsentAssuranceCompliant => 'Legally compliant';
 
   @override
-  String get onbIdCaptureTitle => 'Take a photo of your ID';
+  String get onbIdCaptureTitle => 'Capture your ID';
 
   @override
   String get onbIdCaptureInstruction => 'Place your ID inside the frame.';
@@ -196,7 +240,7 @@ class AppL10nEn extends AppL10n {
   String get onbIdCaptureTipReadable => 'Make sure text is readable';
 
   @override
-  String get onbLivenessTitle => 'One last quick check';
+  String get onbLivenessTitle => 'Get ready to verify your face.';
 
   @override
   String get onbLivenessSubtitle =>
@@ -470,9 +514,6 @@ class AppL10nEn extends AppL10n {
       'You are offline. Your work is saved.';
 
   @override
-  String get onbWelcomeSignInPrompt => 'Already have an account?';
-
-  @override
   String get onbWelcomeSignInAction => 'Sign in';
 
   @override
@@ -521,6 +562,46 @@ class AppL10nEn extends AppL10n {
   String get onbChooseOptionTitle => 'What would you like to do today?';
 
   @override
+  String get onbChooseOptionEyebrow => 'Get started with NotarioPH';
+
+  @override
+  String get onbChooseOptionHeadline => 'Choose an option.';
+
+  @override
+  String get onbChooseOptionBody =>
+      'Tell us what you need today so we can guide you to the right next step.';
+
+  @override
+  String onbChooseOptionPhase(int current, int total) {
+    return 'Step $current of $total';
+  }
+
+  @override
+  String onbChooseOptionPhaseSpoken(int current, int total) {
+    return 'Step $current of $total, getting started';
+  }
+
+  @override
+  String get onbIntentNotarizeDetail =>
+      'Start a new online notarization request.';
+
+  @override
+  String get onbIntentSignDetail => 'Sign a document that is ready for you.';
+
+  @override
+  String get onbIntentInvitedDetail => 'Open a signing invitation sent to you.';
+
+  @override
+  String get onbIntentExploreDetail => 'Look around first. No ID needed yet.';
+
+  @override
+  String get onbChooseOptionContinue => 'Continue';
+
+  @override
+  String get onbChooseOptionNoChoiceYet =>
+      'Choose an option above to continue.';
+
+  @override
   String get onbChooseOptionIntro =>
       'This helps us personalize your experience.';
 
@@ -548,6 +629,29 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbYourNameTitle => 'What\'s your name?';
+
+  @override
+  String get onbCreateAccountEyebrow => 'Create your account';
+
+  @override
+  String get onbYourNameHeadline => 'Your name.';
+
+  @override
+  String get onbYourNameBody =>
+      'We\'ll use your name for your NotarioPH account and to personalize your experience.';
+
+  @override
+  String onbAccountPhase(int current, int total) {
+    return 'Step $current of $total';
+  }
+
+  @override
+  String onbAccountPhaseSpoken(int current, int total) {
+    return 'Step $current of $total, creating your account';
+  }
+
+  @override
+  String get onbYourNameReady => 'Required fields completed';
 
   @override
   String get onbYourNameIntro => 'Let\'s start with the basics.';
@@ -601,6 +705,50 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbYourEmailTitle => 'What\'s your email?';
+
+  @override
+  String get onbYourEmailHeadline => 'Your email.';
+
+  @override
+  String get onbYourEmailBody =>
+      'We\'ll use your email for account access and important updates. Create a secure password to keep your account safe.';
+
+  @override
+  String get onbConfirmPasswordLabel => 'Confirm password';
+
+  @override
+  String get onbConfirmPasswordHint => 'Type your password again';
+
+  @override
+  String get onbPasswordMismatch =>
+      'Those two passwords are different. Please check both.';
+
+  @override
+  String onbPasswordRuleMetSpoken(String rule) {
+    return 'Done: $rule';
+  }
+
+  @override
+  String onbPasswordRuleUnmetSpoken(String rule) {
+    return 'Still needed: $rule';
+  }
+
+  @override
+  String get onbPasswordRulesTitle => 'Your password must have:';
+
+  @override
+  String onbPasswordRuleLength(int count) {
+    return 'At least $count characters';
+  }
+
+  @override
+  String get onbPasswordRuleMatch => 'The same in both boxes';
+
+  @override
+  String get onbAccountValidTitle => 'Your account details are valid!';
+
+  @override
+  String get onbAccountValidBody => 'You\'re all set to continue.';
 
   @override
   String get onbYourEmailIntro =>
@@ -657,9 +805,42 @@ class AppL10nEn extends AppL10n {
   String get onbVerifyResend => 'Resend email';
 
   @override
+  String onbVerifyResendWait(int seconds) {
+    return 'You can ask for a new code in ${seconds}s.';
+  }
+
+  @override
   String onbVerifyResendIn(int seconds) {
     return 'Resend email in ${seconds}s';
   }
+
+  @override
+  String get onbVerifyEyebrow => 'Verify your account';
+
+  @override
+  String get onbVerifyHeadline => 'Verify your email.';
+
+  @override
+  String onbVerifySentToEmail(String email) {
+    return 'We\'ve sent a verification email to $email.';
+  }
+
+  @override
+  String get onbVerifyCodeInstruction =>
+      'Enter the 6-digit code from the email to confirm your email address.';
+
+  @override
+  String get onbVerifyOpenAppTitle => 'Open your email app';
+
+  @override
+  String get onbVerifyOpenAppDetail =>
+      'Tap Open Email below to find the verification message.';
+
+  @override
+  String get onbVerifyContinue => 'Continue';
+
+  @override
+  String get onbVerifyCodeIncomplete => 'Enter all 6 digits to continue.';
 
   @override
   String get onbVerifyChangeEmail => 'Change email';
@@ -704,11 +885,82 @@ class AppL10nEn extends AppL10n {
   String get onbAssuranceListLabel => 'What this means for you';
 
   @override
-  String get onbAcceptedIdsHeading => 'IDs we accept';
+  String get onbIdentityEyebrow => 'Almost there';
+
+  @override
+  String get onbIdentityHeadline => 'Verify your identity.';
+
+  @override
+  String get onbIdentityBody =>
+      'Identity verification keeps your notarization secure and legally compliant. It helps us confirm you are you, protects against fraud, and meets regulatory requirements in the Philippines.';
+
+  @override
+  String get onbAcceptedIdsSubtitle =>
+      'You may use any of the following valid and unexpired IDs:';
+
+  @override
+  String get onbProtectionHeading => 'Your information is protected';
+
+  @override
+  String get onbProtectionEncryptedTitle => 'Secure & encrypted';
+
+  @override
+  String get onbProtectionEncryptedDetail =>
+      'Your data is protected with industry-standard encryption and stored securely.';
+
+  @override
+  String get onbProtectionPurposeTitle => 'Used only for verification';
+
+  @override
+  String get onbProtectionPurposeDetail =>
+      'Your information is used solely to verify your identity and will not be used for other purposes.';
+
+  @override
+  String get onbProtectionSafeguardsTitle =>
+      'Reviewed under privacy safeguards';
+
+  @override
+  String get onbProtectionSafeguardsDetail =>
+      'Handled by licensed notaries and in compliance with applicable data privacy laws in the Philippines.';
+
+  @override
+  String get onbWhatNextHeading => 'What happens next?';
+
+  @override
+  String get onbWhatNextCaptureTitle => 'Capture your ID';
+
+  @override
+  String get onbWhatNextCaptureDetail => 'Take a clear photo of your valid ID.';
+
+  @override
+  String get onbWhatNextLivenessTitle => 'Take a liveness check';
+
+  @override
+  String get onbWhatNextLivenessDetail =>
+      'A quick selfie to confirm you\'re a real person.';
+
+  @override
+  String get onbWhatNextReviewTitle => 'Finish review';
+
+  @override
+  String get onbWhatNextReviewDetail =>
+      'We\'ll verify your information and notify you shortly.';
+
+  @override
+  String get onbAcceptedIdsHeading => 'Supported Government IDs';
 
   @override
   String get onbAcceptedIdsUnavailable =>
       'We\'ll show the full list of accepted IDs here. In the meantime, our team can tell you whether yours will work.';
+
+  @override
+  String get onbAcceptedIdDriversLicense => 'Driver\'s License';
+
+  @override
+  String get onbAcceptedIdPassport => 'Passport';
+
+  @override
+  String get onbAcceptedIdPhilsys => 'PhilSys ID (National ID)';
 
   @override
   String get onbConsentLabel =>
@@ -745,19 +997,42 @@ class AppL10nEn extends AppL10n {
   String get onbStepIdentityIntro => 'Identity intro';
 
   @override
-  String get onbIdCaptureIntro => 'Place your ID inside the frame.';
+  String get onbIdCaptureIntro =>
+      'Place the front of your ID inside the frame.';
+
+  @override
+  String get onbIdCaptureBackIntro =>
+      'Place the back of your ID inside the frame.';
 
   @override
   String get onbIdCaptureBackTitle => 'Now the back of your ID';
 
   @override
-  String get onbIdTipCorners => 'Make sure all corners are visible';
+  String get onbIdTipCorners => 'Full ID visible';
+
+  @override
+  String get onbIdTipCornersDetail =>
+      'Make sure all corners are inside the frame.';
 
   @override
   String get onbIdTipGlare => 'Avoid glare and shadows';
 
   @override
-  String get onbIdTipReadable => 'Make sure text is readable';
+  String get onbIdTipGlareDetail => 'Use good lighting for a clear photo.';
+
+  @override
+  String get onbIdTipReadable => 'Text must be readable';
+
+  @override
+  String get onbIdTipReadableDetail =>
+      'Ensure the details are clear and in focus.';
+
+  @override
+  String get onbIdFlash => 'Flash';
+
+  @override
+  String get onbIdSampleLabel =>
+      'Example: a government ID placed inside the capture frame';
 
   @override
   String get onbIdTipsLabel => 'Tips for a good photo';
@@ -766,7 +1041,7 @@ class AppL10nEn extends AppL10n {
   String get onbIdTakePhoto => 'Take photo';
 
   @override
-  String get onbIdChooseFromGallery => 'Choose from gallery';
+  String get onbIdChooseFromGallery => 'Upload from gallery';
 
   @override
   String get onbIdReviewTitle => 'Does this look right?';
@@ -827,7 +1102,38 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbLivenessIntro =>
-      'Look at the camera and follow the instructions.';
+      'We\'ll check that you\'re a real person to keep your documents and identity safe.';
+
+  @override
+  String get onbLivenessEyebrow => 'Liveness check';
+
+  @override
+  String get onbLivenessPrepCentreTitle => 'Center your face';
+
+  @override
+  String get onbLivenessPrepCentreDetail =>
+      'Position your face within the frame.';
+
+  @override
+  String get onbLivenessPrepCameraTitle => 'Look at the camera';
+
+  @override
+  String get onbLivenessPrepCameraDetail =>
+      'Keep a neutral, natural expression.';
+
+  @override
+  String get onbLivenessPrepTurnTitle => 'Turn your head when prompted';
+
+  @override
+  String get onbLivenessPrepTurnDetail =>
+      'We\'ll ask you to look left and right.';
+
+  @override
+  String get onbLivenessDurationTitle => 'This only takes a few seconds.';
+
+  @override
+  String get onbLivenessDurationBody =>
+      'It helps us prevent fraud and keep your notarization secure.';
 
   @override
   String get onbLivenessStepCentre => 'Look straight at the camera.';
@@ -881,10 +1187,10 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbLivenessAssistedBody =>
-      'If this check is difficult, a member of our team can verify you directly. It takes a few minutes and works the same way.';
+      'Takes a few minutes and works the same way.';
 
   @override
-  String get onbLivenessAssistedAction => 'Verify with our team instead';
+  String get onbLivenessAssistedAction => 'I need human assistance';
 
   @override
   String get onbLivenessAssistedRequested =>
@@ -921,7 +1227,7 @@ class AppL10nEn extends AppL10n {
   String get onbStepCompleted => 'Completed';
 
   @override
-  String get mfaTitle => 'Enter your code';
+  String get mfaTitle => 'Verify it\'s you.';
 
   @override
   String mfaSentTo(String email) {
@@ -947,8 +1253,25 @@ class AppL10nEn extends AppL10n {
   String get mfaResendAnnouncement => 'A new code is on its way.';
 
   @override
-  String get mfaReassurance =>
-      'Take your time — this code won\'t expire for 5 minutes.';
+  String get mfaVerifyAction => 'Verify';
+
+  @override
+  String get mfaTryAnotherMethod => 'Try another method';
+
+  @override
+  String mfaCodeExpiresIn(String countdown) {
+    return 'Code expires in $countdown';
+  }
+
+  @override
+  String get mfaProtectedTitle => 'Your account is protected';
+
+  @override
+  String get mfaProtectedDetail =>
+      'We use multi-factor authentication to keep your information secure.';
+
+  @override
+  String get mfaErrorWrongCodeTitle => 'That code isn\'t working.';
 
   @override
   String get mfaErrorWrongCode =>
@@ -976,13 +1299,19 @@ class AppL10nEn extends AppL10n {
       'Signing in on this app isn\'t finished yet, so we can\'t send or check codes here. Get help and we\'ll sort it out with you.';
 
   @override
-  String get signInTitle => 'Welcome back';
+  String get signInTitle => 'Welcome back.';
 
   @override
-  String get signInSubtitle => 'Sign in to continue';
+  String get signInSubtitle => 'Sign in to continue with NotarioPH.';
 
   @override
   String get signInAction => 'Sign in';
+
+  @override
+  String get authEyebrow => 'Anywhere in the Philippines';
+
+  @override
+  String get signInForgotPassword => 'Forgot password?';
 
   @override
   String get signInPasswordLabel => 'Password';
@@ -1003,7 +1332,7 @@ class AppL10nEn extends AppL10n {
   String get signInNoAccountPrompt => 'Don\'t have an account?';
 
   @override
-  String get signInCreateAccountAction => 'Sign Up';
+  String get signInCreateAccountAction => 'Create an account';
 
   @override
   String get signInOrDivider => 'or';
@@ -1039,17 +1368,18 @@ class AppL10nEn extends AppL10n {
   String get recoveryEntry => 'Can\'t get in?';
 
   @override
-  String get recoveryTitle => 'Can\'t get in?';
+  String get recoveryTitle => 'Recover your account';
 
   @override
   String get recoveryIntro =>
-      'No problem. Choose the way that\'s easiest for you.';
+      'Regain access to your NotarioPH account through any of the available recovery methods.';
 
   @override
-  String get recoveryEmailTitle => 'Reset by email';
+  String get recoveryEmailTitle => 'Reset password by email';
 
   @override
-  String get recoveryEmailSubtitle => 'We\'ll send you a simple link';
+  String get recoveryEmailSubtitle =>
+      'We\'ll send a secure link to your registered email address.';
 
   @override
   String get recoveryCallTitle => 'Call us and we\'ll help';
@@ -1074,21 +1404,32 @@ class AppL10nEn extends AppL10n {
       'Chat isn\'t switched on in the app yet';
 
   @override
+  String get recoveryRecommended => 'Recommended';
+
+  @override
+  String get recoveryNoAccessTitle =>
+      'No longer have access to your usual recovery method?';
+
+  @override
+  String get recoveryNoAccessDetail =>
+      'You can contact our support team for further assistance and account verification.';
+
+  @override
   String get recoveryUnavailableHint =>
       'Use one of the other options above and we\'ll help you from there.';
 
   @override
-  String get recoveryEmailPromptTitle => 'What\'s your email address?';
+  String get recoveryEmailPromptTitle => 'Reset your password';
 
   @override
   String get recoveryEmailPromptBody =>
-      'We\'ll send a link to this address so you can set a new password.';
+      'Enter your email address and we\'ll send you a password reset link if it\'s associated with a NotarioPH account.';
 
   @override
   String get recoveryEmailFieldLabel => 'Email address';
 
   @override
-  String get recoveryEmailAction => 'Send the link';
+  String get recoveryEmailAction => 'Send reset link';
 
   @override
   String get recoveryEmailSending => 'Sending your link';
@@ -1123,6 +1464,13 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t send the link just now. Try again, or use one of the other ways in.';
 
   @override
+  String get recoveryPrivacyNotice =>
+      'For your security, we don\'t reveal whether an account exists with this email address.';
+
+  @override
+  String get recoveryAnotherMethod => 'I need another recovery method';
+
+  @override
   String get recoveryEmailInvalid =>
       'That doesn\'t look like an email address. It should look like juan@example.com.';
 
@@ -1131,50 +1479,77 @@ class AppL10nEn extends AppL10n {
 
   @override
   String homeGreetingMorning(String name) {
-    return 'Good morning, $name';
+    return 'Good morning, $name!';
   }
 
   @override
   String homeGreetingAfternoon(String name) {
-    return 'Good afternoon, $name';
+    return 'Good afternoon, $name!';
   }
 
   @override
   String homeGreetingEvening(String name) {
-    return 'Good evening, $name';
+    return 'Good evening, $name!';
   }
 
   @override
-  String get homeGreetingNoName => 'Welcome back';
+  String get homeGreetingNoName => 'Welcome back!';
 
   @override
   String get homeGreetingSubtitle =>
-      'Guidance is available whenever you need it.';
+      'Ready to get things notarized today? We\'re here to make it simple.';
 
   @override
-  String get homePrimaryTitle => 'Need a document notarized?';
+  String get homePrimaryTitle => 'Start a notarization.';
 
   @override
-  String get homePrimaryAction => 'Start notarization';
+  String get homePrimaryAction => 'Start a notarization';
 
   @override
   String get homeDocumentsTitle => 'Your notarizations';
 
   @override
-  String get homeDocumentsSeeAll => 'See all';
+  String get homeDocumentsSeeAll => 'View all';
 
   @override
-  String get homeHelpTitle => 'Need help?';
+  String get homeHeroEyebrow => 'Same Nadine. A bigger tomorrow.';
 
   @override
-  String get homeHelpSubtitle => 'Talk to NotarioPH support';
+  String get homePrimaryBody =>
+      'Get your documents notarized online, anywhere in the Philippines.';
 
   @override
-  String get homeEmptyDocumentsTitle => 'Nothing here yet';
+  String get homeSectionInProgress => 'In Progress';
+
+  @override
+  String get homeSectionCompleted => 'Completed';
+
+  @override
+  String get homeFirstTitle => 'Start your first notarization.';
+
+  @override
+  String get homeFirstBody =>
+      'Upload your document, verify your identity, meet with a notary online, and get your notarized document — all in one place.';
+
+  @override
+  String get homeAssuranceSafeTitle => 'Safe and secure';
+
+  @override
+  String get homeAssuranceSafeDetail => 'Your information is protected.';
+
+  @override
+  String get homeAssuranceFastTitle => 'Fast and convenient';
+
+  @override
+  String get homeAssuranceFastDetail => 'Complete your notarization online.';
+
+  @override
+  String get homeEmptyDocumentsTitle =>
+      'You don\'t have any notarization activity yet.';
 
   @override
   String get homeEmptyDocumentsBody =>
-      'When you notarize or sign something, it will appear here so you can find it again.';
+      'Get started by creating a new notarization request. Your documents and completed notarizations will appear here.';
 
   @override
   String get verifyNeededTitle => 'We need to check who you are first';
@@ -1199,10 +1574,11 @@ class AppL10nEn extends AppL10n {
   String get statusWaitingForNotary => 'Waiting for notary';
 
   @override
-  String get docAddTitle => 'Upload your document';
+  String get docAddTitle => 'Add document';
 
   @override
-  String get docAddIntro => 'Accepted formats: PDF, JPG, PNG.';
+  String get docAddIntro =>
+      'Choose how you\'d like to provide your document. Make sure it\'s clear, complete, and easy to read.';
 
   @override
   String get docSourcePhotosTitle => 'Take a photo';
@@ -1221,6 +1597,37 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get docSourceCloudSubtitle => 'Pick from your cloud files';
+
+  @override
+  String get docAddEyebrow => 'Add document';
+
+  @override
+  String get docFactsFormatsTitle => 'Supported formats';
+
+  @override
+  String get docFactsFormatsDetail => 'PDF, Word documents, and photos.';
+
+  @override
+  String get docFactsSizeTitle => 'Maximum file size';
+
+  @override
+  String docFactsSizeDetail(String limit) {
+    return 'Up to $limit per document.';
+  }
+
+  @override
+  String get docFactsClearTitle => 'Make sure it\'s clear';
+
+  @override
+  String get docFactsClearDetail =>
+      'The document should be complete, in focus, and all information should be visible and readable.';
+
+  @override
+  String get docFactsSafetyTitle => 'Checked before your notary sees it';
+
+  @override
+  String get docFactsSafetyDetail =>
+      'We check every file for safety before your notary sees it.';
 
   @override
   String get docLimitsTypesOnly =>
@@ -1260,7 +1667,24 @@ class AppL10nEn extends AppL10n {
       'That file seems to be empty. Open it to check it saved properly, then try again.';
 
   @override
-  String get docCaptureTitle => 'Photograph your pages';
+  String get docCaptureTitle => 'Review captured pages';
+
+  @override
+  String get docCaptureEyebrow => 'Upload document';
+
+  @override
+  String get docCaptureSubtitle =>
+      'Make sure the pages are in the correct order and all information is clear and readable.';
+
+  @override
+  String get docCaptureAddAnother => 'Add another page';
+
+  @override
+  String get docCaptureAddAnotherDetail => 'Capture more pages if needed.';
+
+  @override
+  String get docCaptureConfirm =>
+      'Please confirm the pages are in the correct order and all details are clear and readable.';
 
   @override
   String docCapturePageCount(num count) {
@@ -1356,10 +1780,19 @@ class AppL10nEn extends AppL10n {
   String get docTypePhoto => 'Photo';
 
   @override
-  String get docListTitle => 'My Documents';
+  String get docListTitle => 'My documents';
 
   @override
   String get docListSearchHint => 'Search documents';
+
+  @override
+  String get docListSubtitle =>
+      'Manage your notarization requests in one place.';
+
+  @override
+  String docListSeeAll(int count) {
+    return 'See all ($count)';
+  }
 
   @override
   String get docListFilterAll => 'All';
@@ -1520,6 +1953,26 @@ class AppL10nEn extends AppL10n {
   String get docListGetHelp => 'Get help with this';
 
   @override
+  String get docListOfflineTitle => 'You\'re offline.';
+
+  @override
+  String get docListOfflineBody =>
+      'You may be viewing cached information. Some details may be outdated.';
+
+  @override
+  String docListLastUpdated(String when) {
+    return 'Last updated: $when';
+  }
+
+  @override
+  String get docListLastUpdatedUnknown =>
+      'We don\'t know when this list was last updated.';
+
+  @override
+  String get docListLastUpdatedBody =>
+      'Connect to the internet to see the latest documents and updates.';
+
+  @override
   String docListOfflineNotice(String when) {
     return 'You\'re offline. This list was last updated $when and may not be current.';
   }
@@ -1615,6 +2068,18 @@ class AppL10nEn extends AppL10n {
   String get docPreviewOpening => 'Getting your document…';
 
   @override
+  String get docPreviewUnavailableTitle => 'Preview unavailable';
+
+  @override
+  String get docPreviewUnavailableReassurance =>
+      'You can still proceed with your notarization. The document will be securely processed during your session.';
+
+  @override
+  String docPreviewLastUpdated(String when) {
+    return 'Last updated: $when';
+  }
+
+  @override
   String get docPreviewUnavailable => 'We can\'t show this document yet';
 
   @override
@@ -1697,11 +2162,14 @@ class AppL10nEn extends AppL10n {
   String get reqStepReview => 'Check and confirm';
 
   @override
-  String get reqActTitle => 'What does this document need?';
+  String get reqActTitle => 'Choose the notarial act';
 
   @override
   String get reqActIntro =>
-      'Choose the one that matches what you were asked for. If you\'re not sure, we can explain the difference.';
+      'Select the type of notarial act you need. If you\'re not sure, we can help you.';
+
+  @override
+  String get reqEyebrow => 'New notarization request';
 
   @override
   String get reqActCompare => 'What\'s the difference?';
@@ -1762,7 +2230,15 @@ class AppL10nEn extends AppL10n {
       'Use this when the person receiving the document asked for a witness rather than a notarization.';
 
   @override
-  String get reqModeTitle => 'How would you like to meet your notary?';
+  String get reqModeTitle => 'Choose your session mode';
+
+  @override
+  String get reqModeIntro =>
+      'Select how you want the notarization to happen. Availability may depend on your document type and the notary\'s schedule.';
+
+  @override
+  String get reqModeNextStep =>
+      'You can review notary schedule availability in the next step.';
 
   @override
   String get reqModeRemoteLabel => 'Online';
@@ -1882,7 +2358,23 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get reqReviewTitle => 'Check this over before you pay';
+  String get reqReviewTitle => 'Review your request';
+
+  @override
+  String get reqReviewIntro =>
+      'Confirm the details below before submitting your notarization request.';
+
+  @override
+  String get reqReviewEdit => 'Edit';
+
+  @override
+  String reqReviewEditHint(String field) {
+    return 'Change $field';
+  }
+
+  @override
+  String get reqReviewNoChargeYet =>
+      'You won\'t be charged yet. Fees are only charged after you accept a notary quote.';
 
   @override
   String get reqReviewDocument => 'Document';
@@ -1953,7 +2445,7 @@ class AppL10nEn extends AppL10n {
   String get reqReviewSend => 'Send request';
 
   @override
-  String get reqSentTitle => 'Your request is with the notary';
+  String get reqSentTitle => 'Request sent';
 
   @override
   String reqSentReference(String reference) {
@@ -1962,28 +2454,83 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqSentBody =>
-      'We will tell you as soon as they send a price. Nothing is charged yet.';
+      'Our notary or service team will review your request and send you a quote or next step notification soon.';
+
+  @override
+  String get reqSentSubtitle =>
+      'Your notarization request has been submitted successfully.';
+
+  @override
+  String get reqSentReferenceLabel => 'Request reference';
+
+  @override
+  String get reqSentNoChargeTitle => 'No charge has been made yet';
+
+  @override
+  String get reqSentNoChargeBody =>
+      'You will only be charged once you accept a quote from our notary, or when applicable based on the selected service.';
+
+  @override
+  String get reqSentNextTitle => 'What happens next?';
+
+  @override
+  String get reqSentNextReviewTitle => 'Request review';
+
+  @override
+  String get reqSentNextReviewDetail =>
+      'Our notary or service team will review your document and details.';
+
+  @override
+  String get reqSentNextQuoteTitle => 'Receive quote or schedule';
+
+  @override
+  String get reqSentNextQuoteDetail =>
+      'You\'ll get a notification with a quote or proposed schedule, if needed.';
+
+  @override
+  String get reqSentNextProceedTitle => 'Proceed when ready';
+
+  @override
+  String get reqSentNextProceedDetail =>
+      'Once you accept the quote (if applicable), we\'ll guide you through the next steps.';
+
+  @override
+  String get reqSentContinue => 'Continue to dashboard';
 
   @override
   String get reqSentAlready =>
       'You had already sent this one, so we did not send it twice.';
 
   @override
-  String get reqQuoteTitle => 'Your price';
+  String get reqQuoteTitle => 'Review your quote';
+
+  @override
+  String get reqQuoteIntro =>
+      'The notary has reviewed your request and provided the available quote.';
+
+  @override
+  String get reqQuoteFeesTitle => 'Notarial fees';
+
+  @override
+  String get reqQuoteBeforeTitle => 'Before your session';
+
+  @override
+  String get reqQuoteBeforeBody =>
+      'Please bring a valid government-issued ID and the original document to be notarized.';
 
   @override
   String get reqQuoteWaiting =>
       'Your notary has not sent a price yet. We will let you know when they do.';
 
   @override
-  String get reqQuoteAccept => 'Accept this price';
+  String get reqQuoteAccept => 'Accept quote';
 
   @override
   String get reqQuoteAccepted =>
       'Price accepted. We will take you to payment next.';
 
   @override
-  String get reqQuoteCancel => 'Decline this price';
+  String get reqQuoteCancel => 'Decline';
 
   @override
   String get reqCancelTitle => 'Cancel this request?';
@@ -2023,7 +2570,7 @@ class AppL10nEn extends AppL10n {
       'Turn off your VPN and check again — it hides where you really are, and a notary has to know.';
 
   @override
-  String get supChatTitle => 'Message us';
+  String get supChatTitle => 'Support chat';
 
   @override
   String get supChatEmpty =>
@@ -2061,14 +2608,27 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get payHandoffTitle => 'You\'re going to our payment page';
+  String get payHandoffTitle => 'Continue to payment';
 
   @override
   String get payHandoffBody =>
-      'We\'ll open a secure page to take your payment. When you\'re done, come back here and we\'ll tell you straight away whether it went through.';
+      'You\'ll now be redirected to our secure payment provider to complete your payment. You may leave the app or continue in a provider-controlled payment flow.';
 
   @override
-  String get payHandoffAction => 'Go to the payment page';
+  String get payHandoffAction => 'Continue to payment';
+
+  @override
+  String get payAmountDue => 'Total amount due';
+
+  @override
+  String get payNotCompleteTitle => 'Your payment is not yet complete.';
+
+  @override
+  String get payNotCompleteBody =>
+      'Please wait for the confirmation page and return to the app after a successful payment.';
+
+  @override
+  String get payCancel => 'Cancel';
 
   @override
   String payAmount(String amount) {
@@ -2766,6 +3326,13 @@ class AppL10nEn extends AppL10n {
       'The video wouldn\'t open. Go back to your document and join again — if it keeps happening, get in touch and we\'ll sort it out with you.';
 
   @override
+  String get notCentreEyebrow => 'Stay informed';
+
+  @override
+  String get notCentreSubtitle =>
+      'Updates on your documents, sessions, payments and more.';
+
+  @override
   String get notCentreTitle => 'Notifications';
 
   @override
@@ -3149,16 +3716,36 @@ class AppL10nEn extends AppL10n {
   String get commonSelected => 'Selected';
 
   @override
-  String get helpTitle => 'How can we help?';
+  String get helpTitle => 'Help Centre';
 
   @override
-  String get helpChat => 'Chat with us';
+  String get helpChat => 'Chat with support';
 
   @override
-  String get helpChatSubtitle => 'Reply in minutes';
+  String get helpChatSubtitle => 'Get real-time help from our team.';
 
   @override
   String get helpCall => 'Call us';
+
+  @override
+  String get helpLead => 'We\'re here to help.';
+
+  @override
+  String get helpIntro =>
+      'Get support, find answers, and make the most of your NotarioPH experience.';
+
+  @override
+  String get helpCallSubtitle => 'Speak with a support specialist.';
+
+  @override
+  String get helpChatOnline => 'Online now';
+
+  @override
+  String get helpSupportHoursTitle => 'Support Hours';
+
+  @override
+  String get helpSupportHoursResponse =>
+      'We aim to respond to all inquiries within 1 business day.';
 
   @override
   String get helpCommonQuestions => 'Common questions';
@@ -3461,7 +4048,7 @@ class AppL10nEn extends AppL10n {
       'Tell us what happened, even briefly — it helps us help you.';
 
   @override
-  String get bookInviteTitle => 'Book with this notary';
+  String get bookInviteTitle => 'Your booking link is ready';
 
   @override
   String bookInviteBody(String notary, String place) {
@@ -3469,7 +4056,32 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get bookInviteContinue => 'Start with this notary';
+  String get bookInviteEyebrow => 'Notary appointment';
+
+  @override
+  String get bookInviteSubtitle =>
+      'You\'ve been invited to continue with a notary.';
+
+  @override
+  String get bookInviteHowTitle => 'Booking with this notary';
+
+  @override
+  String get bookInviteHowDetail =>
+      'This link will start your booking and connect you with this notary.';
+
+  @override
+  String get bookInvitePrepare =>
+      'Please have a valid government ID and your original document ready for the appointment.';
+
+  @override
+  String get bookInviteContinue => 'Continue with this notary';
+
+  @override
+  String get bookInviteProblemEyebrow => 'Booking link';
+
+  @override
+  String get bookInviteAskSender =>
+      'If this link was sent to you by someone, ask them to issue a new booking link.';
 
   @override
   String get bookInviteExpiredTitle => 'This link no longer works';
@@ -3482,11 +4094,26 @@ class AppL10nEn extends AppL10n {
   String get bookInviteFindNotary => 'Find a notary';
 
   @override
-  String get bookInviteCheckingTitle => 'We couldn\'t check that link';
+  String get bookInviteCheckingPanelTitle => 'We\'re having trouble connecting';
+
+  @override
+  String get bookInviteCheckingPanelBody =>
+      'Our system can\'t verify this booking link right now. This may be due to a temporary network issue or a service interruption.';
+
+  @override
+  String get bookInviteCheckingDoTitle => 'What you can do';
+
+  @override
+  String get bookInviteCheckingDoBody =>
+      'You can try again in a few moments, or find another notary if needed. No action has been taken on your behalf.';
+
+  @override
+  String get bookInviteCheckingTitle =>
+      'We can\'t verify this booking link right now';
 
   @override
   String get bookInviteCheckingBody =>
-      'This doesn\'t mean the link is wrong — we couldn\'t reach NotarioPH. Try again in a moment, or find a notary yourself.';
+      'We\'re temporarily unable to validate this booking link due to a connection or service issue, so the status is uncertain. This doesn\'t mean the link is wrong.';
 }
 
 /// The translations for English (`en_XA`).
@@ -3522,20 +4149,67 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get onbWelcomeGreeting => '«Ñôţ áñ áð. Áñ éxpéřîéñçé. ng ang mga»';
-
-  @override
-  String get onbWelcomeIntro =>
-      '«Šéé ĥôŵ ôñļîñé ñôţářîžáţîôñ fîţš îñţô ļîfé fřôm áñÿŵĥéřé. ng ang mga sa ay at ito»';
+  String get campaignAnywhereInPh => '«Áñÿŵĥéřé îñ ţĥé Pĥîļîppîñéš ng ang mga»';
 
   @override
   String get campaignFromSiargao => '«Fřôm Šîářğáô. Ñôţářîžéð. ng ang mga»';
 
   @override
-  String get onbWelcomeReassurance => '«Fřôm Šîářğáô. Ñôţářîžéð. ng ang mga»';
+  String get onbWelcomeHeadline =>
+      '«Ļéţ\'š máķé ñôţářîžáţîôñ šîmpļé. ng ang mga sa»';
 
   @override
-  String get onbWelcomeAction => '«Çôñţîñûé ţô ÑôţářîôPĤ ng ang mga»';
+  String get onbWelcomeBody =>
+      '«Çômpļéţé împôřţáñţ ţřáñšáçţîôñš ôñļîñé ŵîţĥ çļéář ğûîðáñçé áñð á çômmîššîôñéð ñôţářÿ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get onbStepUploadTitle => '«Ûpļôáð ÿôûř ðôçûméñţ ng ang mga»';
+
+  @override
+  String get onbStepVerifyTitle => '«Véřîfÿ ÿôûř îðéñţîţÿ ng ang mga»';
+
+  @override
+  String get onbStepNotaryTitle => '«Mééţ ŵîţĥ ÿôûř ñôţářÿ ng ang mga»';
+
+  @override
+  String get onbStepReceiveTitle => '«Řéçéîvé ÿôûř ðôçûméñţ ng ang mga»';
+
+  @override
+  String get onbWelcomeAction => '«Ğéţ šţářţéð ng ang»';
+
+  @override
+  String get onbHowItWorksHeadline =>
+      '«Ĥôŵ ôñļîñé ñôţářîžáţîôñ ŵôřķš ng ang mga sa»';
+
+  @override
+  String get onbHowItWorksBody =>
+      '«Á šîmpļé 4-šţép přôçéšš ţô çômpļéţé ÿôûř ñôţářîžáţîôñ šéçûřéļÿ, ŵĥéřévéř ÿôû ářé îñ ţĥé Pĥîļîppîñéš. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String onbHowItWorksPhase(int current, int total) {
+    return '«Šţép $current ôf $total ng ang»';
+  }
+
+  @override
+  String onbHowItWorksPhaseSpoken(int current, int total) {
+    return '«Šţép $current ôf $total, ğéţţîñğ šţářţéð ng ang mga»';
+  }
+
+  @override
+  String get onbHowStepUploadLine => '«Çĥôôšé á PÐF, ĴPĞ ôř PÑĞ. ng ang mga»';
+
+  @override
+  String get onbHowStepVerifyLine => '«Á qûîçķ ÎÐ áñð fáçé çĥéçķ. ng ang mga»';
+
+  @override
+  String get onbHowStepNotaryLine =>
+      '«Ĵôîñ áţ ÿôûř šçĥéðûļéð ţîmé. ng ang mga sa»';
+
+  @override
+  String get onbHowStepReceiveLine => '«Ðôŵñļôáð îţ šáféļÿ ôñļîñé. ng ang mga»';
+
+  @override
+  String get onbHowItWorksContinue => '«Çôñţîñûé ng ang»';
 
   @override
   String get onbHowItWorksTitle =>
@@ -3671,7 +4345,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get onbConsentAssuranceCompliant => '«Ļéğáļļÿ çômpļîáñţ ng ang»';
 
   @override
-  String get onbIdCaptureTitle => '«Ţáķé á pĥôţô ôf ÿôûř ÎÐ ng ang mga»';
+  String get onbIdCaptureTitle => '«Çápţûřé ÿôûř ÎÐ ng ang»';
 
   @override
   String get onbIdCaptureInstruction =>
@@ -3689,7 +4363,8 @@ class AppL10nEnXa extends AppL10nEn {
       '«Máķé šûřé ţéxţ îš řéáðábļé ng ang mga»';
 
   @override
-  String get onbLivenessTitle => '«Ôñé ļášţ qûîçķ çĥéçķ ng ang mga»';
+  String get onbLivenessTitle =>
+      '«Ğéţ řéáðÿ ţô véřîfÿ ÿôûř fáçé. ng ang mga sa»';
 
   @override
   String get onbLivenessSubtitle =>
@@ -3979,9 +4654,6 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôû ářé ôffļîñé. Ÿôûř ŵôřķ îš šávéð. ng ang mga sa ay»';
 
   @override
-  String get onbWelcomeSignInPrompt => '«Áļřéáðÿ ĥávé áñ áççôûñţ? ng ang mga»';
-
-  @override
   String get onbWelcomeSignInAction => '«Šîğñ îñ ng»';
 
   @override
@@ -4033,6 +4705,50 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ŵĥáţ ŵôûļð ÿôû ļîķé ţô ðô ţôðáÿ? ng ang mga sa»';
 
   @override
+  String get onbChooseOptionEyebrow =>
+      '«Ğéţ šţářţéð ŵîţĥ ÑôţářîôPĤ ng ang mga»';
+
+  @override
+  String get onbChooseOptionHeadline => '«Çĥôôšé áñ ôpţîôñ. ng ang»';
+
+  @override
+  String get onbChooseOptionBody =>
+      '«Ţéļļ ûš ŵĥáţ ÿôû ñééð ţôðáÿ šô ŵé çáñ ğûîðé ÿôû ţô ţĥé řîğĥţ ñéxţ šţép. ng ang mga sa ay at ito para»';
+
+  @override
+  String onbChooseOptionPhase(int current, int total) {
+    return '«Šţép $current ôf $total ng ang»';
+  }
+
+  @override
+  String onbChooseOptionPhaseSpoken(int current, int total) {
+    return '«Šţép $current ôf $total, ğéţţîñğ šţářţéð ng ang mga»';
+  }
+
+  @override
+  String get onbIntentNotarizeDetail =>
+      '«Šţářţ á ñéŵ ôñļîñé ñôţářîžáţîôñ řéqûéšţ. ng ang mga sa ay»';
+
+  @override
+  String get onbIntentSignDetail =>
+      '«Šîğñ á ðôçûméñţ ţĥáţ îš řéáðÿ fôř ÿôû. ng ang mga sa ay»';
+
+  @override
+  String get onbIntentInvitedDetail =>
+      '«Ôpéñ á šîğñîñğ îñvîţáţîôñ šéñţ ţô ÿôû. ng ang mga sa ay»';
+
+  @override
+  String get onbIntentExploreDetail =>
+      '«Ļôôķ ářôûñð fîřšţ. Ñô ÎÐ ñééðéð ÿéţ. ng ang mga sa ay»';
+
+  @override
+  String get onbChooseOptionContinue => '«Çôñţîñûé ng ang»';
+
+  @override
+  String get onbChooseOptionNoChoiceYet =>
+      '«Çĥôôšé áñ ôpţîôñ ábôvé ţô çôñţîñûé. ng ang mga sa»';
+
+  @override
   String get onbChooseOptionIntro =>
       '«Ţĥîš ĥéļpš ûš péřšôñáļîžé ÿôûř éxpéřîéñçé. ng ang mga sa ay»';
 
@@ -4060,6 +4776,29 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbYourNameTitle => '«Ŵĥáţ\'š ÿôûř ñámé? ng ang»';
+
+  @override
+  String get onbCreateAccountEyebrow => '«Çřéáţé ÿôûř áççôûñţ ng ang mga»';
+
+  @override
+  String get onbYourNameHeadline => '«Ÿôûř ñámé. ng ang»';
+
+  @override
+  String get onbYourNameBody =>
+      '«Ŵé\'ļļ ûšé ÿôûř ñámé fôř ÿôûř ÑôţářîôPĤ áççôûñţ áñð ţô péřšôñáļîžé ÿôûř éxpéřîéñçé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String onbAccountPhase(int current, int total) {
+    return '«Šţép $current ôf $total ng ang»';
+  }
+
+  @override
+  String onbAccountPhaseSpoken(int current, int total) {
+    return '«Šţép $current ôf $total, çřéáţîñğ ÿôûř áççôûñţ ng ang mga sa»';
+  }
+
+  @override
+  String get onbYourNameReady => '«Řéqûîřéð fîéļðš çômpļéţéð ng ang mga»';
 
   @override
   String get onbYourNameIntro =>
@@ -4114,6 +4853,51 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbYourEmailTitle => '«Ŵĥáţ\'š ÿôûř émáîļ? ng ang mga»';
+
+  @override
+  String get onbYourEmailHeadline => '«Ÿôûř émáîļ. ng ang»';
+
+  @override
+  String get onbYourEmailBody =>
+      '«Ŵé\'ļļ ûšé ÿôûř émáîļ fôř áççôûñţ áççéšš áñð împôřţáñţ ûpðáţéš. Çřéáţé á šéçûřé páššŵôřð ţô ķéép ÿôûř áççôûñţ šáfé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get onbConfirmPasswordLabel => '«Çôñfîřm páššŵôřð ng ang»';
+
+  @override
+  String get onbConfirmPasswordHint => '«Ţÿpé ÿôûř páššŵôřð áğáîñ ng ang mga»';
+
+  @override
+  String get onbPasswordMismatch =>
+      '«Ţĥôšé ţŵô páššŵôřðš ářé ðîfféřéñţ. Pļéášé çĥéçķ bôţĥ. ng ang mga sa ay at ito»';
+
+  @override
+  String onbPasswordRuleMetSpoken(String rule) {
+    return '«Ðôñé: $rule ng»';
+  }
+
+  @override
+  String onbPasswordRuleUnmetSpoken(String rule) {
+    return '«Šţîļļ ñééðéð: $rule ng ang»';
+  }
+
+  @override
+  String get onbPasswordRulesTitle => '«Ÿôûř páššŵôřð mûšţ ĥávé: ng ang mga»';
+
+  @override
+  String onbPasswordRuleLength(int count) {
+    return '«Áţ ļéášţ $count çĥářáçţéřš ng ang mga»';
+  }
+
+  @override
+  String get onbPasswordRuleMatch => '«Ţĥé šámé îñ bôţĥ bôxéš ng ang mga»';
+
+  @override
+  String get onbAccountValidTitle =>
+      '«Ÿôûř áççôûñţ ðéţáîļš ářé váļîð! ng ang mga sa»';
+
+  @override
+  String get onbAccountValidBody => '«Ÿôû\'řé áļļ šéţ ţô çôñţîñûé. ng ang mga»';
 
   @override
   String get onbYourEmailIntro =>
@@ -4172,9 +4956,43 @@ class AppL10nEnXa extends AppL10nEn {
   String get onbVerifyResend => '«Řéšéñð émáîļ ng ang»';
 
   @override
+  String onbVerifyResendWait(int seconds) {
+    return '«Ÿôû çáñ ášķ fôř á ñéŵ çôðé îñ $secondsš. ng ang mga sa»';
+  }
+
+  @override
   String onbVerifyResendIn(int seconds) {
     return '«Řéšéñð émáîļ îñ $secondsš ng ang»';
   }
+
+  @override
+  String get onbVerifyEyebrow => '«Véřîfÿ ÿôûř áççôûñţ ng ang mga»';
+
+  @override
+  String get onbVerifyHeadline => '«Véřîfÿ ÿôûř émáîļ. ng ang mga»';
+
+  @override
+  String onbVerifySentToEmail(String email) {
+    return '«Ŵé\'vé šéñţ á véřîfîçáţîôñ émáîļ ţô $email. ng ang mga sa ay»';
+  }
+
+  @override
+  String get onbVerifyCodeInstruction =>
+      '«Éñţéř ţĥé 6-ðîğîţ çôðé fřôm ţĥé émáîļ ţô çôñfîřm ÿôûř émáîļ áððřéšš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get onbVerifyOpenAppTitle => '«Ôpéñ ÿôûř émáîļ ápp ng ang mga»';
+
+  @override
+  String get onbVerifyOpenAppDetail =>
+      '«Ţáp Ôpéñ Émáîļ béļôŵ ţô fîñð ţĥé véřîfîçáţîôñ méššáğé. ng ang mga sa ay at ito»';
+
+  @override
+  String get onbVerifyContinue => '«Çôñţîñûé ng ang»';
+
+  @override
+  String get onbVerifyCodeIncomplete =>
+      '«Éñţéř áļļ 6 ðîğîţš ţô çôñţîñûé. ng ang mga sa»';
 
   @override
   String get onbVerifyChangeEmail => '«Çĥáñğé émáîļ ng ang»';
@@ -4221,11 +5039,85 @@ class AppL10nEnXa extends AppL10nEn {
   String get onbAssuranceListLabel => '«Ŵĥáţ ţĥîš méáñš fôř ÿôû ng ang mga»';
 
   @override
-  String get onbAcceptedIdsHeading => '«ÎÐš ŵé áççépţ ng ang»';
+  String get onbIdentityEyebrow => '«Áļmôšţ ţĥéřé ng ang»';
+
+  @override
+  String get onbIdentityHeadline => '«Véřîfÿ ÿôûř îðéñţîţÿ. ng ang mga»';
+
+  @override
+  String get onbIdentityBody =>
+      '«Îðéñţîţÿ véřîfîçáţîôñ ķéépš ÿôûř ñôţářîžáţîôñ šéçûřé áñð ļéğáļļÿ çômpļîáñţ. Îţ ĥéļpš ûš çôñfîřm ÿôû ářé ÿôû, přôţéçţš áğáîñšţ fřáûð, áñð mééţš řéğûļáţôřÿ řéqûîřéméñţš îñ ţĥé Pĥîļîppîñéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get onbAcceptedIdsSubtitle =>
+      '«Ÿôû máÿ ûšé áñÿ ôf ţĥé fôļļôŵîñğ váļîð áñð ûñéxpîřéð ÎÐš: ng ang mga sa ay at ito»';
+
+  @override
+  String get onbProtectionHeading =>
+      '«Ÿôûř îñfôřmáţîôñ îš přôţéçţéð ng ang mga sa»';
+
+  @override
+  String get onbProtectionEncryptedTitle => '«Šéçûřé & éñçřÿpţéð ng ang mga»';
+
+  @override
+  String get onbProtectionEncryptedDetail =>
+      '«Ÿôûř ðáţá îš přôţéçţéð ŵîţĥ îñðûšţřÿ-šţáñðářð éñçřÿpţîôñ áñð šţôřéð šéçûřéļÿ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get onbProtectionPurposeTitle =>
+      '«Ûšéð ôñļÿ fôř véřîfîçáţîôñ ng ang mga»';
+
+  @override
+  String get onbProtectionPurposeDetail =>
+      '«Ÿôûř îñfôřmáţîôñ îš ûšéð šôļéļÿ ţô véřîfÿ ÿôûř îðéñţîţÿ áñð ŵîļļ ñôţ bé ûšéð fôř ôţĥéř pûřpôšéš. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get onbProtectionSafeguardsTitle =>
+      '«Řévîéŵéð ûñðéř přîváçÿ šáféğûářðš ng ang mga sa»';
+
+  @override
+  String get onbProtectionSafeguardsDetail =>
+      '«Ĥáñðļéð bÿ ļîçéñšéð ñôţářîéš áñð îñ çômpļîáñçé ŵîţĥ áppļîçábļé ðáţá přîváçÿ ļáŵš îñ ţĥé Pĥîļîppîñéš. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get onbWhatNextHeading => '«Ŵĥáţ ĥáppéñš ñéxţ? ng ang mga»';
+
+  @override
+  String get onbWhatNextCaptureTitle => '«Çápţûřé ÿôûř ÎÐ ng ang»';
+
+  @override
+  String get onbWhatNextCaptureDetail =>
+      '«Ţáķé á çļéář pĥôţô ôf ÿôûř váļîð ÎÐ. ng ang mga sa ay»';
+
+  @override
+  String get onbWhatNextLivenessTitle => '«Ţáķé á ļîvéñéšš çĥéçķ ng ang mga»';
+
+  @override
+  String get onbWhatNextLivenessDetail =>
+      '«Á qûîçķ šéļfîé ţô çôñfîřm ÿôû\'řé á řéáļ péřšôñ. ng ang mga sa ay at»';
+
+  @override
+  String get onbWhatNextReviewTitle => '«Fîñîšĥ řévîéŵ ng ang»';
+
+  @override
+  String get onbWhatNextReviewDetail =>
+      '«Ŵé\'ļļ véřîfÿ ÿôûř îñfôřmáţîôñ áñð ñôţîfÿ ÿôû šĥôřţļÿ. ng ang mga sa ay at ito»';
+
+  @override
+  String get onbAcceptedIdsHeading => '«Šûppôřţéð Ğôvéřñméñţ ÎÐš ng ang mga»';
 
   @override
   String get onbAcceptedIdsUnavailable =>
       '«Ŵé\'ļļ šĥôŵ ţĥé fûļļ ļîšţ ôf áççépţéð ÎÐš ĥéřé. Îñ ţĥé méáñţîmé, ôûř ţéám çáñ ţéļļ ÿôû ŵĥéţĥéř ÿôûřš ŵîļļ ŵôřķ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get onbAcceptedIdDriversLicense => '«Ðřîvéř\'š Ļîçéñšé ng ang»';
+
+  @override
+  String get onbAcceptedIdPassport => '«Páššpôřţ ng ang»';
+
+  @override
+  String get onbAcceptedIdPhilsys => '«PĥîļŠÿš ÎÐ (Ñáţîôñáļ ÎÐ) ng ang mga»';
 
   @override
   String get onbConsentLabel =>
@@ -4266,20 +5158,42 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbIdCaptureIntro =>
-      '«Pļáçé ÿôûř ÎÐ îñšîðé ţĥé fřámé. ng ang mga sa»';
+      '«Pļáçé ţĥé fřôñţ ôf ÿôûř ÎÐ îñšîðé ţĥé fřámé. ng ang mga sa ay at»';
+
+  @override
+  String get onbIdCaptureBackIntro =>
+      '«Pļáçé ţĥé báçķ ôf ÿôûř ÎÐ îñšîðé ţĥé fřámé. ng ang mga sa ay at»';
 
   @override
   String get onbIdCaptureBackTitle => '«Ñôŵ ţĥé báçķ ôf ÿôûř ÎÐ ng ang mga»';
 
   @override
-  String get onbIdTipCorners =>
-      '«Máķé šûřé áļļ çôřñéřš ářé vîšîbļé ng ang mga sa»';
+  String get onbIdTipCorners => '«Fûļļ ÎÐ vîšîbļé ng ang»';
+
+  @override
+  String get onbIdTipCornersDetail =>
+      '«Máķé šûřé áļļ çôřñéřš ářé îñšîðé ţĥé fřámé. ng ang mga sa ay at»';
 
   @override
   String get onbIdTipGlare => '«Ávôîð ğļářé áñð šĥáðôŵš ng ang mga»';
 
   @override
-  String get onbIdTipReadable => '«Máķé šûřé ţéxţ îš řéáðábļé ng ang mga»';
+  String get onbIdTipGlareDetail =>
+      '«Ûšé ğôôð ļîğĥţîñğ fôř á çļéář pĥôţô. ng ang mga sa ay»';
+
+  @override
+  String get onbIdTipReadable => '«Ţéxţ mûšţ bé řéáðábļé ng ang mga»';
+
+  @override
+  String get onbIdTipReadableDetail =>
+      '«Éñšûřé ţĥé ðéţáîļš ářé çļéář áñð îñ fôçûš. ng ang mga sa ay»';
+
+  @override
+  String get onbIdFlash => '«Fļášĥ ng»';
+
+  @override
+  String get onbIdSampleLabel =>
+      '«Éxámpļé: á ğôvéřñméñţ ÎÐ pļáçéð îñšîðé ţĥé çápţûřé fřámé ng ang mga sa ay at ito»';
 
   @override
   String get onbIdTipsLabel => '«Ţîpš fôř á ğôôð pĥôţô ng ang mga»';
@@ -4288,7 +5202,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get onbIdTakePhoto => '«Ţáķé pĥôţô ng ang»';
 
   @override
-  String get onbIdChooseFromGallery => '«Çĥôôšé fřôm ğáļļéřÿ ng ang mga»';
+  String get onbIdChooseFromGallery => '«Ûpļôáð fřôm ğáļļéřÿ ng ang mga»';
 
   @override
   String get onbIdReviewTitle => '«Ðôéš ţĥîš ļôôķ řîğĥţ? ng ang mga»';
@@ -4351,7 +5265,40 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbLivenessIntro =>
-      '«Ļôôķ áţ ţĥé çáméřá áñð fôļļôŵ ţĥé îñšţřûçţîôñš. ng ang mga sa ay at»';
+      '«Ŵé\'ļļ çĥéçķ ţĥáţ ÿôû\'řé á řéáļ péřšôñ ţô ķéép ÿôûř ðôçûméñţš áñð îðéñţîţÿ šáfé. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get onbLivenessEyebrow => '«Ļîvéñéšš çĥéçķ ng ang»';
+
+  @override
+  String get onbLivenessPrepCentreTitle => '«Çéñţéř ÿôûř fáçé ng ang»';
+
+  @override
+  String get onbLivenessPrepCentreDetail =>
+      '«Pôšîţîôñ ÿôûř fáçé ŵîţĥîñ ţĥé fřámé. ng ang mga sa ay»';
+
+  @override
+  String get onbLivenessPrepCameraTitle => '«Ļôôķ áţ ţĥé çáméřá ng ang mga»';
+
+  @override
+  String get onbLivenessPrepCameraDetail =>
+      '«Ķéép á ñéûţřáļ, ñáţûřáļ éxpřéššîôñ. ng ang mga sa»';
+
+  @override
+  String get onbLivenessPrepTurnTitle =>
+      '«Ţûřñ ÿôûř ĥéáð ŵĥéñ přômpţéð ng ang mga sa»';
+
+  @override
+  String get onbLivenessPrepTurnDetail =>
+      '«Ŵé\'ļļ ášķ ÿôû ţô ļôôķ ļéfţ áñð řîğĥţ. ng ang mga sa ay»';
+
+  @override
+  String get onbLivenessDurationTitle =>
+      '«Ţĥîš ôñļÿ ţáķéš á féŵ šéçôñðš. ng ang mga sa»';
+
+  @override
+  String get onbLivenessDurationBody =>
+      '«Îţ ĥéļpš ûš přévéñţ fřáûð áñð ķéép ÿôûř ñôţářîžáţîôñ šéçûřé. ng ang mga sa ay at ito»';
 
   @override
   String get onbLivenessStepCentre =>
@@ -4407,11 +5354,11 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbLivenessAssistedBody =>
-      '«Îf ţĥîš çĥéçķ îš ðîffîçûļţ, á mémbéř ôf ôûř ţéám çáñ véřîfÿ ÿôû ðîřéçţļÿ. Îţ ţáķéš á féŵ mîñûţéš áñð ŵôřķš ţĥé šámé ŵáÿ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+      '«Ţáķéš á féŵ mîñûţéš áñð ŵôřķš ţĥé šámé ŵáÿ. ng ang mga sa ay at»';
 
   @override
   String get onbLivenessAssistedAction =>
-      '«Véřîfÿ ŵîţĥ ôûř ţéám îñšţéáð ng ang mga sa»';
+      '«Î ñééð ĥûmáñ áššîšţáñçé ng ang mga»';
 
   @override
   String get onbLivenessAssistedRequested =>
@@ -4448,7 +5395,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get onbStepCompleted => '«Çômpļéţéð ng ang»';
 
   @override
-  String get mfaTitle => '«Éñţéř ÿôûř çôðé ng ang»';
+  String get mfaTitle => '«Véřîfÿ îţ\'š ÿôû. ng ang»';
 
   @override
   String mfaSentTo(String email) {
@@ -4474,8 +5421,25 @@ class AppL10nEnXa extends AppL10nEn {
   String get mfaResendAnnouncement => '«Á ñéŵ çôðé îš ôñ îţš ŵáÿ. ng ang mga»';
 
   @override
-  String get mfaReassurance =>
-      '«Ţáķé ÿôûř ţîmé — ţĥîš çôðé ŵôñ\'ţ éxpîřé fôř 5 mîñûţéš. ng ang mga sa ay at ito»';
+  String get mfaVerifyAction => '«Véřîfÿ ng»';
+
+  @override
+  String get mfaTryAnotherMethod => '«Ţřÿ áñôţĥéř méţĥôð ng ang mga»';
+
+  @override
+  String mfaCodeExpiresIn(String countdown) {
+    return '«Çôðé éxpîřéš îñ $countdown ng ang»';
+  }
+
+  @override
+  String get mfaProtectedTitle => '«Ÿôûř áççôûñţ îš přôţéçţéð ng ang mga»';
+
+  @override
+  String get mfaProtectedDetail =>
+      '«Ŵé ûšé mûļţî-fáçţôř áûţĥéñţîçáţîôñ ţô ķéép ÿôûř îñfôřmáţîôñ šéçûřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get mfaErrorWrongCodeTitle => '«Ţĥáţ çôðé îšñ\'ţ ŵôřķîñğ. ng ang mga»';
 
   @override
   String get mfaErrorWrongCode =>
@@ -4504,13 +5468,20 @@ class AppL10nEnXa extends AppL10nEn {
       '«Šîğñîñğ îñ ôñ ţĥîš ápp îšñ\'ţ fîñîšĥéð ÿéţ, šô ŵé çáñ\'ţ šéñð ôř çĥéçķ çôðéš ĥéřé. Ğéţ ĥéļp áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
-  String get signInTitle => '«Ŵéļçômé báçķ ng ang»';
+  String get signInTitle => '«Ŵéļçômé báçķ. ng ang»';
 
   @override
-  String get signInSubtitle => '«Šîğñ îñ ţô çôñţîñûé ng ang mga»';
+  String get signInSubtitle =>
+      '«Šîğñ îñ ţô çôñţîñûé ŵîţĥ ÑôţářîôPĤ. ng ang mga sa»';
 
   @override
   String get signInAction => '«Šîğñ îñ ng»';
+
+  @override
+  String get authEyebrow => '«Áñÿŵĥéřé îñ ţĥé Pĥîļîppîñéš ng ang mga»';
+
+  @override
+  String get signInForgotPassword => '«Fôřğôţ páššŵôřð? ng ang»';
 
   @override
   String get signInPasswordLabel => '«Páššŵôřð ng ang»';
@@ -4534,7 +5505,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get signInNoAccountPrompt => '«Ðôñ\'ţ ĥávé áñ áççôûñţ? ng ang mga»';
 
   @override
-  String get signInCreateAccountAction => '«Šîğñ Ûp ng»';
+  String get signInCreateAccountAction => '«Çřéáţé áñ áççôûñţ ng ang»';
 
   @override
   String get signInOrDivider => '«ôř ng»';
@@ -4571,18 +5542,18 @@ class AppL10nEnXa extends AppL10nEn {
   String get recoveryEntry => '«Çáñ\'ţ ğéţ îñ? ng ang»';
 
   @override
-  String get recoveryTitle => '«Çáñ\'ţ ğéţ îñ? ng ang»';
+  String get recoveryTitle => '«Řéçôvéř ÿôûř áççôûñţ ng ang mga»';
 
   @override
   String get recoveryIntro =>
-      '«Ñô přôbļém. Çĥôôšé ţĥé ŵáÿ ţĥáţ\'š éášîéšţ fôř ÿôû. ng ang mga sa ay at»';
+      '«Řéğáîñ áççéšš ţô ÿôûř ÑôţářîôPĤ áççôûñţ ţĥřôûğĥ áñÿ ôf ţĥé áváîļábļé řéçôvéřÿ méţĥôðš. ng ang mga sa ay at ito para ng ang»';
 
   @override
-  String get recoveryEmailTitle => '«Řéšéţ bÿ émáîļ ng ang»';
+  String get recoveryEmailTitle => '«Řéšéţ páššŵôřð bÿ émáîļ ng ang mga»';
 
   @override
   String get recoveryEmailSubtitle =>
-      '«Ŵé\'ļļ šéñð ÿôû á šîmpļé ļîñķ ng ang mga sa»';
+      '«Ŵé\'ļļ šéñð á šéçûřé ļîñķ ţô ÿôûř řéğîšţéřéð émáîļ áððřéšš. ng ang mga sa ay at ito»';
 
   @override
   String get recoveryCallTitle => '«Çáļļ ûš áñð ŵé\'ļļ ĥéļp ng ang mga»';
@@ -4608,22 +5579,32 @@ class AppL10nEnXa extends AppL10nEn {
       '«Çĥáţ îšñ\'ţ šŵîţçĥéð ôñ îñ ţĥé ápp ÿéţ ng ang mga sa ay»';
 
   @override
+  String get recoveryRecommended => '«Řéçômméñðéð ng ang»';
+
+  @override
+  String get recoveryNoAccessTitle =>
+      '«Ñô ļôñğéř ĥávé áççéšš ţô ÿôûř ûšûáļ řéçôvéřÿ méţĥôð? ng ang mga sa ay at ito»';
+
+  @override
+  String get recoveryNoAccessDetail =>
+      '«Ÿôû çáñ çôñţáçţ ôûř šûppôřţ ţéám fôř fûřţĥéř áššîšţáñçé áñð áççôûñţ véřîfîçáţîôñ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
   String get recoveryUnavailableHint =>
       '«Ûšé ôñé ôf ţĥé ôţĥéř ôpţîôñš ábôvé áñð ŵé\'ļļ ĥéļp ÿôû fřôm ţĥéřé. ng ang mga sa ay at ito para»';
 
   @override
-  String get recoveryEmailPromptTitle =>
-      '«Ŵĥáţ\'š ÿôûř émáîļ áððřéšš? ng ang mga»';
+  String get recoveryEmailPromptTitle => '«Řéšéţ ÿôûř páššŵôřð ng ang mga»';
 
   @override
   String get recoveryEmailPromptBody =>
-      '«Ŵé\'ļļ šéñð á ļîñķ ţô ţĥîš áððřéšš šô ÿôû çáñ šéţ á ñéŵ páššŵôřð. ng ang mga sa ay at ito para»';
+      '«Éñţéř ÿôûř émáîļ áððřéšš áñð ŵé\'ļļ šéñð ÿôû á páššŵôřð řéšéţ ļîñķ îf îţ\'š áššôçîáţéð ŵîţĥ á ÑôţářîôPĤ áççôûñţ. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
   String get recoveryEmailFieldLabel => '«Émáîļ áððřéšš ng ang»';
 
   @override
-  String get recoveryEmailAction => '«Šéñð ţĥé ļîñķ ng ang»';
+  String get recoveryEmailAction => '«Šéñð řéšéţ ļîñķ ng ang»';
 
   @override
   String get recoveryEmailSending => '«Šéñðîñğ ÿôûř ļîñķ ng ang»';
@@ -4658,6 +5639,14 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ŵé çôûļðñ\'ţ šéñð ţĥé ļîñķ ĵûšţ ñôŵ. Ţřÿ áğáîñ, ôř ûšé ôñé ôf ţĥé ôţĥéř ŵáÿš îñ. ng ang mga sa ay at ito para ng»';
 
   @override
+  String get recoveryPrivacyNotice =>
+      '«Fôř ÿôûř šéçûřîţÿ, ŵé ðôñ\'ţ řévéáļ ŵĥéţĥéř áñ áççôûñţ éxîšţš ŵîţĥ ţĥîš émáîļ áððřéšš. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get recoveryAnotherMethod =>
+      '«Î ñééð áñôţĥéř řéçôvéřÿ méţĥôð ng ang mga sa»';
+
+  @override
   String get recoveryEmailInvalid =>
       '«Ţĥáţ ðôéšñ\'ţ ļôôķ ļîķé áñ émáîļ áððřéšš. Îţ šĥôûļð ļôôķ ļîķé ĵûáñ@éxámpļé.çôm. ng ang mga sa ay at ito para ng»';
 
@@ -4666,50 +5655,80 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String homeGreetingMorning(String name) {
-    return '«Ğôôð môřñîñğ, $name ng ang»';
+    return '«Ğôôð môřñîñğ, $name! ng ang»';
   }
 
   @override
   String homeGreetingAfternoon(String name) {
-    return '«Ğôôð áfţéřñôôñ, $name ng ang»';
+    return '«Ğôôð áfţéřñôôñ, $name! ng ang»';
   }
 
   @override
   String homeGreetingEvening(String name) {
-    return '«Ğôôð évéñîñğ, $name ng ang»';
+    return '«Ğôôð évéñîñğ, $name! ng ang»';
   }
 
   @override
-  String get homeGreetingNoName => '«Ŵéļçômé báçķ ng ang»';
+  String get homeGreetingNoName => '«Ŵéļçômé báçķ! ng ang»';
 
   @override
   String get homeGreetingSubtitle =>
-      '«Ğûîðáñçé îš áváîļábļé ŵĥéñévéř ÿôû ñééð îţ. ng ang mga sa ay at»';
+      '«Řéáðÿ ţô ğéţ ţĥîñğš ñôţářîžéð ţôðáÿ? Ŵé\'řé ĥéřé ţô máķé îţ šîmpļé. ng ang mga sa ay at ito para»';
 
   @override
-  String get homePrimaryTitle => '«Ñééð á ðôçûméñţ ñôţářîžéð? ng ang mga»';
+  String get homePrimaryTitle => '«Šţářţ á ñôţářîžáţîôñ. ng ang mga»';
 
   @override
-  String get homePrimaryAction => '«Šţářţ ñôţářîžáţîôñ ng ang mga»';
+  String get homePrimaryAction => '«Šţářţ á ñôţářîžáţîôñ ng ang mga»';
 
   @override
   String get homeDocumentsTitle => '«Ÿôûř ñôţářîžáţîôñš ng ang mga»';
 
   @override
-  String get homeDocumentsSeeAll => '«Šéé áļļ ng»';
+  String get homeDocumentsSeeAll => '«Vîéŵ áļļ ng ang»';
 
   @override
-  String get homeHelpTitle => '«Ñééð ĥéļp? ng ang»';
+  String get homeHeroEyebrow =>
+      '«Šámé Ñáðîñé. Á bîğğéř ţômôřřôŵ. ng ang mga sa»';
 
   @override
-  String get homeHelpSubtitle => '«Ţáļķ ţô ÑôţářîôPĤ šûppôřţ ng ang mga»';
+  String get homePrimaryBody =>
+      '«Ğéţ ÿôûř ðôçûméñţš ñôţářîžéð ôñļîñé, áñÿŵĥéřé îñ ţĥé Pĥîļîppîñéš. ng ang mga sa ay at ito para»';
 
   @override
-  String get homeEmptyDocumentsTitle => '«Ñôţĥîñğ ĥéřé ÿéţ ng ang»';
+  String get homeSectionInProgress => '«Îñ Přôğřéšš ng ang»';
+
+  @override
+  String get homeSectionCompleted => '«Çômpļéţéð ng ang»';
+
+  @override
+  String get homeFirstTitle => '«Šţářţ ÿôûř fîřšţ ñôţářîžáţîôñ. ng ang mga sa»';
+
+  @override
+  String get homeFirstBody =>
+      '«Ûpļôáð ÿôûř ðôçûméñţ, véřîfÿ ÿôûř îðéñţîţÿ, mééţ ŵîţĥ á ñôţářÿ ôñļîñé, áñð ğéţ ÿôûř ñôţářîžéð ðôçûméñţ — áļļ îñ ôñé pļáçé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get homeAssuranceSafeTitle => '«Šáfé áñð šéçûřé ng ang»';
+
+  @override
+  String get homeAssuranceSafeDetail =>
+      '«Ÿôûř îñfôřmáţîôñ îš přôţéçţéð. ng ang mga sa»';
+
+  @override
+  String get homeAssuranceFastTitle => '«Fášţ áñð çôñvéñîéñţ ng ang mga»';
+
+  @override
+  String get homeAssuranceFastDetail =>
+      '«Çômpļéţé ÿôûř ñôţářîžáţîôñ ôñļîñé. ng ang mga sa»';
+
+  @override
+  String get homeEmptyDocumentsTitle =>
+      '«Ÿôû ðôñ\'ţ ĥávé áñÿ ñôţářîžáţîôñ áçţîvîţÿ ÿéţ. ng ang mga sa ay at»';
 
   @override
   String get homeEmptyDocumentsBody =>
-      '«Ŵĥéñ ÿôû ñôţářîžé ôř šîğñ šôméţĥîñğ, îţ ŵîļļ áppéář ĥéřé šô ÿôû çáñ fîñð îţ áğáîñ. ng ang mga sa ay at ito para ng ang»';
+      '«Ğéţ šţářţéð bÿ çřéáţîñğ á ñéŵ ñôţářîžáţîôñ řéqûéšţ. Ÿôûř ðôçûméñţš áñð çômpļéţéð ñôţářîžáţîôñš ŵîļļ áppéář ĥéřé. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
   String get verifyNeededTitle =>
@@ -4735,10 +5754,11 @@ class AppL10nEnXa extends AppL10nEn {
   String get statusWaitingForNotary => '«Ŵáîţîñğ fôř ñôţářÿ ng ang mga»';
 
   @override
-  String get docAddTitle => '«Ûpļôáð ÿôûř ðôçûméñţ ng ang mga»';
+  String get docAddTitle => '«Áðð ðôçûméñţ ng ang»';
 
   @override
-  String get docAddIntro => '«Áççépţéð fôřmáţš: PÐF, ĴPĞ, PÑĞ. ng ang mga sa»';
+  String get docAddIntro =>
+      '«Çĥôôšé ĥôŵ ÿôû\'ð ļîķé ţô přôvîðé ÿôûř ðôçûméñţ. Máķé šûřé îţ\'š çļéář, çômpļéţé, áñð éášÿ ţô řéáð. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get docSourcePhotosTitle => '«Ţáķé á pĥôţô ng ang»';
@@ -4759,6 +5779,39 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get docSourceCloudSubtitle =>
       '«Pîçķ fřôm ÿôûř çļôûð fîļéš ng ang mga»';
+
+  @override
+  String get docAddEyebrow => '«Áðð ðôçûméñţ ng ang»';
+
+  @override
+  String get docFactsFormatsTitle => '«Šûppôřţéð fôřmáţš ng ang»';
+
+  @override
+  String get docFactsFormatsDetail =>
+      '«PÐF, Ŵôřð ðôçûméñţš, áñð pĥôţôš. ng ang mga sa»';
+
+  @override
+  String get docFactsSizeTitle => '«Máxîmûm fîļé šîžé ng ang»';
+
+  @override
+  String docFactsSizeDetail(String limit) {
+    return '«Ûp ţô $limit péř ðôçûméñţ. ng ang mga»';
+  }
+
+  @override
+  String get docFactsClearTitle => '«Máķé šûřé îţ\'š çļéář ng ang mga»';
+
+  @override
+  String get docFactsClearDetail =>
+      '«Ţĥé ðôçûméñţ šĥôûļð bé çômpļéţé, îñ fôçûš, áñð áļļ îñfôřmáţîôñ šĥôûļð bé vîšîbļé áñð řéáðábļé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get docFactsSafetyTitle =>
+      '«Çĥéçķéð béfôřé ÿôûř ñôţářÿ šééš îţ ng ang mga sa»';
+
+  @override
+  String get docFactsSafetyDetail =>
+      '«Ŵé çĥéçķ évéřÿ fîļé fôř šáféţÿ béfôřé ÿôûř ñôţářÿ šééš îţ. ng ang mga sa ay at ito»';
 
   @override
   String get docLimitsTypesOnly =>
@@ -4798,7 +5851,25 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ţĥáţ fîļé šéémš ţô bé émpţÿ. Ôpéñ îţ ţô çĥéçķ îţ šávéð přôpéřļÿ, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»';
 
   @override
-  String get docCaptureTitle => '«Pĥôţôğřápĥ ÿôûř páğéš ng ang mga»';
+  String get docCaptureTitle => '«Řévîéŵ çápţûřéð páğéš ng ang mga»';
+
+  @override
+  String get docCaptureEyebrow => '«Ûpļôáð ðôçûméñţ ng ang»';
+
+  @override
+  String get docCaptureSubtitle =>
+      '«Máķé šûřé ţĥé páğéš ářé îñ ţĥé çôřřéçţ ôřðéř áñð áļļ îñfôřmáţîôñ îš çļéář áñð řéáðábļé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get docCaptureAddAnother => '«Áðð áñôţĥéř páğé ng ang»';
+
+  @override
+  String get docCaptureAddAnotherDetail =>
+      '«Çápţûřé môřé páğéš îf ñééðéð. ng ang mga sa»';
+
+  @override
+  String get docCaptureConfirm =>
+      '«Pļéášé çôñfîřm ţĥé páğéš ářé îñ ţĥé çôřřéçţ ôřðéř áñð áļļ ðéţáîļš ářé çļéář áñð řéáðábļé. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String docCapturePageCount(num count) {
@@ -4894,10 +5965,19 @@ class AppL10nEnXa extends AppL10nEn {
   String get docTypePhoto => '«Pĥôţô ng»';
 
   @override
-  String get docListTitle => '«Mÿ Ðôçûméñţš ng ang»';
+  String get docListTitle => '«Mÿ ðôçûméñţš ng ang»';
 
   @override
   String get docListSearchHint => '«Šéářçĥ ðôçûméñţš ng ang»';
+
+  @override
+  String get docListSubtitle =>
+      '«Máñáğé ÿôûř ñôţářîžáţîôñ řéqûéšţš îñ ôñé pļáçé. ng ang mga sa ay at»';
+
+  @override
+  String docListSeeAll(int count) {
+    return '«Šéé áļļ ($count) ng ang»';
+  }
 
   @override
   String get docListFilterAll => '«Áļļ ng»';
@@ -5062,6 +6142,26 @@ class AppL10nEnXa extends AppL10nEn {
   String get docListGetHelp => '«Ğéţ ĥéļp ŵîţĥ ţĥîš ng ang mga»';
 
   @override
+  String get docListOfflineTitle => '«Ÿôû\'řé ôffļîñé. ng ang»';
+
+  @override
+  String get docListOfflineBody =>
+      '«Ÿôû máÿ bé vîéŵîñğ çáçĥéð îñfôřmáţîôñ. Šômé ðéţáîļš máÿ bé ôûţðáţéð. ng ang mga sa ay at ito para»';
+
+  @override
+  String docListLastUpdated(String when) {
+    return '«Ļášţ ûpðáţéð: $when ng ang»';
+  }
+
+  @override
+  String get docListLastUpdatedUnknown =>
+      '«Ŵé ðôñ\'ţ ķñôŵ ŵĥéñ ţĥîš ļîšţ ŵáš ļášţ ûpðáţéð. ng ang mga sa ay at»';
+
+  @override
+  String get docListLastUpdatedBody =>
+      '«Çôññéçţ ţô ţĥé îñţéřñéţ ţô šéé ţĥé ļáţéšţ ðôçûméñţš áñð ûpðáţéš. ng ang mga sa ay at ito para»';
+
+  @override
   String docListOfflineNotice(String when) {
     return '«Ÿôû\'řé ôffļîñé. Ţĥîš ļîšţ ŵáš ļášţ ûpðáţéð $when áñð máÿ ñôţ bé çûřřéñţ. ng ang mga sa ay at ito para»';
   }
@@ -5157,6 +6257,18 @@ class AppL10nEnXa extends AppL10nEn {
   String get docPreviewOpening => '«Ğéţţîñğ ÿôûř ðôçûméñţ… ng ang mga»';
 
   @override
+  String get docPreviewUnavailableTitle => '«Přévîéŵ ûñáváîļábļé ng ang mga»';
+
+  @override
+  String get docPreviewUnavailableReassurance =>
+      '«Ÿôû çáñ šţîļļ přôçééð ŵîţĥ ÿôûř ñôţářîžáţîôñ. Ţĥé ðôçûméñţ ŵîļļ bé šéçûřéļÿ přôçéššéð ðûřîñğ ÿôûř šéššîôñ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String docPreviewLastUpdated(String when) {
+    return '«Ļášţ ûpðáţéð: $when ng ang»';
+  }
+
+  @override
   String get docPreviewUnavailable =>
       '«Ŵé çáñ\'ţ šĥôŵ ţĥîš ðôçûméñţ ÿéţ ng ang mga sa»';
 
@@ -5242,11 +6354,14 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqStepReview => '«Çĥéçķ áñð çôñfîřm ng ang»';
 
   @override
-  String get reqActTitle => '«Ŵĥáţ ðôéš ţĥîš ðôçûméñţ ñééð? ng ang mga sa»';
+  String get reqActTitle => '«Çĥôôšé ţĥé ñôţářîáļ áçţ ng ang mga»';
 
   @override
   String get reqActIntro =>
-      '«Çĥôôšé ţĥé ôñé ţĥáţ máţçĥéš ŵĥáţ ÿôû ŵéřé ášķéð fôř. Îf ÿôû\'řé ñôţ šûřé, ŵé çáñ éxpļáîñ ţĥé ðîfféřéñçé. ng ang mga sa ay at ito para ng ang mga sa»';
+      '«Šéļéçţ ţĥé ţÿpé ôf ñôţářîáļ áçţ ÿôû ñééð. Îf ÿôû\'řé ñôţ šûřé, ŵé çáñ ĥéļp ÿôû. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get reqEyebrow => '«Ñéŵ ñôţářîžáţîôñ řéqûéšţ ng ang mga»';
 
   @override
   String get reqActCompare => '«Ŵĥáţ\'š ţĥé ðîfféřéñçé? ng ang mga»';
@@ -5307,8 +6422,15 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ûšé ţĥîš ŵĥéñ ţĥé péřšôñ řéçéîvîñğ ţĥé ðôçûméñţ ášķéð fôř á ŵîţñéšš řáţĥéř ţĥáñ á ñôţářîžáţîôñ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
-  String get reqModeTitle =>
-      '«Ĥôŵ ŵôûļð ÿôû ļîķé ţô mééţ ÿôûř ñôţářÿ? ng ang mga sa ay»';
+  String get reqModeTitle => '«Çĥôôšé ÿôûř šéššîôñ môðé ng ang mga»';
+
+  @override
+  String get reqModeIntro =>
+      '«Šéļéçţ ĥôŵ ÿôû ŵáñţ ţĥé ñôţářîžáţîôñ ţô ĥáppéñ. Áváîļábîļîţÿ máÿ ðépéñð ôñ ÿôûř ðôçûméñţ ţÿpé áñð ţĥé ñôţářÿ\'š šçĥéðûļé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get reqModeNextStep =>
+      '«Ÿôû çáñ řévîéŵ ñôţářÿ šçĥéðûļé áváîļábîļîţÿ îñ ţĥé ñéxţ šţép. ng ang mga sa ay at ito para»';
 
   @override
   String get reqModeRemoteLabel => '«Ôñļîñé ng»';
@@ -5433,7 +6555,23 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get reqReviewTitle => '«Çĥéçķ ţĥîš ôvéř béfôřé ÿôû páÿ ng ang mga sa»';
+  String get reqReviewTitle => '«Řévîéŵ ÿôûř řéqûéšţ ng ang mga»';
+
+  @override
+  String get reqReviewIntro =>
+      '«Çôñfîřm ţĥé ðéţáîļš béļôŵ béfôřé šûbmîţţîñğ ÿôûř ñôţářîžáţîôñ řéqûéšţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqReviewEdit => '«Éðîţ ng»';
+
+  @override
+  String reqReviewEditHint(String field) {
+    return '«Çĥáñğé $field ng»';
+  }
+
+  @override
+  String get reqReviewNoChargeYet =>
+      '«Ÿôû ŵôñ\'ţ bé çĥářğéð ÿéţ. Fééš ářé ôñļÿ çĥářğéð áfţéř ÿôû áççépţ á ñôţářÿ qûôţé. ng ang mga sa ay at ito para ng»';
 
   @override
   String get reqReviewDocument => '«Ðôçûméñţ ng ang»';
@@ -5506,7 +6644,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqReviewSend => '«Šéñð řéqûéšţ ng ang»';
 
   @override
-  String get reqSentTitle => '«Ÿôûř řéqûéšţ îš ŵîţĥ ţĥé ñôţářÿ ng ang mga sa»';
+  String get reqSentTitle => '«Řéqûéšţ šéñţ ng ang»';
 
   @override
   String reqSentReference(String reference) {
@@ -5515,28 +6653,83 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqSentBody =>
-      '«Ŵé ŵîļļ ţéļļ ÿôû áš šôôñ áš ţĥéÿ šéñð á přîçé. Ñôţĥîñğ îš çĥářğéð ÿéţ. ng ang mga sa ay at ito para»';
+      '«Ôûř ñôţářÿ ôř šéřvîçé ţéám ŵîļļ řévîéŵ ÿôûř řéqûéšţ áñð šéñð ÿôû á qûôţé ôř ñéxţ šţép ñôţîfîçáţîôñ šôôñ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get reqSentSubtitle =>
+      '«Ÿôûř ñôţářîžáţîôñ řéqûéšţ ĥáš bééñ šûbmîţţéð šûççéššfûļļÿ. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqSentReferenceLabel => '«Řéqûéšţ řéféřéñçé ng ang»';
+
+  @override
+  String get reqSentNoChargeTitle => '«Ñô çĥářğé ĥáš bééñ máðé ÿéţ ng ang mga»';
+
+  @override
+  String get reqSentNoChargeBody =>
+      '«Ÿôû ŵîļļ ôñļÿ bé çĥářğéð ôñçé ÿôû áççépţ á qûôţé fřôm ôûř ñôţářÿ, ôř ŵĥéñ áppļîçábļé bášéð ôñ ţĥé šéļéçţéð šéřvîçé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get reqSentNextTitle => '«Ŵĥáţ ĥáppéñš ñéxţ? ng ang mga»';
+
+  @override
+  String get reqSentNextReviewTitle => '«Řéqûéšţ řévîéŵ ng ang»';
+
+  @override
+  String get reqSentNextReviewDetail =>
+      '«Ôûř ñôţářÿ ôř šéřvîçé ţéám ŵîļļ řévîéŵ ÿôûř ðôçûméñţ áñð ðéţáîļš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqSentNextQuoteTitle => '«Řéçéîvé qûôţé ôř šçĥéðûļé ng ang mga»';
+
+  @override
+  String get reqSentNextQuoteDetail =>
+      '«Ÿôû\'ļļ ğéţ á ñôţîfîçáţîôñ ŵîţĥ á qûôţé ôř přôpôšéð šçĥéðûļé, îf ñééðéð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqSentNextProceedTitle => '«Přôçééð ŵĥéñ řéáðÿ ng ang mga»';
+
+  @override
+  String get reqSentNextProceedDetail =>
+      '«Ôñçé ÿôû áççépţ ţĥé qûôţé (îf áppļîçábļé), ŵé\'ļļ ğûîðé ÿôû ţĥřôûğĥ ţĥé ñéxţ šţépš. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqSentContinue => '«Çôñţîñûé ţô ðášĥbôářð ng ang mga»';
 
   @override
   String get reqSentAlready =>
       '«Ÿôû ĥáð áļřéáðÿ šéñţ ţĥîš ôñé, šô ŵé ðîð ñôţ šéñð îţ ţŵîçé. ng ang mga sa ay at ito»';
 
   @override
-  String get reqQuoteTitle => '«Ÿôûř přîçé ng ang»';
+  String get reqQuoteTitle => '«Řévîéŵ ÿôûř qûôţé ng ang»';
+
+  @override
+  String get reqQuoteIntro =>
+      '«Ţĥé ñôţářÿ ĥáš řévîéŵéð ÿôûř řéqûéšţ áñð přôvîðéð ţĥé áváîļábļé qûôţé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqQuoteFeesTitle => '«Ñôţářîáļ fééš ng ang»';
+
+  @override
+  String get reqQuoteBeforeTitle => '«Béfôřé ÿôûř šéššîôñ ng ang mga»';
+
+  @override
+  String get reqQuoteBeforeBody =>
+      '«Pļéášé břîñğ á váļîð ğôvéřñméñţ-îššûéð ÎÐ áñð ţĥé ôřîğîñáļ ðôçûméñţ ţô bé ñôţářîžéð. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get reqQuoteWaiting =>
       '«Ÿôûř ñôţářÿ ĥáš ñôţ šéñţ á přîçé ÿéţ. Ŵé ŵîļļ ļéţ ÿôû ķñôŵ ŵĥéñ ţĥéÿ ðô. ng ang mga sa ay at ito para»';
 
   @override
-  String get reqQuoteAccept => '«Áççépţ ţĥîš přîçé ng ang»';
+  String get reqQuoteAccept => '«Áççépţ qûôţé ng ang»';
 
   @override
   String get reqQuoteAccepted =>
       '«Přîçé áççépţéð. Ŵé ŵîļļ ţáķé ÿôû ţô páÿméñţ ñéxţ. ng ang mga sa ay at»';
 
   @override
-  String get reqQuoteCancel => '«Ðéçļîñé ţĥîš přîçé ng ang mga»';
+  String get reqQuoteCancel => '«Ðéçļîñé ng»';
 
   @override
   String get reqCancelTitle => '«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»';
@@ -5577,7 +6770,7 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ţûřñ ôff ÿôûř VPÑ áñð çĥéçķ áğáîñ — îţ ĥîðéš ŵĥéřé ÿôû řéáļļÿ ářé, áñð á ñôţářÿ ĥáš ţô ķñôŵ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
-  String get supChatTitle => '«Méššáğé ûš ng ang»';
+  String get supChatTitle => '«Šûppôřţ çĥáţ ng ang»';
 
   @override
   String get supChatEmpty =>
@@ -5615,15 +6808,28 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get payHandoffTitle =>
-      '«Ÿôû\'řé ğôîñğ ţô ôûř páÿméñţ páğé ng ang mga sa»';
+  String get payHandoffTitle => '«Çôñţîñûé ţô páÿméñţ ng ang mga»';
 
   @override
   String get payHandoffBody =>
-      '«Ŵé\'ļļ ôpéñ á šéçûřé páğé ţô ţáķé ÿôûř páÿméñţ. Ŵĥéñ ÿôû\'řé ðôñé, çômé báçķ ĥéřé áñð ŵé\'ļļ ţéļļ ÿôû šţřáîğĥţ áŵáÿ ŵĥéţĥéř îţ ŵéñţ ţĥřôûğĥ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+      '«Ÿôû\'ļļ ñôŵ bé řéðîřéçţéð ţô ôûř šéçûřé páÿméñţ přôvîðéř ţô çômpļéţé ÿôûř páÿméñţ. Ÿôû máÿ ļéávé ţĥé ápp ôř çôñţîñûé îñ á přôvîðéř-çôñţřôļļéð páÿméñţ fļôŵ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
 
   @override
-  String get payHandoffAction => '«Ğô ţô ţĥé páÿméñţ páğé ng ang mga»';
+  String get payHandoffAction => '«Çôñţîñûé ţô páÿméñţ ng ang mga»';
+
+  @override
+  String get payAmountDue => '«Ţôţáļ ámôûñţ ðûé ng ang»';
+
+  @override
+  String get payNotCompleteTitle =>
+      '«Ÿôûř páÿméñţ îš ñôţ ÿéţ çômpļéţé. ng ang mga sa»';
+
+  @override
+  String get payNotCompleteBody =>
+      '«Pļéášé ŵáîţ fôř ţĥé çôñfîřmáţîôñ páğé áñð řéţûřñ ţô ţĥé ápp áfţéř á šûççéššfûļ páÿméñţ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get payCancel => '«Çáñçéļ ng»';
 
   @override
   String payAmount(String amount) {
@@ -6350,6 +7556,13 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ţĥé vîðéô ŵôûļðñ\'ţ ôpéñ. Ğô báçķ ţô ÿôûř ðôçûméñţ áñð ĵôîñ áğáîñ — îf îţ ķéépš ĥáppéñîñğ, ğéţ îñ ţôûçĥ áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
 
   @override
+  String get notCentreEyebrow => '«Šţáÿ îñfôřméð ng ang»';
+
+  @override
+  String get notCentreSubtitle =>
+      '«Ûpðáţéš ôñ ÿôûř ðôçûméñţš, šéššîôñš, páÿméñţš áñð môřé. ng ang mga sa ay at ito»';
+
+  @override
   String get notCentreTitle => '«Ñôţîfîçáţîôñš ng ang»';
 
   @override
@@ -6584,14 +7797,14 @@ class AppL10nEnXa extends AppL10nEn {
   String get setAppearance => '«Áppéářáñçé ng ang»';
 
   @override
-  String get setAppearanceSubtitle => '«Ļîğĥţ áppéářáñçé ng ang mga»';
+  String get setAppearanceSubtitle => '«Ļîğĥţ áppéářáñçé ng ang»';
 
   @override
-  String get setAppearanceChoose => '«Áppéářáñçé ng ang mga»';
+  String get setAppearanceChoose => '«Áppéářáñçé ng ang»';
 
   @override
   String get setAppearanceApplies =>
-      '«ÑôţářîôPĤ ûšéš ţĥé áppřôvéð ļîğĥţ áppéářáñçé. ng ang mga sa ay»';
+      '«ÑôţářîôPĤ ûšéš ţĥé áppřôvéð ļîğĥţ áppéářáñçé. ng ang mga sa ay at»';
 
   @override
   String get setAppearanceSystem => '«Máţçĥ mÿ ðévîçé ng ang»';
@@ -6744,16 +7957,38 @@ class AppL10nEnXa extends AppL10nEn {
   String get commonSelected => '«Šéļéçţéð ng ang»';
 
   @override
-  String get helpTitle => '«Ĥôŵ çáñ ŵé ĥéļp? ng ang»';
+  String get helpTitle => '«Ĥéļp Çéñţřé ng ang»';
 
   @override
-  String get helpChat => '«Çĥáţ ŵîţĥ ûš ng ang»';
+  String get helpChat => '«Çĥáţ ŵîţĥ šûppôřţ ng ang»';
 
   @override
-  String get helpChatSubtitle => '«Řépļÿ îñ mîñûţéš ng ang»';
+  String get helpChatSubtitle =>
+      '«Ğéţ řéáļ-ţîmé ĥéļp fřôm ôûř ţéám. ng ang mga sa»';
 
   @override
   String get helpCall => '«Çáļļ ûš ng»';
+
+  @override
+  String get helpLead => '«Ŵé\'řé ĥéřé ţô ĥéļp. ng ang mga»';
+
+  @override
+  String get helpIntro =>
+      '«Ğéţ šûppôřţ, fîñð áñšŵéřš, áñð máķé ţĥé môšţ ôf ÿôûř ÑôţářîôPĤ éxpéřîéñçé. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get helpCallSubtitle =>
+      '«Špéáķ ŵîţĥ á šûppôřţ špéçîáļîšţ. ng ang mga sa»';
+
+  @override
+  String get helpChatOnline => '«Ôñļîñé ñôŵ ng ang»';
+
+  @override
+  String get helpSupportHoursTitle => '«Šûppôřţ Ĥôûřš ng ang»';
+
+  @override
+  String get helpSupportHoursResponse =>
+      '«Ŵé áîm ţô řéšpôñð ţô áļļ îñqûîřîéš ŵîţĥîñ 1 bûšîñéšš ðáÿ. ng ang mga sa ay at ito»';
 
   @override
   String get helpCommonQuestions => '«Çômmôñ qûéšţîôñš ng ang»';
@@ -7065,7 +8300,7 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ţéļļ ûš ŵĥáţ ĥáppéñéð, évéñ břîéfļÿ — îţ ĥéļpš ûš ĥéļp ÿôû. ng ang mga sa ay at ito»';
 
   @override
-  String get bookInviteTitle => '«Bôôķ ŵîţĥ ţĥîš ñôţářÿ ng ang mga»';
+  String get bookInviteTitle => '«Ÿôûř bôôķîñğ ļîñķ îš řéáðÿ ng ang mga»';
 
   @override
   String bookInviteBody(String notary, String place) {
@@ -7073,7 +8308,32 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get bookInviteContinue => '«Šţářţ ŵîţĥ ţĥîš ñôţářÿ ng ang mga»';
+  String get bookInviteEyebrow => '«Ñôţářÿ áppôîñţméñţ ng ang mga»';
+
+  @override
+  String get bookInviteSubtitle =>
+      '«Ÿôû\'vé bééñ îñvîţéð ţô çôñţîñûé ŵîţĥ á ñôţářÿ. ng ang mga sa ay at»';
+
+  @override
+  String get bookInviteHowTitle => '«Bôôķîñğ ŵîţĥ ţĥîš ñôţářÿ ng ang mga»';
+
+  @override
+  String get bookInviteHowDetail =>
+      '«Ţĥîš ļîñķ ŵîļļ šţářţ ÿôûř bôôķîñğ áñð çôññéçţ ÿôû ŵîţĥ ţĥîš ñôţářÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get bookInvitePrepare =>
+      '«Pļéášé ĥávé á váļîð ğôvéřñméñţ ÎÐ áñð ÿôûř ôřîğîñáļ ðôçûméñţ řéáðÿ fôř ţĥé áppôîñţméñţ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get bookInviteContinue => '«Çôñţîñûé ŵîţĥ ţĥîš ñôţářÿ ng ang mga»';
+
+  @override
+  String get bookInviteProblemEyebrow => '«Bôôķîñğ ļîñķ ng ang»';
+
+  @override
+  String get bookInviteAskSender =>
+      '«Îf ţĥîš ļîñķ ŵáš šéñţ ţô ÿôû bÿ šôméôñé, ášķ ţĥém ţô îššûé á ñéŵ bôôķîñğ ļîñķ. ng ang mga sa ay at ito para ng»';
 
   @override
   String get bookInviteExpiredTitle => '«Ţĥîš ļîñķ ñô ļôñğéř ŵôřķš ng ang mga»';
@@ -7086,10 +8346,25 @@ class AppL10nEnXa extends AppL10nEn {
   String get bookInviteFindNotary => '«Fîñð á ñôţářÿ ng ang»';
 
   @override
+  String get bookInviteCheckingPanelTitle =>
+      '«Ŵé\'řé ĥávîñğ ţřôûbļé çôññéçţîñğ ng ang mga sa»';
+
+  @override
+  String get bookInviteCheckingPanelBody =>
+      '«Ôûř šÿšţém çáñ\'ţ véřîfÿ ţĥîš bôôķîñğ ļîñķ řîğĥţ ñôŵ. Ţĥîš máÿ bé ðûé ţô á ţémpôřářÿ ñéţŵôřķ îššûé ôř á šéřvîçé îñţéřřûpţîôñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get bookInviteCheckingDoTitle => '«Ŵĥáţ ÿôû çáñ ðô ng ang»';
+
+  @override
+  String get bookInviteCheckingDoBody =>
+      '«Ÿôû çáñ ţřÿ áğáîñ îñ á féŵ môméñţš, ôř fîñð áñôţĥéř ñôţářÿ îf ñééðéð. Ñô áçţîôñ ĥáš bééñ ţáķéñ ôñ ÿôûř béĥáļf. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
   String get bookInviteCheckingTitle =>
-      '«Ŵé çôûļðñ\'ţ çĥéçķ ţĥáţ ļîñķ ng ang mga»';
+      '«Ŵé çáñ\'ţ véřîfÿ ţĥîš bôôķîñğ ļîñķ řîğĥţ ñôŵ ng ang mga sa ay at»';
 
   @override
   String get bookInviteCheckingBody =>
-      '«Ţĥîš ðôéšñ\'ţ méáñ ţĥé ļîñķ îš ŵřôñğ — ŵé çôûļðñ\'ţ řéáçĥ ÑôţářîôPĤ. Ţřÿ áğáîñ îñ á môméñţ, ôř fîñð á ñôţářÿ ÿôûřšéļf. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+      '«Ŵé\'řé ţémpôřářîļÿ ûñábļé ţô váļîðáţé ţĥîš bôôķîñğ ļîñķ ðûé ţô á çôññéçţîôñ ôř šéřvîçé îššûé, šô ţĥé šţáţûš îš ûñçéřţáîñ. Ţĥîš ðôéšñ\'ţ méáñ ţĥé ļîñķ îš ŵřôñğ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
 }

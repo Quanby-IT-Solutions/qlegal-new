@@ -78,7 +78,6 @@ class HomeRoute extends ConsumerWidget {
       onStartNotarization: () => _startNotarization(context, ref, data),
       onSeeAllDocuments: () => context.go(AppRoutes.documents),
       onOpenDocument: (HomeDocument _) => context.go(AppRoutes.documents),
-      onGetHelp: () => context.go(AppRoutes.help),
       // **Pushed, not replaced** (`WN-159`). Settings is somewhere the user comes back
       // from, and `go` leaves nothing to come back to — no paired transition and, on iOS,
       // no back-swipe. The tabs stay on `go`, because switching tab is not going deeper.

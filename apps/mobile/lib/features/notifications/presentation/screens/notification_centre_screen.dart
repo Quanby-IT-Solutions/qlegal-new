@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
@@ -92,8 +95,27 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    Center(
+                      child: QBrandLockup(
+                        height: AppSizing.brandLockupHeight,
+                        semantics: QImageSemantics.informative(l10n.appTitle),
+                      ),
+                    ),
+                    Text(
+                      l10n.notCentreEyebrow.toUpperCase(),
+                      style: theme.extension<QTypography>()!.eyebrow.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    // **The heading and "Mark all as read" share a line**, as the
+                    // reference sets them — and wrap onto two once the text is large
+                    // enough that they would otherwise squeeze each other (SF-03).
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSizing.minNeighbourSpacing,
+                      runSpacing: AppSpacing.xxs,
                       children: <Widget>[
                         Semantics(
                           header: true,
@@ -101,7 +123,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                             l10n.notCentreTitle,
                             style: enlargedText
                                 ? theme.textTheme.titleLarge
-                                : theme.textTheme.headlineMedium,
+                                : theme.textTheme.displaySmall,
                           ),
                         ),
                         // "Mark all as read" appears only when something is unread. Annex A-2
@@ -109,16 +131,20 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                         // than an absent one: a user taps it, nothing changes, and the app
                         // looks broken. Divergence recorded in WN-052.
                         if (widget.inbox.unreadCount > 0)
-                          Padding(
-                            padding: const EdgeInsets.only(top: AppSpacing.xs),
-                            child: QTapTarget(
-                              child: TextButton(
-                                onPressed: widget.onMarkAllRead,
-                                child: Text(l10n.notMarkAllRead),
-                              ),
+                          QTapTarget(
+                            child: TextButton(
+                              onPressed: widget.onMarkAllRead,
+                              child: Text(l10n.notMarkAllRead),
                             ),
                           ),
                       ],
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      l10n.notCentreSubtitle,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.md),
 
@@ -183,6 +209,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                           title: l10n.notSectionToday,
                           notifications: today,
                           now: widget.now,
+                          isToday: true,
                           onOpen: widget.onOpen,
                         ),
                       if (earlier.isNotEmpty)
@@ -190,6 +217,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                           title: l10n.notSectionEarlier,
                           notifications: earlier,
                           now: widget.now,
+                          isToday: false,
                           onOpen: widget.onOpen,
                         ),
                     ],
@@ -210,7 +238,11 @@ class _Section extends StatelessWidget {
     required this.notifications,
     required this.now,
     required this.onOpen,
+    required this.isToday,
   });
+
+  /// Whether these are today's, which decides where their times sit.
+  final bool isToday;
 
   final String title;
   final List<AppNotification> notifications;
@@ -234,6 +266,9 @@ class _Section extends StatelessWidget {
             child: _NotificationRow(
               notification: notification,
               now: now,
+              // Today's rows carry a clock time; older ones carry a full date, and the
+              // two do not fit the same place. See [_NotificationRow.stampBesideTitle].
+              stampBesideTitle: isToday,
               onOpen: () => onOpen(notification),
             ),
           ),
@@ -248,11 +283,20 @@ class _NotificationRow extends StatelessWidget {
     required this.notification,
     required this.now,
     required this.onOpen,
+    required this.stampBesideTitle,
   });
 
   final AppNotification notification;
   final DateTime now;
   final VoidCallback onOpen;
+
+  /// Whether the time shares the title's line.
+  ///
+  /// **True only for today's rows.** The reference sets every stamp beside the title, and
+  /// for "10:00 AM" that is right; an older row's stamp is a whole date, and putting
+  /// "Sep 12, 2026 · 6:00 PM" on the title's line leaves the title two words a line. The
+  /// stamp drops beneath the copy there instead of the title being broken up.
+  final bool stampBesideTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -287,24 +331,50 @@ class _NotificationRow extends StatelessWidget {
         ),
       ),
     );
+    final Widget stamp = Text(
+      notification.stampFor(now),
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
     final Widget text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(
-          notification.title,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+        // **The time shares the title's line, as the reference sets it** — and drops
+        // below the title when the two would fight for the width, rather than either of
+        // them being cut (SF-03).
+        if (stacked || !stampBesideTitle) ...<Widget>[
+          Text(
+            notification.title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+            ),
           ),
-        ),
+        ] else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  notification.title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              // Flexible, because a long stamp — "Aug 19, 2026, 4:32 PM" — is wider than
+              // the space an `Expanded` title leaves it, and an inflexible one overflows
+              // the line rather than wrapping.
+              Flexible(child: stamp),
+            ],
+          ),
         const SizedBox(height: AppSpacing.xxs),
         Text(notification.body, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: AppSpacing.xxs),
-        Text(
-          notification.stampFor(now),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
+        if (stacked || !stampBesideTitle) ...<Widget>[
+          const SizedBox(height: AppSpacing.xxs),
+          stamp,
+        ],
       ],
     );
     final Widget unreadDot = ExcludeSemantics(
@@ -341,13 +411,22 @@ class _NotificationRow extends StatelessWidget {
           : Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
+                // **The dot leads the row**, as the reference draws it, and the read rows
+                // hold its width empty so every icon in the list lines up.
+                if (unread)
+                  unreadDot
+                else
+                  const SizedBox(width: AppSizing.unreadDot),
+                const SizedBox(width: AppSpacing.xs),
                 icon,
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(child: text),
-                if (unread) ...<Widget>[
-                  const SizedBox(width: AppSpacing.xs),
-                  unreadDot,
-                ],
+                const SizedBox(width: AppSpacing.xs),
+                Icon(
+                  Icons.chevron_right,
+                  size: AppSizing.iconSm,
+                  color: theme.colorScheme.primary,
+                ),
               ],
             ),
     );

@@ -104,7 +104,13 @@ class SessionLobbyScreen extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
                 child: Wrap(
                   alignment: WrapAlignment.spaceBetween,
-                  runSpacing: AppSpacing.xxs,
+                  // **A floor, not only an arrangement.** `spaceBetween` distributes what
+                  // is spare, and a `Wrap` that shrink-wraps its children has none — so
+                  // Back and "Check again" rendered flush against each other, 0.0 dp
+                  // apart against SF-11's 8. The spacing is set from the rule so the
+                  // arrangement cannot take it away.
+                  spacing: AppSizing.minNeighbourSpacing,
+                  runSpacing: AppSizing.minNeighbourSpacing,
                   children: <Widget>[
                     QBackControl(label: l10n.commonBack, onPressed: onBack),
                     if (isAvailable)

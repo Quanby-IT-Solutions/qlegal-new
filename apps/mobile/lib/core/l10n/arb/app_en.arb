@@ -46,14 +46,11 @@
     }
   },
 
-  "onbWelcomeGreeting": "Not an ad. An experience.",
-  "@onbWelcomeGreeting": {
-    "description": "Annex A screen 1 — the legacy mascot greeting, adapted as a NotarioPH product welcome."
-  },
 
-  "onbWelcomeIntro": "See how online notarization fits into life from anywhere.",
-  "@onbWelcomeIntro": {
-    "description": "Annex A screen 1 — first body line."
+
+  "campaignAnywhereInPh": "Anywhere in the Philippines",
+  "@campaignAnywhereInPh": {
+    "description": "The campaign reach line above an entry-screen headline, on every screen that carries one. Stored in sentence case and rendered in capitals by the screen, so a locale written in a script that has no capitals is never asked for them."
   },
 
   "campaignFromSiargao": "From Siargao. Notarized.",
@@ -61,14 +58,103 @@
     "description": "The campaign script lockup's screen-reader label — the supplied artwork's own phrase, exposed as the campaign zip's accessibility note requires when the phrase is not otherwise visible on the screen."
   },
 
-  "onbWelcomeReassurance": "From Siargao. Notarized.",
-  "@onbWelcomeReassurance": {
-    "description": "Annex A screen 1 — second body line."
+
+  "onbWelcomeHeadline": "Let's make notarization simple.",
+  "@onbWelcomeHeadline": {
+    "description": "Annex A screen 1 — the headline. Deliberately the same promise as onbHowItWorksTitle: the entry screen makes it and screen 2 expands it."
   },
 
-  "onbWelcomeAction": "Continue to NotarioPH",
+  "onbWelcomeBody": "Complete important transactions online with clear guidance and a commissioned notary.",
+  "@onbWelcomeBody": {
+    "description": "Annex A screen 1 — the paragraph under the headline."
+  },
+
+
+  "onbStepUploadTitle": "Upload your document",
+  "@onbStepUploadTitle": {
+    "description": "The upload step, named. Shown on Annex A screen 2."
+  },
+
+
+  "onbStepVerifyTitle": "Verify your identity",
+  "@onbStepVerifyTitle": {
+    "description": "The identity step, named. Shown on Annex A screen 2."
+  },
+
+
+  "onbStepNotaryTitle": "Meet with your notary",
+  "@onbStepNotaryTitle": {
+    "description": "The notary-session step, named. Shown on Annex A screen 2."
+  },
+
+
+  "onbStepReceiveTitle": "Receive your document",
+  "@onbStepReceiveTitle": {
+    "description": "The delivery step, named. Shortened so it holds one line at phone width; the word notarized moved into the detail, where it still reads. Shown on Annex A screen 2."
+  },
+
+
+
+
+
+  "onbWelcomeAction": "Get started",
   "@onbWelcomeAction": {
     "description": "Annex A screen 1 — primary action."
+  },
+
+  "onbHowItWorksHeadline": "How online notarization works",
+  "@onbHowItWorksHeadline": {
+    "description": "Annex A screen 2 — the headline."
+  },
+
+  "onbHowItWorksBody": "A simple 4-step process to complete your notarization securely, wherever you are in the Philippines.",
+  "@onbHowItWorksBody": {
+    "description": "Annex A screen 2 — the paragraph under the headline."
+  },
+
+  "onbHowItWorksPhase": "Step {current} of {total}",
+  "@onbHowItWorksPhase": {
+    "description": "Annex A screen 2 — the header step indicator's drawn label. Counts the getting-started phase, not the whole ten-step flow; onbHowItWorksPhaseSpoken is what says so out loud.",
+    "placeholders": {
+      "current": { "type": "int", "example": "2" },
+      "total": { "type": "int", "example": "3" }
+    }
+  },
+
+  "onbHowItWorksPhaseSpoken": "Step {current} of {total}, getting started",
+  "@onbHowItWorksPhaseSpoken": {
+    "description": "Annex A screen 2 — what the header indicator announces. Names the phase, because a bare \u0027step 2 of 3\u0027 would describe a three-screen journey that does not exist: onboarding is ten steps and this counts the first three.",
+    "placeholders": {
+      "current": { "type": "int", "example": "2" },
+      "total": { "type": "int", "example": "3" }
+    }
+  },
+
+  "onbHowStepUploadLine": "Choose a PDF, JPG or PNG.",
+  "@onbHowStepUploadLine": {
+    "description": "Annex A screen 2 — step 1 detail."
+  },
+
+  "onbHowStepVerifyLine": "A quick ID and face check.",
+  "@onbHowStepVerifyLine": {
+    "description": "Annex A screen 2 — step 2 detail."
+  },
+
+  "onbHowStepNotaryLine": "Join at your scheduled time.",
+  "@onbHowStepNotaryLine": {
+    "description": "Annex A screen 2 — step 3 detail."
+  },
+
+  "onbHowStepReceiveLine": "Download it safely online.",
+  "@onbHowStepReceiveLine": {
+    "description": "Annex A screen 2 — step 4 detail."
+  },
+
+
+
+  "onbHowItWorksContinue": "Continue",
+  "@onbHowItWorksContinue": {
+    "description": "Annex A screen 2 — primary action."
   },
 
   "onbHowItWorksTitle": "Let's make notarization simple.",
@@ -262,7 +348,7 @@
     "description": "Annex A screen 7 — assurance list item."
   },
 
-  "onbIdCaptureTitle": "Take a photo of your ID",
+  "onbIdCaptureTitle": "Capture your ID",
   "@onbIdCaptureTitle": {
     "description": "Annex A screen 8 — screen title."
   },
@@ -287,7 +373,7 @@
     "description": "Annex A screen 8 — checkmark guidance list."
   },
 
-  "onbLivenessTitle": "One last quick check",
+  "onbLivenessTitle": "Get ready to verify your face.",
   "@onbLivenessTitle": {
     "description": "Annex A screen 9 — screen title."
   },
@@ -697,10 +783,6 @@
   }
 ,
 
-  "onbWelcomeSignInPrompt": "Already have an account?",
-  "@onbWelcomeSignInPrompt": {
-    "description": "ONB-1 — AC 4 requires a visually subordinate sign-in entry for a returning user without a session. Annex A screen 1 does not draw one (conflict raised as WN-022), so the wording is Developer-authored pending the Copy Deck and the placement is submitted for DSG-1."
-  },
 
   "onbWelcomeSignInAction": "Sign in",
   "@onbWelcomeSignInAction": {
@@ -789,6 +871,71 @@
     "description": "Annex A screen 3 — heading, verbatim (DES-33)."
   },
 
+  "onbChooseOptionEyebrow": "Get started with NotarioPH",
+  "@onbChooseOptionEyebrow": {
+    "description": "Annex A screen 3 — the phase line above the headline. Stored in sentence case and rendered in capitals by the screen."
+  },
+
+  "onbChooseOptionHeadline": "Choose an option.",
+  "@onbChooseOptionHeadline": {
+    "description": "Annex A screen 3 — the headline."
+  },
+
+  "onbChooseOptionBody": "Tell us what you need today so we can guide you to the right next step.",
+  "@onbChooseOptionBody": {
+    "description": "Annex A screen 3 — the paragraph under the headline."
+  },
+
+  "onbChooseOptionPhase": "Step {current} of {total}",
+  "@onbChooseOptionPhase": {
+    "description": "Annex A screen 3 — the header step indicator's drawn label. Counts the getting-started phase, not the whole ten-step flow.",
+    "placeholders": {
+      "current": { "type": "int", "example": "3" },
+      "total": { "type": "int", "example": "3" }
+    }
+  },
+
+  "onbChooseOptionPhaseSpoken": "Step {current} of {total}, getting started",
+  "@onbChooseOptionPhaseSpoken": {
+    "description": "Annex A screen 3 — what the header indicator announces. Names the phase, because a bare count would describe a three-screen journey that does not exist.",
+    "placeholders": {
+      "current": { "type": "int", "example": "3" },
+      "total": { "type": "int", "example": "3" }
+    }
+  },
+
+  "onbIntentNotarizeDetail": "Start a new online notarization request.",
+  "@onbIntentNotarizeDetail": {
+    "description": "Annex A screen 3 — what the notarize choice does."
+  },
+
+  "onbIntentSignDetail": "Sign a document that is ready for you.",
+  "@onbIntentSignDetail": {
+    "description": "Annex A screen 3 — what the sign choice does."
+  },
+
+  "onbIntentInvitedDetail": "Open a signing invitation sent to you.",
+  "@onbIntentInvitedDetail": {
+    "description": "Annex A screen 3 — what the invitation choice does."
+  },
+
+  "onbIntentExploreDetail": "Look around first. No ID needed yet.",
+  "@onbIntentExploreDetail": {
+    "description": "Annex A screen 3 — what the browse-only choice does. Says the identity step is deferred, which is the whole point of the option (FR-ON-RES-03)."
+  },
+
+
+
+  "onbChooseOptionContinue": "Continue",
+  "@onbChooseOptionContinue": {
+    "description": "Annex A screen 3 — primary action. Advances once a choice is made."
+  },
+
+  "onbChooseOptionNoChoiceYet": "Choose an option above to continue.",
+  "@onbChooseOptionNoChoiceYet": {
+    "description": "Annex A screen 3 — why Continue is unavailable before a choice is made (SF-08: a disabled control explains itself)."
+  },
+
   "onbChooseOptionIntro": "This helps us personalize your experience.",
   "@onbChooseOptionIntro": {
     "description": "Annex A screen 3 — the line beneath the heading, verbatim."
@@ -842,6 +989,44 @@
   "onbYourNameTitle": "What's your name?",
   "@onbYourNameTitle": {
     "description": "Annex A screen 4 — heading, verbatim (DES-33)."
+  },
+
+  "onbCreateAccountEyebrow": "Create your account",
+  "@onbCreateAccountEyebrow": {
+    "description": "The create-your-account phase line, on every screen in that phase. Stored in sentence case and rendered in capitals by the screen."
+  },
+
+  "onbYourNameHeadline": "Your name.",
+  "@onbYourNameHeadline": {
+    "description": "Annex A screen 4 — the headline."
+  },
+
+  "onbYourNameBody": "We'll use your name for your NotarioPH account and to personalize your experience.",
+  "@onbYourNameBody": {
+    "description": "Annex A screen 4 — the paragraph under the headline. The reference adds a second sentence about reviewing details later; the guidance note below the fields says it, so it is not said twice."
+  },
+
+  "onbAccountPhase": "Step {current} of {total}",
+  "@onbAccountPhase": {
+    "description": "The create-your-account phase counter, drawn. Counts that phase — name, email, verify, identity — not the whole ten-step flow.",
+    "placeholders": {
+      "current": { "type": "int", "example": "1" },
+      "total": { "type": "int", "example": "3" }
+    }
+  },
+
+  "onbAccountPhaseSpoken": "Step {current} of {total}, creating your account",
+  "@onbAccountPhaseSpoken": {
+    "description": "What the create-your-account phase counter announces. Names the phase, because a bare count would describe a four-screen journey that does not exist.",
+    "placeholders": {
+      "current": { "type": "int", "example": "1" },
+      "total": { "type": "int", "example": "3" }
+    }
+  },
+
+  "onbYourNameReady": "Required fields completed",
+  "@onbYourNameReady": {
+    "description": "Annex A screen 4 — confirms the form is ready to submit. Shown only once both required fields hold a usable name, so it reports rather than predicts."
   },
 
   "onbYourNameIntro": "Let's start with the basics.",
@@ -915,6 +1100,71 @@
   "onbYourEmailTitle": "What's your email?",
   "@onbYourEmailTitle": {
     "description": "Annex A screen 5 — heading, verbatim (DES-33)."
+  },
+
+  "onbYourEmailHeadline": "Your email.",
+  "@onbYourEmailHeadline": {
+    "description": "Annex A screen 5 — the headline."
+  },
+
+  "onbYourEmailBody": "We'll use your email for account access and important updates. Create a secure password to keep your account safe.",
+  "@onbYourEmailBody": {
+    "description": "Annex A screen 5 — the paragraph under the headline."
+  },
+
+  "onbConfirmPasswordLabel": "Confirm password",
+  "@onbConfirmPasswordLabel": {
+    "description": "Annex A screen 5 — the second password field. A password this flow cannot show back to the user is one a typo locks them out of, so it is typed twice."
+  },
+
+  "onbConfirmPasswordHint": "Type your password again",
+  "@onbConfirmPasswordHint": {
+    "description": "Annex A screen 5 — the confirm field's placeholder."
+  },
+
+  "onbPasswordMismatch": "Those two passwords are different. Please check both.",
+  "@onbPasswordMismatch": {
+    "description": "Annex A screen 5 — shown under the confirm field when the two entries differ. Names what happened, not who is at fault (SF-19)."
+  },
+
+  "onbPasswordRuleMetSpoken": "Done: {rule}",
+  "@onbPasswordRuleMetSpoken": {
+    "description": "Annex A screen 5 — how a satisfied password rule is announced. The drawn tick is invisible to a screen reader, so the state is said in words.",
+    "placeholders": { "rule": { "type": "String", "example": "At least 8 characters" } }
+  },
+
+  "onbPasswordRuleUnmetSpoken": "Still needed: {rule}",
+  "@onbPasswordRuleUnmetSpoken": {
+    "description": "Annex A screen 5 — how an unsatisfied password rule is announced.",
+    "placeholders": { "rule": { "type": "String", "example": "At least 8 characters" } }
+  },
+
+  "onbPasswordRulesTitle": "Your password must have:",
+  "@onbPasswordRulesTitle": {
+    "description": "Annex A screen 5 — heading of the live rules card."
+  },
+
+  "onbPasswordRuleLength": "At least {count} characters",
+  "@onbPasswordRuleLength": {
+    "description": "Annex A screen 5 — the one rule the account system actually enforces. The reference lists four more (upper case, lower case, a number, a symbol); apps/web registers with z.string().min(8) and nothing else, so stating them here would either be false or would refuse passwords the web accepts for the same account.",
+    "placeholders": {
+      "count": { "type": "int", "example": "8" }
+    }
+  },
+
+  "onbPasswordRuleMatch": "The same in both boxes",
+  "@onbPasswordRuleMatch": {
+    "description": "Annex A screen 5 — the second live rule: the confirmation matches."
+  },
+
+  "onbAccountValidTitle": "Your account details are valid!",
+  "@onbAccountValidTitle": {
+    "description": "Annex A screen 5 — shown once the address and both passwords are usable."
+  },
+
+  "onbAccountValidBody": "You're all set to continue.",
+  "@onbAccountValidBody": {
+    "description": "Annex A screen 5 — the line under onbAccountValidTitle."
   },
 
   "onbYourEmailIntro": "We'll use your email to secure your account and send important updates.",
@@ -1013,6 +1263,12 @@
     "description": "Annex A screen 6 — recovery link, verbatim."
   },
 
+  "onbVerifyResendWait": "You can ask for a new code in {seconds}s.",
+  "@onbVerifyResendWait": {
+    "description": "Annex A screen 6 — why Resend is unavailable (SF-08). Distinct from the button's own label: passing the countdown to both printed the same sentence twice, once on the control and once under it.",
+    "placeholders": { "seconds": { "type": "int", "example": "28" } }
+  },
+
   "onbVerifyResendIn": "Resend email in {seconds}s",
   "@onbVerifyResendIn": {
     "description": "ONB-6 AC 3 — the countdown, announced as well as drawn. Counted from the server's own resendAvailableAt, not from a client guess: showing 60 seconds and then failing with 429 is worse than showing the truth (WN-029).",
@@ -1020,6 +1276,49 @@
       "seconds": { "type": "int", "example": "45" }
     }
   },
+
+  "onbVerifyEyebrow": "Verify your account",
+  "@onbVerifyEyebrow": {
+    "description": "Annex A screen 6 — the phase line above the headline. Stored in sentence case and rendered in capitals by the screen."
+  },
+
+  "onbVerifyHeadline": "Verify your email.",
+  "@onbVerifyHeadline": {
+    "description": "Annex A screen 6 — the headline."
+  },
+
+  "onbVerifySentToEmail": "We've sent a verification email to {email}.",
+  "@onbVerifySentToEmail": {
+    "description": "Annex A screen 6 — the first line under the headline. The address is interpolated so it can be emphasised on its own, which is how the reference sets it.",
+    "placeholders": { "email": { "type": "String", "example": "maria.santos@example.com" } }
+  },
+
+  "onbVerifyCodeInstruction": "Enter the 6-digit code from the email to confirm your email address.",
+  "@onbVerifyCodeInstruction": {
+    "description": "Annex A screen 6 — the second line under the headline."
+  },
+
+  "onbVerifyOpenAppTitle": "Open your email app",
+  "@onbVerifyOpenAppTitle": {
+    "description": "Annex A screen 6 — heading of the guidance row above the actions."
+  },
+
+  "onbVerifyOpenAppDetail": "Tap Open Email below to find the verification message.",
+  "@onbVerifyOpenAppDetail": {
+    "description": "Annex A screen 6 — the guidance row's detail. Names the button rather than saying 'tap below', because the row itself is not the control: the reference draws a chevron on it and a button under it, which would be two controls for one destination."
+  },
+
+  "onbVerifyContinue": "Continue",
+  "@onbVerifyContinue": {
+    "description": "Annex A screen 6 — submits the code. Subordinate to Open Email in the reference, because a code cannot be typed before it has been read."
+  },
+
+  "onbVerifyCodeIncomplete": "Enter all 6 digits to continue.",
+  "@onbVerifyCodeIncomplete": {
+    "description": "Annex A screen 6 — why Continue is unavailable before the code is complete (SF-08: a disabled control explains itself)."
+  },
+
+
 
   "onbVerifyChangeEmail": "Change email",
   "@onbVerifyChangeEmail": {
@@ -1087,7 +1386,77 @@
     "description": "ONB-7 — SF-30: names the group of assurance pills so a screen reader introduces three claims rather than reading three loose phrases. Developer-authored pending the Copy Deck."
   },
 
-  "onbAcceptedIdsHeading": "IDs we accept",
+
+
+
+  "onbIdentityEyebrow": "Almost there",
+  "@onbIdentityEyebrow": {
+    "description": "Annex A screen 7 — the phase line above the headline. Stored in sentence case and rendered in capitals by the screen."
+  },
+
+  "onbIdentityHeadline": "Verify your identity.",
+  "@onbIdentityHeadline": {
+    "description": "Annex A screen 7 — the headline."
+  },
+
+  "onbIdentityBody": "Identity verification keeps your notarization secure and legally compliant. It helps us confirm you are you, protects against fraud, and meets regulatory requirements in the Philippines.",
+  "@onbIdentityBody": {
+    "description": "Annex A screen 7 — the paragraph under the headline. Says why the step exists before asking for a government ID and a photograph of a face."
+  },
+
+  "onbAcceptedIdsSubtitle": "You may use any of the following valid and unexpired IDs:",
+  "@onbAcceptedIdsSubtitle": {
+    "description": "Annex A screen 7 — the line under the accepted-ID heading."
+  },
+
+  "onbProtectionHeading": "Your information is protected",
+  "@onbProtectionHeading": {
+    "description": "Annex A screen 7 — heading of the data-protection card."
+  },
+
+  "onbProtectionEncryptedTitle": "Secure & encrypted",
+  "@onbProtectionEncryptedTitle": { "description": "Annex A screen 7 — protection point 1." },
+
+  "onbProtectionEncryptedDetail": "Your data is protected with industry-standard encryption and stored securely.",
+  "@onbProtectionEncryptedDetail": { "description": "Annex A screen 7 — protection point 1, detail." },
+
+  "onbProtectionPurposeTitle": "Used only for verification",
+  "@onbProtectionPurposeTitle": { "description": "Annex A screen 7 — protection point 2." },
+
+  "onbProtectionPurposeDetail": "Your information is used solely to verify your identity and will not be used for other purposes.",
+  "@onbProtectionPurposeDetail": { "description": "Annex A screen 7 — protection point 2, detail." },
+
+  "onbProtectionSafeguardsTitle": "Reviewed under privacy safeguards",
+  "@onbProtectionSafeguardsTitle": { "description": "Annex A screen 7 — protection point 3." },
+
+  "onbProtectionSafeguardsDetail": "Handled by licensed notaries and in compliance with applicable data privacy laws in the Philippines.",
+  "@onbProtectionSafeguardsDetail": { "description": "Annex A screen 7 — protection point 3, detail." },
+
+  "onbWhatNextHeading": "What happens next?",
+  "@onbWhatNextHeading": {
+    "description": "Annex A screen 7 — heading of the three-step preview."
+  },
+
+  "onbWhatNextCaptureTitle": "Capture your ID",
+  "@onbWhatNextCaptureTitle": { "description": "Annex A screen 7 — next step 1." },
+
+  "onbWhatNextCaptureDetail": "Take a clear photo of your valid ID.",
+  "@onbWhatNextCaptureDetail": { "description": "Annex A screen 7 — next step 1, detail." },
+
+  "onbWhatNextLivenessTitle": "Take a liveness check",
+  "@onbWhatNextLivenessTitle": { "description": "Annex A screen 7 — next step 2." },
+
+  "onbWhatNextLivenessDetail": "A quick selfie to confirm you're a real person.",
+  "@onbWhatNextLivenessDetail": { "description": "Annex A screen 7 — next step 2, detail." },
+
+  "onbWhatNextReviewTitle": "Finish review",
+  "@onbWhatNextReviewTitle": { "description": "Annex A screen 7 — next step 3." },
+
+  "onbWhatNextReviewDetail": "We'll verify your information and notify you shortly.",
+  "@onbWhatNextReviewDetail": { "description": "Annex A screen 7 — next step 3, detail." },
+
+
+  "onbAcceptedIdsHeading": "Supported Government IDs",
   "@onbAcceptedIdsHeading": {
     "description": "ONB-7 AC 1 — heads the accepted-ID list. The list itself is Annex E open item #6 and is Client-authored legal copy (DES-32); nothing is listed until it is supplied."
   },
@@ -1095,6 +1464,21 @@
   "onbAcceptedIdsUnavailable": "We'll show the full list of accepted IDs here. In the meantime, our team can tell you whether yours will work.",
   "@onbAcceptedIdsUnavailable": {
     "description": "ONB-7 — shown while open item #6 is unanswered. States what is missing without guessing at it: naming an ID the Client has not approved would be the Developer authoring regulatory copy (DES-32). SF-26: the forward path is the support affordance already on screen."
+  },
+
+  "onbAcceptedIdDriversLicense": "Driver's License",
+  "@onbAcceptedIdDriversLicense": {
+    "description": "Annex A screen 7 — one entry of the accepted-ID list, transcribed from the approved design pack (screen 07). Client-authored regulatory copy (DES-32): change it only when the Client changes it."
+  },
+
+  "onbAcceptedIdPassport": "Passport",
+  "@onbAcceptedIdPassport": {
+    "description": "Annex A screen 7 — one entry of the accepted-ID list, transcribed from the approved design pack (screen 07). Client-authored regulatory copy (DES-32): change it only when the Client changes it."
+  },
+
+  "onbAcceptedIdPhilsys": "PhilSys ID (National ID)",
+  "@onbAcceptedIdPhilsys": {
+    "description": "Annex A screen 7 — one entry of the accepted-ID list, transcribed from the approved design pack (screen 07). Client-authored regulatory copy (DES-32): change it only when the Client changes it."
   },
 
   "onbConsentLabel": "I agree to NotarioPH verifying my identity using my government ID and a photo of my face.",
@@ -1148,14 +1532,19 @@
   }
 ,
 
-  "onbIdCaptureTitle": "Take a photo of your ID",
+  "onbIdCaptureTitle": "Capture your ID",
   "@onbIdCaptureTitle": {
     "description": "Annex A screen 8 — heading, verbatim (DES-33)."
   },
 
-  "onbIdCaptureIntro": "Place your ID inside the frame.",
+  "onbIdCaptureIntro": "Place the front of your ID inside the frame.",
   "@onbIdCaptureIntro": {
-    "description": "Annex A screen 8 — the line beneath the heading, verbatim."
+    "description": "Annex A screen 8 — the line beneath the heading, verbatim. Names the side, because each side is its own screen (AC 4) and 'your ID' left the user to guess which one."
+  },
+
+  "onbIdCaptureBackIntro": "Place the back of your ID inside the frame.",
+  "@onbIdCaptureBackIntro": {
+    "description": "ONB-8 AC 4 — the screen-8 instruction for the second side. Developer-authored pending the Copy Deck."
   },
 
   "onbIdCaptureBackTitle": "Now the back of your ID",
@@ -1163,9 +1552,14 @@
     "description": "ONB-8 AC 4 — each side is its own one-task screen with its own guidance. Developer-authored pending the Copy Deck."
   },
 
-  "onbIdTipCorners": "Make sure all corners are visible",
+  "onbIdTipCorners": "Full ID visible",
   "@onbIdTipCorners": {
-    "description": "Annex A screen 8 — approved checkmark tip 1, verbatim. AC 1 requires these exactly."
+    "description": "Annex A screen 8 — approved checkmark tip 1, verbatim. AC 1 requires these exactly. The board states each tip as a short claim with the instruction beneath it; the claim is what a reader skimming three ticks actually reads."
+  },
+
+  "onbIdTipCornersDetail": "Make sure all corners are inside the frame.",
+  "@onbIdTipCornersDetail": {
+    "description": "Annex A screen 8 — the line beneath tip 1, verbatim."
   },
 
   "onbIdTipGlare": "Avoid glare and shadows",
@@ -1173,9 +1567,29 @@
     "description": "Annex A screen 8 — approved checkmark tip 2, verbatim."
   },
 
-  "onbIdTipReadable": "Make sure text is readable",
+  "onbIdTipGlareDetail": "Use good lighting for a clear photo.",
+  "@onbIdTipGlareDetail": {
+    "description": "Annex A screen 8 — the line beneath tip 2, verbatim."
+  },
+
+  "onbIdTipReadable": "Text must be readable",
   "@onbIdTipReadable": {
     "description": "Annex A screen 8 — approved checkmark tip 3, verbatim."
+  },
+
+  "onbIdTipReadableDetail": "Ensure the details are clear and in focus.",
+  "@onbIdTipReadableDetail": {
+    "description": "Annex A screen 8 — the line beneath tip 3, verbatim."
+  },
+
+  "onbIdFlash": "Flash",
+  "@onbIdFlash": {
+    "description": "Annex A screen 8 — the torch toggle beside the shutter. Drawn only where something can actually switch a light on; see IdCaptureScreen.onToggleFlash."
+  },
+
+  "onbIdSampleLabel": "Example: a government ID placed inside the capture frame",
+  "@onbIdSampleLabel": {
+    "description": "ONB-8 — SF-30 name for the framed sample. Says 'example' out loud because the panel is a picture of a well-framed ID, not a live camera view, and a screen-reader user has no other way to tell."
   },
 
   "onbIdTipsLabel": "Tips for a good photo",
@@ -1188,7 +1602,7 @@
     "description": "ONB-8 — the capture control's accessible name. Annex A draws it as a large unlabelled shutter; the label is what a screen reader announces (SF-30). Developer-authored pending the Copy Deck."
   },
 
-  "onbIdChooseFromGallery": "Choose from gallery",
+  "onbIdChooseFromGallery": "Upload from gallery",
   "@onbIdChooseFromGallery": {
     "description": "ONB-8 AC 6 — the clearly-labelled gallery-select secondary action. Annex A draws an unlabelled icon; DES-27 pairs every icon with a label. Developer-authored pending the Copy Deck."
   },
@@ -1272,11 +1686,38 @@
   }
 ,
 
-  "onbLivenessTitle": "One last quick check",
+  "onbLivenessTitle": "Get ready to verify your face.",
   "@onbLivenessTitle": { "description": "Annex A screen 9 — heading, verbatim (DES-33)." },
 
-  "onbLivenessIntro": "Look at the camera and follow the instructions.",
-  "@onbLivenessIntro": { "description": "Annex A screen 9 — the line beneath the heading, verbatim." },
+  "onbLivenessIntro": "We'll check that you're a real person to keep your documents and identity safe.",
+  "@onbLivenessIntro": { "description": "Annex A screen 9 — the line beneath the heading, verbatim. Says why the check exists, which is what a nervous user is actually asking at this point." },
+
+  "onbLivenessEyebrow": "Liveness check",
+  "@onbLivenessEyebrow": { "description": "Annex A screen 9 — the small title beside the back control, naming the check the user is about to take." },
+
+  "onbLivenessPrepCentreTitle": "Center your face",
+  "@onbLivenessPrepCentreTitle": { "description": "Annex A screen 9 — briefing step 1 of 3, verbatim. Read *before* the check starts; the one-at-a-time instructions delivered during it (SF-18) are onbLivenessStep*." },
+
+  "onbLivenessPrepCentreDetail": "Position your face within the frame.",
+  "@onbLivenessPrepCentreDetail": { "description": "Annex A screen 9 — the line beneath briefing step 1, verbatim." },
+
+  "onbLivenessPrepCameraTitle": "Look at the camera",
+  "@onbLivenessPrepCameraTitle": { "description": "Annex A screen 9 — briefing step 2 of 3, verbatim." },
+
+  "onbLivenessPrepCameraDetail": "Keep a neutral, natural expression.",
+  "@onbLivenessPrepCameraDetail": { "description": "Annex A screen 9 — the line beneath briefing step 2, verbatim." },
+
+  "onbLivenessPrepTurnTitle": "Turn your head when prompted",
+  "@onbLivenessPrepTurnTitle": { "description": "Annex A screen 9 — briefing step 3 of 3, verbatim." },
+
+  "onbLivenessPrepTurnDetail": "We'll ask you to look left and right.",
+  "@onbLivenessPrepTurnDetail": { "description": "Annex A screen 9 — the line beneath briefing step 3, verbatim." },
+
+  "onbLivenessDurationTitle": "This only takes a few seconds.",
+  "@onbLivenessDurationTitle": { "description": "Annex A screen 9 — the reassurance card above the primary action, verbatim. The duration is the thing a user hesitating over a face scan wants to know first." },
+
+  "onbLivenessDurationBody": "It helps us prevent fraud and keep your notarization secure.",
+  "@onbLivenessDurationBody": { "description": "Annex A screen 9 — the line beneath the reassurance card's heading, verbatim." },
 
   "onbLivenessStepCentre": "Look straight at the camera.",
   "@onbLivenessStepCentre": { "description": "ONB-9 — the first instruction. One at a time (SF-18), spoken as well as shown (SF-32). Developer-authored pending the Copy Deck." },
@@ -1323,10 +1764,10 @@
   "onbLivenessAssistedTitle": "We can do this with you instead",
   "@onbLivenessAssistedTitle": { "description": "ONB-9 AC 6 / SF-35 — the assisted alternative, framed as an equal route rather than a concession: a user who cannot complete an automated check has not failed at anything. Developer-authored pending the Copy Deck." },
 
-  "onbLivenessAssistedBody": "If this check is difficult, a member of our team can verify you directly. It takes a few minutes and works the same way.",
+  "onbLivenessAssistedBody": "Takes a few minutes and works the same way.",
   "@onbLivenessAssistedBody": { "description": "ONB-9 AC 6 — states that the alternative is equivalent, not lesser. Developer-authored pending the Copy Deck." },
 
-  "onbLivenessAssistedAction": "Verify with our team instead",
+  "onbLivenessAssistedAction": "I need human assistance",
   "@onbLivenessAssistedAction": { "description": "ONB-9 AC 6 / SF-35 — the one-tap route to support-completed verification. Present from the start, not only after a failure. Developer-authored pending the Copy Deck." },
 
   "onbLivenessAssistedRequested": "We've asked our team to help. They'll be in touch shortly, and you don't need to wait here.",
@@ -1363,7 +1804,7 @@
   "onbStepCompleted": "Completed",
   "@onbStepCompleted": { "description": "ONB-10 — the step name in the onboarding progress indicator, verbatim from Annex A screen 10 (\"10 Completed\")." },
 
-  "mfaTitle": "Enter your code",
+  "mfaTitle": "Verify it's you.",
   "@mfaTitle": { "description": "AUTH-2 — the OTP screen heading, verbatim from mock_otp.png. Proposed design pending DSG-1 approval (DES-02)." },
 
   "mfaSentTo": "We sent a 6-digit code to {email}.",
@@ -1390,35 +1831,54 @@
   "mfaResendAnnouncement": "A new code is on its way.",
   "@mfaResendAnnouncement": { "description": "AUTH-2 — announced to a screen reader after a resend, because a countdown restarting is a silent change (SF-30)." },
 
-  "mfaReassurance": "Take your time — this code won't expire for 5 minutes.",
-  "@mfaReassurance": { "description": "AUTH-2 AC 4 / SF-23 — verbatim from mock_otp.png. States the five-minute floor on the screen where a senior user is most likely to feel rushed." },
+  "mfaVerifyAction": "Verify",
+  "@mfaVerifyAction": { "description": "AUTH-2 — the primary action, verbatim from the approved reference. Names the act rather than the direction, which \"Continue\" did not." },
+
+  "mfaTryAnotherMethod": "Try another method",
+  "@mfaTryAnotherMethod": { "description": "AUTH-2 — the reference's second action, drawn only where a second factor exists. There is one today, so it is not shown; see OtpChallengeContent.onTryAnotherMethod." },
+
+  "mfaCodeExpiresIn": "Code expires in {countdown}",
+  "@mfaCodeExpiresIn": {
+    "description": "AUTH-2 — the countdown beside the code boxes, verbatim from the approved reference. The same instant as the resend wait: email-mfa.service.ts sets resendAvailableAt = expiresAt, so one number is the truth for both (WN-038).",
+    "placeholders": { "countdown": { "type": "String" } }
+  },
+
+  "mfaProtectedTitle": "Your account is protected",
+  "@mfaProtectedTitle": { "description": "AUTH-2 — the reassurance card above the footer, verbatim from the approved reference." },
+
+  "mfaProtectedDetail": "We use multi-factor authentication to keep your information secure.",
+  "@mfaProtectedDetail": { "description": "AUTH-2 — the line beneath the reassurance card's heading, verbatim from the approved reference." },
+
+  "mfaErrorWrongCodeTitle": "That code isn't working.",
+  "@mfaErrorWrongCodeTitle": { "description": "AUTH-2 — the heading of the refusal card, verbatim from the approved reference. The sentence beneath it says what to do." },
 
   "mfaErrorWrongCode": "That code doesn't match. Check the six digits in your email and enter them again.",
-  "@mfaErrorWrongCode": { "description": "AUTH-2 AC 3 — SF-19's what happened → why → what to do, and never blames: no 'you entered', no 'incorrect'. Developer-authored pending the Copy Deck." },
+  "@mfaErrorWrongCode": { "description": "AUTH-2 AC 3 — plain, and blames nobody (SF-19). Developer-authored pending the Copy Deck." },
 
   "mfaErrorExpired": "That code has expired. Codes last 5 minutes — send a new one and we'll email it straight away.",
-  "@mfaErrorExpired": { "description": "AUTH-2 AC 3 — recoverable by resending, and says so rather than leaving the user to work it out. Developer-authored pending the Copy Deck." },
+  "@mfaErrorExpired": { "description": "AUTH-2 AC 3 — states the limit and the way out in one sentence. Developer-authored pending the Copy Deck." },
 
   "mfaErrorNoChallenge": "We don't have a code waiting for you. Send a new one to continue.",
-  "@mfaErrorNoChallenge": { "description": "AUTH-2 AC 3 — the server's 'No active OTP found.' in plain language. Developer-authored pending the Copy Deck." },
+  "@mfaErrorNoChallenge": { "description": "AUTH-2 AC 3 — the server has no challenge on file; the way out is a resend. Developer-authored pending the Copy Deck." },
 
   "mfaCodeIncomplete": "Please enter all 6 digits.",
-  "@mfaCodeIncomplete": { "description": "AUTH-2 AC 3 — checked on the device before submitting, so a short code is a hint rather than a round trip that comes back as a failure." },
+  "@mfaCodeIncomplete": { "description": "AUTH-2 AC 3 — caught on the client before anything is sent. Developer-authored pending the Copy Deck." },
 
   "mfaSubmitting": "Checking your code",
-  "@mfaSubmitting": { "description": "AUTH-2 — the busy state of the primary action (FR-GEN-09)." },
+  "@mfaSubmitting": { "description": "AUTH-2 — the primary action's loading label, and its disabled reason (SF-08). Developer-authored pending the Copy Deck." },
 
   "mfaUnavailableTitle": "We can't check your code yet",
-  "@mfaUnavailableTitle": { "description": "AUTH-2 — shown when the MFA transport is missing (R-01). Says the app cannot do it, never that the user did something wrong." },
+  "@mfaUnavailableTitle": { "description": "AUTH-2 — shown when the MFA transport is missing (R-01). States the situation without pretending. Developer-authored pending the Copy Deck." },
 
   "mfaUnavailableBody": "Signing in on this app isn't finished yet, so we can't send or check codes here. Get help and we'll sort it out with you.",
-  "@mfaUnavailableBody": { "description": "AUTH-2 — the honest unavailable state. Routes to FND-4 support rather than to a retry that cannot succeed." },
+  "@mfaUnavailableBody": { "description": "AUTH-2 — SF-26: the forward path is the support affordance already on screen. Developer-authored pending the Copy Deck." },
 
-  "signInTitle": "Welcome back",
+  "signInTitle": "Welcome back.",
   "@signInTitle": {
-    "description": "AUTH-1 sign-in screen heading. Sentence case, matching every other screen title in the app."
+    "description": "AUTH-1 sign-in screen heading, verbatim from the approved reference."
   },
-  "signInSubtitle": "Sign in to continue",
+
+  "signInSubtitle": "Sign in to continue with NotarioPH.",
   "@signInSubtitle": {
     "description": "AUTH-1 sign-in screen sub-heading."
   },
@@ -1426,6 +1886,20 @@
   "@signInAction": {
     "description": "AUTH-1 — the primary sign-in button. Matches onbWelcomeSignInAction, which is the same act named on Annex A screen 1."
   },
+  "authEyebrow": "Anywhere in the Philippines",
+  "@authEyebrow": {
+    "description": "AUTH-1/AUTH-2 — the letterspaced line above the heading on the auth screens, verbatim from the approved references. Rendered in caps by the screen, so the catalogue keeps it in sentence case for locales with no case."
+  },
+
+  "signInForgotPassword": "Forgot password?",
+  "@signInForgotPassword": {
+    "description": "AUTH-1 — the recovery entry on the sign-in screen, verbatim from the approved reference. Deliberately narrower than recoveryEntry (\"Can't get in?\"), which titles the screen it opens and covers more than a forgotten password."
+  },
+
+
+
+
+
   "signInPasswordLabel": "Password",
   "@signInPasswordLabel": {
     "description": "AUTH-1 — the password field label on the sign-in screen."
@@ -1453,7 +1927,7 @@
     "description": "AUTH-1 — precedes the sign-up entry at the foot of the sign-in screen. Was hardcoded English on the screen."
   },
 
-  "signInCreateAccountAction": "Sign Up",
+  "signInCreateAccountAction": "Create an account",
   "@signInCreateAccountAction": {
     "description": "AUTH-1 — opens Annex A screen 3, which is where a NotarioPH account is actually made; there is no separate registration form. Was hardcoded English on the screen."
   },
@@ -1490,16 +1964,16 @@
   "recoveryEntry": "Can't get in?",
   "@recoveryEntry": { "description": "AUTH-3 AC 1 — the one-tap entry on the sign-in screen. The same words as the screen it opens, so the user can see they arrived where they meant to. Verbatim from mock_recovery.png." },
 
-  "recoveryTitle": "Can't get in?",
+  "recoveryTitle": "Recover your account",
   "@recoveryTitle": { "description": "AUTH-3 — the recovery screen heading, verbatim from mock_recovery.png. Proposed design pending DSG-1 approval (DES-02)." },
 
-  "recoveryIntro": "No problem. Choose the way that's easiest for you.",
+  "recoveryIntro": "Regain access to your NotarioPH account through any of the available recovery methods.",
   "@recoveryIntro": { "description": "AUTH-3 — verbatim from mock_recovery.png. Puts the choice with the user rather than prescribing a route, and opens by saying it is not their fault." },
 
-  "recoveryEmailTitle": "Reset by email",
+  "recoveryEmailTitle": "Reset password by email",
   "@recoveryEmailTitle": { "description": "AUTH-3 — route 1, verbatim from mock_recovery.png." },
 
-  "recoveryEmailSubtitle": "We'll send you a simple link",
+  "recoveryEmailSubtitle": "We'll send a secure link to your registered email address.",
   "@recoveryEmailSubtitle": { "description": "AUTH-3 — verbatim from mock_recovery.png. The backend genuinely sends a link here (Better Auth sendResetPassword), unlike ONB-6 where the annex said link and the service sends a code." },
 
   "recoveryCallTitle": "Call us and we'll help",
@@ -1523,19 +1997,34 @@
   "recoveryChatUnavailable": "Chat isn't switched on in the app yet",
   "@recoveryChatUnavailable": { "description": "AUTH-3 AC 3 — while FND-4's chat provider is unwired (open item #4). Says what is true rather than opening a sheet that cannot connect." },
 
+  "recoveryRecommended": "Recommended",
+  "@recoveryRecommended": {
+    "description": "AUTH-3 — the pill beside the first route on the approved reference. Marks the route that works without waiting for anyone, not a route that is better in some absolute sense."
+  },
+
+  "recoveryNoAccessTitle": "No longer have access to your usual recovery method?",
+  "@recoveryNoAccessTitle": {
+    "description": "AUTH-3 — the heading of the card beneath the routes, verbatim from the approved reference."
+  },
+
+  "recoveryNoAccessDetail": "You can contact our support team for further assistance and account verification.",
+  "@recoveryNoAccessDetail": {
+    "description": "AUTH-3 — the line beneath that heading, verbatim from the approved reference. SF-26: the route that is left when every other one is closed."
+  },
+
   "recoveryUnavailableHint": "Use one of the other options above and we'll help you from there.",
   "@recoveryUnavailableHint": { "description": "AUTH-3 AC 3 / SF-26 — the forward path attached to every unavailable route, so no card is ever an end in itself." },
 
-  "recoveryEmailPromptTitle": "What's your email address?",
+  "recoveryEmailPromptTitle": "Reset your password",
   "@recoveryEmailPromptTitle": { "description": "AUTH-3 — the reset-by-email step. One question per screen (SF-04). Developer-authored pending the Copy Deck." },
 
-  "recoveryEmailPromptBody": "We'll send a link to this address so you can set a new password.",
+  "recoveryEmailPromptBody": "Enter your email address and we'll send you a password reset link if it's associated with a NotarioPH account.",
   "@recoveryEmailPromptBody": { "description": "AUTH-3 — says what will happen before it happens. Developer-authored pending the Copy Deck." },
 
   "recoveryEmailFieldLabel": "Email address",
   "@recoveryEmailFieldLabel": { "description": "AUTH-3 — the field label." },
 
-  "recoveryEmailAction": "Send the link",
+  "recoveryEmailAction": "Send reset link",
   "@recoveryEmailAction": { "description": "AUTH-3 — the primary action, naming the outcome rather than saying Submit (SF-19)." },
 
   "recoveryEmailSending": "Sending your link",
@@ -1568,6 +2057,16 @@
   "recoveryErrorFailed": "We couldn't send the link just now. Try again, or use one of the other ways in.",
   "@recoveryErrorFailed": { "description": "AUTH-3 AC 3 / SF-26 — two forward paths, because the one that just failed may keep failing. Developer-authored pending the Copy Deck." },
 
+  "recoveryPrivacyNotice": "For your security, we don't reveal whether an account exists with this email address.",
+  "@recoveryPrivacyNotice": {
+    "description": "AUTH-3 — the security card above the footer, verbatim from the approved reference. Explains why the outcome is the same whatever address is entered, which otherwise reads as the app failing to find the account."
+  },
+
+  "recoveryAnotherMethod": "I need another recovery method",
+  "@recoveryAnotherMethod": {
+    "description": "AUTH-3 / SF-26 — returns to the three routes from the email form, verbatim from the approved reference. Not a help affordance: it goes to the recovery chooser, not to SUP-1."
+  },
+
   "recoveryEmailInvalid": "That doesn't look like an email address. It should look like juan@example.com.",
   "@recoveryEmailInvalid": { "description": "AUTH-3 — checked on the device so a typo is a hint rather than a silent non-delivery. Uses a reserved documentation domain (RFC 2606), unlike ONB-5's approved copy — see WN-036 F-10." },
 
@@ -1586,52 +2085,98 @@
   "navSelectedSuffix": "selected",
   "@navSelectedSuffix": { "description": "NAV-1 / FR-NAV-02 — appended to the selected destination's screen-reader label, so the active tab is conveyed by more than colour and more than a filled icon." },
 
-  "homeGreetingMorning": "Good morning, {name}",
+  "homeGreetingMorning": "Good morning, {name}!",
   "@homeGreetingMorning": {
     "description": "NAV-1 — adapted from the Annex A-2 screen 1 greeting without the legacy emoji. Time-of-day aware because the annex shows 'Good morning'.",
     "placeholders": { "name": { "type": "String", "example": "Maria" } }
   },
 
-  "homeGreetingAfternoon": "Good afternoon, {name}",
+  "homeGreetingAfternoon": "Good afternoon, {name}!",
   "@homeGreetingAfternoon": {
     "description": "NAV-1 — the afternoon form of the Annex A-2 greeting.",
     "placeholders": { "name": { "type": "String", "example": "Maria" } }
   },
 
-  "homeGreetingEvening": "Good evening, {name}",
+  "homeGreetingEvening": "Good evening, {name}!",
   "@homeGreetingEvening": {
     "description": "NAV-1 — the evening form of the Annex A-2 greeting.",
     "placeholders": { "name": { "type": "String", "example": "Maria" } }
   },
 
-  "homeGreetingNoName": "Welcome back",
+  "homeGreetingNoName": "Welcome back!",
   "@homeGreetingNoName": { "description": "NAV-1 — used when no name is known. Greeting someone by a blank or by 'user' is worse than greeting them warmly without a name." },
 
-  "homeGreetingSubtitle": "Guidance is available whenever you need it.",
+  "homeGreetingSubtitle": "Ready to get things notarized today? We're here to make it simple.",
   "@homeGreetingSubtitle": { "description": "NAV-1 — the Annex A-2 legacy mascot line, adapted as calm product guidance." },
 
-  "homePrimaryTitle": "Need a document notarized?",
+  "homePrimaryTitle": "Start a notarization.",
   "@homePrimaryTitle": { "description": "NAV-1 / FR-NAV-01 — the one dominant primary action, verbatim from Annex A-2 screen 1." },
 
-  "homePrimaryAction": "Start notarization",
+  "homePrimaryAction": "Start a notarization",
   "@homePrimaryAction": { "description": "NAV-1 / FR-NAV-01 — verbatim from Annex A-2 screen 1." },
 
   "homeDocumentsTitle": "Your notarizations",
   "@homeDocumentsTitle": { "description": "NAV-1 — Annex A-2 screen 1 section heading, verbatim." },
 
-  "homeDocumentsSeeAll": "See all",
+  "homeDocumentsSeeAll": "View all",
   "@homeDocumentsSeeAll": { "description": "NAV-1 — Annex A-2 screen 1, verbatim. Goes to the Documents tab." },
 
-  "homeHelpTitle": "Need help?",
-  "@homeHelpTitle": { "description": "NAV-1 — Annex A-2 screen 1, verbatim." },
+  "homeHeroEyebrow": "Same Nadine. A bigger tomorrow.",
+  "@homeHeroEyebrow": {
+    "description": "NAV-1 — the campaign line over the hero photograph, verbatim from the approved reference. Client campaign copy (DES-32): it names the campaign's face and is not ours to reword. Rendered in caps by the screen, so the catalogue keeps it in sentence case for locales with no case."
+  },
 
-  "homeHelpSubtitle": "Talk to NotarioPH support",
-  "@homeHelpSubtitle": { "description": "NAV-1 — the Annex A-2 support label, adapted to the NotarioPH product name and sentence case." },
+  "homePrimaryBody": "Get your documents notarized online, anywhere in the Philippines.",
+  "@homePrimaryBody": {
+    "description": "NAV-1 — the line beneath the hero card's heading, verbatim from the approved reference."
+  },
 
-  "homeEmptyDocumentsTitle": "Nothing here yet",
+  "homeSectionInProgress": "In Progress",
+  "@homeSectionInProgress": {
+    "description": "NAV-1 — heads the documents still being worked on, verbatim from the approved reference. Kept apart from statusInProgress: one names a section, the other labels a badge, and they are free to diverge in translation."
+  },
+
+  "homeSectionCompleted": "Completed",
+  "@homeSectionCompleted": {
+    "description": "NAV-1 — heads the finished documents, verbatim from the approved reference. Kept apart from statusCompleted for the same reason as homeSectionInProgress."
+  },
+
+
+
+  "homeFirstTitle": "Start your first notarization.",
+  "@homeFirstTitle": {
+    "description": "NAV-1 — the filled card an account with no activity gets instead of the campaign hero, verbatim from the approved reference."
+  },
+
+  "homeFirstBody": "Upload your document, verify your identity, meet with a notary online, and get your notarized document — all in one place.",
+  "@homeFirstBody": {
+    "description": "NAV-1 — the whole journey in one sentence, for someone who has never been through it. Verbatim from the approved reference."
+  },
+
+  "homeAssuranceSafeTitle": "Safe and secure",
+  "@homeAssuranceSafeTitle": {
+    "description": "NAV-1 — the first reassurance beneath the empty state, verbatim from the approved reference."
+  },
+
+  "homeAssuranceSafeDetail": "Your information is protected.",
+  "@homeAssuranceSafeDetail": {
+    "description": "NAV-1 — the line beneath homeAssuranceSafeTitle, verbatim from the approved reference."
+  },
+
+  "homeAssuranceFastTitle": "Fast and convenient",
+  "@homeAssuranceFastTitle": {
+    "description": "NAV-1 — the second reassurance beneath the empty state, verbatim from the approved reference."
+  },
+
+  "homeAssuranceFastDetail": "Complete your notarization online.",
+  "@homeAssuranceFastDetail": {
+    "description": "NAV-1 — the line beneath homeAssuranceFastTitle, verbatim from the approved reference."
+  },
+
+  "homeEmptyDocumentsTitle": "You don't have any notarization activity yet.",
   "@homeEmptyDocumentsTitle": { "description": "NAV-1 / FR-NAV-06 — the empty state. Never a blank area (FR-GEN-09). Developer-authored pending the Copy Deck." },
 
-  "homeEmptyDocumentsBody": "When you notarize or sign something, it will appear here so you can find it again.",
+  "homeEmptyDocumentsBody": "Get started by creating a new notarization request. Your documents and completed notarizations will appear here.",
   "@homeEmptyDocumentsBody": { "description": "NAV-1 / FR-NAV-06 — says what will fill the space rather than that it is empty. Developer-authored pending the Copy Deck." },
 
   "verifyNeededTitle": "We need to check who you are first",
@@ -1655,10 +2200,10 @@
   "statusWaitingForNotary": "Waiting for notary",
   "@statusWaitingForNotary": { "description": "NAV-1 — the plain-language sub-line under an in-progress document, verbatim from Annex A-2 screen 1. Says what is happening rather than naming a state machine." },
 
-  "docAddTitle": "Upload your document",
+  "docAddTitle": "Add document",
   "@docAddTitle": { "description": "DOC-1 / FR-DOC-01 — the add-document heading. Annex A-2 screen 3 says \"Upload your document\"; \"Add\" is used because photographing pages is not uploading a file and the screen offers all three routes. Submitted with WN-042." },
 
-  "docAddIntro": "Accepted formats: PDF, JPG, PNG.",
+  "docAddIntro": "Choose how you'd like to provide your document. Make sure it's clear, complete, and easy to read.",
   "@docAddIntro": { "description": "DOC-1 — puts the choice with the user rather than ranking the routes. Developer-authored pending the Copy Deck." },
 
   "docSourcePhotosTitle": "Take a photo",
@@ -1678,6 +2223,52 @@
 
   "docSourceCloudSubtitle": "Pick from your cloud files",
   "@docSourceCloudSubtitle": { "description": "DOC-1 — the OS picker surfaces whichever providers the user has; the label names the two they will recognise." },
+
+  "docAddEyebrow": "Add document",
+  "@docAddEyebrow": {
+    "description": "DOC-1 — the letterspaced line above the add-document heading, verbatim from the approved reference. Rendered in caps by the screen."
+  },
+
+  "docFactsFormatsTitle": "Supported formats",
+  "@docFactsFormatsTitle": {
+    "description": "DOC-1 / FR-DOC-03 — heads the accepted types on the facts card, verbatim from the approved reference. The list itself is docFactsFormatsDetail, transcribed from the server rather than from the reference."
+  },
+
+  "docFactsFormatsDetail": "PDF, Word documents, and photos.",
+  "@docFactsFormatsDetail": {
+    "description": "DOC-1 / FR-DOC-03 — what file-buckets.ts actually accepts for the qlegal-documents bucket: application/pdf, .docx, and any image/*. The reference lists PDF, JPG, JPEG, PNG and HEIC, which both omits Word and enumerates image types the server does not distinguish."
+  },
+
+  "docFactsSizeTitle": "Maximum file size",
+  "@docFactsSizeTitle": {
+    "description": "DOC-1 / FR-DOC-03 — heads the size limit, verbatim from the approved reference. The row is drawn only where a limit is configured; see UploadConstraints and Annex E open item #8."
+  },
+
+  "docFactsSizeDetail": "Up to {limit} per document.",
+  "@docFactsSizeDetail": {
+    "description": "DOC-1 / FR-DOC-03 — the configured limit, never a Developer guess. The reference says 20 MB; the server's effective ceiling on this route is 4 GB, which is the absence of a product limit rather than one (WN-042).",
+    "placeholders": { "limit": { "type": "String" } }
+  },
+
+  "docFactsClearTitle": "Make sure it's clear",
+  "@docFactsClearTitle": {
+    "description": "DOC-1 — heads the readability guidance on the facts card, verbatim from the approved reference."
+  },
+
+  "docFactsClearDetail": "The document should be complete, in focus, and all information should be visible and readable.",
+  "@docFactsClearDetail": {
+    "description": "DOC-1 — the readability guidance, verbatim from the approved reference."
+  },
+
+  "docFactsSafetyTitle": "Checked before your notary sees it",
+  "@docFactsSafetyTitle": {
+    "description": "DOC-1 / FR-DOC-03 — heads the safety line. The reference says \"Your privacy matters — files are securely uploaded and encrypted\", which is a claim about storage this app cannot verify; what it can say is what the pipeline actually does, which docLimitsTypesOnly already stated."
+  },
+
+  "docFactsSafetyDetail": "We check every file for safety before your notary sees it.",
+  "@docFactsSafetyDetail": {
+    "description": "DOC-1 / FR-DOC-03 — the safety line, carried over from docLimitsTypesOnly so the fact survives the card's restructuring."
+  },
 
   "docLimitsTypesOnly": "You can add a PDF, a Word document, or photos. We'll check every file for safety before your notary sees it.",
   "@docLimitsTypesOnly": { "description": "DOC-1 / FR-DOC-03 — stated BEFORE any upload attempt. No size is named because Annex E open item #8 owns the value and a stated limit is a promise about what will work. See WN-042." },
@@ -1712,8 +2303,33 @@
   "docRejectEmpty": "That file seems to be empty. Open it to check it saved properly, then try again.",
   "@docRejectEmpty": { "description": "DOC-1 / FR-DOC-03 — its own message: a 0-byte scan is not a size problem, and telling the user to find a smaller file sends them to fix the wrong thing." },
 
-  "docCaptureTitle": "Photograph your pages",
+  "docCaptureTitle": "Review captured pages",
   "@docCaptureTitle": { "description": "DOC-1 / FR-DOC-02 — the multi-page capture screen. Developer-authored pending the Copy Deck." },
+
+  "docCaptureEyebrow": "Upload document",
+  "@docCaptureEyebrow": {
+    "description": "DOC-1 — the letterspaced line above the capture heading, verbatim from the approved reference. Rendered in caps by the screen."
+  },
+
+  "docCaptureSubtitle": "Make sure the pages are in the correct order and all information is clear and readable.",
+  "@docCaptureSubtitle": {
+    "description": "DOC-1 — the line beneath the capture heading, verbatim from the approved reference."
+  },
+
+  "docCaptureAddAnother": "Add another page",
+  "@docCaptureAddAnother": {
+    "description": "DOC-1 — the dashed panel beneath the captured pages, verbatim from the approved reference. Distinct from docCaptureAddPage, which is the first-page action on an empty screen."
+  },
+
+  "docCaptureAddAnotherDetail": "Capture more pages if needed.",
+  "@docCaptureAddAnotherDetail": {
+    "description": "DOC-1 — the line beneath docCaptureAddAnother, verbatim from the approved reference."
+  },
+
+  "docCaptureConfirm": "Please confirm the pages are in the correct order and all details are clear and readable.",
+  "@docCaptureConfirm": {
+    "description": "DOC-1 — the notice directly above the finishing action, verbatim from the approved reference. Says what the user is agreeing to by continuing."
+  },
 
   "docCapturePageCount": "{count, plural, =0{No pages yet} =1{1 page} other{{count} pages}}",
   "@docCapturePageCount": {
@@ -1790,11 +2406,22 @@
   "docTypePhoto": "Photo",
   "@docTypePhoto": { "description": "WN-222 — the stored type for any image/*. \"Photo\" rather than \"Image\" because that is the word the add-document screen, the help topic and the rejection copy all use for the same file." },
 
-  "docListTitle": "My Documents",
+  "docListTitle": "My documents",
   "@docListTitle": { "description": "DOC-2 — the list heading, verbatim from Annex A-2 screen 10." },
 
   "docListSearchHint": "Search documents",
   "@docListSearchHint": { "description": "DOC-2 — the search field, verbatim from Annex A-2 screen 10." },
+
+  "docListSubtitle": "Manage your notarization requests in one place.",
+  "@docListSubtitle": {
+    "description": "DOC-2 — the line beneath the list heading, verbatim from the approved reference."
+  },
+
+  "docListSeeAll": "See all ({count})",
+  "@docListSeeAll": {
+    "description": "DOC-2 — narrows the list to one section's status, verbatim from the approved reference. The count is that section's, so the link says how many it is about to show.",
+    "placeholders": { "count": { "type": "int" } }
+  },
 
   "docListFilterAll": "All",
   "@docListFilterAll": { "description": "DOC-2 — the first chip in the status filter row, which clears the filter and shows every document. Deliberately one word: it sits beside status names the Copy Deck already approved (docStatus*), and the row reads as a set." },
@@ -1934,6 +2561,32 @@
   "docListGetHelp": "Get help with this",
   "@docListGetHelp": { "description": "DOC-2 — the one-tap support on a refused or unrecognised row." },
 
+  "docListOfflineTitle": "You're offline.",
+  "@docListOfflineTitle": {
+    "description": "DOC-2 / FR-DOC-09 — the heading of the offline banner, verbatim from the approved reference."
+  },
+
+  "docListOfflineBody": "You may be viewing cached information. Some details may be outdated.",
+  "@docListOfflineBody": {
+    "description": "DOC-2 / FR-DOC-09 — the line beneath the offline heading, verbatim from the approved reference. Says the list is old without claiming it is wrong."
+  },
+
+  "docListLastUpdated": "Last updated: {when}",
+  "@docListLastUpdated": {
+    "description": "DOC-2 / NFR-OFF-04 — the card beneath the list, verbatim from the approved reference. The reference prints a clock time; this prints the same relative phrase the rest of the screen uses, so one list does not describe its own age two ways.",
+    "placeholders": { "when": { "type": "String" } }
+  },
+
+  "docListLastUpdatedUnknown": "We don't know when this list was last updated.",
+  "@docListLastUpdatedUnknown": {
+    "description": "DOC-2 — used when the cache has no timestamp. Never invents one."
+  },
+
+  "docListLastUpdatedBody": "Connect to the internet to see the latest documents and updates.",
+  "@docListLastUpdatedBody": {
+    "description": "DOC-2 / NFR-OFF-04 — what to do about it, verbatim from the approved reference."
+  },
+
   "docListOfflineNotice": "You're offline. This list was last updated {when} and may not be current.",
   "@docListOfflineNotice": {
     "description": "DOC-2 / FR-DOC-09 / NFR-OFF-04 — the staleness indication. Names when, because 'may not be current' without a time leaves the user unable to judge how much to trust it.",
@@ -2011,6 +2664,22 @@
   "@docPreviewOpen": { "description": "DOC-3 / WN-241 \u2014 fetches the stored file and hands it to the system sheet, where saving, opening and sharing already live." },
   "docPreviewOpening": "Getting your document\u2026",
   "@docPreviewOpening": { "description": "DOC-3 / SF-08 / SF-30 / WN-241 \u2014 why the open control is briefly unavailable, and what it announces while busy. A network read is not instant and a tap that has not finished must not read as one that did nothing." },
+  "docPreviewUnavailableTitle": "Preview unavailable",
+  "@docPreviewUnavailableTitle": {
+    "description": "DOC-3 — the heading of the empty preview panel, verbatim from the approved reference."
+  },
+
+  "docPreviewUnavailableReassurance": "You can still proceed with your notarization. The document will be securely processed during your session.",
+  "@docPreviewUnavailableReassurance": {
+    "description": "DOC-3 — the line beneath the empty preview panel, verbatim from the approved reference. The missing preview is not a missing document, and the user's next step is unaffected."
+  },
+
+  "docPreviewLastUpdated": "Last updated: {when}",
+  "@docPreviewLastUpdated": {
+    "description": "DOC-3 — the timestamp on the document's summary card, verbatim from the approved reference.",
+    "placeholders": { "when": { "type": "String" } }
+  },
+
   "docPreviewUnavailable": "We can't show this document yet",
   "@docPreviewUnavailable": { "description": "DOC-3 — shown when the document cannot be fetched. Says the app cannot, never that the user did something wrong." },
 
@@ -2092,11 +2761,16 @@
   "reqStepReview": "Check and confirm",
   "@reqStepReview": { "description": "REQ-1 — wizard step 7." },
 
-  "reqActTitle": "What does this document need?",
+  "reqActTitle": "Choose the notarial act",
   "@reqActTitle": { "description": "REQ-1 / FR-REQ-02 — the act step, asked in everyday terms. Developer-authored pending the Copy Deck." },
 
-  "reqActIntro": "Choose the one that matches what you were asked for. If you're not sure, we can explain the difference.",
+  "reqActIntro": "Select the type of notarial act you need. If you're not sure, we can help you.",
   "@reqActIntro": { "description": "REQ-1 / FR-REQ-02 — points at the comparison helper without making it a prerequisite." },
+
+  "reqEyebrow": "New notarization request",
+  "@reqEyebrow": {
+    "description": "REQ-1 — the letterspaced line above each wizard step's heading, verbatim from the approved reference. Rendered in caps by the screen."
+  },
 
   "reqActCompare": "What's the difference?",
   "@reqActCompare": { "description": "REQ-1 / FR-REQ-02 — the optional comparison helper, verbatim from the ticket." },
@@ -2146,8 +2820,18 @@
   "reqActWitnessDifference": "Use this when the person receiving the document asked for a witness rather than a notarization.",
   "@reqActWitnessDifference": { "description": "REQ-1 — the everyday request that maps to this act." },
 
-  "reqModeTitle": "How would you like to meet your notary?",
-  "@reqModeTitle": { "description": "REQ-1 / FR-REQ-01 — the session-mode step." },
+  "reqModeTitle": "Choose your session mode",
+  "@reqModeTitle": { "description": "REQ-1 / FR-REQ-01 — the session-mode step, verbatim from the approved reference." },
+
+  "reqModeIntro": "Select how you want the notarization to happen. Availability may depend on your document type and the notary's schedule.",
+  "@reqModeIntro": {
+    "description": "REQ-1 / FR-REQ-01 — the line beneath the session-mode heading, verbatim from the approved reference. Says availability is not guaranteed before the user picks, rather than after."
+  },
+
+  "reqModeNextStep": "You can review notary schedule availability in the next step.",
+  "@reqModeNextStep": {
+    "description": "REQ-1 — the notice directly above the continuing action, verbatim from the approved reference."
+  },
 
   "reqModeRemoteLabel": "Online",
   "@reqModeRemoteLabel": { "description": "REQ-1 — session mode 'remote', named the way a user would say it." },
@@ -2260,8 +2944,29 @@
     "placeholders": { "window": { "type": "String", "example": "15 minutes" } }
   },
 
-  "reqReviewTitle": "Check this over before you pay",
-  "@reqReviewTitle": { "description": "REQ-1 / FR-REQ-05 — the review step. Says payment comes next, so nothing about it is a surprise." },
+  "reqReviewTitle": "Review your request",
+  "@reqReviewTitle": { "description": "REQ-1 / FR-REQ-05 — the review step, verbatim from the approved reference." },
+
+  "reqReviewIntro": "Confirm the details below before submitting your notarization request.",
+  "@reqReviewIntro": {
+    "description": "REQ-1 / FR-REQ-05 — the line beneath the review heading, verbatim from the approved reference."
+  },
+
+  "reqReviewEdit": "Edit",
+  "@reqReviewEdit": {
+    "description": "REQ-1 — returns to the step that set a line, verbatim from the approved reference. Named for the act rather than the destination, because the destination is whichever step owns the line."
+  },
+
+  "reqReviewEditHint": "Change {field}",
+  "@reqReviewEditHint": {
+    "description": "REQ-1 / SF-30 — what a screen reader hears for an Edit link, because five links all called \"Edit\" are five identical announcements.",
+    "placeholders": { "field": { "type": "String" } }
+  },
+
+  "reqReviewNoChargeYet": "You won't be charged yet. Fees are only charged after you accept a notary quote.",
+  "@reqReviewNoChargeYet": {
+    "description": "REQ-1 / WIR-14 — the notice directly above Send request, verbatim from the approved reference. The estimate on this screen is not a bill; the quote comes from the notary afterwards."
+  },
 
   "reqReviewDocument": "Document",
   "@reqReviewDocument": { "description": "REQ-1 / FR-REQ-05 — review row label." },
@@ -2326,31 +3031,99 @@
   "reqReviewSend": "Send request",
   "@reqReviewSend": { "description": "WIR-14 — replaces \"Continue to payment\": the price comes after the notary quotes, so this asks, it does not pay." },
 
-  "reqSentTitle": "Your request is with the notary",
+  "reqSentTitle": "Request sent",
   "@reqSentTitle": { "description": "WIR-14 / FR-REQ-02 — the confirmation after POST /appointments." },
 
   "reqSentReference": "Your reference: {reference}",
   "@reqSentReference": { "description": "WIR-14 — what the user quotes to support.", "placeholders": { "reference": { "type": "String" } } },
 
-  "reqSentBody": "We will tell you as soon as they send a price. Nothing is charged yet.",
+  "reqSentBody": "Our notary or service team will review your request and send you a quote or next step notification soon.",
   "@reqSentBody": { "description": "WIR-14 — says what happens next and that no money has moved." },
+
+  "reqSentSubtitle": "Your notarization request has been submitted successfully.",
+  "@reqSentSubtitle": {
+    "description": "WIR-14 — the line beneath the confirmation heading, verbatim from the approved reference."
+  },
+
+  "reqSentReferenceLabel": "Request reference",
+  "@reqSentReferenceLabel": {
+    "description": "WIR-14 — labels the reference on the confirmation card, verbatim from the approved reference. Rendered in caps by the screen."
+  },
+
+  "reqSentNoChargeTitle": "No charge has been made yet",
+  "@reqSentNoChargeTitle": {
+    "description": "WIR-14 — heads the payment notice on the confirmation, verbatim from the approved reference."
+  },
+
+  "reqSentNoChargeBody": "You will only be charged once you accept a quote from our notary, or when applicable based on the selected service.",
+  "@reqSentNoChargeBody": {
+    "description": "WIR-14 — the line beneath reqSentNoChargeTitle, verbatim from the approved reference."
+  },
+
+  "reqSentNextTitle": "What happens next?",
+  "@reqSentNextTitle": {
+    "description": "WIR-14 — heads the three steps on the confirmation, verbatim from the approved reference."
+  },
+
+  "reqSentNextReviewTitle": "Request review",
+  "@reqSentNextReviewTitle": { "description": "WIR-14 — step 1 of the confirmation's what-happens-next, verbatim from the approved reference." },
+
+  "reqSentNextReviewDetail": "Our notary or service team will review your document and details.",
+  "@reqSentNextReviewDetail": { "description": "WIR-14 — the line beneath step 1, verbatim from the approved reference." },
+
+  "reqSentNextQuoteTitle": "Receive quote or schedule",
+  "@reqSentNextQuoteTitle": { "description": "WIR-14 — step 2 of the confirmation's what-happens-next, verbatim from the approved reference." },
+
+  "reqSentNextQuoteDetail": "You'll get a notification with a quote or proposed schedule, if needed.",
+  "@reqSentNextQuoteDetail": { "description": "WIR-14 — the line beneath step 2, verbatim from the approved reference." },
+
+  "reqSentNextProceedTitle": "Proceed when ready",
+  "@reqSentNextProceedTitle": { "description": "WIR-14 — step 3 of the confirmation's what-happens-next, verbatim from the approved reference." },
+
+  "reqSentNextProceedDetail": "Once you accept the quote (if applicable), we'll guide you through the next steps.",
+  "@reqSentNextProceedDetail": { "description": "WIR-14 — the line beneath step 3, verbatim from the approved reference." },
+
+  "reqSentContinue": "Continue to dashboard",
+  "@reqSentContinue": {
+    "description": "WIR-14 — the confirmation's action, verbatim from the approved reference. Names where it goes, which \"Continue\" did not."
+  },
 
   "reqSentAlready": "You had already sent this one, so we did not send it twice.",
   "@reqSentAlready": { "description": "WIR-14 — shown when a retried submission matched an existing appointment." },
 
-  "reqQuoteTitle": "Your price",
-  "@reqQuoteTitle": { "description": "WIR-14 / FR-REQ-06 — the quote screen." },
+  "reqQuoteTitle": "Review your quote",
+  "@reqQuoteTitle": { "description": "WIR-14 / FR-REQ-06 — the quote screen, verbatim from the approved reference." },
+
+  "reqQuoteIntro": "The notary has reviewed your request and provided the available quote.",
+  "@reqQuoteIntro": {
+    "description": "WIR-14 / FR-REQ-06 — the line beneath the quote heading, verbatim from the approved reference."
+  },
+
+  "reqQuoteFeesTitle": "Notarial fees",
+  "@reqQuoteFeesTitle": {
+    "description": "WIR-14 / FR-REQ-06 — heads the breakdown, verbatim from the approved reference."
+  },
+
+  "reqQuoteBeforeTitle": "Before your session",
+  "@reqQuoteBeforeTitle": {
+    "description": "WIR-14 — heads the preparation notice above the accepting action, verbatim from the approved reference."
+  },
+
+  "reqQuoteBeforeBody": "Please bring a valid government-issued ID and the original document to be notarized.",
+  "@reqQuoteBeforeBody": {
+    "description": "WIR-14 — the preparation notice, verbatim from the approved reference. Said before the price is accepted, because that is the last moment the session can still be declined."
+  },
 
   "reqQuoteWaiting": "Your notary has not sent a price yet. We will let you know when they do.",
   "@reqQuoteWaiting": { "description": "WIR-14 — a quote that has not arrived is not an error." },
 
-  "reqQuoteAccept": "Accept this price",
+  "reqQuoteAccept": "Accept quote",
   "@reqQuoteAccept": { "description": "WIR-14 — a separate, explicit action. Accepting is never folded into anything else." },
 
   "reqQuoteAccepted": "Price accepted. We will take you to payment next.",
   "@reqQuoteAccepted": { "description": "WIR-14 — says what follows, so payment does not arrive unannounced." },
 
-  "reqQuoteCancel": "Decline this price",
+  "reqQuoteCancel": "Decline",
   "@reqQuoteCancel": { "description": "REQ-2 — declines the ENP quote. The label used to read Cancel this request, which described the appointment flow it once called; declining a price does not cancel the request, and the document can be quoted again (WN-182)." },
 
   "reqCancelTitle": "Cancel this request?",
@@ -2383,7 +3156,7 @@
   "vidFixBehindVpn": "Turn off your VPN and check again — it hides where you really are, and a notary has to know.",
   "@vidFixBehindVpn": { "description": "WIR-16 — says why it matters, so it does not read as an arbitrary rule." },
 
-  "supChatTitle": "Message us",
+  "supChatTitle": "Support chat",
   "@supChatTitle": { "description": "WIR-19 / FR-SUP-01 — the support conversation screen." },
 
   "supChatEmpty": "Say what is going wrong and someone will reply here.",
@@ -2416,14 +3189,34 @@
   "opsPlannedWindow": "The app will be unavailable from {start} to {end}.",
   "@opsPlannedWindow": { "description": "WIR-3 — the window in Manila time, 12-hour (NFR-LOC-02). Stating both ends lets the user plan around it.", "placeholders": { "start": { "type": "String" }, "end": { "type": "String" } } },
 
-  "payHandoffTitle": "You're going to our payment page",
+  "payHandoffTitle": "Continue to payment",
   "@payHandoffTitle": { "description": "REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong." },
 
-  "payHandoffBody": "We'll open a secure page to take your payment. When you're done, come back here and we'll tell you straight away whether it went through.",
+  "payHandoffBody": "You'll now be redirected to our secure payment provider to complete your payment. You may leave the app or continue in a provider-controlled payment flow.",
   "@payHandoffBody": { "description": "REQ-2 / FR-REQ-06 — signals the secure page and promises a definite outcome on return, which is the user story in one sentence. Developer-authored pending the Copy Deck." },
 
-  "payHandoffAction": "Go to the payment page",
+  "payHandoffAction": "Continue to payment",
   "@payHandoffAction": { "description": "REQ-2 — names where the tap goes." },
+
+  "payAmountDue": "Total amount due",
+  "@payAmountDue": {
+    "description": "REQ-2 — labels the amount on the hand-off card, verbatim from the approved reference."
+  },
+
+  "payNotCompleteTitle": "Your payment is not yet complete.",
+  "@payNotCompleteTitle": {
+    "description": "REQ-2 / FR-REQ-07 — heads the notice above the hand-off action, verbatim from the approved reference. Said before leaving, because the app cannot say anything at all while the provider's page is open."
+  },
+
+  "payNotCompleteBody": "Please wait for the confirmation page and return to the app after a successful payment.",
+  "@payNotCompleteBody": {
+    "description": "REQ-2 / FR-REQ-07 — the line beneath payNotCompleteTitle, verbatim from the approved reference."
+  },
+
+  "payCancel": "Cancel",
+  "@payCancel": {
+    "description": "REQ-2 — leaves the hand-off without paying, verbatim from the approved reference. The quote is not declined by it; the user simply has not paid yet."
+  },
 
   "payAmount": "You're paying {amount}",
   "@payAmount": {
@@ -3052,6 +3845,16 @@
   "vidSessionUnavailableBody": "The video wouldn't open. Go back to your document and join again — if it keeps happening, get in touch and we'll sort it out with you.",
   "@vidSessionUnavailableBody": { "description": "VID-2 / SF-26 — names the retry first and a person second, because a failed connection is usually worth one more try. Never blames the user's device." },
 
+  "notCentreEyebrow": "Stay informed",
+  "@notCentreEyebrow": {
+    "description": "NOT-1 — the letterspaced line above the notification centre's heading, verbatim from the approved reference. Rendered in caps by the screen."
+  },
+
+  "notCentreSubtitle": "Updates on your documents, sessions, payments and more.",
+  "@notCentreSubtitle": {
+    "description": "NOT-1 — the line beneath the notification centre's heading, verbatim from the approved reference. Names what arrives here, so an empty list reads as nothing having happened rather than as something being broken."
+  },
+
   "notCentreTitle": "Notifications",
   "@notCentreTitle": { "description": "NOT-1 — the notification centre heading, verbatim from Annex A-2 screen 11." },
 
@@ -3417,14 +4220,44 @@
 
   "commonSelected": "Selected",
   "@commonSelected": { "description": "SET-1 / SF-07 / SF-30 — announces the chosen item in a list of options. A tick alone tells a screen-reader user nothing about which of five languages is in use. Shared, because SET-1 will not be the last list of choices." },
-  "helpTitle": "How can we help?",
+  "helpTitle": "Help Centre",
   "@helpTitle": { "description": "SUP-1 — the help screen heading, verbatim from the proposed design." },
-  "helpChat": "Chat with us",
+  "helpChat": "Chat with support",
   "@helpChat": { "description": "SUP-1 / FND-4 — verbatim from the proposed design. FND-4 owns the channel; SUP-1 only places the entry point." },
-  "helpChatSubtitle": "Reply in minutes",
+  "helpChatSubtitle": "Get real-time help from our team.",
   "@helpChatSubtitle": { "description": "SUP-1 — verbatim from the proposed design." },
   "helpCall": "Call us",
   "@helpCall": { "description": "SUP-1 / FND-4 — verbatim from the proposed design." },
+  "helpLead": "We're here to help.",
+  "@helpLead": {
+    "description": "SUP-1 — the line directly beneath the Help Centre heading, verbatim from the approved reference."
+  },
+
+  "helpIntro": "Get support, find answers, and make the most of your NotarioPH experience.",
+  "@helpIntro": {
+    "description": "SUP-1 — the paragraph beneath helpLead, verbatim from the approved reference."
+  },
+
+  "helpCallSubtitle": "Speak with a support specialist.",
+  "@helpCallSubtitle": {
+    "description": "SUP-1 — the line beneath the call row's heading, verbatim from the approved reference. The number and the hours sit below it, from FND-4's configuration rather than from this string."
+  },
+
+  "helpChatOnline": "Online now",
+  "@helpChatOnline": {
+    "description": "SUP-1 / WIR-19 — shown beside the chat row when the support roster has someone on it. The reference also prints an average response time; nothing in the app measures one, so it is not claimed."
+  },
+
+  "helpSupportHoursTitle": "Support Hours",
+  "@helpSupportHoursTitle": {
+    "description": "SUP-1 — the card at the foot of the Help Centre, verbatim from the approved reference."
+  },
+
+  "helpSupportHoursResponse": "We aim to respond to all inquiries within 1 business day.",
+  "@helpSupportHoursResponse": {
+    "description": "SUP-1 — the line beneath the support hours, verbatim from the approved reference."
+  },
+
   "helpCommonQuestions": "Common questions",
   "@helpCommonQuestions": { "description": "SUP-1 / FR-SUP-05 — the FAQ section heading, verbatim from the proposed design." },
   "helpAboutThisScreen": "About this screen",
@@ -3642,7 +4475,7 @@
   "supTicketConcernRequired": "Tell us what happened, even briefly — it helps us help you.",
   "@supTicketConcernRequired": { "description": "WIR-4 / SF-26 — encouraging rather than blocking, and explains the benefit of answering." },
 
-  "bookInviteTitle": "Book with this notary",
+  "bookInviteTitle": "Your booking link is ready",
   "@bookInviteTitle": { "description": "WIR-5 / FR-REQ-03 — the heading when a notary's booking link is opened." },
 
   "bookInviteBody": "{notary} in {place} shared this link so you can book with them.",
@@ -3651,8 +4484,43 @@
     "placeholders": { "notary": { "type": "String", "example": "Atty. Reyes" }, "place": { "type": "String", "example": "Quezon City, Metro Manila" } }
   },
 
-  "bookInviteContinue": "Start with this notary",
+  "bookInviteEyebrow": "Notary appointment",
+  "@bookInviteEyebrow": {
+    "description": "WIR-5 — the letterspaced line above the booking-link heading, verbatim from the approved reference. Rendered in caps by the screen."
+  },
+
+  "bookInviteSubtitle": "You've been invited to continue with a notary.",
+  "@bookInviteSubtitle": {
+    "description": "WIR-5 — the line beneath the booking-link heading, verbatim from the approved reference."
+  },
+
+  "bookInviteHowTitle": "Booking with this notary",
+  "@bookInviteHowTitle": {
+    "description": "WIR-5 — heads the explanation on the notary card. The reference says \"Online appointment\"; the session mode is chosen in the request wizard and is not known when a link is opened, so the heading names what the link does instead."
+  },
+
+  "bookInviteHowDetail": "This link will start your booking and connect you with this notary.",
+  "@bookInviteHowDetail": {
+    "description": "WIR-5 — the line beneath bookInviteHowTitle, verbatim from the approved reference."
+  },
+
+  "bookInvitePrepare": "Please have a valid government ID and your original document ready for the appointment.",
+  "@bookInvitePrepare": {
+    "description": "WIR-5 — the preparation notice above the continuing action, verbatim from the approved reference."
+  },
+
+  "bookInviteContinue": "Continue with this notary",
   "@bookInviteContinue": { "description": "WIR-5 — names the action and its outcome, never a generic Continue." },
+
+  "bookInviteProblemEyebrow": "Booking link",
+  "@bookInviteProblemEyebrow": {
+    "description": "WIR-5 — the letterspaced line above the heading when a link cannot be used. The reference says \"BOOKING LINK EXPIRED\"; the server returns one error for an expired token and an invalid one alike (WN-070), so the eyebrow names the subject rather than asserting which of the two happened."
+  },
+
+  "bookInviteAskSender": "If this link was sent to you by someone, ask them to issue a new booking link.",
+  "@bookInviteAskSender": {
+    "description": "WIR-5 / SF-26 — the other way forward when a link cannot be used, verbatim from the approved reference. The directory below it is the one that needs no link at all."
+  },
 
   "bookInviteExpiredTitle": "This link no longer works",
   "@bookInviteExpiredTitle": { "description": "WIR-5 / SF-26 — the failure. The server cannot tell an invalid token from an expired one, so the copy covers both without guessing. See WN-070." },
@@ -3663,9 +4531,29 @@
   "bookInviteFindNotary": "Find a notary",
   "@bookInviteFindNotary": { "description": "WIR-5 / SF-26 — the way forward from a dead link: the WIR-1 directory, which works without any link at all." },
 
-  "bookInviteCheckingTitle": "We couldn't check that link",
+  "bookInviteCheckingPanelTitle": "We're having trouble connecting",
+  "@bookInviteCheckingPanelTitle": {
+    "description": "WIR-5 — heads the panel on the could-not-check outcome, verbatim from the approved reference."
+  },
+
+  "bookInviteCheckingPanelBody": "Our system can't verify this booking link right now. This may be due to a temporary network issue or a service interruption.",
+  "@bookInviteCheckingPanelBody": {
+    "description": "WIR-5 — the line beneath bookInviteCheckingPanelTitle, verbatim from the approved reference. Names both causes, because the client cannot tell them apart."
+  },
+
+  "bookInviteCheckingDoTitle": "What you can do",
+  "@bookInviteCheckingDoTitle": {
+    "description": "WIR-5 / SF-26 — heads the ways forward on the could-not-check outcome, verbatim from the approved reference."
+  },
+
+  "bookInviteCheckingDoBody": "You can try again in a few moments, or find another notary if needed. No action has been taken on your behalf.",
+  "@bookInviteCheckingDoBody": {
+    "description": "WIR-5 / SF-26 — the ways forward, verbatim from the approved reference minus its \"return to the app\" clause, which needs a route this deep-link landing does not have. The last sentence is the important one: a user who cannot tell whether a tap did something will tap again."
+  },
+
+  "bookInviteCheckingTitle": "We can't verify this booking link right now",
   "@bookInviteCheckingTitle": { "description": "WIR-5 — the could-not-check outcome. Distinct from a dead link: the link may be perfectly good and we could not reach the server, and saying otherwise would be a guess." },
 
-  "bookInviteCheckingBody": "This doesn't mean the link is wrong — we couldn't reach NotarioPH. Try again in a moment, or find a notary yourself.",
+  "bookInviteCheckingBody": "We're temporarily unable to validate this booking link due to a connection or service issue, so the status is uncertain. This doesn't mean the link is wrong.",
   "@bookInviteCheckingBody": { "description": "WIR-5 — denies the wrong conclusion explicitly, the same shape as DEL-1's unverified-document copy." }
 }

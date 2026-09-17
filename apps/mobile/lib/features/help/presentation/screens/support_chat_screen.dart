@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
@@ -68,16 +70,34 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: widget.onBack,
+                  Row(
+                    children: <Widget>[
+                      QBackControl(
+                        label: l10n.commonBack,
+                        onPressed: widget.onBack,
+                        showLabel: false,
+                      ),
+                      // Centred on the page rather than on what is left of it, so the
+                      // back control's width is held again on the far side.
+                      Expanded(
+                        child: Center(
+                          child: QBrandLockup(
+                            height: AppSizing.brandLockupHeight,
+                            semantics: QImageSemantics.informative(
+                              l10n.appTitle,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSizing.minTouchTarget),
+                    ],
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Semantics(
                     header: true,
                     child: Text(
                       l10n.supChatTitle,
-                      style: theme.textTheme.headlineMedium,
+                      style: theme.textTheme.displaySmall,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -90,6 +110,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                     for (final DirectMessage message in widget.messages)
                       _Bubble(
                         message: message,
+                        now: DateTime.now(),
                         isMine:
                             widget.selfId.isNotEmpty &&
                             message.senderId == widget.selfId,
@@ -146,11 +167,27 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   }
 }
 
+/// One message, as the reference draws them: the time above, the brand mark beside an
+/// incoming one, and nothing beside your own — the side of the screen already says it is
+/// yours.
+///
+/// **The name is still spoken even where it is not drawn.** The reference leaves sender
+/// names out and lets alignment carry them, which a screen reader cannot see; the node's
+/// label keeps "who" in front of "what" so a listener never loses track of who is talking.
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.isMine});
+  const _Bubble({
+    required this.message,
+    required this.isMine,
+    required this.now,
+  });
 
   final DirectMessage message;
   final bool isMine;
+  final DateTime now;
+
+  /// The widest a bubble may get, so a reply never runs the full width and stops reading
+  /// as one side of a conversation.
+  static const double _share = 0.82;
 
   @override
   Widget build(BuildContext context) {
@@ -160,27 +197,72 @@ class _Bubble extends StatelessWidget {
         ? l10n.supChatNoteFrom
         : (isMine ? l10n.reqReviewYou : message.senderName);
 
+    final Widget bubble = Semantics(
+      // One node per message: who said it, what they said, and when.
+      label: '$who. ${message.content}. ${PhFormats.time(message.sentAt)}',
+      excludeSemantics: true,
+      child: QCard(
+        tone: isMine ? QCardTone.tinted : QCardTone.surface,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            // A platform notice presented as something a person typed is a message the
+            // user will reply to and get no answer, so system notes keep their label.
+            if (message.isSystem) ...<Widget>[
+              Text(who, style: theme.textTheme.labelMedium),
+              const SizedBox(height: AppSpacing.xxs),
+            ],
+            Text(message.content, style: theme.textTheme.bodyLarge),
+          ],
+        ),
+      ),
+    );
+
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Align(
-        alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-        child: Semantics(
-          // One node per message: who said it and what they said. Two fragments read
-          // separately is how a screen-reader user loses track of who is speaking.
-          label: '$who. ${message.content}',
-          excludeSemantics: true,
-          child: QCard(
-            tone: isMine ? QCardTone.tinted : QCardTone.surface,
-            child: Column(
+      child: Column(
+        crossAxisAlignment: isMine
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            PhFormats.time(message.sentAt),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) => Row(
+              mainAxisAlignment: isMine
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(who, style: theme.textTheme.labelMedium),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(message.content, style: theme.textTheme.bodyLarge),
+                if (!isMine) ...<Widget>[
+                  QImageSemantics.decorative().wrap(
+                    SizedBox.square(
+                      dimension: AppSizing.iconLg,
+                      child: Image.asset(
+                        BrandAssets.mark,
+                        fit: BoxFit.contain,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                ],
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * _share,
+                  ),
+                  child: bubble,
+                ),
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }

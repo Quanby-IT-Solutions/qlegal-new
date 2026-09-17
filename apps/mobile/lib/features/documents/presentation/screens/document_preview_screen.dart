@@ -9,6 +9,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
+import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Read a document, rename it, delete it (DOC-3, FR-DOC-07, FR-DOC-08, SF-24).
@@ -190,6 +191,12 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
                       SingleChildScrollView(
                         child: Column(
                           children: <Widget>[
+                            Padding(
+                              padding: AppLayout.pagePadding.copyWith(
+                                bottom: 0,
+                              ),
+                              child: _SummaryCard(document: widget.document),
+                            ),
                             if (hasUsablePreview)
                               SizedBox(
                                 height: (constraints.maxHeight * 0.6).clamp(
@@ -275,49 +282,73 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     return Padding(
       key: const Key('document-preview-unavailable'),
       padding: AppLayout.pagePadding,
-      child: Column(
-        children: <Widget>[
-          Text(
-            canOpen ? l10n.docPreviewNoInline : l10n.docPreviewUnavailable,
-            style: theme.textTheme.headlineSmall,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            canOpen
-                ? l10n.docPreviewNoInlineBody
-                : l10n.docPreviewUnavailableBody,
-            style: theme.textTheme.bodyLarge,
-            textAlign: TextAlign.center,
-          ),
-          if (_openFailure case final String failure?) ...<Widget>[
+      // **A dashed frame, as the reference draws it.** A solid card would read as a thing
+      // that is there; the dashes say the space is reserved for something that is not —
+      // which is exactly what this panel is about.
+      child: QDashedFrame(
+        child: Column(
+          children: <Widget>[
+            QIcon(
+              QIcons.file,
+              size: AppSizing.illustrationSm,
+              color: theme.colorScheme.outline,
+            ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              failure,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
+              l10n.docPreviewUnavailableTitle,
+              style: theme.textTheme.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              canOpen ? l10n.docPreviewNoInline : l10n.docPreviewUnavailable,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
               textAlign: TextAlign.center,
             ),
-          ],
-          const SizedBox(height: AppSpacing.lg),
-          if (canOpen) ...<Widget>[
-            QButton.primary(
-              label: l10n.docPreviewOpen,
-              onPressed: blocked != null ? null : _open,
-              disabledReason: blocked,
-              isLoading: _opening,
-              loadingLabel: l10n.docPreviewOpening,
-              analyticsAction: 'preview_open_document',
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              canOpen
+                  ? l10n.docPreviewNoInlineBody
+                  : l10n.docPreviewUnavailableBody,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              l10n.docPreviewUnavailableReassurance,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            if (_openFailure case final String failure?) ...<Widget>[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                failure,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            if (canOpen) ...<Widget>[
+              QButton.primary(
+                label: l10n.docPreviewOpen,
+                onPressed: blocked != null ? null : _open,
+                disabledReason: blocked,
+                isLoading: _opening,
+                loadingLabel: l10n.docPreviewOpening,
+                analyticsAction: 'preview_open_document',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
           ],
-          QButton.secondary(
-            label: l10n.docListGetHelp,
-            onPressed: widget.onGetHelp,
-            analyticsAction: 'preview_unavailable_help',
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -430,15 +461,27 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     // `QOptionTile` uses, for the same reason.
     final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
-    final Widget rename = QButton.secondary(
+    final Widget rename = _ActionTile(
+      icon: QIcons.edit,
       label: l10n.docRenameAction,
       onPressed: () => setState(() => _renaming = true),
       analyticsAction: 'open_rename',
     );
-    final Widget delete = QButton.destructive(
+    final Widget delete = _ActionTile(
+      icon: QIcons.delete,
       label: l10n.docDeleteAction,
       onPressed: _confirmDelete,
+      isDestructive: true,
       analyticsAction: 'open_delete_confirmation',
+    );
+    // **Help is a tile beside the other two, not a card of its own.** The reference draws
+    // both; the card repeats what the tile already offers, and FND-4's pill offers it a
+    // third time from every screen.
+    final Widget help = _ActionTile(
+      icon: QIcons.help,
+      label: l10n.docListGetHelp,
+      onPressed: widget.onGetHelp,
+      analyticsAction: 'preview_help',
     );
 
     // SF-11's generous separation either way: the neighbour of a destructive control gets
@@ -446,19 +489,27 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     // here is unrecoverable.
     if (stacked) {
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           rename,
           const SizedBox(height: AppSizing.destructiveNeighbourSpacing),
           delete,
+          const SizedBox(height: AppSizing.destructiveNeighbourSpacing),
+          help,
         ],
       );
     }
-    return Row(
-      children: <Widget>[
-        Expanded(child: rename),
-        const SizedBox(width: AppSizing.destructiveNeighbourSpacing),
-        Expanded(child: delete),
-      ],
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(child: rename),
+          const SizedBox(width: AppSizing.destructiveNeighbourSpacing),
+          Expanded(child: delete),
+          const SizedBox(width: AppSizing.destructiveNeighbourSpacing),
+          Expanded(child: help),
+        ],
+      ),
     );
   }
 
@@ -537,4 +588,150 @@ class _ControlButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// What is known about the document, above the preview of it.
+///
+/// **Says only what it holds.** The reference prints a file type, a size and a page count;
+/// none of the three is carried anywhere in this app today — `pageCount` is a placeholder
+/// of 1 until pages are actually rendered — and printing "PDF · 1.2 MB · 3 pages" from
+/// nothing would be three claims the app cannot stand behind.
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.document});
+
+  final PreviewDocument document;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final PlainStatus? status = document.status;
+
+    return QCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SizedBox.square(
+            dimension: MediaQuery.textScalerOf(
+              context,
+            ).scale(AppSizing.minTouchTarget),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primaryContainer,
+                borderRadius: AppRadius.controlAll,
+              ),
+              child: const Center(
+                child: QIcon(QIcons.file, size: AppSizing.iconMd),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(document.title, style: theme.textTheme.titleMedium),
+                if (document.updatedAt case final DateTime at) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    l10n.docPreviewLastUpdated(PhFormats.dateTime(at)),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if (status != null) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xs),
+                  QStatusBadge(label: status.labelOf(l10n), tone: status.tone),
+                  if (status.detailOf(l10n)
+                      case final String detail) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      detail,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    required this.analyticsAction,
+    this.isDestructive = false,
+  });
+
+  final String icon;
+  final String label;
+  final VoidCallback onPressed;
+  final String analyticsAction;
+  final bool isDestructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Color foreground = isDestructive
+        ? theme.colorScheme.error
+        : theme.colorScheme.primary;
+    final Color background = isDestructive
+        ? theme.colorScheme.errorContainer
+        : theme.colorScheme.primaryContainer;
+
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: Material(
+        color: background,
+        borderRadius: AppRadius.controlAll,
+        child: InkWell(
+          onTap: () {
+            AnalyticsScope.serviceOf(context).log(
+              AnalyticsEvent.actionTapped,
+              parameters: <AnalyticsParam, AnalyticsValue>{
+                ...?AnalyticsScope.stepOf(context)?.parameters,
+                AnalyticsParam.action: AnalyticsValue.token(analyticsAction),
+              },
+            );
+            onPressed();
+          },
+          borderRadius: AppRadius.controlAll,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: AppSpacing.sm,
+              horizontal: AppSpacing.xs,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                QIcon(icon, size: AppSizing.iconMd, color: foreground),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: foreground,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

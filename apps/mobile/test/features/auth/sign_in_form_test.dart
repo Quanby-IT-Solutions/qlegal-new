@@ -37,6 +37,10 @@ void main() {
     expect(find.text(l10n.signInPasswordLabel), findsOneWidget);
     expect(tester.getSemantics(email).value, 'juan@example.ph');
 
+    // Reached, not assumed on screen: the form now offers both ways in as pinned
+    // actions, and on a surface shorter than any phone that region reaches the fields.
+    await tester.ensureVisible(password);
+    await tester.pumpAndSettle();
     await tester.tap(password);
     tester.testTextInput.enterText('abc1234');
     await tester.pump();
@@ -74,15 +78,21 @@ void main() {
     await tester.pumpAndSettle();
 
     final Rect title = tester.getRect(find.byKey(const Key('login-title')));
+    final Rect action = tester.getRect(find.byKey(const Key('login-primary')));
+    expectInsideTask2Surface(title);
+    expectInsideTask2Surface(action);
+
+    // The support row is the last thing on the page and the action is above it, which is
+    // the reference's order. Reached rather than assumed on screen: the placeholder font
+    // wraps further than a device ever will.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
+    await tester.pumpAndSettle();
     final Rect finalPrompt = tester.getRect(
       find.byKey(const Key('login-last-content')),
     );
-    final Rect action = tester.getRect(find.byKey(const Key('login-primary')));
-    expectInsideTask2Surface(title);
     expectInsideTask2Surface(finalPrompt);
-    expectInsideTask2Surface(action);
-    expectVerticallySeparated(finalPrompt, action);
-    expect(finalPrompt.bottom, lessThanOrEqualTo(action.top));
+    expectVerticallySeparated(action, finalPrompt);
+    expect(action.bottom, lessThanOrEqualTo(finalPrompt.top));
     expect(tester.takeException(), isNull);
   });
 

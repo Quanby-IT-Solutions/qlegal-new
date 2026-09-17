@@ -26,7 +26,9 @@ void main() {
     final AppL10n l10n = AppL10n.of(
       tester.element(find.byType(IdentityIntroRoute)),
     );
-    final Finder back = find.text(l10n.commonBack);
+    // Found by its accessible name, not its ink: the reference draws the control as an
+    // arrow alone, and `showLabel` governs what is painted, never what is announced.
+    final Finder back = find.bySemanticsLabel(l10n.commonBack);
     expect(back, findsOneWidget, reason: 'screen 7 must offer a way out');
     await tester.ensureVisible(back);
     await tester.pumpAndSettle();

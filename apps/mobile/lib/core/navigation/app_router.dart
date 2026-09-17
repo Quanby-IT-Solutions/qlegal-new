@@ -345,12 +345,12 @@ GoRouter appRouter(Ref ref) {
           child: Consumer(
             builder: (context, ref, _) => ChooseOptionScreen(
               selected: ref.watch(onboardingIntentControllerProvider),
-              onChoose: (intent) async {
-                await ref
-                    .read(onboardingIntentControllerProvider.notifier)
-                    .choose(intent);
-                if (context.mounted) context.push(AppRoutes.yourName);
-              },
+              // Records the choice and nothing else: picking a row is reversible, and
+              // advancing on the tap took the decision away from the user.
+              onChoose: (intent) => ref
+                  .read(onboardingIntentControllerProvider.notifier)
+                  .choose(intent),
+              onContinue: () => context.push(AppRoutes.yourName),
               // **Screen 1 is for people opening the app for the first time.** A
               // user who reached screen 3 by tapping "Sign Up" on the sign-in screen has
               // already found the app; sending them back to "Let's get started" offers a

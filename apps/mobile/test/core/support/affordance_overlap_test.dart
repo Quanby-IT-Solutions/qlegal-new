@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -53,11 +54,25 @@ void main() {
           .first,
     );
 
+    /// What of [box] the user can actually see, not what it was laid out as.
+    ///
+    /// **Clipped to its viewport.** A control part-way off the bottom of a scroll view has
+    /// a layout rectangle that continues past the edge, and measuring that reports a
+    /// control "under" an affordance that is in fact painted below the clip and reachable
+    /// nowhere near it. The question WN-097 asks is what the user can touch.
+    Rect visible(RenderBox box) {
+      final Rect laidOut = box.localToGlobal(Offset.zero) & box.size;
+      final RenderObject? viewport = RenderAbstractViewport.maybeOf(box);
+      if (viewport is! RenderBox) return laidOut;
+      return laidOut.intersect(
+        viewport.localToGlobal(Offset.zero) & viewport.size,
+      );
+    }
+
     return <Rect>[
       for (final Element e in find.byType(InkWell).hitTestable().evaluate())
-        if ((e.renderObject! as RenderBox).localToGlobal(Offset.zero) &
-                (e.renderObject! as RenderBox).size
-            case final Rect r when r.overlaps(affordance) && r != affordance)
+        if (visible(e.renderObject! as RenderBox) case final Rect r
+            when !r.isEmpty && r.overlaps(affordance) && r != affordance)
           r,
     ];
   }
@@ -113,7 +128,11 @@ void main() {
       expect(
         await covered(
           tester,
-          ChooseOptionScreen(onChoose: (_) {}, onBack: () {}),
+          ChooseOptionScreen(
+            onChoose: (_) {},
+            onContinue: () {},
+            onBack: () {},
+          ),
         ),
         isEmpty,
       );

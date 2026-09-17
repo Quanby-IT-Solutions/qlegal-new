@@ -31,6 +31,7 @@ class QTextField extends StatelessWidget {
     this.focusNode,
     this.semanticsIdentifier,
     this.prefixIcon,
+    this.leadingIcon,
     this.suffixIcon,
     this.validator,
     this.maxLines = 1,
@@ -91,6 +92,17 @@ class QTextField extends StatelessWidget {
   final FocusNode? focusNode;
   final String? semanticsIdentifier;
   final Widget? prefixIcon;
+
+  /// The tinted tile the approved references set at the head of a field.
+  ///
+  /// **Supplying it changes the field's shape, not just its ornament.** The references
+  /// draw these fields as a single bordered card — tile, then the label with the input
+  /// directly beneath it — rather than as a label above a box. Both are the same field
+  /// with the same persistent label (SF-30); passing the tile is how a screen opts into
+  /// the boxed one, so forms that were built to the older shape keep it until they are
+  /// moved deliberately.
+  final Widget? leadingIcon;
+
   final Widget? suffixIcon;
   final FormFieldValidator<String>? validator;
 
@@ -114,48 +126,56 @@ class QTextField extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Text(
-              label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Semantics(
-              identifier: semanticsIdentifier,
-              label: label,
-              value: controller.text,
-              textField: true,
-              obscured: obscureText,
-              child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                enabled: enabled,
-                obscureText: obscureText,
-                keyboardType: keyboardType,
-                textCapitalization: textCapitalization,
-                autocorrect: autocorrect,
-                textInputAction: textInputAction,
-                inputFormatters: inputFormatters,
-                autofillHints: autofillHints,
-                onChanged: (String value) {
-                  field.didChange(value);
-                  onChanged?.call(value);
-                },
-                onSubmitted: onFieldSubmitted ?? onSubmitted,
-                maxLines: obscureText ? 1 : maxLines,
-                style: theme.textTheme.bodyLarge,
-                decoration: InputDecoration(
-                  hintText: hintText,
-                  prefixIcon: prefixIcon,
-                  suffixIcon: suffixIcon,
-                  errorText: null,
-                  error: effectiveError == null
-                      ? null
-                      : const SizedBox.shrink(),
+            if (leadingIcon != null)
+              _BoxedField(
+                parent: this,
+                field: field,
+                hasError: effectiveError != null,
+              )
+            else ...<Widget>[
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
-            ),
+              const SizedBox(height: AppSpacing.xs),
+              Semantics(
+                identifier: semanticsIdentifier,
+                label: label,
+                value: controller.text,
+                textField: true,
+                obscured: obscureText,
+                child: TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  enabled: enabled,
+                  obscureText: obscureText,
+                  keyboardType: keyboardType,
+                  textCapitalization: textCapitalization,
+                  autocorrect: autocorrect,
+                  textInputAction: textInputAction,
+                  inputFormatters: inputFormatters,
+                  autofillHints: autofillHints,
+                  onChanged: (String value) {
+                    field.didChange(value);
+                    onChanged?.call(value);
+                  },
+                  onSubmitted: onFieldSubmitted ?? onSubmitted,
+                  maxLines: obscureText ? 1 : maxLines,
+                  style: theme.textTheme.bodyLarge,
+                  decoration: InputDecoration(
+                    hintText: hintText,
+                    prefixIcon: prefixIcon,
+                    suffixIcon: suffixIcon,
+                    errorText: null,
+                    error: effectiveError == null
+                        ? null
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ],
             if (effectiveError != null && effectiveError != '')
               _BelowFieldMessage(
                 icon: Icons.error_outline,
@@ -224,6 +244,155 @@ class _BelowFieldMessage extends StatelessWidget {
                 ).textTheme.bodySmall?.copyWith(color: color),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The field as the approved references draw it: one bordered card holding a tinted tile,
+/// the label, and the input directly beneath the label.
+///
+/// **The same field, differently shaped.** The label is still live text and still visible
+/// once there is content in the box, which is the whole of SF-30 — what changes is that it
+/// sits inside the border rather than above it, so the tile, the name of the field and the
+/// thing you type read as one object. The border is the state channel, and it is never the
+/// only one: an error still prints its sentence and its icon below the box.
+class _BoxedField extends StatefulWidget {
+  const _BoxedField({
+    required this.parent,
+    required this.field,
+    required this.hasError,
+  });
+
+  final QTextField parent;
+  final FormFieldState<String> field;
+  final bool hasError;
+
+  @override
+  State<_BoxedField> createState() => _BoxedFieldState();
+}
+
+class _BoxedFieldState extends State<_BoxedField> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final QTextField parent = widget.parent;
+
+    final Color border = switch ((widget.hasError, _focused)) {
+      (true, _) => theme.colorScheme.error,
+      (_, true) => theme.colorScheme.primary,
+      _ => theme.colorScheme.outlineVariant,
+    };
+
+    return Focus(
+      // Not a stop on the way to the input — it only watches, so tab order is unchanged.
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (bool focused) => setState(() => _focused = focused),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.xs),
+        decoration: BoxDecoration(
+          color: parent.enabled
+              ? theme.colorScheme.surface
+              : theme.colorScheme.surfaceContainerHighest,
+          borderRadius: AppRadius.cardAll,
+          border: Border.all(
+            color: border,
+            width: widget.hasError || _focused
+                ? AppSizing.borderWidthSelected
+                : AppSizing.borderWidth,
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            SizedBox.square(
+              // Scales with the label beside it, so the tile does not shrink to a stamp
+              // next to a two-line field name at 200%.
+              dimension: MediaQuery.textScalerOf(
+                context,
+              ).scale(AppSizing.minTouchTarget),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primaryContainer,
+                  borderRadius: AppRadius.controlAll,
+                ),
+                child: IconTheme.merge(
+                  data: IconThemeData(
+                    size: AppSizing.iconMd,
+                    color: theme.colorScheme.onPrimaryContainer,
+                  ),
+                  child: Center(child: parent.leadingIcon),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    parent.label,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  Semantics(
+                    identifier: parent.semanticsIdentifier,
+                    label: parent.label,
+                    value: parent.controller.text,
+                    textField: true,
+                    obscured: parent.obscureText,
+                    child: TextField(
+                      controller: parent.controller,
+                      focusNode: parent.focusNode,
+                      enabled: parent.enabled,
+                      obscureText: parent.obscureText,
+                      keyboardType: parent.keyboardType,
+                      textCapitalization: parent.textCapitalization,
+                      autocorrect: parent.autocorrect,
+                      textInputAction: parent.textInputAction,
+                      inputFormatters: parent.inputFormatters,
+                      autofillHints: parent.autofillHints,
+                      onChanged: (String value) {
+                        widget.field.didChange(value);
+                        parent.onChanged?.call(value);
+                      },
+                      onSubmitted:
+                          parent.onFieldSubmitted ?? parent.onSubmitted,
+                      maxLines: parent.obscureText ? 1 : parent.maxLines,
+                      style: theme.textTheme.bodyLarge,
+                      // No border of its own — the card *is* the decoration, and a
+                      // second one inside it would draw a box within a box. The vertical
+                      // padding stays, because it is what gives the input a tap target
+                      // rather than a line of text the height of its own glyphs (SF-10).
+                      decoration: InputDecoration(
+                        hintText: parent.hintText,
+                        // The card is the field's surface; the theme's own fill would
+                        // paint a second, paler box inside it.
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        isDense: true,
+                        constraints: BoxConstraints(
+                          minHeight: MediaQuery.textScalerOf(
+                            context,
+                          ).scale(AppSizing.minTouchTarget),
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (parent.suffixIcon != null) parent.suffixIcon!,
           ],
         ),
       ),

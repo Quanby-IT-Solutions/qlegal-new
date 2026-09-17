@@ -73,7 +73,7 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text('Enter your code'), findsOneWidget);
+      expect(find.text("Verify it's you."), findsOneWidget);
       expect(
         find.text('We sent a 6-digit code to sean@example.com.'),
         findsOneWidget,
@@ -81,10 +81,12 @@ void main() {
             'naming the address lets someone who mistyped it see that, rather than wait '
             'for an email that is never coming',
       );
-      expect(find.text("Didn't get it? Resend in 0:42"), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Continue'), findsOneWidget);
+      expect(find.text("Code expires in 0:42"), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Verify'), findsOneWidget);
       expect(
-        find.text("Take your time — this code won't expire for 5 minutes."),
+        find.text(
+          'We use multi-factor authentication to keep your information secure.',
+        ),
         findsOneWidget,
       );
     });
@@ -224,7 +226,7 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(TextField), '000000');
       await tester.pump();
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.text('Verify'));
       await tester.pumpAndSettle();
 
       expect(
@@ -253,7 +255,7 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(TextField), '481723');
       await tester.pump();
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.text('Verify'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('expired'), findsOneWidget);
@@ -274,7 +276,7 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(TextField), '481723');
       await tester.pump();
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.text('Verify'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining("doesn't match"), findsOneWidget);
@@ -302,7 +304,7 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(TextField), '4817');
       await tester.pump();
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.text('Verify'));
       await tester.pumpAndSettle();
 
       expect(find.text('Please enter all 6 digits.'), findsOneWidget);
@@ -323,7 +325,7 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(TextField), '000000');
       await tester.pump();
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.text('Verify'));
       await tester.pumpAndSettle();
       expect(find.textContaining("doesn't match"), findsOneWidget);
 
@@ -346,7 +348,7 @@ void main() {
         await tester.pump();
         await tester.enterText(find.byType(TextField), '000000');
         await tester.pump();
-        await tester.tap(find.text('Continue'));
+        await tester.tap(find.text('Verify'));
         await tester.pumpAndSettle();
 
         expect(
@@ -368,7 +370,7 @@ void main() {
       await tester.pump();
 
       expect(
-        find.text("Didn't get it? Resend in 5:00"),
+        find.text("Code expires in 5:00"),
         findsOneWidget,
         reason:
             'the server refuses for five minutes; a 60-second countdown would enable a '
@@ -383,7 +385,7 @@ void main() {
       await tester.pump();
 
       expect(
-        find.widgetWithText(TextButton, "Didn't get it? Resend in 0:42"),
+        find.widgetWithText(TextButton, "Code expires in 0:42"),
         findsNothing,
         reason:
             'a disabled control is still a focus stop announcing itself unavailable every '
@@ -418,7 +420,7 @@ void main() {
           reason:
               'the old code is dead; leaving it there invites submitting it again',
         );
-        expect(find.text("Didn't get it? Resend in 1:00"), findsOneWidget);
+        expect(find.text("Code expires in 1:00"), findsOneWidget);
       },
     );
 

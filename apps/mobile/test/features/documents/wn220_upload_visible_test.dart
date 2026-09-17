@@ -124,7 +124,7 @@ void main() {
       // still needs the way back and the other routes.
       await tester.pumpWidget(screen(upload: task()));
       await tester.pump();
-      expect(find.text('Upload your document'), findsOneWidget);
+      expect(find.text('Add document'), findsOneWidget);
       expect(find.byType(UploadProgressCard), findsOneWidget);
     });
   });

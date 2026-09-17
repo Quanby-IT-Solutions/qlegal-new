@@ -103,7 +103,10 @@ void main() {
 
       await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
       await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.tap(find.text('Continue'));
+      // The screen asks for the password twice (Annex A screen 5's confirmation), and a
+      // submit that is meant to reach the registrar has to satisfy both.
+      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
       expect(find.text('next step'), findsOneWidget);
@@ -117,7 +120,10 @@ void main() {
 
       await tester.enterText(find.byType(TextField).first, 'Juan@Example.PH');
       await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.tap(find.text('Continue'));
+      // The screen asks for the password twice (Annex A screen 5's confirmation), and a
+      // submit that is meant to reach the registrar has to satisfy both.
+      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('Sign in instead'));

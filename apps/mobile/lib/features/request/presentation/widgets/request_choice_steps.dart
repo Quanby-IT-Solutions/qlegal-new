@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -10,9 +11,30 @@ EdgeInsets _pagePadding(BuildContext context) => AppLayout.pagePadding.copyWith(
 );
 
 class RequestActStep extends StatefulWidget {
-  const RequestActStep({super.key, required this.onChosen});
+  const RequestActStep({
+    super.key,
+    required this.onChosen,
+    required this.onContinue,
+    this.selected,
+  });
 
   final void Function(NotarialAct act) onChosen;
+
+  /// Moves on once something is chosen. Separate from [onChosen] because picking a card
+  /// is reversible and continuing is not.
+  final VoidCallback onContinue;
+
+  /// The act already on the draft, so returning to this step shows what was picked.
+  final NotarialAct? selected;
+
+  /// A second channel for each act, never the only one (SF-07, DES-27).
+  static String iconFor(NotarialAct act) => switch (act) {
+    NotarialAct.acknowledgment => QIcons.signedDocument,
+    NotarialAct.jurat => QIcons.signature,
+    NotarialAct.oathAffirmation => QIcons.consent,
+    NotarialAct.copyCertification => QIcons.documents,
+    NotarialAct.signatureWitnessing => QIcons.inviteSigner,
+  };
 
   @override
   State<RequestActStep> createState() => _RequestActStepState();
@@ -33,10 +55,22 @@ class _RequestActStepState extends State<RequestActStep> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(l10n.reqActTitle, style: theme.textTheme.headlineMedium),
+            Text(
+              l10n.reqEyebrow.toUpperCase(),
+              style: theme.extension<QTypography>()!.eyebrow.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(l10n.reqActTitle, style: theme.textTheme.displaySmall),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              l10n.reqActIntro,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: AppSpacing.xs),
-            Text(l10n.reqActIntro, style: theme.textTheme.bodyMedium),
-            const SizedBox(height: AppSpacing.sm),
             Align(
               alignment: Alignment.centerLeft,
               child: QTapTarget(
@@ -53,19 +87,33 @@ class _RequestActStepState extends State<RequestActStep> {
             const SizedBox(height: AppSpacing.xxs),
             for (final NotarialAct act in NotarialAct.values)
               Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                child: _ExplainedOption(
-                  actionKey: Key('request-act-option-${act.name}'),
+                padding: const EdgeInsets.only(
+                  bottom: AppSizing.minNeighbourSpacing,
+                ),
+                child: QJourneyRow(
+                  key: Key('request-act-option-${act.name}'),
+                  icon: RequestActStep.iconFor(act),
                   title: act.labelOf(l10n),
-                  description: _comparing
+                  detail: _comparing
                       ? '${act.explanationOf(l10n)}\n${act.differenceOf(l10n)}'
                       : act.explanationOf(l10n),
-                  semanticLabel:
-                      '${act.labelOf(l10n)}. ${act.explanationOf(l10n)}'
-                      '${_comparing ? ' ${act.differenceOf(l10n)}' : ''}',
+                  selected: widget.selected == act,
                   onTap: () => widget.onChosen(act),
                 ),
               ),
+            const SizedBox(height: AppSpacing.xs),
+            QButton.primary(
+              key: const Key('request-act-continue'),
+              label: l10n.commonContinue,
+              icon: Icons.arrow_forward,
+              iconAlignment: IconAlignment.end,
+              fullWidth: true,
+              onPressed: widget.selected == null ? null : widget.onContinue,
+              // SF-08: unavailable until there is something to continue with, and it
+              // says which.
+              disabledReason: widget.selected == null ? l10n.reqActIntro : null,
+              analyticsAction: 'request_act_chosen',
+            ),
           ],
         ),
       ),
@@ -74,9 +122,28 @@ class _RequestActStepState extends State<RequestActStep> {
 }
 
 class RequestModeStep extends StatelessWidget {
-  const RequestModeStep({super.key, required this.onChosen});
+  const RequestModeStep({
+    super.key,
+    required this.onChosen,
+    required this.onContinue,
+    this.selected,
+  });
 
   final void Function(SessionMode mode) onChosen;
+
+  /// Moves on once something is chosen. Separate from [onChosen] because picking a card
+  /// is reversible and continuing is not.
+  final VoidCallback onContinue;
+
+  /// The mode already on the draft, so returning to this step shows what was picked.
+  final SessionMode? selected;
+
+  /// A second channel for each mode, never the only one (SF-07, DES-27).
+  static String iconFor(SessionMode mode) => switch (mode) {
+    SessionMode.remote => QIcons.videoSession,
+    SessionMode.inPerson => QIcons.appointment,
+    SessionMode.hybrid => QIcons.trackStatus,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -89,103 +156,79 @@ class RequestModeStep extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              l10n.reqModeTitle,
-              style: Theme.of(context).textTheme.headlineMedium,
+              l10n.reqEyebrow.toUpperCase(),
+              style: Theme.of(context)
+                  .extension<QTypography>()!
+                  .eyebrow
+                  .copyWith(color: Theme.of(context).colorScheme.primary),
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              l10n.reqModeTitle,
+              style: Theme.of(context).textTheme.displaySmall,
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              l10n.reqModeIntro,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
             for (final SessionMode mode in SessionMode.values)
               Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                child: _ExplainedOption(
-                  actionKey: Key('request-mode-option-${mode.name}'),
+                padding: const EdgeInsets.only(
+                  bottom: AppSizing.minNeighbourSpacing,
+                ),
+                child: QJourneyRow(
+                  key: Key('request-mode-option-${mode.name}'),
+                  icon: RequestModeStep.iconFor(mode),
                   title: mode.labelOf(l10n),
-                  description: mode.explanationOf(l10n),
-                  semanticLabel:
-                      '${mode.labelOf(l10n)}. ${mode.explanationOf(l10n)}',
-                  icon: QIcon(switch (mode) {
-                    SessionMode.remote => QIcons.videoSession,
-                    SessionMode.inPerson => QIcons.appointment,
-                    SessionMode.hybrid => QIcons.trackStatus,
-                  }),
+                  detail: mode.explanationOf(l10n),
+                  selected: selected == mode,
                   onTap: () => onChosen(mode),
                 ),
               ),
+            const SizedBox(height: AppSpacing.xs),
+            // What the next step answers, said before the user commits to a mode whose
+            // availability this screen cannot promise.
+            QCard(
+              tone: QCardTone.tinted,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  QIcon(
+                    QIcons.information,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      l10n.reqModeNextStep,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            QButton.primary(
+              key: const Key('request-mode-continue'),
+              label: l10n.commonContinue,
+              icon: Icons.arrow_forward,
+              iconAlignment: IconAlignment.end,
+              fullWidth: true,
+              onPressed: selected == null ? null : onContinue,
+              // SF-08: unavailable until there is something to continue with, and it
+              // says which.
+              disabledReason: selected == null ? l10n.reqModeIntro : null,
+              analyticsAction: 'request_mode_chosen',
+            ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _ExplainedOption extends StatelessWidget {
-  const _ExplainedOption({
-    required this.actionKey,
-    required this.title,
-    required this.description,
-    required this.semanticLabel,
-    this.icon,
-    required this.onTap,
-  });
-
-  final Key actionKey;
-  final String title;
-  final String description;
-  final String semanticLabel;
-  final Widget? icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        QCard(
-          key: actionKey,
-          semanticLabel: semanticLabel,
-          onTap: onTap,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.sm,
-            vertical: AppSpacing.xs,
-          ),
-          child: Row(
-            children: <Widget>[
-              if (icon case final Widget leading) ...<Widget>[
-                leading,
-                const SizedBox(width: AppSpacing.sm),
-              ],
-              Expanded(
-                child: Text(
-                  title,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Icon(
-                Icons.chevron_right,
-                size: AppSizing.iconMd,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.sm,
-            AppSpacing.xxs,
-            AppSpacing.sm,
-            AppSpacing.xs,
-          ),
-          child: Text(
-            description,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

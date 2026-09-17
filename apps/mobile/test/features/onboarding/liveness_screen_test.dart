@@ -80,11 +80,25 @@ void main() {
         await tester.pumpWidget(screen(step: LivenessStep.turnRight));
         await tester.pump();
 
-        expect(find.text('One last quick check'), findsOneWidget);
+        expect(find.text('Liveness check'), findsOneWidget);
+        expect(find.text('Get ready to verify your face.'), findsOneWidget);
         expect(
-          find.text('Look at the camera and follow the instructions.'),
+          find.text(
+            "We'll check that you're a real person to keep your documents and "
+            'identity safe.',
+          ),
           findsOneWidget,
         );
+
+        // The briefing, read before the camera opens — and distinct from the
+        // one-at-a-time instruction below, which is what SF-18 governs.
+        for (final String prep in <String>[
+          'Center your face',
+          'Look at the camera',
+          'Turn your head when prompted',
+        ]) {
+          expect(find.text(prep), findsOneWidget, reason: prep);
+        }
         expect(
           find.text('Great! Now turn your head slightly to the right.'),
           findsOneWidget,
@@ -225,11 +239,11 @@ void main() {
         await tester.pumpWidget(screen(onAssist: () => assists++));
         await tester.pump();
 
-        expect(find.text('Verify with our team instead'), findsOneWidget);
+        expect(find.text('I need human assistance'), findsOneWidget);
 
-        await tester.ensureVisible(find.text('Verify with our team instead'));
+        await tester.ensureVisible(find.text('I need human assistance'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Verify with our team instead'));
+        await tester.tap(find.text('I need human assistance'));
         await tester.pump();
 
         expect(
@@ -247,8 +261,11 @@ void main() {
         await tester.pumpWidget(screen());
         await tester.pump();
 
-        expect(find.text('We can do this with you instead'), findsOneWidget);
+        // The reference draws the link alone; what AC 6 asks for is that taking it is
+        // stated as an equal route, which one line beneath it does.
+        expect(find.text('I need human assistance'), findsOneWidget);
         expect(find.textContaining('works the same way'), findsOneWidget);
+        expect(find.textContaining('a few minutes'), findsOneWidget);
         for (final String word in <String>[
           'unable',
           'failed',
@@ -397,9 +414,12 @@ void main() {
       expect(title.right, lessThanOrEqualTo(390));
       expect(title.top, greaterThanOrEqualTo(0));
       expect(action.bottom, lessThanOrEqualTo(844));
+      // Past the end and clamped there: the briefing and the face frame make this a
+      // scrolling page, and what has to hold is that the last of the content clears the
+      // pinned action rather than sitting under it.
       await tester.drag(
         find.byKey(const Key('q-form-content-scroll')),
-        const Offset(0, -280),
+        const Offset(0, -2000),
       );
       await tester.pumpAndSettle();
       final Rect guidance = tester.getRect(

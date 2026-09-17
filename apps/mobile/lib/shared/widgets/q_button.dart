@@ -47,6 +47,7 @@ class QButton extends StatelessWidget {
     required this.onPressed,
     required this.variant,
     this.icon,
+    this.iconAlignment = IconAlignment.start,
     this.leading,
     this.disabledReason,
     this.isLoading = false,
@@ -69,6 +70,7 @@ class QButton extends StatelessWidget {
     required String label,
     required VoidCallback? onPressed,
     IconData? icon,
+    IconAlignment iconAlignment = IconAlignment.start,
     String? disabledReason,
     bool isLoading = false,
     String? loadingLabel,
@@ -80,6 +82,7 @@ class QButton extends StatelessWidget {
          onPressed: onPressed,
          variant: QButtonVariant.primary,
          icon: icon,
+         iconAlignment: iconAlignment,
          disabledReason: disabledReason,
          isLoading: isLoading,
          loadingLabel: loadingLabel,
@@ -169,9 +172,21 @@ class QButton extends StatelessWidget {
 
   final QButtonVariant variant;
 
-  /// Optional leading icon. DES-27 requires icons to be paired with a text label —
+  /// Optional icon. DES-27 requires icons to be paired with a text label —
   /// which [label] always is, so an icon can never stand alone here.
   final IconData? icon;
+
+  /// Which side of the label [icon] sits on. Leading by default, which is where every
+  /// existing caller puts it.
+  ///
+  /// `IconAlignment.end` is for a **directional** glyph only — the forward arrow on an
+  /// entry screen's "Get started", where the arrow restates the direction of travel the
+  /// label already gives. An icon that names the action (a lock, a camera) stays leading,
+  /// because a reader who scans the label first should not have to come back for it.
+  ///
+  /// Purely visual: [label] is the accessible name either way, and the icon is never
+  /// announced.
+  final IconAlignment iconAlignment;
 
   /// Why the control is unavailable and what to do about it (SF-08). Rendered beneath
   /// the button as live text, not as a tooltip: a tooltip is unreachable by touch.

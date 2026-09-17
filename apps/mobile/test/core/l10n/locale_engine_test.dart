@@ -215,7 +215,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Continue to NotarioPH'), findsOneWidget);
+      expect(find.text('Get started'), findsOneWidget);
     });
   });
 }

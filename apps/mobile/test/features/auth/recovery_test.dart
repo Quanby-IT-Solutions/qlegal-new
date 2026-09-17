@@ -107,12 +107,15 @@ void main() {
       await tester.pumpWidget(chooser());
       await tester.pump();
 
-      expect(find.text("Can't get in?"), findsOneWidget);
+      expect(find.text('Recover your account'), findsOneWidget);
       expect(
-        find.text("No problem. Choose the way that's easiest for you."),
+        find.text(
+          'Regain access to your NotarioPH account through any of the '
+          'available recovery methods.',
+        ),
         findsOneWidget,
       );
-      expect(find.text('Reset by email'), findsOneWidget);
+      expect(find.text('Reset password by email'), findsOneWidget);
       expect(find.text('Call us and we\'ll help'), findsOneWidget);
       expect(find.text('Chat with support'), findsOneWidget);
     });
@@ -196,7 +199,7 @@ void main() {
             'a tap that does nothing is how a user decides the app is broken',
       );
 
-      await tester.tap(find.text('Reset by email'));
+      await tester.tap(find.text('Reset password by email'));
       await tester.pumpAndSettle();
       expect(chosen, <RecoveryRoute>[RecoveryRoute.email]);
     });
@@ -234,7 +237,7 @@ void main() {
       await tester.pump();
 
       for (final String label in <String>[
-        'Reset by email',
+        'Reset password by email',
         "Call us and we'll help",
         'Chat with support',
       ]) {
@@ -252,7 +255,7 @@ void main() {
       await tester.pumpWidget(emailStep());
       await tester.pump();
 
-      expect(find.text("What's your email address?"), findsOneWidget);
+      expect(find.text('Reset your password'), findsOneWidget);
       expect(find.byType(QTextField), findsOneWidget);
       expect(
         find.textContaining('signs you out on your other devices'),
@@ -279,7 +282,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'juan@');
       await tester.pump();
-      await tester.tap(find.text('Send the link'));
+      await tester.tap(find.text('Send reset link'));
       await tester.pumpAndSettle();
 
       expect(
@@ -302,7 +305,7 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(TextField), 'sean@example.com');
       await tester.pump();
-      await tester.tap(find.text('Send the link'));
+      await tester.tap(find.text('Send reset link'));
       await tester.pumpAndSettle();
 
       expect(find.text('Check your email'), findsOneWidget);
@@ -337,7 +340,7 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(TextField), '  Sean@Example.COM ');
       await tester.pump();
-      await tester.tap(find.text('Send the link'));
+      await tester.tap(find.text('Send reset link'));
       await tester.pumpAndSettle();
 
       expect(sent, <String>['sean@example.com']);
@@ -354,7 +357,7 @@ void main() {
         await tester.pump();
         await tester.enterText(find.byType(TextField), 'sean@example.com');
         await tester.pump();
-        await tester.tap(find.text('Send the link'));
+        await tester.tap(find.text('Send reset link'));
         await tester.pumpAndSettle();
 
         expect(find.textContaining('Give it a minute'), findsOneWidget);
@@ -371,7 +374,7 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(TextField), 'sean@example.com');
       await tester.pump();
-      await tester.tap(find.text('Send the link'));
+      await tester.tap(find.text('Send reset link'));
       await tester.pumpAndSettle();
 
       expect(
@@ -379,7 +382,7 @@ void main() {
         findsOneWidget,
         reason: 'the route that just failed may keep failing (SF-26)',
       );
-      expect(find.text('Send the link'), findsOneWidget);
+      expect(find.text('Send reset link'), findsOneWidget);
     });
 
     testWidgets(
@@ -390,7 +393,7 @@ void main() {
         await tester.pump();
         await tester.enterText(find.byType(TextField), 'sean@example.com');
         await tester.pump();
-        await tester.tap(find.text('Send the link'));
+        await tester.tap(find.text('Send reset link'));
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('Try another way in'));
@@ -420,7 +423,7 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(TextField), 'sean@example.com');
       await tester.pump();
-      await tester.tap(find.text('Send the link'));
+      await tester.tap(find.text('Send reset link'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Send it again'));
@@ -491,13 +494,25 @@ void main() {
         find.byKey(const Key('recovery-email-primary')),
       );
       expectInsideTask2Surface(title);
-      expectInsideTask2Surface(last);
       expectInsideTask2Surface(action);
-      expectVerticallySeparated(last, action);
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));
-      expect(action.bottom, lessThanOrEqualTo(844));
-      expect(last.bottom, lessThanOrEqualTo(action.top));
+
+      // The reference sets the security notice *after* the action, so what has to hold
+      // is the order — the consequence of sending is stated below the control that sends,
+      // where the eye lands next. Reached rather than assumed on screen: the placeholder
+      // font wraps both of its sentences further than a device ever will.
+      expectVerticallySeparated(action, last);
+      expect(action.bottom, lessThanOrEqualTo(last.top));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('recovery-email-last-content')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expectInsideTask2Surface(
+        tester.getRect(find.byKey(const Key('recovery-email-last-content'))),
+      );
     });
 
     testWidgets('both steps report themselves', (WidgetTester tester) async {

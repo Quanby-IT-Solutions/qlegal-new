@@ -68,6 +68,7 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
     'documents',
     '22-documents-preview-final.png',
     (_) => DocumentPreviewScreen(
+      onGetHelp: _noop,
       document: const PreviewDocument(
         id: 'preview-1',
         title: 'Deed of Sale.pdf',
@@ -77,7 +78,6 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
       onBack: _noop,
       onRename: _ignoreString,
       onDelete: _noop,
-      onGetHelp: _noop,
     ),
   ),
   _entry(
@@ -179,7 +179,6 @@ Widget _home(bool populated) => HomeDashboard(
   onOpenSettings: _noop,
   onSeeAllDocuments: _noop,
   onOpenDocument: _ignoreHomeDocument,
-  onGetHelp: _noop,
 );
 
 Widget _documentList({required bool isStale}) => DocumentListScreen(
@@ -189,9 +188,14 @@ Widget _documentList({required bool isStale}) => DocumentListScreen(
     isStale: isStale,
   ),
   now: _now,
-  onOpen: _ignoreDocument,
+  // The stale frame has to show the reference's Retry, and the button is drawn only
+  // where there is something to fetch.
+  onRefresh: _noRefresh,
   onGetHelp: _ignoreDocument,
+  onOpen: _ignoreDocument,
 );
+
+Future<void> _noRefresh() async {}
 
 Widget _notifications() => NotificationCentreScreen(
   inbox: NotificationInbox(<AppNotification>[

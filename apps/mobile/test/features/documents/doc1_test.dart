@@ -16,7 +16,6 @@ import 'package:mobile/features/documents/domain/upload_constraints.dart';
 import 'package:mobile/features/documents/domain/upload_task.dart';
 import 'package:mobile/features/documents/presentation/screens/add_document_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/capture_pages_screen.dart';
-import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
@@ -61,22 +60,17 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.byKey(const Key('upload-primary-picker')), findsOneWidget);
+      // The reference gives each route a tile of its own rather than promoting one to a
+      // filled button, so there is no "primary" picker to find.
       expect(find.byKey(const Key('upload-alternatives')), findsOneWidget);
-      expect(find.text('Upload your document'), findsOneWidget);
+      expect(find.text('Add document'), findsOneWidget);
       expect(find.text('Take a photo'), findsOneWidget);
       expect(find.text('Choose from files'), findsOneWidget);
       expect(find.text('Browse cloud files'), findsOneWidget);
       expect(
-        tester.widget<QIllustration>(find.byType(QIllustration)).asset,
-        QIllustrations.documentUpload,
-      );
-      const String limits =
-          "You can add a PDF, a Word document, or photos. We'll check every file for safety before your notary sees it.";
-      expect(
-        tester.getRect(find.text(limits)).bottom,
+        tester.getRect(find.byKey(const Key('upload-limits'))).top,
         lessThanOrEqualTo(844),
-        reason: 'upload guidance must remain visible in the first viewport',
+        reason: 'upload guidance must begin inside the first viewport',
       );
     });
 
@@ -108,11 +102,14 @@ void main() {
       );
       await tester.pump();
 
-      final double photos = tester.getTopLeft(find.text('Take a photo')).dy;
-      final double file = tester.getTopLeft(find.text('Choose from files')).dy;
+      // **Reading order, not vertical order.** The reference lays the routes out as
+      // tiles, so "first" is the top-left one rather than the one highest up — two tiles
+      // sharing a row are both at the same y.
+      final Offset photos = tester.getTopLeft(find.text('Take a photo'));
+      final Offset file = tester.getTopLeft(find.text('Choose from files'));
       expect(
-        photos,
-        lessThan(file),
+        photos.dy < file.dy || (photos.dy == file.dy && photos.dx < file.dx),
+        isTrue,
         reason:
             'the user story is "a user with a paper document", and the order of a list is '
             'a recommendation whether or not it is meant as one',
@@ -147,10 +144,15 @@ void main() {
       );
       await tester.pump();
 
+      // The formats row names what `file-buckets.ts` actually accepts.
       expect(
-        find.textContaining('a PDF, a Word document, or photos'),
+        find.text('PDF, Word documents, and photos.'),
         findsOneWidget,
         reason: 'stated before the picker opens — the earliest honest moment',
+      );
+      expect(
+        find.textContaining('check every file for safety'),
+        findsOneWidget,
       );
       for (final String guess in <String>[
         '25 MB',
@@ -179,7 +181,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.textContaining('up to 25'), findsOneWidget);
+      expect(find.textContaining('Up to 25'), findsOneWidget);
     });
 
     test('a legacy .doc is refused, and by its own name', () {

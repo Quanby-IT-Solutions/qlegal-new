@@ -86,7 +86,26 @@ void main() {
   group('ONB11-T06 — screens 7–9 are reachable (FR-ON-RES-01)', () {
     testWidgets('screen 7 mounts at its route', (WidgetTester tester) async {
       await pumpAt(tester, AppRoutes.identityIntro);
-      expect(find.text("Let's verify your identity"), findsOneWidget);
+      expect(find.text('Verify your identity.'), findsOneWidget);
+    });
+
+    testWidgets('screen 7 names the documents the approved board names', (
+      WidgetTester tester,
+    ) async {
+      await pumpAt(tester, AppRoutes.identityIntro);
+
+      // The screen names nothing when it is handed nothing, which is what open item #6
+      // required while the list was unresolved. The board resolved it, so the *route* is
+      // where the answer has to arrive — and a route that quietly stopped supplying it
+      // would leave the screen looking correct and saying nothing.
+      for (final String document in <String>[
+        "Driver's License",
+        'Passport',
+        'PhilSys ID (National ID)',
+      ]) {
+        expect(find.text(document), findsOneWidget, reason: document);
+      }
+      expect(find.textContaining("We'll show the full list"), findsNothing);
     });
 
     testWidgets('screen 8 mounts, and says the provider is missing', (
@@ -94,7 +113,7 @@ void main() {
     ) async {
       await pumpAt(tester, AppRoutes.idCapture);
 
-      expect(find.text('Take a photo of your ID'), findsOneWidget);
+      expect(find.text('Capture your ID'), findsOneWidget);
       expect(
         find.text('Take photo'),
         findsNothing,
@@ -109,7 +128,7 @@ void main() {
     ) async {
       await pumpAt(tester, AppRoutes.liveness);
       expect(
-        find.text('Verify with our team instead'),
+        find.text('I need human assistance'),
         findsOneWidget,
         reason:
             'SF-35: an accommodation offered from the first frame, not after three '
@@ -122,9 +141,9 @@ void main() {
     ) async {
       await pumpAt(tester, AppRoutes.identityIntro);
 
-      await tester.ensureVisible(find.text('Back'));
+      await tester.ensureVisible(find.bySemanticsLabel('Back'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Back'));
+      await tester.tap(find.bySemanticsLabel('Back'));
       await tester.pumpAndSettle();
 
       expect(find.text('screen 6'), findsOneWidget);

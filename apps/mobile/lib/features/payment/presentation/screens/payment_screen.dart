@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/payment/domain/payment_outcome.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -85,14 +88,29 @@ class PaymentScreen extends StatelessWidget {
           bottom: false,
           child: Column(
             children: <Widget>[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: onBack,
-                  ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppLayout.pageGutter,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    QBackControl(
+                      label: l10n.commonBack,
+                      onPressed: onBack,
+                      showLabel: false,
+                    ),
+                    // Centred on the page rather than on what is left of it, so the back
+                    // control's width is held again on the far side.
+                    Expanded(
+                      child: Center(
+                        child: QBrandLockup(
+                          height: AppSizing.brandLockupHeight,
+                          semantics: QImageSemantics.informative(l10n.appTitle),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSizing.minTouchTarget),
+                  ],
                 ),
               ),
               Expanded(
@@ -151,13 +169,37 @@ class PaymentScreen extends StatelessWidget {
             : blocked
             ? l10n.payPolicyAcknowledge
             : null,
+        icon: Icons.arrow_forward,
+        iconAlignment: IconAlignment.end,
         analyticsAction: 'payment_hand_off',
       ),
+      // The way out of the hand-off. Not a decline: the quote stands, the user simply
+      // has not paid yet.
+      secondaryAction: QButton.tertiary(
+        key: const Key('payment-cancel-action'),
+        label: l10n.payCancel,
+        onPressed: isSubmitting ? null : onBack,
+        disabledReason: isSubmitting ? l10n.paySubmitting : null,
+        fullWidth: true,
+        analyticsAction: 'payment_hand_off_cancelled',
+      ),
       children: <Widget>[
-        Text(l10n.payHandoffTitle, style: theme.textTheme.headlineMedium),
-        const SizedBox(height: AppSpacing.sm),
-        Text(l10n.payHandoffBody, style: theme.textTheme.bodyLarge),
-        const SizedBox(height: AppSpacing.lg),
+        Text(
+          l10n.reqEyebrow.toUpperCase(),
+          style: theme.extension<QTypography>()!.eyebrow.copyWith(
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(l10n.payHandoffTitle, style: theme.textTheme.displaySmall),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          l10n.payHandoffBody,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
 
         // The last thing read before leaving is what will be charged.
         QCard(
@@ -165,20 +207,87 @@ class PaymentScreen extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const QIcon(QIcons.payment, size: AppSizing.iconLg),
+              SizedBox.square(
+                dimension: MediaQuery.textScalerOf(
+                  context,
+                ).scale(AppSizing.minTouchTarget),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Center(
+                    child: QIcon(QIcons.payment, size: AppSizing.iconMd),
+                  ),
+                ),
+              ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: Text(
-                  l10n.payAmount(PhFormats.currency(amountPhp)),
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                child: Semantics(
+                  label: l10n.payAmount(PhFormats.currency(amountPhp)),
+                  excludeSemantics: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        l10n.payAmountDue,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        PhFormats.currency(amountPhp),
+                        style: theme.textTheme.displaySmall,
+                      ),
+                    ],
                   ),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.sm),
+
+        // **Said before leaving, because nothing can be said while they are gone.** The
+        // provider's page is outside this app; a user who closes it halfway has paid
+        // nothing, and the only moment to tell them so is this one.
+        Semantics(
+          container: true,
+          label: '${l10n.payNotCompleteTitle} ${l10n.payNotCompleteBody}',
+          excludeSemantics: true,
+          child: QCard(
+            tone: QCardTone.tinted,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                QIcon(QIcons.information, color: theme.colorScheme.primary),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        l10n.payNotCompleteTitle,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: theme.colorScheme.secondary,
+                        ),
+                      ),
+                      Text(
+                        l10n.payNotCompleteBody,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
 
         // FR-REQ-09 — stated plainly **before** confirmation.
         QCard(

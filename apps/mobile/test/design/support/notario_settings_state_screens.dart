@@ -12,6 +12,7 @@ import 'package:mobile/features/notifications/domain/notification_category.dart'
 import 'package:mobile/features/onboarding/domain/id_capture.dart';
 import 'package:mobile/features/onboarding/presentation/screens/camera_permission_screens.dart';
 import 'package:mobile/features/onboarding/presentation/screens/id_capture_screen.dart';
+import 'package:mobile/features/onboarding/domain/accepted_id.dart';
 import 'package:mobile/features/onboarding/presentation/screens/identity_intro_screen.dart';
 import 'package:mobile/features/ops/domain/operational_state.dart';
 import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
@@ -178,7 +179,10 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
     '64-state-security-notice-final.png',
     (_) => IdentityIntroScreen(
       noticeVersion: 'Privacy notice v1.0',
-      acceptedIds: const <String>['Philippine passport', 'UMID'],
+      acceptedIds: const <AcceptedId>[
+        AcceptedId(label: 'Philippine passport', art: AcceptedIdArt.passport),
+        AcceptedId(label: 'UMID'),
+      ],
       onConsent: _ignoreString,
       onBack: _noop,
       onLearnMoreAboutSecurity: _noop,

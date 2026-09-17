@@ -210,8 +210,6 @@ void main() {
         'lib/features/onboarding/presentation/widgets/id_capture_content.dart',
         // A route wrapper, not a surface — its child screens carry their own column.
         'lib/features/onboarding/presentation/screens/identity_route.dart',
-        // This stateful route delegates its content to YourNameForm's QFormLayout.
-        'lib/features/onboarding/presentation/screens/your_name_screen.dart',
         // A banner across the top of a screen that is capped itself.
         'lib/features/ops/presentation/screens/maintenance_notice_banner.dart',
         // OperationalStateViewport owns the real screen geometry and wraps both of these

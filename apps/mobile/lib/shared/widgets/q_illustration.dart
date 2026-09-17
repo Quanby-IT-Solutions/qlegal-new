@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 
@@ -20,6 +21,20 @@ abstract final class QIllustrations {
   /// how?", which is a question the surrounding copy cannot fully answer in words.
   static const String sampleGovernmentId =
       'assets/illustrations/sample-government-id.png';
+
+  /// Schematic identity documents for Annex A screen 7's "Supported Government IDs" card.
+  ///
+  /// **Diagrams, not depictions, and developer-authored.** They draw the *anatomy* of a
+  /// document — a portrait block, field lines, a booklet cover — so a reader can tell the
+  /// three types apart at thumbnail size. None of them carries an issuing-authority mark, a
+  /// national emblem or a readable field: a coat of arms is a state emblem and not ours to
+  /// draw, and a convincing picture of an ID is not something a product should ship.
+  ///
+  /// Replace them in place if the Client supplies artwork; nothing else changes.
+  static const String idDriversLicense =
+      'assets/illustrations/id-drivers-license.svg';
+  static const String idPassport = 'assets/illustrations/id-passport.svg';
+  static const String idNational = 'assets/illustrations/id-national.svg';
 
   /// A document with an add badge. The empty document list, and getting a first one in.
   static const String addDocument = 'assets/illustrations/add-document.png';
@@ -64,6 +79,9 @@ abstract final class QIllustrations {
   /// Every illustration, for the test that asserts each is bundled and decodes.
   static const List<String> all = <String>[
     sampleGovernmentId,
+    idDriversLicense,
+    idPassport,
+    idNational,
     addDocument,
     scanDocument,
     documentComplete,
@@ -98,6 +116,20 @@ class QIllustration extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // SVG for the schematic documents, raster for the supplied artwork. Chosen from the
+    // extension rather than from a second parameter: the file already says which it is,
+    // and a caller that had to agree with it could disagree with it.
+    if (asset.endsWith('.svg')) {
+      return semantics.wrap(
+        SvgPicture.asset(
+          asset,
+          height: height,
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
+        ),
+      );
+    }
+
     final Widget image = Image.asset(
       asset,
       height: height,

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/capture_session.dart';
 import 'package:mobile/features/documents/presentation/widgets/capture_page_row.dart';
@@ -45,89 +48,248 @@ class CapturePagesScreen extends StatelessWidget {
         bottom: false,
         child: Column(
           children: <Widget>[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(left: AppSpacing.sm),
-                child: QBackControl(label: l10n.commonBack, onPressed: onBack),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppLayout.pageGutter,
               ),
-            ),
-            Expanded(
-              child: QFormLayout(
-                padding: AppLayout.pagePadding.copyWith(
-                  bottom: AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
-                ),
-                primaryAction: QButton.primary(
-                  key: const Key('capture-pages-primary-action'),
-                  label: session.isEmpty
-                      ? l10n.docCaptureAddPage
-                      : l10n.docCaptureDone,
-                  onPressed: !isCameraAvailable && session.isEmpty
-                      ? null
-                      : session.isEmpty
-                      ? onAddPage
-                      : onDone,
-                  disabledReason: isCameraAvailable
-                      ? null
-                      : l10n.docCaptureUnavailable,
-                  analyticsAction: session.isEmpty
-                      ? 'capture_first_page'
-                      : 'finish_capture',
-                ),
-                secondaryAction: session.isEmpty || !isCameraAvailable
-                    ? null
-                    : QButton.secondary(
-                        key: const Key('capture-pages-add-action'),
-                        label: l10n.docCaptureAddPage,
-                        onPressed: onAddPage,
-                        analyticsAction: 'capture_next_page',
-                      ),
+              child: Row(
                 children: <Widget>[
-                  Text(
-                    l10n.docCaptureTitle,
-                    style: theme.textTheme.headlineMedium,
+                  QBackControl(
+                    label: l10n.commonBack,
+                    onPressed: onBack,
+                    showLabel: false,
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      l10n.docCapturePageCount(session.pageCount),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                  // Centred on the page rather than on what is left of it, so the back
+                  // control's width is held again on the far side.
+                  Expanded(
+                    child: Center(
+                      child: QBrandLockup(
+                        height: AppSizing.brandLockupHeight,
+                        semantics: QImageSemantics.informative(l10n.appTitle),
                       ),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.lg),
-                  if (!isCameraAvailable)
-                    QCard(
-                      tone: QCardTone.tinted,
-                      child: Text(
-                        l10n.docCaptureUnavailable,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    )
-                  else if (session.isEmpty)
-                    QGuidanceSlot(
-                      message: l10n.docCaptureEmpty,
-                      tone: QCardTone.tinted,
-                    )
-                  else
-                    for (final CapturedPage page in session.pages)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: CapturePageRow(
-                          page: page,
-                          position: session.positionOf(page.id)!,
-                          total: session.pageCount,
-                          canMoveUp: session.canMoveUp(page.id),
-                          canMoveDown: session.canMoveDown(page.id),
-                          onRetake: () => onRetake(page.id),
-                          onRemove: () => onRemove(page.id),
-                          onMoveUp: () => onMoveUp(page.id),
-                          onMoveDown: () => onMoveDown(page.id),
+                  const SizedBox(width: AppSizing.minTouchTarget),
+                ],
+              ),
+            ),
+            Expanded(
+              // **A scrolling page rather than [QFormLayout]'s pinned action.** The
+              // reference stacks the "add another" panel, the confirmation and the
+              // finishing action at the foot, in that order. Pinned, the first two land
+              // *below* a control that comes *after* them in the tree and focus runs
+              // bottom-to-top through them (SF-30); pinning all three instead puts a
+              // third of the viewport under a cap that a 200% render immediately hits.
+              // In the flow they read and traverse the same way round.
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: AppLayout.pagePadding.copyWith(
+                  top: AppSpacing.xs,
+                  bottom: AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
+                ),
+                child: QReadableWidth(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Text(
+                        l10n.docCaptureEyebrow.toUpperCase(),
+                        style: theme.extension<QTypography>()!.eyebrow.copyWith(
+                          color: theme.colorScheme.primary,
                         ),
                       ),
-                ],
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        l10n.docCaptureTitle,
+                        style: theme.textTheme.displaySmall,
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        l10n.docCaptureSubtitle,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          l10n.docCapturePageCount(session.pageCount),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+
+                      if (!isCameraAvailable)
+                        QCard(
+                          tone: QCardTone.tinted,
+                          child: Text(
+                            l10n.docCaptureUnavailable,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        )
+                      else if (session.isEmpty)
+                        QGuidanceSlot(
+                          message: l10n.docCaptureEmpty,
+                          tone: QCardTone.tinted,
+                        )
+                      else
+                        for (final CapturedPage page in session.pages)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.sm,
+                            ),
+                            child: CapturePageRow(
+                              page: page,
+                              position: session.positionOf(page.id)!,
+                              total: session.pageCount,
+                              canMoveUp: session.canMoveUp(page.id),
+                              canMoveDown: session.canMoveDown(page.id),
+                              onRetake: () => onRetake(page.id),
+                              onRemove: () => onRemove(page.id),
+                              onMoveUp: () => onMoveUp(page.id),
+                              onMoveDown: () => onMoveDown(page.id),
+                            ),
+                          ),
+
+                      if (!session.isEmpty && isCameraAvailable) ...<Widget>[
+                        _AddAnotherPanel(onPressed: onAddPage),
+                        const SizedBox(height: AppSpacing.sm),
+                      ],
+                      if (!session.isEmpty) ...<Widget>[
+                        // Directly above the action it qualifies: what continuing means.
+                        _ConfirmNotice(key: const Key('capture-pages-confirm')),
+                        const SizedBox(height: AppSpacing.sm),
+                      ],
+                      QButton.primary(
+                        key: const Key('capture-pages-primary-action'),
+                        icon: Icons.arrow_forward,
+                        iconAlignment: IconAlignment.end,
+                        fullWidth: true,
+                        label: session.isEmpty
+                            ? l10n.docCaptureAddPage
+                            : l10n.docCaptureDone,
+                        onPressed: !isCameraAvailable && session.isEmpty
+                            ? null
+                            : session.isEmpty
+                            ? onAddPage
+                            : onDone,
+                        disabledReason: isCameraAvailable
+                            ? null
+                            : l10n.docCaptureUnavailable,
+                        analyticsAction: session.isEmpty
+                            ? 'capture_first_page'
+                            : 'finish_capture',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The reference's "add another page" panel: a filled disc, its name, and what it does.
+class _AddAnotherPanel extends StatelessWidget {
+  const _AddAnotherPanel({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return Semantics(
+      button: true,
+      label: '${l10n.docCaptureAddAnother}. ${l10n.docCaptureAddAnotherDetail}',
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: Material(
+        color: theme.colorScheme.primaryContainer,
+        borderRadius: AppRadius.cardAll,
+        child: InkWell(
+          key: const Key('capture-pages-add-action'),
+          onTap: onPressed,
+          borderRadius: AppRadius.cardAll,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(
+              children: <Widget>[
+                SizedBox.square(
+                  dimension: MediaQuery.textScalerOf(
+                    context,
+                  ).scale(AppSizing.minTouchTarget),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.add,
+                      size: AppSizing.iconMd,
+                      color: theme.colorScheme.onPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        l10n.docCaptureAddAnother,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: theme.colorScheme.secondary,
+                        ),
+                      ),
+                      Text(
+                        l10n.docCaptureAddAnotherDetail,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What continuing means, said before the control that does it.
+class _ConfirmNotice extends StatelessWidget {
+  const _ConfirmNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+
+    return Semantics(
+      container: true,
+      child: QCard(
+        tone: QCardTone.tinted,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            QIcon(QIcons.information, color: theme.colorScheme.primary),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                context.l10n.docCaptureConfirm,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ],

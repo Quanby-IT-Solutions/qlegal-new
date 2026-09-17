@@ -77,7 +77,6 @@ void main() {
           onOpenSettings: onSettings ?? () {},
           onSeeAllDocuments: onSeeAll ?? () {},
           onOpenDocument: (HomeDocument _) {},
-          onGetHelp: onHelp ?? () {},
         ),
       ),
     ),
@@ -128,13 +127,13 @@ void main() {
   });
 
   group('NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2)', () {
-    testWidgets('greeting, hero, documents section and help row', (
+    testWidgets('greeting, hero and the two document sections', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(home());
       await tester.pump();
 
-      expect(find.text('Good morning, Maria'), findsOneWidget);
+      expect(find.text('Good morning, Maria!'), findsOneWidget);
       expect(find.bySemanticsLabel('NotarioPH'), findsWidgets);
       expect(
         find.text('Guidance is available whenever you need it.'),
@@ -142,12 +141,15 @@ void main() {
       );
       expect(find.byType(QBrandLockup), findsOneWidget);
       expect(find.byType(QMascotSlot), findsNothing);
-      expect(find.text('Need a document notarized?'), findsOneWidget);
-      expect(find.text('Start notarization'), findsOneWidget);
-      expect(find.text('Your notarizations'), findsOneWidget);
-      expect(find.text('See all'), findsOneWidget);
-      expect(find.text('Need help?'), findsOneWidget);
-      expect(find.text('Talk to NotarioPH support'), findsOneWidget);
+      expect(find.text('Start a notarization.'), findsOneWidget);
+      expect(find.text('Start a notarization'), findsOneWidget);
+      // Grouped by state, each group with its own way through to the full list.
+      expect(find.text('In Progress'), findsWidgets);
+      expect(find.text('Completed'), findsWidgets);
+      expect(find.text('View all'), findsNWidgets(2));
+      // The support row is gone: the Help tab is in the nav bar below and FND-4's pill
+      // floats over the screen, so a third offer of the same thing is noise.
+      expect(find.text('Need help?'), findsNothing);
     });
 
     testWidgets('the campaign story leads into the primary action', (
@@ -158,13 +160,11 @@ void main() {
       await tester.pumpWidget(home());
       await tester.pump();
 
-      expect(find.byKey(const Key('home-campaign-strip')), findsOneWidget);
+      expect(find.byKey(const Key('home-hero')), findsOneWidget);
       expect(find.byKey(const Key('home-primary-action')), findsOneWidget);
       expect(find.byKey(const Key('home-recent-list')), findsOneWidget);
 
-      final Rect campaign = tester.getRect(
-        find.byKey(const Key('home-campaign-strip')),
-      );
+      final Rect hero = tester.getRect(find.byKey(const Key('home-hero')));
       final Rect action = tester.getRect(
         find.byKey(const Key('home-primary-action')),
       );
@@ -173,12 +173,15 @@ void main() {
       );
 
       expect(
-        campaign.top,
+        hero.top,
         lessThan(action.top),
         reason:
             'the reference dashboard shows the story first and its action directly below',
       );
-      expect(campaign.left, AppLayout.pageGutter);
+      // The action sits *inside* the hero card, over the campaign photograph, so it is
+      // the card that lines up with the page gutter.
+      expect(hero.left, AppLayout.pageGutter);
+      expect(action.left, greaterThan(AppLayout.pageGutter));
       expect(recent.left, AppLayout.pageGutter);
       expect(action.bottom, lessThan(recent.top));
       expect(
@@ -198,14 +201,15 @@ void main() {
       await tester.pump();
 
       expect(find.text('Authorization Letter'), findsOneWidget);
-      expect(find.textContaining('In Progress'), findsOneWidget);
+      // Twice now: the section heading and the badge on the row under it.
+      expect(find.textContaining('In Progress'), findsNWidgets(2));
       expect(
         find.textContaining('Waiting for notary'),
         findsOneWidget,
         reason:
             'Annex A-2 says what is happening, not PENDING_NOTARY_ASSIGNMENT',
       );
-      expect(find.textContaining('Completed'), findsOneWidget);
+      expect(find.textContaining('Completed'), findsNWidgets(2));
       expect(find.textContaining('Aug 20, 2026'), findsOneWidget);
     });
 
@@ -233,9 +237,9 @@ void main() {
       WidgetTester tester,
     ) async {
       for (final (int hour, String expected) in <(int, String)>[
-        (9, 'Good morning, Maria'),
-        (13, 'Good afternoon, Maria'),
-        (20, 'Good evening, Maria'),
+        (9, 'Good morning, Maria!'),
+        (13, 'Good afternoon, Maria!'),
+        (20, 'Good evening, Maria!'),
       ]) {
         await tester.pumpWidget(home(at: DateTime(2026, 8, 28, hour)));
         await tester.pump();
@@ -247,7 +251,7 @@ void main() {
       );
       await tester.pump();
       expect(
-        find.text('Welcome back'),
+        find.text('Welcome back!'),
         findsOneWidget,
         reason:
             'greeting someone by a blank, or by "user", is worse than greeting them '
@@ -265,7 +269,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Good morning, Maria'), findsOneWidget);
+      expect(find.text('Good morning, Maria!'), findsOneWidget);
     });
 
     testWidgets('the greeting is announced as one sentence', (
@@ -275,7 +279,7 @@ void main() {
       await tester.pumpWidget(home());
       await tester.pump();
       try {
-        expect(find.bySemanticsLabel('Good morning, Maria'), findsOneWidget);
+        expect(find.bySemanticsLabel('Good morning, Maria!'), findsOneWidget);
       } finally {
         handle.dispose();
       }
@@ -291,13 +295,19 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Nothing here yet'), findsOneWidget);
       expect(
-        find.textContaining('it will appear here so you can find it again'),
+        find.text("You don't have any notarization activity yet."),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('will appear here'),
         findsOneWidget,
         reason: 'says what will fill the space rather than that it is empty',
       );
-      expect(find.byType(QGuidanceSlot), findsOneWidget);
+      // The reassurances the reference sets beneath it — the account is empty, which is
+      // exactly when someone is deciding whether to trust this at all.
+      expect(find.text('Safe and secure'), findsOneWidget);
+      expect(find.text('Fast and convenient'), findsOneWidget);
     });
 
     testWidgets('"See all" is hidden when there is nothing to see', (
@@ -308,7 +318,7 @@ void main() {
       );
       await tester.pump();
       expect(
-        find.text('See all'),
+        find.text('View all'),
         findsNothing,
         reason:
             'a link to an empty list is a tap that teaches the user nothing works',
@@ -322,11 +332,15 @@ void main() {
         home(summary: const HomeSummary(isVerified: true)),
       );
       await tester.pump();
+      // An empty account gets the reference's first-run card in place of the campaign
+      // hero: the same destination, named for someone who has never been through it.
       expect(
-        find.text('Start notarization'),
+        find.text('Start your first notarization.'),
         findsOneWidget,
         reason: 'an empty home is exactly when the user needs the front door',
       );
+      expect(find.byKey(const Key('home-primary-action')), findsOneWidget);
+      expect(find.text('Start a notarization'), findsNothing);
     });
   });
 
@@ -346,22 +360,16 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.text('Start notarization'));
-      await tester.pump();
-      // The campaign strip sits between the hero and the documents section,
-      // so on a small screen this is below the fold too.
-      await tester.ensureVisible(find.text('See all'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('See all'));
+      await tester.tap(find.text('Start a notarization'));
       await tester.pump();
       // Below the fold on a small screen — scrolled to rather than tapped blind, which is
       // also the proof that it is reachable at all.
-      await tester.ensureVisible(find.text('Need help?'));
+      await tester.ensureVisible(find.text('View all').first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Need help?'));
+      await tester.tap(find.text('View all').first);
       await tester.pump();
 
-      expect(<int>[started, seeAll, help], <int>[1, 1, 1]);
+      expect(<int>[started, seeAll], <int>[1, 1]);
     });
 
     testWidgets('the whole primary button is the target, not just its label', (
@@ -371,9 +379,11 @@ void main() {
       await tester.pumpWidget(home(onStart: () => started++));
       await tester.pump();
 
+      await tester.ensureVisible(find.text('Start a notarization'));
+      await tester.pumpAndSettle();
       final Rect button = tester.getRect(
         find.ancestor(
-          of: find.text('Start notarization'),
+          of: find.text('Start a notarization'),
           matching: find.byType(QButton),
         ),
       );
@@ -545,7 +555,6 @@ void main() {
           onOpenSettings: () {},
           onSeeAllDocuments: () {},
           onOpenDocument: (HomeDocument _) {},
-          onGetHelp: () {},
         ),
       );
     });
@@ -563,7 +572,6 @@ void main() {
           onOpenSettings: () {},
           onSeeAllDocuments: () {},
           onOpenDocument: (HomeDocument _) {},
-          onGetHelp: () {},
         ),
       );
     });
@@ -581,7 +589,6 @@ void main() {
           onOpenSettings: () {},
           onSeeAllDocuments: () {},
           onOpenDocument: (HomeDocument _) {},
-          onGetHelp: () {},
         ),
       );
     });

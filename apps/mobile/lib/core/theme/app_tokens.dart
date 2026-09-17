@@ -122,6 +122,20 @@ class AppSizing {
   /// Icon paired with body text.
   static const double iconSm = 20;
 
+  /// The tinted square an entry-screen step row leads with.
+  ///
+  /// Smaller than [minTouchTarget] on purpose: it is **not** a target — the whole row is —
+  /// and every dp it gives back goes to the step's own words, which is what decides
+  /// whether the whole journey fits on a phone without scrolling.
+  ///
+  /// Sized to fill the row rather than float in it: the reference draws the tile at close
+  /// to the full height of its card, and a tile that leaves a visible margin above and
+  /// below reads as an icon dropped into a box instead of the box itself.
+  static const double stepTile = 44;
+
+  /// The ring around the shutter — what a camera shutter looks like on a phone.
+  static const double captureRingWidth = 6;
+
   /// The brand lockup, where a screen leads with the app's identity rather than a title
   /// alone — the sign-in screen (`WN-133`). Tall enough to read the wordmark at 1x.
   static const double brandLockupHeight = 48;
@@ -138,6 +152,13 @@ class AppSizing {
   /// an illustration shrunk to icon size reads as a badly-drawn icon: the detail that makes
   /// it legible is the first thing lost.
   static const double illustrationSm = 72;
+
+  /// Narrowest an accepted-ID tile may get before the grid drops a column.
+  ///
+  /// The board puts three documents across; below this the caption under a tile breaks
+  /// into a column of single words, so SF-03 asks for reflow — fewer, wider tiles —
+  /// rather than a tile that shrinks until nothing in it is readable.
+  static const double minAcceptedIdTile = 88;
 
   /// Illustration leading a screen, above the title.
   static const double illustrationMd = 112;
@@ -259,4 +280,10 @@ class AppLayout {
 
   /// Padding inside a card (DES-21 — "card padding").
   static const EdgeInsets cardPadding = EdgeInsets.all(AppSpacing.lg);
+
+  /// Where the fade above a pinned action region becomes solid.
+  ///
+  /// Short on purpose: the band exists to make the action readable over scrolling
+  /// content, and a long fade only moves the unreadable overlap further up the page.
+  static const double pinnedFadeStop = 0.35;
 }

@@ -1,3 +1,5 @@
+import 'package:mobile/features/documents/domain/document_status.dart';
+
 /// A document the user is reading (DOC-3, FR-DOC-07).
 class PreviewDocument {
   const PreviewDocument({
@@ -5,6 +7,8 @@ class PreviewDocument {
     required this.title,
     required this.pageCount,
     this.pagePaths = const <String>[],
+    this.status,
+    this.updatedAt,
   });
 
   final String id;
@@ -17,6 +21,13 @@ class PreviewDocument {
 
   /// Local paths to the rendered pages, where they exist.
   final List<String> pagePaths;
+
+  /// Where the document has reached, for the summary card the reference draws above the
+  /// preview. Null where the caller has none — the card then says only what it knows.
+  final PlainStatus? status;
+
+  /// When the row was last changed. Null rather than invented.
+  final DateTime? updatedAt;
 
   bool get isAvailable => pagePaths.isNotEmpty;
 }

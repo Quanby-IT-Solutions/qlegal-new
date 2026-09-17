@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -69,14 +71,27 @@ class HelpScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
+                  QBrandLockup(
+                    height: AppSizing.brandLockupHeight,
+                    semantics: QImageSemantics.informative(l10n.appTitle),
+                  ),
                   Semantics(
                     header: true,
                     child: Text(
                       l10n.helpTitle,
-                      style: theme.textTheme.headlineMedium,
+                      style: theme.textTheme.headlineLarge,
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(l10n.helpLead, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    l10n.helpIntro,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
 
                   // FR-SUP-07 — help ships with the app, so offline it still reads. The
                   // notice says what still works rather than what does not; only chat needs
@@ -113,18 +128,31 @@ class HelpScreen extends StatelessWidget {
                         HelpActionItem(
                           key: const Key('help-chat-action'),
                           title: l10n.helpChat,
-                          description: l10n.helpChatSubtitle,
+                          // The roster says someone is on it, so the row says so — the
+                          // reference's second half, an average response time, is not
+                          // measured anywhere and is not invented here.
+                          description:
+                              '${l10n.helpChatSubtitle}\n${l10n.helpChatOnline}',
                           leadingIcon: const QIcon(QIcons.chat),
                           semanticLabel:
-                              '${l10n.helpChat}. ${l10n.helpChatSubtitle}',
+                              '${l10n.helpChat}. ${l10n.helpChatSubtitle} '
+                              '${l10n.helpChatOnline}',
                           onTap: onChat,
                         ),
                       HelpActionItem(
                         key: const Key('help-call-action'),
                         title: l10n.helpCall,
-                        description: contact.hotline,
+                        // The number and the hours, both from FND-4's configuration —
+                        // and only the parts of it that are actually set (open item #9).
+                        description: <String>[
+                          l10n.helpCallSubtitle,
+                          if (contact.hotline.isNotEmpty) contact.hotline,
+                          if (contact.hours.isNotEmpty) contact.hours,
+                        ].join('\n'),
                         leadingIcon: const QIcon(QIcons.phone),
-                        semanticLabel: '${l10n.helpCall}. ${contact.hotline}',
+                        semanticLabel:
+                            '${l10n.helpCall}. ${l10n.helpCallSubtitle} '
+                            '${contact.hotline} ${contact.hours}',
                         onTap: onCall,
                       ),
                     ],
@@ -192,11 +220,78 @@ class HelpScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+                  const SizedBox(height: AppSpacing.md),
+                  // The reference closes the page with when someone is there and how long
+                  // an answer takes. Drawn only where the hours are configured — an empty
+                  // "Support Hours" card would be a promise with nothing behind it.
+                  if (contact.hours.isNotEmpty)
+                    _SupportHours(hours: contact.hours),
                   const SizedBox(height: AppSpacing.xl),
                 ],
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// When someone is there, and how long an answer takes.
+class _SupportHours extends StatelessWidget {
+  const _SupportHours({required this.hours});
+
+  final String hours;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return Semantics(
+      container: true,
+      child: QCard(
+        tone: QCardTone.tinted,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SizedBox.square(
+              dimension: MediaQuery.textScalerOf(
+                context,
+              ).scale(AppSizing.minTouchTarget),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  shape: BoxShape.circle,
+                ),
+                child: const Center(
+                  child: QIcon(QIcons.clock, size: AppSizing.iconMd),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    l10n.helpSupportHoursTitle,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.secondary,
+                    ),
+                  ),
+                  Text(hours, style: theme.textTheme.bodyMedium),
+                  Text(
+                    l10n.helpSupportHoursResponse,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

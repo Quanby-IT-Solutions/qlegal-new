@@ -275,6 +275,10 @@ class RequestWizardRoute extends ConsumerWidget {
                 ref.read(requestStepControllerProvider.notifier).goTo(next);
               }
             },
+            // The review summary's Edit links. Nothing is discarded by jumping — the
+            // draft is saved, so this only changes which step is shown (SF-21).
+            onEditStep: (RequestStep target) =>
+                ref.read(requestStepControllerProvider.notifier).goTo(target),
             // WIR-14 — real now. This creates the appointment; payment comes after the
             // notary quotes, on the quote screen (`WN-078`).
             onConfirm: () =>

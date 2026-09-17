@@ -54,6 +54,8 @@ class VerifyEmailScreen extends StatefulWidget {
   /// Opens the user's mail app. Injected so the intent is assertable without a device.
   final Future<void> Function()? onOpenEmailApp;
 
+  /// SUP-1's help centre — the row the reference puts under the recovery actions.
+
   /// How often the app checks for itself (AC 2).
   ///
   /// Five seconds, not one: this runs while the user is in another app, and a poll every
@@ -187,27 +189,28 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       index: 6,
       count: 10,
       child: Scaffold(
-        body: SafeArea(
-          child: VerifyEmailContent(
-            data: VerifyEmailContentData(
-              email: widget.email,
-              codeError: _codeError,
-              isExpired: _expired,
-              isBusy: _busy,
-              resendWait: wait,
-            ),
-            actions: VerifyEmailActions(
-              onBack: widget.onBack,
-              onChangeEmail: widget.onChangeEmail,
-              onOpenEmailApp: widget.onOpenEmailApp == null
-                  ? null
-                  : () => widget.onOpenEmailApp!(),
-              onResend: canResend ? _resend : null,
-              onSubmit: _submit,
-            ),
-            controller: _code,
-            focusNode: _codeFocus,
+        // No `SafeArea`: the content pads itself clear of the status bar and the campaign
+        // band takes the bottom, so FND-4's pill floats over artwork rather than a
+        // control. See [QCampaignFooter].
+        body: VerifyEmailContent(
+          data: VerifyEmailContentData(
+            email: widget.email,
+            codeError: _codeError,
+            isExpired: _expired,
+            isBusy: _busy,
+            resendWait: wait,
           ),
+          actions: VerifyEmailActions(
+            onBack: widget.onBack,
+            onChangeEmail: widget.onChangeEmail,
+            onOpenEmailApp: widget.onOpenEmailApp == null
+                ? null
+                : () => widget.onOpenEmailApp!(),
+            onResend: canResend ? _resend : null,
+            onSubmit: _submit,
+          ),
+          controller: _code,
+          focusNode: _codeFocus,
         ),
       ),
     );

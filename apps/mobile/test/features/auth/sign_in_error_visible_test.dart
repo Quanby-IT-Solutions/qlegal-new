@@ -106,6 +106,10 @@ void main() {
       'wrongpassword8',
     );
     await tester.pump();
+    // Reached rather than assumed on screen: the reference sets the sign-up prompt and
+    // the support row after the action, so the page scrolls on a short surface.
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
   }
