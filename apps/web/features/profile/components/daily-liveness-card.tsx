@@ -33,21 +33,28 @@ export function DailyLivenessCard({ profile, onRefetch, className }: DailyLivene
 	const statusQ = useDailyLivenessStatusQuery({ enabled: required })
 	const startMut = useStartDailyLivenessMutation()
 	const [lastError, setLastError] = React.useState<string | null>(null)
+	/** Optimistic: hide Start immediately after start returns alreadyVerified. */
+	const [confirmedComplete, setConfirmedComplete] = React.useState(false)
 
 	if (!required) return null
 
 	const fromProfile = profile.dailyLivenessComplete
-	const fromStatus = (statusQ.data as { isVerified?: boolean } | undefined)?.isVerified === true
-	const isComplete = fromStatus || fromProfile
-	const busy = startMut.isPending || statusQ.isFetching
+	const fromStatus = statusQ.data?.isVerified === true
+	const isComplete = fromStatus || fromProfile || confirmedComplete
+	const statusPending =
+		!isComplete && (statusQ.isPending || (statusQ.isFetching && statusQ.data === undefined))
+	const starting = startMut.isPending
+	const startDisabled = isComplete || statusPending || starting
 
 	async function runDailyLiveness() {
+		if (startDisabled) return
 		setLastError(null)
 		try {
 			const result = await startMut.mutateAsync({
 				returnPath: profilePath(profile.role, { focus: "liveness" }),
 			})
 			if (result.alreadyVerified) {
+				setConfirmedComplete(true)
 				toast.success("Today's liveness check is complete")
 				await statusQ.refetch()
 				await onRefetch?.()
@@ -82,8 +89,8 @@ export function DailyLivenessCard({ profile, onRefetch, className }: DailyLivene
 							IEN presence use this daily pass instead of a per-meeting check.
 						</CardDescription>
 					</div>
-					<Badge variant={isComplete ? "default" : "destructive"}>
-						{isComplete ? "Complete" : "Required"}
+					<Badge variant={isComplete ? "default" : statusPending ? "outline" : "destructive"}>
+						{isComplete ? "Complete" : statusPending ? "Checking…" : "Required"}
 					</Badge>
 				</div>
 			</CardHeader>
@@ -93,6 +100,8 @@ export function DailyLivenessCard({ profile, onRefetch, className }: DailyLivene
 						You&apos;re verified for today
 						{profile.dailyLivenessValidForDate ? ` (${profile.dailyLivenessValidForDate})` : ""}.
 					</p>
+				) : statusPending ? (
+					<p className="text-muted-foreground text-sm">Checking today&apos;s liveness status…</p>
 				) : (
 					<p className="text-sm leading-relaxed">
 						Run today&apos;s check before joining meetings or capturing IEN presence.
@@ -100,8 +109,8 @@ export function DailyLivenessCard({ profile, onRefetch, className }: DailyLivene
 				)}
 				{lastError ? <p className="text-destructive text-sm">{lastError}</p> : null}
 				{!isComplete ? (
-					<Button disabled={busy} onClick={() => void runDailyLiveness()}>
-						{busy ? "Starting…" : "Start today's liveness"}
+					<Button disabled={startDisabled} onClick={() => void runDailyLiveness()}>
+						{starting ? "Starting…" : statusPending ? "Checking…" : "Start today's liveness"}
 					</Button>
 				) : null}
 			</CardContent>

@@ -375,7 +375,7 @@ export const env = createEnv({
 			z.string().min(6).optional()
 		),
 
-		/** Supreme Court eNotarization API (E7). Optional: sync returns stub NRID when unset. */
+		/** Supreme Court eNotarization ENF(P) API (E7). Optional: sync returns stub NRID when unset. */
 		SUPREME_COURT_API_URL: z.string().url().optional(),
 		SUPREME_COURT_AUTH_URL: z.string().url().optional(),
 		SUPREME_COURT_CLIENT_ID: z.string().optional(),

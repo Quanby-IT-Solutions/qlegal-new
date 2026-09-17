@@ -6,7 +6,7 @@ import { ActTypeEnum, ScStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 import { EnbAccessRequestSchema } from "./enb-compliance.schema.js"
 
-export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete"])
+export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete", "void"])
 
 export const RegistryEnbSignerRoleEnum = z.enum(["principal", "witness"])
 

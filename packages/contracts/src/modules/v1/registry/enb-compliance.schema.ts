@@ -4,7 +4,7 @@ import { EnbEntrySchema } from "../compliance-audit/compliance-audit.schema.js"
 import { ActTypeEnum, PaymentIntentStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 
-export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete"])
+export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete", "void"])
 
 export const EnbAccessRequestTypeEnum = z.enum(["inspect", "copy", "disposal"])
 

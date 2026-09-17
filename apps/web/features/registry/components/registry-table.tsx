@@ -222,6 +222,14 @@ export function RegistryTable({
 													Incomplete
 												</Badge>
 											) : null}
+											{act.completionStatus === "void" ? (
+												<Badge
+													variant="outline"
+													className="border-destructive/40 text-destructive mt-1 text-[9px]"
+												>
+													Void
+												</Badge>
+											) : null}
 											{act.signingMode === "pre_signed" ? (
 												<Badge variant="secondary" className="mt-1 text-[9px]">
 													Pre-signed
