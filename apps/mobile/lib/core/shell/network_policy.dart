@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import 'package:mobile/core/shell/connectivity.dart';
 import 'package:mobile/core/shell/failure.dart';
@@ -62,6 +64,33 @@ class NetworkPolicy {
   }
 }
 
+/// One line describing a refused request, for a debug log — never for a screen.
+///
+/// Reads the response body because that is where the server puts its reason, and the body
+/// is the one thing [FailureMapper] inspects and then drops. Bounded so a stack-shaped or
+/// HTML error page cannot flood the log, and it names the route so a failure can be tied to
+/// the call that caused it.
+String describeServerRefusal(DioException error, QFailure failure) {
+  final RequestOptions request = error.requestOptions;
+  final int? status = error.response?.statusCode;
+  final Object? body = error.response?.data;
+
+  final String reason = switch (body) {
+    final Map<String, Object?> map =>
+      (map['message'] ?? map['error'] ?? map['detail'] ?? map).toString(),
+    null => error.message ?? error.type.name,
+    _ => body.toString(),
+  };
+
+  final String trimmed = reason.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final String bounded = trimmed.length > 400
+      ? '${trimmed.substring(0, 400)}…'
+      : trimmed;
+
+  return '${request.method} ${request.path} -> '
+      '${status ?? '-'} ${failure.kind.name} :: $bounded';
+}
+
 /// Applies [NetworkPolicy] to a Dio client and keeps [ConnectivityMonitor] honest.
 ///
 /// Everything leaving this interceptor as an error is a [QFailure]. Nothing above it ever
@@ -102,6 +131,23 @@ class ShellInterceptor extends Interceptor {
     final QFailure failure = FailureMapper.map(err);
     final RequestOptions request = err.requestOptions;
     final int attempt = (request.extra[attemptKey] as int?) ?? 0;
+
+    // **The server's reason, kept out of the UI but not out of the debugger.**
+    //
+    // FR-GEN-05 stops a provider's sentence reaching a user, and [QFailure] enforces it by
+    // simply not carrying one — only a code-shaped `serverCode` survives. That is right for
+    // the screen and wrong for whoever has to fix the screen: a refusal like
+    // "Could not open signing: <vendor fault>" became "Please check the details you
+    // entered", and the sentence naming the actual fault was discarded at the boundary with
+    // nothing written down. There is no request logging anywhere in this shell, so the only
+    // way to recover it was to guess from the copy.
+    //
+    // Debug builds only. `kDebugMode` is a compile-time constant, so this and the string it
+    // builds are tree-shaken out of a release binary — the user-facing guarantee is
+    // unchanged, and nothing is logged on a device in the field.
+    if (kDebugMode) {
+      developer.log(describeServerRefusal(err, failure), name: 'qlegal.net');
+    }
 
     if (failure.kind == FailureKind.offline) {
       // Confirmed rather than assumed: a single failed request is not proof of an outage,
