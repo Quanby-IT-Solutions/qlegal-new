@@ -48,6 +48,7 @@ import {
 	persistDoconchainApiToken,
 } from "./lib/doconchain-api-token-store.js"
 import {
+	describeUnusableDoconchainProjectId,
 	isDoconchainCreateProjectUuidShape,
 	isDoconchainVaultItemUuidShape,
 	shouldSkipDoconchainProjectHttp,
@@ -1976,10 +1977,12 @@ export class DoconchainAdapterService {
 			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
 			return `${app.replace(/\/$/, "")}/sign-mock/${projectUuid}?email=${encodeURIComponent(signerEmail)}`
 		}
-		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
-			throw new Error(
-				`DocOnChain sign-link refused: id is not a create-project slug (…${projectUuid.slice(-12)} len=${projectUuid.length})`
-			)
+		// The signer-facing entry point, so it says which vendor owns the document rather
+		// than describing the string. Every other call site keeps the terse form: they are
+		// reached by background reconciliation, not by somebody mid-session.
+		const unusable = describeUnusableDoconchainProjectId(projectUuid)
+		if (unusable) {
+			throw new Error(`DocOnChain sign-link refused. ${unusable}`)
 		}
 
 		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link/generate?email=${encodeURIComponent(signerEmail)}`
