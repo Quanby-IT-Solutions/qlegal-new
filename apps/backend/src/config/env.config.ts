@@ -360,6 +360,21 @@ export const env = createEnv({
 		DOCUSIGN_CONNECT_WEBHOOK_URL: z.string().url().optional(),
 
 		/** DOCONCHAIN (E6). Optional: QuickSign uses mock DC UUIDs and skips HTTP when unset. */
+		/**
+		 * Ceiling on a single DocOnChain HTTP call.
+		 *
+		 * **Every DocOnChain call was unbounded**, while DocuSign has had
+		 * `DOCUSIGN_TIMEOUT_MS` all along. DocOnChain staging is known to stall rather than
+		 * refuse — this file's own notes cite a "504 wait" and Redis MISCONF on token
+		 * minting — so a stalled vendor held an interactive handler open indefinitely. The
+		 * caller gives up first and reports a slow connection, which is the one explanation
+		 * that is never true: mobile's budget is 10s, so a hung call and a refused call
+		 * looked identical from the device and differed only in the wait.
+		 *
+		 * Below mobile's own ceiling by default, so the server's reason wins the race and
+		 * the device shows a real fault instead of a timeout.
+		 */
+		DOCONCHAIN_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(8_000),
 		DOCONCHAIN_API_URL: z.string().url().optional(),
 		DOCONCHAIN_APP_URL: z.string().url().optional(),
 		DOCONCHAIN_CLIENT_KEY: z.string().optional(),

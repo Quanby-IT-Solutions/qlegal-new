@@ -47,6 +47,7 @@ import {
 	invalidatePersistedDoconchainApiTokensForEmail,
 	persistDoconchainApiToken,
 } from "./lib/doconchain-api-token-store.js"
+import { dcFetch } from "./lib/doconchain-fetch.js"
 import {
 	describeUnusableDoconchainProjectId,
 	isDoconchainCreateProjectUuidShape,
@@ -490,7 +491,7 @@ export class DoconchainAdapterService {
 			email,
 		})
 
-		let res = await fetch(endpoint, {
+		let res = await dcFetch(endpoint, {
 			method: "POST",
 			headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
 			body: multipartBody,
@@ -512,7 +513,7 @@ export class DoconchainAdapterService {
 			if (!shouldRetryDoconchainGenerateTokenWithJson(res.status)) {
 				return { ok: false, status: res.status, raw, json }
 			}
-			res = await fetch(endpoint, {
+			res = await dcFetch(endpoint, {
 				method: "POST",
 				headers: { "Content-Type": "application/json", "Accept": "application/json" },
 				body: JSON.stringify({
@@ -859,7 +860,7 @@ export class DoconchainAdapterService {
 			pdf: args.pdf,
 		})
 
-		const res = await fetch(
+		const res = await dcFetch(
 			`${baseUrl.replace(/\/$/, "")}/api/v2/projects?user_type=ENTERPRISE_API`,
 			{
 				method: "POST",
@@ -966,7 +967,7 @@ export class DoconchainAdapterService {
 		let lastBad = ""
 		for (let i = 0; i < urls.length; i++) {
 			const url = urls[i]!
-			const res = await fetch(url, { method: "POST", headers, body: payload })
+			const res = await dcFetch(url, { method: "POST", headers, body: payload })
 			if (res.status === 409) return
 
 			const raw = await res.text()
@@ -1029,7 +1030,7 @@ export class DoconchainAdapterService {
 			"data[0][organization_id]": args.organizationId,
 		})
 
-		const res = await fetch(
+		const res = await dcFetch(
 			`${baseUrl.replace(/\/$/, "")}/api/v2/organization/members/auto-join?user_type=ENTERPRISE_API`,
 			{
 				method: "POST",
@@ -1185,7 +1186,7 @@ export class DoconchainAdapterService {
 		const params = new URLSearchParams({ user_type: "ENTERPRISE_API", ...query })
 		if (page > 1) params.set("page", String(page))
 		const url = `${apiV2}/organization/members?${params.toString()}`
-		const res = await fetch(url, {
+		const res = await dcFetch(url, {
 			headers: {
 				"Authorization": `Bearer ${token}`,
 				"user-token": token,
@@ -1286,7 +1287,7 @@ export class DoconchainAdapterService {
 		const token = await this.getParentOrgAccessToken()
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const url = `${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
+		const res = await dcFetch(url, {
 			headers: {
 				"Authorization": `Bearer ${token}`,
 				"user-token": token,
@@ -1331,7 +1332,7 @@ export class DoconchainAdapterService {
 		const token = await this.getParentOrgAccessToken()
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const url = `${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members/${encodeURIComponent(memberId)}?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
+		const res = await dcFetch(url, {
 			method: "DELETE",
 			headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 		})
@@ -1404,7 +1405,7 @@ export class DoconchainAdapterService {
 			role: args.role.trim() || "Member",
 		})
 		const url = `${apiV2}/organization/members/${memberId}/move?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
+		const res = await dcFetch(url, {
 			method: "PUT",
 			headers: {
 				"Authorization": `Bearer ${token}`,
@@ -1482,7 +1483,7 @@ export class DoconchainAdapterService {
 			"data[0][organization]": organization,
 		})
 		const url = `${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
+		const res = await dcFetch(url, {
 			method: "POST",
 			headers: {
 				"Authorization": `Bearer ${token}`,
@@ -1987,7 +1988,7 @@ export class DoconchainAdapterService {
 
 		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link/generate?email=${encodeURIComponent(signerEmail)}`
 
-		const res = await fetch(url, {
+		const res = await dcFetch(url, {
 			method: "POST",
 			headers: {
 				"Authorization": `Bearer ${args.token}`,
@@ -2054,7 +2055,7 @@ export class DoconchainAdapterService {
 			return trimmed
 		}
 
-		const res = await fetch(trimmed, {
+		const res = await dcFetch(trimmed, {
 			method: "GET",
 			redirect: "manual",
 			headers: {
@@ -2119,7 +2120,7 @@ export class DoconchainAdapterService {
 
 		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link?user_type=ENTERPRISE_API`
 
-		const res = await fetch(url, {
+		const res = await dcFetch(url, {
 			method: "POST",
 			headers: {
 				Authorization: `Bearer ${args.token}`,
@@ -2772,7 +2773,7 @@ export class DoconchainAdapterService {
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
 			try {
-				res = await fetch(url, {
+				res = await dcFetch(url, {
 					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 				})
 			} catch {
@@ -2872,7 +2873,7 @@ export class DoconchainAdapterService {
 		const url = signatureUrl.trim()
 		if (!url.startsWith("http")) return null
 		try {
-			const res = await fetch(url, { headers: { Accept: "image/*,*/*" } })
+			const res = await dcFetch(url, { headers: { Accept: "image/*,*/*" } })
 			if (!res.ok) return null
 			const buf = Buffer.from(await res.arrayBuffer())
 			if (!buf.length) return null
@@ -2902,7 +2903,7 @@ export class DoconchainAdapterService {
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(baseUrl, projectUuid)) {
 			let res: Response
 			try {
-				res = await fetch(url, {
+				res = await dcFetch(url, {
 					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 				})
 			} catch {
@@ -2934,7 +2935,7 @@ export class DoconchainAdapterService {
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
 			try {
-				res = await fetch(url, {
+				res = await dcFetch(url, {
 					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 				})
 			} catch {
@@ -3242,7 +3243,7 @@ export class DoconchainAdapterService {
 					"Accept": "application/pdf, application/json, */*",
 				}
 		try {
-			const pdfRes = await fetch(resolved, { headers, redirect: "follow" })
+			const pdfRes = await dcFetch(resolved, { headers, redirect: "follow" })
 			if (!pdfRes.ok) return null
 			const contentType = pdfRes.headers.get("content-type") ?? ""
 			const buf = Buffer.from(await pdfRes.arrayBuffer())
@@ -3312,7 +3313,7 @@ export class DoconchainAdapterService {
 				]
 				let res: Response | null = null
 				for (const listUrl of listCandidates) {
-					const r = await fetch(listUrl, {
+					const r = await dcFetch(listUrl, {
 						headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 					})
 					if (r.status === 401 || r.status === 403) return null
@@ -3405,7 +3406,7 @@ export class DoconchainAdapterService {
 		for (const base of bases) {
 			for (const qs of variants) {
 				const url = `${base}?${qs}`
-				const res = await fetch(url, { headers })
+				const res = await dcFetch(url, { headers })
 				last = res
 				if (res.ok) return res
 				if (res.status === 404 || res.status === 400) continue
@@ -3508,7 +3509,7 @@ export class DoconchainAdapterService {
 			Accept: "application/json, application/pdf, */*",
 		} as const
 		try {
-			const res = await fetch(url, { method: "GET", headers, redirect: "manual" })
+			const res = await dcFetch(url, { method: "GET", headers, redirect: "manual" })
 			const locHdr = res.headers.get("location")
 			const locTrim = locHdr?.trim()
 			if (locTrim) {
@@ -3526,7 +3527,7 @@ export class DoconchainAdapterService {
 				if (fromJson) return fromJson
 			}
 			try {
-				const resFollow = await fetch(url, { method: "GET", headers, redirect: "follow" })
+				const resFollow = await dcFetch(url, { method: "GET", headers, redirect: "follow" })
 				const finalUrl = resFollow.url
 				const rawFollow = await resFollow.text().catch(() => "")
 				if (!resFollow.ok) this.recordDownloadDiag(diag, resFollow, "GET+follow", url, rawFollow)
@@ -3932,7 +3933,7 @@ export class DoconchainAdapterService {
 				]
 				let res: Response | null = null
 				for (const listUrl of listCandidates) {
-					const r = await fetch(listUrl, {
+					const r = await dcFetch(listUrl, {
 						headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 					})
 					if (r.status === 401 || r.status === 403) {
@@ -4293,7 +4294,7 @@ export class DoconchainAdapterService {
 		for (const url of candidates) {
 			let dcRes: globalThis.Response
 			try {
-				dcRes = await fetch(url, { method: "GET", headers, redirect: "follow" })
+				dcRes = await dcFetch(url, { method: "GET", headers, redirect: "follow" })
 			} catch {
 				continue
 			}
@@ -4306,7 +4307,7 @@ export class DoconchainAdapterService {
 			const fromJson = this.parseDownloadJsonBody(buf.toString("utf8"), listHost)
 			if (!fromJson?.startsWith("http")) continue
 			try {
-				const s3 = await fetch(fromJson, { headers, redirect: "follow" })
+				const s3 = await dcFetch(fromJson, { headers, redirect: "follow" })
 				if (!s3.ok) continue
 				const s3buf = Buffer.from(await s3.arrayBuffer())
 				if (s3buf.subarray(0, 4).toString("ascii") === "%PDF") {
@@ -4341,7 +4342,7 @@ export class DoconchainAdapterService {
 		for (const url of candidates) {
 			let dcRes: globalThis.Response
 			try {
-				dcRes = await fetch(url, { method: "GET", headers, redirect: "follow" })
+				dcRes = await dcFetch(url, { method: "GET", headers, redirect: "follow" })
 			} catch {
 				continue
 			}
@@ -4885,7 +4886,7 @@ export class DoconchainAdapterService {
 
 		let res: Response
 		try {
-			res = await fetch(url, {
+			res = await dcFetch(url, {
 				method: "POST",
 				headers: {
 					"Authorization": `Bearer ${args.token}`,
@@ -5063,7 +5064,7 @@ export class DoconchainAdapterService {
 
 		let res: Response
 		try {
-			res = await fetch(url, { headers: authHeaders })
+			res = await dcFetch(url, { headers: authHeaders })
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`DC show verification network error: ${msg.slice(0, 160)}`)
@@ -5105,7 +5106,7 @@ export class DoconchainAdapterService {
 		const url = `${apiV2}/projects/${encodeURIComponent(projectUuid)}/passport?user_type=ENTERPRISE_API&view=${encodeURIComponent(args.view)}`
 		let res: Response
 		try {
-			res = await fetch(url, {
+			res = await dcFetch(url, {
 				headers: {
 					"Authorization": `Bearer ${args.token}`,
 					"user-token": args.token,
@@ -5235,7 +5236,7 @@ export class DoconchainAdapterService {
 			const url = `${apiV2}/projects/${encodeURIComponent(projectUuid)}/passport?user_type=ENTERPRISE_API&view=${encodeURIComponent(view)}`
 			let res: Response
 			try {
-				res = await fetch(url, {
+				res = await dcFetch(url, {
 					headers: {
 						Authorization: `Bearer ${args.token}`,
 						Accept: "application/json",
@@ -5289,7 +5290,7 @@ export class DoconchainAdapterService {
 		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
 		const url = `${apiV2}/my/profile?user_type=ENTERPRISE_API`
 		try {
-			const res = await fetch(url, {
+			const res = await dcFetch(url, {
 				headers: {
 					Authorization: `Bearer ${token}`,
 					Accept: "application/json",
@@ -5490,7 +5491,7 @@ export class DoconchainAdapterService {
 
 		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
 		const url = `${apiV2}/organizations?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
+		const res = await dcFetch(url, {
 			headers: {
 				Authorization: `Bearer ${token}`,
 				Accept: "application/json",
@@ -5533,7 +5534,7 @@ export class DoconchainAdapterService {
 		]
 		let lastError = "unknown"
 		for (const url of urls) {
-			const res = await fetch(url, {
+			const res = await dcFetch(url, {
 				headers: {
 					Authorization: `Bearer ${token}`,
 					Accept: "application/json",
@@ -5910,7 +5911,7 @@ export class DoconchainAdapterService {
 		this.log.log(
 			`DC create sub-org name=${fields.name} type=${fields.sub_organization_type_name} parent=${organizationUuid.slice(0, 8)}… photo=${Boolean(files)}`
 		)
-		const res = await fetch(url, {
+		const res = await dcFetch(url, {
 			method: "POST",
 			headers: {
 				"Authorization": `Bearer ${token}`,
@@ -6073,7 +6074,7 @@ export class DoconchainAdapterService {
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const url = `${apiV2}/organizations/sub/${encodeURIComponent(uuid)}?user_type=ENTERPRISE_API`
 		this.log.log(`DC delete sub-org uuid=${uuid.slice(0, 8)}…`)
-		const res = await fetch(url, {
+		const res = await dcFetch(url, {
 			method: "DELETE",
 			headers: {
 				"Authorization": `Bearer ${token}`,
@@ -6150,7 +6151,7 @@ export class DoconchainAdapterService {
 		})
 		const url = `${apiV2}/organizations/transfer/credits?user_type=ENTERPRISE_API`
 		this.log.log(`DC transfer credits=${credits} → sub=${subOrgUuid.slice(0, 8)}…`)
-		const res = await fetch(url, {
+		const res = await dcFetch(url, {
 			method: "POST",
 			headers: {
 				"Authorization": `Bearer ${token}`,
@@ -6302,7 +6303,7 @@ export class DoconchainAdapterService {
 		const token = await this.getParentOrgAccessToken()
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const url = `${apiV2}/sub-organization/types?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
+		const res = await dcFetch(url, {
 			headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 		})
 		const raw = await res.text()
