@@ -365,6 +365,31 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByRole("link", { name: "Open lobby" })).not.toBeInTheDocument()
 	})
 
+	it("shows the 1 Qredit fee notice on schedule editor while in session", () => {
+		profileData = {
+			id: "enp_123",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "in_session",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canRejoin: true,
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt: "2026-08-11T10:00:00.000Z" },
+				{ role: "principal", scheduledAt: "2026-08-11T10:00:00.000Z" },
+			],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
+		expect(screen.getByTestId("ren-schedule-live-fee-notice")).toBeVisible()
+		expect(screen.getByText(/charges 1 Qredit/i)).toBeVisible()
+	})
+
 	it("does not show reassignment decisions to the assigned ENP", () => {
 		profileData = {
 			id: "enp_456",

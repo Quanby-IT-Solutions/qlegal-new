@@ -99,8 +99,8 @@ describe("session token charge formula (ENP-only payer)", () => {
 			witnessUserIds: ["wit-1", "wit-2"],
 			documentCount: 3,
 			sessionMode: "remote",
-			clientRecordingRequested: true,
-			enpRecordingRequested: true,
+			clientRecordingRequested: false,
+			enpRecordingRequested: false,
 		})
 		expect(summarizeSessionTokenDebits(debits)).toEqual({
 			livenessTokens: 0,
@@ -113,6 +113,29 @@ describe("session token charge formula (ENP-only payer)", () => {
 		expect(debits.every(d => d.userId === "enp-1")).toBe(true)
 		expect(debits).toEqual([
 			{ userId: "enp-1", entryType: "session_fee", amountTokens: 4 },
+		])
+	})
+
+	it("adds recording opt-in Qredits to the session_fee debit", () => {
+		const debits = buildSessionTokenDebits({
+			enpUserId: "enp-1",
+			clientUserId: "client-1",
+			witnessUserIds: ["wit-1", "wit-2"],
+			documentCount: 3,
+			sessionMode: "remote",
+			clientRecordingRequested: true,
+			enpRecordingRequested: true,
+		})
+		expect(summarizeSessionTokenDebits(debits)).toEqual({
+			livenessTokens: 0,
+			documentTokens: 0,
+			livekitTokens: 0,
+			kycTokens: 0,
+			totalTokens: 6,
+			payerCount: 1,
+		})
+		expect(debits).toEqual([
+			{ userId: "enp-1", entryType: "session_fee", amountTokens: 6 },
 		])
 	})
 
@@ -155,11 +178,11 @@ describe("session token charge formula (ENP-only payer)", () => {
 			documentTokens: 0,
 			livekitTokens: 0,
 			kycTokens: 0,
-			totalTokens: 2,
+			totalTokens: 4,
 			payerCount: 1,
 		})
 		expect(debits.every(d => d.userId === "same")).toBe(true)
-		expect(debits).toEqual([{ userId: "same", entryType: "session_fee", amountTokens: 2 }])
+		expect(debits).toEqual([{ userId: "same", entryType: "session_fee", amountTokens: 4 }])
 	})
 
 	it("returns no charges without an ENP (fail closed)", () => {
@@ -189,8 +212,8 @@ describe("estimateSessionTokenCharge", () => {
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
 			sessionMode: "remote",
-			clientRecordingRequested: true,
-			enpRecordingRequested: true,
+			clientRecordingRequested: false,
+			enpRecordingRequested: false,
 			enpUserId: "enp-1",
 		})
 
@@ -223,17 +246,23 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.meetingTimeNote).toBeNull()
 	})
 
-	it("ignores recording opt-ins", () => {
+	it("adds recording opt-in Qredits for remote sessions", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
 			sessionMode: "remote",
-			clientRecordingRequested: false,
-			enpRecordingRequested: false,
+			clientRecordingRequested: true,
+			enpRecordingRequested: true,
 			enpUserId: "enp-1",
 		})
 
-		expect(estimate.totalTokens).toBe(2)
+		expect(estimate.totalTokens).toBe(4)
+		expect(estimate.breakdown).toEqual([
+			{ label: "1 Principal × 1 Qredit", tokens: 1 },
+			{ label: "ENP × 1 Qredit", tokens: 1 },
+			{ label: "Client recording × 1 Qredit", tokens: 1 },
+			{ label: "ENP recording × 1 Qredit", tokens: 1 },
+		])
 	})
 
 	it("returns zero Qredits for in-person consultation", () => {
@@ -270,8 +299,8 @@ describe("estimateSessionTokenCharge", () => {
 			expectedSessionSignerCount: 4,
 			documentCount: 2,
 			sessionMode: "remote",
-			clientRecordingRequested: true,
-			enpRecordingRequested: true,
+			clientRecordingRequested: false,
+			enpRecordingRequested: false,
 			enpUserId: "enp-1",
 		})
 
@@ -285,8 +314,8 @@ describe("estimateSessionTokenCharge", () => {
 			expectedSessionSignerCount: 0,
 			documentCount: 1,
 			sessionMode: "hybrid",
-			clientRecordingRequested: true,
-			enpRecordingRequested: true,
+			clientRecordingRequested: false,
+			enpRecordingRequested: false,
 			enpUserId: "enp-1",
 		})
 
@@ -302,8 +331,8 @@ describe("buildSessionTokenDebitsFromParticipantCount", () => {
 			participantCount: 4,
 			documentCount: 3,
 			sessionMode: "remote",
-			clientRecordingRequested: true,
-			enpRecordingRequested: true,
+			clientRecordingRequested: false,
+			enpRecordingRequested: false,
 		})
 
 		expect(summarizeSessionTokenDebits(debits)).toEqual({
@@ -315,6 +344,19 @@ describe("buildSessionTokenDebitsFromParticipantCount", () => {
 			payerCount: 1,
 		})
 		expect(debits).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 4 }])
+	})
+
+	it("includes recording opt-in Qredits with participant-count debits", () => {
+		const debits = buildSessionTokenDebitsFromParticipantCount({
+			enpUserId: "enp-1",
+			participantCount: 4,
+			documentCount: 3,
+			sessionMode: "remote",
+			clientRecordingRequested: true,
+			enpRecordingRequested: true,
+		})
+
+		expect(debits).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 6 }])
 	})
 
 	it("charges the same flat rate for in-person sessions", () => {

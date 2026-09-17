@@ -4,7 +4,7 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import type { DocumentUploadLimitMb, DocumentUploadLimitTargetMb } from "@repo/contracts"
-import { uploadLimitUpgradeOptions } from "@repo/contracts"
+import { normalizeDocumentUploadLimitMb, uploadLimitUpgradeOptions } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -16,6 +16,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
+import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	defaultPaymentBrandLabel,
@@ -26,6 +27,7 @@ import {
 import {
 	useCreateUploadLimitPaymentMutation,
 	useUploadLimitPaymentBrandsQuery,
+	useUploadLimitPaymentRealtimeSync,
 	useUploadLimitPaymentStatusQuery,
 } from "../api/document-review.hooks"
 
@@ -49,15 +51,21 @@ export function UploadLimitUpgradeDialog({
 		options[0]?.targetLimitMb ?? null
 	)
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const upgradedIntentRef = React.useRef<string | null>(null)
 
 	React.useEffect(() => {
 		if (!open) return
 		const nextOptions = uploadLimitUpgradeOptions(currentLimitMb)
 		setTargetLimitMb(nextOptions[0]?.targetLimitMb ?? null)
 		setSelectedBrandLabel("")
+		upgradedIntentRef.current = null
 	}, [open, currentLimitMb])
 
-	const statusQ = useUploadLimitPaymentStatusQuery({ enabled: open })
+	const statusQ = useUploadLimitPaymentStatusQuery({
+		enabled: open,
+		pollWhileUnpaid: open,
+	})
+	useUploadLimitPaymentRealtimeSync(open)
 	const status = statusQ.data
 	const brandsQ = useUploadLimitPaymentBrandsQuery({
 		enabled: open && statusQ.isSuccess && !status?.paid,
@@ -75,12 +83,27 @@ export function UploadLimitUpgradeDialog({
 
 	React.useEffect(() => {
 		if (!open || !status?.paid || !status.paymentIntentId) return
-		const limitMb = status.currentLimitMb
+		if (upgradedIntentRef.current === status.paymentIntentId) return
+		const paidTarget =
+			status.targetLimitMb != null
+				? normalizeDocumentUploadLimitMb(status.targetLimitMb)
+				: status.currentLimitMb
+		const limitMb = paidTarget > status.currentLimitMb ? paidTarget : status.currentLimitMb
 		if (limitMb <= currentLimitMb) return
+		upgradedIntentRef.current = status.paymentIntentId
 		onUpgraded({ limitMb, paymentIntentId: status.paymentIntentId })
 		toast.success(`Upload limit raised to ${limitMb}MB`)
 		onOpenChange(false)
-	}, [currentLimitMb, onOpenChange, onUpgraded, open, status?.currentLimitMb, status?.paid, status?.paymentIntentId])
+	}, [
+		currentLimitMb,
+		onOpenChange,
+		onUpgraded,
+		open,
+		status?.currentLimitMb,
+		status?.paid,
+		status?.paymentIntentId,
+		status?.targetLimitMb,
+	])
 
 	const createForTarget = React.useMemo(
 		() => ({
@@ -103,7 +126,12 @@ export function UploadLimitUpgradeDialog({
 		createPayment: createForTarget,
 	})
 
-	useRefetchOnPaymentReturn(() => void statusQ.refetch(), open && !status?.paid)
+	const syncStatusFromTlpe = React.useCallback(() => {
+		void statusQ.syncFromRemote()
+	}, [statusQ])
+
+	useRefetchOnPaymentReturn(syncStatusFromTlpe, open && !status?.paid)
+	useTlpePaymentReturnRefetch(syncStatusFromTlpe, "/upload-document")
 
 	const selectedOption = options.find(o => o.targetLimitMb === targetLimitMb) ?? null
 
@@ -180,7 +208,23 @@ export function UploadLimitUpgradeDialog({
 							/>
 						) : null}
 
-						<div className="flex justify-end">
+						{status && !status.paid && (status.checkoutUrl || status.qrCode) ? (
+							<p className="text-muted-foreground text-center text-xs">
+								After paying, return here — we will confirm the upgrade automatically.
+							</p>
+						) : null}
+
+						<div className="flex justify-end gap-2">
+							{status && !status.paid ? (
+								<Button
+									type="button"
+									variant="secondary"
+									disabled={statusQ.isFetching}
+									onClick={syncStatusFromTlpe}
+								>
+									{statusQ.isFetching ? "Checking…" : "I've paid"}
+								</Button>
+							) : null}
 							<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 								Close
 							</Button>

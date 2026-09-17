@@ -2379,7 +2379,7 @@ export class RegistryService {
 		actNumber: string
 		pageNo: string
 		executedAt: Date
-		completionStatus?: "completed" | "incomplete"
+		completionStatus?: "completed" | "incomplete" | "void"
 		incompleteReason?: string | null
 		incompleteCircumstances?: string | null
 	}) {
@@ -3066,6 +3066,29 @@ export class RegistryService {
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
 		return rowToAct(row, sessionMode, appointmentPurpose)
+	}
+
+	async voidAct(enpUserId: string, actId: string): Promise<RegistryAct> {
+		const loaded = await this.loadActRowForEnp(enpUserId, actId)
+		await this.assertActVisibleInNotarialBookAsync(loaded.row)
+
+		if (loaded.row.completionStatus === "void") {
+			return rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
+		}
+
+		const now = new Date()
+		const [row] = await db
+			.update(registryActs)
+			.set({
+				completionStatus: "void",
+				updatedAt: now,
+			})
+			.where(and(eq(registryActs.id, actId), eq(registryActs.enpUserId, enpUserId)))
+			.returning()
+		if (!row) throw new NotFoundException(`Registry act ${actId} not found`)
+
+		this.scheduleEnbBackup(row.id)
+		return rowToAct(row, loaded.sessionMode, loaded.appointmentPurpose)
 	}
 
 	/**

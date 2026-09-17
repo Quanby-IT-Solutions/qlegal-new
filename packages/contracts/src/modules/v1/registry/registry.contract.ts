@@ -89,6 +89,16 @@ export const registryContract = {
 		.input(RecordIncompleteActSchema)
 		.output(RegistryActSchema),
 
+	voidAct: oc
+		.route({
+			method: "POST",
+			path: "/registry/{id}/void",
+			summary: "Mark a notarial book entry as void",
+			tags: ["Registry"],
+		})
+		.input(RegistryActIdSchema)
+		.output(RegistryActSchema),
+
 	createEnbAccessRequest: oc
 		.route({
 			method: "POST",

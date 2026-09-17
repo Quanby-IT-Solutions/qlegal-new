@@ -11,8 +11,8 @@ describe("estimateSessionTokenCharge", () => {
 			expectedSessionSignerCount: 3,
 			documentCount: 1,
 			sessionMode: "remote",
-			clientRecordingRequested: true,
-			enpRecordingRequested: true,
+			clientRecordingRequested: false,
+			enpRecordingRequested: false,
 			enpUserId: "enp-1",
 		})
 
@@ -33,12 +33,28 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.meetingTimeNote).toBeNull()
 	})
 
-	it("ignores recording opt-ins for Qredit totals", () => {
+	it("adds +1 Qredit for client recording and +1 for ENP recording", () => {
 		const both = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
 			sessionMode: "remote",
 			clientRecordingRequested: true,
+			enpRecordingRequested: true,
+			enpUserId: "enp-1",
+		})
+		const clientOnly = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			clientRecordingRequested: true,
+			enpRecordingRequested: false,
+			enpUserId: "enp-1",
+		})
+		const enpOnly = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			clientRecordingRequested: false,
 			enpRecordingRequested: true,
 			enpUserId: "enp-1",
 		})
@@ -51,16 +67,20 @@ describe("estimateSessionTokenCharge", () => {
 			enpUserId: "enp-1",
 		})
 
-		expect(both.totalTokens).toBe(2)
 		expect(neither.totalTokens).toBe(2)
+		expect(clientOnly.totalTokens).toBe(3)
+		expect(enpOnly.totalTokens).toBe(3)
+		expect(both.totalTokens).toBe(4)
 		expect(both.breakdown).toEqual([
 			{ label: "1 Principal × 1 Qredit", tokens: 1 },
 			{ label: "ENP × 1 Qredit", tokens: 1 },
+			{ label: "Client recording × 1 Qredit", tokens: 1 },
+			{ label: "ENP recording × 1 Qredit", tokens: 1 },
 		])
 		expect(neither.meetingTimeNote).toBeNull()
 	})
 
-	it("charges the same flat rate for in-person (IEN) sessions", () => {
+	it("does not charge recording opt-ins for in-person (IEN) sessions", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
@@ -83,8 +103,8 @@ describe("estimateSessionTokenCharge", () => {
 			expectedSessionSignerCount: 4,
 			documentCount: 2,
 			sessionMode: "remote",
-			clientRecordingRequested: true,
-			enpRecordingRequested: true,
+			clientRecordingRequested: false,
+			enpRecordingRequested: false,
 			enpUserId: "enp-1",
 		})
 
@@ -98,8 +118,8 @@ describe("estimateSessionTokenCharge", () => {
 			expectedSessionSignerCount: 0,
 			documentCount: 1,
 			sessionMode: "hybrid",
-			clientRecordingRequested: true,
-			enpRecordingRequested: true,
+			clientRecordingRequested: false,
+			enpRecordingRequested: false,
 			enpUserId: "enp-1",
 		})
 
@@ -165,6 +185,26 @@ describe("estimateSessionTokenCharge", () => {
 			{ label: "ENP × 1 Qredit", tokens: 1 },
 		])
 		expect(estimate.meetingTimeNote).toBeNull()
+	})
+
+	it("adds recording opt-ins to remote consultation totals", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			clientRecordingRequested: true,
+			enpRecordingRequested: true,
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.totalTokens).toBe(4)
+		expect(estimate.breakdown).toEqual([
+			{ label: "1 Client × 1 Qredit", tokens: 1 },
+			{ label: "ENP × 1 Qredit", tokens: 1 },
+			{ label: "Client recording × 1 Qredit", tokens: 1 },
+			{ label: "ENP recording × 1 Qredit", tokens: 1 },
+		])
 	})
 })
 

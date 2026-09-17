@@ -112,7 +112,7 @@ const secretaryPageHeaders = [
 	},
 	{
 		path: "/secretary/messages",
-		title: "Messages",
+		title: "QChat",
 		description: "Conversations with clients and assigned ENPs.",
 	},
 ] as const

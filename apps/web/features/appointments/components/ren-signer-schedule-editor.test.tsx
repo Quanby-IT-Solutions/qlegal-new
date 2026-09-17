@@ -127,4 +127,16 @@ describe("RenSignerScheduleEditor", () => {
 		expect(screen.getByText(/Client/i)).toBeVisible()
 		expect(screen.getByText(/Witness/i)).toBeVisible()
 	})
+
+	it("shows the live 1 Qredit notice when appointment is in session", () => {
+		render(
+			<RenSignerScheduleEditor
+				appointment={splitAppointment({ status: "in_session" })}
+				canEdit
+			/>
+		)
+
+		expect(screen.getByTestId("ren-schedule-live-fee-notice")).toBeVisible()
+		expect(screen.getByText(/charges 1 Qredit/i)).toBeVisible()
+	})
 })

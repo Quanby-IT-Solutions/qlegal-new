@@ -80,6 +80,11 @@ export type QlegalServerToClientEvents = {
 		status: string
 		appointmentId?: string
 	}) => void
+	/** Client: document upload-limit TLPE upgrade settled */
+	"document-review:upload-limit-payment-updated": (payload: {
+		paymentIntentId: string
+		status: string
+	}) => void
 	/** LiveKit session room: persisted chat mirrored over WebSocket */
 	"session:chat": (payload: SessionChatMessage) => void
 	/** LiveKit session room: ENP started or stopped local session recording */
@@ -261,6 +266,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("document-review:pending")
 	forward("document-review:open")
 	forward("document-review:updated")
+	forward("document-review:upload-limit-payment-updated")
 	forward("session:chat")
 	forward("session:recording-notice")
 	forward("session:meeting-paused")

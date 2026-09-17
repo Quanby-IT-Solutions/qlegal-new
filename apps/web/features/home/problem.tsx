@@ -129,7 +129,7 @@ export function Problem() {
 										</a>{" "}
 										or{" "}
 										<a
-											href="/register/business"
+											href="/register?type=enterprise"
 											className="text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
 											style={{ textDecorationLine: "underline" }}
 										>

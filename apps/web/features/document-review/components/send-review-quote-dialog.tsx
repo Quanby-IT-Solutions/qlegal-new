@@ -629,25 +629,6 @@ export function SendReviewQuoteDialog({
 									)}
 								</section>
 
-								{showQreditQuotation ? (
-									<SessionQuotationBreakdown
-										qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
-										qreditsConsumed={qreditsConsumed}
-										notarialFeePhp={totalPhp}
-										isLoading={qreditPreviewQ.isLoading}
-										isError={qreditPreviewQ.isError}
-										availableTokens={qreditPreviewQ.preview?.availableTokens}
-										tokenDebt={qreditPreviewQ.preview?.tokenDebt}
-										isEstimate={qreditPreviewQ.preview?.isEstimate ?? true}
-										isConsultation={isConsultationQuote}
-										signerCountLabel={
-											isConsultationQuote
-												? undefined
-												: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
-										}
-									/>
-								) : null}
-
 								<section className="space-y-2">
 									<Label htmlFor="rq-notes">Notes for client (optional)</Label>
 									<Textarea
@@ -672,6 +653,25 @@ export function SendReviewQuoteDialog({
 										highlighted={highlightRecording}
 										containerRef={recordingCheckboxRef}
 										label="Record my screen in this session"
+									/>
+								) : null}
+
+								{showQreditQuotation ? (
+									<SessionQuotationBreakdown
+										qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
+										qreditsConsumed={qreditsConsumed}
+										notarialFeePhp={totalPhp}
+										isLoading={qreditPreviewQ.isLoading}
+										isError={qreditPreviewQ.isError}
+										availableTokens={qreditPreviewQ.preview?.availableTokens}
+										tokenDebt={qreditPreviewQ.preview?.tokenDebt}
+										isEstimate={qreditPreviewQ.preview?.isEstimate ?? true}
+										isConsultation={isConsultationQuote}
+										signerCountLabel={
+											isConsultationQuote
+												? undefined
+												: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
+										}
 									/>
 								) : null}
 							</form>

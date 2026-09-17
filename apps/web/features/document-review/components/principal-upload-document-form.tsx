@@ -22,6 +22,7 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import {
 	useCreateDocumentReviewRequestMutation,
+	useUploadLimitPaymentRealtimeSync,
 	useUploadLimitPaymentStatusQuery,
 } from "../api/document-review.hooks"
 import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
@@ -118,13 +119,23 @@ export function PrincipalUploadDocumentForm({
 	)
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
-	const uploadLimitStatusQ = useUploadLimitPaymentStatusQuery({ enabled: kycVerified })
+	const uploadLimitStatusQ = useUploadLimitPaymentStatusQuery({
+		enabled: kycVerified,
+		pollWhileUnpaid: kycVerified,
+	})
+	useUploadLimitPaymentRealtimeSync(kycVerified)
 
 	React.useEffect(() => {
 		const status = uploadLimitStatusQ.data
 		if (!status) return
 		if (status.currentLimitMb > uploadLimitMb) {
 			setUploadLimitMb(status.currentLimitMb)
+		} else if (
+			status.paid &&
+			status.targetLimitMb != null &&
+			status.targetLimitMb > uploadLimitMb
+		) {
+			setUploadLimitMb(status.targetLimitMb)
 		}
 		if (status.paid && status.paymentIntentId) {
 			setUploadLimitPaymentIntentId(status.paymentIntentId)

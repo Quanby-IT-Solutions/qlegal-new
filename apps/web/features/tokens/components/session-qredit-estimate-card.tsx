@@ -57,25 +57,25 @@ export function SessionQreditEstimateCard({
 			: 0
 
 	return (
-		<Card className={cn("border-border/80", className)}>
-			<CardHeader className="space-y-1 pb-2">
+		<Card className={cn("border-border/80 overflow-hidden", className)}>
+			<CardHeader className="space-y-1 px-3 pb-2 sm:px-4">
 				<CardTitle className="text-sm">
 					{preview.isEstimate ? "Estimated session Qredits" : "Session Qredits"}
 				</CardTitle>
-				<CardDescription className="text-xs leading-relaxed">
+				<CardDescription className="text-xs leading-relaxed break-words">
 					{signerCountLabel ??
 						`${preview.expectedSessionSignerCount} signer${preview.expectedSessionSignerCount === 1 ? "" : "s"} for this session (includes notary).`}
 					{preview.isEstimate ? " This is an estimate before the quote is finalized." : null}
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="space-y-3 text-sm">
+			<CardContent className="space-y-3 px-3 text-sm sm:px-4">
 				<ul className="space-y-1.5">
 					{preview.breakdown.map((line, index) => (
 						<li
 							key={`${index}-${line.label}`}
 							className="flex items-start justify-between gap-3 text-xs"
 						>
-							<span className="text-muted-foreground">{line.label}</span>
+							<span className="text-muted-foreground min-w-0 break-words">{line.label}</span>
 							<span className="shrink-0 font-medium tabular-nums">
 								{formatQreditsLabel(line.tokens)}
 							</span>
