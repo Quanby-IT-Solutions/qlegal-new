@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/features/session/data/doconchain_sign_link.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 
@@ -266,6 +267,16 @@ class HttpIenSigningClient implements IenSigningClient {
       '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
       '/documents/$documentId/initiate-signing';
 
+  /// `POST /sessions/meetings/{id}/documents/{doc}/sign-link`.
+  ///
+  /// The fallback web already reaches for when `initiate-signing` answers without a
+  /// usable link. The contract calls it the "signer-owned DocOnChain token fallback": it
+  /// mints the link against the signer's own token rather than the org's, which is the
+  /// case initiate cannot always serve.
+  static String signLinkEndpoint(String meetingId, String documentId) =>
+      '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
+      '/documents/$documentId/sign-link';
+
   /// `POST /sessions/meetings/{id}/documents/{doc}/mark-signed` (`WN-218`).
   static String markSignedEndpoint(String meetingId, String documentId) =>
       '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
@@ -315,14 +326,38 @@ class HttpIenSigningClient implements IenSigningClient {
         'email': email,
       },
     );
-    final Object? body = response.data;
-    final Object? link = body is Map<String, Object?> ? body['link'] : null;
-    if (link is! String || link.isEmpty) {
-      // A 200 with no link is not a signing session. Refusing here beats handing the web
-      // view an empty string and letting it show a blank page mid-act.
-      throw FailureMapper.of(FailureKind.server);
+    final String? link = extractMeetingSignLink(response.data);
+    if (link != null) return link;
+
+    // **Initiate answered without a link web would have accepted.** Web does not treat
+    // that as a failure — it asks the sign-link route, which mints against the signer's
+    // own token. Mobile stopped at the refusal, so the same session that signs on a
+    // laptop failed on a phone.
+    final Response<Object?> fallback = await _dio.post<Object?>(
+      signLinkEndpoint(meetingId, documentId),
+      data: <String, Object?>{
+        'meetingId': meetingId,
+        'documentId': documentId,
+        // Named `signerEmail` here and `email` on initiate. Two routes, two schemas.
+        'signerEmail': email,
+      },
+    );
+    final String? fallbackLink = extractMeetingSignLink(fallback.data);
+    if (fallbackLink != null) return fallbackLink;
+
+    // Both routes answered with the plotting workspace rather than a signer session,
+    // which means the notary has not confirmed plotting yet. A state conflict, not a
+    // fault: `conflict` carries copy that says to wait, where `server` says something
+    // broke and invites a retry that cannot succeed.
+    final String? raw =
+        extractDoconchainLink(response.data) ?? extractDoconchainLink(fallback.data);
+    if (raw != null && isDoconchainPlotWorkspaceLink(raw)) {
+      throw FailureMapper.of(FailureKind.conflict);
     }
-    return link;
+
+    // A 200 with no link is not a signing session. Refusing here beats handing the web
+    // view an empty string and letting it show a blank page mid-act.
+    throw FailureMapper.of(FailureKind.server);
   }
 
   @override
