@@ -83,3 +83,19 @@ String upgradeInsecureSignLink(String link) {
   if (url == null || url.scheme != 'http') return link;
   return url.replace(scheme: 'https').toString();
 }
+
+/// The https form of a cleartext navigation, or null when there is nothing to upgrade.
+///
+/// **Upgrading the link we are handed is not enough.** DocOnChain's short link redirects,
+/// and a redirect to `http://` is a fresh navigation the app refuses just as firmly as the
+/// first one — the signer sees `ERR_CLEARTEXT_NOT_PERMITTED` for a URL they never asked
+/// for. Every hop has to be checked, not just the one we started with.
+///
+/// Returns null for anything already secure, and for schemes that are not http at all, so
+/// a `mailto:` or an app deep link is left for the WebView to handle.
+String? cleartextUpgradeTarget(String url) {
+  final Uri? parsed = Uri.tryParse(url.trim());
+  if (parsed == null || parsed.scheme != 'http') return null;
+  return parsed.replace(scheme: 'https').toString();
+}
+

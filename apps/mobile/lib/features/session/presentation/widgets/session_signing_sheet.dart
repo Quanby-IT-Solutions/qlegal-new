@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/session/data/doconchain_sign_link.dart';
 import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/data/docusign_return.dart';
@@ -76,6 +77,9 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
   /// to a terminal that is easy to miss.
   String? _loadErrorDetail;
 
+  /// Cleartext URLs already re-issued over https, so a hop cannot be rewritten twice.
+  final Set<String> _upgraded = <String>{};
+
   /// An outcome has been reported. Guards against reporting twice: the return URL can
   /// arrive as a navigation request *and* as a URL change, and marking a signature twice
   /// would be a second write against a completed act.
@@ -105,6 +109,7 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
     _loaded = url;
     _loadFailed = false;
     _loadErrorDetail = null;
+    _upgraded.clear();
     _reported = false;
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -114,10 +119,24 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
           // page is fetched — the page belongs to the web app and has nothing to show a
           // phone — while `onUrlChange` catches a redirect that never asked permission.
           // `_reported` makes the overlap harmless.
-          onNavigationRequest: (NavigationRequest request) =>
-              _inspect(request.url)
-              ? NavigationDecision.prevent
-              : NavigationDecision.navigate,
+          onNavigationRequest: (NavigationRequest request) {
+            if (_inspect(request.url)) return NavigationDecision.prevent;
+
+            // **A redirect to cleartext is refused exactly like the first request was.**
+            // The link handed to this sheet is already upgraded, but DocOnChain's short
+            // link redirects, and the hop it redirects to arrives over http — a navigation
+            // the signer never asked for and cannot see. Re-issue it over https instead.
+            //
+            // `_upgraded` keeps a URL from being rewritten twice: if the secure form is
+            // itself refused, it must be allowed to fail and be reported, not bounce.
+            final String? secure = cleartextUpgradeTarget(request.url);
+            if (secure != null && _upgraded.add(request.url)) {
+              _web?.loadRequest(Uri.parse(secure));
+              return NavigationDecision.prevent;
+            }
+
+            return NavigationDecision.navigate;
+          },
           onUrlChange: (UrlChange change) {
             final String? url = change.url;
             if (url != null) _inspect(url);

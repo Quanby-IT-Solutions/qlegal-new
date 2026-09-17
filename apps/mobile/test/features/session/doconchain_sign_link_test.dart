@@ -151,4 +151,33 @@ void main() {
       expect(upgradeInsecureSignLink('not a url'), 'not a url');
     });
   });
+
+  group('every navigation hop is checked, not just the first', () {
+    test('a redirect to cleartext is re-issued over https', () {
+      // The hop that kept failing after the link itself was already upgraded.
+      expect(
+        cleartextUpgradeTarget('http://link.doconchain.com/s/AbCd1234?page=1'),
+        'https://link.doconchain.com/s/AbCd1234?page=1',
+      );
+    });
+
+    test('a secure hop needs no upgrade', () {
+      expect(cleartextUpgradeTarget(signUrl), isNull);
+      expect(cleartextUpgradeTarget('https://link.doconchain.com/s/x'), isNull);
+    });
+
+    test('non-http schemes are left for the WebView to handle', () {
+      // A deep link or mailto is not ours to rewrite.
+      expect(cleartextUpgradeTarget('mailto:a@b.test'), isNull);
+      expect(cleartextUpgradeTarget('intent://x#Intent;scheme=https;end'), isNull);
+      expect(cleartextUpgradeTarget('about:blank'), isNull);
+    });
+
+    test('the port and query survive the upgrade', () {
+      expect(
+        cleartextUpgradeTarget('http://link.doconchain.com:8080/s/x?token=abc'),
+        'https://link.doconchain.com:8080/s/x?token=abc',
+      );
+    });
+  });
 }
