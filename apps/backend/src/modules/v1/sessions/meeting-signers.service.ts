@@ -52,7 +52,10 @@ import {
 	isDoconchainProjectAlreadySentError,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
-import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
+import {
+	assertDoconchainProjectReadyForSigning,
+	generateDoconchainSignLink,
+} from "@/services/doconchain/generate-sign-link"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -2550,6 +2553,34 @@ export class MeetingSignersService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: `Could not register signers in DocOnChain: ${msg.slice(0, 240)}`,
 			})
+		}
+
+		// **Confirming plotting claimed a fact about DocOnChain without asking it.**
+		//
+		// Registering the signers is not the same as DocOnChain leaving draft — Send is
+		// clicked inside the plot window, and nothing here noticed when it had not been.
+		// `plotCompletedAt` was written anyway, so the roster reported the document plotted,
+		// the Sign button was offered on that basis, and the refusal arrived one step later
+		// as "DocOnChain is not ready for signing yet" — at signing time, in front of the
+		// parties, rather than at the confirm the ENP was actually performing.
+		//
+		// The QuickSign flow has always asserted this before treating plotting as complete
+		// (`quicksign.service.ts`). The meeting flow is the one that did not.
+		//
+		// It polls, so a Send clicked a moment earlier still passes, and it returns without
+		// throwing when DocOnChain cannot be read at all — an unreachable vendor must not
+		// block a confirm it cannot adjudicate.
+		const enpForReadiness = await this.loadEnpRow(apt.enpUserId)
+		if (enpForReadiness?.email) {
+			try {
+				await assertDoconchainProjectReadyForSigning(this.dc, {
+					ownerEmail: enpForReadiness.email,
+					projectUuid,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throw new ORPCError("BAD_REQUEST", { message: msg.slice(0, 300) })
+			}
 		}
 
 		const plotCompletedAt = await this.persistPlotCompleteAndNotify({
