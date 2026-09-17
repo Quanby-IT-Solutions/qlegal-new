@@ -138,13 +138,14 @@ export async function syncNotarialActToSupremeCourt(
 		witnessAddress: principalAddress,
 	}))
 
+	const notarialActType = mapRegistryActTypeToSc(input.actType)
 	const consolidated: ScConsolidatedPayload = {
 		notaryFacilityNumber: nfn,
 		notaryPublicNumber: npn,
 		rollNumber: rn,
 		metaData: {
 			dateNotarized: executedDate,
-			notarialActType: mapRegistryActTypeToSc(input.actType),
+			notarialActType,
 			notarialPageNumber: Number.isFinite(pageNum) && pageNum > 0 ? pageNum : 1,
 			notarialBookNumber: Number.isFinite(bookNum) && bookNum > 0 ? bookNum : 1,
 			description: input.title.trim() || "Notarial act",
@@ -168,6 +169,7 @@ export async function syncNotarialActToSupremeCourt(
 				nrn,
 				pdfBytes: pdf,
 				fileName: pdfName,
+				notarialDocumentType: notarialActType,
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
