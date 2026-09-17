@@ -2904,7 +2904,7 @@ export const registryActs = createTable(
 			.text("completion_status")
 			.notNull()
 			.default("completed")
-			.$type<"completed" | "incomplete">(),
+			.$type<"completed" | "incomplete" | "void">(),
 		/** Rule 24-10-14-SC (b): reasons when act was not completed. */
 		incompleteReason: t.text("incomplete_reason"),
 		incompleteCircumstances: t.text("incomplete_circumstances"),

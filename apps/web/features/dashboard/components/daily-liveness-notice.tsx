@@ -15,7 +15,10 @@ import {
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import { useStartDailyLivenessMutation } from "@/features/appointments/api/daily-liveness.hooks"
+import {
+	useDailyLivenessStatusQuery,
+	useStartDailyLivenessMutation,
+} from "@/features/appointments/api/daily-liveness.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { profilePath } from "@/features/profile/lib/profile-routes"
@@ -72,11 +75,20 @@ export function DailyLivenessNotice() {
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
 	const [open, setOpen] = React.useState(false)
+	const [confirmedComplete, setConfirmedComplete] = React.useState(false)
 	const startMut = useStartDailyLivenessMutation()
 
 	const required = profile?.dailyLivenessRequired === true
-	const complete = profile?.dailyLivenessComplete === true
+	const statusQ = useDailyLivenessStatusQuery({ enabled: required })
+	const complete =
+		profile?.dailyLivenessComplete === true ||
+		statusQ.data?.isVerified === true ||
+		confirmedComplete
 	const needsDaily = required && !complete
+	const statusPending =
+		needsDaily && (statusQ.isPending || (statusQ.isFetching && statusQ.data === undefined))
+	const starting = startMut.isPending
+	const startDisabled = !needsDaily || statusPending || starting
 	const profileId = profile?.id
 	const roleOk = profile?.role === "enp" || profile?.role === "client"
 	const onLivenessPage = isProfileLivenessFocusPath(pathname, searchParams.get("focus"))
@@ -112,13 +124,16 @@ export function DailyLivenessNotice() {
 	}, [needsDaily, profileId, onLivenessPage, onMeeting])
 
 	async function startDailyLiveness() {
+		if (startDisabled) return
 		try {
 			const result = await startMut.mutateAsync({
 				returnPath: profilePath(profile?.role, { focus: "liveness" }),
 			})
 			if (result.alreadyVerified) {
+				setConfirmedComplete(true)
 				toast.success("Today's liveness check is complete")
 				dismissDialog()
+				void statusQ.refetch()
 				void profileQ.refetch()
 				return
 			}
@@ -174,10 +189,10 @@ export function DailyLivenessNotice() {
 				<div className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center">
 					<Button
 						className="h-9 w-full sm:w-auto"
-						disabled={startMut.isPending}
+						disabled={startDisabled}
 						onClick={() => void startDailyLiveness()}
 					>
-						{startMut.isPending ? "Starting…" : "Start today's check"}
+						{starting ? "Starting…" : statusPending ? "Checking…" : "Start today's check"}
 					</Button>
 					<Link
 						href={livenessHref}
