@@ -180,7 +180,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "For example, where an IEN or REN notarization session successfully completes with three registered signers (ENP, principal, and one witness), three (3) Quanby Tokens shall be deducted from the ENP's or Partner's prepaid Token balance — one Token per signer — in accordance with the applicable Token Schedule. Session length and recording opt-ins do not increase this session charge.",
+		text: "For example, where an IEN or REN notarization session successfully completes with three registered signers (ENP, principal, and one witness), three (3) Quanby Tokens shall be deducted from the ENP's or Partner's prepaid Token balance — one Token per signer — in accordance with the applicable Token Schedule. When the client and/or ENP opts into session recording on a REN appointment, one (1) additional Token is charged per opt-in. Session length does not increase this session charge.",
 	},
 	{
 		type: "p",

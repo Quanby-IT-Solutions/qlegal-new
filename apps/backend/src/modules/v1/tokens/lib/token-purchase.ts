@@ -51,6 +51,12 @@ export function shouldCreditTokenPurchase(input: {
 /** Flat notarization rate: 1 Qredit per session participant (includes ENP). */
 export const SESSION_QREDITS_PER_SIGNER = 1 as const
 
+/** Flat +1 Qredit when the client opts into session recording (video/REN only). */
+export const SESSION_RECORDING_QREDITS_CLIENT = 1 as const
+
+/** Flat +1 Qredit when the ENP opts into session recording (video/REN only). */
+export const SESSION_RECORDING_QREDITS_ENP = 1 as const
+
 /** Session charge entry kinds. Flat per-signer charges use `session_fee`. */
 export type SessionTokenDebitEntryType =
 	| "session_fee"
@@ -65,21 +71,62 @@ export type SessionTokenDebit = {
 	amountTokens: number
 }
 
-function buildSignerSessionDebit(enpUserId: string, participantCount: number): SessionTokenDebit[] {
+function recordingOptInQreditTotal(input: {
+	sessionMode?: "remote" | "in_person" | "hybrid"
+	clientRecordingRequested?: boolean
+	enpRecordingRequested?: boolean
+}): number {
+	if ((input.sessionMode ?? "remote") === "in_person") return 0
+	return (
+		(Boolean(input.clientRecordingRequested) ? SESSION_RECORDING_QREDITS_CLIENT : 0) +
+		(Boolean(input.enpRecordingRequested) ? SESSION_RECORDING_QREDITS_ENP : 0)
+	)
+}
+
+function buildRecordingOptInQreditBreakdown(input: {
+	sessionMode: "remote" | "in_person" | "hybrid"
+	clientRecordingRequested?: boolean
+	enpRecordingRequested?: boolean
+}): { label: string; tokens: number }[] {
+	if (input.sessionMode === "in_person") return []
+	const breakdown: { label: string; tokens: number }[] = []
+	if (Boolean(input.clientRecordingRequested)) {
+		breakdown.push({
+			label: "Client recording × 1 Qredit",
+			tokens: SESSION_RECORDING_QREDITS_CLIENT,
+		})
+	}
+	if (Boolean(input.enpRecordingRequested)) {
+		breakdown.push({
+			label: "ENP recording × 1 Qredit",
+			tokens: SESSION_RECORDING_QREDITS_ENP,
+		})
+	}
+	return breakdown
+}
+
+function buildSignerSessionDebit(
+	enpUserId: string,
+	participantCount: number,
+	recordingTokens = 0
+): SessionTokenDebit[] {
 	const count = Math.max(0, Math.floor(participantCount))
-	if (count <= 0) return []
+	const recording = Math.max(0, Math.floor(recordingTokens))
+	const amountTokens = count * SESSION_QREDITS_PER_SIGNER + recording
+	if (amountTokens <= 0) return []
 	return [
 		{
 			userId: enpUserId,
 			entryType: "session_fee",
-			amountTokens: count * SESSION_QREDITS_PER_SIGNER,
+			amountTokens,
 		},
 	]
 }
 
 /**
  * Build session debits charged only to the ENP wallet after a meeting ends.
- * Flat rate: 1 Qredit per registered participant (including ENP).
+ * Flat rate: 1 Qredit per registered participant (including ENP), plus
+ * optional +1 client / +1 ENP recording opt-ins on video/REN sessions.
  */
 export function buildSessionTokenDebits(input: {
 	enpUserId: string
@@ -93,10 +140,11 @@ export function buildSessionTokenDebits(input: {
 }): SessionTokenDebit[] {
 	const enpId = input.enpUserId.trim()
 	if (!enpId) return []
+	const recordingTokens = recordingOptInQreditTotal(input)
 
 	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
 		if (input.sessionMode === "in_person") return []
-		return buildSignerSessionDebit(enpId, CONSULTATION_SESSION_PARTICIPANT_COUNT)
+		return buildSignerSessionDebit(enpId, CONSULTATION_SESSION_PARTICIPANT_COUNT, recordingTokens)
 	}
 
 	const payers = new Set<string>()
@@ -110,7 +158,7 @@ export function buildSessionTokenDebits(input: {
 		}
 	}
 
-	return buildSignerSessionDebit(enpId, payers.size)
+	return buildSignerSessionDebit(enpId, payers.size, recordingTokens)
 }
 
 /**
@@ -128,19 +176,20 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 }): SessionTokenDebit[] {
 	const enpId = input.enpUserId.trim()
 	if (!enpId) return []
+	const recordingTokens = recordingOptInQreditTotal(input)
 
 	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
 		if (input.sessionMode === "in_person") return []
-		return buildSignerSessionDebit(enpId, CONSULTATION_SESSION_PARTICIPANT_COUNT)
+		return buildSignerSessionDebit(enpId, CONSULTATION_SESSION_PARTICIPANT_COUNT, recordingTokens)
 	}
 
-	return buildSignerSessionDebit(enpId, input.participantCount)
+	return buildSignerSessionDebit(enpId, input.participantCount, recordingTokens)
 }
 
 /** @deprecated REN time billing removed — kept for import compatibility. */
 export const REN_MEETING_TOKEN_PER_BLOCK = 1 as const
 export const REN_MEETING_TOKEN_BLOCK_MS = 30 * 60_000
-/** @deprecated Per-function billing removed. */
+/** @deprecated Prefer SESSION_RECORDING_QREDITS_CLIENT / SESSION_RECORDING_QREDITS_ENP. */
 export const SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT = 1 as const
 /** @deprecated Per-function billing removed. */
 export const SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT = 1 as const
@@ -235,7 +284,10 @@ function estimateConsultationSessionTokenCharge(
 		}
 	}
 
-	const totalTokens = CONSULTATION_SESSION_PARTICIPANT_COUNT * SESSION_QREDITS_PER_SIGNER
+	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
+	const totalTokens =
+		CONSULTATION_SESSION_PARTICIPANT_COUNT * SESSION_QREDITS_PER_SIGNER +
+		recordingOptInQreditTotal(input)
 
 	return {
 		expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -249,6 +301,7 @@ function estimateConsultationSessionTokenCharge(
 		breakdown: [
 			{ label: "1 Client × 1 Qredit", tokens: SESSION_QREDITS_PER_SIGNER },
 			{ label: "ENP × 1 Qredit", tokens: SESSION_QREDITS_PER_SIGNER },
+			...recordingBreakdown,
 		],
 		meetingTimeNote: null,
 	}
@@ -300,7 +353,9 @@ export function estimateSessionTokenCharge(
 				if (count === 1) return { principalCount: 0, witnessCount: 0, enpCount: 1 }
 				return { enpCount: 1, principalCount: 1, witnessCount: count - 2 }
 			})()
-	const totalTokens = participantCount * SESSION_QREDITS_PER_SIGNER
+	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
+	const totalTokens =
+		participantCount * SESSION_QREDITS_PER_SIGNER + recordingOptInQreditTotal(input)
 
 	return {
 		expectedSessionSignerCount,
@@ -311,7 +366,7 @@ export function estimateSessionTokenCharge(
 		livekitTokens: 0,
 		kycTokens: 0,
 		totalTokens,
-		breakdown: buildSignerQreditBreakdown(roles),
+		breakdown: [...buildSignerQreditBreakdown(roles), ...recordingBreakdown],
 		meetingTimeNote: null,
 	}
 }

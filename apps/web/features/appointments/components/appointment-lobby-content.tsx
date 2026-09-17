@@ -523,6 +523,11 @@ export function AppointmentLobbyContent({
 		(isCommissionHearing ? isEnpForAppointment : isClientForAppointment)
 	const hearingOutsideStartWindow =
 		isEnaHost && meetingApt?.status === "confirmed" && meetingApt.canStart === false
+	const renOutsideStartWindow =
+		!isCommissionHearing &&
+		isEnpForAppointment &&
+		meetingApt?.status === "confirmed" &&
+		meetingApt.canStart === false
 	const canEnterMeeting =
 		isGuestInvite ||
 		(isEnaHost &&
@@ -533,6 +538,7 @@ export function AppointmentLobbyContent({
 			meetingApt?.status === "in_session" &&
 			meetingApt.canRejoin) ||
 		(!isCommissionHearing &&
+			!renOutsideStartWindow &&
 			(isEnpForAppointment ||
 				(isClientForAppointment && meetingApt?.status === "in_session" && meetingApt.canRejoin)))
 	const enterButtonLabel = busy
@@ -566,17 +572,19 @@ export function AppointmentLobbyContent({
 					? "Set attestation template before starting this session."
 					: hearingOutsideStartWindow
 						? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
-						: isGuestInvite && !guestPrejoinReady
-							? "Complete the guest pre-join checks before entering this session."
-							: isEnpForAppointment && commissionBlocked && !isCommissionHearing
-								? "Your notarial commission must be active to start this session."
-								: !canEnterMeeting && meetingNotStartedYet
-									? isCommissionHearing
-										? "The ENA has not started this hearing yet."
-										: "The notary has not started this meeting yet."
-									: !canEnterMeeting
-										? "You cannot enter this session from the lobby yet."
-										: null
+						: renOutsideStartWindow
+							? "This meeting is not open yet. Start activates shortly before the scheduled signing time."
+							: isGuestInvite && !guestPrejoinReady
+								? "Complete the guest pre-join checks before entering this session."
+								: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+									? "Your notarial commission must be active to start this session."
+									: !canEnterMeeting && meetingNotStartedYet
+										? isCommissionHearing
+											? "The ENA has not started this hearing yet."
+											: "The notary has not started this meeting yet."
+										: !canEnterMeeting
+											? "You cannot enter this session from the lobby yet."
+											: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function persistLobbyAttestations(): Promise<boolean> {
@@ -628,6 +636,16 @@ export function AppointmentLobbyContent({
 			}
 			if (!meetingApt) return
 			if (meetingApt.status === "confirmed") {
+				if (
+					!isCommissionHearing &&
+					isEnpForAppointment &&
+					meetingApt.canStart === false
+				) {
+					setMeetErr(
+						"This meeting is not open yet. Start activates shortly before the scheduled signing time."
+					)
+					return
+				}
 				const canStartSession = isCommissionHearing ? isEnaHost : isEnpForAppointment
 				if (!canStartSession) {
 					setMeetErr(
@@ -655,7 +673,7 @@ export function AppointmentLobbyContent({
 		}
 	}
 
-	const sessionOpen = canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow
+	const sessionOpen = canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow && !renOutsideStartWindow
 
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6">

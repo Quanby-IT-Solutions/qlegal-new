@@ -49,8 +49,8 @@ describe("DocumentReviewQreditEstimate live draft", () => {
 					documentCount: 1,
 					sessionMode: "remote",
 					appointmentPurpose: "notarization",
-					clientRecordingRequested: true,
-					enpRecordingRequested: true,
+					clientRecordingRequested: false,
+					enpRecordingRequested: false,
 				}}
 			/>
 		)
@@ -62,7 +62,7 @@ describe("DocumentReviewQreditEstimate live draft", () => {
 		expect(screen.getByText("3 Qredits")).toBeInTheDocument()
 	})
 
-	it("ignores recording opt-ins for Qredit totals", () => {
+	it("adds recording opt-in lines when liveDraft flags are set", () => {
 		render(
 			<DocumentReviewQreditEstimate
 				reviewRequestId="rev_1"
@@ -73,7 +73,7 @@ describe("DocumentReviewQreditEstimate live draft", () => {
 					documentCount: 1,
 					sessionMode: "remote",
 					appointmentPurpose: "notarization",
-					clientRecordingRequested: false,
+					clientRecordingRequested: true,
 					enpRecordingRequested: true,
 				}}
 			/>
@@ -81,8 +81,9 @@ describe("DocumentReviewQreditEstimate live draft", () => {
 
 		expect(screen.getByText("1 Principal × 1 Qredit")).toBeInTheDocument()
 		expect(screen.getByText("ENP × 1 Qredit")).toBeInTheDocument()
-		expect(screen.getAllByText("1 Qredit").length).toBeGreaterThanOrEqual(2)
-		expect(screen.queryByText(/Recorded Live/i)).not.toBeInTheDocument()
+		expect(screen.getByText("Client recording × 1 Qredit")).toBeInTheDocument()
+		expect(screen.getByText("ENP recording × 1 Qredit")).toBeInTheDocument()
+		expect(screen.getByText("4 Qredits")).toBeInTheDocument()
 	})
 
 	it("shows consultation flat per-signer breakdown", () => {

@@ -907,6 +907,7 @@ export const AdminSalesLeadSchema = z.object({
 	helpTopic: SalesLeadHelpTopicSchema,
 	helpDetails: z.string().nullable(),
 	status: SalesLeadStatusSchema,
+	enterpriseApplicationId: z.string().nullable().optional(),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 })
@@ -1087,6 +1088,7 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"hearing_apply",
 	"sub_org_grant",
 	"storage_upgrade",
+	"ren_reschedule",
 ])
 
 /** Admin list filter — session charges by kind (legacy session_fee still supported). */
@@ -1108,6 +1110,7 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"hearing_apply",
 	"sub_org_grant",
 	"storage_upgrade",
+	"ren_reschedule",
 ])
 
 export const AdminListTokenTransactionsInputSchema = z.object({
