@@ -327,7 +327,7 @@ class HttpIenSigningClient implements IenSigningClient {
       },
     );
     final String? link = extractMeetingSignLink(response.data);
-    if (link != null) return link;
+    if (link != null) return upgradeInsecureSignLink(link);
 
     // **Initiate answered without a link web would have accepted.** Web does not treat
     // that as a failure — it asks the sign-link route, which mints against the signer's
@@ -343,7 +343,7 @@ class HttpIenSigningClient implements IenSigningClient {
       },
     );
     final String? fallbackLink = extractMeetingSignLink(fallback.data);
-    if (fallbackLink != null) return fallbackLink;
+    if (fallbackLink != null) return upgradeInsecureSignLink(fallbackLink);
 
     // Both routes answered with the plotting workspace rather than a signer session,
     // which means the notary has not confirmed plotting yet. A state conflict, not a

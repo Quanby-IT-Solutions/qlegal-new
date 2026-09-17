@@ -37,6 +37,17 @@ export function isDoconchainPlotWorkspaceLink(link: string): boolean {
  */
 export function normalizeDoconchainSignLink(link: string): string {
 	const url = new URL(link.trim())
+
+	// **DocOnChain hands back `http://link.doconchain.com/…` and Android refuses it.**
+	// The app denies cleartext for every destination (SEC-01), so the WebView fails with
+	// ERR_CLEARTEXT_NOT_PERMITTED before the request leaves the device — it never sees the
+	// 301 to https that the host itself serves. Upgrading here is the same hop the host
+	// would have made, taken one step earlier, and it is strictly more secure than the URL
+	// as given. Browsers followed the redirect, so this only ever surfaced on the phone.
+	if (url.protocol === "http:") {
+		url.protocol = "https:"
+	}
+
 	if (!url.searchParams.has("page")) {
 		url.searchParams.set("page", "1")
 	}

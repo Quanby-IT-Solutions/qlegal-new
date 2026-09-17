@@ -64,3 +64,22 @@ String? extractMeetingSignLink(Object? body) {
   if (link == null || isDoconchainPlotWorkspaceLink(link)) return null;
   return link;
 }
+
+/// The link as a WebView on this device can actually open it.
+///
+/// **DocOnChain answers signing with `http://link.doconchain.com/…`.** The app denies
+/// cleartext to every destination (SEC-01, `network_security_config.xml`), so the WebView
+/// refuses before the request leaves the device — `ERR_CLEARTEXT_NOT_PERMITTED` — and the
+/// signer is told the page could not be opened. The host itself answers that same URL with
+/// a 301 to https, so this is the hop it would have made, taken one step earlier; the
+/// device just never got far enough to follow it. Browsers did follow it, which is why
+/// signing worked on web and failed only on a phone.
+///
+/// Applied here rather than trusted from the server: the backend upgrades these too, but a
+/// client that denies cleartext cannot open a cleartext link whatever the server sends, and
+/// upgrading is strictly more secure than the URL as given.
+String upgradeInsecureSignLink(String link) {
+  final Uri? url = Uri.tryParse(link.trim());
+  if (url == null || url.scheme != 'http') return link;
+  return url.replace(scheme: 'https').toString();
+}

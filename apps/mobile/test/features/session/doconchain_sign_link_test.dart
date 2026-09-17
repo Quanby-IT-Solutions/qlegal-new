@@ -122,4 +122,33 @@ void main() {
       );
     });
   });
+
+  group('a cleartext sign link is upgraded, because the device will not open one', () {
+    test('the exact link that failed on a handset', () {
+      // Reported as "-1 net::ERR_CLEARTEXT_NOT_PERMITTED — link.doconchain.com".
+      expect(
+        upgradeInsecureSignLink('http://link.doconchain.com/s/AbCd1234'),
+        'https://link.doconchain.com/s/AbCd1234',
+      );
+    });
+
+    test('an https link is returned untouched', () {
+      expect(
+        upgradeInsecureSignLink(signUrl),
+        signUrl,
+      );
+    });
+
+    test('the query survives the upgrade', () {
+      // Rewriting these leaves added signers stuck on "SIGNING IN PROGRESS…".
+      expect(
+        upgradeInsecureSignLink('http://link.doconchain.com/s/x?token=abc&page=1'),
+        'https://link.doconchain.com/s/x?token=abc&page=1',
+      );
+    });
+
+    test('a value that is not a URL is handed back rather than mangled', () {
+      expect(upgradeInsecureSignLink('not a url'), 'not a url');
+    });
+  });
 }
