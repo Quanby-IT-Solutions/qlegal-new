@@ -13,10 +13,10 @@ QLegal exposes `POST /api/v1/onboarding/hyperverge/webhook`. HyperVerge Cloud po
 
 In HyperVerge Cloud (or their webhook config API), subscribe at least:
 
-| Event | Why |
-| ----- | --- |
-| `FINISH_TRANSACTION_WEBHOOK` | SDK / onboard link completed (`auto_approved`, `auto_declined`, `needs_review`, `user_cancelled`, `error`, …) |
-| `MANUAL_REVIEW_STATUS_UPDATE` | Dashboard approve / decline after `needs_review` |
+| Event                         | Why                                                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `FINISH_TRANSACTION_WEBHOOK`  | SDK / onboard link completed (`auto_approved`, `auto_declined`, `needs_review`, `user_cancelled`, `error`, …) |
+| `MANUAL_REVIEW_STATUS_UPDATE` | Dashboard approve / decline after `needs_review`                                                              |
 
 Skip deciding on `INTERMEDIATE_TRANSACTION_WEBHOOK` (`kyc_in_progress`) — audit / txn update only; no liveness pass/fail until a finishing event.
 
@@ -34,10 +34,10 @@ The **same URL** handles KYC and liveness. Production should still configure the
 
 We accept **either** scheme (OR) using `HYPERVERGE_WEBHOOK_SECRET`:
 
-| Scheme | Header | Algorithm |
-| ------ | ------ | --------- |
-| **Official (preferred)** | `x-hv-signature` | `HMAC-SHA256(secret, transactionId + "_" + canonicalJson)` — HyperVerge Results webhook docs |
-| **Legacy** | `x-hyperverge-signature` (or `HYPERVERGE_WEBHOOK_SIGNATURE_HEADER`) | hex `HMAC-SHA256(secret, rawBody)` |
+| Scheme                   | Header                                                              | Algorithm                                                                                    |
+| ------------------------ | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| **Official (preferred)** | `x-hv-signature`                                                    | `HMAC-SHA256(secret, transactionId + "_" + canonicalJson)` — HyperVerge Results webhook docs |
+| **Legacy**               | `x-hyperverge-signature` (or `HYPERVERGE_WEBHOOK_SIGNATURE_HEADER`) | hex `HMAC-SHA256(secret, rawBody)`                                                           |
 
 Prefer aligning to the official scheme: create/rotate the signing secret with HyperVerge’s config API (`updateSecret: "yes"` on POST/PUT, or `fetchsecret: yes` on GET) and store that value in `HYPERVERGE_WEBHOOK_SECRET`. Legacy raw-body HMAC remains accepted so existing KYC subscriptions keep working during transition.
 
