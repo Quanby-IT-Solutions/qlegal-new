@@ -1,0 +1,514 @@
+"use client"
+
+import * as React from "react"
+import { ArrowLeft01Icon, ArrowRight01Icon, Calendar03Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { DayButton } from "react-day-picker"
+
+import { Button } from "@/core/components/ui/button"
+import { Calendar } from "@/core/components/ui/calendar"
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/core/components/ui/hover-card"
+import { cn } from "@/core/lib/utils"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import {
+	countAvailableSlots,
+	ensureSampleDaysInSchedule,
+	formatFullDateLabel,
+	formatTimeAmPm,
+	formatWeekRangeLabel,
+	getAvailableSlotsForDate,
+	getSampleAppointmentDateKeys,
+	getSampleAppointments,
+	getSampleAppointmentsForDate,
+	getSampleWeekColumns,
+	getSampleWeekSchedule,
+	isSameLocalDay,
+	shiftWeekStart,
+	toDateKey,
+	toggleSampleSlotAvailability,
+	type EnpSampleAppointment,
+	type EnpSampleWeekSchedule,
+} from "@/features/profile/lib/enp-sample-schedule"
+
+/** ~6 slot pills visible before each day column scrolls. */
+const DAY_SLOTS_SCROLL_MAX_HEIGHT = "max-h-[13.5rem]"
+const MAX_VISIBLE_APPOINTMENT_CHIPS = 3
+
+function AppointmentChip({
+	appointment,
+	selected,
+}: {
+	appointment: EnpSampleAppointment
+	selected?: boolean
+}) {
+	return (
+		<span
+			className={cn(
+				"flex min-h-7 w-full min-w-0 flex-col justify-center rounded-sm px-1 py-0.5 text-left leading-tight",
+				selected
+					? "bg-primary-foreground/20 text-primary-foreground"
+					: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+			)}
+		>
+			<span className="truncate text-[0.55rem] font-semibold">{appointment.clientName}</span>
+			<span
+				className={cn(
+					"truncate text-[0.5rem]",
+					selected ? "text-primary-foreground/80" : "text-amber-800/80 dark:text-amber-200/80"
+				)}
+			>
+				{formatTimeAmPm(appointment.time)} · {appointment.sessionType}
+			</span>
+		</span>
+	)
+}
+
+function AppointmentEllipsisChip({ selected }: { selected?: boolean }) {
+	return (
+		<span
+			className={cn(
+				"flex h-5 w-full min-w-0 items-center justify-center rounded-sm text-[0.65rem] font-semibold leading-none",
+				selected
+					? "bg-primary-foreground/20 text-primary-foreground"
+					: "bg-muted text-muted-foreground"
+			)}
+			aria-hidden
+		>
+			…
+		</span>
+	)
+}
+
+function ScheduleCalendarDayButton({
+	day,
+	modifiers,
+	appointments,
+	className,
+	...props
+}: React.ComponentProps<typeof DayButton> & {
+	appointments: EnpSampleAppointment[]
+}) {
+	const { children: _children, ...buttonProps } = props
+	const hasAppointments = appointments.length > 0
+	const showEllipsis = appointments.length > MAX_VISIBLE_APPOINTMENT_CHIPS
+	const visibleAppointments = showEllipsis
+		? appointments.slice(0, MAX_VISIBLE_APPOINTMENT_CHIPS - 1)
+		: appointments.slice(0, MAX_VISIBLE_APPOINTMENT_CHIPS)
+
+	const buttonClassName = cn(
+		"group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-ring/50 relative isolate z-10 flex size-auto min-h-[6.5rem] w-full flex-col items-stretch gap-0.5 rounded-(--cell-radius) border-0 p-1 text-left leading-none font-normal outline-none transition-colors",
+		"hover:bg-muted/70",
+		modifiers.selected
+			? "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground"
+			: "bg-transparent text-foreground",
+		modifiers.today && !modifiers.selected && "ring-primary ring-2 ring-inset",
+		modifiers.outside && "text-muted-foreground/40",
+		className
+	)
+
+	const dayContent = (
+		<>
+			<span
+				className={cn(
+					"self-start text-[0.7rem] font-semibold tabular-nums",
+					modifiers.selected ? "text-primary-foreground" : "text-foreground"
+				)}
+			>
+				{day.date.getDate()}
+			</span>
+			{hasAppointments ? (
+				<div className="mt-0.5 flex min-h-0 w-full flex-col gap-0.5">
+					{visibleAppointments.map(appointment => (
+						<AppointmentChip
+							key={appointment.id}
+							appointment={appointment}
+							selected={Boolean(modifiers.selected)}
+						/>
+					))}
+					{showEllipsis ? (
+						<AppointmentEllipsisChip selected={Boolean(modifiers.selected)} />
+					) : null}
+				</div>
+			) : null}
+		</>
+	)
+
+	if (!hasAppointments) {
+		return (
+			<button type="button" {...buttonProps} className={buttonClassName}>
+				{dayContent}
+			</button>
+		)
+	}
+
+	return (
+		<HoverCard>
+			<HoverCardTrigger
+				delay={100}
+				closeDelay={120}
+				render={<button type="button" {...buttonProps} className={buttonClassName} />}
+			>
+				{dayContent}
+			</HoverCardTrigger>
+			<HoverCardContent
+				side="top"
+				align="start"
+				sideOffset={6}
+				className="w-64 p-3"
+				onClick={event => event.stopPropagation()}
+			>
+				<p className="text-foreground text-xs font-semibold">
+					{formatFullDateLabel(day.date)}
+				</p>
+				<p className="text-muted-foreground mt-0.5 text-[0.7rem]">
+					{appointments.length} appointed client{appointments.length === 1 ? "" : "s"}
+				</p>
+				<ul className="mt-2.5 flex list-none flex-col gap-2">
+					{appointments.map(appointment => (
+						<li key={appointment.id} className="flex items-center gap-2">
+							<span className="bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200 flex size-7 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-semibold">
+								{appointment.initials}
+							</span>
+							<div className="min-w-0 flex-1">
+								<p className="truncate text-xs font-semibold">{appointment.clientName}</p>
+								<p className="text-muted-foreground text-[0.65rem]">
+									{formatTimeAmPm(appointment.time)} · {appointment.sessionType}
+								</p>
+							</div>
+						</li>
+					))}
+				</ul>
+			</HoverCardContent>
+		</HoverCard>
+	)
+}
+
+export function EnpAvailabilityCalendarCard({ className }: { className?: string }) {
+	const [weekStart, setWeekStart] = React.useState(() => new Date())
+	const [focusedDate, setFocusedDate] = React.useState(() => new Date())
+	const [calendarMonth, setCalendarMonth] = React.useState(() => new Date())
+	const [schedule, setSchedule] = React.useState<EnpSampleWeekSchedule>(() =>
+		getSampleWeekSchedule(new Date())
+	)
+	const [editing, setEditing] = React.useState(false)
+	const [selected, setSelected] = React.useState<{ dateKey: string; time: string } | null>(null)
+	const [appointments] = React.useState(() => getSampleAppointments(new Date()))
+
+	const columns = getSampleWeekColumns(schedule, weekStart, 7)
+	const focusedKey = toDateKey(focusedDate)
+	const focusedAvailableCount = getAvailableSlotsForDate(schedule, focusedKey).length
+	const appointmentDates = React.useMemo(
+		() =>
+			getSampleAppointmentDateKeys(appointments).map(key => {
+				const [yearPart, monthPart, dayPart] = key.split("-")
+				const year = Number(yearPart)
+				const month = Number(monthPart)
+				const day = Number(dayPart)
+				return new Date(year, month - 1, day)
+			}),
+		[appointments]
+	)
+	const weekAvailableCount = countAvailableSlots(
+		Object.fromEntries(columns.map(column => [column.dateKey, column.slots]))
+	)
+	const weekRangeLabel = formatWeekRangeLabel(weekStart, 7)
+	const focusedFullLabel = formatFullDateLabel(focusedDate)
+
+	function appointmentsForDay(date: Date): EnpSampleAppointment[] {
+		return getSampleAppointmentsForDate(appointments, toDateKey(date))
+	}
+
+	function goToWeek(nextStart: Date, focus?: Date) {
+		const start = new Date(nextStart.getFullYear(), nextStart.getMonth(), nextStart.getDate())
+		const focusDay = focus
+			? new Date(focus.getFullYear(), focus.getMonth(), focus.getDate())
+			: start
+		setWeekStart(start)
+		setFocusedDate(focusDay)
+		setCalendarMonth(focusDay)
+		setSchedule(current => ensureSampleDaysInSchedule(current, start, 7))
+		setSelected(null)
+	}
+
+	function handleCalendarSelect(date: Date | undefined) {
+		if (!date) return
+		goToWeek(date, date)
+	}
+
+	function handleFocusColumn(date: Date) {
+		setFocusedDate(date)
+		setCalendarMonth(date)
+		setSelected(null)
+	}
+
+	function handleSlotClick(dateKey: string, time: string, available: boolean, columnDate: Date) {
+		setFocusedDate(columnDate)
+		setCalendarMonth(columnDate)
+
+		if (editing) {
+			setSchedule(current => toggleSampleSlotAvailability(current, dateKey, time))
+			setSelected(current =>
+				current?.dateKey === dateKey && current.time === time ? null : current
+			)
+			return
+		}
+
+		if (!available) return
+		setSelected(current =>
+			current?.dateKey === dateKey && current.time === time ? null : { dateKey, time }
+		)
+	}
+
+	return (
+		<Card
+			id={tourAnchors.profileScheduleAvailability}
+			className={cn("scroll-mt-24", className)}
+		>
+			<CardHeader>
+				<CardTitle className="flex items-center gap-2">
+					<HugeiconsIcon
+						icon={Calendar03Icon}
+						strokeWidth={1.75}
+						className="text-primary size-4.5"
+						aria-hidden
+					/>
+					Schedule & Availability
+				</CardTitle>
+				<CardAction>
+					<Button
+						variant={editing ? "default" : "outline"}
+						size="xs"
+						type="button"
+						onClick={() => setEditing(value => !value)}
+					>
+						{editing ? "Done" : "Edit schedule"}
+					</Button>
+				</CardAction>
+			</CardHeader>
+			<CardContent className="space-y-4">
+				<div className="text-center">
+					<p className="text-foreground text-base font-semibold tracking-tight">
+						Your weekly availability
+					</p>
+					<p className="text-muted-foreground mt-0.5 text-xs">
+						All hours are in your local timezone.
+					</p>
+				</div>
+
+				<div className="border-border/70 bg-primary/5 rounded-xl border px-4 py-3 text-center">
+					<p className="text-muted-foreground text-[0.7rem] font-medium tracking-wide uppercase">
+						Focused day
+					</p>
+					<p className="text-foreground mt-0.5 text-lg font-semibold tracking-tight sm:text-xl">
+						{focusedFullLabel}
+					</p>
+					<p className="text-muted-foreground mt-1 text-xs">
+						{focusedAvailableCount} open slot{focusedAvailableCount === 1 ? "" : "s"} · Week{" "}
+						{weekRangeLabel}
+					</p>
+				</div>
+
+				<div className="flex flex-col gap-4">
+					<div className="border-border/70 bg-background w-full overflow-hidden rounded-xl border p-2 sm:p-3">
+						<p className="text-muted-foreground px-2 pt-1 pb-2 text-center text-[0.7rem] font-medium tracking-wide uppercase">
+							Pick a date
+						</p>
+						<Calendar
+							mode="single"
+							month={calendarMonth}
+							onMonthChange={setCalendarMonth}
+							selected={focusedDate}
+							onSelect={handleCalendarSelect}
+							modifiers={{
+								inWeek: date => columns.some(column => isSameLocalDay(column.date, date)),
+								hasAppointment: appointmentDates,
+							}}
+							modifiersClassNames={{
+								inWeek: "[&_button]:bg-primary/8",
+							}}
+							components={{
+								DayButton: ({ day, modifiers, ...props }) => (
+									<ScheduleCalendarDayButton
+										day={day}
+										modifiers={modifiers}
+										appointments={appointmentsForDay(day.date)}
+										{...props}
+									/>
+								),
+							}}
+							className="w-full bg-transparent [--cell-size:--spacing(20)]"
+							classNames={{
+								root: "w-full",
+								months: "w-full flex flex-col",
+								month: "w-full flex flex-col gap-4",
+								table: "w-full border-collapse",
+								weekdays: "flex w-full",
+								weekday:
+									"flex-1 text-muted-foreground rounded-(--cell-radius) text-[0.8rem] font-normal select-none",
+								week: "mt-2 flex w-full",
+								day: "group/day relative h-auto min-h-[6.5rem] w-full flex-1 rounded-(--cell-radius) p-0.5 text-center select-none",
+							}}
+						/>
+						<div className="text-muted-foreground flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-2 pt-1 pb-2 text-center text-[0.65rem] leading-relaxed">
+							<span>Hover a date with appointment cells to see appointed clients.</span>
+							<span>Highlighted days are in the week below.</span>
+						</div>
+					</div>
+
+					<div className="min-w-0 space-y-3">
+						<div className="flex items-center justify-between gap-2">
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-sm"
+								aria-label="Previous week"
+								onClick={() => goToWeek(shiftWeekStart(weekStart, -1))}
+							>
+								<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-4" />
+							</Button>
+							<p className="text-muted-foreground text-center text-xs">
+								<span className="text-foreground font-medium">{weekRangeLabel}</span>
+								<br />
+								{editing
+									? "Tap a time to mark free or busy (sample only)."
+									: `${weekAvailableCount} open slots this week · sample data`}
+							</p>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-sm"
+								aria-label="Next week"
+								onClick={() => goToWeek(shiftWeekStart(weekStart, 1))}
+							>
+								<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-4" />
+							</Button>
+						</div>
+
+						<div className="bg-muted/40 overflow-x-auto rounded-xl p-3 sm:p-4">
+							<div className="grid min-w-[40rem] grid-cols-7 gap-2 sm:gap-3">
+								{columns.map(column => {
+									const isFocused = column.dateKey === focusedKey
+
+									return (
+										<div
+											key={column.dateKey}
+											className={cn(
+												"min-w-0 space-y-2 rounded-lg p-1 transition-colors",
+												isFocused && "bg-primary/8 ring-primary/25 ring-1"
+											)}
+										>
+											<button
+												type="button"
+												onClick={() => handleFocusColumn(column.date)}
+												className={cn(
+													"hover:bg-background/80 w-full rounded-md px-0.5 py-1 text-center transition-colors",
+													isFocused && "bg-background shadow-sm"
+												)}
+											>
+												<p
+													className={cn(
+														"text-[0.65rem] font-semibold tracking-wide uppercase",
+														isFocused ? "text-primary" : "text-muted-foreground"
+													)}
+												>
+													{column.weekdayLabel}
+												</p>
+												<p
+													className={cn(
+														"tabular-nums",
+														isFocused
+															? "text-foreground text-base font-bold"
+															: "text-foreground text-sm font-semibold"
+													)}
+												>
+													{column.dateLabel}
+												</p>
+												<p className="text-muted-foreground text-[0.6rem] tabular-nums">
+													{column.date.getFullYear()}
+												</p>
+											</button>
+
+											<ul
+												className={cn(
+													"flex list-none flex-col gap-1.5 overflow-y-auto overscroll-contain",
+													DAY_SLOTS_SCROLL_MAX_HEIGHT,
+													isFocused
+														? "pr-0.5 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-foreground/25 [&::-webkit-scrollbar-track]:bg-transparent"
+														: "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+												)}
+											>
+												{column.slots.map(slot => {
+													const isSelected =
+														selected?.dateKey === column.dateKey &&
+														selected.time === slot.time
+													const canSelect = editing || slot.available
+
+													return (
+														<li key={slot.time}>
+															<button
+																type="button"
+																disabled={!canSelect && !editing}
+																onClick={() =>
+																	handleSlotClick(
+																		column.dateKey,
+																		slot.time,
+																		slot.available,
+																		column.date
+																	)
+																}
+																aria-pressed={editing ? slot.available : isSelected}
+																aria-label={`${formatFullDateLabel(column.date)} at ${formatTimeAmPm(slot.time)}${
+																	slot.available ? ", available" : ", unavailable"
+																}`}
+																className={cn(
+																	"flex h-8 w-full items-center justify-center rounded-full px-1 text-[0.65rem] font-medium tabular-nums transition-colors sm:text-[0.7rem]",
+																	slot.available
+																		? "bg-slate-200/80 text-slate-800 hover:bg-slate-300/80 dark:bg-slate-700/60 dark:text-slate-100 dark:hover:bg-slate-600/70"
+																		: "bg-slate-200/50 text-slate-400 line-through dark:bg-slate-800/50 dark:text-slate-500",
+																	isSelected &&
+																		"bg-primary text-primary-foreground hover:bg-primary ring-primary/30 no-underline ring-2 ring-offset-1",
+																	editing &&
+																		!slot.available &&
+																		"hover:bg-slate-300/60 hover:text-slate-600 hover:no-underline dark:hover:bg-slate-700/50 dark:hover:text-slate-300",
+																	!canSelect && !editing && "cursor-default"
+																)}
+															>
+																{formatTimeAmPm(slot.time)}
+															</button>
+														</li>
+													)
+												})}
+											</ul>
+										</div>
+									)
+								})}
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div className="flex flex-col items-center gap-2">
+					{selected && !editing ? (
+						<p className="text-muted-foreground text-xs">
+							Selected:{" "}
+							<span className="text-foreground font-medium">
+								{formatFullDateLabel(
+									columns.find(c => c.dateKey === selected.dateKey)?.date ?? focusedDate
+								)}{" "}
+								· {formatTimeAmPm(selected.time)}
+							</span>
+						</p>
+					) : null}
+
+					{editing ? (
+						<p className="text-muted-foreground max-w-sm text-center text-[0.7rem] leading-relaxed">
+							Available times are solid pills. Unavailable times show with a strikethrough. Changes
+							stay in this browser session only.
+						</p>
+					) : null}
+				</div>
+			</CardContent>
+		</Card>
+	)
+}
