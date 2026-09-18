@@ -101,7 +101,6 @@ import {
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
 import {
-	tlpeBookingQuotePaymentCallbackUrl,
 	tlpeMeetingPaymentCallbackUrl,
 } from "@/services/tlpe/tlpe-callback-url"
 import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
@@ -166,7 +165,7 @@ import {
 } from "./lib/aggregate-document-type-overview"
 import {
 	bookingQuoteCashAllowed,
-	bookingQuoteRequiresOnlinePayment,
+	bookingQuoteRequiresWalletPayment,
 } from "./lib/booking-quote-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
@@ -3604,22 +3603,22 @@ export class AppointmentsService {
 		if (paymentMethod === "cash") {
 			if (!bookingQuoteCashAllowed(row.sessionMode)) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Remote appointments must be paid online before confirmation",
+					message: "Remote appointments must be paid from your wallet before confirmation",
 				})
 			}
 			return this.finalizeBookingQuoteAcceptance(row, "cash")
 		}
 
-		if (bookingQuoteRequiresOnlinePayment(row.sessionMode) && paymentMethod !== "online") {
+		if (bookingQuoteRequiresWalletPayment(row.sessionMode) && paymentMethod !== "online") {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Complete online payment before accepting this quote",
+				message: "Pay this quote from your wallet before accepting",
 			})
 		}
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (!succeeded) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Complete online payment before accepting this quote",
+				message: "Pay this quote from your wallet before accepting",
 			})
 		}
 
@@ -5406,64 +5405,22 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
 	): Promise<MeetingPaymentBrands> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select({
-				clientUserId: appointments.clientUserId,
-				status: appointments.status,
-				sessionMode: appointments.sessionMode,
-				bookingPaymentMethod: appointments.bookingPaymentMethod,
-			})
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the client for this appointment can view payment brands",
-			})
-		}
-		if (row.status !== "quote_sent") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Payment brands are only available while a quote is open",
-			})
-		}
-
-		if (renMeetingSessionDevSimulateEnabled(row.sessionMode) && !row.bookingPaymentMethod) {
-			return { integrationProcess: "easy_payment_link", brands: [] }
-		}
-
-		const provider = getMeetingPaymentProvider()
-		if (provider !== "tlpe" || !this.tlpe.isConfigured()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "AltPayNet TLPE is not configured on this server",
-			})
-		}
-
-		try {
-			const tlpeBrands = await this.tlpe.listPaymentBrands()
-			return {
-				...tlpeBrands,
-				brands: this.visaSrc.appendClickToPayBrand(tlpeBrands.brands),
-			}
-		} catch (e) {
-			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
-			throw new ORPCError("BAD_GATEWAY", { message })
-		}
+		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+		throw new ORPCError("BAD_REQUEST", {
+			message:
+				"Booking quotes are paid from your QLegal Wallet. Top up your wallet if you need more balance.",
+		})
 	}
 
 	async createBookingQuotePayment(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		paymentOptionCode?: string
+		_paymentOptionCode?: string
 	): Promise<CreateBookingQuotePaymentResult> {
-		return this.createSessionFeePayment(ctx, appointmentId, paymentOptionCode, {
-			allowedStatuses: ["quote_sent"],
-			callbackUrl: tlpeBookingQuotePaymentCallbackUrl(appointmentId),
-			statusErrorMessage: "Payment is only available while a quote is open",
+		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+		throw new ORPCError("BAD_REQUEST", {
+			message:
+				"Booking quotes are paid from your QLegal Wallet. Top up your wallet if you need more balance.",
 		})
 	}
 
@@ -6665,7 +6622,7 @@ export class AppointmentsService {
 						// Cash bookings are settled in person; no online intent required.
 					} else if (
 						row.bookingPaymentMethod === "online" ||
-						bookingQuoteRequiresOnlinePayment(row.sessionMode)
+						bookingQuoteRequiresWalletPayment(row.sessionMode)
 					) {
 						const walletApplied = await this.wallet.walletAppliedPhpForAppointment(id)
 						const succeeded = await this.findSucceededMeetingPaymentIntent(id)
