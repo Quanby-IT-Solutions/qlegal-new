@@ -95,6 +95,34 @@ export function invalidateNotarizedPdfClientCache(url: string): void {
 	clientBlobCache.delete(notarizedPdfCacheKey(url))
 }
 
+/**
+ * Puts the server's own diagnosis where whoever is debugging will actually see it.
+ *
+ * **A 425 is the one refusal that looks identical for opposite causes** — a document nobody
+ * has sealed, and a sealed document our seal check refused. The backend distinguishes them
+ * and sends `vendor` and `reason` in `error.details`, but that body is only visible in the
+ * Network tab, so every report of this arrives as a console paste that cannot answer it.
+ * One `console.warn` turns those pastes into evidence.
+ *
+ * Diagnosis only — no token, no link, no signer. The user still sees the sentence.
+ */
+async function logNotarizedPdfDiagnosis(res: Response): Promise<void> {
+	try {
+		const json = (await res.clone().json()) as {
+			error?: { details?: { reason?: unknown; vendor?: unknown } }
+		}
+		const details = json?.error?.details
+		const reason = typeof details?.reason === "string" ? details.reason : null
+		const vendor = typeof details?.vendor === "string" ? details.vendor : null
+		if (!reason && !vendor) return
+		console.warn(
+			`[notarized-pdf] ${res.status} vendor=${vendor ?? "unknown"} reason=${reason ?? "unstated"}`
+		)
+	} catch {
+		/* not JSON — nothing to report */
+	}
+}
+
 async function notarizedPdfErrorMessage(res: Response): Promise<string> {
 	const fallback = `Could not load notarized PDF (${res.status})`
 	try {
@@ -158,6 +186,12 @@ async function fetchNotarizedPdfBlobFromNetwork(
 				)
 			}
 			return blob
+		}
+
+		if (RETRYABLE_NOTARIZED_PDF_STATUS.has(res.status)) {
+			// Logged on every attempt, not only the last: the reason can change between them
+			// (a stored copy appearing, a token finally minting), and the sequence is the story.
+			await logNotarizedPdfDiagnosis(res)
 		}
 
 		if (RETRYABLE_NOTARIZED_PDF_STATUS.has(res.status) && attempt < maxAttempts) {
