@@ -7,6 +7,7 @@ import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploada
 import { describeDoconchainStampQuanbyUrl } from "@/utils/build-doconchain-document-stamp"
 import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import {
+	isAcceptableSealedNotarizedPdf,
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
 	pdfHasBlankNotarialTemplateLines,
 	pdfHasDoconchainNotarialSeal,
@@ -45,6 +46,7 @@ import {
 } from "./doconchain-verification-details.js"
 import {
 	invalidatePersistedDoconchainApiTokensForEmail,
+	loadPersistedDoconchainApiToken,
 	persistDoconchainApiToken,
 } from "./lib/doconchain-api-token-store.js"
 import {
@@ -447,11 +449,10 @@ export class DoconchainAdapterService {
 			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenOutageUntil.delete(key)
 		}
 		await invalidatePersistedDoconchainApiTokensForEmail(prefix)
-		if (removed > 0) {
-			this.log.warn(
-				`DC token cache cleared email=${email} entries=${removed} (next getAccessToken remints and can SESSION-END open tabs)`
-			)
-		}
+		this.logTokenDecision(
+			`DC token cache cleared email=${email} memoryEntries=${removed} (next getAccessToken remints and can SESSION-END open tabs)`,
+			"warn"
+		)
 	}
 
 	private sleepMs(ms: number): Promise<void> {
@@ -557,6 +558,97 @@ export class DoconchainAdapterService {
 		return `${email.toLowerCase()}::${keyFingerprint}`
 	}
 
+	/**
+	 * Dual Nest Logger + console so `pnpm dev:backend` terminals show token reuse/remint decisions.
+	 * Do not log full bearers here — use {@link formatBearerForLogs} when needed.
+	 */
+	private logTokenDecision(message: string, level: "log" | "warn" = "log"): void {
+		if (level === "warn") {
+			this.log.warn(message)
+		} else {
+			this.log.log(message)
+		}
+		// eslint-disable-next-line no-console -- intentional dual logging for DC token reuse debugging
+		console.log(`[DocOnChainToken] ${message}`)
+	}
+
+	private cachedTokenStillValid(
+		cached: TokenCacheEntry | undefined,
+		now: number,
+		opts: { rateLimited: boolean }
+	): cached is TokenCacheEntry {
+		if (!cached || now >= cached.expiresAtMs) return false
+		if (opts.rateLimited) return true
+		return now < cached.expiresAtMs - 30_000
+	}
+
+	/**
+	 * `POST /api/v2/auth/verify?user_type=ENTERPRISE_API` — confirm a persisted Bearer is still
+	 * accepted by DocOnChain before reuse. Reminting without this would revoke a still-valid token.
+	 *
+	 * - `valid` — 2xx
+	 * - `invalid` — 401 (remint)
+	 * - `skipped` — missing invite code / mock token / network / non-401 errors (fail-open: keep token)
+	 */
+	private async verifyEnterpriseApiToken(token: string): Promise<"valid" | "invalid" | "skipped"> {
+		const inviteCode = env.DOCONCHAIN_ORG_INVITE_CODE?.trim()
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!inviteCode || !baseUrl || token.startsWith("mock_dc_token_")) {
+			this.logTokenDecision(
+				`DC auth/verify skipped reason=${
+					!inviteCode
+						? "missing_DOCONCHAIN_ORG_INVITE_CODE"
+						: !baseUrl
+							? "missing_DOCONCHAIN_API_URL"
+							: "mock_token"
+				} token=${this.formatBearerForLogs(token)}`
+			)
+			return "skipped"
+		}
+
+		try {
+			const res = await fetch(
+				`${baseUrl.replace(/\/$/, "")}/api/v2/auth/verify?user_type=ENTERPRISE_API`,
+				{
+					method: "POST",
+					headers: {
+						Authorization: `Bearer ${token}`,
+						"Content-Type": "application/json",
+						Accept: "application/json",
+					},
+					body: JSON.stringify({ org_invite_code: inviteCode }),
+				}
+			)
+			if (res.status === 401) {
+				this.logTokenDecision(
+					`DC auth/verify invalid (401) token=${this.formatBearerForLogs(token)}`,
+					"warn"
+				)
+				return "invalid"
+			}
+			if (res.ok) {
+				this.logTokenDecision(
+					`DC auth/verify valid status=${res.status} token=${this.formatBearerForLogs(token)}`
+				)
+				return "valid"
+			}
+			const snippet = (await res.text()).slice(0, 160)
+			this.logTokenDecision(
+				`DC auth/verify unexpected status=${res.status} body=${snippet} (fail-open: reuse token)`,
+				"warn"
+			)
+			return "skipped"
+		} catch (err) {
+			this.logTokenDecision(
+				`DC auth/verify failed (fail-open: keeping cached token): ${
+					err instanceof Error ? err.message : String(err)
+				}`,
+				"warn"
+			)
+			return "skipped"
+		}
+	}
+
 	private async mintAndCacheTokenForEmail(
 		email: string,
 		baseUrl: string,
@@ -565,7 +657,10 @@ export class DoconchainAdapterService {
 	): Promise<{ token: string } | { failure: string }> {
 		const cacheKey = this.tokenCacheKey(email, clientKey)
 		const inflight = this.tokenMintInflight.get(cacheKey)
-		if (inflight) return inflight
+		if (inflight) {
+			this.logTokenDecision(`DC token mint coalesced (inflight) email=${email}`)
+			return inflight
+		}
 
 		const work = this.mintAndCacheTokenForEmailUncoalesced(email, baseUrl, clientKey, clientSecret)
 		this.tokenMintInflight.set(cacheKey, work)
@@ -598,8 +693,50 @@ export class DoconchainAdapterService {
 		const rateLimited = now < rateLimitUntil
 		const cached = this.tokenCache.get(cacheKey)
 
-		// Always call POST /api/v2/generate/token. Cached / Postgres bearers can stay
-		// accepted locally after DocOnChain has already revoked them.
+		if (this.cachedTokenStillValid(cached, now, { rateLimited })) {
+			const expiresInSec = Math.max(0, Math.floor((cached.expiresAtMs - now) / 1000))
+			this.logTokenDecision(
+				`DC token memory cache hit email=${email} expiresInSec=${expiresInSec} token=${this.formatBearerForLogs(cached.token)}`
+			)
+			return { token: cached.token }
+		}
+
+		// Shared Postgres store — survive process restarts / multi-worker without reminting
+		// (remint revokes prior DocOnChain api_tokens and kills open plot/sign tabs).
+		if (!rateLimited) {
+			const persisted = await loadPersistedDoconchainApiToken({ email, clientKey })
+			if (persisted && this.cachedTokenStillValid(persisted, now, { rateLimited: false })) {
+				const verify = await this.verifyEnterpriseApiToken(persisted.token)
+				if (verify === "invalid") {
+					this.logTokenDecision(
+						`DC token DB cache rejected by auth/verify email=${email}; clearing and reminting`,
+						"warn"
+					)
+					this.tokenCache.delete(cacheKey)
+					await invalidatePersistedDoconchainApiTokensForEmail(email)
+				} else {
+					this.tokenCache.set(cacheKey, {
+						token: persisted.token,
+						expiresAtMs: persisted.expiresAtMs,
+					})
+					const expiresInSec = Math.max(
+						0,
+						Math.floor((persisted.expiresAtMs - now) / 1000)
+					)
+					this.logTokenDecision(
+						`DC token DB cache hit email=${email} verify=${verify} expiresInSec=${expiresInSec} token=${this.formatBearerForLogs(persisted.token)}`
+					)
+					return { token: persisted.token }
+				}
+			} else if (!persisted) {
+				this.logTokenDecision(`DC token cache miss (no DB row) email=${email}; will mint`)
+			} else {
+				this.logTokenDecision(
+					`DC token DB row expired email=${email}; will mint`,
+					"warn"
+				)
+			}
+		}
 
 		if (rateLimited && !cached) {
 			const waitMs = Math.min(rateLimitUntil - now, 60_000)
@@ -610,6 +747,9 @@ export class DoconchainAdapterService {
 		}
 
 		for (let attempt = 0; attempt < 2; attempt++) {
+			this.logTokenDecision(
+				`DC token minting via /generate/token email=${email} attempt=${attempt + 1}`
+			)
 			const result = await this.requestGenerateToken(endpoint, clientKey, clientSecret, email)
 			if (result.ok) {
 				const jwtExp = parseJwtExpMs(result.token)
@@ -625,12 +765,13 @@ export class DoconchainAdapterService {
 				})
 
 				if (this.isSensitiveLoggingEnabled()) {
-					this.log.warn(
-						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
+					this.logTokenDecision(
+						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`,
+						"warn"
 					)
 				} else {
-					this.log.log(
-						`DC token minted email=${email} jwtExp=${jwtExp ? "yes" : "opaque/6mo"} token=${this.formatBearerForLogs(result.token)}`
+					this.logTokenDecision(
+						`DC token minted (cache miss) email=${email} jwtExp=${jwtExp ? "yes" : "opaque/6mo"} token=${this.formatBearerForLogs(result.token)}`
 					)
 				}
 				return { token: result.token }
@@ -676,9 +817,13 @@ export class DoconchainAdapterService {
 	/**
 	 * Bearer for DocOnChain API.
 	 *
-	 * Always mints via `POST /api/v2/generate/token` (in-process / Postgres reuse is skipped).
-	 * Concurrent mints for the same email+client are coalesced. DocOnChain revokes the previous
-	 * `api_tokens` row for that client/user, which can SESSION-END open plot/sign tabs.
+	 * **One JWT per DocOnChain user email** is cached in-process and in Postgres
+	 * (`doconchain_api_tokens`) and reused until near JWT expiry (or until
+	 * {@link clearTokenCacheForEmail} after a 401). On DB hydrate, tokens are checked with
+	 * `POST /api/v2/auth/verify` when `DOCONCHAIN_ORG_INVITE_CODE` is set; 401 clears and remints.
+	 * Reminting via `POST /api/v2/generate/token` revokes prior tokens for that api_client and kills open
+	 * DocOnChain browser sessions (short sign/plot links die → SESSION ENDED).
+	 * Concurrent mints for the same email+client are coalesced.
 	 *
 	 * ENPs who belong to a Quanby firm linked to a DocOnChain sub-org mint JWTs with that
 	 * sub-org's stored `client_key` / `client_secret` via `POST …/api/v2/generate/token`.
@@ -4510,20 +4655,28 @@ export class DoconchainAdapterService {
 		return looksLikePdfStrictlyMissingDoconchainNotarialSeal(buf)
 	}
 
-	/** Vault `GET …/items/{uuid}/download` — accept only sealed export evidence (seal or /Encrypt). */
-	private isVaultDownloadAcceptable(buf: Buffer): boolean {
+	/** Vault `GET …/items/{uuid}/download` — accept sealed export evidence (seal or /Encrypt). */
+	private isVaultDownloadAcceptable(buf: Buffer, trustPublished = false): boolean {
 		if (buf.length < 256) return false
 		if (pdfLooksLikeDoconchainCertificateOfCompletion(buf)) return false
 		if (pdfHasBlankNotarialTemplateLines(buf)) return false
 		if (pdfHasQlegalFooterWithoutDoconchainSeal(buf)) return false
-		return pdfHasDoconchainSealedExportEvidence(buf)
+		if (pdfHasDoconchainSealedExportEvidence(buf)) return true
+		// Completed projects: seal text may live in compressed streams we cannot scan.
+		return trustPublished && isAcceptableSealedNotarizedPdf(buf, true)
 	}
 
 	/** When the source URL is a sign-only file, require seal text or password encryption — never page count. */
-	private isDownloadedNotarizedPdfAcceptable(buf: Buffer, sourceUrl: string): boolean {
+	private isDownloadedNotarizedPdfAcceptable(
+		buf: Buffer,
+		sourceUrl: string,
+		trustPublished = false
+	): boolean {
 		if (this.isInterimSignOnlyNotarizedPdf(buf)) return false
+		if (pdfHasDoconchainSealedExportEvidence(buf)) return true
+		if (trustPublished) return isAcceptableSealedNotarizedPdf(buf, true)
 		if (!this.isLikelyInterimSignedWithoutNotarialSeal(sourceUrl)) {
-			return pdfHasDoconchainSealedExportEvidence(buf)
+			return false
 		}
 		return pdfHasDoconchainNotarialSeal(buf) || pdfBufferLooksEncrypted(buf)
 	}
@@ -4536,9 +4689,15 @@ export class DoconchainAdapterService {
 		tryVault?: boolean
 		/** When true, bypass URL/bytes cache and scan vault more aggressively (user-initiated view). */
 		forceVaultScan?: boolean
+		/**
+		 * When true (QuickSign `completed`), accept published PDFs whose seal text is not
+		 * readable in a latin1 scan (compressed streams) — used by notarial-book View.
+		 */
+		trustPublished?: boolean
 	}): Promise<Buffer | null> {
 		const projectUuid = args.projectUuid.trim()
 		if (!projectUuid || args.token.startsWith("mock_dc_token_")) return null
+		const trustPublished = args.trustPublished === true
 
 		if (!args.forceVaultScan) {
 			const cached = await readNotarizedPdfBytesCache(projectUuid)
@@ -4555,7 +4714,7 @@ export class DoconchainAdapterService {
 			try {
 				const buf = await this.fetchPdfBytesFromUrl(url, args.token)
 				if (!buf || buf.length < 5 || buf.subarray(0, 4).toString("ascii") !== "%PDF") return null
-				if (!this.isDownloadedNotarizedPdfAcceptable(buf, url)) {
+				if (!this.isDownloadedNotarizedPdfAcceptable(buf, url, trustPublished)) {
 					return null
 				}
 				await writeNotarizedPdfBytesCache(projectUuid, buf)
@@ -4588,7 +4747,7 @@ export class DoconchainAdapterService {
 				})
 				if (!buf) continue
 				if (buf.length < 5 || buf.subarray(0, 4).toString("ascii") !== "%PDF") continue
-				if (!this.isVaultDownloadAcceptable(buf)) continue
+				if (!this.isVaultDownloadAcceptable(buf, trustPublished)) continue
 				await writeNotarizedPdfBytesCache(projectUuid, buf)
 				return buf
 			}

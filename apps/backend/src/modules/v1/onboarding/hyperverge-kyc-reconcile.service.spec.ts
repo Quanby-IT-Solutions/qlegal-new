@@ -1,13 +1,43 @@
+import {
+	HypervergeRateLimitError,
+	HypervergeTransactionNotFoundError,
+} from "@/services/hyperverge/hyperverge-kyc-logs.service"
+
 import { HypervergeKycReconcileService } from "./hyperverge-kyc-reconcile.service"
 
 jest.mock("@/config/env.config", () => ({
 	env: {},
 }))
 
-jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
-	__esModule: true,
-	HypervergeKycLogsService: class HypervergeKycLogsService {},
+jest.mock("@/services/hyperverge/hyperverge-kyc-logs-retry", () => ({
+	sleepMs: jest.fn(async () => undefined),
 }))
+
+jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => {
+	class HypervergeTransactionNotFoundError extends Error {
+		readonly transactionId: string
+		readonly status: number
+		constructor(transactionId: string, status: number, body: string) {
+			super(`HyperVerge Logs API error: ${status} - ${body}`)
+			this.name = "HypervergeTransactionNotFoundError"
+			this.transactionId = transactionId
+			this.status = status
+		}
+	}
+	class HypervergeRateLimitError extends Error {
+		readonly status = 429
+		constructor(body: string) {
+			super(`HyperVerge Logs API error: 429 - ${body}`)
+			this.name = "HypervergeRateLimitError"
+		}
+	}
+	return {
+		__esModule: true,
+		HypervergeKycLogsService: class HypervergeKycLogsService {},
+		HypervergeTransactionNotFoundError,
+		HypervergeRateLimitError,
+	}
+})
 
 jest.mock("./hyperverge-webhook.service", () => ({
 	__esModule: true,
@@ -192,5 +222,68 @@ describe("HypervergeKycReconcileService", () => {
 		})
 		expect(handleVerifiedJsonPayload).toHaveBeenCalledTimes(3)
 		expect(result).toEqual({ scanned: 4, applied: 3, skipped: 1, failed: 0 })
+	})
+
+	it("skips HyperVerge transaction-not-found without counting as failed", async () => {
+		mockSelectBatches([
+			{
+				id: "missing-row",
+				hvTransactionId: "missing-1",
+				status: "needs_review",
+				rawResponseJson: { workflowKind: "onboarding" },
+			},
+		])
+		getKycLogs.mockRejectedValue(
+			new HypervergeTransactionNotFoundError("missing-1", 400, '{"error":"TransactionId not found"}')
+		)
+
+		const result = await service.reconcileStuckTransactions()
+		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
+		expect(result).toEqual({ scanned: 1, applied: 0, skipped: 1, failed: 0 })
+		expect(mockDb.update).toHaveBeenCalled()
+	})
+
+	it("aborts the batch on HyperVerge rate limit and skips artifact reconcile", async () => {
+		const { syncKycArtifactsFromHyperverge } = require("./lib/sync-kyc-artifacts-from-hyperverge")
+		mockSelectBatches(
+			[
+				{
+					id: "rl-row",
+					hvTransactionId: "rl-1",
+					status: "needs_review",
+					rawResponseJson: { workflowKind: "onboarding" },
+				},
+				{
+					id: "next-row",
+					hvTransactionId: "next-1",
+					status: "needs_review",
+					rawResponseJson: { workflowKind: "onboarding" },
+				},
+			],
+			[],
+			[],
+			[
+				{
+					id: "artifact-row",
+					hvTransactionId: "art-1",
+					userId: "u1",
+					status: "success",
+					rawResponseJson: { workflowKind: "onboarding" },
+				},
+			]
+		)
+		getKycLogs.mockRejectedValue(new HypervergeRateLimitError('{"message":"Requests rate limit exceeded"}'))
+
+		const result = await service.reconcileStuckTransactions()
+		expect(getKycLogs).toHaveBeenCalledTimes(1)
+		expect(getKycLogs).toHaveBeenCalledWith("rl-1")
+		expect(syncKycArtifactsFromHyperverge).not.toHaveBeenCalled()
+		expect(result).toEqual({
+			scanned: 2,
+			applied: 0,
+			skipped: 0,
+			failed: 1,
+			abortedForRateLimit: true,
+		})
 	})
 })
