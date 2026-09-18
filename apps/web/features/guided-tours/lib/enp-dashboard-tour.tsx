@@ -65,7 +65,7 @@ export const enpDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.chat,
-			title: "Messages",
+			title: "QChat",
 			content:
 				"Chat directly with clients to clarify documents and coordinate sessions. Unread messages show a badge on this item.",
 			selector: `#${tourAnchors.enpSidebarMessages}`,

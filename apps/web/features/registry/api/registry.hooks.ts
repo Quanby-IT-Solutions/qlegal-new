@@ -83,6 +83,17 @@ export function useRecordIncompleteActMutation() {
 	})
 }
 
+export function useVoidRegistryActMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (actId: string) => (orpcClient as any).registry.voidAct({ id: actId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
+			await queryClient.invalidateQueries({ queryKey: api.registry.stats.key() })
+		},
+	})
+}
+
 export function useEnbAccessRequestsQuery(enabled = true) {
 	return useQuery<EnbAccessRequest[]>({
 		...api.registry.listEnbAccessRequests.queryOptions({
