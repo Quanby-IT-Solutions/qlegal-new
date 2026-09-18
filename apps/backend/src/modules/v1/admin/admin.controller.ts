@@ -651,6 +651,18 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.listCtcRequests)
+	async listCtcRequests(@Req() req: Request) {
+		return implement(v1.admin.listCtcRequests).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return { items: [], total: 0, limit: input.limit, offset: input.offset }
+			}
+			applyCommonScenario(scenario, "CTC requests")
+			return this.service.listCtcRequests(input)
+		})
+	}
+
 	@Implement(v1.admin.cancellationAnalytics)
 	async cancellationAnalytics(@Req() req: Request) {
 		return implement(v1.admin.cancellationAnalytics).handler(async ({ input }) => {

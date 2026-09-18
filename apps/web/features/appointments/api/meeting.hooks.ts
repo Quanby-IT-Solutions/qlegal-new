@@ -475,24 +475,28 @@ export function useListMeetingDocumentSignersQuery(
 	documentId: string | undefined,
 	options?: { pollWhileSigning?: boolean }
 ) {
+	const pollWhileSigning = Boolean(options?.pollWhileSigning)
+	// While parties are signing, sync DocOnChain on each fetch — WS alone does not observe
+	// external DocOnChain completions until something polls with `awaitDoconchainSync`.
+	// Without it the endpoint answers from stored rows and never asks the provider, so a
+	// poll could not discover a signature, which is the whole point of polling here. The
+	// server throttles the provider read to once every 8s, so asking on every poll costs
+	// one vendor call, not one each.
+	const awaitDoconchainSync = pollWhileSigning
 
 	return useQuery({
 		...api.session.listMeetingDocumentSigners.queryOptions({
 			input: {
 				meetingId: meetingId ?? "__skip__",
 				documentId: documentId ?? "__skip__",
-				// Without this the endpoint answers from stored rows and never asks the
-				// provider, so a poll could not discover a signature — which is the whole
-				// point of polling here. The server throttles the provider read to once
-				// every 8s, so asking on every poll costs one vendor call, not one each.
-				awaitDoconchainSync: true,
+				...(awaitDoconchainSync ? { awaitDoconchainSync: true } : {}),
 			},
 		}),
 		enabled: Boolean(meetingId && documentId),
 		staleTime: 5 * 1000,
 		refetchOnMount: "always",
 		refetchInterval: query => {
-			if (!options?.pollWhileSigning) return false
+			if (!pollWhileSigning) return false
 			if (typeof document !== "undefined" && document.visibilityState === "hidden") return false
 			const data = query.state.data as
 				| {
@@ -501,6 +505,7 @@ export function useListMeetingDocumentSignersQuery(
 						doconchainProjectUuid?: string | null
 						totalCount?: number
 						notarizedPdfReady?: boolean
+						signedCount?: number
 				  }
 				| undefined
 			// **No data is not the same as "nothing to poll for"** (`WN-224`). A query in an
@@ -524,6 +529,11 @@ export function useListMeetingDocumentSignersQuery(
 			// The interval is not stretched for a connected socket either. The polling
 			// client is the one that *discovers* the change; the socket only relays that
 			// discovery to everyone else. Slowing the discoverer slows everyone.
+			//
+			// Kept over dev's socket-aware variant on merge: that reintroduces the stretch
+			// (`socketConnected ? 8_000 : 5_000`) this reasoning rejects, and drops the
+			// `totalCount === 0` case, which is the pre-assignment window where the notary
+			// has not named signers yet.
 			if (data.totalCount === 0) return 10_000
 			if (!data.completed) return 4_000
 			if (!data.notarizedPdfReady) return 15_000
@@ -570,6 +580,17 @@ export function useMeetingSigningUpdatedSync(
 				void queryClient.invalidateQueries({
 					queryKey: api.session.listMeetingDocumentSigners.key({
 						input: { meetingId, documentId },
+					}),
+				})
+				// Also refetch the syncing variant used while parties are still signing.
+				void queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSigners.key({
+						input: { meetingId, documentId, awaitDoconchainSync: true },
+					}),
+				})
+				void queryClient.refetchQueries({
+					queryKey: api.session.listMeetingDocumentSigners.key({
+						input: { meetingId, documentId, awaitDoconchainSync: true },
 					}),
 				})
 				void queryClient.invalidateQueries({

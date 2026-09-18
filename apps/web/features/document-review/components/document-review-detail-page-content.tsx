@@ -39,7 +39,6 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	useCancelDocumentReviewRequestMutation,
-	useClaimDocumentReviewRequestMutation,
 	useDocumentReviewRequestQuery,
 } from "../api/document-review.hooks"
 import {
@@ -62,7 +61,9 @@ import {
 } from "../lib/ren-signer-meeting-schedules"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
+import { DocumentReviewOffersDialog } from "./document-review-offers-dialog"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
+import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 
@@ -127,7 +128,7 @@ function statusDescription(request: DocumentReviewRequest, isEnp: boolean): stri
 	}
 	if (request.status === "approved") return "The quote has been accepted."
 	if (request.status === "pending") return "The ENP is reviewing this upload."
-	if (request.status === "open") return "This upload is waiting to be claimed."
+	if (request.status === "open") return "Notaries can send competing quotes while the timer runs."
 	return request.declineReason ?? request.rejectionReason ?? "No further action is needed."
 }
 
@@ -143,7 +144,9 @@ function reviewNextAction({
 	approvedMeeting: Pick<Appointment, "status"> | undefined
 }): string {
 	if (request.status === "open") {
-		return isEnp ? "Claim this upload and prepare a quote." : "Wait for an ENP to claim the upload."
+		return isEnp
+			? "View the documents and send a quote before the timer ends."
+			: "Wait for notary offers, then accept one to continue."
 	}
 	if (request.status === "pending") {
 		return isEnp && isAssignedEnp
@@ -245,9 +248,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
-	const claimMutation = useClaimDocumentReviewRequestMutation()
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
+	const [offersOpen, setOffersOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
 	const claimAndQuoteHandledRef = React.useRef(false)
@@ -297,7 +300,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 		if (requestQ.isError || !request) {
 			claimAndQuoteHandledRef.current = true
-			toast.error("Could not open this upload for claiming.")
+			toast.error("Could not open this upload.")
 			clearClaimAndQuoteParam()
 			return
 		}
@@ -305,34 +308,24 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		claimAndQuoteHandledRef.current = true
 
 		if (!isEnp) {
-			toast.error("Sign in as a certified Electronic Notary to claim this upload.")
+			toast.error("Sign in as a certified Electronic Notary to quote this upload.")
 			clearClaimAndQuoteParam()
 			return
 		}
 
 		const assignedToMe = Boolean(profile?.id && request.enpId === profile.id)
 
-		void (async () => {
-			try {
-				if (request.status === "open") {
-					await claimMutation.mutateAsync(request.id)
-					toast.success("Upload claimed")
-					await requestQ.refetch()
-					setSendQuoteOpen(true)
-				} else if (request.status === "pending" && assignedToMe) {
-					setSendQuoteOpen(true)
-				} else if (assignedToMe) {
-					toast.message("This upload is already past the quote step.")
-				} else {
-					toast.error("This upload was already claimed by another notary.")
-				}
-			} catch (error) {
-				toast.error(error instanceof Error ? error.message : "Could not claim this upload")
-			} finally {
-				clearClaimAndQuoteParam()
-			}
-		})()
-		// Intentionally omit claimMutation / router — run once per claimAndQuote open.
+		if (request.status === "open") {
+			setSendQuoteOpen(true)
+		} else if (request.status === "pending" && assignedToMe) {
+			setSendQuoteOpen(true)
+		} else if (assignedToMe) {
+			toast.message("This upload is already past the quote step.")
+		} else {
+			toast.error("This upload is no longer available for quoting.")
+		}
+		clearClaimAndQuoteParam()
+		// Intentionally omit router — run once per claimAndQuote open.
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep-link handler
 	}, [
 		claimAndQuoteRequested,
@@ -373,7 +366,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const isClientForApprovedMeeting = Boolean(
 		!isEnp && profile?.id && approvedMeeting?.clientId === profile.id
 	)
-	const showClientClaimShare = !isEnp && request.status === "open"
+	const showClientClaimShare = !isEnp && request.status === "open" && !request.offersOpenUntil
+	const showMarketplaceCountdown = request.status === "open" && Boolean(request.offersOpenUntil)
 	const approvedMeetingStarted =
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
 	const childAppointmentIds = request.childAppointmentIds ?? []
@@ -427,17 +421,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			: "") ||
 		null
 
-	async function claimRequest() {
-		try {
-			await claimMutation.mutateAsync(request.id)
-			toast.success("Upload claimed")
-			await requestQ.refetch()
-			setSendQuoteOpen(true)
-		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Could not claim this upload")
-		}
-	}
-
 	async function cancelRequest() {
 		try {
 			await cancelMutation.mutateAsync(request.id)
@@ -469,6 +452,19 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				onOpenChange={setReviewQuoteOpen}
 				onResponded={() => void requestQ.refetch()}
 			/>
+			<DocumentReviewOffersDialog
+				request={request}
+				open={offersOpen}
+				onOpenChange={setOffersOpen}
+				onOfferSelected={() => {
+					setOffersOpen(false)
+					void requestQ.refetch().then(() => setReviewQuoteOpen(true))
+				}}
+				onAccepted={() => {
+					setOffersOpen(false)
+					void requestQ.refetch()
+				}}
+			/>
 			<SendReviewQuoteDialog
 				request={request}
 				open={sendQuoteOpen}
@@ -497,24 +493,29 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							</Badge>
 						</div>
 						<p className="text-muted-foreground text-sm">
-							{request.enpName ? request.enpName : "Waiting for ENP assignment"}
+							{request.enpName
+								? request.enpName
+								: request.status === "open"
+									? "Open marketplace — waiting for offers"
+									: "Waiting for ENP assignment"}
 						</p>
 					</div>
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2">
+					{!isEnp && request.status === "open" && (request.offers ?? []).some(o => o.status === "active") ? (
+						<Button type="button" onClick={() => setOffersOpen(true)}>
+							Review offers
+						</Button>
+					) : null}
 					{!isEnp && request.status === "quote_sent" ? (
 						<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
 							Review quote
 						</Button>
 					) : null}
 					{isEnp && request.status === "open" ? (
-						<Button
-							type="button"
-							onClick={() => void claimRequest()}
-							disabled={claimMutation.isPending}
-						>
-							{claimMutation.isPending ? "Claiming..." : "Claim upload"}
+						<Button type="button" onClick={() => setSendQuoteOpen(true)}>
+							Send quote
 						</Button>
 					) : null}
 					{isEnp && request.status === "pending" ? (
@@ -591,6 +592,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 			<div className="grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
 				<div className="space-y-4">
+					{showMarketplaceCountdown ? (
+						<MarketplaceOfferCountdown
+							offersOpenUntil={request.offersOpenUntil}
+							isEnp={isEnp}
+							hasActiveOffers={(request.offers ?? []).some(o => o.status === "active")}
+						/>
+					) : null}
 					<Card>
 						<CardHeader>
 							<CardTitle>Upload details</CardTitle>

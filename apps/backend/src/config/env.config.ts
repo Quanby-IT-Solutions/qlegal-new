@@ -208,6 +208,11 @@ export const env = createEnv({
 		TLPE_AUTHORIZATION: z.string().optional(),
 		TLPE_SECRET: z.string().optional(),
 		TLPE_API_URL: z.string().url().optional(),
+		/**
+		 * Checkout JWT alg. Default HS256 (required for current AltPayNet live + test merchants).
+		 * Set RS256 only if AltPayNet confirms RSA verification for this merchant.
+		 */
+		TLPE_JWT_ALGORITHM: z.enum(["HS256", "RS256"]).optional(),
 		/** Dynamic Easy Payment Link URL from AltPayNet (required for TLPE meeting/CTC payments). */
 		TLPE_PAYMENT_LINK_URL: z.string().url().optional(),
 		/** Optional payment option code from GET /options (e.g. QRPH brand JWT) */

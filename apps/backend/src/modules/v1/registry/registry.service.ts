@@ -2785,15 +2785,15 @@ export class RegistryService {
 
 	private async loadPdfBytesForRegistryAct(
 		enpUserId: string,
-		row: typeof registryActs.$inferSelect,
-		opts?: { forScSync?: boolean }
+		row: typeof registryActs.$inferSelect
 	): Promise<{ bytes: Buffer; fileName: string } | null> {
 		const { documentFileObjectId } = parseRegistryActDescription(row.description)
 		const title = row.title.trim() || "notarized_document.pdf"
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
 
 		let url = row.documentUrl?.trim()
-		if (!opts?.forScSync && !url?.startsWith("http") && documentFileObjectId) {
+		// Resolve notarized PDF when we only have a file object id (common on Sync button).
+		if (!url?.startsWith("http") && documentFileObjectId) {
 			url =
 				(await this.resolveNotarizedPdfUrlForRegistryAct(
 					enpUserId,
@@ -2932,7 +2932,7 @@ export class RegistryService {
 						return { actId, success: true, error: null } as const
 					}
 
-					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row, { forScSync: true })
+					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row)
 					const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 					const meetingDocumentType = await this.loadMeetingDocumentTypeForAct(
 						row.appointmentId,

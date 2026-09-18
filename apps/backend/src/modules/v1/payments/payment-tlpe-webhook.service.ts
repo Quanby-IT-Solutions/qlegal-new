@@ -182,6 +182,21 @@ export class PaymentTlpeWebhookService {
 			return
 		}
 
+		if (intent.purpose === "wallet_topup") {
+			const succeededIntent = alreadySucceeded
+				? intent
+				: {
+						...intent,
+						status: "succeeded" as const,
+					}
+			await this.wallet.creditFromSucceededTopUp(succeededIntent)
+			this.events.emitToUser(intent.userId, "wallet:topup-updated", {
+				paymentIntentId: intent.id,
+				status: "succeeded" as const,
+			})
+			return
+		}
+
 		if (intent.purpose === "document_upload_limit") {
 			if (alreadySucceeded) return
 			this.events.emitToUser(intent.userId, "document-review:upload-limit-payment-updated", {

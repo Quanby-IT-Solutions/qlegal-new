@@ -46,6 +46,8 @@ import {
 	type AdminEnpPartnerApplication,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
+	type AdminListCtcRequestsInput,
+	type AdminListCtcRequestsResult,
 	type AdminListEnpPartnerApplicationsInput,
 	type AdminListPartnerOrdersInput,
 	type AdminListSalesLeadsInput,
@@ -84,6 +86,7 @@ import {
 	clientTokenLedger,
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInvites,
+	enbAccessRequests,
 	enpPartnerApplications,
 	enpProfiles,
 	fileObjects,
@@ -4334,6 +4337,130 @@ export class AdminService {
 			})
 		}
 		return out.sort((a, b) => b.totalActs - a.totalActs)
+	}
+
+	async listCtcRequests(input: AdminListCtcRequestsInput): Promise<AdminListCtcRequestsResult> {
+		const filters: SQL[] = [eq(enbAccessRequests.certifiedTrueCopy, true)]
+		if (input.outcome) {
+			filters.push(eq(enbAccessRequests.outcome, input.outcome))
+		}
+		const where = and(...filters)
+
+		const [totalRow, rows] = await Promise.all([
+			db.select({ n: count() }).from(enbAccessRequests).where(where),
+			db
+				.select({
+					id: enbAccessRequests.id,
+					enpUserId: enbAccessRequests.enpUserId,
+					requesterUserId: enbAccessRequests.requesterUserId,
+					requesterName: enbAccessRequests.requesterName,
+					registryActId: enbAccessRequests.registryActId,
+					bookNo: enbAccessRequests.bookNo,
+					appointmentId: enbAccessRequests.appointmentId,
+					requestType: enbAccessRequests.requestType,
+					lawfulPurpose: enbAccessRequests.lawfulPurpose,
+					requesterPaymentMethod: enbAccessRequests.requesterPaymentMethod,
+					paymentIntentId: enbAccessRequests.paymentIntentId,
+					outcome: enbAccessRequests.outcome,
+					refusalReason: enbAccessRequests.refusalReason,
+					requestedAt: enbAccessRequests.requestedAt,
+					decidedAt: enbAccessRequests.decidedAt,
+					registryActTitle: registryActs.title,
+					entryNumber: registryActs.entryNumber,
+					actNumber: registryActs.actNumber,
+					paymentStatus: paymentIntents.status,
+				})
+				.from(enbAccessRequests)
+				.leftJoin(registryActs, eq(enbAccessRequests.registryActId, registryActs.id))
+				.leftJoin(paymentIntents, eq(enbAccessRequests.paymentIntentId, paymentIntents.id))
+				.where(where)
+				.orderBy(desc(enbAccessRequests.requestedAt))
+				.limit(input.limit)
+				.offset(input.offset),
+		])
+
+		const enpIds = [...new Set(rows.map(row => row.enpUserId))]
+		const enpNameById = new Map<string, string>()
+		if (enpIds.length > 0) {
+			const [enpRows, userRows] = await Promise.all([
+				db
+					.select({
+						userId: enpProfiles.userId,
+						prefix: enpProfiles.prefix,
+						firstName: enpProfiles.firstName,
+						lastName: enpProfiles.lastName,
+						suffix: enpProfiles.suffix,
+					})
+					.from(enpProfiles)
+					.where(inArray(enpProfiles.userId, enpIds)),
+				db
+					.select({ id: users.id, name: users.name })
+					.from(users)
+					.where(inArray(users.id, enpIds)),
+			])
+			for (const u of userRows) {
+				enpNameById.set(u.id, u.name)
+			}
+			for (const e of enpRows) {
+				const formatted = [e.prefix, e.firstName, e.lastName, e.suffix]
+					.filter(Boolean)
+					.join(" ")
+					.trim()
+				if (formatted) enpNameById.set(e.userId, formatted)
+			}
+		}
+
+		const needsSucceededLookup = rows.filter(
+			row =>
+				row.requesterPaymentMethod === "online" &&
+				row.paymentStatus !== "succeeded" &&
+				Boolean(row.id)
+		)
+		const succeededByRequestId = new Set<string>()
+		if (needsSucceededLookup.length > 0) {
+			const requestIds = needsSucceededLookup.map(row => row.id)
+			const succeededRows = await db
+				.select({ enbAccessRequestId: paymentIntents.enbAccessRequestId })
+				.from(paymentIntents)
+				.where(
+					and(
+						inArray(paymentIntents.enbAccessRequestId, requestIds),
+						eq(paymentIntents.provider, "tlpe"),
+						eq(paymentIntents.status, "succeeded")
+					)
+				)
+			for (const row of succeededRows) {
+				if (row.enbAccessRequestId) succeededByRequestId.add(row.enbAccessRequestId)
+			}
+		}
+
+		return {
+			items: rows.map(row => ({
+				id: row.id,
+				enpUserId: row.enpUserId,
+				enpName: enpNameById.get(row.enpUserId) ?? "ENP",
+				requesterUserId: row.requesterUserId,
+				requesterName: row.requesterName,
+				registryActId: row.registryActId,
+				registryActTitle: row.registryActTitle ?? null,
+				entryNumber: row.entryNumber ?? row.actNumber ?? null,
+				bookNo: row.bookNo,
+				appointmentId: row.appointmentId,
+				requestType: row.requestType,
+				lawfulPurpose: row.lawfulPurpose,
+				requesterPaymentMethod: row.requesterPaymentMethod ?? null,
+				ctcPaymentStatus: succeededByRequestId.has(row.id)
+					? "succeeded"
+					: (row.paymentStatus ?? null),
+				outcome: row.outcome,
+				refusalReason: row.refusalReason,
+				requestedAt: row.requestedAt.toISOString(),
+				decidedAt: row.decidedAt?.toISOString() ?? null,
+			})),
+			total: totalRow[0]?.n ?? 0,
+			limit: input.limit,
+			offset: input.offset,
+		}
 	}
 
 	async cancellationAnalytics(

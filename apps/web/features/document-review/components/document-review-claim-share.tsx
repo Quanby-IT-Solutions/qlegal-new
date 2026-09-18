@@ -13,8 +13,8 @@ import { buildDocumentReviewClaimAndQuoteUrl } from "../lib/document-review-clai
 type DocumentReviewClaimShareVariant = "panel" | "compact"
 
 /**
- * Client share surface: QR + copy link for certified ENPs.
- * Opening the link claims the upload (if still open) and opens Send quote.
+ * Client share surface: QR + copy link for certified ENPs (directed / firm flows).
+ * Opening the link opens Send quote for marketplace or assigned uploads.
  */
 export function DocumentReviewClaimShare({
 	reviewRequestId,
@@ -47,20 +47,20 @@ export function DocumentReviewClaimShare({
 			<div className={cn("mt-3 flex flex-col gap-3 sm:flex-row sm:items-center", className)}>
 				<MeetingPaymentQrCanvas
 					payload={shareUrl}
-					label="QR code for notary to claim this upload"
+					label="QR code for notary to open this upload"
 					width={112}
 					className="shrink-0"
 				/>
 				<div className="min-w-0 flex-1 space-y-2">
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Share this QR or link with your notary. When they open it, they claim the upload and can
-						send a quote right away.
+						Share this QR or link with your notary. When they open it, they can send a quote right
+						away.
 					</p>
 					<div className="flex gap-2">
 						<Input
 							readOnly
 							value={shareUrl}
-							aria-label="Claim link for notary"
+							aria-label="Quote link for notary"
 							className="h-8 font-mono text-[11px]"
 						/>
 						<Button type="button" variant="outline" size="sm" onClick={() => void copyLink()}>
@@ -76,11 +76,11 @@ export function DocumentReviewClaimShare({
 		<div className={cn("flex flex-col items-center gap-3 pt-1", className)}>
 			<MeetingPaymentQrCanvas
 				payload={shareUrl}
-				label="QR code for notary to claim this upload"
+				label="QR code for notary to open this upload"
 				width={160}
 			/>
 			<p className="text-muted-foreground text-center text-xs leading-relaxed">
-				Share with your notary. Opening this link claims the upload and opens Send quote.
+				Share with your notary. Opening this link opens Send quote.
 			</p>
 			<div className="flex w-full gap-2">
 				<Input

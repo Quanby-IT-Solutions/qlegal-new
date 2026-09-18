@@ -46,6 +46,10 @@ import { downloadReviewFile } from "../lib/review-file-actions"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import {
+	MarketplaceOfferCountdown,
+	marketplaceOfferWindowOpen,
+} from "./marketplace-offer-countdown"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -57,9 +61,8 @@ interface DocumentReviewCardProps {
 	layout?: DocumentReviewLayout
 	onCancel?: (id: string) => void
 	cancelPending?: boolean
-	onClaim?: (id: string) => void
-	claimPending?: boolean
 	onReviewQuote?: (request: DocumentReviewRequest) => void
+	onReviewOffers?: (request: DocumentReviewRequest) => void
 	onSendQuote?: (request: DocumentReviewRequest) => void
 	onReject?: (request: DocumentReviewRequest) => void
 	onMessageClient?: (request: DocumentReviewRequest) => void
@@ -261,9 +264,8 @@ export function DocumentReviewCard({
 	layout = "list",
 	onCancel,
 	cancelPending,
-	onClaim,
-	claimPending,
 	onReviewQuote,
+	onReviewOffers,
 	onSendQuote,
 	onReject,
 	onMessageClient,
@@ -329,11 +331,11 @@ export function DocumentReviewCard({
 	const displayTitle = formatAppointmentTitleDisplay(r.title)
 	const partyLine = isEnp
 		? r.status === "open"
-			? `From ${r.clientName} · shared pool`
+			? `From ${r.clientName} · open marketplace`
 			: `From ${r.clientName}`
 		: r.enpName
 			? `To ${r.enpName}`
-			: "Waiting for a notary to claim your upload"
+			: "Waiting for notary quotes"
 
 	function viewFile(fileObjectId: string, displayName: string | null) {
 		setReviewTarget({ fileObjectId, displayName })
@@ -364,6 +366,10 @@ export function DocumentReviewCard({
 		}
 	}
 
+	const activeOffers = (r.offers ?? []).filter(o => o.status === "active")
+	const marketplaceOpen = marketplaceOfferWindowOpen(r.offersOpenUntil)
+	const showMarketplaceCountdown = r.status === "open" && Boolean(r.offersOpenUntil)
+
 	const hasCardActions =
 		(!isEnp && (r.status === "pending" || r.status === "open" || r.status === "quote_sent")) ||
 		(isEnp && (r.status === "open" || r.status === "pending")) ||
@@ -375,6 +381,11 @@ export function DocumentReviewCard({
 			{!isEnp && (r.status === "pending" || r.status === "open") && onCancel && (
 				<Button size="sm" variant="outline" onClick={() => onCancel(r.id)} disabled={cancelPending}>
 					Cancel
+				</Button>
+			)}
+			{!isEnp && r.status === "open" && activeOffers.length > 0 && onReviewOffers && (
+				<Button size="sm" onClick={() => onReviewOffers(r)}>
+					Review offers ({activeOffers.length})
 				</Button>
 			)}
 			{!isEnp && r.status === "quote_sent" && onReviewQuote && (
@@ -392,15 +403,28 @@ export function DocumentReviewCard({
 					Messages
 				</Button>
 			)}
-			{isEnp && r.status === "open" && onClaim && (
-				<Button
-					size="sm"
-					onClick={() => onClaim(r.id)}
-					disabled={claimPending || Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
-					title={qreditGateTitle}
-				>
-					{claimPending ? "Claiming…" : "Approve"}
-				</Button>
+			{isEnp && r.status === "open" && (
+				<>
+					{detailHref ? (
+						<Link
+							href={detailHref}
+							className={buttonVariants({ size: "sm", variant: "outline" })}
+						>
+							View details
+						</Link>
+					) : null}
+					<Button
+						size="sm"
+						onClick={() => onSendQuote?.(r)}
+						disabled={
+							!marketplaceOpen ||
+							Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)
+						}
+						title={!marketplaceOpen ? "The offer window has closed" : qreditGateTitle}
+					>
+						Send quote
+					</Button>
+				</>
 			)}
 			{isEnp && r.status === "pending" && (
 				<>
@@ -427,7 +451,7 @@ export function DocumentReviewCard({
 					)}
 				</>
 			)}
-			{detailHref && !showEnpReviewQuoteLink ? (
+			{detailHref && !showEnpReviewQuoteLink && r.status !== "open" ? (
 				<Link href={detailHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
 					View details
 				</Link>
@@ -568,14 +592,24 @@ export function DocumentReviewCard({
 							/>
 						) : null}
 
+						{showMarketplaceCountdown ? (
+							<MarketplaceOfferCountdown
+								offersOpenUntil={r.offersOpenUntil}
+								isEnp={isEnp}
+								hasActiveOffers={activeOffers.length > 0}
+							/>
+						) : null}
+
 						{r.status === "open" ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
 									{isEnp
-										? "Shared with certified ENPs until claimed."
-										: "Waiting for a notary to claim. Share the QR or link below with your notary."}
+										? "View details and send a quote while the timer is running. The client chooses which offer to accept."
+										: activeOffers.length > 0
+											? `${activeOffers.length} notary offer${activeOffers.length === 1 ? "" : "s"} ready — review and accept one to continue.`
+											: "Certified notaries can send quotes for two minutes. You will see offers here as they arrive."}
 								</p>
-								{!isEnp ? (
+								{!isEnp && !r.offersOpenUntil ? (
 									<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
 								) : null}
 							</div>
@@ -660,15 +694,27 @@ export function DocumentReviewCard({
 						) : null}
 					</div>
 
+					{showMarketplaceCountdown ? (
+						<MarketplaceOfferCountdown
+							offersOpenUntil={r.offersOpenUntil}
+							isEnp={isEnp}
+							hasActiveOffers={activeOffers.length > 0}
+						/>
+					) : null}
+
 					{r.status === "open" && (
 						<ReviewCallout className="bg-muted/50">
-							<p className="font-medium">{isEnp ? "New client upload" : "Waiting for a notary"}</p>
+							<p className="font-medium">
+								{isEnp ? "Marketplace upload" : "Waiting for notary offers"}
+							</p>
 							<p className="text-muted-foreground mt-0.5">
 								{isEnp
-									? "Visible to all certified ENPs until someone claims it. Review the document(s), claim the upload, then contact the client in Messages."
-									: "Certified notaries can see your upload and will reach out when they are available. Or share the QR / link below with your notary to claim it instantly."}
+									? "View details and send a quote while the timer runs. The client accepts one offer to assign you."
+									: activeOffers.length > 0
+										? "Review the offers below and accept the notary you want."
+										: "Certified notaries can quote for two minutes. Offers appear here as they arrive."}
 							</p>
-							{!isEnp ? (
+							{!isEnp && !r.offersOpenUntil ? (
 								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
 							) : null}
 						</ReviewCallout>

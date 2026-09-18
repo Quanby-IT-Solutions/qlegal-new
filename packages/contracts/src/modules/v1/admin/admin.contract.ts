@@ -51,6 +51,8 @@ import {
 	AdminListChatbotConversationsResultSchema,
 	AdminListChatbotKnowledgeInputSchema,
 	AdminListChatbotKnowledgeResultSchema,
+	AdminListCtcRequestsInputSchema,
+	AdminListCtcRequestsResultSchema,
 	AdminListEnpPartnerApplicationsInputSchema,
 	AdminListEnpPartnerApplicationsResultSchema,
 	AdminListFirmClientInvitesSchema,
@@ -694,6 +696,16 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminRegistryOversightEntrySchema)),
+
+	listCtcRequests: oc
+		.route({
+			method: "GET",
+			path: "/admin/ctc-requests",
+			summary: "List all certified true copy requests between clients and ENPs",
+			tags: ["Admin"],
+		})
+		.input(AdminListCtcRequestsInputSchema)
+		.output(AdminListCtcRequestsResultSchema),
 
 	cancellationAnalytics: oc
 		.route({
