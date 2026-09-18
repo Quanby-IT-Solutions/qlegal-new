@@ -399,6 +399,10 @@ export const CreateUploadLimitPaymentInputSchema = z.object({
 	paymentOptionCode: z.string().min(1).optional(),
 })
 
+export const PayUploadLimitWithWalletInputSchema = z.object({
+	targetLimitMb: DocumentUploadLimitTargetMbSchema,
+})
+
 export const GetUploadLimitPaymentStatusInputSchema = z
 	.object({
 		paymentOptionCode: z.string().min(1).optional(),
@@ -422,10 +426,11 @@ export const UploadLimitPaymentStatusSchema = z.object({
 	status: PaymentIntentStatusEnum.nullable(),
 	qrCode: z.string().nullable(),
 	checkoutUrl: z.string().nullable(),
-	paymentProvider: z.literal("tlpe").optional(),
+	paymentProvider: z.enum(["tlpe", "wallet"]).optional(),
 	tlpeTestMode: z.boolean().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
 	upgradeOptions: z.array(UploadLimitUpgradeOptionSchema),
+	availableBalancePhp: z.number().int().nonnegative().optional(),
 	...PaymentSettlementFieldsSchema.shape,
 })
 
@@ -435,6 +440,7 @@ export const CreateUploadLimitPaymentResultSchema = UploadLimitPaymentStatusSche
 })
 
 export type CreateUploadLimitPaymentInput = z.infer<typeof CreateUploadLimitPaymentInputSchema>
+export type PayUploadLimitWithWalletInput = z.infer<typeof PayUploadLimitWithWalletInputSchema>
 export type UploadLimitPaymentStatus = z.infer<typeof UploadLimitPaymentStatusSchema>
 export type CreateUploadLimitPaymentResult = z.infer<typeof CreateUploadLimitPaymentResultSchema>
 

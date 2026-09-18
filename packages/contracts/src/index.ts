@@ -764,6 +764,9 @@ export {
 	ClientCancelPreviewSchema,
 	EnpWalletSchema,
 	WALLET_REFUND_MIN_PHP,
+	WALLET_TOPUP_MAX_PHP,
+	WALLET_TOPUP_MIN_PHP,
+	WALLET_TOPUP_STEP_PHP,
 	WalletApplyToQuoteInputSchema,
 	WalletApplyToQuoteResultSchema,
 	WalletListLedgerResultSchema,
@@ -775,6 +778,8 @@ export {
 } from "./modules/v1/wallet/wallet.schema.js"
 export type {
 	ClientCancelPreview,
+	CreateWalletTopUpInput,
+	CreateWalletTopUpResult,
 	EnpWallet,
 	EnpWalletLedgerEntry,
 	Wallet,
@@ -786,6 +791,7 @@ export type {
 	WalletRemoveFromQuoteResult,
 	WalletRequestRefundInput,
 	WalletRequestRefundResult,
+	WalletTopUpStatus,
 } from "./modules/v1/wallet/wallet.schema.js"
 export {
 	CreateTokenPurchaseInputSchema,

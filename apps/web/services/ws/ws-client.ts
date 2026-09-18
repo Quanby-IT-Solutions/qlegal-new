@@ -57,6 +57,11 @@ export type QlegalServerToClientEvents = {
 		tokenDebt?: number
 		paymentIntentId?: string
 	}) => void
+	/** Client: peso wallet top-up settled */
+	"wallet:topup-updated": (payload: {
+		paymentIntentId: string
+		status: "succeeded"
+	}) => void
 	"signed:ctc-payment-updated": (payload: { requestId: string; status: string }) => void
 	"enb-access:payment-updated": (payload: { requestId: string; status: string }) => void
 	"commission-hearing:payment-updated": (payload: {
@@ -261,6 +266,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("appointments:meeting-recording-added")
 	forward("appointments:meeting-recording-removed")
 	forward("tokens:balance-updated")
+	forward("wallet:topup-updated")
 	forward("signed:ctc-payment-updated")
 	forward("enb-access:payment-updated")
 	forward("document-review:pending")

@@ -1627,13 +1627,14 @@ export const paymentIntents = createTable(
 				| "token_purchase"
 				| "sub_org_token_allocation"
 				| "document_upload_limit"
+				| "wallet_topup"
 				| "other"
 			>(),
 		provider: t
 			.text("provider")
 			.notNull()
 			.default("stub")
-			.$type<"stub" | "paymongo" | "hitpay" | "tlpe" | "visa_src">(),
+			.$type<"stub" | "paymongo" | "hitpay" | "tlpe" | "visa_src" | "wallet">(),
 		appointmentId: t
 			.text("appointment_id")
 			.references(() => appointments.id, { onDelete: "set null" }),
@@ -1779,6 +1780,8 @@ export type ClientWalletLedgerEntryType =
 	| "refund_completed"
 	| "refund_rejected"
 	| "migration"
+	| "top_up"
+	| "upload_limit_purchase"
 
 /** Append-only ledger for QLegal Wallet movements. */
 export const clientWalletLedger = createTable(

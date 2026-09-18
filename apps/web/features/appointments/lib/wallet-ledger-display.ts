@@ -15,10 +15,12 @@ export function walletLedgerEntryLabel(entry: WalletLedgerEntryLike): string {
 	switch (entry.entryType) {
 		case "cancel_credit":
 			return entry.appointmentTitle
-				? `Credited from cancelled booking · ${entry.appointmentTitle}`
-				: "Credited from cancelled booking"
+				? `Cancelled booking · ${entry.appointmentTitle}`
+				: "Cancelled booking"
 		case "migration":
-			return "Wallet credit"
+			return "Wallet balance (migrated)"
+		case "top_up":
+			return "Top-up"
 		case "quote_apply":
 			return entry.appointmentTitle
 				? `Applied to quote · ${entry.appointmentTitle}`
@@ -27,6 +29,8 @@ export function walletLedgerEntryLabel(entry: WalletLedgerEntryLike): string {
 			return entry.appointmentTitle
 				? `Restored from quote · ${entry.appointmentTitle}`
 				: "Restored from a quote"
+		case "upload_limit_purchase":
+			return "Upload limit upgrade"
 		case "refund_pending":
 			return "Refund requested (pending approval)"
 		case "refund_completed":
@@ -40,15 +44,51 @@ export function walletLedgerEntryLabel(entry: WalletLedgerEntryLike): string {
 	}
 }
 
-/** Credits that still contribute to the available balance. */
-export function activeWalletCreditSources(
+/** Ledger rows that still contribute to available balance. */
+export function activeWalletBalanceSources(
 	entries: WalletLedgerEntryLike[]
 ): WalletLedgerEntryLike[] {
 	return entries.filter(
 		e =>
-			(e.entryType === "cancel_credit" || e.entryType === "migration") && (e.remainingPhp ?? 0) > 0
+			(e.entryType === "cancel_credit" ||
+				e.entryType === "migration" ||
+				e.entryType === "top_up") &&
+			(e.remainingPhp ?? 0) > 0
 	)
 }
+
+/**
+ * Human-readable summary of where available balance still comes from.
+ * Collapses duplicates (e.g. six top-ups → "Top-ups (6)").
+ */
+export function formatActiveWalletBalanceSources(
+	entries: WalletLedgerEntryLike[]
+): string | null {
+	const sources = activeWalletBalanceSources(entries)
+	if (sources.length === 0) return null
+
+	const counts = new Map<string, number>()
+	for (const entry of sources) {
+		const base =
+			entry.entryType === "top_up"
+				? "Top-up"
+				: entry.entryType === "migration"
+					? "Wallet balance (migrated)"
+					: walletLedgerEntryLabel(entry)
+		counts.set(base, (counts.get(base) ?? 0) + 1)
+	}
+
+	return [...counts.entries()]
+		.map(([label, count]) => {
+			if (count <= 1) return label
+			if (label === "Top-up") return `Top-ups (${count})`
+			return `${label} (${count})`
+		})
+		.join(" · ")
+}
+
+/** @deprecated Use activeWalletBalanceSources */
+export const activeWalletCreditSources = activeWalletBalanceSources
 
 export function formatWalletLedgerDate(iso: string): string {
 	const d = new Date(iso)
