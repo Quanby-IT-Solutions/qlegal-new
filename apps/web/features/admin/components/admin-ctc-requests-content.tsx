@@ -77,7 +77,7 @@ export function AdminCtcRequestsContent() {
 					}}
 				>
 					<SelectTrigger className="w-[160px]">
-						<SelectValue placeholder="Outcome" />
+						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
 						<SelectItem value="all">All outcomes</SelectItem>

@@ -17,14 +17,14 @@ export class HypervergeWebhookController {
 			throw new BadRequestException("Missing raw body for signature verification")
 		}
 
-		this.webhook.assertValidSignature(req.headers as Record<string, unknown>, raw)
-
 		let json: unknown
 		try {
 			json = JSON.parse(raw.toString("utf8")) as unknown
 		} catch {
 			throw new BadRequestException("Invalid JSON")
 		}
+
+		this.webhook.assertValidSignature(req.headers as Record<string, unknown>, raw, json)
 
 		await this.webhook.handleVerifiedJsonPayload(json)
 		res.status(204).send()
