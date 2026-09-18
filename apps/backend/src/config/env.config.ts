@@ -136,6 +136,13 @@ export const env = createEnv({
 		HYPERVERGE_WEBHOOK_SECRET: z.string().optional(),
 		/** Legacy header for raw-body HMAC; official HyperVerge header `x-hv-signature` is always accepted. */
 		HYPERVERGE_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
+		/**
+		 * Max HyperVerge Results-family HTTP calls (`/v1/output` + `link-kyc/results`) per process per minute.
+		 * Default 80 leaves headroom under HV’s ~100 RPM.
+		 */
+		HYPERVERGE_RESULTS_MAX_RPM: z.coerce.number().int().positive().default(80),
+		/** Min ms between Output/Logs enrich attempts for the same liveness transactionId. */
+		HYPERVERGE_LIVENESS_OUTPUT_COOLDOWN_MS: z.coerce.number().int().nonnegative().default(5_000),
 
 		/** ENP identity verification validity window (days), aligned with quanby-legal `KYC_VERIFICATION_VALIDITY_DAYS`. */
 		KYC_VERIFICATION_VALIDITY_DAYS: z.coerce.number().int().positive().default(14),

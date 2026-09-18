@@ -7,7 +7,7 @@ QLegal exposes `POST /api/v1/onboarding/hyperverge/webhook`. HyperVerge Cloud po
 1. **Webhook** arrives with `applicationStatus` (`auto_approved`, `auto_declined`, `needs_review`, `user_cancelled`, `error`, dashboard approve/decline, …).
 2. We update `hyperverge_transactions` (`status`, `webhookReceivedAt`).
 3. **KYC**: apply identity profile from status, then enrich via Logs when needed.
-4. **Liveness**: after a finishing status (not intermediate / still in progress), call Output/Logs (`getWorkflowOutput`) and persist pass/fail on `daily_liveness_validations` or `liveness_validations`. Lobby `complete*` prefers a rich DB decision from the webhook path; if the webhook is late or missing, it may call Output/Logs once as a fallback (covers local without a tunnel).
+4. **Liveness**: after a finishing status (not intermediate / still in progress), call Output/Logs (`getWorkflowOutput`) and persist pass/fail on `daily_liveness_validations` or `liveness_validations`. Lobby `complete*` prefers a rich DB decision from the webhook path; if the webhook is late or missing, it may call Output/Logs as a fallback. That fallback is **rate-guarded**: per-`transactionId` cooldown (default 5s) and a process-wide Results RPM budget (default 80/min, under HV’s ~100 RPM).
 
 ## Subscribe to these events
 
@@ -59,4 +59,4 @@ Prefer aligning to the official scheme: create/rotate the signing secret with Hy
 ngrok http 3080
 ```
 
-Point HyperVerge Results webhook at the ngrok URL above when you want dashboard/manual events and webhook-driven enrich. **Liveness can still complete locally without a tunnel** via the `complete*` Output/Logs fallback; webhook remains preferred for KYC and for aligning with HV’s Results model. One HyperVerge app usually has a **single** webhook URL — retargeting to ngrok pauses staging/production events until you switch back. Prefer a separate HV app for local, or only retarget while testing.
+Point HyperVerge Results webhook at the ngrok URL above when you want dashboard/manual events and webhook-driven enrich. **Liveness can still complete locally without a tunnel** via the `complete*` Output/Logs fallback (cooldown + RPM-capped under HV’s ~100 RPM); webhook remains preferred for KYC and for aligning with HV’s Results model. One HyperVerge app usually has a **single** webhook URL — retargeting to ngrok pauses staging/production events until you switch back. Prefer a separate HV app for local, or only retarget while testing.

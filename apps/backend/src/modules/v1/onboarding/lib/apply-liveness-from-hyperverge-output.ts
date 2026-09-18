@@ -7,7 +7,13 @@ import {
 	isSparseFailDecision,
 	type LivenessDecisionResult,
 } from "@/services/hyperverge/hyperverge-liveness.service"
+import { HypervergeResultsRateLimitedError } from "@/services/hyperverge/hyperverge-results-rate-limit"
 import { db } from "@/common/database/database.client"
+
+import {
+	recordLivenessOutputFetchAttempt,
+	shouldAttemptLivenessOutputFetch,
+} from "./liveness-output-cooldown"
 
 /** Statuses that mean HV is not finished deciding — do not call Logs/output yet. */
 export function isLivenessWebhookDeferredStatus(hyperStatus: string): boolean {
@@ -28,6 +34,7 @@ type ApplyDeps = {
 /**
  * After a Results webhook for a liveness txn, fetch Output/Logs enrichment and persist
  * the decision onto daily or session liveness rows. Idempotent when a rich decision exists.
+ * Skips remote fetch when per-txn cooldown or shared Results RPM budget says so.
  */
 export async function applyLivenessDecisionFromHypervergeOutput(
 	deps: ApplyDeps,
@@ -63,7 +70,20 @@ export async function applyLivenessDecisionFromHypervergeOutput(
 		return { applied: false, scope }
 	}
 
-	const output = await deps.liveness.getWorkflowOutput(tid)
+	if (!shouldAttemptLivenessOutputFetch(tid)) {
+		return { applied: false, scope }
+	}
+	recordLivenessOutputFetchAttempt(tid)
+
+	let output: Awaited<ReturnType<HypervergeLivenessService["getWorkflowOutput"]>>
+	try {
+		output = await deps.liveness.getWorkflowOutput(tid)
+	} catch (e) {
+		if (e instanceof HypervergeResultsRateLimitedError) {
+			return { applied: false, scope }
+		}
+		throw e
+	}
 	const decision = output.decision
 	if (!decision) return { applied: false, scope }
 

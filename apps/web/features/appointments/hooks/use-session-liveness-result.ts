@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { orpcClient } from "@/services/orpc/client"
@@ -26,27 +26,33 @@ export function useSessionLivenessResult({
 	enabled = true,
 }: UseSessionLivenessResultOptions) {
 	const useDaily = daily || (!appointmentId && !guestInviteToken)
+	const waitKey =
+		enabled && transactionId
+			? `${transactionId}:${useDaily}:${appointmentId ?? ""}:${guestInviteToken ?? ""}`
+			: null
+
 	const [timedOut, setTimedOut] = useState(false)
-	const startedAtRef = useRef<number | null>(null)
+	const [activeWaitKey, setActiveWaitKey] = useState(waitKey)
+
+	// Reset timeout when the wait target changes (React "adjust state when props change").
+	if (waitKey !== activeWaitKey) {
+		setActiveWaitKey(waitKey)
+		setTimedOut(false)
+	}
 
 	useEffect(() => {
-		if (!enabled || !transactionId) {
-			startedAtRef.current = null
-			setTimedOut(false)
-			return
-		}
-		startedAtRef.current = Date.now()
-		setTimedOut(false)
+		if (!waitKey) return
 		const timer = globalThis.setTimeout(() => {
 			setTimedOut(true)
 		}, LIVENESS_RESULT_PENDING_TIMEOUT_MS)
 		return () => globalThis.clearTimeout(timer)
-	}, [enabled, transactionId, useDaily, appointmentId, guestInviteToken])
+	}, [waitKey])
 
 	const query = useQuery({
 		queryKey: [
 			"session-liveness-result",
-			useDaily ? "daily" : appointmentId,
+			useDaily,
+			appointmentId,
 			transactionId,
 			guestInviteToken ?? null,
 		],
@@ -73,19 +79,20 @@ export function useSessionLivenessResult({
 		refetchOnWindowFocus: false,
 		refetchOnReconnect: false,
 		refetchOnMount: false,
-		/** Poll until webhook and/or Output/Logs enrich writes the decision. */
-		refetchInterval: query => {
+		/** Poll until webhook and/or Output/Logs enrich writes the decision (aligned with server cooldown). */
+		refetchInterval: q => {
 			if (timedOut) return false
-			return query.state.data?.status === "PENDING" ? 1_500 : false
+			return q.state.data?.status === "PENDING" ? 5_000 : false
 		},
 	})
 
+	const status = query.data?.status
 	return {
-		...query,
+		data: query.data,
+		error: query.error,
+		isLoading: query.isLoading,
+		isFetching: query.isFetching,
 		/** True when the wait window elapsed without VERIFIED/REJECTED. */
-		timedOut:
-			timedOut &&
-			query.data?.status !== "VERIFIED" &&
-			query.data?.status !== "REJECTED",
+		timedOut: timedOut && status !== "VERIFIED" && status !== "REJECTED",
 	}
 }

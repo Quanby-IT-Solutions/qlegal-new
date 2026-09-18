@@ -41,6 +41,7 @@ import {
 	applyLivenessDecisionFromHypervergeOutput,
 	isLivenessWebhookDeferredStatus,
 } from "./apply-liveness-from-hyperverge-output"
+import { resetLivenessOutputCooldownForTests } from "./liveness-output-cooldown"
 
 const richDecision = {
 	isLive: true,
@@ -80,6 +81,7 @@ describe("applyLivenessDecisionFromHypervergeOutput", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		resetLivenessOutputCooldownForTests()
 		mockDb.update.mockReturnValue({
 			set: () => ({
 				where: async () => undefined,
@@ -134,6 +136,25 @@ describe("applyLivenessDecisionFromHypervergeOutput", () => {
 		expect(result).toEqual({ applied: true, scope: "daily" })
 		expect(getWorkflowOutput).toHaveBeenCalledWith("LIVENESS_1")
 		expect(mockDb.update).toHaveBeenCalled()
+	})
+
+	it("skips Output when per-txn cooldown has not elapsed", async () => {
+		const pendingRow = {
+			id: "daily-1",
+			status: "pending",
+			decisionJson: null,
+			transactionId: "LIVENESS_COOL",
+		}
+		mockDb.select
+			.mockReturnValueOnce(selectChain([pendingRow]))
+			.mockReturnValueOnce(selectChain([pendingRow]))
+		getWorkflowOutput.mockResolvedValue({ decision: richDecision, raw: {} })
+
+		await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_COOL")
+		const second = await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_COOL")
+
+		expect(getWorkflowOutput).toHaveBeenCalledTimes(1)
+		expect(second).toEqual({ applied: false, scope: "daily" })
 	})
 
 	it("persists session liveness when no daily row exists", async () => {
