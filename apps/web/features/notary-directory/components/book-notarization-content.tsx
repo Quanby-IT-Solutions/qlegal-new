@@ -9,7 +9,6 @@ import { Badge } from "@/core/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsContent } from "@/features/appointments/components/appointments-content"
-import { ClientWalletBanner } from "@/features/appointments/components/client-wallet-banner"
 import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
@@ -56,7 +55,6 @@ export function BookNotarizationContent() {
 	return (
 		<div className="space-y-6">
 			<LandingUploadResumeHandler />
-			{!isEnp ? <ClientWalletBanner /> : null}
 			{activeTab === "uploads" ? <BookNotarizationBookingQuotes /> : null}
 			{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 			<Tabs
