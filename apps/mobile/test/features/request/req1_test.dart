@@ -35,7 +35,6 @@ void main() {
     documentId: 'doc-1',
     documentTitle: 'Deed of Sale.pdf',
     documentType: 'Deed of Sale',
-    act: NotarialAct.acknowledgment,
     mode: SessionMode.remote,
     notaryId: 'n-1',
     notaryName: 'Atty. Maria Santos',
@@ -82,19 +81,24 @@ void main() {
   );
 
   group('REQ1-T01 — one task per screen, with the onboarding indicator (AC 1)', () {
-    test('four steps, each its own task', () {
-      // **Four, not seven** (`WN-174`). `notary`, `signers` and `schedule` belonged to a
-      // flow the backend does not implement: documents go to an open pool and the ENP
-      // that claims them sets services and times at quote time. The create contract
-      // carries no signers field at all.
-      expect(RequestStep.values, hasLength(4));
-      expect(RequestStep.total, 4);
+    test('three steps, each its own task', () {
+      // **Three, not seven** (`WN-174`, and the act step since). `notary`, `signers` and
+      // `schedule` belonged to a flow the backend does not implement: documents go to an
+      // open pool and the ENP that claims them sets services and times at quote time. The
+      // create contract carries no signers field at all.
+      //
+      // `act` went the same way: the create contract says `documents[].documentType` is
+      // "set by the ENP when sending a quote", and the web upload form asks for no act.
+      // `mode` stays, because that form still requires a session mode — remote, in-person
+      // or hybrid is the client's circumstance, not a legal characterisation.
+      expect(RequestStep.values, hasLength(3));
+      expect(RequestStep.total, 3);
       expect(RequestStep.document.position, 1);
-      expect(RequestStep.review.position, 4);
+      expect(RequestStep.review.position, 3);
       expect(
         RequestStep.values.map((RequestStep s) => s.name),
-        <String>['document', 'act', 'mode', 'review'],
-        reason: 'a client is never asked to choose a notary',
+        <String>['document', 'mode', 'review'],
+        reason: 'a client chooses neither a notary nor the notarial act',
       );
       expect(RequestStep.document.previous, isNull);
       expect(RequestStep.review.next, isNull);
@@ -103,7 +107,7 @@ void main() {
     testWidgets('the indicator is FND-1\'s, and says where the user is', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(wizard(step: RequestStep.act));
+      await tester.pumpWidget(wizard(step: RequestStep.mode));
       await tester.pump();
 
       expect(
@@ -117,7 +121,7 @@ void main() {
         find.byType(QStepProgressBar),
       );
       expect(bar.currentStep, 2);
-      expect(bar.totalSteps, 4);
+      expect(bar.totalSteps, 3);
     });
 
     testWidgets('every step reports itself to the funnel', (
@@ -138,7 +142,11 @@ void main() {
     });
   });
 
-  group('REQ1-T02 — acts are explained in everyday terms (AC 2, FR-REQ-02)', () {
+  group('REQ1-T02 — the notarial act belongs to the ENP, not the client', () {
+    // The wizard's act step is gone: `documents[].documentType` is "set by the ENP when
+    // sending a quote", and the web upload form asks for no act either. The enum itself
+    // stays — `NotaryDirectory.search` still filters by it — so its contract is still
+    // worth pinning, and `fromWire` still has to refuse a document type dressed as an act.
     test('five acts, from the backend\'s own notarial-act enum', () {
       expect(NotarialAct.values, hasLength(5));
       expect(
@@ -153,69 +161,6 @@ void main() {
             'and offering "Deed of sale" is a question with no right answer (WN-045)',
       );
     });
-
-    testWidgets('each act carries a one-line explanation', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(wizard(step: RequestStep.act));
-      await tester.pump();
-
-      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
-      for (final NotarialAct act in NotarialAct.values) {
-        expect(find.text(act.labelOf(l10n)), findsOneWidget, reason: act.name);
-        expect(
-          find.text(act.explanationOf(l10n)),
-          findsOneWidget,
-          reason: '${act.name}: the explanation is not optional',
-        );
-      }
-    });
-
-    testWidgets('the comparison helper is optional, and reversible', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(wizard(step: RequestStep.act));
-      await tester.pump();
-
-      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
-      expect(
-        find.textContaining(l10n.reqActJuratDifference),
-        findsNothing,
-        reason:
-            'a mandatory explainer between the user and their choice is a step, not a '
-            'help — the criterion says optional',
-      );
-
-      await tester.tap(find.text("What's the difference?"));
-      await tester.pumpAndSettle();
-      expect(find.textContaining(l10n.reqActJuratDifference), findsOneWidget);
-
-      await tester.tap(find.text("What's the difference?"));
-      await tester.pumpAndSettle();
-      expect(find.textContaining(l10n.reqActJuratDifference), findsNothing);
-    });
-
-    testWidgets('choosing an act records it and moves on', (
-      WidgetTester tester,
-    ) async {
-      RequestDraft? recorded;
-      int advanced = 0;
-      await tester.pumpWidget(
-        wizard(
-          step: RequestStep.act,
-          draft: const RequestDraft(),
-          onDraftChanged: (RequestDraft d) => recorded = d,
-          onAdvance: () => advanced++,
-        ),
-      );
-      await tester.pump();
-
-      await tester.tap(find.text('Jurat'));
-      await tester.pumpAndSettle();
-
-      expect(recorded?.act, NotarialAct.jurat);
-      expect(advanced, 1);
-    });
   });
 
   group('REQ1-T06 — review shows everything, and the full price (AC 6)', () {
@@ -227,7 +172,7 @@ void main() {
       totalPhp: 689,
     );
 
-    testWidgets('document, act, mode, notary, when, parties and total', (
+    testWidgets('document, mode, notary, when, parties and total', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -236,7 +181,9 @@ void main() {
       await tester.pump();
 
       expect(find.text('Deed of Sale.pdf'), findsOneWidget);
-      expect(find.text('Acknowledgment'), findsOneWidget);
+      // No act row: the review shows what the client chose, and the act is no longer one
+      // of those things — the ENP sets it when they send the quote.
+      expect(find.text('Acknowledgment'), findsNothing);
       expect(find.text('Online'), findsOneWidget);
       expect(find.text('Atty. Maria Santos'), findsOneWidget);
       expect(find.textContaining('Juan Cruz'), findsOneWidget);
@@ -361,7 +308,6 @@ void main() {
       final RequestDraft restored = RequestDraft.fromDraftValues(values);
 
       expect(restored.documentTitle, 'Deed of Sale.pdf');
-      expect(restored.act, NotarialAct.acknowledgment);
       expect(restored.mode, SessionMode.remote);
       expect(restored.notaryName, 'Atty. Maria Santos');
       expect(restored.scheduledAt, filled.scheduledAt);
@@ -378,11 +324,9 @@ void main() {
       // A field this build does not understand must not cost the others.
       final RequestDraft
       partial = RequestDraft.fromDraftValues(<String, String>{
-        'draft':
-            '{"documentTitle":"Deed","act":"acknowledgment","mode":"teleport"}',
+        'draft': '{"documentTitle":"Deed","mode":"teleport"}',
       });
       expect(partial.documentTitle, 'Deed');
-      expect(partial.act, NotarialAct.acknowledgment);
       expect(
         partial.mode,
         isNull,
@@ -402,7 +346,7 @@ void main() {
           documentId: 'd',
           documentType: 'Deed of Sale',
         ).firstIncomplete,
-        RequestStep.act,
+        RequestStep.mode,
       );
       expect(filled.firstIncomplete, RequestStep.review);
       expect(filled.isReadyForReview, isTrue);
@@ -486,7 +430,7 @@ void main() {
   });
 
   group('REQ1-T08 — every scale, and the pseudo-locale', () {
-    testWidgets('the act step at 100 / 150 / 200 %', (
+    testWidgets('the mode step at 100 / 150 / 200 %', (
       WidgetTester tester,
     ) async {
       await SnapshotHarness.verify(
@@ -494,7 +438,7 @@ void main() {
         name: 'req-1/act',
         chrome: PumpChrome.page,
         builder: (BuildContext context) => RequestWizardScreen(
-          step: RequestStep.act,
+          step: RequestStep.mode,
           draft: const RequestDraft(),
           onBack: () {},
           onDraftChanged: (RequestDraft _) {},
@@ -532,7 +476,7 @@ void main() {
         name: 'req-1/act-pseudo',
         chrome: PumpChrome.page,
         builder: (BuildContext context) => RequestWizardScreen(
-          step: RequestStep.act,
+          step: RequestStep.mode,
           draft: const RequestDraft(),
           onBack: () {},
           onDraftChanged: (RequestDraft _) {},

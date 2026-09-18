@@ -1702,9 +1702,6 @@ class AppL10nEn extends AppL10n {
   String get reqStepDocument => 'Document';
 
   @override
-  String get reqStepAct => 'What\'s needed';
-
-  @override
   String get reqStepMode => 'How to meet';
 
   @override
@@ -1909,9 +1906,6 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqReviewDocument => 'Document';
-
-  @override
-  String get reqReviewAct => 'What\'s needed';
 
   @override
   String get reqReviewMode => 'How you\'ll meet';
@@ -5299,9 +5293,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqStepDocument => '«Ðôçûméñţ ng ang»';
 
   @override
-  String get reqStepAct => '«Ŵĥáţ\'š ñééðéð ng ang»';
-
-  @override
   String get reqStepMode => '«Ĥôŵ ţô mééţ ng ang»';
 
   @override
@@ -5512,9 +5503,6 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqReviewDocument => '«Ðôçûméñţ ng ang»';
-
-  @override
-  String get reqReviewAct => '«Ŵĥáţ\'š ñééðéð ng ang»';
 
   @override
   String get reqReviewMode => '«Ĥôŵ ÿôû\'ļļ mééţ ng ang»';

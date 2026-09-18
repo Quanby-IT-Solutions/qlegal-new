@@ -637,7 +637,6 @@ class HttpRequestClient implements RequestClient {
       data: <String, Object?>{
         'title': title.isEmpty ? documentType : title,
         if ((draft.note ?? '').trim().isNotEmpty) 'note': draft.note!.trim(),
-        if (draft.act != null) 'notarizationType': draft.act!.wireName,
         if (draft.mode != null) 'sessionMode': draft.mode!.wireName,
         'appointmentPurpose': 'notarization',
         // Empty deliberately: the comment on the field calls it legacy and says the ENP

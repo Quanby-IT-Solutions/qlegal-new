@@ -107,7 +107,6 @@ RequestDraft completeDraft({
   documentId: 'doc-1',
   documentTitle: 'Deed of Sale',
   documentType: documentType,
-  act: NotarialAct.acknowledgment,
   mode: SessionMode.remote,
   // **No notary by default** (`WN-174`). A client does not choose one: the documents go to
   // the open pool and an ENP claims them. The parameter remains because a booking invite
@@ -176,7 +175,13 @@ void main() {
             'own words',
       );
       expect(body['title'], 'Deed of Sale');
-      expect(body['notarizationType'], 'acknowledgment');
+      expect(
+        body.containsKey('notarizationType'),
+        isFalse,
+        reason:
+            'the act is the ENP\'s at quote time — `documents[].documentType` is "set by '
+            'the ENP when sending a quote", and the web upload form sends no act either',
+      );
       expect(body['sessionMode'], 'remote');
       expect(body['appointmentPurpose'], 'notarization');
       expect(body['documents'], <Map<String, Object?>>[

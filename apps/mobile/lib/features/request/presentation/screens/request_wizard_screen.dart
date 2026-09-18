@@ -137,13 +137,6 @@ class RequestWizardScreen extends StatelessWidget {
       instrumentTypes: instrumentTypes,
       onDocumentTypeChosen: onDocumentTypeChosen,
     ),
-    RequestStep.act => _ActStep(
-      draft: draft,
-      onChosen: (NotarialAct act) {
-        onDraftChanged(draft.copyWith(act: act));
-        onAdvance();
-      },
-    ),
     RequestStep.mode => _ModeStep(
       draft: draft,
       onChosen: (SessionMode mode) {
@@ -305,73 +298,6 @@ class _DocumentStep extends StatelessWidget {
   }
 }
 
-/// Step 2 — the notarial act, in everyday terms (FR-REQ-02).
-class _ActStep extends StatefulWidget {
-  const _ActStep({required this.draft, required this.onChosen});
-
-  final RequestDraft draft;
-  final void Function(NotarialAct act) onChosen;
-
-  @override
-  State<_ActStep> createState() => _ActStepState();
-}
-
-class _ActStepState extends State<_ActStep> {
-  bool _comparing = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-
-    return SingleChildScrollView(
-      padding: AppLayout.pagePadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(l10n.reqActTitle, style: theme.textTheme.headlineMedium),
-          const SizedBox(height: AppSpacing.xs),
-          Text(l10n.reqActIntro, style: theme.textTheme.bodyLarge),
-          const SizedBox(height: AppSpacing.md),
-
-          // The comparison helper is **optional** — the criterion says so, and a
-          // mandatory explainer between the user and their choice is a step, not a help.
-          Align(
-            alignment: Alignment.centerLeft,
-            child: QTapTarget(
-              child: TextButton.icon(
-                onPressed: () => setState(() => _comparing = !_comparing),
-                icon: Icon(
-                  _comparing ? Icons.expand_less : Icons.help_outline,
-                  size: AppSizing.iconSm,
-                ),
-                label: Text(l10n.reqActCompare),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-
-          for (final NotarialAct act in NotarialAct.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: QOptionTile(
-                title: act.labelOf(l10n),
-                description: _comparing
-                    ? '${act.explanationOf(l10n)}\n${act.differenceOf(l10n)}'
-                    : act.explanationOf(l10n),
-                semanticLabel:
-                    '${act.labelOf(l10n)}. ${act.explanationOf(l10n)}'
-                    '${_comparing ? ' ${act.differenceOf(l10n)}' : ''}',
-                onTap: () => widget.onChosen(act),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Step 3 — how to meet.
 class _ModeStep extends StatelessWidget {
   const _ModeStep({required this.draft, required this.onChosen});
 
@@ -465,7 +391,6 @@ class _ReviewStep extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
 
         _ReviewRow(label: l10n.reqReviewDocument, value: draft.documentTitle),
-        _ReviewRow(label: l10n.reqReviewAct, value: draft.act?.labelOf(l10n)),
         _ReviewRow(label: l10n.reqReviewMode, value: draft.mode?.labelOf(l10n)),
         _ReviewRow(
           label: l10n.reqReviewNotary,

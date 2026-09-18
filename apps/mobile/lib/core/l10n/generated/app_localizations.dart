@@ -2970,12 +2970,6 @@ abstract class AppL10n {
   /// **'Document'**
   String get reqStepDocument;
 
-  /// REQ-1 — wizard step 2. Named for what the user is deciding rather than for the legal term 'notarial act'.
-  ///
-  /// In en, this message translates to:
-  /// **'What\'s needed'**
-  String get reqStepAct;
-
   /// REQ-1 — wizard step 3.
   ///
   /// In en, this message translates to:
@@ -3317,12 +3311,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Document'**
   String get reqReviewDocument;
-
-  /// REQ-1 / FR-REQ-05 — review row label.
-  ///
-  /// In en, this message translates to:
-  /// **'What\'s needed'**
-  String get reqReviewAct;
 
   /// REQ-1 / FR-REQ-05 — review row label.
   ///

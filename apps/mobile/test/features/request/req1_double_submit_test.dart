@@ -26,7 +26,6 @@ void main() {
     documentId: 'doc-1',
     documentTitle: 'Deed of Sale',
     documentType: 'Deed of Sale',
-    act: NotarialAct.acknowledgment,
     mode: SessionMode.remote,
     bookingDocumentIds: <String>['file-1'],
   );

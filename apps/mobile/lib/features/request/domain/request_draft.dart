@@ -4,12 +4,12 @@ import 'dart:math' as math;
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 
-/// The seven steps of the wizard (REQ-1, FR-REQ-01, SF-12).
+/// The steps of the wizard (REQ-1, FR-REQ-01, SF-12).
 ///
 /// **One task per screen, and the list is the definition.** SF-12 is not a layout
-/// preference; it is why the progress indicator can say "Step 3 of 7" truthfully. A screen
+/// preference; it is why the progress indicator can say "Step 2 of 3" truthfully. A screen
 /// that asked two questions would make the count a lie.
-/// **Four steps, not seven** (`WN-174`).
+/// **Three steps, not seven** (`WN-174`, and the act step since).
 ///
 /// `notary`, `signers` and `schedule` are gone because the flow they belonged to is not the
 /// one the backend implements. A client does not choose a notary: documents go to the open
@@ -20,9 +20,17 @@ import 'package:mobile/features/request/domain/notarial_act.dart';
 ///
 /// `signers` had nowhere to go: the create contract carries no signers field at all. Times
 /// are the ENP's to propose at quote time, so `schedule` went with it.
+/// **The notarial act is no longer asked here.** It is the ENP's to set when they send the
+/// quote — `documents[].documentType` on the create contract says so outright ("set by the
+/// ENP when sending a quote"), and `documentTypeIds` is marked legacy for the same reason.
+/// The web client's upload form asks for no act either. A client picking one was choosing a
+/// legal characterisation they are not the one qualified to make, and the answer was then
+/// overwritten at quote time regardless.
+///
+/// `mode` stays: the web form still requires a session mode, because remote, in-person and
+/// hybrid are the client's own circumstance rather than a legal judgement.
 enum RequestStep {
   document,
-  act,
   mode,
   review;
 
@@ -32,7 +40,6 @@ enum RequestStep {
 
   String labelOf(AppL10n l10n) => switch (this) {
     RequestStep.document => l10n.reqStepDocument,
-    RequestStep.act => l10n.reqStepAct,
     RequestStep.mode => l10n.reqStepMode,
     RequestStep.review => l10n.reqStepReview,
   };
@@ -86,7 +93,6 @@ class RequestDraft {
     this.documentId,
     this.documentTitle,
     this.documentMimeType,
-    this.act,
     this.mode,
     this.notaryId,
     this.notaryName,
@@ -123,7 +129,6 @@ class RequestDraft {
   /// Null for a draft written before this field existed, and for a capture whose pages were
   /// stored as more than one type.
   final String? documentMimeType;
-  final NotarialAct? act;
   final SessionMode? mode;
   final String? notaryId;
 
@@ -179,7 +184,6 @@ class RequestDraft {
   bool isComplete(RequestStep step) => switch (step) {
     RequestStep.document =>
       documentId != null && (documentType ?? '').isNotEmpty,
-    RequestStep.act => act != null,
     RequestStep.mode => mode != null,
     RequestStep.review => false,
   };
@@ -201,7 +205,6 @@ class RequestDraft {
     String? documentId,
     String? documentTitle,
     String? documentMimeType,
-    NotarialAct? act,
     SessionMode? mode,
     String? notaryId,
     String? notaryName,
@@ -219,7 +222,6 @@ class RequestDraft {
     documentId: documentId ?? this.documentId,
     documentTitle: documentTitle ?? this.documentTitle,
     documentMimeType: documentMimeType ?? this.documentMimeType,
-    act: act ?? this.act,
     mode: mode ?? this.mode,
     notaryId: notaryId ?? this.notaryId,
     notaryName: notaryName ?? this.notaryName,
@@ -244,7 +246,6 @@ class RequestDraft {
     documentId: documentId,
     documentTitle: documentTitle,
     documentMimeType: documentMimeType,
-    act: act,
     mode: mode,
     notaryId: notaryId,
     notaryName: notaryName,
@@ -262,7 +263,6 @@ class RequestDraft {
     documentId: documentId,
     documentTitle: documentTitle,
     documentMimeType: documentMimeType,
-    act: act,
     mode: mode,
     notaryId: notaryId,
     notaryName: notaryName,
@@ -294,7 +294,6 @@ class RequestDraft {
       'documentId': documentId,
       'documentTitle': documentTitle,
       'documentMimeType': documentMimeType,
-      'act': act?.wireName,
       'mode': mode?.wireName,
       'notaryId': notaryId,
       'notaryName': notaryName,
@@ -326,8 +325,7 @@ class RequestDraft {
         documentId: decoded['documentId'] as String?,
         documentTitle: decoded['documentTitle'] as String?,
         documentMimeType: decoded['documentMimeType'] as String?,
-        act: NotarialAct.fromWire(decoded['act'] as String?),
-        mode: SessionMode.fromWire(decoded['mode'] as String?),
+            mode: SessionMode.fromWire(decoded['mode'] as String?),
         notaryId: decoded['notaryId'] as String?,
         notaryName: decoded['notaryName'] as String?,
         signers: <AdditionalSigner>[

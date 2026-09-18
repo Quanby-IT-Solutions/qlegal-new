@@ -2089,8 +2089,6 @@
   "reqStepDocument": "Document",
   "@reqStepDocument": { "description": "REQ-1 / FR-REQ-01 — wizard step 1 name, shown in the FND-1 progress indicator." },
 
-  "reqStepAct": "What's needed",
-  "@reqStepAct": { "description": "REQ-1 — wizard step 2. Named for what the user is deciding rather than for the legal term 'notarial act'." },
 
   "reqStepMode": "How to meet",
   "@reqStepMode": { "description": "REQ-1 — wizard step 3." },
@@ -2281,8 +2279,6 @@
   "reqReviewDocument": "Document",
   "@reqReviewDocument": { "description": "REQ-1 / FR-REQ-05 — review row label." },
 
-  "reqReviewAct": "What's needed",
-  "@reqReviewAct": { "description": "REQ-1 / FR-REQ-05 — review row label." },
 
   "reqReviewMode": "How you'll meet",
   "@reqReviewMode": { "description": "REQ-1 / FR-REQ-05 — review row label." },
