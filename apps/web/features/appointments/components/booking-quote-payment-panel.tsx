@@ -244,7 +244,7 @@ export function BookingQuotePaymentPanel({
 					</p>
 				)}
 
-				{!balanceReady && (walletQ.isLoading || statusQ.isLoading) ? (
+				{!balanceReady ? (
 					<p className="text-muted-foreground text-xs">Loading wallet balance…</p>
 				) : null}
 
