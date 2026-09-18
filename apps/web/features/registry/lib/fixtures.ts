@@ -53,7 +53,7 @@ export interface RegistryAct {
 	registryNo: string
 	/** Canonical SC-format ENB entry number (doc-page-month-year). */
 	entryNumber: string | null
-	completionStatus: "completed" | "incomplete"
+	completionStatus: "completed" | "incomplete" | "void"
 	incompleteReason: string | null
 	incompleteCircumstances: string | null
 	/** ISO timestamp of notarization (SC date & time column). */
@@ -162,7 +162,9 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 		const incomplete =
 			a.completionStatus === "incomplete"
 				? [a.incompleteReason, a.incompleteCircumstances].filter(Boolean).join("; ")
-				: ""
+				: a.completionStatus === "void"
+					? "Void"
+					: ""
 		const access = (a.enbAccessRequests ?? [])
 			.map(
 				r =>

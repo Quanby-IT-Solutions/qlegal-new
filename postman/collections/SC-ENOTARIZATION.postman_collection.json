@@ -1,0 +1,255 @@
+{
+	"info": {
+		"_postman_id": "sc-enotarization-enfp-v1",
+		"name": "SC eNotarization ENF(P) API",
+		"description": "Supreme Court of the Philippines eNotarization ENF(P) API Integration Guide v1.0 (July 2026).\n\n## Setup\n1. Import this collection and the companion environment `SC-ENOTARIZATION.postman_environment.json`.\n2. Set `cognito_client_id`, `username`, `password`, `nfn`, `npn`, `rn` from SC admin credentials.\n3. Run **Auth → Cognito InitiateAuth** first — it saves `id_token` for subsequent requests.\n\n## Self-Service Password Management (browser only)\nNo API call required. Use Cognito Hosted UI:\n\n| Action | URL |\n|--------|-----|\n| Login / Change Password | https://sc-enotarization-prod.auth.ap-southeast-1.amazoncognito.com/login?client_id=5d71mm5mth3tm6a3udat7o38ol&response_type=code&scope=openid+email+profile&redirect_uri=https://enotary.judiciary.gov.ph/prod/callback |\n| Forgot Password | https://sc-enotarization-prod.auth.ap-southeast-1.amazoncognito.com/forgotPassword?client_id=5d71mm5mth3tm6a3udat7o38ol&response_type=code&scope=openid+email+profile&redirect_uri=https://enotary.judiciary.gov.ph/prod/callback |\n| Logout | https://sc-enotarization-prod.auth.ap-southeast-1.amazoncognito.com/logout?client_id=5d71mm5mth3tm6a3udat7o38ol&logout_uri=https://enotary.judiciary.gov.ph/prod/logout |\n\nPassword rules: min 12 chars; uppercase, lowercase, number, symbol.\n\n## Recommended flow\n1. Check commission status\n2. Consolidated create (metadata + principals + witnesses)\n3. Upload: presign → PUT S3 → confirm",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{ "key": "base_url", "value": "https://enotary.judiciary.gov.ph/prod" },
+		{ "key": "cognito_auth_url", "value": "https://cognito-idp.ap-southeast-1.amazonaws.com/" },
+		{ "key": "cognito_client_id", "value": "5d71mm5mth3tm6a3udat7o38ol" },
+		{ "key": "username", "value": "" },
+		{ "key": "password", "value": "" },
+		{ "key": "id_token", "value": "" },
+		{ "key": "nfn", "value": "NFN-2026-00001" },
+		{ "key": "npn", "value": "NPN-2026-00001" },
+		{ "key": "rn", "value": "RN-12345" },
+		{ "key": "nrid", "value": "" },
+		{ "key": "nrn", "value": "" },
+		{ "key": "s3_key", "value": "" },
+		{ "key": "upload_url", "value": "" },
+		{ "key": "notarial_document_type", "value": "acknowledgments" }
+	],
+	"auth": {
+		"type": "bearer",
+		"bearer": [{ "key": "token", "value": "{{id_token}}", "type": "string" }]
+	},
+	"item": [
+		{
+			"name": "0. Self-Service Password (browser)",
+			"description": "Open these in a browser — not API requests. First-time login forces temporary password change.",
+			"item": [
+				{
+					"name": "Login / Change Password (open in browser)",
+					"request": {
+						"auth": { "type": "noauth" },
+						"method": "GET",
+						"header": [],
+						"url": "https://sc-enotarization-prod.auth.ap-southeast-1.amazoncognito.com/login?client_id=5d71mm5mth3tm6a3udat7o38ol&response_type=code&scope=openid+email+profile&redirect_uri=https://enotary.judiciary.gov.ph/prod/callback",
+						"description": "Hosted UI for login / change password. Use in a browser, not as an API call."
+					}
+				},
+				{
+					"name": "Forgot Password (open in browser)",
+					"request": {
+						"auth": { "type": "noauth" },
+						"method": "GET",
+						"header": [],
+						"url": "https://sc-enotarization-prod.auth.ap-southeast-1.amazoncognito.com/forgotPassword?client_id=5d71mm5mth3tm6a3udat7o38ol&response_type=code&scope=openid+email+profile&redirect_uri=https://enotary.judiciary.gov.ph/prod/callback",
+						"description": "Verification code is sent to the registered email."
+					}
+				},
+				{
+					"name": "Logout (open in browser)",
+					"request": {
+						"auth": { "type": "noauth" },
+						"method": "GET",
+						"header": [],
+						"url": "https://sc-enotarization-prod.auth.ap-southeast-1.amazoncognito.com/logout?client_id=5d71mm5mth3tm6a3udat7o38ol&logout_uri=https://enotary.judiciary.gov.ph/prod/logout",
+						"description": "Cognito hosted logout."
+					}
+				}
+			]
+		},
+		{
+			"name": "1. Auth",
+			"item": [
+				{
+					"name": "Cognito InitiateAuth (get IdToken)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"const json = pm.response.json();",
+									"const result = json.AuthenticationResult || {};",
+									"if (result.IdToken) {",
+									"  pm.collectionVariables.set('id_token', result.IdToken);",
+									"  console.log('Saved id_token (expires in ' + (result.ExpiresIn || '?') + 's)');",
+									"} else if (result.AccessToken) {",
+									"  pm.collectionVariables.set('id_token', result.AccessToken);",
+									"  console.warn('IdToken missing — saved AccessToken as fallback');",
+									"} else {",
+									"  console.error('No token in response');",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"auth": { "type": "noauth" },
+						"method": "POST",
+						"header": [
+							{ "key": "Content-Type", "value": "application/x-amz-json-1.1" },
+							{ "key": "X-Amz-Target", "value": "AWSCognitoIdentityProviderService.InitiateAuth" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"AuthFlow\": \"USER_PASSWORD_AUTH\",\n  \"ClientId\": \"{{cognito_client_id}}\",\n  \"AuthParameters\": {\n    \"USERNAME\": \"{{username}}\",\n    \"PASSWORD\": \"{{password}}\"\n  }\n}"
+						},
+						"url": "{{cognito_auth_url}}",
+						"description": "USER_PASSWORD_AUTH. Use **IdToken** (not AccessToken) as Bearer for all API calls. Token lifetime: 1 hour."
+					}
+				}
+			]
+		},
+		{
+			"name": "2. Public Use",
+			"item": [
+				{
+					"name": "Check Commission Status",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"npn\": \"{{npn}}\",\n  \"rn\": \"{{rn}}\"\n}"
+						},
+						"url": "{{base_url}}/public-use/cs",
+						"description": "Verify notary is Active before creating records.\n\nSuccess: `{ \"commissionStatus\": \"Active\" }`\nError 400: `{ \"detail\": \"Invalid Notary Public Number or Roll Number.\" }`"
+					}
+				},
+				{
+					"name": "Create Metadata",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"const json = pm.response.json();",
+									"if (json.notarialRegistryID) pm.collectionVariables.set('nrid', json.notarialRegistryID);",
+									"if (json.notarialRegistryNumber) pm.collectionVariables.set('nrn', json.notarialRegistryNumber);"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"notaryFacilityNumber\": \"{{nfn}}\",\n  \"notaryPublicNumber\": \"{{npn}}\",\n  \"rollNumber\": \"{{rn}}\",\n  \"metaData\": {\n    \"dateNotarized\": \"2026-07-23T10:00:00.000Z\",\n    \"notarialActType\": \"acknowledgments\",\n    \"notarialPageNumber\": 1,\n    \"notarialBookNumber\": 1,\n    \"description\": \"Deed of Absolute Sale\",\n    \"modeOfNotarization\": \"IEN (In-Person Electronic Notarization)\",\n    \"remarks\": \"Completed successfully\",\n    \"dateUpdated\": \"2026-07-23T10:00:00.000Z\"\n  }\n}"
+						},
+						"url": "{{base_url}}/public-use/metadata",
+						"description": "Creates metadata only. Prefer **Consolidated Create** when possible.\n\nnotarialActType: acknowledgments | jurats | oaths and affirmations | copy certifications | signature witnessing\nmodeOfNotarization: IEN (In-Person Electronic Notarization) | REN (Remote Electronic Notarization)"
+					}
+				},
+				{
+					"name": "Create Principals",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"notarialRegistryID\": \"{{nrid}}\",\n  \"listOfPrincipals\": [\n    {\n      \"principalName\": \"Juan Dela Cruz\",\n      \"principalAddress\": {\n        \"homeStreet\": \"123 Rizal Avenue\",\n        \"barangay\": \"San Antonio\",\n        \"cityProvince\": \"Quezon City\"\n      }\n    }\n  ]\n}"
+						},
+						"url": "{{base_url}}/public-use/principal",
+						"description": "Requires NRID from metadata/consolidated create."
+					}
+				},
+				{
+					"name": "Consolidated Create (Recommended)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"const json = pm.response.json();",
+									"if (json.notarialRegistryID) pm.collectionVariables.set('nrid', json.notarialRegistryID);",
+									"if (json.notarialRegistryNumber) pm.collectionVariables.set('nrn', json.notarialRegistryNumber);",
+									"console.log('NRID=' + pm.collectionVariables.get('nrid') + ' NRN=' + pm.collectionVariables.get('nrn'));"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"notaryFacilityNumber\": \"{{nfn}}\",\n  \"notaryPublicNumber\": \"{{npn}}\",\n  \"rollNumber\": \"{{rn}}\",\n  \"metaData\": {\n    \"dateNotarized\": \"2026-07-23T10:00:00.000Z\",\n    \"notarialActType\": \"acknowledgments\",\n    \"notarialPageNumber\": 1,\n    \"notarialBookNumber\": 1,\n    \"description\": \"Deed of Absolute Sale\",\n    \"modeOfNotarization\": \"IEN (In-Person Electronic Notarization)\",\n    \"remarks\": \"Completed successfully\",\n    \"dateUpdated\": \"2026-07-23T10:00:00.000Z\"\n  },\n  \"listOfPrincipals\": [\n    {\n      \"principalName\": \"Juan Dela Cruz\",\n      \"principalAddress\": {\n        \"homeStreet\": \"123 Rizal Avenue\",\n        \"barangay\": \"San Antonio\",\n        \"cityProvince\": \"Quezon City\"\n      }\n    }\n  ],\n  \"listOfWitness\": [\n    {\n      \"witnessName\": \"Pedro Reyes\",\n      \"witnessAddress\": {\n        \"homeStreet\": \"789 EDSA\",\n        \"barangay\": \"Mandaluyong\",\n        \"cityProvince\": \"Metro Manila\"\n      }\n    }\n  ]\n}"
+						},
+						"url": "{{base_url}}/public-use/consolidated",
+						"description": "Atomic create of metadata + principals + witnesses. Saves NRID and NRN to collection variables."
+					}
+				}
+			]
+		},
+		{
+			"name": "3. File Upload",
+			"item": [
+				{
+					"name": "Step 1 — Get Presigned URLs",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"const json = pm.response.json();",
+									"const files = json.files || [];",
+									"if (files[0]) {",
+									"  if (files[0].uploadUrl) pm.collectionVariables.set('upload_url', files[0].uploadUrl);",
+									"  if (files[0].s3Key) pm.collectionVariables.set('s3_key', files[0].s3Key);",
+									"  console.log('upload_url and s3_key saved');",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"notarialRegistryNumber\": \"{{nrn}}\",\n  \"notarialDocumentType\": \"{{notarial_document_type}}\",\n  \"files\": [\n    {\n      \"fileName\": \"deed-of-sale.pdf\",\n      \"contentType\": \"application/pdf\"\n    }\n  ]\n}"
+						},
+						"url": "{{base_url}}/upload/presign",
+						"description": "Presigned URLs expire in 1 hour. Allowed: pdf, jpeg, png, doc, docx."
+					}
+				},
+				{
+					"name": "Step 2 — PUT file to S3",
+					"request": {
+						"auth": { "type": "noauth" },
+						"method": "PUT",
+						"header": [{ "key": "Content-Type", "value": "application/pdf" }],
+						"body": {
+							"mode": "file",
+							"file": { "src": [] }
+						},
+						"url": "{{upload_url}}",
+						"description": "No Authorization header — credentials are in the presigned URL.\n\n**Important:** Content-Type must match Step 1. Select a binary PDF via Body → binary/file in Postman."
+					}
+				},
+				{
+					"name": "Step 3 — Confirm Upload",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"notarialRegistryNumber\": \"{{nrn}}\",\n  \"notarialDocumentType\": \"{{notarial_document_type}}\",\n  \"fileKeys\": [\n    \"{{s3_key}}\"\n  ]\n}"
+						},
+						"url": "{{base_url}}/upload/confirm",
+						"description": "Confirm after ALL files are uploaded. Partial confirmations are not supported."
+					}
+				}
+			]
+		}
+	]
+}

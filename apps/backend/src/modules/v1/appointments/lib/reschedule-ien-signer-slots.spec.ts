@@ -49,8 +49,9 @@ describe("reschedule-ien-signer-slots helpers", () => {
 		expect(sessionSlotRoleOccurrenceIndex(slots, 3)).toBe(0)
 	})
 
-	it("formats schedule labels", () => {
-		expect(formatIenScheduleLabel("2026-09-10T03:00:00.000Z")).toMatch(/2026/)
+	it("formats schedule labels in Asia/Manila (not server UTC)", () => {
+		// 00:50 UTC = 08:50 AM PHT
+		expect(formatIenScheduleLabel("2026-09-18T00:50:00.000Z")).toMatch(/8:50\s*AM/i)
 		expect(formatIenScheduleLabel(null)).toBeNull()
 	})
 })

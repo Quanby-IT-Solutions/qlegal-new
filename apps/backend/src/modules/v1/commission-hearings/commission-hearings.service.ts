@@ -375,6 +375,7 @@ export class CommissionHearingsService {
 		const enaName = ena?.name?.trim() || "Electronic Notary Administrator"
 		const scheduledAtLabel = row.scheduledAt
 			? row.scheduledAt.toLocaleString("en-PH", {
+					timeZone: "Asia/Manila",
 					dateStyle: "full",
 					timeStyle: "short",
 				})

@@ -6,7 +6,7 @@ import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-b
 import { MessagesView } from "@/features/messages/components/messages-view"
 
 export const metadata: Metadata = {
-	title: "Messages",
+	title: "QChat",
 }
 
 export default async function MessagesPage() {

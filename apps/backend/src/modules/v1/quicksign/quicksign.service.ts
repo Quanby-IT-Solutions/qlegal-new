@@ -78,6 +78,7 @@ import { hasFreshEnpPresenceAnchor } from "@/modules/v1/sessions/session-presenc
 import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
 
 import { AppointmentsService } from "../appointments/appointments.service"
+import { formatIenScheduleLabel } from "../appointments/lib/reschedule-ien-signer-slots"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { loadReviewRequestTitleForAppointment } from "../appointments/lib/review-request-instrument-title"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
@@ -286,18 +287,6 @@ export class QuicksignService {
 		].join("\n")
 	}
 
-	private formatIenSigningScheduleLabel(
-		scheduledAt: Date | string | null | undefined
-	): string | null {
-		if (scheduledAt == null) return null
-		const date = scheduledAt instanceof Date ? scheduledAt : new Date(scheduledAt)
-		if (Number.isNaN(date.getTime())) return null
-		return date.toLocaleString("en-PH", {
-			dateStyle: "medium",
-			timeStyle: "short",
-		})
-	}
-
 	private async loadAppointmentSignerScheduleContext(appointmentId: string): Promise<{
 		slots: SessionSignerSlot[] | null
 		appointmentScheduledAt: Date | null
@@ -331,7 +320,7 @@ export class QuicksignService {
 			role,
 			occurrenceIndex,
 		})
-		return this.formatIenSigningScheduleLabel(fromSlot ?? ctx.appointmentScheduledAt)
+		return formatIenScheduleLabel(fromSlot ?? ctx.appointmentScheduledAt)
 	}
 
 	/**

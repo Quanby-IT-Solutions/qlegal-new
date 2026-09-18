@@ -262,7 +262,7 @@ export const SecretaryRegistryActSchema = z.object({
 	feePhp: z.number().int().nullable(),
 	scStatus: ScStatusEnum,
 	entryNumber: z.string().nullable(),
-	completionStatus: z.enum(["completed", "incomplete"]),
+	completionStatus: z.enum(["completed", "incomplete", "void"]),
 	createdAt: z.string(),
 })
 

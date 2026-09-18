@@ -8,6 +8,16 @@ import { toast } from "sonner"
 import { IEN_ATTESTATION_ROLE_LABELS, type EnbAccessRequest } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import {
@@ -17,7 +27,10 @@ import {
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { env } from "@/env"
 
-import { useRegistryRefreshNotarizedDocumentMutation } from "../api/registry.hooks"
+import {
+	useRegistryRefreshNotarizedDocumentMutation,
+	useVoidRegistryActMutation,
+} from "../api/registry.hooks"
 import {
 	displayDocNo,
 	displayEntryNumber,
@@ -127,8 +140,10 @@ export function RegistryExpandPanel({
 	variant?: "inline" | "dialog"
 }) {
 	const refreshNotarizedDocument = useRegistryRefreshNotarizedDocumentMutation()
+	const voidActMutation = useVoidRegistryActMutation()
 	const [documentCode, setDocumentCode] = useState<string | null>(act.documentCode)
 	const [openingPdf, setOpeningPdf] = useState(false)
+	const [voidConfirmOpen, setVoidConfirmOpen] = useState(false)
 
 	useEffect(() => {
 		setDocumentCode(act.documentCode)
@@ -150,6 +165,7 @@ export function RegistryExpandPanel({
 	})()
 	const hasEnbSignatures = act.principalEnbSignatures.length > 0
 	const hasIenAttestations = act.ienNotarialAttestations.length > 0
+	const isVoid = act.completionStatus === "void"
 
 	const meetingDocId = act.documentFileObjectId?.trim() || ""
 	const canProxyNotarizedPdf = Boolean(meetingDocId)
@@ -158,6 +174,17 @@ export function RegistryExpandPanel({
 	const viewHref = `${apiBase}/v1/registry/acts/${act.id}/notarized-pdf`
 	const downloadHref = `${viewHref}?download=1`
 	const downloadName = notarizedPdfDownloadFilename(act)
+
+	const handleVoidAct = async () => {
+		if (isVoid || voidActMutation.isPending) return
+		try {
+			await voidActMutation.mutateAsync(act.id)
+			setVoidConfirmOpen(false)
+			toast.success("Entry marked as void")
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not void this entry")
+		}
+	}
 
 	const loadVerificationCode = async () => {
 		if (documentCode?.trim()) {
@@ -251,6 +278,14 @@ export function RegistryExpandPanel({
 								Incomplete
 							</Badge>
 						) : null}
+						{isVoid ? (
+							<Badge
+								variant="outline"
+								className="border-destructive/40 text-destructive text-xs"
+							>
+								Void
+							</Badge>
+						) : null}
 						<RegistryStorageStatusBadge act={act} />
 					</div>
 					<h3 className="text-base leading-snug font-semibold wrap-break-word">
@@ -272,6 +307,14 @@ export function RegistryExpandPanel({
 							Incomplete
 						</Badge>
 					) : null}
+					{isVoid ? (
+						<Badge
+							variant="outline"
+							className="border-destructive/40 text-destructive text-xs"
+						>
+							Void
+						</Badge>
+					) : null}
 					<RegistryStorageStatusBadge act={act} />
 				</div>
 			)}
@@ -290,6 +333,49 @@ export function RegistryExpandPanel({
 					) : null}
 				</div>
 			) : null}
+
+			{isVoid ? (
+				<div className="border-destructive/30 bg-destructive/5 rounded-lg border p-4 text-sm">
+					<p className="font-medium">This notarial book entry is void.</p>
+				</div>
+			) : (
+				<div className="flex flex-wrap gap-2">
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						className="border-destructive/40 text-destructive hover:bg-destructive/10"
+						disabled={voidActMutation.isPending}
+						onClick={() => setVoidConfirmOpen(true)}
+					>
+						Mark as void
+					</Button>
+					<AlertDialog open={voidConfirmOpen} onOpenChange={setVoidConfirmOpen}>
+						<AlertDialogContent size="sm">
+							<AlertDialogHeader>
+								<AlertDialogTitle>Mark this entry as void?</AlertDialogTitle>
+								<AlertDialogDescription>
+									This marks the notarial book entry as Void. You cannot undo this from the book
+									list.
+								</AlertDialogDescription>
+							</AlertDialogHeader>
+							<AlertDialogFooter>
+								<AlertDialogCancel disabled={voidActMutation.isPending}>Cancel</AlertDialogCancel>
+								<AlertDialogAction
+									variant="destructive"
+									disabled={voidActMutation.isPending}
+									onClick={event => {
+										event.preventDefault()
+										void handleVoidAct()
+									}}
+								>
+									{voidActMutation.isPending ? "Voiding…" : "Mark as void"}
+								</AlertDialogAction>
+							</AlertDialogFooter>
+						</AlertDialogContent>
+					</AlertDialog>
+				</div>
+			)}
 
 			{act.actType === "protest" ? <ProtestProceedingsForm registryActId={act.id} /> : null}
 

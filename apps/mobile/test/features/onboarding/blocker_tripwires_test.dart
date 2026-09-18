@@ -159,6 +159,7 @@ void main() {
       '/commission-hearings/{id}/invite',
       '/doconchain-invite/submit',
       '/doconchain-invite/{token}',
+      '/enp-client-invite/{token}',
       '/firm-client-invite/accept',
       '/firm-client-invite/{token}',
       '/sessions/invite-guest',
