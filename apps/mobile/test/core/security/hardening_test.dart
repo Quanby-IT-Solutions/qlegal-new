@@ -192,11 +192,11 @@ void main() {
       );
       for (final ProtectedSurface surface in ScreenCaptureMatrix.surfaces) {
         expect(surface.android, ScreenCaptureProtection.blocked);
-        expect(
-          surface.ios,
-          ScreenCaptureProtection.obscuredInBackgroundOnly,
-          reason: surface.id,
-        );
+        // `none`, not `obscuredInBackgroundOnly`: nothing draws the app-switcher cover
+        // that value promises, so claiming it understated the gap (PAL-25 F2). This
+        // assertion is what pinned the false value in place — it asserted the enum, and
+        // the enum was never read by anything that could make it true.
+        expect(surface.ios, ScreenCaptureProtection.none, reason: surface.id);
       }
     });
 
