@@ -9,7 +9,7 @@ import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const businessCtas = [
-	{ label: " Join QLegal for Business", href: "/register/business" as Route, primary: true },
+	{ label: "Join QLegal for Business", href: "/register?type=enterprise" as Route, primary: true },
 	{ label: "Talk to Sales", href: "/talk-to-sales" as Route, primary: false },
 	{ label: "Book an Enterprise Demo", href: "/talk-to-sales" as Route, primary: false },
 ] as const
@@ -27,7 +27,7 @@ const plans = [
 			"Pay in Cash or Online",
 			"Electronic documentary stamp purchase",
 			"Secured messaging",
-			"Unlimited Document Upload (<25Mb)",
+			"Unlimited Document Upload (15MB free; upgrade to 25MB or 50MB)",
 			"Secured document upload and Review",
 			"Password-secured Document Verification",
 			"Personal Client Workspace",
@@ -82,7 +82,7 @@ export function CTA() {
 		<section id="get-started" className="relative overflow-hidden py-20 lg:py-28">
 			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/6 to-[rgb(233,30,140)]/6" />
 
-			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="relative z-10 mx-auto max-w-7xl px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade

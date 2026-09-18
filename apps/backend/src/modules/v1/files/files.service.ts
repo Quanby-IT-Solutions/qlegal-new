@@ -8,6 +8,7 @@ import { finished, pipeline } from "node:stream/promises"
 import { and, eq, inArray, isNull, like, or } from "drizzle-orm"
 import type { Express, Response } from "express"
 
+import { canAccessRenSessionRecording } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -253,6 +254,36 @@ export class FilesService {
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 			storagePersonUserId: args.notaryUserId,
+		})
+	}
+
+	/**
+	 * Secretary uploads a document-review attachment owned by the client under the
+	 * assigned ENP's sub-org (so create-on-behalf can assert client file ownership).
+	 */
+	async uploadAppointmentAttachmentForNotaryOnBehalf(args: {
+		secretaryUserId: string
+		clientUserId: string
+		notaryUserId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		if (!(await secretaryCanActForEnp(args.secretaryUserId, args.notaryUserId))) {
+			throw new BadRequestException("You can only upload for ENPs assigned to you")
+		}
+		const [client] = await db
+			.select({ userId: clientProfiles.userId })
+			.from(clientProfiles)
+			.innerJoin(users, eq(users.id, clientProfiles.userId))
+			.where(and(eq(clientProfiles.userId, args.clientUserId), isNull(users.deletedAt)))
+			.limit(1)
+		if (!client) {
+			throw new BadRequestException("Client not found")
+		}
+		await assertSameFirmOrIndependent(args.clientUserId, args.notaryUserId)
+		return this.uploadAppointmentAttachmentForNotary({
+			notaryUserId: args.notaryUserId,
+			userId: args.clientUserId,
+			file: args.file,
 		})
 	}
 
@@ -548,6 +579,11 @@ export class FilesService {
 				appointmentId: appointmentDocuments.appointmentId,
 				clientUserId: appointments.clientUserId,
 				enpUserId: appointments.enpUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				kind: appointments.kind,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointmentDocuments)
 			.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
@@ -555,15 +591,34 @@ export class FilesService {
 			.limit(1)
 
 		if (appointment) {
-			const isParty =
-				appointment.clientUserId === ctx.userId || appointment.enpUserId === ctx.userId
+			const isEnpParty = appointment.enpUserId === ctx.userId
+			const isClientParty = appointment.clientUserId === ctx.userId
+			const isParty = isEnpParty || isClientParty
 			const isGuest = isParty
 				? false
 				: await isSessionRoomGuestForAppointment(appointment.appointmentId, ctx.userId)
-			if (isParty || isGuest) {
-				return row
+			const isSecretary =
+				!isParty && !isGuest
+					? await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)
+					: false
+
+			if (row.purpose === "session_recording") {
+				const viewerRole = isEnpParty || isSecretary ? "enp" : isClientParty ? "client" : "guest"
+				if (
+					!canAccessRenSessionRecording({
+						sessionMode: appointment.sessionMode,
+						appointmentPurpose: appointment.appointmentPurpose,
+						kind: appointment.kind,
+						viewerRole,
+						clientRecordingRequested: appointment.clientRecordingRequested,
+						enpRecordingRequested: appointment.enpRecordingRequested,
+					})
+				) {
+					return null
+				}
 			}
-			if (await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)) {
+
+			if (isParty || isGuest || isSecretary) {
 				return row
 			}
 		}

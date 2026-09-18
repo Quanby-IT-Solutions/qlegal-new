@@ -85,6 +85,11 @@ export const env = createEnv({
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
+		/** Optional override; defaults to the public app origin plus the Calendar callback path. */
+		GOOGLE_CALENDAR_REDIRECT_URI: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
 
 		// S3-compatible object storage (AWS S3, Supabase Storage, MinIO, etc.).
 		// Credentials alone enable the S3 adapter; S3_ENDPOINT is only needed for non-AWS providers.
@@ -144,9 +149,9 @@ export const env = createEnv({
 		/** HMAC-SHA256 of raw JSON body; Hitpay-Signature header on webhooks */
 		HITPAY_WEBHOOK_SALT: z.string().optional(),
 
-		/** Meeting session payment: convenience fee on notarial subtotal (basis points; 500 = 5%). */
-		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(500),
-		/** VAT on notarial + convenience + processing (basis points; 1200 = 12%). */
+		/** @deprecated Unused — meeting convenience fee is no longer charged (kept for env compatibility). */
+		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(0),
+		/** VAT on notarial + platform (Qredit ₱) + processing (basis points; 1200 = 12%). */
 		MEETING_VAT_BPS: z.coerce.number().int().nonnegative().default(1200),
 		/** AltPayNet QR Ph MDR flat pass-through (PHP per transaction; proposal: ₱15 @ T+3). */
 		MEETING_QRPH_MDR_FLAT_PHP: z.coerce.number().int().nonnegative().default(15),
@@ -343,7 +348,7 @@ export const env = createEnv({
 			z.string().min(6).optional()
 		),
 
-		/** Supreme Court eNotarization API (E7). Optional: sync returns stub NRID when unset. */
+		/** Supreme Court eNotarization ENF(P) API (E7). Optional: sync returns stub NRID when unset. */
 		SUPREME_COURT_API_URL: z.string().url().optional(),
 		SUPREME_COURT_AUTH_URL: z.string().url().optional(),
 		SUPREME_COURT_CLIENT_ID: z.string().optional(),

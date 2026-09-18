@@ -37,6 +37,15 @@ export const UserProfileSchema = z.object({
 	/** Full office address for notarial practice (ENP) */
 	officeAddress: z.string().nullable(),
 	identityStatus: IdentityStatusEnum,
+	/**
+	 * True for enp/client when identity is verified — UI should prompt for today's
+	 * HyperVerge liveness if `dailyLivenessComplete` is false.
+	 */
+	dailyLivenessRequired: z.boolean(),
+	/** True when a pass exists for today's Asia/Manila calendar date (or not required). */
+	dailyLivenessComplete: z.boolean(),
+	/** Today's YMD when complete; otherwise null (or today when required but incomplete). */
+	dailyLivenessValidForDate: z.string().nullable(),
 	certificateStatus: CertificateStatusEnum,
 	onboardingStep: OnboardingStepEnum,
 	commissionNumber: z.string().nullable(),
@@ -332,6 +341,9 @@ export const SessionBootstrapSchema = z.object({
 	hasEnpProfile: z.boolean(),
 	onboardingStep: OnboardingStepEnum,
 	identityStatus: IdentityStatusEnum,
+	dailyLivenessRequired: z.boolean(),
+	dailyLivenessComplete: z.boolean(),
+	dailyLivenessValidForDate: z.string().nullable(),
 	complianceAuditAccess: z.boolean(),
 	commissionApplicationsModuleEnabled: z.boolean(),
 	notarizeModuleEnabled: z.boolean(),

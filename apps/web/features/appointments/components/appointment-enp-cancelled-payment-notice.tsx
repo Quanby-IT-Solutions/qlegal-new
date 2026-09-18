@@ -9,6 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 
 export function AppointmentEnpCancelledPaymentNotice({
 	appointment,
+	viewer,
 }: {
 	appointment: Pick<
 		Appointment,
@@ -19,8 +20,35 @@ export function AppointmentEnpCancelledPaymentNotice({
 		| "declineReason"
 		| "quoteTotalPhp"
 	>
+	viewer: "client" | "enp"
 }) {
 	if (appointment.status !== "cancelled") return null
+	if (viewer === "client" && appointment.refundRequestStatus) return null
+
+	if (viewer === "enp") {
+		return (
+			<Alert className="border-slate-200 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-950/30">
+				<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-slate-600" />
+				<AlertTitle className="text-slate-900 dark:text-slate-100">
+					Appointment cancelled
+				</AlertTitle>
+				<AlertDescription className="text-left">
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						This appointment was cancelled
+						{appointment.declineReason ? (
+							<>
+								{" "}
+								<span className="text-foreground/80">({appointment.declineReason})</span>
+							</>
+						) : null}
+						. A secretary may arrange a replacement ENP. No client payment action is required from
+						you.
+					</p>
+				</AlertDescription>
+			</Alert>
+		)
+	}
+
 	if (appointment.refundRequestStatus) return null
 
 	const credit = appointment.releasedPaymentCredit

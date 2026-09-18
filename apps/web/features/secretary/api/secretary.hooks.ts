@@ -3,9 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	CreateSecretaryDocumentReviewInput,
 	CreateSecretaryReassignmentProposalInput,
 	SecretaryAssignedEnp,
 	SecretaryCancelledAppointment,
+	SecretaryFirmClient,
 	SecretaryOverview,
 	SecretaryReassignmentCandidate,
 	SecretaryScopedFilterInput,
@@ -65,6 +67,17 @@ export function useSecretaryCancelledAppointmentsQuery(
 	})
 }
 
+export function useSecretaryAppointmentReassignmentsQuery(
+	input: SecretaryScopedListInput,
+	options?: { enabled?: boolean }
+) {
+	return useQuery({
+		...api.secretary.appointmentReassignments.queryOptions({ input }),
+		staleTime: 15 * 1000,
+		enabled: options?.enabled ?? true,
+	})
+}
+
 export function useSecretaryReassignmentCandidatesQuery(
 	appointmentId: string | undefined,
 	options?: { enabled?: boolean }
@@ -89,6 +102,18 @@ export function useCreateSecretaryReassignmentProposalMutation() {
 	})
 }
 
+export function useFinalizeSecretaryCancellationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; reason?: string }) =>
+			(orpcClient as any).secretary.finalizeCancellation(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.secretary.key() })
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
 export function useSecretaryDocumentReviewsQuery(
 	input: SecretaryScopedListInput,
 	options?: { enabled?: boolean }
@@ -99,6 +124,30 @@ export function useSecretaryDocumentReviewsQuery(
 			staleTime: 20 * 1000,
 		}),
 		enabled: options?.enabled ?? true,
+	})
+}
+
+export function useSecretaryFirmClientsQuery(
+	input: { q?: string; limit?: number } = {},
+	options?: { enabled?: boolean }
+) {
+	return useQuery<SecretaryFirmClient[]>({
+		...api.secretary.firmClients.queryOptions({
+			input,
+			staleTime: 30 * 1000,
+		}),
+		enabled: options?.enabled ?? true,
+	})
+}
+
+export function useCreateSecretaryDocumentReviewMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: CreateSecretaryDocumentReviewInput) =>
+			(orpcClient as any).secretary.createDocumentReview(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.secretary.key() })
+		},
 	})
 }
 

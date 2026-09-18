@@ -8,6 +8,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { v1 } from "@/config/api-versions.config"
 
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
+import { DocumentUploadLimitPaymentService } from "./document-upload-limit-payment.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
 	return (context as { qlegal: QlegalSessionContext | null }).qlegal
@@ -51,7 +52,10 @@ function resolveQlegalContext(
 
 @Controller()
 export class DocumentReviewRequestsController {
-	constructor(private readonly service: DocumentReviewRequestsService) {}
+	constructor(
+		private readonly service: DocumentReviewRequestsService,
+		private readonly uploadLimitPayment: DocumentUploadLimitPaymentService
+	) {}
 
 	@Implement(v1.documentReviewRequest.list)
 	async list(@Req() req: Request, @Session() session: UserSession) {
@@ -177,5 +181,49 @@ export class DocumentReviewRequestsController {
 			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.claim(qlegal, input.id)
 		})
+	}
+
+	@Implement(v1.documentReviewRequest.getClientKycId)
+	async getClientKycId(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.getClientKycId).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.getClientKycId(qlegal, input.id)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.getUploadLimitPaymentStatus)
+	async getUploadLimitPaymentStatus(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.getUploadLimitPaymentStatus).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.uploadLimitPayment.getPaymentStatus(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.listUploadLimitPaymentBrands)
+	async listUploadLimitPaymentBrands(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.listUploadLimitPaymentBrands).handler(
+			async ({ context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.uploadLimitPayment.listPaymentBrands(qlegal)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.createUploadLimitPayment)
+	async createUploadLimitPayment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.createUploadLimitPayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.uploadLimitPayment.createPayment(qlegal, input)
+			}
+		)
 	}
 }

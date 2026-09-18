@@ -8,6 +8,7 @@ import {
 	enpProfiles,
 	paymentIntents,
 	paymentRefundRequests,
+	users,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -28,12 +29,15 @@ type CreateInput = V1Inputs["payment"]["create"]
 export class PaymentsService {
 	private rowToDto(
 		row: PaymentRow,
-		openRefundRequestStatus?: "pending_approval" | "processing" | null
+		openRefundRequestStatus?: "pending_approval" | "processing" | null,
+		payer?: { name: string | null; email: string | null } | null
 	): PaymentDto {
 		const meta = (row.metadata ?? {}) as { paymentMethod?: string }
 		return {
 			id: row.id,
 			userId: row.userId,
+			userName: payer?.name ?? null,
+			userEmail: payer?.email ?? null,
 			amount: row.amount,
 			currency: row.currency,
 			status: row.status,
@@ -207,14 +211,26 @@ export class PaymentsService {
 		const rows =
 			subOrgIds && subOrgIds.length > 0
 				? await db
-						.select({ intent: paymentIntents })
+						.select({
+							intent: paymentIntents,
+							userName: users.name,
+							userEmail: users.email,
+						})
 						.from(paymentIntents)
+						.leftJoin(users, eq(paymentIntents.userId, users.id))
 						.innerJoin(appointments, eq(paymentIntents.appointmentId, appointments.id))
 						.innerJoin(enpProfiles, eq(appointments.enpUserId, enpProfiles.userId))
 						.where(inArray(enpProfiles.subOrgId, subOrgIds))
 						.orderBy(desc(paymentIntents.createdAt))
-						.then(result => result.map(r => r.intent))
-				: await db.select().from(paymentIntents).orderBy(desc(paymentIntents.createdAt))
+				: await db
+						.select({
+							intent: paymentIntents,
+							userName: users.name,
+							userEmail: users.email,
+						})
+						.from(paymentIntents)
+						.leftJoin(users, eq(paymentIntents.userId, users.id))
+						.orderBy(desc(paymentIntents.createdAt))
 		if (rows.length === 0) return []
 
 		const openRequests = await db
@@ -237,7 +253,12 @@ export class PaymentsService {
 			}
 		}
 
-		return rows.map(r => this.rowToDto(r, openByIntent.get(r.id) ?? null))
+		return rows.map(r =>
+			this.rowToDto(r.intent, openByIntent.get(r.intent.id) ?? null, {
+				name: r.userName,
+				email: r.userEmail,
+			})
+		)
 	}
 
 	async getPaymentDtoById(paymentIntentId: string): Promise<PaymentDto> {

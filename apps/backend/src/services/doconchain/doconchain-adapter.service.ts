@@ -47,7 +47,11 @@ import {
 	invalidatePersistedDoconchainApiTokensForEmail,
 	persistDoconchainApiToken,
 } from "./lib/doconchain-api-token-store.js"
-import { isDoconchainVaultItemUuidShape } from "./lib/doconchain-project-uuid-shape.js"
+import {
+	isDoconchainCreateProjectUuidShape,
+	isDoconchainVaultItemUuidShape,
+	shouldSkipDoconchainProjectHttp,
+} from "./lib/doconchain-project-uuid-shape.js"
 import {
 	collectMemberListCandidates,
 	collectMemberRows,
@@ -218,6 +222,11 @@ const MEETING_NOTARIZED_PDF_CACHE_TTL_MS = 90_000
 const MEETING_VAULT_RETRY_COOLDOWN_MS = 60_000
 /** Short TTL for `GET /my/projects/{uuid}` — meeting + QuickSign polls overlap heavily. */
 const PROJECT_DETAILS_CACHE_MS = 10_000
+/**
+ * After `/my/projects` + `/api/v2/projects` all miss (404 / E_ROUTE_NOT_FOUND), skip reminting
+ * HTTP for this long so UI polls cannot stampede DocOnChain with a bad stored id.
+ */
+const PROJECT_GET_MISS_COOLDOWN_MS = 10 * 60_000
 /** When vault metadata probe is negative, do not re-page vault list for this long. */
 const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
 /**
@@ -283,6 +292,8 @@ export class DoconchainAdapterService {
 		string,
 		{ expiresAt: number; details: DoconchainProjectDetailsSnapshot | null }
 	>()
+	/** Do not call DocOnChain project GET routes until this timestamp (per create-project id). */
+	private readonly projectGetMissUntil = new Map<string, number>()
 	private readonly vaultPublishProbeCache = new Map<string, { until: number; published: boolean }>()
 	private parentOrganizationOverviewCache: {
 		expiresAt: number
@@ -881,10 +892,16 @@ export class DoconchainAdapterService {
 		const uuid = (data.uuid ?? data.project_uuid ?? data.id) as string | undefined
 		if (!uuid)
 			throw new Error(`DC create project missing uuid: ${JSON.stringify(json).slice(0, 300)}`)
+		const uuidTrimmed = String(uuid).trim()
+		if (!isDoconchainCreateProjectUuidShape(uuidTrimmed)) {
+			throw new Error(
+				`DC create project returned non-create-project id (…${uuidTrimmed.slice(-12)} len=${uuidTrimmed.length}); refusing to persist (avoids /projects E_ROUTE_NOT_FOUND loops)`
+			)
+		}
 		this.log.log(
-			`DC create project response status=${res.status} uuid=${uuid} payloadKeys=${this.payloadKeysForLog(json)}`
+			`DC create project response status=${res.status} uuid=${uuidTrimmed} payloadKeys=${this.payloadKeysForLog(json)}`
 		)
-		return { uuid }
+		return { uuid: uuidTrimmed }
 	}
 
 	/**
@@ -907,11 +924,17 @@ export class DoconchainAdapterService {
 	}): Promise<void> {
 		const allowMock = args.allowMock ?? true
 		const baseUrl = env.DOCONCHAIN_API_URL
+		const projectUuid = args.projectUuid.trim()
 		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) {
 			if (!allowMock) {
 				throw new Error("DOCONCHAIN add signer requires a valid configured token and base URL.")
 			}
 			return
+		}
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+			throw new Error(
+				`DocOnChain add-signer refused: id is not a create-project slug (…${projectUuid.slice(-12)} len=${projectUuid.length})`
+			)
 		}
 
 		const signerType = args.signerType ?? "GUEST"
@@ -932,7 +955,7 @@ export class DoconchainAdapterService {
 		} as const
 
 		const root = baseUrl.replace(/\/$/, "")
-		const encodedUuid = encodeURIComponent(args.projectUuid.trim())
+		const encodedUuid = encodeURIComponent(projectUuid)
 		// Enterprise doc: POST /projects/{uuid}/signers — try legacy host path first, then v2.
 		const urls = [
 			`${root}/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
@@ -1947,13 +1970,18 @@ export class DoconchainAdapterService {
 	 */
 	async getSignLink(args: { token: string; projectUuid: string; email: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL
-		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
-			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
-			return `${app.replace(/\/$/, "")}/sign-mock/${args.projectUuid}?email=${encodeURIComponent(args.email)}`
-		}
-
 		const signerEmail = args.email.trim()
 		const projectUuid = args.projectUuid.trim()
+		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
+			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
+			return `${app.replace(/\/$/, "")}/sign-mock/${projectUuid}?email=${encodeURIComponent(signerEmail)}`
+		}
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+			throw new Error(
+				`DocOnChain sign-link refused: id is not a create-project slug (…${projectUuid.slice(-12)} len=${projectUuid.length})`
+			)
+		}
+
 		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link/generate?email=${encodeURIComponent(signerEmail)}`
 
 		const res = await fetch(url, {
@@ -2079,6 +2107,11 @@ export class DoconchainAdapterService {
 		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
 			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
 			return `${app.replace(/\/$/, "")}/plot-mock/${projectUuid}`
+		}
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+			throw new Error(
+				`DocOnChain plot-link refused: id is not a create-project slug (…${projectUuid.slice(-12)} len=${projectUuid.length})`
+			)
 		}
 
 		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link?user_type=ENTERPRISE_API`
@@ -2731,6 +2764,7 @@ export class DoconchainAdapterService {
 		apiBaseUrl: string,
 		projectUuid: string
 	): Promise<string | undefined> {
+		if (!projectUuid.trim() || shouldSkipDoconchainProjectHttp(projectUuid)) return undefined
 		const vaultRoot = this.doconchainVaultListHostRoot(apiBaseUrl)
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
@@ -2794,10 +2828,15 @@ export class DoconchainAdapterService {
 	}): Promise<DoconchainProjectDetailsSnapshot | null> {
 		const projectUuid = args.projectUuid.trim()
 		if (!projectUuid) return null
-		if (isDoconchainVaultItemUuidShape(projectUuid)) {
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
 			this.log.warn(
-				`DC getProjectDetails skipped: id looks like a vault item UUID (…${projectUuid.slice(-12)}), not create-project uuid`
+				`DC getProjectDetails skipped: id is not a create-project slug (…${projectUuid.slice(-12)} len=${projectUuid.length})`
 			)
+			return null
+		}
+
+		const missUntil = this.projectGetMissUntil.get(projectUuid) ?? 0
+		if (!args.bypassCache && Date.now() < missUntil) {
 			return null
 		}
 
@@ -2811,6 +2850,11 @@ export class DoconchainAdapterService {
 
 		const parsed = await this.fetchProjectGetJson(args.token, projectUuid)
 		const details = parsed ? parseDoconchainProjectDetailsBody(parsed) : null
+		if (!details) {
+			this.projectGetMissUntil.set(projectUuid, Date.now() + PROJECT_GET_MISS_COOLDOWN_MS)
+		} else {
+			this.projectGetMissUntil.delete(projectUuid)
+		}
 		this.projectDetailsCache.set(cacheKey, {
 			expiresAt: Date.now() + PROJECT_DETAILS_CACHE_MS,
 			details,
@@ -2840,10 +2884,15 @@ export class DoconchainAdapterService {
 	private async fetchProjectGetJson(token: string, projectUuid: string): Promise<unknown | null> {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl || !projectUuid || token.startsWith("mock_dc_token_")) return null
-		if (isDoconchainVaultItemUuidShape(projectUuid)) {
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
 			this.log.warn(
-				`DC project GET skipped: vault item UUID shape …${projectUuid.slice(-12)} (use vault/items, not /projects/{uuid})`
+				`DC project GET skipped: id is not a create-project slug …${projectUuid.slice(-12)} len=${projectUuid.length} (avoid /my/projects + /projects E_ROUTE_NOT_FOUND loops)`
 			)
+			return null
+		}
+
+		const missUntil = this.projectGetMissUntil.get(projectUuid) ?? 0
+		if (Date.now() < missUntil) {
 			return null
 		}
 
@@ -2858,11 +2907,17 @@ export class DoconchainAdapterService {
 			}
 			if (!res.ok) continue
 			try {
-				return (await res.json()) as unknown
+				const json = (await res.json()) as unknown
+				this.projectGetMissUntil.delete(projectUuid)
+				return json
 			} catch {
 				continue
 			}
 		}
+		this.projectGetMissUntil.set(projectUuid, Date.now() + PROJECT_GET_MISS_COOLDOWN_MS)
+		this.log.warn(
+			`DC project GET miss for …${projectUuid.slice(-12)}; cooldown ${PROJECT_GET_MISS_COOLDOWN_MS / 1000}s (no remount/poll stampede)`
+		)
 		return null
 	}
 
@@ -2872,7 +2927,7 @@ export class DoconchainAdapterService {
 		apiBaseUrl: string,
 		projectUuid: string
 	): Promise<string | undefined> {
-		if (!projectUuid.trim() || isDoconchainVaultItemUuidShape(projectUuid)) return undefined
+		if (!projectUuid.trim() || shouldSkipDoconchainProjectHttp(projectUuid)) return undefined
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
 			try {
@@ -2958,9 +3013,9 @@ export class DoconchainAdapterService {
 		projectUuid: string
 	): Promise<boolean | null> {
 		if (!projectUuid || token.startsWith("mock_dc_token_")) return null
-		if (isDoconchainVaultItemUuidShape(projectUuid)) {
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
 			this.log.warn(
-				`DC is_api_integration check skipped: vault item UUID shape …${projectUuid.slice(-12)}`
+				`DC is_api_integration check skipped: id is not a create-project slug …${projectUuid.slice(-12)} len=${projectUuid.length}`
 			)
 			return null
 		}
@@ -3501,10 +3556,10 @@ export class DoconchainAdapterService {
 		projectUuid: string,
 		diag?: DcDownloadProbeDiag
 	): Promise<string | undefined> {
-		if (!projectUuid.trim() || isDoconchainVaultItemUuidShape(projectUuid)) {
-			if (isDoconchainVaultItemUuidShape(projectUuid)) {
+		if (!projectUuid.trim() || shouldSkipDoconchainProjectHttp(projectUuid)) {
+			if (shouldSkipDoconchainProjectHttp(projectUuid)) {
 				this.log.warn(
-					`DC projects/…/download skipped: vault item UUID …${projectUuid.slice(-12)} (use vault/items/{uuid}/download)`
+					`DC projects/…/download skipped: id is not a create-project slug …${projectUuid.slice(-12)} len=${projectUuid.length}`
 				)
 			}
 			return undefined
@@ -5041,8 +5096,10 @@ export class DoconchainAdapterService {
 	}): Promise<Buffer | null> {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl) return null
+		const projectUuid = args.projectUuid.trim()
+		if (!projectUuid || shouldSkipDoconchainProjectHttp(projectUuid)) return null
 		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
-		const url = `${apiV2}/projects/${encodeURIComponent(args.projectUuid)}/passport?user_type=ENTERPRISE_API&view=${encodeURIComponent(args.view)}`
+		const url = `${apiV2}/projects/${encodeURIComponent(projectUuid)}/passport?user_type=ENTERPRISE_API&view=${encodeURIComponent(args.view)}`
 		let res: Response
 		try {
 			res = await fetch(url, {
@@ -5161,7 +5218,9 @@ export class DoconchainAdapterService {
 		projectUuid: string
 	}): Promise<{ certificateUrl: string | null; view: string | null }> {
 		const projectUuid = args.projectUuid.trim()
-		if (!projectUuid) return { certificateUrl: null, view: null }
+		if (!projectUuid || shouldSkipDoconchainProjectHttp(projectUuid)) {
+			return { certificateUrl: null, view: null }
+		}
 
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl) return { certificateUrl: null, view: null }

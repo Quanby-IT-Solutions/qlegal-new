@@ -10,19 +10,6 @@ export const PRE_SIGNED_SESSION_SIGNER_COUNT_MIN = 1 as const
 
 export type SessionSigningMode = "live" | "pre_signed"
 
-/** Liveness + KYC & ID verification are always billed together per participant. */
-export const SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT = 1.5 as const
-
-export function sessionLivenessKycQredits(participantCount: number): number {
-	const count = Math.max(0, Math.floor(participantCount))
-	return count * SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT
-}
-
-/** Whole Qredits debited to the ENP wallet (ledger stores integers only). */
-export function sessionLivenessKycLedgerQredits(participantCount: number): number {
-	return Math.ceil(sessionLivenessKycQredits(participantCount))
-}
-
 /** Allows 1 for pre-signed IEN; live quotes still require ≥2 via validateSessionSignerRoles. */
 export const ExpectedSessionSignerCountSchema = z
 	.number()
@@ -38,6 +25,181 @@ export const SessionSignerRolesSchema = z
 	.array(SessionSignerRoleSchema)
 	.min(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
 	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+
+/** Per-signer role + when that person is scheduled to sign. */
+export const SessionSignerSlotSchema = z.object({
+	role: SessionSignerRoleSchema,
+	/** ISO datetime when this signer is expected to sign / join. */
+	scheduledAt: z.string().min(1),
+})
+export type SessionSignerSlot = z.infer<typeof SessionSignerSlotSchema>
+
+export const SessionSignerSlotsSchema = z
+	.array(SessionSignerSlotSchema)
+	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+
+/** Quote payloads require at least one scheduled signer slot. */
+export const RequiredSessionSignerSlotsSchema = SessionSignerSlotsSchema.min(
+	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN
+)
+
+/** Truncate to minute for shared-vs-split schedule comparison. */
+export function normalizeSignerScheduleMinuteKey(iso: string): string {
+	const date = new Date(iso)
+	if (Number.isNaN(date.getTime())) return iso.trim()
+	return date.toISOString().slice(0, 16)
+}
+
+/** True when every slot shares the same scheduled minute. */
+export function areSignerSchedulesShared(slots: SessionSignerSlot[]): boolean {
+	if (slots.length === 0) return true
+	const first = normalizeSignerScheduleMinuteKey(slots[0]!.scheduledAt)
+	return slots.every(slot => normalizeSignerScheduleMinuteKey(slot.scheduledAt) === first)
+}
+
+export function rolesFromSessionSignerSlots(slots: SessionSignerSlot[]): SessionSignerRole[] {
+	return slots.map(slot => slot.role)
+}
+
+export function earliestSessionSignerScheduledAt(slots: SessionSignerSlot[]): string | null {
+	if (slots.length === 0) return null
+	let earliest = slots[0]!
+	for (const slot of slots) {
+		if (new Date(slot.scheduledAt).getTime() < new Date(earliest.scheduledAt).getTime()) {
+			earliest = slot
+		}
+	}
+	return earliest.scheduledAt
+}
+
+export function latestSessionSignerScheduledAt(slots: SessionSignerSlot[]): string | null {
+	if (slots.length === 0) return null
+	let latest = slots[0]!
+	for (const slot of slots) {
+		if (new Date(slot.scheduledAt).getTime() > new Date(latest.scheduledAt).getTime()) {
+			latest = slot
+		}
+	}
+	return latest.scheduledAt
+}
+
+/** Non-ENP slots used when splitting REN into ENP+signer child meetings. */
+export function nonEnpSessionSignerSlots(slots: SessionSignerSlot[]): SessionSignerSlot[] {
+	return slots.filter(slot => slot.role !== "enp")
+}
+
+/** True when REN should create one child meeting per non-ENP signer (distinct schedules). */
+export function shouldSplitRenIntoChildMeetings(slots: SessionSignerSlot[]): boolean {
+	return !areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
+}
+
+/**
+ * ENP signs last and does not pick their own time — mirror the latest non-ENP
+ * signer schedule onto every ENP slot (REN split meetings and IEN).
+ */
+export function syncEnpScheduledAtFromNonEnpSigners(
+	slots: SessionSignerSlot[]
+): SessionSignerSlot[] {
+	const nonEnp = nonEnpSessionSignerSlots(slots)
+	const latest = latestSessionSignerScheduledAt(nonEnp)
+	if (!latest) return slots
+	return slots.map(slot => (slot.role === "enp" ? { ...slot, scheduledAt: latest } : slot))
+}
+
+export function sessionSignerSlotsFromRoles(
+	roles: SessionSignerRole[],
+	scheduledAt: string
+): SessionSignerSlot[] {
+	return roles.map(role => ({ role, scheduledAt }))
+}
+
+export function resizeSessionSignerSlots(
+	current: SessionSignerSlot[] | undefined,
+	count: number,
+	fallbackScheduledAt: string
+): SessionSignerSlot[] {
+	const roles = resizeSessionSignerRoles(
+		current?.map(slot => slot.role),
+		count
+	)
+	return roles.map((role, index) => ({
+		role,
+		scheduledAt: current?.[index]?.scheduledAt?.trim() || fallbackScheduledAt,
+	}))
+}
+
+export function migrateSessionSignerSlotsToSigningMode(
+	current: SessionSignerSlot[] | undefined,
+	signingMode: SessionSigningMode,
+	fallbackScheduledAt: string
+): SessionSignerSlot[] {
+	const roles = migrateSessionSignerRolesToSigningMode(
+		current?.map(slot => slot.role),
+		signingMode
+	)
+	const byRoleQueue = new Map<SessionSignerRole, string[]>()
+	for (const slot of current ?? []) {
+		const queue = byRoleQueue.get(slot.role) ?? []
+		queue.push(slot.scheduledAt)
+		byRoleQueue.set(slot.role, queue)
+	}
+	return roles.map(role => {
+		const queue = byRoleQueue.get(role)
+		const scheduledAt = queue?.shift()?.trim() || fallbackScheduledAt
+		return { role, scheduledAt }
+	})
+}
+
+export function validateSessionSignerSlots(
+	slots: SessionSignerSlot[],
+	signingMode: SessionSigningMode = "live"
+): string | null {
+	const roleError = validateSessionSignerRolesForSigningMode(
+		rolesFromSessionSignerSlots(slots),
+		signingMode
+	)
+	if (roleError) return roleError
+	/** Allow ~1 minute of clock skew so "now" picks don't fail validation. */
+	const earliestAllowedMs = Date.now() - 60_000
+	for (const [index, slot] of slots.entries()) {
+		if (!slot.scheduledAt.trim()) {
+			return `Signer ${index + 1} needs a schedule.`
+		}
+		const scheduledMs = new Date(slot.scheduledAt).getTime()
+		if (Number.isNaN(scheduledMs)) {
+			return `Signer ${index + 1} has an invalid schedule.`
+		}
+		if (scheduledMs < earliestAllowedMs) {
+			return `Signer ${index + 1} schedule cannot be in the past.`
+		}
+	}
+	return null
+}
+
+/**
+ * Reschedule may keep windows that already opened (past scheduledAt).
+ * Only roles + parseable non-empty datetimes are required at the contract layer.
+ */
+export function validateSessionSignerSlotsForReschedule(
+	slots: SessionSignerSlot[],
+	signingMode: SessionSigningMode = "live"
+): string | null {
+	const roleError = validateSessionSignerRolesForSigningMode(
+		rolesFromSessionSignerSlots(slots),
+		signingMode
+	)
+	if (roleError) return roleError
+	for (const [index, slot] of slots.entries()) {
+		if (!slot.scheduledAt.trim()) {
+			return `Signer ${index + 1} needs a schedule.`
+		}
+		const scheduledMs = new Date(slot.scheduledAt).getTime()
+		if (Number.isNaN(scheduledMs)) {
+			return `Signer ${index + 1} has an invalid schedule.`
+		}
+	}
+	return null
+}
 
 export function clampExpectedSessionSignerCount(value: number | undefined): number {
 	const parsed = Math.floor(Number(value) || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)

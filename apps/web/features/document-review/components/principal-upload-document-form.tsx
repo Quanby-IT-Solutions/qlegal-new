@@ -7,18 +7,24 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
-import type { NotaryDirectoryEntry, UserProfile } from "@repo/contracts"
+import type { DocumentUploadLimitMb, NotaryDirectoryEntry, UserProfile } from "@repo/contracts"
+import { DOCUMENT_UPLOAD_LIMIT_BASE_MB } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
-import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
+import {
+	useCreateDocumentReviewRequestMutation,
+	useUploadLimitPaymentRealtimeSync,
+	useUploadLimitPaymentStatusQuery,
+} from "../api/document-review.hooks"
 import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import {
@@ -99,11 +105,42 @@ export function PrincipalUploadDocumentForm({
 	const [appointmentPurpose, setAppointmentPurpose] =
 		React.useState<WizardAppointmentPurpose>("notarization")
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
+	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
+	const [highlightRecording, setHighlightRecording] = React.useState(false)
+	const recordingNudgeShownRef = React.useRef(false)
+	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
+	const [uploadLimitMb, setUploadLimitMb] =
+		React.useState<DocumentUploadLimitMb>(DOCUMENT_UPLOAD_LIMIT_BASE_MB)
+	const [uploadLimitPaymentIntentId, setUploadLimitPaymentIntentId] = React.useState<string | null>(
+		null
+	)
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
+	const uploadLimitStatusQ = useUploadLimitPaymentStatusQuery({
+		enabled: kycVerified,
+		pollWhileUnpaid: kycVerified,
+	})
+	useUploadLimitPaymentRealtimeSync(kycVerified)
+
+	React.useEffect(() => {
+		const status = uploadLimitStatusQ.data
+		if (!status) return
+		if (status.currentLimitMb > uploadLimitMb) {
+			setUploadLimitMb(status.currentLimitMb)
+		} else if (
+			status.paid &&
+			status.targetLimitMb != null &&
+			status.targetLimitMb > uploadLimitMb
+		) {
+			setUploadLimitMb(status.targetLimitMb)
+		}
+		if (status.paid && status.paymentIntentId) {
+			setUploadLimitPaymentIntentId(status.paymentIntentId)
+		}
+	}, [uploadLimitMb, uploadLimitStatusQ.data])
 
 	const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
 	const isConsultation = appointmentPurpose === "consultation"
@@ -132,6 +169,21 @@ export function PrincipalUploadDocumentForm({
 		)
 			return
 
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode,
+				recordingRequested: clientRecordingRequested,
+				appointmentPurpose,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded.")
+			return
+		}
+
 		try {
 			const created = await createMutation.mutateAsync({
 				title,
@@ -139,6 +191,8 @@ export function PrincipalUploadDocumentForm({
 				sessionMode,
 				signingMode: "live",
 				appointmentPurpose,
+				clientRecordingRequested:
+					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				documentTypeIds: [],
 				enpId: targetEnpId ?? undefined,
 				documents: uploadedDocs.map(doc => ({
@@ -146,6 +200,9 @@ export function PrincipalUploadDocumentForm({
 					displayName: doc.displayName,
 				})),
 				proposedSlots: [],
+				...(uploadLimitPaymentIntentId
+					? { uploadLimitPaymentIntentId }
+					: {}),
 			})
 			toast.success(
 				lockedEnp
@@ -209,8 +266,25 @@ export function PrincipalUploadDocumentForm({
 				<UploadModeSection
 					appointmentPurpose={appointmentPurpose}
 					sessionMode={sessionMode}
-					onAppointmentPurposeChange={setAppointmentPurpose}
-					onSessionModeChange={setSessionMode}
+					onAppointmentPurposeChange={purpose => {
+						setAppointmentPurpose(purpose)
+						setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					onSessionModeChange={mode => {
+						setSessionMode(mode)
+						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					clientRecordingRequested={clientRecordingRequested}
+					onClientRecordingRequestedChange={checked => {
+						setClientRecordingRequested(checked)
+						if (checked) setHighlightRecording(false)
+					}}
+					recordingHighlighted={highlightRecording}
+					recordingCheckboxRef={recordingCheckboxRef}
 				/>
 
 				<section className="space-y-3">
@@ -263,6 +337,12 @@ export function PrincipalUploadDocumentForm({
 							onChange={setUploadedDocs}
 							onUploadingChange={setDocsUploading}
 							skipTotalUploadLimit={isConsultation}
+							uploadLimitMb={uploadLimitMb}
+							allowUploadLimitUpgrade={!isConsultation}
+							onUploadLimitChange={({ limitMb, paymentIntentId }) => {
+								setUploadLimitMb(limitMb)
+								setUploadLimitPaymentIntentId(paymentIntentId)
+							}}
 						/>
 					)}
 				</section>

@@ -6,6 +6,9 @@ export const ENA_SUPPORT_TAG = "Legal / notarial issues"
 export const QUANBY_TECH_SUPPORT_DISPLAY_NAME = "Quanby Legal Tech Team"
 export const QUANBY_TECH_SUPPORT_TAG = "Tech issues"
 
+export const SALES_SUPPORT_DISPLAY_NAME = "QLegal Sales"
+export const SALES_SUPPORT_TAG = "Sales & enterprise"
+
 export function getPeerSupportTag(
 	conversation: Conversation,
 	currentUserId: string
@@ -21,4 +24,8 @@ export function isTechSupportTag(tag: string | null | undefined): boolean {
 
 export function isLegalSupportTag(tag: string | null | undefined): boolean {
 	return tag === ENA_SUPPORT_TAG
+}
+
+export function isSalesSupportTag(tag: string | null | undefined): boolean {
+	return tag === SALES_SUPPORT_TAG
 }

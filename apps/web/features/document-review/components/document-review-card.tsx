@@ -42,8 +42,10 @@ import {
 	consumePrincipalReviewApprovedGlow,
 	subscribePrincipalReviewAttention,
 } from "../lib/principal-review-approved-signal"
-import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
+import { downloadReviewFile } from "../lib/review-file-actions"
+import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
+import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -75,6 +77,13 @@ function formatTimestamp(iso: string | Date): string {
 	const d = typeof iso === "string" ? new Date(iso) : iso
 	if (Number.isNaN(d.getTime())) return ""
 	return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+}
+
+function meetingReadyScheduleLine(quoteScheduledAt: string): string {
+	const scheduledMs = new Date(quoteScheduledAt).getTime()
+	const label = formatSlotIso(quoteScheduledAt)
+	if (Number.isNaN(scheduledMs) || !label) return "The appointment session is ready."
+	return scheduledMs > Date.now() ? `Scheduled for ${label}` : `Ready since ${label}`
 }
 
 function hasQuotedFees(request: DocumentReviewRequest): boolean {
@@ -134,7 +143,7 @@ function ReviewRequestFilesList({
 	files: DocumentReviewRequest["files"]
 	isQuoted: boolean
 	fileBusy: { id: string; action: "view" | "download" } | null
-	onView: (fileObjectId: string) => void
+	onView: (fileObjectId: string, displayName: string | null) => void
 	onDownload: (fileObjectId: string, name: string | null) => void
 	signingMode?: DocumentReviewRequest["signingMode"]
 	className?: string
@@ -172,12 +181,15 @@ function ReviewRequestFilesList({
 								<li
 									key={f.fileObjectId}
 									className={cn(
-										"bg-background border-border flex items-center gap-2 rounded-lg border px-2.5 text-xs",
+										"bg-background border-border flex flex-col gap-2 rounded-lg border px-2.5 text-xs sm:flex-row sm:items-center",
 										compact ? "py-2" : "py-2.5"
 									)}
 								>
 									<div className="min-w-0 flex-1">
-										<p className="truncate font-medium" title={f.displayName ?? "Document"}>
+										<p
+											className="truncate font-medium"
+											title={f.displayName ?? "Document"}
+										>
 											{f.displayName ?? "Document"}
 										</p>
 										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -204,13 +216,13 @@ function ReviewRequestFilesList({
 											) : null}
 										</div>
 									</div>
-									<div className="flex shrink-0 items-center gap-1">
+									<div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
 										<Button
 											type="button"
 											size="sm"
 											variant="outline"
 											className="h-7 px-2.5 text-xs"
-											onClick={() => onView(f.fileObjectId)}
+											onClick={() => onView(f.fileObjectId, f.displayName)}
 											disabled={anyBusy}
 											aria-label={`Review ${f.displayName ?? "document"}`}
 										>
@@ -263,6 +275,8 @@ export function DocumentReviewCard({
 	} | null>(null)
 	const [quicksignLaunchBusy, setQuicksignLaunchBusy] = React.useState(false)
 	const [approvalGlow, setApprovalGlow] = React.useState(false)
+	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
+	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
 	const isNotarizationComplete = r.notarizationComplete === true
 
 	React.useEffect(() => {
@@ -312,6 +326,7 @@ export function DocumentReviewCard({
 	const showConsultationBadge = isEnp && isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
 	const showEnpReviewQuoteLink = isEnp && r.status === "pending" && Boolean(detailHref)
+	const displayTitle = formatAppointmentTitleDisplay(r.title)
 	const partyLine = isEnp
 		? r.status === "open"
 			? `From ${r.clientName} · shared pool`
@@ -320,15 +335,9 @@ export function DocumentReviewCard({
 			? `To ${r.enpName}`
 			: "Waiting for a notary to claim your upload"
 
-	async function viewFile(fileObjectId: string) {
-		setFileBusy({ id: fileObjectId, action: "view" })
-		try {
-			await openReviewFile(fileObjectId)
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not open document")
-		} finally {
-			setFileBusy(null)
-		}
+	function viewFile(fileObjectId: string, displayName: string | null) {
+		setReviewTarget({ fileObjectId, displayName })
+		setReviewDialogOpen(true)
 	}
 
 	async function downloadFile(fileObjectId: string, name: string | null) {
@@ -478,57 +487,274 @@ export function DocumentReviewCard({
 		approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
 	)
 
+	const reviewDialog = (
+		<EnpReviewDocumentDialog
+			open={reviewDialogOpen}
+			onOpenChange={open => {
+				setReviewDialogOpen(open)
+				if (!open) setReviewTarget(null)
+			}}
+			reviewRequestId={r.id}
+			clientName={r.clientName}
+			target={reviewTarget}
+			showClientKyc={isEnp}
+		/>
+	)
+
 	if (layout === "grid") {
 		return (
-			<Card size="sm" className={cn("flex h-full flex-col", cardClassName)}>
-				<CardHeader className="border-b pb-3">
-					<div className="flex items-start justify-between gap-2">
-						<CardTitle className="line-clamp-2 text-sm leading-snug">{r.title}</CardTitle>
-						<div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-							{showConsultationBadge ? (
-								<Badge variant="outline" className="text-[10px]">
-									Consultation
+			<>
+				<Card size="sm" className={cn("flex h-full flex-col", cardClassName)}>
+					<CardHeader className="border-b pb-3">
+						<div className="flex min-w-0 flex-col gap-2">
+							<CardTitle
+								className="min-w-0 text-sm leading-snug break-words"
+								title={r.title}
+							>
+								{displayTitle}
+							</CardTitle>
+							<div className="flex shrink-0 flex-wrap items-center gap-1.5">
+								{showConsultationBadge ? (
+									<Badge variant="outline" className="text-[10px]">
+										Consultation
+									</Badge>
+								) : null}
+								<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
+									{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
 								</Badge>
-							) : null}
-							<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
-								{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
-							</Badge>
+							</div>
 						</div>
-					</div>
-					<CardDescription className="line-clamp-2 text-xs leading-snug">
-						{partyLine}
-					</CardDescription>
-				</CardHeader>
+						<CardDescription className="line-clamp-3 text-xs leading-snug break-words">
+							{partyLine}
+						</CardDescription>
+					</CardHeader>
 
-				<CardContent className="flex flex-1 flex-col gap-3">
-					<div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-						<span>{formatTimestamp(r.createdAt)}</span>
-						<span aria-hidden>·</span>
-						<span>{sessionModeLabel(r.sessionMode)}</span>
-						{quotedTotal !== null ? (
-							<>
-								<span aria-hidden>·</span>
-								<span className="text-foreground font-medium">{formatPhp(quotedTotal)}</span>
-							</>
+					<CardContent className="flex flex-1 flex-col gap-3">
+						<div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+							<span>{formatTimestamp(r.createdAt)}</span>
+							<span aria-hidden>·</span>
+							<span>{sessionModeLabel(r.sessionMode)}</span>
+							{quotedTotal !== null ? (
+								<>
+									<span aria-hidden>·</span>
+									<span className="text-foreground font-medium">{formatPhp(quotedTotal)}</span>
+								</>
+							) : null}
+						</div>
+
+						{!isNotarizationComplete && r.files.length > 0 ? (
+							<div className="space-y-1.5">
+								<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+									{r.files.length === 1 ? "Document" : `${r.files.length} documents`}
+								</p>
+								<ReviewRequestFilesList
+									files={r.files}
+									isQuoted={isQuoted}
+									fileBusy={fileBusy}
+									signingMode={r.signingMode}
+									onView={(fileObjectId, displayName) => viewFile(fileObjectId, displayName)}
+									onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
+									compact={r.files.length > 3}
+								/>
+							</div>
+						) : null}
+
+						{isEnp && enpShowsTokenEstimate(r.status) ? (
+							<DocumentReviewQreditEstimate
+								reviewRequestId={r.id}
+								expectedSessionSignerCount={r.expectedSessionSignerCount}
+								appointmentPurpose={r.appointmentPurpose ?? "notarization"}
+								sessionMode={r.sessionMode}
+							/>
+						) : null}
+
+						{r.status === "open" ? (
+							<div className="space-y-2">
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									{isEnp
+										? "Shared with certified ENPs until claimed."
+										: "Waiting for a notary to claim. Share the QR or link below with your notary."}
+								</p>
+								{!isEnp ? (
+									<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
+								) : null}
+							</div>
+						) : null}
+
+						{r.note ? (
+							<p className="text-muted-foreground line-clamp-3 text-xs leading-relaxed">
+								<span className="text-foreground/80 font-medium">
+									{isEnp ? "Client note: " : "Your note: "}
+								</span>
+								<span className="whitespace-pre-wrap">{r.note}</span>
+							</p>
+						) : null}
+
+						{approvedQuicksignCallout}
+						{notarizationCompleteCallout}
+					</CardContent>
+
+					{hasCardActions ? (
+						<CardFooter className="flex flex-wrap gap-2 border-t [&>*]:shrink-0">
+							{actionButtons}
+						</CardFooter>
+					) : null}
+				</Card>
+				{reviewDialog}
+			</>
+		)
+	}
+
+	return (
+		<>
+			<Card size="sm" className={cn("w-full", cardClassName)}>
+				<CardContent className="flex flex-col gap-3">
+					<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+						<div className="min-w-0 flex-1 space-y-1.5">
+							<div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2">
+								<h3
+									className="min-w-0 flex-1 text-sm leading-snug font-semibold break-words"
+									title={r.title}
+								>
+									{displayTitle}
+								</h3>
+								<div className="flex shrink-0 flex-wrap items-center gap-1.5">
+									{showConsultationBadge ? (
+										<Badge variant="outline" className="text-[10px]">
+											Consultation
+										</Badge>
+									) : null}
+									<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
+										{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
+									</Badge>
+								</div>
+							</div>
+							<p className="text-muted-foreground text-xs leading-snug break-words">
+								{partyLine}
+								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+									·
+								</span>
+								{formatTimestamp(r.createdAt)}
+								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+									·
+								</span>
+								{sessionModeLabel(r.sessionMode)}
+								{quotedTotal !== null ? (
+									<>
+										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+											·
+										</span>
+										<span className="text-foreground font-medium">
+											{formatPhp(quotedTotal)}
+											{r.status === "approved" ? " accepted" : " quoted"}
+										</span>
+									</>
+								) : null}
+							</p>
+						</div>
+
+						{hasCardActions ? (
+							<div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:max-w-[min(100%,22rem)] lg:justify-end [&>*]:shrink-0">
+								{actionButtons}
+							</div>
 						) : null}
 					</div>
 
-					{!isNotarizationComplete && r.files.length > 0 ? (
-						<div className="space-y-1.5">
-							<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
-								{r.files.length === 1 ? "Document" : `${r.files.length} documents`}
+					{r.status === "open" && (
+						<ReviewCallout className="bg-muted/50">
+							<p className="font-medium">{isEnp ? "New client upload" : "Waiting for a notary"}</p>
+							<p className="text-muted-foreground mt-0.5">
+								{isEnp
+									? "Visible to all certified ENPs until someone claims it. Review the document(s), claim the upload, then contact the client in Messages."
+									: "Certified notaries can see your upload and will reach out when they are available. Or share the QR / link below with your notary to claim it instantly."}
 							</p>
-							<ReviewRequestFilesList
-								files={r.files}
-								isQuoted={isQuoted}
-								fileBusy={fileBusy}
-								signingMode={r.signingMode}
-								onView={fileObjectId => void viewFile(fileObjectId)}
-								onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
-								compact={r.files.length > 3}
-							/>
+							{!isEnp ? (
+								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
+							) : null}
+						</ReviewCallout>
+					)}
+
+					{r.status === "quote_sent" && (
+						<ReviewCallout className="bg-muted/50">
+							<p className="font-medium">
+								{isEnp ? "Awaiting client payment" : "Quote ready for your review"}
+							</p>
+							<p className="text-muted-foreground mt-0.5">
+								{sessionUsesVideoMeeting(r.sessionMode)
+									? isEnp
+										? "The encrypted meeting is created as soon as the client pays."
+										: "Pay to start your encrypted meeting immediately — no scheduling step."
+									: isEnp
+										? "The visit is confirmed as soon as the client pays."
+										: "Pay to confirm your visit immediately — no scheduling step."}
+							</p>
+							{r.quoteNotes ? (
+								<p className="text-muted-foreground mt-1.5 whitespace-pre-wrap">{r.quoteNotes}</p>
+							) : null}
+						</ReviewCallout>
+					)}
+
+					{r.status === "approved" &&
+						!isNotarizationComplete &&
+						r.approvedPath === "meeting" &&
+						r.approvedAppointmentId && (
+							<ReviewCallout className="border-primary/20 bg-primary/5">
+								<p className="font-medium">
+									{r.sessionMode === "hybrid"
+										? isEnp
+											? "Hybrid meeting ready"
+											: "Your hybrid meeting is ready"
+										: isEnp
+											? "REN meeting ready"
+											: "Your REN meeting is ready"}
+								</p>
+								<p className="text-muted-foreground mt-0.5">
+									{r.quoteScheduledAt
+										? meetingReadyScheduleLine(r.quoteScheduledAt)
+										: "The appointment session is ready."}
+								</p>
+							</ReviewCallout>
+						)}
+
+					{notarizationCompleteCallout}
+
+					{r.status === "rejected" && r.rejectionReason && (
+						<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
+							<p className="font-medium">Rejected</p>
+							<p className="mt-0.5">{r.rejectionReason}</p>
+						</ReviewCallout>
+					)}
+
+					{r.status === "declined" && r.declineReason && (
+						<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
+							<p className="font-medium">Quote declined</p>
+							<p className="mt-0.5">{r.declineReason}</p>
+						</ReviewCallout>
+					)}
+
+					{r.status === "approved" && r.approvedPath === "quicksign" && approvedQuicksignCallout}
+
+					{r.proposedSlots.length > 0 && r.status === "pending" && (
+						<div className="flex flex-wrap items-center gap-1.5">
+							<span className="text-muted-foreground text-xs">Preferred times:</span>
+							{r.proposedSlots.map(s => (
+								<Badge key={s} variant="secondary" className="text-[10px] font-normal">
+									{formatSlotIso(s)}
+								</Badge>
+							))}
 						</div>
-					) : null}
+					)}
+
+					{!isNotarizationComplete && r.files.length > 0 && (
+						<ReviewRequestFilesList
+							files={r.files}
+							isQuoted={isQuoted}
+							fileBusy={fileBusy}
+							signingMode={r.signingMode}
+							onView={(fileObjectId, displayName) => viewFile(fileObjectId, displayName)}
+							onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
+						/>
+					)}
 
 					{isEnp && enpShowsTokenEstimate(r.status) ? (
 						<DocumentReviewQreditEstimate
@@ -539,184 +765,17 @@ export function DocumentReviewCard({
 						/>
 					) : null}
 
-					{r.status === "open" ? (
-						<div className="space-y-2">
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								{isEnp
-									? "Shared with certified ENPs until claimed."
-									: "Waiting for a notary to claim. Share the QR or link below with your notary."}
-							</p>
-							{!isEnp ? (
-								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
-							) : null}
-						</div>
-					) : null}
-
 					{r.note ? (
-						<p className="text-muted-foreground line-clamp-3 text-xs leading-relaxed">
+						<p className="text-muted-foreground text-xs leading-relaxed">
 							<span className="text-foreground/80 font-medium">
 								{isEnp ? "Client note: " : "Your note: "}
 							</span>
 							<span className="whitespace-pre-wrap">{r.note}</span>
 						</p>
 					) : null}
-
-					{approvedQuicksignCallout}
-					{notarizationCompleteCallout}
 				</CardContent>
-
-				{hasCardActions ? (
-					<CardFooter className="flex flex-wrap gap-2 border-t">{actionButtons}</CardFooter>
-				) : null}
 			</Card>
-		)
-	}
-
-	return (
-		<Card size="sm" className={cn("w-full", cardClassName)}>
-			<CardContent className="flex flex-col gap-3">
-				<div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-					<div className="min-w-0 flex-1 space-y-1">
-						<div className="flex flex-wrap items-center gap-2">
-							<h3 className="text-sm font-semibold wrap-break-word">{r.title}</h3>
-							{showConsultationBadge ? (
-								<Badge variant="outline" className="text-[10px]">
-									Consultation
-								</Badge>
-							) : null}
-							<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
-								{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
-							</Badge>
-						</div>
-						<p className="text-muted-foreground text-xs leading-snug">
-							{partyLine} · {formatTimestamp(r.createdAt)} · {sessionModeLabel(r.sessionMode)}
-							{quotedTotal !== null && (
-								<>
-									{" · "}
-									<span className="text-foreground font-medium">
-										{formatPhp(quotedTotal)}
-										{r.status === "approved" ? " accepted" : " quoted"}
-									</span>
-								</>
-							)}
-						</p>
-					</div>
-
-					<div className="flex shrink-0 flex-wrap items-center gap-2">{actionButtons}</div>
-				</div>
-
-				{r.status === "open" && (
-					<ReviewCallout className="bg-muted/50">
-						<p className="font-medium">{isEnp ? "New client upload" : "Waiting for a notary"}</p>
-						<p className="text-muted-foreground mt-0.5">
-							{isEnp
-								? "Visible to all certified ENPs until someone claims it. Review the document(s), claim the upload, then contact the client in Messages."
-								: "Certified notaries can see your upload and will reach out when they are available. Or share the QR / link below with your notary to claim it instantly."}
-						</p>
-						{!isEnp ? <DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" /> : null}
-					</ReviewCallout>
-				)}
-
-				{r.status === "quote_sent" && (
-					<ReviewCallout className="bg-muted/50">
-						<p className="font-medium">
-							{isEnp ? "Awaiting client payment" : "Quote ready for your review"}
-						</p>
-						<p className="text-muted-foreground mt-0.5">
-							{sessionUsesVideoMeeting(r.sessionMode)
-								? isEnp
-									? "The encrypted meeting is created as soon as the client pays."
-									: "Pay to start your encrypted meeting immediately — no scheduling step."
-								: isEnp
-									? "The visit is confirmed as soon as the client pays."
-									: "Pay to confirm your visit immediately — no scheduling step."}
-						</p>
-						{r.quoteNotes ? (
-							<p className="text-muted-foreground mt-1.5 whitespace-pre-wrap">{r.quoteNotes}</p>
-						) : null}
-					</ReviewCallout>
-				)}
-
-				{r.status === "approved" &&
-					!isNotarizationComplete &&
-					r.approvedPath === "meeting" &&
-					r.approvedAppointmentId && (
-						<ReviewCallout className="border-primary/20 bg-primary/5">
-							<p className="font-medium">
-								{r.sessionMode === "hybrid"
-									? isEnp
-										? "Hybrid meeting ready"
-										: "Your hybrid meeting is ready"
-									: isEnp
-										? "REN meeting ready"
-										: "Your REN meeting is ready"}
-							</p>
-							<p className="text-muted-foreground mt-0.5">
-								{r.quoteScheduledAt
-									? `Ready since ${formatSlotIso(r.quoteScheduledAt)}`
-									: "The appointment session is ready."}
-							</p>
-						</ReviewCallout>
-					)}
-
-				{notarizationCompleteCallout}
-
-				{r.status === "rejected" && r.rejectionReason && (
-					<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
-						<p className="font-medium">Rejected</p>
-						<p className="mt-0.5">{r.rejectionReason}</p>
-					</ReviewCallout>
-				)}
-
-				{r.status === "declined" && r.declineReason && (
-					<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
-						<p className="font-medium">Quote declined</p>
-						<p className="mt-0.5">{r.declineReason}</p>
-					</ReviewCallout>
-				)}
-
-				{r.status === "approved" && r.approvedPath === "quicksign" && approvedQuicksignCallout}
-
-				{r.proposedSlots.length > 0 && r.status === "pending" && (
-					<div className="flex flex-wrap items-center gap-1.5">
-						<span className="text-muted-foreground text-xs">Preferred times:</span>
-						{r.proposedSlots.map(s => (
-							<Badge key={s} variant="secondary" className="text-[10px] font-normal">
-								{formatSlotIso(s)}
-							</Badge>
-						))}
-					</div>
-				)}
-
-				{!isNotarizationComplete && r.files.length > 0 && (
-					<ReviewRequestFilesList
-						files={r.files}
-						isQuoted={isQuoted}
-						fileBusy={fileBusy}
-						signingMode={r.signingMode}
-						onView={fileObjectId => void viewFile(fileObjectId)}
-						onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
-					/>
-				)}
-
-				{isEnp && enpShowsTokenEstimate(r.status) ? (
-					<DocumentReviewQreditEstimate
-						reviewRequestId={r.id}
-						expectedSessionSignerCount={r.expectedSessionSignerCount}
-						appointmentPurpose={r.appointmentPurpose ?? "notarization"}
-						sessionMode={r.sessionMode}
-					/>
-				) : null}
-
-				{r.note ? (
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						<span className="text-foreground/80 font-medium">
-							{isEnp ? "Client note: " : "Your note: "}
-						</span>
-						<span className="whitespace-pre-wrap">{r.note}</span>
-					</p>
-				) : null}
-			</CardContent>
-		</Card>
+			{reviewDialog}
+		</>
 	)
 }

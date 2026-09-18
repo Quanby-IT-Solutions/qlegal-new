@@ -5,7 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { format, parseISO } from "date-fns"
 
-import type { Appointment, UserProfile } from "@repo/contracts"
+import { sessionUsesVideoMeeting, type Appointment, type UserProfile } from "@repo/contracts"
 
 import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -20,6 +20,8 @@ import {
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
+import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import {
@@ -29,14 +31,19 @@ import {
 	type AppointmentStatus,
 } from "../lib/labels"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
+import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
+import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
+import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
+import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
+import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
 
 const STATUS_VARIANT: Record<
 	AppointmentStatus,
@@ -51,107 +58,16 @@ const STATUS_VARIANT: Record<
 	cancelled: "outline",
 }
 
-function formatPhp(amount: number): string {
-	return `₱${amount.toLocaleString("en-PH")}`
-}
-
 function formatAppointmentDate(iso: string): string {
 	return format(parseISO(iso), "MMM d, yyyy · h:mm a")
 }
 
 function DetailItem({ label, value }: { label: string; value: React.ReactNode }) {
 	return (
-		<div className="space-y-1">
+		<div className="min-w-0 space-y-1">
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</p>
-			<div className="text-sm font-medium">{value}</div>
+			<div className="text-sm leading-snug font-medium break-words">{value}</div>
 		</div>
-	)
-}
-
-function AppointmentStatusSummary({ appointment }: { appointment: Appointment }) {
-	const quoteTotal =
-		typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0
-			? formatPhp(appointment.quoteTotalPhp)
-			: null
-
-	if (appointment.status === "quote_sent") {
-		return (
-			<>
-				<CardTitle>Quote ready</CardTitle>
-				<CardDescription>
-					{quoteTotal ? `${quoteTotal} is ready for review.` : "Review the notary quote."}
-				</CardDescription>
-				{appointment.quoteNotes ? (
-					<p className="text-muted-foreground text-sm leading-relaxed whitespace-pre-wrap">
-						{appointment.quoteNotes}
-					</p>
-				) : null}
-			</>
-		)
-	}
-
-	if (appointment.status === "confirmed") {
-		return (
-			<>
-				<CardTitle>Appointment confirmed</CardTitle>
-				<CardDescription>
-					{appointment.confirmedAt
-						? `Confirmed ${formatAppointmentDate(appointment.confirmedAt)}.`
-						: "Your appointment is confirmed."}
-				</CardDescription>
-			</>
-		)
-	}
-
-	if (appointment.status === "in_session") {
-		return (
-			<>
-				<CardTitle>Session in progress</CardTitle>
-				<CardDescription>Return to the lobby when the meeting is active.</CardDescription>
-			</>
-		)
-	}
-
-	if (appointment.status === "ended") {
-		return (
-			<>
-				<CardTitle>Appointment complete</CardTitle>
-				<CardDescription>
-					Receipts and completed payment details are available here.
-				</CardDescription>
-			</>
-		)
-	}
-
-	if (appointment.status === "cancelled") {
-		return (
-			<>
-				<CardTitle>Appointment cancelled</CardTitle>
-				<CardDescription>
-					{appointment.declineReason ?? "This appointment is no longer active."}
-				</CardDescription>
-			</>
-		)
-	}
-
-	if (appointment.status === "declined") {
-		return (
-			<>
-				<CardTitle>Request declined</CardTitle>
-				<CardDescription>
-					{appointment.declineReason ?? "The notary declined this appointment request."}
-				</CardDescription>
-			</>
-		)
-	}
-
-	return (
-		<>
-			<CardTitle>Waiting for notary review</CardTitle>
-			<CardDescription>
-				Your notary will review the appointment and send the next step.
-			</CardDescription>
-		</>
 	)
 }
 
@@ -194,20 +110,125 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	}
 
 	const usesMeetingLobby = canAccessMeetingLobby(appointment)
+	const isClientForAppointment = Boolean(profile?.id && appointment.clientId === profile.id)
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
-	const showStartAction =
-		usesMeetingLobby && appointment.status === "confirmed" && isEnpForAppointment && kycVerified
-	const showJoinAction = usesMeetingLobby && meetingStarted && kycVerified
-	const showWaitingForEnp =
-		usesMeetingLobby && appointment.status === "confirmed" && !isEnpForAppointment && kycVerified
-	const showKycHint = usesMeetingLobby && !kycVerified
+	const childAppointmentIds = appointment.childAppointmentIds ?? []
+	const hasSplitRenChildren = childAppointmentIds.length > 0
+	const signerSlots = appointment.sessionSignerSlots ?? []
+	/**
+	 * Children stay in the DB (schedules remain individually editable).
+	 * Matching Client/Witness times → one shared Start meeting on the parent;
+	 * different times → per-child Start actions.
+	 */
+	const showPerChildMeetingStarts = hasSplitRenChildren && !isSharedRenSignerSchedule(signerSlots)
+	const startWindowOpen = appointment.canStart === true
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
-	const showAppointmentListLink =
-		appointment.status !== "confirmed" && appointment.status !== "in_session"
+	const isRenSession = sessionUsesVideoMeeting(appointment.sessionMode)
+	const canEditRenSchedules =
+		isRenSession &&
+		isEnpForAppointment &&
+		!isConsultation &&
+		(appointment.status === "confirmed" || appointment.status === "in_session")
+	const showStartAction =
+		usesMeetingLobby &&
+		appointment.status === "confirmed" &&
+		isEnpForAppointment &&
+		kycVerified &&
+		startWindowOpen &&
+		!showPerChildMeetingStarts
+	const showPrepareLobbyAction =
+		usesMeetingLobby &&
+		appointment.status === "confirmed" &&
+		isEnpForAppointment &&
+		kycVerified &&
+		!startWindowOpen &&
+		!showPerChildMeetingStarts
+	const showJoinAction =
+		usesMeetingLobby && meetingStarted && kycVerified && !showPerChildMeetingStarts
+	const showWaitingForEnp =
+		usesMeetingLobby &&
+		appointment.status === "confirmed" &&
+		!isEnpForAppointment &&
+		kycVerified &&
+		!showPerChildMeetingStarts
+	const showSplitRenActions =
+		showPerChildMeetingStarts &&
+		isEnpForAppointment &&
+		kycVerified &&
+		(appointment.status === "confirmed" || appointment.status === "in_session")
+	const showGuestInviteActions =
+		usesMeetingLobby &&
+		isEnpForAppointment &&
+		kycVerified &&
+		!isConsultation &&
+		(appointment.status === "confirmed" || appointment.status === "in_session")
+	const showKycHint = usesMeetingLobby && !kycVerified
 	const documentsLabel = `${appointment.documentsCount} ${
 		appointment.documentsCount === 1 ? "document" : "documents"
 	}`
+	const headerScheduleLabel = showPerChildMeetingStarts
+		? "Separate signer meetings"
+		: formatAppointmentDate(appointment.scheduledAt)
+	const displayTitle = formatAppointmentTitleDisplay(appointment.title)
+
+	const headerActions = (
+		<>
+			{appointment.status === "quote_sent" ? (
+				<Button type="button" onClick={() => setQuoteReviewOpen(true)}>
+					Review quote
+				</Button>
+			) : null}
+			{isClientForAppointment ? (
+				<ClientCancelAppointmentButton appointment={appointment} />
+			) : null}
+			{isEnpForAppointment ? (
+				<EnpCancelAppointmentButton
+					appointment={appointment}
+					onCancelled={() => void appointmentQ.refetch()}
+				/>
+			) : null}
+			{showStartAction ? (
+				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
+					Start meeting
+				</Link>
+			) : null}
+			{showPrepareLobbyAction ? (
+				<>
+					<Button
+						type="button"
+						disabled
+						title="Start opens shortly before the scheduled signing time."
+					>
+						Start meeting
+					</Button>
+					<Link
+						href={`/appointments/${appointment.id}/lobby` as Route}
+						className={buttonVariants({ variant: "outline" })}
+					>
+						Prepare lobby
+					</Link>
+				</>
+			) : null}
+			{showJoinAction ? (
+				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
+					Join meeting
+				</Link>
+			) : null}
+			{showSplitRenActions ? (
+				<SplitRenChildMeetingActions
+					childAppointmentIds={childAppointmentIds}
+					slots={appointment.sessionSignerSlots ?? []}
+				/>
+			) : null}
+			{showWaitingForEnp ? (
+				<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
+			) : null}
+			{showKycHint ? (
+				<span className="text-muted-foreground text-xs">Verify identity on Profile to join</span>
+			) : null}
+		</>
+	)
 
 	return (
 		<div className="space-y-5">
@@ -218,93 +239,93 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				onResponded={() => setQuoteReviewOpen(false)}
 			/>
 
-			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-				<div className="space-y-2">
-					{showAppointmentListLink ? (
-						<Link
-							href={"/appointments" as Route}
-							className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2")}
+			<header className="min-w-0 space-y-4">
+				<Link
+					href={"/appointments" as Route}
+					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2 w-fit")}
+				>
+					Back to appointments
+				</Link>
+
+				<div className="min-w-0 space-y-3">
+					<div className="min-w-0 space-y-2">
+						<h1
+							className="text-foreground max-w-3xl text-xl leading-snug font-semibold text-pretty sm:text-2xl"
+							title={appointment.title}
 						>
-							Back to appointment list
-						</Link>
-					) : null}
-					<div className="space-y-2">
-						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl leading-tight font-semibold">{appointment.title}</h1>
-							{isConsultation ? <Badge variant="outline">Consultation</Badge> : null}
-							<Badge variant={STATUS_VARIANT[appointment.status]}>
-								{STATUS_LABELS[appointment.status]}
-							</Badge>
-							{appointment.status === "confirmed" ? (
-								<AppointmentQuotePaymentHoldNotice
-									appointmentId={appointment.id}
-									status={appointment.status}
-								/>
-							) : null}
+							{displayTitle}
+						</h1>
+						<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+							<div className="flex flex-wrap items-center gap-2">
+								{isConsultation ? <Badge variant="outline">Consultation</Badge> : null}
+								<Badge variant={STATUS_VARIANT[appointment.status]}>
+									{STATUS_LABELS[appointment.status]}
+								</Badge>
+								{appointment.status === "confirmed" ? (
+									<AppointmentQuotePaymentHoldNotice
+										appointmentId={appointment.id}
+										status={appointment.status}
+									/>
+								) : null}
+							</div>
+							<p className="text-muted-foreground text-sm">{headerScheduleLabel}</p>
 						</div>
-						<p className="text-muted-foreground text-sm">
-							{formatAppointmentDate(appointment.scheduledAt)}
-						</p>
 					</div>
-				</div>
 
-				<div className="flex flex-wrap items-center gap-2">
-					{appointment.status === "quote_sent" ? (
-						<Button type="button" onClick={() => setQuoteReviewOpen(true)}>
-							Review quote
-						</Button>
-					) : null}
-					{showStartAction ? (
-						<Link
-							href={`/appointments/${appointment.id}/lobby` as Route}
-							className={buttonVariants()}
-						>
-							Start meeting
-						</Link>
-					) : null}
-					{showJoinAction ? (
-						<Link
-							href={`/appointments/${appointment.id}/lobby` as Route}
-							className={buttonVariants()}
-						>
-							Join meeting
-						</Link>
-					) : null}
-					{showWaitingForEnp ? (
-						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
-					) : null}
-					{showKycHint ? (
-						<span className="text-muted-foreground text-xs">
-							Verify identity on Profile to join
-						</span>
-					) : null}
-					<ClientCancelAppointmentButton appointment={appointment} />
+					<div className="flex flex-wrap items-center gap-2">{headerActions}</div>
 				</div>
-			</div>
+			</header>
 
-			<div className="grid gap-4 lg:grid-cols-[1.4fr_0.9fr]">
-				<Card>
+			<div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)]">
+				<Card className="min-w-0">
 					<CardHeader>
 						<AppointmentStatusSummary appointment={appointment} />
 					</CardHeader>
-					<CardContent className="grid gap-4 sm:grid-cols-2">
-						<DetailItem label="Notary" value={appointment.enpName} />
-						<DetailItem label="Client" value={appointment.clientName} />
-						<DetailItem label="Session" value={SESSION_MODE_LABELS[appointment.sessionMode]} />
-						<DetailItem
-							label="Notarization"
-							value={
-								isConsultation
-									? "Consultation"
-									: NOTARIZATION_TYPE_LABELS[appointment.notarizationType]
-							}
-						/>
-						<DetailItem label="Schedule" value={formatAppointmentDate(appointment.scheduledAt)} />
-						<DetailItem label="Documents" value={documentsLabel} />
+					<CardContent className="space-y-5">
+						<div className="grid min-w-0 max-w-2xl gap-x-8 gap-y-4 sm:grid-cols-2">
+							<DetailItem label="Notary" value={appointment.enpName} />
+							<DetailItem label="Client" value={appointment.clientName} />
+							<DetailItem label="Session" value={SESSION_MODE_LABELS[appointment.sessionMode]} />
+							<DetailItem
+								label="Notarization"
+								value={
+									isConsultation
+										? "Consultation"
+										: NOTARIZATION_TYPE_LABELS[appointment.notarizationType]
+								}
+							/>
+							{!isRenSession && !hasSplitRenChildren ? (
+								<div className="sm:col-span-2">
+									<DetailItem
+										label="Schedule"
+										value={formatAppointmentDate(appointment.scheduledAt)}
+									/>
+								</div>
+							) : null}
+							<DetailItem label="Documents" value={documentsLabel} />
+						</div>
+						{isRenSession ? (
+							<RenSignerScheduleEditor appointment={appointment} canEdit={canEditRenSchedules} />
+						) : hasSplitRenChildren ? (
+							<div className="min-w-0 space-y-2">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Signer schedules
+								</p>
+								<p className="text-muted-foreground text-sm">
+									Separate signer meetings are scheduled for this appointment.
+								</p>
+							</div>
+						) : null}
+						{showGuestInviteActions ? (
+							<AppointmentGuestInviteActions
+								appointment={appointment}
+								childAppointmentIds={showPerChildMeetingStarts ? childAppointmentIds : []}
+							/>
+						) : null}
 					</CardContent>
 				</Card>
 
-				<Card>
+				<Card className="min-w-0">
 					<CardHeader>
 						<CardTitle>Payment and changes</CardTitle>
 						<CardDescription>Current payment, receipt, and notary change status.</CardDescription>
@@ -313,13 +334,18 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						{appointment.appliedSavedPaymentCredit ? (
 							<AppointmentAppliedSavedPaymentNotice appointment={appointment} />
 						) : null}
-						{appointment.status === "cancelled" && appointment.activeReassignmentProposal ? (
+						{isClientForAppointment &&
+						appointment.status === "cancelled" &&
+						appointment.activeReassignmentProposal ? (
 							<AppointmentEnpChangeRequestPanel appointment={appointment} />
 						) : null}
 						{appointment.status === "cancelled" && appointment.refundRequestStatus ? (
 							<AppointmentRefundStatusNotice status={appointment.refundRequestStatus} />
 						) : appointment.status === "cancelled" ? (
-							<AppointmentEnpCancelledPaymentNotice appointment={appointment} />
+							<AppointmentEnpCancelledPaymentNotice
+								appointment={appointment}
+								viewer={isEnpForAppointment ? "enp" : "client"}
+							/>
 						) : null}
 						{appointment.status === "ended" ? (
 							<AppointmentPaymentReceiptDisclosure

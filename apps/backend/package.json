@@ -16,6 +16,7 @@
 		"test:cov": "jest --coverage --coverageReporters=text --coverageReporters=lcov --coverageReporters=json --coverageReporters=json-summary",
 		"test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
 		"test:e2e": "jest --config ./test/jest-e2e.json",
+		"sc:smoke": "node scripts/sc-enfp-smoke.mjs",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
@@ -52,6 +53,7 @@
 		"dotenv": "catalog:",
 		"drizzle-orm": "catalog:",
 		"express": "^5.2.1",
+		"googleapis": "^178.1.1",
 		"helmet": "^8.3.0",
 		"ioredis": "^5.11.1",
 		"livekit-server-sdk": "^2.15.2",
@@ -103,7 +105,8 @@
 		"moduleFileExtensions": [
 			"js",
 			"json",
-			"ts"
+			"ts",
+			"mjs"
 		],
 		"rootDir": "src",
 		"testRegex": ".*\\.spec\\.ts$",
@@ -113,8 +116,24 @@
 				{
 					"tsconfig": "tsconfig.spec.json"
 				}
+			],
+			"^.+\\.mjs$": [
+				"@swc/jest",
+				{
+					"jsc": {
+						"parser": {
+							"syntax": "ecmascript"
+						}
+					},
+					"module": {
+						"type": "commonjs"
+					}
+				}
 			]
 		},
+		"transformIgnorePatterns": [
+			"node_modules/(?!.*(\\.mjs$|@orpc/|rou3/|@t3-oss/|@noble/))"
+		],
 		"collectCoverageFrom": [
 			"**/*.(t|j)s"
 		],
@@ -134,6 +153,7 @@
 			"^@repo/auth/mfa-requirement$": "<rootDir>/../../../packages/auth/src/mfa-requirement.ts",
 			"^@repo/auth/auth-secret$": "<rootDir>/../../../packages/auth/src/auth-secret.ts",
 			"^(\\.{1,2}/.*)\\.js$": "$1",
+			"^@/(.*)\\.js$": "<rootDir>/$1",
 			"^@/(.*)$": "<rootDir>/$1"
 		}
 	}

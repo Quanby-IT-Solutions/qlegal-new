@@ -3,6 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import { useRouter, useSearchParams } from "next/navigation"
+import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
 import {
@@ -119,6 +120,20 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	})
 	const aptQ = useAppointmentQuery(appointmentId)
 	const apt = aptQ.data as Appointment | undefined
+	const aptLoading = aptQ.isPending || aptQ.isLoading
+	const aptUnavailable = !aptLoading && (aptQ.isError || !apt)
+	const signerAvailableAt = React.useMemo(() => {
+		const slots = apt?.sessionSignerSlots ?? []
+		const slotRole = role === "enp" ? "enp" : role
+		const match = slots.find(slot => slot.role === slotRole)
+		return match?.scheduledAt?.trim() || apt?.scheduledAt || null
+	}, [apt?.scheduledAt, apt?.sessionSignerSlots, role])
+	const scheduleWindowOpen = React.useMemo(() => {
+		if (!signerAvailableAt) return true
+		const opens = new Date(signerAvailableAt).getTime() - 15 * 60_000
+		if (Number.isNaN(opens)) return true
+		return Date.now() >= opens
+	}, [signerAvailableAt])
 	const attestationResponse = attestationsQ.data as ListIenAttestationsResponse | undefined
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		appointmentId,
@@ -485,6 +500,39 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		)
 	}
 
+	// Appointment mode drives presence vs ack-only — wait so IEN witnesses never skip the gate.
+	if (aptLoading) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				Loading…
+			</div>
+		)
+	}
+
+	if (aptUnavailable) {
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">Could not open signing</CardTitle>
+					<CardDescription>
+						This signing link could not load the appointment. Ask the ENP to confirm you are
+						assigned as a signer, then open the invite again.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<Button
+						variant="outline"
+						className="w-full"
+						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					>
+						Back to meeting
+					</Button>
+				</CardContent>
+			</Card>
+		)
+	}
+
 	async function handleConfirmEnpSignDone() {
 		if (!documentFileId) return
 		setConfirmingEnpSign(true)
@@ -591,6 +639,38 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						<Spinner />
 						Waiting for principal to sign…
 					</div>
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (!scheduleWindowOpen && signerAvailableAt) {
+		const availableLabel = (() => {
+			try {
+				return format(parseISO(signerAvailableAt), "MMM d, yyyy · h:mm a")
+			} catch {
+				return signerAvailableAt
+			}
+		})()
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">Signing not available yet</CardTitle>
+					<CardDescription>
+						Your signing window opens at the scheduled time. Available at {availableLabel}.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<Button variant="outline" className="w-full" disabled>
+						Continue to sign
+					</Button>
+					<Button
+						variant="ghost"
+						className="mt-2 w-full"
+						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					>
+						Back to meeting
+					</Button>
 				</CardContent>
 			</Card>
 		)

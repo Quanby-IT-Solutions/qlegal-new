@@ -13,6 +13,8 @@ export function LiveKitRoomBoundary({
 	onError,
 	serverUrl,
 	token,
+	/** When false, join without publishing camera (user can enable from the control bar). */
+	video = true,
 }: {
 	children: React.ReactNode
 	className?: string
@@ -21,6 +23,7 @@ export function LiveKitRoomBoundary({
 	onError?: (error: Error) => void
 	serverUrl: string
 	token: string
+	video?: boolean
 }) {
 	return (
 		<LiveKitRoom
@@ -28,7 +31,7 @@ export function LiveKitRoomBoundary({
 			token={token}
 			connect
 			audio
-			video
+			video={video}
 			onConnected={onConnected}
 			onDisconnected={onDisconnected}
 			onError={onError}

@@ -9,6 +9,10 @@ vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 }))
 
+vi.mock("./enp-review-document-dialog", () => ({
+	EnpReviewDocumentDialog: () => null,
+}))
+
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
 	DocumentReviewQreditEstimate: () => null,
 	useDocumentReviewQreditPreview: () => ({
@@ -45,12 +49,15 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		quoteTotalPhp: null,
 		quoteAppointmentId: null,
 		approvedAppointmentId: null,
+		childAppointmentIds: [],
 		approvedPath: null,
 		activeQuicksignProjectId: null,
 		quicksignQueue: null,
 		notarizationComplete: false,
 		expectedSessionSignerCount: 2,
 		sessionSignerRoles: ["enp", "principal"],
+		sessionSignerSlots: [],
+		uploadLimitMb: 15,
 		respondedAt: null,
 		files: [],
 		createdAt: "2026-09-04T00:00:00.000Z",

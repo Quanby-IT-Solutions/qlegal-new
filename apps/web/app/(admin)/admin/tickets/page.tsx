@@ -1,6 +1,5 @@
 import type { Metadata } from "next"
 
-import { PageHeader } from "@/core/components/page-header"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { AdminTicketsContent } from "@/features/admin/components/admin-tickets-content"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
@@ -15,13 +14,5 @@ export default async function AdminTicketsPage() {
 		return <AdminForbidden />
 	}
 
-	return (
-		<div className="space-y-6">
-			<PageHeader
-				title="Support tickets"
-				description="Review, prioritize, and resolve support tickets submitted from the public form."
-			/>
-			<AdminTicketsContent />
-		</div>
-	)
+	return <AdminTicketsContent />
 }

@@ -44,11 +44,11 @@ export function Hero({
 	}, [])
 
 	return (
-		<section className="relative isolate min-h-dvh overflow-x-clip pt-28 pb-16">
+		<section className="relative isolate min-h-[min(100dvh,60rem)] overflow-x-clip pt-28 pb-16">
 			<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
 			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/8 to-[rgb(233,30,140)]/8" />
 
-			<div className="relative z-10 mx-auto w-full max-w-full min-w-0 px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-16">
+			<div className="relative z-10 mx-auto w-full max-w-7xl min-w-0 px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<div className="grid min-w-0 grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-8 xl:gap-10">
 					<MotionEffect
 						fade
@@ -111,7 +111,7 @@ export function Hero({
 									Electronic Notarial Facility Built for the Digital Economy
 								</span>
 							</h1>
-							<div className="mx-auto w-full max-w-full space-y-3 text-justify text-xs leading-relaxed text-pretty sm:text-base lg:mx-0 lg:text-base xl:max-w-none xl:text-lg">
+							<div className="mx-auto w-full max-w-full space-y-3 text-justify text-xs leading-relaxed text-pretty sm:text-base lg:mx-0 lg:text-base xl:max-w-[40rem] xl:text-lg">
 								<p className="text-foreground font-semibold">
 									Not just a place to ENotarize. A facility that connects trust.
 								</p>
@@ -169,26 +169,31 @@ export function Hero({
 						</div>
 					</MotionEffect>
 
-					<div className="flex w-full max-w-full min-w-0 flex-col gap-4 overflow-hidden lg:sticky lg:top-24 lg:self-start xl:gap-5">
+					<div className="relative z-0 flex w-full max-w-full min-w-0 flex-col gap-4 lg:sticky lg:top-28 lg:self-start xl:gap-5">
 						{showDesktopStack ? (
 							<HeroVisualStage variant="desktop" />
 						) : (
 							<HeroVisualStage variant="mobile" className="mx-auto w-full max-w-xl" />
 						)}
-						{!isLoggedIn ? <HeroLoginQr compact className="w-full" /> : null}
+						{!isLoggedIn ? <HeroLoginQr compact className="w-full shrink-0" /> : null}
 					</div>
 				</div>
 
-				<ul className="text-muted-foreground mx-auto mt-10 grid w-full max-w-lg grid-cols-1 gap-x-8 gap-y-3.5 text-base sm:max-w-xl sm:grid-cols-2 sm:text-lg lg:mx-0 lg:mt-12">
+				<ul className="text-muted-foreground mx-auto mt-10 grid w-full grid-cols-1 gap-x-8 gap-y-3.5 text-base sm:grid-cols-2 sm:text-lg lg:mx-0 lg:mt-12 lg:grid-cols-4 xl:gap-x-10">
 					{proofPoints.map(point => (
-						<li key={point} className="flex items-center justify-center gap-2.5 sm:justify-start">
+						<li
+							key={point}
+							className="flex min-w-0 items-center justify-center gap-2.5 sm:justify-start"
+						>
 							<HugeiconsIcon
 								icon={CheckmarkCircle02Icon}
 								strokeWidth={2}
 								className="size-5 shrink-0 text-emerald-600 sm:size-[1.375rem]"
 								aria-hidden
 							/>
-							<span className="text-left leading-snug">{point}</span>
+							<span className="min-w-0 text-left leading-snug lg:text-[clamp(0.875rem,1.05vw,1.125rem)]">
+								{point}
+							</span>
 						</li>
 					))}
 				</ul>
