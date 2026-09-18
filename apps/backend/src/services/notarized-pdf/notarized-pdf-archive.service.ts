@@ -695,21 +695,30 @@ export class NotarizedPdfArchiveService {
 		// from a sealed one we refused — and those need opposite fixes. `reason` is for whoever
 		// has to act on it, not for the person reading the card.
 		const reason = describeNotarizedResolveDiag(diag)
+
+		// **Name the vendor that actually holds this document.** This said "DocOnChain" whatever
+		// the truth was, including on a `docusign` deployment where DocuSign owns the envelope —
+		// so the one sentence the ENP sees pointed at the wrong vendor, and every investigation it
+		// started went looking down the wrong path. The vendor is not a detail here: it decides
+		// which system is asked, which failure is possible, and who can fix it.
+		const vendor = this.readsFromDocusign(row.signingMode, row.doconchainProjectUuid)
+			? "DocuSign"
+			: "DocOnChain"
+		const sentence = `${vendor} has not published the sealed notarized PDF yet. Wait a moment and try View again.`
+
 		this.log.warn(
-			`Notarized PDF not ready project=${quicksignProjectId}: ${reason} ` +
+			`Notarized PDF not ready project=${quicksignProjectId} vendor=${vendor}: ${reason} ` +
 				`[tokens=${diag.tokens} sawBytes=${diag.sawBytes} refusedBytes=${diag.refusedBytes} ` +
 				`storedRefused=${diag.storedRefused}]`
 		)
 
 		throw new HttpException(
 			{
-				message:
-					"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
+				message: sentence,
 				error: {
 					code: "NOTARIZED_PDF_NOT_READY",
-					message:
-						"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
-					details: { reason },
+					message: sentence,
+					details: { reason, vendor },
 				},
 			},
 			425
