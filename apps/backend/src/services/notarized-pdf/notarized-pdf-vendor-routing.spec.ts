@@ -20,6 +20,8 @@ jest.mock("@/common/database/database.client", () => ({ db: {} }))
 
 import {
 	ARCHIVE_RETRY_DELAYS_MS,
+	describeNotarizedResolveDiag,
+	newNotarizedResolveDiag,
 	NotarizedPdfArchiveService,
 	VIEW_RESOLVE_RETRY_DELAYS_MS,
 } from "./notarized-pdf-archive.service"
@@ -91,5 +93,33 @@ describe("the wait a person sits through is not the wait a background job can af
 		// Not a single attempt: the point is a short ladder, not no ladder.
 		expect(VIEW_RESOLVE_RETRY_DELAYS_MS.length).toBeGreaterThan(1)
 		expect(VIEW_RESOLVE_RETRY_DELAYS_MS[0]).toBe(0)
+	})
+})
+
+describe("a refusal says which side of the line the fault is on", () => {
+	it("names our heuristic when the vault gave us a PDF and we refused it", () => {
+		// The case that cost days: identical user-facing sentence, opposite cause.
+		const d = { ...newNotarizedResolveDiag(), tokens: 1, sawBytes: true, refusedBytes: true }
+		expect(describeNotarizedResolveDiag(d)).toContain("failed our seal check")
+	})
+
+	it("names the upstream when DocOnChain simply had nothing", () => {
+		const d = { ...newNotarizedResolveDiag(), tokens: 1 }
+		expect(describeNotarizedResolveDiag(d)).toContain("nothing has been published")
+	})
+
+	it("distinguishes never having reached the vault at all", () => {
+		expect(describeNotarizedResolveDiag(newNotarizedResolveDiag())).toContain("no DocOnChain access token")
+	})
+
+	it("does not blame the vault when only a stale stored copy was rejected", () => {
+		const d = { ...newNotarizedResolveDiag(), tokens: 2, storedRefused: true }
+		expect(describeNotarizedResolveDiag(d)).toContain("stored copy exists")
+	})
+
+	it("the two opposite causes never read the same", () => {
+		const refused = { ...newNotarizedResolveDiag(), tokens: 1, sawBytes: true, refusedBytes: true }
+		const unpublished = { ...newNotarizedResolveDiag(), tokens: 1 }
+		expect(describeNotarizedResolveDiag(refused)).not.toBe(describeNotarizedResolveDiag(unpublished))
 	})
 })

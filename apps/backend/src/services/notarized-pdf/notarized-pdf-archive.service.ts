@@ -50,6 +50,44 @@ export const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000,
  * the full ladder out to three minutes, where waiting costs nobody anything.
  */
 export const VIEW_RESOLVE_RETRY_DELAYS_MS = ARCHIVE_RETRY_DELAYS_MS.slice(0, 3)
+
+/**
+ * What the resolve actually found, so a 425 can say why instead of only that.
+ *
+ * **One distinction carries almost all the value**: did the vault hand us bytes we then
+ * refused, or hand us nothing at all? Those are opposite faults — the first is ours, a
+ * heuristic refusing a real instrument; the second is upstream, a document DocOnChain has
+ * not sealed. "Not published yet" reads identically in both cases, which is how a seal
+ * gate and an unfinished plotting step can each be mistaken for the other for days.
+ */
+export type NotarizedResolveDiag = {
+	/** DocOnChain access tokens we managed to mint (0 means we never got to ask). */
+	tokens: number
+	/** The vault returned a non-empty PDF at least once. */
+	sawBytes: boolean
+	/** …and we refused it. With `sawBytes`, this says the fault is on our side of the line. */
+	refusedBytes: boolean
+	/** A stored S3 copy existed but did not satisfy the seal check. */
+	storedRefused: boolean
+}
+
+export function newNotarizedResolveDiag(): NotarizedResolveDiag {
+	return { tokens: 0, sawBytes: false, refusedBytes: false, storedRefused: false }
+}
+
+/** The one-line summary that goes in the log and in the refusal body. */
+export function describeNotarizedResolveDiag(d: NotarizedResolveDiag): string {
+	if (d.sawBytes && d.refusedBytes) {
+		return "the vault returned a PDF that failed our seal check — the document may be sealed while we refuse it"
+	}
+	if (d.tokens === 0) {
+		return "no DocOnChain access token could be minted for the ENP or org email — we never reached the vault"
+	}
+	if (d.storedRefused) {
+		return "a stored copy exists but is not a sealed copy, and the vault returned nothing"
+	}
+	return "DocOnChain returned no sealed PDF — nothing has been published for this project yet"
+}
 /** Meeting poll: skip heavy DocOnChain vault probes between attempts. */
 const NOTARIZED_PROBE_COOLDOWN_MS = 45_000
 
@@ -342,7 +380,7 @@ export class NotarizedPdfArchiveService {
 	 */
 	async awaitResolvedNotarizedPdfBytes(
 		quicksignProjectId: string,
-		opts?: { beforeAttempt?: () => Promise<void> }
+		opts?: { beforeAttempt?: () => Promise<void>; diag?: NotarizedResolveDiag }
 	): Promise<Buffer | null> {
 		for (const delay of VIEW_RESOLVE_RETRY_DELAYS_MS) {
 			if (delay > 0) await sleep(delay)
@@ -377,6 +415,7 @@ export class NotarizedPdfArchiveService {
 
 			const fromDc = await this.resolveNotarizedPdfBytes(row, projectUuid, {
 				requireReadableSeal,
+				diag: opts?.diag,
 			})
 			if (fromDc?.length) return fromDc
 
@@ -639,8 +678,10 @@ export class NotarizedPdfArchiveService {
 			)
 		}
 
+		const diag = newNotarizedResolveDiag()
 		const pdfBytes = await this.awaitResolvedNotarizedPdfBytes(quicksignProjectId, {
 			beforeAttempt: opts?.beforeResolveAttempt,
+			diag,
 		})
 
 		if (pdfBytes?.length) {
@@ -648,6 +689,17 @@ export class NotarizedPdfArchiveService {
 			void this.archiveQuicksignProjectPdf(row.id, pdfBytes)
 			return
 		}
+
+		// **The sentence stays; the reason travels beside it.** "Not published yet" is the right
+		// thing to tell a signer either way, but on its own it cannot tell an unsealed document
+		// from a sealed one we refused — and those need opposite fixes. `reason` is for whoever
+		// has to act on it, not for the person reading the card.
+		const reason = describeNotarizedResolveDiag(diag)
+		this.log.warn(
+			`Notarized PDF not ready project=${quicksignProjectId}: ${reason} ` +
+				`[tokens=${diag.tokens} sawBytes=${diag.sawBytes} refusedBytes=${diag.refusedBytes} ` +
+				`storedRefused=${diag.storedRefused}]`
+		)
 
 		throw new HttpException(
 			{
@@ -657,6 +709,7 @@ export class NotarizedPdfArchiveService {
 					code: "NOTARIZED_PDF_NOT_READY",
 					message:
 						"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
+					details: { reason },
 				},
 			},
 			425
@@ -803,7 +856,7 @@ export class NotarizedPdfArchiveService {
 			signingMode?: string | null
 		},
 		projectUuid: string,
-		opts?: { skipStoredCopy?: boolean; requireReadableSeal?: boolean }
+		opts?: { skipStoredCopy?: boolean; requireReadableSeal?: boolean; diag?: NotarizedResolveDiag }
 	): Promise<Buffer | null> {
 		const sealOpts = { requireReadableSeal: opts?.requireReadableSeal }
 
@@ -811,6 +864,7 @@ export class NotarizedPdfArchiveService {
 			try {
 				const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
 				if (this.isCompletedNotarizedPdfBytes(stored, sealOpts)) return stored
+				if (this.isValidPdfBuffer(stored) && opts?.diag) opts.diag.storedRefused = true
 				// **Not accepted is not the same as not worth keeping.** Dropping the reference here
 				// made a read path do a write: a copy that is merely unfinished — an acknowledgment
 				// form whose Doc./Page./Book. lines are still blank hard-fails above — was deleted on
@@ -871,6 +925,7 @@ export class NotarizedPdfArchiveService {
 		if (!enp?.email?.trim()) return null
 
 		const tokens = await this.listDoconchainTokenCandidates(enp.email)
+		if (opts?.diag) opts.diag.tokens = tokens.length
 		if (!tokens.length) {
 			this.log.warn("Notarized PDF resolve: no DocOnChain token (ENP or org email)")
 			return null
@@ -884,6 +939,9 @@ export class NotarizedPdfArchiveService {
 					tryVault: true,
 					forceVaultScan: true,
 				})
+				// Read before the type guards below narrow `fromDc` out of existence.
+				const vaultByteCount = fromDc?.length ?? 0
+				if (vaultByteCount > 0 && opts?.diag) opts.diag.sawBytes = true
 				if (this.isCompletedNotarizedPdfBytes(fromDc, sealOpts)) return fromDc
 
 				// **Vault bytes are DocOnChain's published sealed copy, and are trusted as such** —
@@ -908,6 +966,18 @@ export class NotarizedPdfArchiveService {
 							`(check document_password provisioning for this project)`
 					)
 					return fromDc
+				}
+
+				// Bytes arrived and we turned them down. Recorded rather than inferred, because from
+				// the outside this is indistinguishable from DocOnChain having sealed nothing — and
+				// the two call for opposite fixes.
+				if (vaultByteCount > 0) {
+					if (opts?.diag) opts.diag.refusedBytes = true
+					this.log.warn(
+						`Notarized PDF resolve refused vault bytes project=${projectUuid} ` +
+							`(${vaultByteCount}B) — failed the seal check, so the document is treated as ` +
+							`unpublished. If it is in fact sealed, the heuristic is what is wrong here.`
+					)
 				}
 			} catch (error) {
 				const msg = error instanceof Error ? error.message : String(error)
