@@ -57,6 +57,36 @@ export function activeWalletBalanceSources(
 	)
 }
 
+/**
+ * Human-readable summary of where available balance still comes from.
+ * Collapses duplicates (e.g. six top-ups → "Top-ups (6)").
+ */
+export function formatActiveWalletBalanceSources(
+	entries: WalletLedgerEntryLike[]
+): string | null {
+	const sources = activeWalletBalanceSources(entries)
+	if (sources.length === 0) return null
+
+	const counts = new Map<string, number>()
+	for (const entry of sources) {
+		const base =
+			entry.entryType === "top_up"
+				? "Top-up"
+				: entry.entryType === "migration"
+					? "Wallet balance (migrated)"
+					: walletLedgerEntryLabel(entry)
+		counts.set(base, (counts.get(base) ?? 0) + 1)
+	}
+
+	return [...counts.entries()]
+		.map(([label, count]) => {
+			if (count <= 1) return label
+			if (label === "Top-up") return `Top-ups (${count})`
+			return `${label} (${count})`
+		})
+		.join(" · ")
+}
+
 /** @deprecated Use activeWalletBalanceSources */
 export const activeWalletCreditSources = activeWalletBalanceSources
 
