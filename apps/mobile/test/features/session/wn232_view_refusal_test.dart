@@ -2,7 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:flutter/widgets.dart';
+
+import 'package:mobile/core/l10n/generated/app_localizations.dart';
 import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_copy.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 
 /// `WN-232` — "your account doesn't have access" over a refusal with a remedy.
@@ -55,6 +59,38 @@ void main() {
         body: utf8.encode('{"message":"a sentence naming someone","code":"x y z"}'),
       );
       expect(failure.serverCode, isNull, reason: 'spaces are not code-shaped');
+    });
+  });
+
+  group('the refusal card reads like every other one', () {
+    /// The code-specific branch builds its own `FailureCopy`, so it can silently drift
+    /// from the kind-driven one beside it. It did: the reference token went out raw,
+    /// where every other failure renders it through `shellSupportCode`. Latent only
+    /// because the two screens that surface these codes take `body` and nothing else —
+    /// which is exactly how it would have reached the first screen that draws the card.
+    test('a coded refusal formats its reference like an uncoded one', () async {
+      final AppL10n l10n = await AppL10n.delegate.load(const Locale('en'));
+
+      final FailureCopy coded = FailureCopy.of(
+        l10n,
+        FailureMapper.of(
+          FailureKind.forbidden,
+          serverCode: 'certified_true_copy_required',
+        ),
+      );
+      final FailureCopy uncoded = FailureCopy.of(
+        l10n,
+        FailureMapper.of(FailureKind.forbidden),
+      );
+
+      // The remedy still outranks the generic sentence — that is `WN-232` itself.
+      expect(coded.body, isNot(uncoded.body));
+      expect(coded.body, l10n.vidDocCtcRequired);
+
+      // …but the reference beneath it is rendered the same way for both.
+      expect(coded.supportCode, uncoded.supportCode);
+      expect(coded.supportCode, l10n.shellSupportCode('QL31'));
+      expect(coded.supportCode, isNot('QL31'));
     });
   });
 }

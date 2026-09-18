@@ -55,7 +55,11 @@ class FailureCopy {
       return FailureCopy(
         title: specific.$1,
         body: specific.$2,
-        supportCode: failure.supportCode,
+        // Formatted, exactly as the kind-driven branch below does it. Passing the raw
+        // token here would render a bare "QL31" where every other failure reads
+        // "Reference: QL31" — latent today, because the two screens that surface these
+        // codes take only `body`, and a trap for the first one that renders a full card.
+        supportCode: l10n.shellSupportCode(failure.supportCode),
         recovery: failure.recovery,
       );
     }
