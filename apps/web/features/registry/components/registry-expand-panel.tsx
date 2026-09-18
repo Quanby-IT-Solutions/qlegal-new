@@ -7,7 +7,6 @@ import { toast } from "sonner"
 
 import { IEN_ATTESTATION_ROLE_LABELS, type EnbAccessRequest } from "@repo/contracts"
 
-import { Badge } from "@/core/components/ui/badge"
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -18,6 +17,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/core/components/ui/alert-dialog"
+import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import {
@@ -284,10 +284,7 @@ export function RegistryExpandPanel({
 							</Badge>
 						) : null}
 						{isVoid ? (
-							<Badge
-								variant="outline"
-								className="border-destructive/40 text-destructive text-xs"
-							>
+							<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
 								Void
 							</Badge>
 						) : null}
@@ -313,10 +310,7 @@ export function RegistryExpandPanel({
 						</Badge>
 					) : null}
 					{isVoid ? (
-						<Badge
-							variant="outline"
-							className="border-destructive/40 text-destructive text-xs"
-						>
+						<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
 							Void
 						</Badge>
 					) : null}

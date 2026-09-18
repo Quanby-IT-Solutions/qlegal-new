@@ -234,7 +234,11 @@ describe("HypervergeKycReconcileService", () => {
 			},
 		])
 		getKycLogs.mockRejectedValue(
-			new HypervergeTransactionNotFoundError("missing-1", 400, '{"error":"TransactionId not found"}')
+			new HypervergeTransactionNotFoundError(
+				"missing-1",
+				400,
+				'{"error":"TransactionId not found"}'
+			)
 		)
 
 		const result = await service.reconcileStuckTransactions()
@@ -272,7 +276,9 @@ describe("HypervergeKycReconcileService", () => {
 				},
 			]
 		)
-		getKycLogs.mockRejectedValue(new HypervergeRateLimitError('{"message":"Requests rate limit exceeded"}'))
+		getKycLogs.mockRejectedValue(
+			new HypervergeRateLimitError('{"message":"Requests rate limit exceeded"}')
+		)
 
 		const result = await service.reconcileStuckTransactions()
 		expect(getKycLogs).toHaveBeenCalledTimes(1)

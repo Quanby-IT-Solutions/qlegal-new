@@ -96,7 +96,8 @@ export function DocumentReviewQuoteDialog({
 	const offeredSlots = request?.quoteProposedSlots ?? []
 	const requiresSlot = offeredSlots.length > 0
 	const slotReady = !requiresSlot || Boolean(selectedSlot)
-	const canPreparePayment = open && mode === "review" && feeRequired && slotReady && Boolean(request)
+	const canPreparePayment =
+		open && mode === "review" && feeRequired && slotReady && Boolean(request)
 	const aptQ = useAppointmentQuery(
 		canPreparePayment ? (quoteAppointmentId ?? undefined) : undefined
 	)
@@ -344,9 +345,7 @@ export function DocumentReviewQuoteDialog({
 									<p className="text-sm font-medium">Available times</p>
 									<RadioGroup
 										value={selectedSlot}
-										onValueChange={value =>
-											setSelectedSlot(typeof value === "string" ? value : "")
-										}
+										onValueChange={value => setSelectedSlot(typeof value === "string" ? value : "")}
 									>
 										{offeredSlots.map(slot => (
 											<label
@@ -364,16 +363,11 @@ export function DocumentReviewQuoteDialog({
 							{quotedLines.length > 0 ? (
 								<ul className="space-y-2">
 									{quotedLines.map(line => (
-										<li
-											key={line.fileObjectId}
-											className="space-y-3 rounded-lg border p-3 text-sm"
-										>
+										<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
 											<div className="flex items-start justify-between gap-3">
 												<div className="min-w-0 flex-1 space-y-2 text-left">
 													<div>
-														<p className="truncate font-medium">
-															{line.displayName ?? "Document"}
-														</p>
+														<p className="truncate font-medium">{line.displayName ?? "Document"}</p>
 														<p className="text-muted-foreground text-xs">
 															{line.notarizationType
 																? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??

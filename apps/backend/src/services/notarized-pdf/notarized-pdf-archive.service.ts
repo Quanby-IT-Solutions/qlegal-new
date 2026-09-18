@@ -148,10 +148,17 @@ export class NotarizedPdfArchiveService {
 		const trustPublished = row.status === "completed"
 		if (row.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
-			if (this.isValidPdfBuffer(stored) && this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal })) {
+			if (
+				this.isValidPdfBuffer(stored) &&
+				this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal })
+			) {
 				return row.notarizedFileObjectId
 			}
-			if (trustPublished && this.isValidPdfBuffer(stored) && !this.isUnusableStoredNotarizedPdf(stored)) {
+			if (
+				trustPublished &&
+				this.isValidPdfBuffer(stored) &&
+				!this.isUnusableStoredNotarizedPdf(stored)
+			) {
 				return row.notarizedFileObjectId
 			}
 			if (this.isUnusableStoredNotarizedPdf(stored)) {
@@ -368,7 +375,11 @@ export class NotarizedPdfArchiveService {
 					if (this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal })) return stored
 					// Keep archived bytes for completed acts even when seal text is compressed —
 					// clearing them causes notarial-book View to hang retrying DocOnChain forever.
-					if (trustPublished && this.isValidPdfBuffer(stored) && !this.isUnusableStoredNotarizedPdf(stored)) {
+					if (
+						trustPublished &&
+						this.isValidPdfBuffer(stored) &&
+						!this.isUnusableStoredNotarizedPdf(stored)
+					) {
 						return stored
 					}
 					if (this.isUnusableStoredNotarizedPdf(stored)) {
@@ -390,7 +401,11 @@ export class NotarizedPdfArchiveService {
 				if (archivedId) {
 					const stored = await this.files.readStoredFileBuffer(archivedId)
 					if (this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal })) return stored
-					if (trustPublished && this.isValidPdfBuffer(stored) && !this.isUnusableStoredNotarizedPdf(stored)) {
+					if (
+						trustPublished &&
+						this.isValidPdfBuffer(stored) &&
+						!this.isUnusableStoredNotarizedPdf(stored)
+					) {
 						return stored
 					}
 				}
@@ -600,9 +615,7 @@ export class NotarizedPdfArchiveService {
 			asAttachment: opts?.download === true,
 			filename: "notarized-document.pdf",
 		}
-		const retryDelaysMs = opts?.registryResolve
-			? REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS
-			: undefined
+		const retryDelaysMs = opts?.registryResolve ? REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS : undefined
 
 		if (this.servesPreSignedOriginalPdf(row)) {
 			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
@@ -720,7 +733,11 @@ export class NotarizedPdfArchiveService {
 				this.notarizedProbeCache.delete(projectId)
 				return true
 			}
-			if (row.status === "completed" && this.isValidPdfBuffer(stored) && !this.isUnusableStoredNotarizedPdf(stored)) {
+			if (
+				row.status === "completed" &&
+				this.isValidPdfBuffer(stored) &&
+				!this.isUnusableStoredNotarizedPdf(stored)
+			) {
 				this.notarizedProbeCache.delete(projectId)
 				return true
 			}
@@ -824,7 +841,11 @@ export class NotarizedPdfArchiveService {
 			try {
 				const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
 				if (this.isCompletedNotarizedPdfBytes(stored, sealOpts)) return stored
-				if (trustPublished && this.isValidPdfBuffer(stored) && !this.isUnusableStoredNotarizedPdf(stored)) {
+				if (
+					trustPublished &&
+					this.isValidPdfBuffer(stored) &&
+					!this.isUnusableStoredNotarizedPdf(stored)
+				) {
 					return stored
 				}
 				if (this.isUnusableStoredNotarizedPdf(stored)) {
@@ -876,7 +897,11 @@ export class NotarizedPdfArchiveService {
 					trustPublished,
 				})
 				if (this.isCompletedNotarizedPdfBytes(fromDc, sealOpts)) return fromDc
-				if (trustPublished && this.isValidPdfBuffer(fromDc) && !this.isUnusableStoredNotarizedPdf(fromDc)) {
+				if (
+					trustPublished &&
+					this.isValidPdfBuffer(fromDc) &&
+					!this.isUnusableStoredNotarizedPdf(fromDc)
+				) {
 					return fromDc
 				}
 			} catch (error) {

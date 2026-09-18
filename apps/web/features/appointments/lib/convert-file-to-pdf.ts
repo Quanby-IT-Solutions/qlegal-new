@@ -4,9 +4,9 @@
  */
 
 import {
+	bytesForUploadLimitMb,
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
-	bytesForUploadLimitMb,
 } from "@repo/contracts"
 
 export const MEETING_DOCUMENT_ACCEPT =
@@ -16,7 +16,9 @@ export const MEETING_DOCUMENT_ACCEPT =
 export const MEETING_DOCUMENT_MAX_BYTES = bytesForUploadLimitMb(DOCUMENT_UPLOAD_LIMIT_BASE_MB)
 
 /** Absolute per-file ceiling (matches paid max tier / documents bucket). */
-export const MEETING_DOCUMENT_ABSOLUTE_MAX_BYTES = bytesForUploadLimitMb(DOCUMENT_UPLOAD_LIMIT_MAX_MB)
+export const MEETING_DOCUMENT_ABSOLUTE_MAX_BYTES = bytesForUploadLimitMb(
+	DOCUMENT_UPLOAD_LIMIT_MAX_MB
+)
 
 export const MEETING_DOCUMENT_HINT =
 	"PDF, Word (.docx), or image (JPG/PNG) — up to 15MB total per request (upgrade to 25MB or 50MB available). Word and images convert to PDF on your device before upload."

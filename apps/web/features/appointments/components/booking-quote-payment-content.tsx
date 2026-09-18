@@ -15,8 +15,10 @@ import {
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
 
-import { BookingQuotePaymentPanel } from "./booking-quote-payment-panel"
-import type { BookingQuoteOnlineFacilityPreview } from "./booking-quote-payment-panel"
+import {
+	BookingQuotePaymentPanel,
+	type BookingQuoteOnlineFacilityPreview,
+} from "./booking-quote-payment-panel"
 
 type PaymentMethodChoice = "online" | "cash"
 

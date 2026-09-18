@@ -2,19 +2,17 @@ import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 
-import type {
-	CreateUploadLimitPaymentInput,
-	CreateUploadLimitPaymentResult,
-	DocumentUploadLimitMb,
-	DocumentUploadLimitTargetMb,
-	MeetingPaymentBrands,
-	UploadLimitPaymentStatus,
-} from "@repo/contracts"
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	normalizeDocumentUploadLimitMb,
 	resolveUploadLimitUpgradePricePhp,
 	uploadLimitUpgradeOptions,
+	type CreateUploadLimitPaymentInput,
+	type CreateUploadLimitPaymentResult,
+	type DocumentUploadLimitMb,
+	type DocumentUploadLimitTargetMb,
+	type MeetingPaymentBrands,
+	type UploadLimitPaymentStatus,
 } from "@repo/contracts"
 import { paymentIntents, users } from "@repo/db/schema"
 
@@ -25,7 +23,10 @@ import {
 import { tlpeDocumentUploadLimitCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
 import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
-import { resolveTlpeCheckoutExternalId, extractTlpeTransactionIdFromCheckoutUrl } from "@/services/tlpe/tlpe-sync-transaction-ids"
+import {
+	extractTlpeTransactionIdFromCheckoutUrl,
+	resolveTlpeCheckoutExternalId,
+} from "@/services/tlpe/tlpe-sync-transaction-ids"
 import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
@@ -76,7 +77,8 @@ export class DocumentUploadLimitPaymentService {
 			checkoutUrl,
 			paymentBrandLabel,
 			targetLimitMb: readTargetLimitMb(meta),
-			fromLimitMb: typeof fromRaw === "number" && Number.isFinite(fromRaw) ? Math.floor(fromRaw) : null,
+			fromLimitMb:
+				typeof fromRaw === "number" && Number.isFinite(fromRaw) ? Math.floor(fromRaw) : null,
 		}
 	}
 
@@ -192,9 +194,10 @@ export class DocumentUploadLimitPaymentService {
 		const paid = intent?.status === "succeeded" && !intent.consumedAt
 		return {
 			currentLimitMb,
-			targetLimitMb: paid || intent?.status === "processing" || intent?.status === "pending"
-				? targetLimitMb
-				: null,
+			targetLimitMb:
+				paid || intent?.status === "processing" || intent?.status === "pending"
+					? targetLimitMb
+					: null,
 			amountPhp,
 			paid,
 			paymentIntentId: intent?.id ?? null,
@@ -316,7 +319,10 @@ export class DocumentUploadLimitPaymentService {
 					? (existingPaid.metadata as Record<string, unknown>)
 					: null
 			)
-			if (existingTarget != null && normalizeDocumentUploadLimitMb(existingTarget) >= targetLimitMb) {
+			if (
+				existingTarget != null &&
+				normalizeDocumentUploadLimitMb(existingTarget) >= targetLimitMb
+			) {
 				const current = await this.resolveCurrentLimitMb(ctx.userId)
 				return {
 					...this.shapeStatus(current, existingPaid),

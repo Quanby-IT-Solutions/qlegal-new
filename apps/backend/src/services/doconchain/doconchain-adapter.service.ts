@@ -612,9 +612,9 @@ export class DoconchainAdapterService {
 				{
 					method: "POST",
 					headers: {
-						Authorization: `Bearer ${token}`,
+						"Authorization": `Bearer ${token}`,
 						"Content-Type": "application/json",
-						Accept: "application/json",
+						"Accept": "application/json",
 					},
 					body: JSON.stringify({ org_invite_code: inviteCode }),
 				}
@@ -719,10 +719,7 @@ export class DoconchainAdapterService {
 						token: persisted.token,
 						expiresAtMs: persisted.expiresAtMs,
 					})
-					const expiresInSec = Math.max(
-						0,
-						Math.floor((persisted.expiresAtMs - now) / 1000)
-					)
+					const expiresInSec = Math.max(0, Math.floor((persisted.expiresAtMs - now) / 1000))
 					this.logTokenDecision(
 						`DC token DB cache hit email=${email} verify=${verify} expiresInSec=${expiresInSec} token=${this.formatBearerForLogs(persisted.token)}`
 					)
@@ -731,10 +728,7 @@ export class DoconchainAdapterService {
 			} else if (!persisted) {
 				this.logTokenDecision(`DC token cache miss (no DB row) email=${email}; will mint`)
 			} else {
-				this.logTokenDecision(
-					`DC token DB row expired email=${email}; will mint`,
-					"warn"
-				)
+				this.logTokenDecision(`DC token DB row expired email=${email}; will mint`, "warn")
 			}
 		}
 

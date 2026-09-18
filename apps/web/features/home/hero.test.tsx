@@ -44,10 +44,7 @@ describe("Hero", () => {
 		expect(talkToSalesLink.compareDocumentPosition(whyQLegalLink)).toBe(
 			Node.DOCUMENT_POSITION_FOLLOWING
 		)
-		expect(screen.getByRole("link", { name: /scan qr code/i })).toHaveAttribute(
-			"href",
-			"/login"
-		)
+		expect(screen.getByRole("link", { name: /scan qr code/i })).toHaveAttribute("href", "/login")
 		expect(screen.getByText(/supreme court accredited enf/i)).toBeInTheDocument()
 	})
 })

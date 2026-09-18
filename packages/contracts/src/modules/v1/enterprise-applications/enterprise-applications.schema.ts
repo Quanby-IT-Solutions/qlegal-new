@@ -108,8 +108,7 @@ export function findInvalidEnterpriseEmailDomains(raw: string): string[] {
 	return invalid
 }
 
-export const ENTERPRISE_APPLICATION_DOCUMENT_TYPES =
-	EnterpriseApplicationDocumentTypeSchema.options
+export const ENTERPRISE_APPLICATION_DOCUMENT_TYPES = EnterpriseApplicationDocumentTypeSchema.options
 
 export const ENTERPRISE_APPLICATION_DOCUMENT_LABELS: Record<
 	z.infer<typeof EnterpriseApplicationDocumentTypeSchema>,
@@ -129,15 +128,9 @@ const dateLikeSchema = z
 	.transform(val => (typeof val === "string" ? new Date(val) : val))
 
 export const EnterpriseApplicationCompanyStepSchema = z.object({
-	registeredCorporateName: z
-		.string()
-		.min(1, "Registered corporate name is required")
-		.max(255),
+	registeredCorporateName: z.string().min(1, "Registered corporate name is required").max(255),
 	tradeDbaName: z.string().max(255).optional().default(""),
-	secDtiRegistrationNumber: z
-		.string()
-		.min(1, "SEC/DTI registration number is required")
-		.max(100),
+	secDtiRegistrationNumber: z.string().min(1, "SEC/DTI registration number is required").max(100),
 	tin: z
 		.string()
 		.min(1, "TIN is required")
@@ -204,10 +197,7 @@ export const EnterpriseApplicationRepresentativesStepSchema = z.object({
 	signatoryCorporateTitle: z.string().min(1, "Signatory title is required").max(255),
 	signatoryEmail: z.email("Enter a valid signatory email"),
 	signatoryPhone: PhilippinePhoneSchema,
-	signatoryIdTypeAndNumber: z
-		.string()
-		.min(1, "Presented ID type and number is required")
-		.max(255),
+	signatoryIdTypeAndNumber: z.string().min(1, "Presented ID type and number is required").max(255),
 	adminFullName: z.string().min(1, "Administrator full name is required").max(255),
 	adminCorporateTitle: z.string().min(1, "Administrator title is required").max(255),
 	adminEmail: z.email("Enter a valid administrator email"),
@@ -235,18 +225,11 @@ export const EnterpriseApplicationTrainingStepSchema = z
 		customSchedule1: z.string().max(255).optional().default(""),
 		customSchedule2: z.string().max(255).optional().default(""),
 		customSchedule3: z.string().max(255).optional().default(""),
-		approximateAttendees: z
-			.string()
-			.min(1, "Approximate number of attendees is required")
-			.max(100),
+		approximateAttendees: z.string().min(1, "Approximate number of attendees is required").max(100),
 	})
 	.superRefine((data, ctx) => {
 		if (data.trainingScheduleOption === "standard") {
-			if (
-				!data.standardSlotTuesday &&
-				!data.standardSlotThursday &&
-				!data.standardSlotSaturday
-			) {
+			if (!data.standardSlotTuesday && !data.standardSlotThursday && !data.standardSlotSaturday) {
 				ctx.addIssue({
 					code: "custom",
 					message: "Select at least one standard weekly slot",

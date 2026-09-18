@@ -324,9 +324,7 @@ export class DocumentReviewRequestsService {
 			if (request.status !== "open") return true
 			const until = request.offersOpenUntil ? Date.parse(request.offersOpenUntil) : NaN
 			if (Number.isFinite(until) && until > nowMs) return true
-			return request.offers.some(
-				offer => offer.enpId === ctx.userId && offer.status === "active"
-			)
+			return request.offers.some(offer => offer.enpId === ctx.userId && offer.status === "active")
 		})
 	}
 
@@ -1153,7 +1151,9 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
 		}
 		if (row.clientUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the client can select a marketplace offer" })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client can select a marketplace offer",
+			})
 		}
 
 		const refreshed = await this.applyMarketplaceOfferForAccept(ctx, row, input.offerId.trim())
@@ -3367,7 +3367,9 @@ export class DocumentReviewRequestsService {
 			assertMeetingDocumentRequestTotalBytes(totalBytes, maxBytes)
 		} catch (err) {
 			const message =
-				err instanceof Error ? err.message : `Total upload size cannot exceed ${Math.floor(maxBytes / (1024 * 1024))}MB per request`
+				err instanceof Error
+					? err.message
+					: `Total upload size cannot exceed ${Math.floor(maxBytes / (1024 * 1024))}MB per request`
 			throw new ORPCError("BAD_REQUEST", { message })
 		}
 	}
@@ -4251,9 +4253,7 @@ export class DocumentReviewRequestsService {
 				enpName: names.get(offer.enpUserId) ?? "ENP",
 				status: offer.status,
 				quoteNotes: offer.quoteNotes,
-				quoteProposedSlots: Array.isArray(offer.quoteProposedSlots)
-					? offer.quoteProposedSlots
-					: [],
+				quoteProposedSlots: Array.isArray(offer.quoteProposedSlots) ? offer.quoteProposedSlots : [],
 				quoteDurationMinutes: offer.quoteDurationMinutes,
 				quoteTotalPhp: Math.max(0, Math.floor(offer.totalPhp ?? 0)),
 				enpRecordingRequested: Boolean(offer.enpRecordingRequested),

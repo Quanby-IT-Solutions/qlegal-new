@@ -3,12 +3,12 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "dri
 
 import { clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
+import { sleepMs } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import {
-	HypervergeRateLimitError,
 	HypervergeKycLogsService,
+	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-import { sleepMs } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 import { FilesService } from "@/modules/v1/files/files.service"
@@ -123,9 +123,7 @@ export class HypervergeKycReconcileService {
 				if (error instanceof HypervergeTransactionNotFoundError) {
 					result.skipped += 1
 					await this.touchAttempt(txn, now, { lastReconcileSkip: "transaction_not_found" })
-					this.log.warn(
-						`KYC reconcile skipped missing HyperVerge transaction ${transactionId}`
-					)
+					this.log.warn(`KYC reconcile skipped missing HyperVerge transaction ${transactionId}`)
 					continue
 				}
 				if (error instanceof HypervergeRateLimitError) {
@@ -161,7 +159,11 @@ export class HypervergeKycReconcileService {
 		}
 
 		const artifactResult = await this.reconcileMissingKycArtifacts(now)
-		if (artifactResult.synced > 0 || artifactResult.failed > 0 || artifactResult.abortedForRateLimit) {
+		if (
+			artifactResult.synced > 0 ||
+			artifactResult.failed > 0 ||
+			artifactResult.abortedForRateLimit
+		) {
 			this.log.log(
 				JSON.stringify({ event: "hyperverge_kyc_artifact_reconcile", ...artifactResult })
 			)

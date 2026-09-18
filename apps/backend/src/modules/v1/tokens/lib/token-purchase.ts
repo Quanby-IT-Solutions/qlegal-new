@@ -240,7 +240,9 @@ function normalizeSessionSignerRolesLocal(
 }
 
 function buildSignerQreditBreakdown(
-	participantCountOrRoles: number | { principalCount: number; witnessCount: number; enpCount: number }
+	participantCountOrRoles:
+		| number
+		| { principalCount: number; witnessCount: number; enpCount: number }
 ): { label: string; tokens: number }[] {
 	const roles =
 		typeof participantCountOrRoles === "number"
@@ -416,8 +418,7 @@ export function summarizeSessionTokenDebits(debits: SessionTokenDebit[]): {
 		documentTokens,
 		livekitTokens,
 		kycTokens,
-		totalTokens:
-			sessionFeeTokens + livenessTokens + documentTokens + livekitTokens + kycTokens,
+		totalTokens: sessionFeeTokens + livenessTokens + documentTokens + livekitTokens + kycTokens,
 		payerCount: payers.size,
 	}
 }

@@ -96,17 +96,14 @@ export function DocumentReviewOffersDialog({
 				<DialogHeader className="shrink-0 space-y-1 border-b px-4 py-4 text-left">
 					<DialogTitle>Notary offers</DialogTitle>
 					<DialogDescription>
-						Compare quotes from available notaries. Accepting one assigns that notary and
-						approves their quote.
+						Compare quotes from available notaries. Accepting one assigns that notary and approves
+						their quote.
 					</DialogDescription>
 				</DialogHeader>
 
 				<div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
 					{request?.offersOpenUntil ? (
-						<MarketplaceOfferCountdown
-							offersOpenUntil={request.offersOpenUntil}
-							isEnp={false}
-						/>
+						<MarketplaceOfferCountdown offersOpenUntil={request.offersOpenUntil} isEnp={false} />
 					) : null}
 
 					{offers.length === 0 ? (
@@ -117,10 +114,7 @@ export function DocumentReviewOffersDialog({
 					) : (
 						<ul className="space-y-3">
 							{offers.map(offer => (
-								<li
-									key={offer.id}
-									className="border-border space-y-2 rounded-lg border px-3 py-3"
-								>
+								<li key={offer.id} className="border-border space-y-2 rounded-lg border px-3 py-3">
 									<div className="flex items-start justify-between gap-3">
 										<div className="min-w-0">
 											<p className="truncate text-sm font-medium">{offer.enpName}</p>
@@ -143,11 +137,7 @@ export function DocumentReviewOffersDialog({
 										</p>
 									) : null}
 									<div className="flex justify-end">
-										<Button
-											size="sm"
-											disabled={busy}
-											onClick={() => void handleAccept(offer)}
-										>
+										<Button size="sm" disabled={busy} onClick={() => void handleAccept(offer)}>
 											{pendingOfferId === offer.id && busy ? "Accepting…" : "Accept"}
 										</Button>
 									</div>

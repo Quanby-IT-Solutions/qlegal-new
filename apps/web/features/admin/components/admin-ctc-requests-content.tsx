@@ -33,7 +33,9 @@ function formatDateTime(value: string | null): string {
 	return d.toLocaleString()
 }
 
-function outcomeVariant(outcome: AdminCtcRequest["outcome"]): "default" | "secondary" | "destructive" {
+function outcomeVariant(
+	outcome: AdminCtcRequest["outcome"]
+): "default" | "secondary" | "destructive" {
 	if (outcome === "granted") return "default"
 	if (outcome === "refused") return "destructive"
 	return "secondary"
@@ -91,9 +93,7 @@ export function AdminCtcRequestsContent() {
 				{query.isError && (
 					<div className="bg-destructive/10 text-destructive flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 text-sm">
 						<span>
-							{query.error instanceof Error
-								? query.error.message
-								: "Failed to load CTC requests"}
+							{query.error instanceof Error ? query.error.message : "Failed to load CTC requests"}
 						</span>
 						<Button variant="outline" size="sm" onClick={() => query.refetch()}>
 							Retry
@@ -153,10 +153,10 @@ export function AdminCtcRequestsContent() {
 												</p>
 											) : null}
 										</TableCell>
-										<TableCell className="whitespace-nowrap text-sm">
+										<TableCell className="text-sm whitespace-nowrap">
 											{formatDateTime(row.requestedAt)}
 										</TableCell>
-										<TableCell className="whitespace-nowrap text-sm">
+										<TableCell className="text-sm whitespace-nowrap">
 											{formatDateTime(row.decidedAt)}
 										</TableCell>
 									</TableRow>

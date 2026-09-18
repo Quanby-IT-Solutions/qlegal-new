@@ -305,10 +305,7 @@ export const enterpriseApplications = createTable(
 		tradeDbaName: t.text("trade_dba_name"),
 		secDtiRegistrationNumber: t.text("sec_dti_registration_number").notNull(),
 		tin: t.text("tin").notNull(),
-		taxRegistrationType: t
-			.text("tax_registration_type")
-			.notNull()
-			.$type<"vat" | "non_vat">(),
+		taxRegistrationType: t.text("tax_registration_type").notNull().$type<"vat" | "non_vat">(),
 		registeredHeadOfficeAddress: t.text("registered_head_office_address").notNull(),
 		primaryCorporateWebsite: t.text("primary_corporate_website").notNull(),
 		whitelistedEmailDomains: t.text("whitelisted_email_domains").notNull(),

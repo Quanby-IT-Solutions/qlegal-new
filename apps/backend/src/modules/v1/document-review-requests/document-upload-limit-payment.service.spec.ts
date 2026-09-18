@@ -1,3 +1,5 @@
+import { DocumentUploadLimitPaymentService } from "./document-upload-limit-payment.service"
+
 jest.mock("@/config/env.config", () => ({
 	env: {
 		NODE_ENV: "test",
@@ -100,8 +102,6 @@ jest.mock("@/modules/v1/events/events.service", () => ({
 	EventsService: class EventsService {},
 }))
 
-import { DocumentUploadLimitPaymentService } from "./document-upload-limit-payment.service"
-
 function mockResolveSelect(rows: unknown[]) {
 	const orderBy = jest.fn().mockResolvedValue(rows)
 	const where = jest.fn().mockReturnValue({ orderBy })
@@ -126,10 +126,7 @@ function mockUpdate() {
 }
 
 describe("DocumentUploadLimitPaymentService.consumeUpgradeForRequest", () => {
-	const service = new DocumentUploadLimitPaymentService(
-		{} as never,
-		{} as never
-	)
+	const service = new DocumentUploadLimitPaymentService({} as never, {} as never)
 
 	beforeEach(() => {
 		selectMock.mockReset()
@@ -189,7 +186,10 @@ describe("DocumentUploadLimitPaymentService.consumeUpgradeForRequest", () => {
 				userId: "user_1",
 				paymentIntentId: "pi_used",
 			})
-		).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringMatching(/already used/i) })
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: expect.stringMatching(/already used/i),
+		})
 	})
 
 	it("rejects pending intents", async () => {

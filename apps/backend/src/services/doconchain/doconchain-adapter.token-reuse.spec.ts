@@ -78,9 +78,7 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 		expect(fetchSpy).toHaveBeenCalledTimes(1)
 		expect(String(fetchSpy.mock.calls[0]?.[0])).toContain("/api/v2/auth/verify")
 		expect(persistMock).not.toHaveBeenCalled()
-		expect(consoleSpy).toHaveBeenCalledWith(
-			expect.stringContaining("DC token DB cache hit")
-		)
+		expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("DC token DB cache hit"))
 	})
 
 	it("remints when auth/verify returns 401", async () => {
@@ -111,14 +109,12 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 
 		const service = new DoconchainAdapterService()
 		// requestGenerateToken uses res.text + JSON.parse; stub enough of the mint path
-		jest
-			.spyOn(service as never, "requestGenerateToken" as never)
-			.mockResolvedValue({
-				ok: true,
-				token: "fresh-bearer-token",
-				userId: null,
-				json: {},
-			} as never)
+		jest.spyOn(service as never, "requestGenerateToken" as never).mockResolvedValue({
+			ok: true,
+			token: "fresh-bearer-token",
+			userId: null,
+			json: {},
+		} as never)
 
 		const result = await service.getAccessToken(email, { preferGenerated: true })
 
@@ -127,12 +123,8 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 		expect(persistMock).toHaveBeenCalledWith(
 			expect.objectContaining({ email, token: "fresh-bearer-token" })
 		)
-		expect(consoleSpy).toHaveBeenCalledWith(
-			expect.stringContaining("rejected by auth/verify")
-		)
-		expect(consoleSpy).toHaveBeenCalledWith(
-			expect.stringContaining("DC token minted (cache miss)")
-		)
+		expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("rejected by auth/verify"))
+		expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("DC token minted (cache miss)"))
 	})
 
 	it("reuses memory cache on second getAccessToken without verify or remint", async () => {
@@ -156,8 +148,6 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 		expect(second).toBe("persisted-bearer-token")
 		expect(fetchSpy).not.toHaveBeenCalled()
 		expect(loadPersistedMock).not.toHaveBeenCalled()
-		expect(consoleSpy).toHaveBeenCalledWith(
-			expect.stringContaining("DC token memory cache hit")
-		)
+		expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("DC token memory cache hit"))
 	})
 })

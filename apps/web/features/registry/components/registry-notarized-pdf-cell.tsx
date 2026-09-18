@@ -51,7 +51,11 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 	async function handleDownload() {
 		setOpening(true)
 		try {
-			await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName, registryNotarizedPdfFetchOptions)
+			await downloadNotarizedPdfFromApiUrl(
+				downloadHref,
+				downloadName,
+				registryNotarizedPdfFetchOptions
+			)
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)

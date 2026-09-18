@@ -20,6 +20,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
+import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import {
 	DocumentReviewQreditEstimate,
 	useDocumentReviewQreditPreview,
@@ -43,7 +44,6 @@ import {
 	subscribePrincipalReviewAttention,
 } from "../lib/principal-review-approved-signal"
 import { downloadReviewFile } from "../lib/review-file-actions"
-import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import {
@@ -189,10 +189,7 @@ function ReviewRequestFilesList({
 									)}
 								>
 									<div className="min-w-0 flex-1">
-										<p
-											className="truncate font-medium"
-											title={f.displayName ?? "Document"}
-										>
+										<p className="truncate font-medium" title={f.displayName ?? "Document"}>
 											{f.displayName ?? "Document"}
 										</p>
 										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -406,10 +403,7 @@ export function DocumentReviewCard({
 			{isEnp && r.status === "open" && (
 				<>
 					{detailHref ? (
-						<Link
-							href={detailHref}
-							className={buttonVariants({ size: "sm", variant: "outline" })}
-						>
+						<Link href={detailHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
 							View details
 						</Link>
 					) : null}
@@ -417,8 +411,7 @@ export function DocumentReviewCard({
 						size="sm"
 						onClick={() => onSendQuote?.(r)}
 						disabled={
-							!marketplaceOpen ||
-							Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)
+							!marketplaceOpen || Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)
 						}
 						title={!marketplaceOpen ? "The offer window has closed" : qreditGateTitle}
 					>
@@ -531,10 +524,7 @@ export function DocumentReviewCard({
 				<Card size="sm" className={cn("flex h-full flex-col", cardClassName)}>
 					<CardHeader className="border-b pb-3">
 						<div className="flex min-w-0 flex-col gap-2">
-							<CardTitle
-								className="min-w-0 text-sm leading-snug break-words"
-								title={r.title}
-							>
+							<CardTitle className="min-w-0 text-sm leading-snug break-words" title={r.title}>
 								{displayTitle}
 							</CardTitle>
 							<div className="flex shrink-0 flex-wrap items-center gap-1.5">

@@ -503,7 +503,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2">
-					{!isEnp && request.status === "open" && (request.offers ?? []).some(o => o.status === "active") ? (
+					{!isEnp &&
+					request.status === "open" &&
+					(request.offers ?? []).some(o => o.status === "active") ? (
 						<Button type="button" onClick={() => setOffersOpen(true)}>
 							Review offers
 						</Button>

@@ -140,22 +140,13 @@ export function BookingQuotePaymentPanel({
 			onOnlineFacilityPreviewChange(null)
 			return
 		}
-		const processingFeePhp = computeAltPayNetProcessingFeePreviewPhp(
-			feeBasePhp,
-			selectedBrandLabel
-		)
+		const processingFeePhp = computeAltPayNetProcessingFeePreviewPhp(feeBasePhp, selectedBrandLabel)
 		onOnlineFacilityPreviewChange({
 			brandLabel: selectedBrandLabel,
 			processingFeePhp,
 			processingFeeLabel: formatAltPayNetMdrPreviewHint(selectedBrandLabel),
 		})
-	}, [
-		enabled,
-		feeBasePhp,
-		onOnlineFacilityPreviewChange,
-		paid,
-		selectedBrandLabel,
-	])
+	}, [enabled, feeBasePhp, onOnlineFacilityPreviewChange, paid, selectedBrandLabel])
 
 	const refetchStatus = React.useCallback(async () => {
 		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
