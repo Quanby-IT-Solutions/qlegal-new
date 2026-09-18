@@ -18,7 +18,11 @@ jest.mock("@/config/env.config", () => ({
 
 jest.mock("@/common/database/database.client", () => ({ db: {} }))
 
-import { NotarizedPdfArchiveService } from "./notarized-pdf-archive.service"
+import {
+	ARCHIVE_RETRY_DELAYS_MS,
+	NotarizedPdfArchiveService,
+	VIEW_RESOLVE_RETRY_DELAYS_MS,
+} from "./notarized-pdf-archive.service"
 
 /** Real shapes from live data — DocuSign mints GUIDs, DocOnChain mints short slugs. */
 const ENVELOPE = "a0af2520-593e-8953-8049-834b3e90104d"
@@ -66,5 +70,26 @@ describe("the vendor that owns the document decides the read", () => {
 		usesDocusignForLiveSigning.mockReturnValue(true)
 		expect(routes("live", null)).toBe(false)
 		expect(routes("live", "   ")).toBe(false)
+	})
+})
+
+describe("the wait a person sits through is not the wait a background job can afford", () => {
+	const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0)
+
+	it("keeps the in-request ladder inside a human's patience", () => {
+		// This slept 166s before answering "not published yet" — and the browser repeated the
+		// whole request up to three times, because neither side knows the other is retrying.
+		// The sentence was just as true, and far more useful, after ten seconds.
+		expect(sum(VIEW_RESOLVE_RETRY_DELAYS_MS)).toBeLessThanOrEqual(15_000)
+	})
+
+	it("leaves the long ladder to the archive job, where waiting costs nobody anything", () => {
+		expect(sum(ARCHIVE_RETRY_DELAYS_MS)).toBeGreaterThan(sum(VIEW_RESOLVE_RETRY_DELAYS_MS) * 10)
+	})
+
+	it("still retries inside the request, so a seal landing moments later is caught", () => {
+		// Not a single attempt: the point is a short ladder, not no ladder.
+		expect(VIEW_RESOLVE_RETRY_DELAYS_MS.length).toBeGreaterThan(1)
+		expect(VIEW_RESOLVE_RETRY_DELAYS_MS[0]).toBe(0)
 	})
 })

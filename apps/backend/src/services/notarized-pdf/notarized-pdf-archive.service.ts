@@ -34,9 +34,22 @@ import {
 
 import { IntegratedNotarizedBundleService } from "./integrated-notarized-bundle.service"
 
-const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000, 120_000, 180_000]
-/** View/Download — same wait/archive loop for every QuickSign document (doc 1, doc 2, …). */
-const VIEW_RESOLVE_RETRY_DELAYS_MS = ARCHIVE_RETRY_DELAYS_MS.slice(0, 6)
+export const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000, 120_000, 180_000]
+/**
+ * View/Download — the wait a *person* is sitting through, which is not the wait a background
+ * job can afford.
+ *
+ * **Patience belongs in the archive job, not inside a request.** At six entries this slept
+ * 166s before answering, on top of a 9-page vault scan per token candidate — and the browser
+ * then repeated the whole thing up to three times, because neither side knows the other is
+ * retrying. The ENP saw a button that span for minutes and then said "not published yet", a
+ * sentence that would have been just as true, and far more useful, after ten seconds.
+ *
+ * Three entries is 11s: long enough to catch a seal that lands moments after signing, short
+ * enough that "not yet" arrives while the user is still looking at it. `runArchiveJob` keeps
+ * the full ladder out to three minutes, where waiting costs nobody anything.
+ */
+export const VIEW_RESOLVE_RETRY_DELAYS_MS = ARCHIVE_RETRY_DELAYS_MS.slice(0, 3)
 /** Meeting poll: skip heavy DocOnChain vault probes between attempts. */
 const NOTARIZED_PROBE_COOLDOWN_MS = 45_000
 
@@ -798,10 +811,17 @@ export class NotarizedPdfArchiveService {
 			try {
 				const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
 				if (this.isCompletedNotarizedPdfBytes(stored, sealOpts)) return stored
-				if (this.isValidPdfBuffer(stored)) {
-					await this.clearInvalidStoredNotarizedPdf(row.id)
-				}
+				// **Not accepted is not the same as not worth keeping.** Dropping the reference here
+				// made a read path do a write: a copy that is merely unfinished — an acknowledgment
+				// form whose Doc./Page./Book. lines are still blank hard-fails above — was deleted on
+				// every View, re-fetched over a 9-page vault scan, re-archived, and deleted again on
+				// the next View. The cache could never warm, so every View paid full price.
+				//
+				// The rejection already did its job: these bytes are not served. `archiveQuicksignProjectPdf`
+				// re-validates before it trusts the reference, so leaving it costs one S3 read and
+				// saves the scan once a sealed copy does land.
 			} catch {
+				// Unreadable is different — the reference points at nothing, so it is genuinely stale.
 				await this.clearInvalidStoredNotarizedPdf(row.id).catch(() => undefined)
 			}
 		}
