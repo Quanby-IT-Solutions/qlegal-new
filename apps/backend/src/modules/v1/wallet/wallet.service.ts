@@ -798,8 +798,13 @@ export class WalletService {
 		if (balance <= 0) {
 			throw new ORPCError("BAD_REQUEST", { message: "QLegal Wallet balance is empty" })
 		}
+		if (balance < remainingDueBefore) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Insufficient wallet balance. Need ₱${remainingDueBefore.toLocaleString("en-PH")}, available ₱${balance.toLocaleString("en-PH")}. Top up your wallet, then pay the full quote.`,
+			})
+		}
 
-		const applyPhp = Math.min(balance, remainingDueBefore)
+		const applyPhp = remainingDueBefore
 
 		const availableBalancePhp = await db.transaction(async tx => {
 			await this.allocateFromCreditsTx(tx, {
@@ -812,60 +817,52 @@ export class WalletService {
 			return this.loadAvailableBalancePhpTx(tx, ctx.userId!)
 		})
 
-		const remainingDuePhp = remainingDueBefore - applyPhp
-		let appointmentStatus: string = row.status
-		let fullyCovered = false
-
-		if (remainingDuePhp > 0) {
-			await db
-				.update(paymentIntents)
-				.set({ status: "cancelled", updatedAt: new Date() })
-				.where(
-					and(
-						eq(paymentIntents.appointmentId, row.id),
-						eq(paymentIntents.purpose, "meeting_session"),
-						inArray(paymentIntents.status, ["pending", "processing"])
-					)
+		await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: new Date() })
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, row.id),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, ["pending", "processing"])
 				)
-		}
+			)
 
-		if (remainingDuePhp <= 0) {
-			fullyCovered = true
-			await tryConfirmAppointmentAfterOnlineBookingPayment(
-				row.id,
-				(clientId, enpId) => {
-					const payload = { appointmentId: row.id, status: "confirmed" as const }
-					this.events.emitToUser(clientId, "appointments:updated", payload)
-					if (enpId !== clientId) {
-						this.events.emitToUser(enpId, "appointments:updated", payload)
-					}
-				},
-				confirmedAppointmentId => this.enqueueIndependentEnpCalendarSync(confirmedAppointmentId)
-			)
-			await this.collectPendingCancellationFeeDebts({
-				clientUserId: row.clientUserId,
-				collectedOnAppointmentId: row.id,
-			})
-			await tryFinalizeDocumentReviewAfterQuotePayment(
-				row.id,
-				(clientId, enpId, payload) => {
-					this.events.emitToUser(clientId, "document-review:updated", payload)
-					if (enpId && enpId !== clientId) {
-						this.events.emitToUser(enpId, "document-review:updated", payload)
-					}
-				},
-				{
-					bootstrapQuicksignMeetings: args =>
-						this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
+		const fullyCovered = true
+		await tryConfirmAppointmentAfterOnlineBookingPayment(
+			row.id,
+			(clientId, enpId) => {
+				const payload = { appointmentId: row.id, status: "confirmed" as const }
+				this.events.emitToUser(clientId, "appointments:updated", payload)
+				if (enpId !== clientId) {
+					this.events.emitToUser(enpId, "appointments:updated", payload)
 				}
-			)
-			const [updated] = await db
-				.select({ status: appointments.status })
-				.from(appointments)
-				.where(eq(appointments.id, row.id))
-				.limit(1)
-			appointmentStatus = updated?.status ?? "confirmed"
-		}
+			},
+			confirmedAppointmentId => this.enqueueIndependentEnpCalendarSync(confirmedAppointmentId)
+		)
+		await this.collectPendingCancellationFeeDebts({
+			clientUserId: row.clientUserId,
+			collectedOnAppointmentId: row.id,
+		})
+		await tryFinalizeDocumentReviewAfterQuotePayment(
+			row.id,
+			(clientId, enpId, payload) => {
+				this.events.emitToUser(clientId, "document-review:updated", payload)
+				if (enpId && enpId !== clientId) {
+					this.events.emitToUser(enpId, "document-review:updated", payload)
+				}
+			},
+			{
+				bootstrapQuicksignMeetings: args =>
+					this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
+			}
+		)
+		const [updated] = await db
+			.select({ status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, row.id))
+			.limit(1)
+		const appointmentStatus = updated?.status ?? "confirmed"
 
 		const refreshPayload = { appointmentId: row.id, status: "refresh" as const }
 		this.events.emitToUser(row.clientUserId, "appointments:payment-updated", refreshPayload)
@@ -875,7 +872,7 @@ export class WalletService {
 
 		return {
 			appliedPhp: applyPhp,
-			remainingDuePhp,
+			remainingDuePhp: 0,
 			availableBalancePhp,
 			fullyCovered,
 			appointmentId: row.id,
