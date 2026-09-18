@@ -15,6 +15,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { cn } from "@/core/lib/utils"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
 	filterSampleReviewsByRating,
 	filterSampleReviewsBySessionType,
@@ -61,7 +62,10 @@ export function EnpReviewsCard({ className }: { className?: string }) {
 	)
 
 	return (
-		<Card className={cn("flex h-full flex-col", className)}>
+		<Card
+			id={tourAnchors.profileClientReviews}
+			className={cn("flex h-full flex-col scroll-mt-24", className)}
+		>
 			<CardHeader>
 				<CardTitle>Client Reviews</CardTitle>
 				<CardAction>

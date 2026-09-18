@@ -24,6 +24,7 @@ import {
 	REN_PRINCIPAL_MEETING_FIRST_STEP,
 	REN_SESSION_MEETING_FIRST_STEP,
 	UPLOAD_FORM_TOUR_STEP_INDEX,
+	tourAnchors,
 } from "@/features/guided-tours/lib/tour-ids"
 import { getTourStepSelector } from "@/features/guided-tours/lib/tour-registry"
 import {
@@ -136,13 +137,20 @@ function scrollTourTarget(tourId: string, stepIndex: number) {
 	// Next button) when the target sits near the left or right edge of the table.
 	const isRegisterCell =
 		tourId === NOTARIAL_BOOK_TOUR && element.closest('[data-slot="table"]') !== null
+	// Tall profile cards (schedule / reviews): pin the top into view so a
+	// side:"top" instruction stays on-screen while the whole card is spotlighted.
+	const isTallProfileSection =
+		element.id === tourAnchors.profileScheduleAvailability ||
+		element.id === tourAnchors.profileClientReviews
 	// Profile sections/fields are tall; centering keeps the card (which renders
 	// directly below the target) within the visible viewport.
-	const centerBlock = isDialogStep || tourId === ENP_PROFILE_TOUR || isRegisterCell
+	const centerBlock =
+		!isTallProfileSection &&
+		(isDialogStep || tourId === ENP_PROFILE_TOUR || isRegisterCell)
 
 	element.scrollIntoView({
 		behavior: isInstant ? "auto" : "smooth",
-		block: centerBlock ? "center" : "nearest",
+		block: isTallProfileSection ? "start" : centerBlock ? "center" : "nearest",
 		inline: isRegisterCell
 			? "center"
 			: tourId === BOOK_NOTARIZATION_TOUR && stepIndex === 1

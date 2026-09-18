@@ -8,6 +8,7 @@ import { Button } from "@/core/components/ui/button"
 import { Calendar } from "@/core/components/ui/calendar"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
 	countAvailableSlots,
 	ensureSampleDaysInSchedule,
@@ -88,7 +89,10 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 	}
 
 	return (
-		<Card className={cn(className)}>
+		<Card
+			id={tourAnchors.profileScheduleAvailability}
+			className={cn("scroll-mt-24", className)}
+		>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2">
 					<HugeiconsIcon
