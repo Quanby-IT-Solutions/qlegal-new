@@ -1,0 +1,172 @@
+jest.mock("@/common/database/database.client", () => ({
+	db: {
+		select: jest.fn(),
+		update: jest.fn(),
+	},
+}))
+
+jest.mock("@/config/env.config", () => ({
+	env: {
+		NODE_ENV: "test",
+		HYPERVERGE_APP_ID: "app",
+		HYPERVERGE_APP_KEY: "key",
+		HYPERVERGE_BASE_URL: "https://example.hyperverge.co",
+		HYPERVERGE_LIVENESS_WORKFLOW_ID: "wf_liveness",
+	},
+}))
+
+jest.mock("@/services/hyperverge/hyperverge-liveness.service", () => ({
+	isSparseFailDecision: (
+		decision:
+			| {
+					isApproved?: boolean
+					qualityIssues?: string[]
+					liveFaceValue?: string
+					message?: string
+			  }
+			| null
+			| undefined
+	) => {
+		if (!decision || decision.isApproved) return false
+		if ((decision.qualityIssues?.length ?? 0) > 0) return false
+		return (
+			decision.liveFaceValue === "unknown" ||
+			(decision.message ?? "").toLowerCase().includes("no live face detected")
+		)
+	},
+	HypervergeLivenessService: class {},
+}))
+
+import {
+	applyLivenessDecisionFromHypervergeOutput,
+	isLivenessWebhookDeferredStatus,
+} from "./apply-liveness-from-hyperverge-output"
+
+const richDecision = {
+	isLive: true,
+	actionPassed: true,
+	isApproved: true,
+	message: "Live face confirmed",
+	qualityIssues: [] as string[],
+	liveFaceValue: "yes" as const,
+	summaryAction: "pass" as const,
+}
+
+describe("isLivenessWebhookDeferredStatus", () => {
+	it("defers intermediate / still-in-progress statuses", () => {
+		expect(isLivenessWebhookDeferredStatus("kyc_in_progress")).toBe(true)
+		expect(isLivenessWebhookDeferredStatus("KYC In Progress")).toBe(true)
+		expect(isLivenessWebhookDeferredStatus("needs_review")).toBe(true)
+		expect(isLivenessWebhookDeferredStatus("started")).toBe(true)
+	})
+
+	it("does not defer finishing statuses", () => {
+		expect(isLivenessWebhookDeferredStatus("auto_approved")).toBe(false)
+		expect(isLivenessWebhookDeferredStatus("auto_declined")).toBe(false)
+		expect(isLivenessWebhookDeferredStatus("user_cancelled")).toBe(false)
+		expect(isLivenessWebhookDeferredStatus("error")).toBe(false)
+		expect(isLivenessWebhookDeferredStatus("manually_approved")).toBe(false)
+	})
+})
+
+describe("applyLivenessDecisionFromHypervergeOutput", () => {
+	const mockDb = require("@/common/database/database.client").db as {
+		select: jest.Mock
+		update: jest.Mock
+	}
+
+	const getWorkflowOutput = jest.fn()
+	const deps = { liveness: { getWorkflowOutput } as never }
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.update.mockReturnValue({
+			set: () => ({
+				where: async () => undefined,
+			}),
+		})
+	})
+
+	function selectChain(rows: unknown[]) {
+		return {
+			from: () => ({
+				where: () => ({
+					limit: async () => rows,
+				}),
+			}),
+		}
+	}
+
+	it("skips Output when a rich pass/fail decision already exists", async () => {
+		mockDb.select.mockReturnValueOnce(
+			selectChain([
+				{
+					id: "daily-1",
+					status: "pass",
+					decisionJson: richDecision,
+					transactionId: "LIVENESS_1",
+				},
+			])
+		)
+
+		const result = await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_1")
+
+		expect(result).toEqual({ applied: false, scope: "daily" })
+		expect(getWorkflowOutput).not.toHaveBeenCalled()
+		expect(mockDb.update).not.toHaveBeenCalled()
+	})
+
+	it("fetches Output and persists daily pass", async () => {
+		mockDb.select.mockReturnValueOnce(
+			selectChain([
+				{
+					id: "daily-1",
+					status: "pending",
+					decisionJson: null,
+					transactionId: "LIVENESS_1",
+				},
+			])
+		)
+		getWorkflowOutput.mockResolvedValue({ decision: richDecision, raw: {} })
+
+		const result = await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_1")
+
+		expect(result).toEqual({ applied: true, scope: "daily" })
+		expect(getWorkflowOutput).toHaveBeenCalledWith("LIVENESS_1")
+		expect(mockDb.update).toHaveBeenCalled()
+	})
+
+	it("persists session liveness when no daily row exists", async () => {
+		mockDb.select
+			.mockReturnValueOnce(selectChain([]))
+			.mockReturnValueOnce(
+				selectChain([
+					{
+						id: "sess-1",
+						status: "pending",
+						decisionJson: null,
+						transactionId: "LIVENESS_2",
+					},
+				])
+			)
+		getWorkflowOutput.mockResolvedValue({
+			decision: { ...richDecision, isApproved: false, message: "No live face", summaryAction: "fail" },
+			raw: {},
+		})
+
+		const result = await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_2")
+
+		expect(result).toEqual({ applied: true, scope: "session" })
+		expect(getWorkflowOutput).toHaveBeenCalledWith("LIVENESS_2")
+		expect(mockDb.update).toHaveBeenCalled()
+	})
+
+	it("returns applied false when no liveness row exists", async () => {
+		mockDb.select.mockReturnValueOnce(selectChain([])).mockReturnValueOnce(selectChain([]))
+
+		const result = await applyLivenessDecisionFromHypervergeOutput(deps, "MISSING")
+
+		expect(result).toEqual({ applied: false, scope: null })
+		expect(getWorkflowOutput).not.toHaveBeenCalled()
+	})
+})

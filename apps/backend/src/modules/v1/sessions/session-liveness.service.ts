@@ -34,6 +34,7 @@ import type { QlegalRole, QlegalSessionContext } from "@/common/session/qlegal-s
 import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { applyLivenessDecisionFromHypervergeOutput } from "@/modules/v1/onboarding/lib/apply-liveness-from-hyperverge-output"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { isIenQuicksignWitnessOnAppointment } from "@/modules/v1/sessions/lib/is-ien-quicksign-witness"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
@@ -548,6 +549,25 @@ export class SessionLivenessService {
 		}
 	}
 
+	private async insertLivenessHypervergeTransaction(args: {
+		userId: string
+		transactionId: string
+		workflowId: string
+	}): Promise<void> {
+		const now = new Date()
+		await db.insert(hypervergeTransactions).values({
+			userId: args.userId,
+			hvTransactionId: args.transactionId,
+			status: "started",
+			rawResponseJson: {
+				workflowKind: "liveness",
+				workflowId: args.workflowId,
+			},
+			createdAt: now,
+			updatedAt: now,
+		})
+	}
+
 	async startDailyLiveness(userId: string, returnPath?: string): Promise<StartDto> {
 		if (await isDevSessionLivenessBypass(userId)) {
 			const transactionId = generateLivenessTransactionId(userId)
@@ -627,6 +647,11 @@ export class SessionLivenessService {
 		})
 
 		const workflowId = this.hypervergeLiveness.livenessWorkflowId()
+		await this.insertLivenessHypervergeTransaction({
+			userId,
+			transactionId,
+			workflowId,
+		})
 		let startUrl: string
 		try {
 			startUrl = await this.launchHostedWorkflow({
@@ -648,6 +673,89 @@ export class SessionLivenessService {
 		return { redirectUrl: startUrl, transactionId, workflowId, alreadyVerified: false }
 	}
 
+	/**
+	 * Prefer a rich DB decision (usually from Results webhook + Logs).
+	 * If still sparse/pending, call Output/Logs once — including when the webhook
+	 * has not arrived yet (local / delayed delivery fallback).
+	 */
+	private async resolveLivenessCompleteFromDb(args: {
+		transactionId: string
+		row: {
+			id: string
+			status: string
+			decisionJson: unknown
+		}
+		scope: "daily" | "session"
+	}): Promise<CompleteDto | null> {
+		const tid = args.transactionId.trim()
+		const existingDecision = args.row.decisionJson as LivenessDecisionResult | null
+		if (
+			(args.row.status === "pass" || args.row.status === "fail") &&
+			existingDecision &&
+			!isSparseFailDecision(existingDecision)
+		) {
+			return {
+				transactionId: tid,
+				status: existingDecision.isApproved ? "VERIFIED" : "REJECTED",
+				decision: existingDecision,
+			}
+		}
+
+		try {
+			await applyLivenessDecisionFromHypervergeOutput(
+				{ liveness: this.hypervergeLiveness },
+				tid
+			)
+		} catch (e) {
+			this.logger.warn(
+				`Liveness Output/Logs enrich failed for ${tid}: ${e instanceof Error ? e.message : String(e)}`
+			)
+			return null
+		}
+
+		if (args.scope === "daily") {
+			const [updated] = await db
+				.select()
+				.from(dailyLivenessValidations)
+				.where(eq(dailyLivenessValidations.id, args.row.id))
+				.limit(1)
+			const decision = updated?.decisionJson as LivenessDecisionResult | null
+			if (
+				updated &&
+				(updated.status === "pass" || updated.status === "fail") &&
+				decision &&
+				!isSparseFailDecision(decision)
+			) {
+				return {
+					transactionId: tid,
+					status: decision.isApproved ? "VERIFIED" : "REJECTED",
+					decision,
+				}
+			}
+		} else {
+			const [updated] = await db
+				.select()
+				.from(livenessValidations)
+				.where(eq(livenessValidations.id, args.row.id))
+				.limit(1)
+			const decision = updated?.decisionJson as LivenessDecisionResult | null
+			if (
+				updated &&
+				(updated.status === "pass" || updated.status === "fail") &&
+				decision &&
+				!isSparseFailDecision(decision)
+			) {
+				return {
+					transactionId: tid,
+					status: decision.isApproved ? "VERIFIED" : "REJECTED",
+					decision,
+				}
+			}
+		}
+
+		return null
+	}
+
 	async completeDailyLiveness(userId: string, transactionId: string): Promise<CompleteDto> {
 		const tid = transactionId.trim()
 		const [existing] = await db
@@ -665,41 +773,17 @@ export class SessionLivenessService {
 			throw new ORPCError("NOT_FOUND", { message: "Unknown daily liveness transaction" })
 		}
 
-		if (existing.status === "pass" || existing.status === "fail") {
-			const decision = existing.decisionJson as LivenessDecisionResult | null
-			if (decision && !isSparseFailDecision(decision)) {
-				return {
-					transactionId: tid,
-					status: decision.isApproved ? "VERIFIED" : "REJECTED",
-					decision,
-				}
-			}
-		}
-
-		const output = await this.hypervergeLiveness.getWorkflowOutput(tid)
-		const decision = output.decision
-		if (!decision) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: "No decision returned from HyperVerge output",
-			})
-		}
-
-		const now = new Date()
-		await db
-			.update(dailyLivenessValidations)
-			.set({
-				status: decision.isApproved ? "pass" : "fail",
-				errorMessage: decision.isApproved ? null : decision.message,
-				decisionJson: decision,
-				rawResultJson: output,
-				updatedAt: now,
-			})
-			.where(eq(dailyLivenessValidations.id, existing.id))
+		const ready = await this.resolveLivenessCompleteFromDb({
+			transactionId: tid,
+			row: existing,
+			scope: "daily",
+		})
+		if (ready) return ready
 
 		return {
 			transactionId: tid,
-			status: decision.isApproved ? "VERIFIED" : "REJECTED",
-			decision,
+			status: "PENDING",
+			decision: null,
 		}
 	}
 
@@ -907,6 +991,12 @@ export class SessionLivenessService {
 			throw e
 		}
 
+		await this.insertLivenessHypervergeTransaction({
+			userId,
+			transactionId,
+			workflowId,
+		})
+
 		const baseAttempt = {
 			workflowId,
 			transactionId,
@@ -1051,41 +1141,17 @@ export class SessionLivenessService {
 			throw new ORPCError("NOT_FOUND", { message: "Unknown liveness transaction" })
 		}
 
-		if (existing.status === "pass" || existing.status === "fail") {
-			const decision = existing.decisionJson as LivenessDecisionResult | null
-			if (decision && !isSparseFailDecision(decision)) {
-				return {
-					transactionId: tid,
-					status: decision.isApproved ? "VERIFIED" : "REJECTED",
-					decision,
-				}
-			}
-		}
-
-		const output = await this.hypervergeLiveness.getWorkflowOutput(tid)
-		const decision = output.decision
-		if (!decision) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: "No decision returned from HyperVerge output",
-			})
-		}
-
-		const now = new Date()
-		await db
-			.update(livenessValidations)
-			.set({
-				status: decision.isApproved ? "pass" : "fail",
-				errorMessage: decision.isApproved ? null : decision.message,
-				decisionJson: decision,
-				rawResultJson: output,
-				updatedAt: now,
-			})
-			.where(eq(livenessValidations.id, existing.id))
+		const ready = await this.resolveLivenessCompleteFromDb({
+			transactionId: tid,
+			row: existing,
+			scope: "session",
+		})
+		if (ready) return ready
 
 		return {
 			transactionId: tid,
-			status: decision.isApproved ? "VERIFIED" : "REJECTED",
-			decision,
+			status: "PENDING",
+			decision: null,
 		}
 	}
 }

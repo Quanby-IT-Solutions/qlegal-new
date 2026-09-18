@@ -133,8 +133,9 @@ export const CompleteSessionLivenessInputSchema = z.object({
 
 export const CompleteSessionLivenessResponseSchema = z.object({
 	transactionId: z.string(),
-	status: z.enum(["VERIFIED", "REJECTED"]),
-	decision: LivenessDecisionSchema,
+	/** PENDING while waiting for HyperVerge Results webhook + Logs enrich. */
+	status: z.enum(["VERIFIED", "REJECTED", "PENDING"]),
+	decision: LivenessDecisionSchema.nullable(),
 })
 
 /** Once-per-calendar-day (Asia/Manila) liveness for ENP / client profiles. */

@@ -48,7 +48,7 @@ export default function AppointmentLivenessCallbackPage() {
 	const canComplete =
 		Boolean(transactionId) && (daily || Boolean(appointmentId)) && !hypervergeFailed
 
-	const { data, isLoading, error } = useSessionLivenessResult({
+	const { data, isLoading, error, timedOut } = useSessionLivenessResult({
 		appointmentId,
 		transactionId,
 		guestInviteToken,
@@ -69,6 +69,7 @@ export default function AppointmentLivenessCallbackPage() {
 
 	useEffect(() => {
 		if (!data || toastShownRef.current) return
+		if (data.status === "PENDING" || !data.decision) return
 		toastShownRef.current = true
 
 		if (data.decision.isApproved) {
@@ -121,7 +122,24 @@ export default function AppointmentLivenessCallbackPage() {
 		)
 	}
 
-	if (isLoading) {
+	if (timedOut) {
+		return (
+			<div className="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
+				<p className="text-destructive text-sm">
+					Liveness result is not ready yet from HyperVerge. Try again in a moment, or
+					return and re-run the check.
+				</p>
+				<Link
+					href={safeLobbyRedirect(redirectUrl, appointmentId) as Route}
+					className={cn(buttonVariants({ variant: "outline" }))}
+				>
+					{daily ? "Back to profile" : "Back to lobby"}
+				</Link>
+			</div>
+		)
+	}
+
+	if (isLoading || data?.status === "PENDING" || (data && !data.decision)) {
 		return (
 			<div className="flex min-h-[40vh] flex-col items-center justify-center gap-3">
 				<Spinner className="text-primary size-10" />

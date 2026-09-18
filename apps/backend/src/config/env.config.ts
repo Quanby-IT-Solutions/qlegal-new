@@ -132,9 +132,9 @@ export const env = createEnv({
 		/** Selfie-only liveness workflow for session lobby (e.g. workflow_liveness). */
 		HYPERVERGE_LIVENESS_WORKFLOW_ID: z.string().optional(),
 		HYPERVERGE_WEB_SDK_VERSION: z.string().optional(),
-		/** HMAC secret matching HyperVerge Cloud Results webhook. Required for POST /api/v1/onboarding/hyperverge/webhook. */
+		/** HMAC secret matching HyperVerge Cloud Results webhook (`updateSecret` / `fetchsecret`). Required for POST /api/v1/onboarding/hyperverge/webhook. */
 		HYPERVERGE_WEBHOOK_SECRET: z.string().optional(),
-		/** HTTP header carrying hex HMAC-SHA256(rawBody) using HYPERVERGE_WEBHOOK_SECRET */
+		/** Legacy header for raw-body HMAC; official HyperVerge header `x-hv-signature` is always accepted. */
 		HYPERVERGE_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
 
 		/** ENP identity verification validity window (days), aligned with quanby-legal `KYC_VERIFICATION_VALIDITY_DAYS`. */
