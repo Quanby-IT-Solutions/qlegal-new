@@ -4,8 +4,6 @@ import {
 	WALLET_TOPUP_STEP_PHP,
 } from "@repo/contracts"
 
-import { expectedMeetingChargePhp } from "@/modules/v1/appointments/lib/meeting-payment-credit.utils"
-
 /** Mirrors WalletService.creditFromSucceededTopUp gate. */
 function shouldCreditWalletTopUp(input: {
 	purpose: string
@@ -99,10 +97,30 @@ describe("cancel credit destination", () => {
 	})
 })
 
-describe("quote apply remainder after wallet", () => {
-	it("charges AltPayNet only for the remainder after wallet apply", () => {
-		expect(expectedMeetingChargePhp(1_000, 300)).toBe(700)
-		expect(expectedMeetingChargePhp(1_000, 1_000)).toBe(0)
-		expect(expectedMeetingChargePhp(1_000, 0)).toBe(1_000)
+describe("quote apply wallet full-cover", () => {
+	function canApplyWalletToQuote(input: {
+		availableBalancePhp: number
+		remainingDuePhp: number
+	}): { ok: boolean; reason: string } {
+		const balance = Math.max(0, Math.floor(input.availableBalancePhp))
+		const due = Math.max(0, Math.floor(input.remainingDuePhp))
+		if (balance <= 0) return { ok: false, reason: "empty" }
+		if (balance < due) return { ok: false, reason: "insufficient" }
+		return { ok: true, reason: "full_cover" }
+	}
+
+	it("requires balance to cover the full remaining due", () => {
+		expect(canApplyWalletToQuote({ availableBalancePhp: 500, remainingDuePhp: 461 })).toEqual({
+			ok: true,
+			reason: "full_cover",
+		})
+		expect(canApplyWalletToQuote({ availableBalancePhp: 400, remainingDuePhp: 461 })).toEqual({
+			ok: false,
+			reason: "insufficient",
+		})
+		expect(canApplyWalletToQuote({ availableBalancePhp: 0, remainingDuePhp: 461 })).toEqual({
+			ok: false,
+			reason: "empty",
+		})
 	})
 })
