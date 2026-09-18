@@ -826,6 +826,30 @@ export class NotarizedPdfArchiveService {
 					forceVaultScan: true,
 				})
 				if (this.isCompletedNotarizedPdfBytes(fromDc, sealOpts)) return fromDc
+
+				// **Vault bytes are DocOnChain's published sealed copy, and are trusted as such** —
+				// the standing DocuSign's combined PDF already has above, where `isValidPdfBuffer`
+				// alone is enough. The strict scan has two ways to say yes and a sealed document can
+				// fail both: `pdfBinarySample` reads raw latin1 and never inflates a stream, so seal
+				// text compressed by DocOnChain is invisible to it, and `document_password` is sent
+				// only at project creation — a project created without one has no `/Encrypt` to fall
+				// back on and can never be given one afterwards. That pair rejected a genuinely
+				// notarized instrument on every attempt, permanently, and it reaches the ENP as a
+				// View that never finishes rather than as an error.
+				//
+				// Not "accept anything": the relaxed check still rejects the shapes that matter —
+				// the audit Certificate of Completion, the blank notarial template, and the
+				// qLegal-footer interim copy. Logged when it is what let the document through,
+				// because a missing `document_password` is a real provisioning fault and this is
+				// the point where it would otherwise go quiet.
+				if (sealOpts.requireReadableSeal && this.isCompletedNotarizedPdfBytes(fromDc, {})) {
+					this.log.warn(
+						`Notarized PDF accepted from DocOnChain vault on published-source trust ` +
+							`project=${projectUuid} — no scannable seal block and no /Encrypt ` +
+							`(check document_password provisioning for this project)`
+					)
+					return fromDc
+				}
 			} catch (error) {
 				const msg = error instanceof Error ? error.message : String(error)
 				this.log.warn(

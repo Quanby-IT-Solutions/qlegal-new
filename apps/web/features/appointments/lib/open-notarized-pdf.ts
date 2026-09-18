@@ -3,8 +3,18 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 /** Backend returns 425 when DocOnChain vault has not published the sealed PDF yet. */
 const RETRYABLE_NOTARIZED_PDF_STATUS = new Set([425, 503])
 
-/** User-initiated View/Download — patient while DocOnChain publishes the seal. */
-const DEFAULT_MAX_ATTEMPTS = 24
+/**
+ * User-initiated View/Download — patient while DocOnChain publishes the seal.
+ *
+ * **Counted against the wait the server already did, not from zero.** A 425 comes back only
+ * after `awaitResolvedNotarizedPdfBytes` has itself slept through its whole retry ladder —
+ * about 166s of backoff plus a vault probe on each pass. Re-issuing the request repeats that
+ * ladder, so attempts here multiply rather than add: at 24 the spinner could sit on
+ * "Opening notarized PDF…" for the better part of an hour before saying anything, which reads
+ * as a hang and not as a document that is not published yet. Three bounds the worst case to
+ * minutes while still covering a seal that lands moments after the first ask.
+ */
+const DEFAULT_MAX_ATTEMPTS = 3
 const DEFAULT_INITIAL_RETRY_DELAY_MS = 1_000
 const DEFAULT_MAX_RETRY_DELAY_MS = 4_000
 const DEFAULT_RETRY_BACKOFF = 1.25
