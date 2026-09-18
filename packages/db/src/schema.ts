@@ -3365,6 +3365,11 @@ export const documentReviewRequests = createTable(
 			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
 		/** Aggregate client upload cap for this request (15 free; 25/50 after paid upgrade). */
 		uploadLimitMb: t.integer("upload_limit_mb").notNull().default(15),
+		/**
+		 * Open-pool marketplace: ENPs may send competing quotes until this time
+		 * (Asia/Manila wall clock is irrelevant — absolute UTC expiry from create).
+		 */
+		offersOpenUntil: t.timestamp("offers_open_until"),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -3373,6 +3378,55 @@ export const documentReviewRequests = createTable(
 		index("document_review_requests_client_user_id_idx").on(t.clientUserId),
 		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_requests_status_idx").on(t.status),
+		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
+	]
+)
+
+/**
+ * Competing ENP quotes on an open-pool upload (2-minute marketplace window).
+ * Fees live on the offer until the client accepts one; then they copy onto the request files.
+ */
+export const documentReviewOffers = createTable(
+	"document_review_offers",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		reviewRequestId: t
+			.text("review_request_id")
+			.notNull()
+			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		status: t
+			.text("status")
+			.notNull()
+			.default("active")
+			.$type<"active" | "accepted" | "withdrawn">(),
+		quoteNotes: t.text("quote_notes"),
+		quoteProposedSlots: t
+			.jsonb("quote_proposed_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		quoteDurationMinutes: t.integer("quote_duration_minutes"),
+		quoteFeePhp: t.integer("quote_fee_php"),
+		enpRecordingRequested: t.boolean("enp_recording_requested").notNull().default(false),
+		totalPhp: t.integer("total_php").notNull().default(0),
+		/** Validated SendDocumentReviewQuote payload (line items + signing fields). */
+		payloadJson: t.jsonb("payload_json").notNull().$type<Record<string, unknown>>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("document_review_offers_review_request_id_idx").on(t.reviewRequestId),
+		index("document_review_offers_enp_user_id_idx").on(t.enpUserId),
+		uniqueIndex("document_review_offers_review_enp_active_uidx")
+			.on(t.reviewRequestId, t.enpUserId)
+			.where(sql`${t.status} = 'active'`),
 	]
 )
 
@@ -4429,6 +4483,7 @@ export const relations = defineRelations(
 		sessionPresenceAnchors,
 		appointmentDocuments,
 		documentReviewRequests,
+		documentReviewOffers,
 		documentReviewRequestFiles,
 		enpCommissionApplications,
 		enpCommissionApplicationDocuments,
@@ -5275,6 +5330,17 @@ export const relations = defineRelations(
 				to: r.appointments.id,
 			}),
 			files: r.many.documentReviewRequestFiles(),
+			offers: r.many.documentReviewOffers(),
+		},
+		documentReviewOffers: {
+			reviewRequest: r.one.documentReviewRequests({
+				from: r.documentReviewOffers.reviewRequestId,
+				to: r.documentReviewRequests.id,
+			}),
+			enp: r.one.users({
+				from: r.documentReviewOffers.enpUserId,
+				to: r.users.id,
+			}),
 		},
 		documentReviewRequestFiles: {
 			reviewRequest: r.one.documentReviewRequests({
@@ -5656,6 +5722,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		sessionPresenceAnchors,
 		appointmentDocuments,
 		documentReviewRequests,
+		documentReviewOffers,
 		documentReviewRequestFiles,
 		enpCommissionApplications,
 		enpCommissionApplicationDocuments,

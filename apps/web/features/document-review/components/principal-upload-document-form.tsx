@@ -204,6 +204,8 @@ export function PrincipalUploadDocumentForm({
 					? { uploadLimitPaymentIntentId }
 					: {}),
 			})
+			// Close immediately after create resolves — do not wait on navigation compile.
+			onSubmitted?.()
 			toast.success(
 				lockedEnp
 					? `Document sent to ${lockedEnp.displayName}.`
@@ -215,10 +217,7 @@ export function PrincipalUploadDocumentForm({
 								: "Consultation request submitted. A certified lawyer will contact you through Quanby Legal."
 							: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
 			)
-			if (onSubmitted) {
-				onSubmitted()
-			}
-			router.push(resolveCreatedDocumentReviewRedirectHref(created))
+			void router.push(resolveCreatedDocumentReviewRedirectHref(created))
 		} catch (error) {
 			toast.error(mutationErrorMessage(error))
 		}
