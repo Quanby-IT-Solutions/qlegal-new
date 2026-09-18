@@ -28,7 +28,6 @@ import {
 } from "@/features/appointments/api/wallet.hooks"
 import { WalletTopUpDialog } from "@/features/appointments/components/wallet-top-up-dialog"
 import {
-	activeWalletBalanceSources,
 	formatWalletLedgerDate,
 	walletLedgerEntryLabel,
 } from "@/features/appointments/lib/wallet-ledger-display"
@@ -123,7 +122,6 @@ export function ClientWalletBanner({
 	const pendingRefundPhp = walletQ.data?.pendingRefundPhp ?? 0
 	const canRequestRefund = balancePhp >= WALLET_REFUND_MIN_PHP
 	const ledger = walletLedgerQ.data?.items ?? []
-	const activeSources = activeWalletBalanceSources(ledger)
 
 	async function refreshWalletQueries() {
 		await Promise.all([
@@ -245,11 +243,6 @@ export function ClientWalletBanner({
 							Use prepaid peso for notarization quotes and document upload upgrades. Top up anytime
 							via AltPayNet.
 						</p>
-						{activeSources.length > 0 ? (
-							<p className="text-muted-foreground mt-2 text-xs">
-								Balance from: {activeSources.join(" · ")}
-							</p>
-						) : null}
 					</div>
 					<div className="flex flex-wrap gap-2">
 						<Button type="button" onClick={() => setTopUpOpen(true)}>
@@ -295,7 +288,7 @@ export function ClientWalletBanner({
 								{ledger.map(entry => (
 									<li key={entry.id} className="flex items-start justify-between gap-3 py-2.5">
 										<div className="min-w-0">
-											<p className="text-sm font-medium">{walletLedgerEntryLabel(entry.entryType)}</p>
+											<p className="text-sm font-medium">{walletLedgerEntryLabel(entry)}</p>
 											<p className="text-muted-foreground text-xs">
 												{formatWalletLedgerDate(entry.createdAt)}
 											</p>
