@@ -26,6 +26,21 @@ import { useAdminCtcRequestsQuery } from "@/features/admin/api/admin.hooks"
 
 type OutcomeFilter = "all" | "pending" | "granted" | "refused"
 
+/**
+ * One source for the option labels, so the trigger cannot disagree with the list.
+ *
+ * Base UI's `Select.Value` has no `placeholder` — unlike Radix's, which this was written
+ * against — and renders whatever it is given as children. Every other Select in this app
+ * already supplies that text itself. `outcome` is never unset (it starts at `all`), so the
+ * trigger always has a real label to show rather than placeholder text.
+ */
+const OUTCOME_LABELS: Record<OutcomeFilter, string> = {
+	all: "All outcomes",
+	pending: "Pending",
+	granted: "Granted",
+	refused: "Refused",
+}
+
 function formatDateTime(value: string | null): string {
 	if (!value) return "—"
 	const d = new Date(value)
@@ -77,13 +92,14 @@ export function AdminCtcRequestsContent() {
 					}}
 				>
 					<SelectTrigger className="w-[160px]">
-						<SelectValue placeholder="Outcome" />
+						<SelectValue>{OUTCOME_LABELS[outcome]}</SelectValue>
 					</SelectTrigger>
 					<SelectContent>
-						<SelectItem value="all">All outcomes</SelectItem>
-						<SelectItem value="pending">Pending</SelectItem>
-						<SelectItem value="granted">Granted</SelectItem>
-						<SelectItem value="refused">Refused</SelectItem>
+						{(Object.keys(OUTCOME_LABELS) as OutcomeFilter[]).map(key => (
+							<SelectItem key={key} value={key}>
+								{OUTCOME_LABELS[key]}
+							</SelectItem>
+						))}
 					</SelectContent>
 				</Select>
 			</CardHeader>
