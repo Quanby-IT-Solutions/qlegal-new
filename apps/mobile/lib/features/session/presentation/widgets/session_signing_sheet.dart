@@ -28,6 +28,15 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// signature, a decline, an expired link — distinguished only by an `event` parameter. So
 /// the sheet closed on nothing, the server was never told a signature existed, and the next
 /// signer's link stayed refused while the notary waited.
+/// Whether a main-frame error is the WebView reporting a navigation **we** cancelled.
+///
+/// iOS only ever produces these two for a prevented navigation: WebKit's 102
+/// ("frame load interrupted") for a committed frame whose load was stopped, and
+/// Foundation's -999 ("cancelled") for a request torn down mid-flight. Android reports
+/// nothing at all for a prevented navigation, and its own error codes are negative and
+/// small, so neither value collides.
+bool isOwnInterception(int errorCode) => errorCode == 102 || errorCode == -999;
+
 class SessionSigningSheet extends StatefulWidget {
   const SessionSigningSheet({
     super.key,
@@ -146,6 +155,22 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
             // routinely; declaring the whole act broken because a tracker did not load
             // would take a working signature away from a user.
             if (error.isForMainFrame != true) return;
+
+            // **The sound of our own interception, not a failure** (`WN-231`). This
+            // delegate cancels navigations on purpose — the provider's return URL, and
+            // every cleartext hop it re-issues as https. On iOS, cancelling a main-frame
+            // navigation already underway makes WKWebView report the frame as broken:
+            // WebKit error 102, "frame load interrupted", or NSURLError -999, "cancelled".
+            // Treating those as a dead page put the failure screen over a signing page
+            // that was loading correctly behind it — the https reload this sheet itself
+            // had just issued.
+            if (isOwnInterception(error.errorCode)) {
+              QDiagnostics.debugPrint(
+                '[signing] ignored our own interception: '
+                '${error.errorCode} ${error.description}',
+              );
+              return;
+            }
             QDiagnostics.debugPrint(
               '[signing] the signing page did not load: '
               '${error.errorCode} ${error.description}',

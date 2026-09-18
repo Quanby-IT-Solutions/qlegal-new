@@ -10060,3 +10060,134 @@ one is live.
 
 **Owner action:** DES-35 needs the Client's yes on a sixth control, and the iOS extension needs
 an Apple developer account decision before it can be built.
+
+## WN-230 — Thrown out of the room, and told the session was finished
+
+**Recorded:** 2026-09-18 · **Ticket:** VID-2 (session screen) · **Status: built**
+
+Reported from a device as "can't join the meeting — it says session finished". The database
+contradicted the screen: the appointments being joined (`3d0b51ab`, `6b6cb72f`) were still
+`in_session` and their rooms not ended. The sessions were running; only the phone said
+otherwise.
+
+**The disconnect reason was being discarded.** The room listener read
+`..on<RoomDisconnectedEvent>((_) => …disconnected)`, and `disconnected` renders as "Your
+session is finished" — so every way of losing the room drew the same verdict. LiveKit names
+nine ways, and most are not endings.
+
+**The way that surfaced it is the tester's own setup.** The join token's identity is the
+user id. The same account signed into the web meeting tab and the phone fights over one
+slot: each join kicks the other with `duplicateIdentity`, the web tab rejoins itself
+automatically, and the phone loses every round — reporting a finished session over an act
+that was mid-flight. Wrong in the costliest direction: a user who believes the session ended
+walks away from a booked appointment while the notary waits.
+
+**Only an ending the server meant is an ending.** `phaseForDisconnect` maps `roomDeleted`
+(the notary closed it), `clientInitiated` (we hung up) and `participantRemoved` (the notary
+removed us) to the ended screen. Everything else — displaced, join failure, server shutdown,
+a reason this build does not know — is a **drop**, which draws the reconnect-failed screen:
+"your appointment hasn't been lost", with Rejoin. On a drop the route also asks
+`_readState()`, so a session that genuinely ended still says so on the server's authority
+rather than the socket's. The reason is now logged before it is interpreted.
+
+**Found while looking, unrelated:** the local backend had been down since 17 Sep 16:17 UTC —
+the every-minute `AppointmentsCanStartCron` bulk-stamps `updated_at`, and the newest stamp
+dates the outage precisely. Worth knowing that trick.
+
+**Owner action:** none for this note. Testing with two devices on one account will still
+ping-pong the room — that is LiveKit's identity model working as designed — but the phone
+now says what happened and offers the way back in, instead of a verdict.
+
+## WN-231 — The signing sheet reported its own interceptions as a dead page
+
+**Recorded:** 2026-09-18 · **Ticket:** VID-2 (session signing, DocOnChain path) · **Status: built**
+
+Reported from an iPhone as "102 frame load interrupted — link.doconchain.com"; the quoted
+text is the sheet's own diagnostic line, which at least means `WN-211`'s logging is earning
+its keep.
+
+**The sheet cancels navigations on purpose, and iOS reports each cancellation as an error.**
+Two interceptions are deliberate: the provider's return URL is prevented (the page belongs
+to the web app and has nothing to show a phone), and every cleartext hop DocOnChain's short
+link redirects through is prevented and re-issued as https (`WN-226`'s upgrade chain). On
+iOS, cancelling a main-frame navigation already underway makes WKWebView report the frame as
+broken — WebKit error 102, "frame load interrupted", or NSURLError -999, "cancelled". The
+error handler treated every main-frame error as "the signing page did not load", so the
+failure screen was drawn **over a signing page that was loading correctly behind it** — the
+very https reload the sheet had just issued.
+
+`isOwnInterception` now names the two codes and the handler ignores them, still logging.
+Android is unaffected either way: it reports nothing for a prevented navigation, and its own
+error codes are small negatives that collide with neither value. A real failure — no
+internet (-1009), host not found (-1003), a refused https hop — still fails, because
+`_upgraded` already ensures an upgraded URL is rewritten only once and its secure form is
+allowed to fail honestly.
+
+**Owner action:** none.
+
+## WN-232 — "Your account doesn't have access" over a refusal with a remedy
+
+**Recorded:** 2026-09-18 · **Ticket:** VID-2 / DOC-3 (notarized document viewing) · **Status: built**
+
+Reported from a device: viewing the notarized document after signing says "your account
+doesn't have access to this". The account has access to everything it should — the refusal
+is the server's **certified-true-copy gate** working as designed.
+`assertMeetingNotarizedPdfViewAllowed` admits the ENP freely; a client is checked twice:
+the session fee must have a succeeded payment intent (this one did), and once the
+appointment is `ended`, viewing requires a **granted CTC request** — which is a notarial
+service with its own fee, and this appointment had none. The server's sentence names the
+remedy: *"View and download are available after your notary approves your certified true
+copy request."*
+
+**The sentence never reached the phone, for two stacked reasons.** FR-GEN-05 keeps server
+prose out of the UI — only code-shaped values cross the mapper — and the gate sent no code,
+so the 403 rendered as the generic forbidden copy, which is false in the direction that
+frightens: it reads as an account fault. And even with a code, the notarized-PDF fetch uses
+`ResponseType.bytes`, so the JSON error body arrived as `List<int>` and `readServerCode`
+read it as "no code".
+
+Three changes, one per layer. The gate's three refusals now carry stable codes
+(`certified_true_copy_required`, `certified_true_copy_payment_required`,
+`session_fee_payment_required`) via `ORPCError.data`, forwarded by both notarized-pdf
+controllers. `readServerCode` decodes a bytes-or-string body (bounded at 4 KB, swallowed on
+non-JSON) at the one place bodies are inspected. And the session screen branches on the
+code to approved catalogue copy — the CTC line also reassures that the signature itself is
+recorded, because "can't view" arriving seconds after signing reads as "didn't work".
+
+**Owner action:** the policy itself — clients pay for a CTC to view their own notarized
+document post-session — is the Client's, and mobile has no flow yet to *request* one (web
+does, via the registry). Until that flow exists on mobile, the new copy names the remedy but
+the user must ask their notary out-of-band. Worth a ticket.
+
+## WN-243 — A row reading "Notarized" opened the document as uploaded
+
+**Recorded:** 2026-09-18 · **Ticket:** DOC-3 (document preview) · **Status: built**
+
+Reported from a device: previewing a notarized document shows "the old document that is not
+notarized". Correct report. The list's open path always fetched `/files/{fileObjectId}` —
+the file that went *in* — and the sealed PDF lives behind
+`GET /sessions/meetings/{id}/documents/{doc}/notarized-pdf`, which only the session screen
+ever called. So a row whose status said the act was done opened an instrument with no seal,
+no stamp and no signatures on it. For a notarisation product that is not a stale view; it is
+the wrong document.
+
+**The roster decides which copy is fetched.** `notarizedPdfReady` is the server's own answer
+for whether the sealed copy exists — the same field the session screen already trusts
+(`WN-240`). Ready → the sealed endpoint; not ready → the original, which is the honest thing
+to show mid-act. The two land under different cached filenames, so a sealed copy arriving
+after an unsealed view is not hidden behind the file it replaces.
+
+**Deliberately no fallback from sealed to unsealed.** The sealed fetch is CTC-gated for a
+client after the session ends (`WN-232`), and swapping the original in under that refusal
+would caption an unsealed document as notarized. The refusal surfaces instead, and it now
+carries its remedy: the `certified_true_copy_required` branch moved from the session route
+into `FailureCopy.of`, so the preview, the session screen and any future surface render the
+same refusal with the same words — approved copy, chosen by the server's stable code, prose
+still kept out (FR-GEN-05).
+
+**Numbering note:** authored as WN-233 and renumbered before recording — parallel work
+already cites WN-233 through WN-242 for its own notes, and WN-220's duplicate is what that
+mistake costs.
+
+**Owner action:** none beyond WN-232's open item — a mobile flow for requesting the
+certified true copy the refusal names.

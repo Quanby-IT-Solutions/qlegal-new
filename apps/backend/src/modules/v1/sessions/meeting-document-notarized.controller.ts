@@ -31,7 +31,18 @@ function orpcErrorToHttpException(error: InstanceType<typeof ORPCError>): HttpEx
 							: error.code === "INTERNAL_SERVER_ERROR"
 								? 500
 								: 500
-	return new HttpException({ message: error.message, statusCode: status }, status)
+	// The gate's stable reason travels beside the sentence (`WN-232`): `FailureMapper`
+	// on mobile keeps only code-shaped values, so without this the client can see *that*
+	// it was refused but never *why*, and renders "your account doesn't have access" over
+	// a refusal whose real remedy is a certified-true-copy request.
+	const code =
+		typeof error.data === "object" && error.data !== null && "code" in error.data
+			? (error.data as { code?: unknown }).code
+			: undefined
+	return new HttpException(
+		{ message: error.message, statusCode: status, ...(typeof code === "string" && { code }) },
+		status
+	)
 }
 
 @Controller({ path: "sessions/meetings", version: "1" })

@@ -30,6 +30,36 @@ class FailureCopy {
   /// point: adding a kind without adding its copy stops compiling, so a new failure can
   /// never reach a user as "something went wrong" merely because nobody wrote its words.
   factory FailureCopy.of(AppL10n l10n, QFailure failure) {
+    // **The server's reason outranks the kind, when it sent one we have words for**
+    // (`WN-232`). A 403 with `certified_true_copy_required` rendered as "your account
+    // doesn't have access" — false in the direction that frightens, over a refusal whose
+    // real remedy is a request the user can make. The codes are ours (the backend's own
+    // gates), the copy is the catalogue's, and an unrecognised code falls through to the
+    // kind exactly as before.
+    final (String, String)? specific = switch (failure.serverCode?.toLowerCase()) {
+      'certified_true_copy_required' => (
+        l10n.shellErrorForbiddenTitle,
+        l10n.vidDocCtcRequired,
+      ),
+      'certified_true_copy_payment_required' => (
+        l10n.shellErrorForbiddenTitle,
+        l10n.vidDocCtcPaymentRequired,
+      ),
+      'session_fee_payment_required' => (
+        l10n.shellErrorForbiddenTitle,
+        l10n.vidDocSessionFeeRequired,
+      ),
+      _ => null,
+    };
+    if (specific != null) {
+      return FailureCopy(
+        title: specific.$1,
+        body: specific.$2,
+        supportCode: failure.supportCode,
+        recovery: failure.recovery,
+      );
+    }
+
     final (String title, String body) = switch (failure.kind) {
       FailureKind.offline => (
         l10n.shellErrorOfflineTitle,

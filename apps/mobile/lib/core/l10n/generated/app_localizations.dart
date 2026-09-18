@@ -4794,6 +4794,24 @@ abstract class AppL10n {
   /// **'If drawing is difficult, ask the notary and they\'ll help you another way.'**
   String get vidSignTapAlternative;
 
+  /// VID-2 / WN-232 — the server refuses post-session viewing until a certified true copy request is granted (its code: certified_true_copy_required). Names the remedy, and reassures: the refusal is about viewing, never about whether the act happened.
+  ///
+  /// In en, this message translates to:
+  /// **'To view your notarized document, ask your notary to approve a certified true copy. Your signature is recorded either way.'**
+  String get vidDocCtcRequired;
+
+  /// VID-2 / WN-232 — the CTC exists but its online fee has not settled (code: certified_true_copy_payment_required).
+  ///
+  /// In en, this message translates to:
+  /// **'Your certified true copy is approved — it opens once its fee is paid.'**
+  String get vidDocCtcPaymentRequired;
+
+  /// VID-2 / WN-232 — the session fee has no succeeded payment yet (code: session_fee_payment_required).
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarized document opens once the session fee is settled.'**
+  String get vidDocSessionFeeRequired;
+
   /// VID-2 / FR-VID-10 — the definite outcome the criterion requires.
   ///
   /// In en, this message translates to:

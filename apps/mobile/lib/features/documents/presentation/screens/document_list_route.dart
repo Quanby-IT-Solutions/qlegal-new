@@ -276,16 +276,38 @@ class DocumentListRoute extends ConsumerWidget {
       throw FailureMapper.of(FailureKind.notFound);
     }
 
-    final List<int> bytes = await DocumentFileReader(
-      ref.read(dioProvider),
-    ).bytes(fileId);
+    // **The sealed PDF once it exists, never the file that went in** (`WN-243`). This
+    // always fetched `/files/{id}` — the document as uploaded — so a row reading
+    // "Notarized" opened an instrument with no seal, no stamp and no signatures on it,
+    // which for a notarisation product is showing the user the wrong document. The roster
+    // is the authority on whether the sealed copy exists; while it does not, the original
+    // is the honest thing to show.
+    //
+    // **No silent fallback the other way.** The sealed fetch is gated — a client may owe a
+    // certified-true-copy approval (`WN-232`) — and swapping in the unsealed file under a
+    // refusal would tell them they are looking at the notarized document when they are
+    // not. The refusal carries its own remedy and is allowed to surface.
+    final MeetingDocumentSigners roster = await ref
+        .read(ienSigningClientProvider)
+        .signers(meetingId: document.id, documentId: fileId);
+
+    final bool sealed = roster.notarizedPdfReady;
+    final List<int> bytes = sealed
+        ? await ref
+              .read(ienSigningClientProvider)
+              .notarizedPdf(meetingId: document.id, documentId: fileId)
+        : await DocumentFileReader(ref.read(dioProvider)).bytes(fileId);
 
     // App-private, never the shared Documents folder: a notarised instrument readable by
     // every app on the device is the rule `HttpNotarizedDocumentDownloader` keeps.
     final Directory root = await getApplicationDocumentsDirectory();
     final Directory folder = Directory('${root.path}/documents');
     if (!folder.existsSync()) folder.createSync(recursive: true);
-    final File file = File('${folder.path}/$fileId.pdf');
+    // Distinct names: a sealed copy arriving after an unsealed view must not be hidden
+    // behind a cached file of the same name.
+    final File file = File(
+      '${folder.path}/$fileId${sealed ? '-notarized' : ''}.pdf',
+    );
     await file.writeAsBytes(bytes, flush: true);
 
     await ref

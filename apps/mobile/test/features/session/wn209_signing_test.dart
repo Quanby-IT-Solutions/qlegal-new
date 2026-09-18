@@ -82,6 +82,26 @@ void main() {
     });
   });
 
+  group('the sheet does not report its own interceptions as failures', () {
+    // `WN-231` — reported from an iPhone as "102 frame load interrupted —
+    // link.doconchain.com". The sheet cancels navigations on purpose (the provider's
+    // return URL, and every cleartext hop it re-issues as https), and on iOS WKWebView
+    // reports each cancellation as a main-frame error. Treating those as a dead page put
+    // the failure screen over a signing page loading correctly behind it.
+    test('a frame we interrupted is not a frame that failed', () {
+      expect(isOwnInterception(102), isTrue, reason: 'WebKit: frame load interrupted');
+      expect(isOwnInterception(-999), isTrue, reason: 'NSURLError: cancelled');
+    });
+
+    test('a real failure still fails', () {
+      // The codes a dead link or an offline device actually produce.
+      expect(isOwnInterception(-1009), isFalse, reason: 'iOS: no internet');
+      expect(isOwnInterception(-1003), isFalse, reason: 'iOS: host not found');
+      expect(isOwnInterception(-2), isFalse, reason: 'Android: ERR_FAILED family');
+      expect(isOwnInterception(0), isFalse);
+    });
+  });
+
   group('refusals go through the shell, not around it', () {
     test('the client catches no protocol exception of its own', () {
       // FND-6 keeps protocol errors inside ShellInterceptor, which maps them to copy

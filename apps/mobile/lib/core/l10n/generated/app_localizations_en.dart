@@ -2775,6 +2775,18 @@ class AppL10nEn extends AppL10n {
       'If drawing is difficult, ask the notary and they\'ll help you another way.';
 
   @override
+  String get vidDocCtcRequired =>
+      'To view your notarized document, ask your notary to approve a certified true copy. Your signature is recorded either way.';
+
+  @override
+  String get vidDocCtcPaymentRequired =>
+      'Your certified true copy is approved — it opens once its fee is paid.';
+
+  @override
+  String get vidDocSessionFeeRequired =>
+      'Your notarized document opens once the session fee is settled.';
+
+  @override
   String get vidEndedTitle => 'Your session is finished';
 
   @override
@@ -6396,6 +6408,18 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidSignTapAlternative =>
       '«Îf ðřáŵîñğ îš ðîffîçûļţ, ášķ ţĥé ñôţářÿ áñð ţĥéÿ\'ļļ ĥéļp ÿôû áñôţĥéř ŵáÿ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get vidDocCtcRequired =>
+      '«Ţô vîéŵ ÿôûř ñôţářîžéð ðôçûméñţ, ášķ ÿôûř ñôţářÿ ţô áppřôvé á çéřţîfîéð ţřûé çôpÿ. Ÿôûř šîğñáţûřé îš řéçôřðéð éîţĥéř ŵáÿ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get vidDocCtcPaymentRequired =>
+      '«Ÿôûř çéřţîfîéð ţřûé çôpÿ îš áppřôvéð — îţ ôpéñš ôñçé îţš féé îš páîð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidDocSessionFeeRequired =>
+      '«Ÿôûř ñôţářîžéð ðôçûméñţ ôpéñš ôñçé ţĥé šéššîôñ féé îš šéţţļéð. ng ang mga sa ay at ito para»';
 
   @override
   String get vidEndedTitle => '«Ÿôûř šéššîôñ îš fîñîšĥéð ng ang mga»';

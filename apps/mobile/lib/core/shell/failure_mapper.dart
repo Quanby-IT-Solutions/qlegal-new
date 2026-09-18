@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -80,7 +81,8 @@ class FailureMapper {
   /// Reads the field names an API conventionally uses, and accepts a value **only** if it
   /// passes `QFailure.isCodeShaped`. A message like "MFA required for this user's account"
   /// is rejected: it is prose, it may name someone, and it is not something to branch on.
-  static String? readServerCode(Object? body) {
+  static String? readServerCode(Object? rawBody) {
+    final Object? body = _decodedBody(rawBody);
     if (body is! Map<String, Object?>) return null;
     for (final String key in <String>['code', 'errorCode', 'error']) {
       final Object? value = body[key];
@@ -102,6 +104,28 @@ class FailureMapper {
     final Object? className = nested['code'];
     if (className is String && QFailure.isCodeShaped(className)) {
       return className.trim();
+    }
+    return null;
+  }
+
+  /// The body as structure, when it is JSON that arrived in another container (`WN-232`).
+  ///
+  /// A request made with `ResponseType.bytes` — the notarised-PDF fetch — gets its *error*
+  /// body as bytes too, so the refusal's code reached here as a `List<int>` and read as
+  /// "no code": the one refusal with a remedy rendered as a generic no-access. Decoded,
+  /// bounded, and swallowed on failure — a body that is not JSON is simply a body with no
+  /// code in it, which is already the answer for every other unrecognised shape.
+  static Object? _decodedBody(Object? body) {
+    if (body is Map<String, Object?>) return body;
+    try {
+      if (body is List<int> && body.isNotEmpty && body.length <= 4096) {
+        return jsonDecode(utf8.decode(body));
+      }
+      if (body is String && body.isNotEmpty && body.length <= 4096) {
+        return jsonDecode(body);
+      }
+    } on Object {
+      // Not JSON. The status already carries the failure; there is no code to add.
     }
     return null;
   }

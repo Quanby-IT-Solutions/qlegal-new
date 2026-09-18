@@ -3055,6 +3055,15 @@
   "vidSignTapAlternative": "If drawing is difficult, ask the notary and they'll help you another way.",
   "@vidSignTapAlternative": { "description": "VID-2 / SF-14 / SF-35 — a drawn signature has no tap equivalent, so the alternative is a person. Offered from the start, not after a failure." },
 
+  "vidDocCtcRequired": "To view your notarized document, ask your notary to approve a certified true copy. Your signature is recorded either way.",
+  "@vidDocCtcRequired": { "description": "VID-2 / WN-232 — the server refuses post-session viewing until a certified true copy request is granted (its code: certified_true_copy_required). Names the remedy, and reassures: the refusal is about viewing, never about whether the act happened." },
+
+  "vidDocCtcPaymentRequired": "Your certified true copy is approved — it opens once its fee is paid.",
+  "@vidDocCtcPaymentRequired": { "description": "VID-2 / WN-232 — the CTC exists but its online fee has not settled (code: certified_true_copy_payment_required)." },
+
+  "vidDocSessionFeeRequired": "Your notarized document opens once the session fee is settled.",
+  "@vidDocSessionFeeRequired": { "description": "VID-2 / WN-232 — the session fee has no succeeded payment yet (code: session_fee_payment_required)." },
+
   "vidEndedTitle": "Your session is finished",
   "@vidEndedTitle": { "description": "VID-2 / FR-VID-10 — the definite outcome the criterion requires." },
 

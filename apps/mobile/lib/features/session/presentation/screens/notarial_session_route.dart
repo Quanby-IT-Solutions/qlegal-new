@@ -286,6 +286,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         phase: switch (room.phase) {
           VideoPhase.reconnecting => ConnectionPhase.reconnectingSelf,
           VideoPhase.disconnected => ConnectionPhase.ended,
+          // **Thrown out is not finished** (`WN-230`). The kicked phase draws the
+          // reconnect-failed screen — "your appointment hasn't been lost", with Rejoin —
+          // and the server is asked underneath (`_readState`, below) so a session that
+          // genuinely ended still says so on its authority rather than the socket's.
+          VideoPhase.dropped => ConnectionPhase.reconnectFailed,
           // **Two different empty rooms** (`WN-202`). Nobody has ever been here — the
           // notary has not joined — or someone was and is gone. The old mapping sent both
           // to `waitingForNotary`, whose copy reads "Your notary's connection dropped", so
@@ -315,6 +320,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // silently suppressed by a preference the user set minutes ago.
       if (room.sharingScreen == null) _preferCamera = false;
     });
+    // A drop is the one reading the socket cannot settle by itself: the room refused us,
+    // but only the server knows whether the session is over. Asked once here — if it
+    // answers `completed`, `_readState` flips the screen to ended on its authority.
+    if (room.phase == VideoPhase.dropped) unawaited(_readState());
   }
 
   VideoRoomState _room = const VideoRoomState();
@@ -749,6 +758,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {
+        // The server's reason, in the catalogue's words (`WN-232`) — the code-to-copy
+        // branch lives in `FailureCopy.of`, so this surface and the document preview
+        // cannot drift apart on the same refusal.
         _signingNotice = FailureCopy.of(l10n, FailureMapper.map(error)).body;
         _signingNoticeIsError = true;
       });

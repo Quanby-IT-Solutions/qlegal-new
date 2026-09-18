@@ -89,6 +89,9 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 			if (!succeeded) {
 				throw new ORPCError("FORBIDDEN", {
 					message: "Complete session fee payment before viewing or downloading notarized documents",
+					// `WN-232` — a stable code beside the sentence, so a native client can
+					// branch to its own approved copy instead of a generic "no access".
+					data: { code: "session_fee_payment_required" },
 				})
 			}
 		}
@@ -122,6 +125,7 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 			throw new ORPCError("FORBIDDEN", {
 				message:
 					"View and download are available after your notary approves your certified true copy request",
+				data: { code: "certified_true_copy_required" },
 			})
 		}
 
@@ -131,6 +135,7 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 				throw new ORPCError("FORBIDDEN", {
 					message:
 						"Complete your certified true copy fee payment before viewing or downloading this document",
+					data: { code: "certified_true_copy_payment_required" },
 				})
 			}
 		}

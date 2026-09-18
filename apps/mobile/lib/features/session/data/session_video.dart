@@ -157,8 +157,39 @@ enum VideoPhase {
   connected,
   reconnecting,
   disconnected,
+
+  /// The room threw us out without the session being over (`WN-230`).
+  ///
+  /// Its own phase because [disconnected] renders as "Your session is finished", and for
+  /// an involuntary drop that sentence is false in the costliest direction: the session is
+  /// still running, the notary is still in it, and the user who believes it finished walks
+  /// away from a booked appointment mid-act.
+  dropped,
   failed,
 }
+
+/// Which phase a disconnect actually is, from the reason LiveKit gives (`WN-230`).
+///
+/// **The reason was being discarded** — `(_) =>` — so every way of losing the room drew
+/// the same "finished" screen. The one that surfaced it: a tester signed into the same
+/// account in the web meeting tab and on the phone. The identity in the join token is the
+/// user id, so the two devices fight over one slot — each join kicks the other with
+/// [DisconnectReason.duplicateIdentity], the web tab rejoins itself automatically, and the
+/// phone loses every round. It then reported "Your session is finished" while the server
+/// showed the appointment still `in_session` and the room not ended.
+///
+/// Only an ending the server meant is an ending: the room being deleted (the notary closed
+/// the session) or ourselves hanging up. Everything else — displaced by a second device, a
+/// join that failed after the signal connected, a server shutting down, a reason this build
+/// does not know — is a drop, and a drop offers the way back in rather than a verdict.
+VideoPhase phaseForDisconnect(DisconnectReason? reason) => switch (reason) {
+  DisconnectReason.roomDeleted ||
+  DisconnectReason.clientInitiated ||
+  // Removed by the room's owner. For a notarial session that is the notary's decision,
+  // which is an ending, not an accident.
+  DisconnectReason.participantRemoved => VideoPhase.disconnected,
+  _ => VideoPhase.dropped,
+};
 
 /// The call, as VID-2 needs it (INT-04).
 abstract interface class SessionVideo {
@@ -258,9 +289,14 @@ class LiveKitSessionVideo implements SessionVideo {
           _emit(_state.copyWith(phase: VideoPhase.connected));
           _refresh();
         })
-        ..on<RoomDisconnectedEvent>(
-          (_) => _emit(_state.copyWith(phase: VideoPhase.disconnected)),
-        );
+        ..on<RoomDisconnectedEvent>((RoomDisconnectedEvent event) {
+          // Says why, before deciding what it means — the reason is the diagnosis, and it
+          // was being thrown away (`WN-230`).
+          QDiagnostics.debugPrint(
+            '[session] disconnected: reason=${event.reason?.name ?? 'none'}',
+          );
+          _emit(_state.copyWith(phase: phaseForDisconnect(event.reason)));
+        });
 
       await room.connect(ticket.livekitUrl, ticket.token);
 
