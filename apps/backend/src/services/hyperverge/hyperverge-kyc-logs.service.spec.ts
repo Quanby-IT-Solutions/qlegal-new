@@ -1,5 +1,6 @@
 import {
 	HypervergeKycLogsService,
+	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
 	isHypervergeTransactionNotFound,
 	logsHaveKycPayload,
@@ -163,5 +164,18 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 		const urls = (global.fetch as jest.Mock).mock.calls.map(call => String(call[0]))
 		expect(urls.some(url => url.includes("/v1/link-kyc/results"))).toBe(true)
 		expect(urls.some(url => url.includes("/v1/output"))).toBe(true)
+	})
+
+	it("throws HypervergeRateLimitError on 429 without falling back", async () => {
+		global.fetch = jest.fn(async () =>
+			jsonResponse(429, {
+				statusCode: 429,
+				status: "failure",
+				message: "Requests rate limit exceeded",
+			})
+		) as unknown as typeof fetch
+
+		await expect(service.getKycLogs("tid-rl")).rejects.toBeInstanceOf(HypervergeRateLimitError)
+		expect(global.fetch).toHaveBeenCalledTimes(1)
 	})
 })
