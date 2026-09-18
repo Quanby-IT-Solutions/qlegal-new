@@ -19,13 +19,38 @@ import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
 	filterSampleReviewsByRating,
 	filterSampleReviewsBySessionType,
+	getSampleEnpRatingDistribution,
 	getSampleEnpReviewSummary,
 	getSampleEnpReviews,
 	type EnpSampleReview,
 } from "@/features/profile/lib/enp-sample-reviews"
 
 type SessionFilter = EnpSampleReview["sessionType"] | "all"
-type RatingFilter = "0" | "4" | "5"
+type RatingFilter = "0" | "1" | "2" | "3" | "4" | "5"
+
+const RATING_FILTER_OPTIONS = [
+	{ value: "0", label: "All ratings" },
+	{ value: "5", label: "5★ only" },
+	{ value: "4", label: "4★ and up" },
+	{ value: "3", label: "3★ and up" },
+	{ value: "2", label: "2★ and up" },
+	{ value: "1", label: "1★ and up" },
+] as const satisfies ReadonlyArray<{ value: RatingFilter; label: string }>
+
+const SESSION_FILTER_OPTIONS = [
+	{ value: "all", label: "All types" },
+	{ value: "REN", label: "REN" },
+	{ value: "IEN", label: "IEN" },
+	{ value: "Hybrid", label: "Hybrid" },
+] as const satisfies ReadonlyArray<{ value: SessionFilter; label: string }>
+
+function ratingFilterLabel(value: RatingFilter): string {
+	return RATING_FILTER_OPTIONS.find(option => option.value === value)?.label ?? "All ratings"
+}
+
+function sessionFilterLabel(value: SessionFilter): string {
+	return SESSION_FILTER_OPTIONS.find(option => option.value === value)?.label ?? "All types"
+}
 
 function StarRow({ rating, size = "sm" }: { rating: number; size?: "sm" | "md" }) {
 	const iconClass = size === "md" ? "size-4" : "size-3.5"
@@ -56,6 +81,7 @@ export function EnpReviewsCard({ className }: { className?: string }) {
 	const [sessionFilter, setSessionFilter] = React.useState<SessionFilter>("all")
 
 	const summary = getSampleEnpReviewSummary(allReviews)
+	const distribution = getSampleEnpRatingDistribution(allReviews)
 	const filtered = filterSampleReviewsBySessionType(
 		filterSampleReviewsByRating(allReviews, Number(minRating)),
 		sessionFilter
@@ -83,20 +109,73 @@ export function EnpReviewsCard({ className }: { className?: string }) {
 					session.
 				</p>
 
+				<div className="border-border/70 bg-muted/20 space-y-3 rounded-xl border p-3.5">
+					<div className="flex items-end justify-between gap-3">
+						<div>
+							<p className="text-muted-foreground text-[0.7rem] font-medium tracking-wide uppercase">
+								Review summary
+							</p>
+							<p className="text-foreground mt-0.5 text-2xl font-semibold tabular-nums">
+								{summary.average.toFixed(1)}
+								<span className="text-muted-foreground ml-1 text-sm font-normal">/ 5</span>
+							</p>
+						</div>
+						<div className="text-right">
+							<StarRow rating={summary.average} size="md" />
+							<p className="text-muted-foreground mt-1 text-[0.7rem] tabular-nums">
+								{summary.count} total reviews
+							</p>
+						</div>
+					</div>
+
+					<ul className="flex list-none flex-col gap-1.5" aria-label="Rating distribution">
+						{distribution.map(bucket => (
+							<li key={bucket.stars} className="grid grid-cols-[2.25rem_1fr_2rem] items-center gap-2">
+								<span className="text-muted-foreground text-[0.7rem] font-medium tabular-nums">
+									{bucket.stars}★
+								</span>
+								<div
+									className="bg-muted h-2 overflow-hidden rounded-full"
+									role="presentation"
+								>
+									<div
+										className="bg-amber-400 h-full rounded-full transition-[width]"
+										style={{ width: `${bucket.percent}%` }}
+									/>
+								</div>
+								<span className="text-muted-foreground text-right text-[0.7rem] tabular-nums">
+									{bucket.count}
+								</span>
+							</li>
+						))}
+					</ul>
+				</div>
+
 				<div className="grid grid-cols-2 gap-2">
 					<Select
 						value={minRating}
 						onValueChange={value => {
-							if (value === "0" || value === "4" || value === "5") setMinRating(value)
+							if (
+								value === "0" ||
+								value === "1" ||
+								value === "2" ||
+								value === "3" ||
+								value === "4" ||
+								value === "5"
+							) {
+								setMinRating(value)
+							}
 						}}
 					>
 						<SelectTrigger size="sm" className="w-full" aria-label="Filter by rating">
-							<SelectValue />
+							<SelectValue>{ratingFilterLabel(minRating)}</SelectValue>
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value="0">All ratings</SelectItem>
-							<SelectItem value="4">4★ and up</SelectItem>
-							<SelectItem value="5">5★ only</SelectItem>
+							{RATING_FILTER_OPTIONS.map(option => (
+								<SelectItem key={option.value} value={option.value}>
+									{option.label}
+								</SelectItem>
+							))}
 						</SelectContent>
 					</Select>
 
@@ -114,13 +193,14 @@ export function EnpReviewsCard({ className }: { className?: string }) {
 						}}
 					>
 						<SelectTrigger size="sm" className="w-full" aria-label="Filter by session type">
-							<SelectValue />
+							<SelectValue>{sessionFilterLabel(sessionFilter)}</SelectValue>
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value="all">All types</SelectItem>
-							<SelectItem value="REN">REN</SelectItem>
-							<SelectItem value="IEN">IEN</SelectItem>
-							<SelectItem value="Hybrid">Hybrid</SelectItem>
+							{SESSION_FILTER_OPTIONS.map(option => (
+								<SelectItem key={option.value} value={option.value}>
+									{option.label}
+								</SelectItem>
+							))}
 						</SelectContent>
 					</Select>
 				</div>
