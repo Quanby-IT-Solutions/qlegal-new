@@ -12,13 +12,13 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/core/components
 import { cn } from "@/core/lib/utils"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
-	countAvailableSlots,
 	ensureSampleDaysInSchedule,
 	formatFullDateLabel,
 	formatTimeAmPm,
 	formatWeekRangeLabel,
 	getAvailableSlotsForDate,
 	getSampleAppointmentDateKeys,
+	getSampleAppointmentForSlot,
 	getSampleAppointments,
 	getSampleAppointmentsForDate,
 	getSampleWeekColumns,
@@ -31,8 +31,8 @@ import {
 	type EnpSampleWeekSchedule,
 } from "@/features/profile/lib/enp-sample-schedule"
 
-/** ~6 slot pills visible before each day column scrolls. */
-const DAY_SLOTS_SCROLL_MAX_HEIGHT = "max-h-[13.5rem]"
+/** ~8 slot pills visible before each day column scrolls (24/7 grid). */
+const DAY_SLOTS_SCROLL_MAX_HEIGHT = "max-h-[18rem]"
 const MAX_VISIBLE_APPOINTMENT_CHIPS = 3
 
 function AppointmentChip({
@@ -197,7 +197,9 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 
 	const columns = getSampleWeekColumns(schedule, weekStart, 7)
 	const focusedKey = toDateKey(focusedDate)
-	const focusedAvailableCount = getAvailableSlotsForDate(schedule, focusedKey).length
+	const focusedAvailableCount = getAvailableSlotsForDate(schedule, focusedKey).filter(
+		slot => !getSampleAppointmentForSlot(appointments, focusedKey, slot.time)
+	).length
 	const appointmentDates = React.useMemo(
 		() =>
 			getSampleAppointmentDateKeys(appointments).map(key => {
@@ -209,8 +211,15 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 			}),
 		[appointments]
 	)
-	const weekAvailableCount = countAvailableSlots(
-		Object.fromEntries(columns.map(column => [column.dateKey, column.slots]))
+	const weekAvailableCount = columns.reduce(
+		(sum, column) =>
+			sum +
+			column.slots.filter(
+				slot =>
+					slot.available &&
+					!getSampleAppointmentForSlot(appointments, column.dateKey, slot.time)
+			).length,
+		0
 	)
 	const weekRangeLabel = formatWeekRangeLabel(weekStart, 7)
 	const focusedFullLabel = formatFullDateLabel(focusedDate)
@@ -242,9 +251,17 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 		setSelected(null)
 	}
 
-	function handleSlotClick(dateKey: string, time: string, available: boolean, columnDate: Date) {
+	function handleSlotClick(
+		dateKey: string,
+		time: string,
+		available: boolean,
+		columnDate: Date,
+		booked: boolean
+	) {
 		setFocusedDate(columnDate)
 		setCalendarMonth(columnDate)
+
+		if (booked) return
 
 		if (editing) {
 			setSchedule(current => toggleSampleSlotAvailability(current, dateKey, time))
@@ -292,7 +309,7 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 						Your weekly availability
 					</p>
 					<p className="text-muted-foreground mt-0.5 text-xs">
-						All hours are in your local timezone.
+						24/7 notarization · 30-minute slots · local timezone
 					</p>
 				</div>
 
@@ -310,7 +327,7 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 				</div>
 
 				<div className="flex flex-col gap-4">
-					<div className="border-border/70 bg-background w-full overflow-hidden rounded-xl border p-2 sm:p-3">
+					<div className="border-border/70 bg-background w-full rounded-xl border p-2 sm:p-3">
 						<p className="text-muted-foreground px-2 pt-1 pb-2 text-center text-[0.7rem] font-medium tracking-wide uppercase">
 							Pick a date
 						</p>
@@ -340,8 +357,13 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 							className="w-full bg-transparent [--cell-size:--spacing(20)]"
 							classNames={{
 								root: "w-full",
-								months: "w-full flex flex-col",
+								months: "relative w-full flex flex-col",
 								month: "w-full flex flex-col gap-4",
+								nav: "absolute inset-x-0 top-0 z-10 flex w-full items-center justify-between",
+								button_previous: "size-8 rounded-md",
+								button_next: "size-8 rounded-md",
+								month_caption: "flex h-8 w-full items-center justify-center px-10",
+								caption_label: "text-sm font-medium",
 								table: "w-full border-collapse",
 								weekdays: "flex w-full",
 								weekday:
@@ -439,43 +461,108 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 												)}
 											>
 												{column.slots.map(slot => {
+													const appointment = getSampleAppointmentForSlot(
+														appointments,
+														column.dateKey,
+														slot.time
+													)
+													const isBooked = Boolean(appointment)
 													const isSelected =
+														!isBooked &&
 														selected?.dateKey === column.dateKey &&
 														selected.time === slot.time
-													const canSelect = editing || slot.available
+													const canSelect = !isBooked && (editing || slot.available)
+
+													const slotButton = (
+														<button
+															type="button"
+															disabled={!canSelect && !editing && !isBooked}
+															onClick={() =>
+																handleSlotClick(
+																	column.dateKey,
+																	slot.time,
+																	slot.available,
+																	column.date,
+																	isBooked
+																)
+															}
+															aria-pressed={
+																isBooked ? true : editing ? slot.available : isSelected
+															}
+															aria-label={
+																appointment
+																	? `${formatFullDateLabel(column.date)} at ${formatTimeAmPm(slot.time)}, booked with ${appointment.clientName}, ${appointment.sessionType}`
+																	: `${formatFullDateLabel(column.date)} at ${formatTimeAmPm(slot.time)}${
+																			slot.available ? ", available" : ", unavailable"
+																		}`
+															}
+															className={cn(
+																"flex w-full items-center px-1 transition-colors",
+																isBooked
+																	? "min-h-10 flex-col justify-center gap-0 rounded-md bg-amber-100 py-1 text-left text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+																	: "h-8 justify-center rounded-full text-[0.65rem] font-medium tabular-nums sm:text-[0.7rem]",
+																!isBooked &&
+																	slot.available &&
+																	"bg-emerald-100 text-emerald-800 hover:bg-emerald-200/90 dark:bg-emerald-500/20 dark:text-emerald-100 dark:hover:bg-emerald-500/30",
+																!isBooked &&
+																	!slot.available &&
+																	"bg-rose-100/90 text-rose-700/90 dark:bg-rose-500/15 dark:text-rose-300/90",
+																isSelected &&
+																	"bg-primary text-primary-foreground hover:bg-primary ring-primary/30 ring-2 ring-offset-1",
+																editing &&
+																	!isBooked &&
+																	!slot.available &&
+																	"hover:bg-rose-200/80 hover:text-rose-800 dark:hover:bg-rose-500/25 dark:hover:text-rose-200",
+																(isBooked || (!canSelect && !editing)) && "cursor-default"
+															)}
+														>
+															{appointment ? (
+																<>
+																	<span className="w-full truncate text-[0.55rem] font-semibold leading-tight">
+																		{appointment.clientName}
+																	</span>
+																	<span className="w-full truncate text-[0.5rem] leading-tight text-amber-800/80 dark:text-amber-200/80">
+																		{formatTimeAmPm(appointment.time)} ·{" "}
+																		{appointment.sessionType}
+																	</span>
+																</>
+															) : (
+																formatTimeAmPm(slot.time)
+															)}
+														</button>
+													)
 
 													return (
 														<li key={slot.time}>
-															<button
-																type="button"
-																disabled={!canSelect && !editing}
-																onClick={() =>
-																	handleSlotClick(
-																		column.dateKey,
-																		slot.time,
-																		slot.available,
-																		column.date
-																	)
-																}
-																aria-pressed={editing ? slot.available : isSelected}
-																aria-label={`${formatFullDateLabel(column.date)} at ${formatTimeAmPm(slot.time)}${
-																	slot.available ? ", available" : ", unavailable"
-																}`}
-																className={cn(
-																	"flex h-8 w-full items-center justify-center rounded-full px-1 text-[0.65rem] font-medium tabular-nums transition-colors sm:text-[0.7rem]",
-																	slot.available
-																		? "bg-slate-200/80 text-slate-800 hover:bg-slate-300/80 dark:bg-slate-700/60 dark:text-slate-100 dark:hover:bg-slate-600/70"
-																		: "bg-slate-200/50 text-slate-400 line-through dark:bg-slate-800/50 dark:text-slate-500",
-																	isSelected &&
-																		"bg-primary text-primary-foreground hover:bg-primary ring-primary/30 no-underline ring-2 ring-offset-1",
-																	editing &&
-																		!slot.available &&
-																		"hover:bg-slate-300/60 hover:text-slate-600 hover:no-underline dark:hover:bg-slate-700/50 dark:hover:text-slate-300",
-																	!canSelect && !editing && "cursor-default"
-																)}
-															>
-																{formatTimeAmPm(slot.time)}
-															</button>
+															{appointment ? (
+																<HoverCard>
+																	<HoverCardTrigger
+																		delay={100}
+																		closeDelay={120}
+																		render={slotButton}
+																	/>
+																	<HoverCardContent
+																		side="top"
+																		align="center"
+																		sideOffset={6}
+																		className="w-56 p-3"
+																		onClick={event => event.stopPropagation()}
+																	>
+																		<p className="text-foreground text-xs font-semibold">
+																			{appointment.clientName}
+																		</p>
+																		<p className="text-muted-foreground mt-0.5 text-[0.7rem]">
+																			{formatTimeAmPm(appointment.time)} ·{" "}
+																			{appointment.sessionType}
+																		</p>
+																		<p className="text-muted-foreground mt-1.5 text-[0.65rem]">
+																			{formatFullDateLabel(column.date)}
+																		</p>
+																	</HoverCardContent>
+																</HoverCard>
+															) : (
+																slotButton
+															)}
 														</li>
 													)
 												})}
@@ -503,10 +590,15 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 
 					{editing ? (
 						<p className="text-muted-foreground max-w-sm text-center text-[0.7rem] leading-relaxed">
-							Available times are solid pills. Unavailable times show with a strikethrough. Changes
-							stay in this browser session only.
+							Green = available, rose = unavailable, amber = booked clients. Changes stay in this
+							browser session only.
 						</p>
-					) : null}
+					) : (
+						<p className="text-muted-foreground max-w-sm text-center text-[0.7rem] leading-relaxed">
+							Green slots are open, rose are unavailable, amber are appointed clients. Hover amber
+							for details.
+						</p>
+					)}
 				</div>
 			</CardContent>
 		</Card>

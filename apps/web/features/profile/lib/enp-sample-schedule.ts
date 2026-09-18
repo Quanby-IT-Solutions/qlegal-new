@@ -17,9 +17,12 @@ export interface EnpSampleDayColumn {
 
 export type EnpSampleWeekSchedule = Record<string, EnpSampleTimeSlot[]>
 
-const SLOT_START_MINUTES = 8 * 60 // 08:00
-const SLOT_END_MINUTES = 17 * 60 // 17:00
+const SLOT_START_MINUTES = 0 // 00:00
+const SLOT_END_MINUTES = 23 * 60 + 30 // 23:30 — full 24h day in 30-minute steps
 const SLOT_STEP_MINUTES = 30
+/** 48 half-hour slots from midnight through 11:30 PM. */
+export const SLOTS_PER_DAY =
+	Math.floor((SLOT_END_MINUTES - SLOT_START_MINUTES) / SLOT_STEP_MINUTES) + 1
 
 function pad2(n: number) {
 	return String(n).padStart(2, "0")
@@ -82,7 +85,7 @@ export function formatTimeAmPm(time24h: string): string {
 	return `${hour12}:${pad2(minute)} ${period}`
 }
 
-/** Build the full 30-minute grid for one day (08:00–17:00). */
+/** Build the full 30-minute grid for one day (00:00–23:30, 24/7). */
 export function buildDaySlotTemplate(availableTimes: Iterable<string> = []): EnpSampleTimeSlot[] {
 	const available = new Set(availableTimes)
 	const slots: EnpSampleTimeSlot[] = []
@@ -91,6 +94,18 @@ export function buildDaySlotTemplate(availableTimes: Iterable<string> = []): Enp
 		slots.push({ time, available: available.has(time) })
 	}
 	return slots
+}
+
+/** Keep prior availability toggles while expanding a day to the full 24h grid. */
+function mergeDaySlotsWithFullGrid(
+	existing: EnpSampleTimeSlot[] | undefined,
+	weekday: number
+): EnpSampleTimeSlot[] {
+	const template = buildDaySlotTemplate(sampleAvailableTimesForWeekday(weekday))
+	if (!existing?.length) return template
+
+	const byTime = new Map(existing.map(slot => [slot.time, slot]))
+	return template.map(slot => byTime.get(slot.time) ?? slot)
 }
 
 function startOfLocalDay(date: Date): Date {
@@ -103,13 +118,30 @@ function addDays(date: Date, days: number): Date {
 	return next
 }
 
-/** Sample available windows differ by weekday so the grid looks realistic. */
+/** Sample available windows differ by weekday so the 24/7 grid looks realistic. */
 function sampleAvailableTimesForWeekday(weekday: number): string[] {
 	switch (weekday) {
-		case 0: // Sun
-			return ["08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "14:00", "14:30"]
-		case 1: // Mon
+		case 0: // Sun — lighter day, afternoon + evening
 			return [
+				"09:00",
+				"09:30",
+				"10:00",
+				"10:30",
+				"11:00",
+				"14:00",
+				"14:30",
+				"15:00",
+				"18:00",
+				"18:30",
+				"19:00",
+				"20:00",
+			]
+		case 1: // Mon — morning, afternoon, late evening
+			return [
+				"00:30",
+				"01:00",
+				"07:00",
+				"07:30",
 				"08:00",
 				"08:30",
 				"09:00",
@@ -121,15 +153,71 @@ function sampleAvailableTimesForWeekday(weekday: number): string[] {
 				"14:00",
 				"15:00",
 				"15:30",
+				"20:00",
+				"20:30",
+				"21:00",
+				"22:00",
 			]
 		case 2: // Tue
-			return ["09:00", "09:30", "10:00", "11:00", "11:30", "14:00", "14:30", "15:00", "16:00"]
+			return [
+				"06:00",
+				"06:30",
+				"09:00",
+				"09:30",
+				"10:00",
+				"11:00",
+				"11:30",
+				"14:00",
+				"14:30",
+				"15:00",
+				"16:00",
+				"19:00",
+				"19:30",
+				"21:30",
+				"22:00",
+				"23:00",
+			]
 		case 3: // Wed
-			return ["08:00", "08:30", "09:00", "12:00", "12:30", "13:00", "15:30", "16:00", "16:30"]
-		case 4: // Thu
-			return ["14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00"]
+			return [
+				"01:00",
+				"01:30",
+				"08:00",
+				"08:30",
+				"09:00",
+				"12:00",
+				"12:30",
+				"13:00",
+				"15:30",
+				"16:00",
+				"16:30",
+				"17:00",
+				"17:30",
+				"22:30",
+				"23:00",
+				"23:30",
+			]
+		case 4: // Thu — heavy afternoon/evening + overnight
+			return [
+				"00:00",
+				"00:30",
+				"02:00",
+				"14:00",
+				"14:30",
+				"15:00",
+				"15:30",
+				"16:00",
+				"16:30",
+				"17:00",
+				"18:00",
+				"18:30",
+				"19:00",
+				"21:00",
+				"21:30",
+			]
 		case 5: // Fri
 			return [
+				"05:30",
+				"06:00",
 				"08:00",
 				"08:30",
 				"09:00",
@@ -143,9 +231,30 @@ function sampleAvailableTimesForWeekday(weekday: number): string[] {
 				"14:00",
 				"14:30",
 				"15:00",
+				"19:30",
+				"20:00",
+				"22:00",
+				"22:30",
 			]
 		case 6: // Sat
-			return ["12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00"]
+			return [
+				"00:00",
+				"10:00",
+				"10:30",
+				"12:00",
+				"12:30",
+				"13:00",
+				"13:30",
+				"14:00",
+				"14:30",
+				"15:00",
+				"16:00",
+				"20:00",
+				"20:30",
+				"21:00",
+				"23:00",
+				"23:30",
+			]
 		default:
 			return []
 	}
@@ -173,9 +282,7 @@ export function ensureSampleDaysInSchedule(
 	const next = { ...schedule }
 	for (const date of getSampleWeekDates(from, days)) {
 		const key = toDateKey(date)
-		if (!next[key]) {
-			next[key] = buildDaySlotTemplate(sampleAvailableTimesForWeekday(date.getDay()))
-		}
+		next[key] = mergeDaySlotsWithFullGrid(next[key], date.getDay())
 	}
 	return next
 }
@@ -200,7 +307,7 @@ export function getSampleWeekColumns(
 			date,
 			weekdayLabel: formatWeekdayLabel(date),
 			dateLabel: formatMonthDayLabel(date),
-			slots: schedule[dateKey] ?? buildDaySlotTemplate(),
+			slots: mergeDaySlotsWithFullGrid(schedule[dateKey], date.getDay()),
 		}
 	})
 }
@@ -211,8 +318,13 @@ export function toggleSampleSlotAvailability(
 	dateKey: string,
 	time: string
 ): EnpSampleWeekSchedule {
-	const daySlots = schedule[dateKey]
-	if (!daySlots) return schedule
+	const [yearPart, monthPart, dayPart] = dateKey.split("-")
+	const weekday = new Date(
+		Number(yearPart),
+		Number(monthPart) - 1,
+		Number(dayPart)
+	).getDay()
+	const daySlots = mergeDaySlotsWithFullGrid(schedule[dateKey], weekday)
 
 	return {
 		...schedule,
@@ -226,7 +338,13 @@ export function getAvailableSlotsForDate(
 	schedule: EnpSampleWeekSchedule,
 	dateKey: string
 ): EnpSampleTimeSlot[] {
-	return (schedule[dateKey] ?? []).filter(slot => slot.available)
+	const [yearPart, monthPart, dayPart] = dateKey.split("-")
+	const weekday = new Date(
+		Number(yearPart),
+		Number(monthPart) - 1,
+		Number(dayPart)
+	).getDay()
+	return mergeDaySlotsWithFullGrid(schedule[dateKey], weekday).filter(slot => slot.available)
 }
 
 export function countAvailableSlots(schedule: EnpSampleWeekSchedule): number {
@@ -260,6 +378,27 @@ export function getSampleAppointments(from = new Date()): EnpSampleAppointment[]
 		sessionType: EnpSampleAppointment["sessionType"]
 	}> = [
 		{
+			offsetDays: 0,
+			clientName: "Sofia Reyes",
+			initials: "SR",
+			time: "09:00",
+			sessionType: "REN",
+		},
+		{
+			offsetDays: 0,
+			clientName: "Mark Villanueva",
+			initials: "MV",
+			time: "13:00",
+			sessionType: "Hybrid",
+		},
+		{
+			offsetDays: 0,
+			clientName: "Troy Aguilar",
+			initials: "TA",
+			time: "22:00",
+			sessionType: "IEN",
+		},
+		{
 			offsetDays: 1,
 			clientName: "Maria Santos",
 			initials: "MS",
@@ -275,72 +414,205 @@ export function getSampleAppointments(from = new Date()): EnpSampleAppointment[]
 		},
 		{
 			offsetDays: 1,
-			clientName: "Sofia Reyes",
-			initials: "SR",
-			time: "09:00",
+			clientName: "Lena Ortiz",
+			initials: "LO",
+			time: "01:00",
 			sessionType: "REN",
 		},
 		{
-			offsetDays: 1,
-			clientName: "Mark Villanueva",
-			initials: "MV",
-			time: "16:00",
-			sessionType: "Hybrid",
-		},
-		{
-			offsetDays: 3,
+			offsetDays: 2,
 			clientName: "James Rivera",
 			initials: "JR",
 			time: "09:00",
 			sessionType: "REN",
 		},
 		{
-			offsetDays: 3,
+			offsetDays: 2,
 			clientName: "Elena Cruz",
 			initials: "EC",
 			time: "11:00",
 			sessionType: "IEN",
 		},
 		{
-			offsetDays: 5,
+			offsetDays: 2,
+			clientName: "Sam Patel",
+			initials: "SP",
+			time: "23:00",
+			sessionType: "Hybrid",
+		},
+		{
+			offsetDays: 3,
 			clientName: "Ana Dela Cruz",
 			initials: "AD",
 			time: "11:30",
 			sessionType: "Hybrid",
 		},
 		{
-			offsetDays: 8,
+			offsetDays: 3,
+			clientName: "Quinn Harper",
+			initials: "QH",
+			time: "03:30",
+			sessionType: "REN",
+		},
+		{
+			offsetDays: 4,
 			clientName: "Patricia Gomez",
 			initials: "PG",
 			time: "15:00",
 			sessionType: "IEN",
 		},
 		{
-			offsetDays: 8,
+			offsetDays: 4,
+			clientName: "Yuki Nakamura",
+			initials: "YN",
+			time: "21:00",
+			sessionType: "REN",
+		},
+		{
+			offsetDays: 5,
 			clientName: "Luis Navarro",
 			initials: "LN",
 			time: "13:00",
 			sessionType: "REN",
 		},
 		{
-			offsetDays: 8,
+			offsetDays: 5,
 			clientName: "Nina Torres",
 			initials: "NT",
 			time: "10:30",
 			sessionType: "REN",
 		},
 		{
-			offsetDays: 8,
+			offsetDays: 5,
+			clientName: "Owen Blake",
+			initials: "OB",
+			time: "00:00",
+			sessionType: "IEN",
+		},
+		{
+			offsetDays: 7,
 			clientName: "Omar Diaz",
 			initials: "OD",
 			time: "14:00",
 			sessionType: "IEN",
 		},
 		{
-			offsetDays: 12,
+			offsetDays: 7,
+			clientName: "Priya Shah",
+			initials: "PS",
+			time: "06:00",
+			sessionType: "Hybrid",
+		},
+		{
+			offsetDays: 8,
 			clientName: "Grace Lim",
 			initials: "GL",
 			time: "13:00",
+			sessionType: "REN",
+		},
+		{
+			offsetDays: 8,
+			clientName: "Hugo Mendes",
+			initials: "HM",
+			time: "19:30",
+			sessionType: "IEN",
+		},
+		{
+			offsetDays: 9,
+			clientName: "Hannah Park",
+			initials: "HP",
+			time: "09:30",
+			sessionType: "REN",
+		},
+		{
+			offsetDays: 9,
+			clientName: "Iris Chen",
+			initials: "IC",
+			time: "23:30",
+			sessionType: "REN",
+		},
+		{
+			offsetDays: 10,
+			clientName: "Diego Alvarez",
+			initials: "DA",
+			time: "10:00",
+			sessionType: "Hybrid",
+		},
+		{
+			offsetDays: 10,
+			clientName: "Rachel Tan",
+			initials: "RT",
+			time: "15:30",
+			sessionType: "IEN",
+		},
+		{
+			offsetDays: 11,
+			clientName: "Kevin Brooks",
+			initials: "KB",
+			time: "08:30",
+			sessionType: "REN",
+		},
+		{
+			offsetDays: 11,
+			clientName: "Tara Singh",
+			initials: "TS",
+			time: "02:00",
+			sessionType: "IEN",
+		},
+		{
+			offsetDays: 12,
+			clientName: "Isabel Cruz",
+			initials: "IC",
+			time: "11:00",
+			sessionType: "IEN",
+		},
+		{
+			offsetDays: 13,
+			clientName: "Noah Kim",
+			initials: "NK",
+			time: "14:00",
+			sessionType: "REN",
+		},
+		{
+			offsetDays: 13,
+			clientName: "Zoe Martins",
+			initials: "ZM",
+			time: "20:00",
+			sessionType: "Hybrid",
+		},
+		{
+			offsetDays: 14,
+			clientName: "Maya Santos",
+			initials: "MS",
+			time: "09:00",
+			sessionType: "Hybrid",
+		},
+		{
+			offsetDays: 14,
+			clientName: "Felix Ong",
+			initials: "FO",
+			time: "16:00",
+			sessionType: "IEN",
+		},
+		{
+			offsetDays: 15,
+			clientName: "Clara Vega",
+			initials: "CV",
+			time: "10:30",
+			sessionType: "REN",
+		},
+		{
+			offsetDays: 16,
+			clientName: "Ben Torres",
+			initials: "BT",
+			time: "13:30",
+			sessionType: "IEN",
+		},
+		{
+			offsetDays: 16,
+			clientName: "Ava Romano",
+			initials: "AR",
+			time: "01:30",
 			sessionType: "REN",
 		},
 	]
@@ -363,6 +635,16 @@ export function getSampleAppointmentsForDate(
 	dateKey: string
 ): EnpSampleAppointment[] {
 	return appointments.filter(appointment => appointment.dateKey === dateKey)
+}
+
+export function getSampleAppointmentForSlot(
+	appointments: EnpSampleAppointment[],
+	dateKey: string,
+	time: string
+): EnpSampleAppointment | undefined {
+	return appointments.find(
+		appointment => appointment.dateKey === dateKey && appointment.time === time
+	)
 }
 
 export function getSampleAppointmentDateKeys(appointments: EnpSampleAppointment[]): string[] {

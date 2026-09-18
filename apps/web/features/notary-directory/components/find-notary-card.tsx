@@ -1,0 +1,117 @@
+"use client"
+
+import { Calendar03Icon, StarIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+
+import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
+import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
+
+import {
+	formatPhpRate,
+	type FindNotaryLayout,
+	type FindNotarySample,
+} from "../lib/find-notary-sample"
+
+interface FindNotaryCardProps {
+	notary: FindNotarySample
+	layout: FindNotaryLayout
+	onViewProfile: (notary: FindNotarySample) => void
+	onBook: (notary: FindNotarySample) => void
+}
+
+export function FindNotaryCard({ notary, layout, onViewProfile, onBook }: FindNotaryCardProps) {
+	const isList = layout === "list"
+
+	return (
+		<article
+			className={cn(
+				"border-border/80 bg-card relative flex rounded-xl border shadow-sm",
+				isList ? "flex-col gap-4 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-5" : "flex-col gap-4 p-5"
+			)}
+		>
+			<Badge
+				variant="secondary"
+				className={cn(
+					"absolute top-3 right-3 z-10 gap-1.5 border-0 bg-emerald-50 text-[0.65rem] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+					isList && "sm:top-4 sm:right-4"
+				)}
+			>
+				<span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
+				{notary.availabilityLabel}
+			</Badge>
+
+			<div
+				className={cn(
+					"flex min-w-0 gap-4",
+					isList ? "flex-1 sm:pr-4" : "flex-col"
+				)}
+			>
+				<Avatar
+					className={cn("shrink-0 after:hidden", isList ? "size-16 sm:size-[4.5rem]" : "size-20")}
+				>
+					<AvatarImage src={notary.avatarUrl} alt="" />
+					<AvatarFallback className="bg-primary/10 text-primary text-base font-semibold">
+						{notary.initials}
+					</AvatarFallback>
+				</Avatar>
+
+					<div className={cn("min-w-0 flex-1 space-y-3", !isList && "pr-0")}>
+					<div className="space-y-1 pr-24">
+						<h3 className="text-foreground text-base font-semibold tracking-tight">
+							{notary.displayName}
+						</h3>
+						<p className="text-muted-foreground text-xs">
+							{notary.title} | {notary.commissionArea}
+						</p>
+						<p className="text-foreground flex items-center gap-1.5 text-sm font-medium">
+							<HugeiconsIcon
+								icon={StarIcon}
+								strokeWidth={1.75}
+								className="size-3.5 fill-amber-400 text-amber-400"
+								aria-hidden
+							/>
+							<span>
+								{notary.rating.toFixed(1)}{" "}
+								<span className="text-muted-foreground font-normal">
+									({notary.reviewCount} reviews)
+								</span>
+							</span>
+						</p>
+					</div>
+
+					<div className={cn("space-y-1 text-sm", isList && "max-w-sm")}>
+						<p className="text-muted-foreground flex flex-wrap justify-between gap-x-3 gap-y-0.5">
+							<span>Notarization Rate</span>
+							<span className="text-foreground font-medium tabular-nums">
+								{formatPhpRate(notary.notarizationRate)} / document
+							</span>
+						</p>
+						<p className="text-muted-foreground flex flex-wrap justify-between gap-x-3 gap-y-0.5">
+							<span>Consultation Rate</span>
+							<span className="text-foreground font-medium tabular-nums">
+								{formatPhpRate(notary.consultationRate)} / hour
+							</span>
+						</p>
+					</div>
+				</div>
+			</div>
+
+			<div
+				className={cn(
+					"flex gap-2",
+					isList ? "w-full sm:w-40 sm:shrink-0 sm:flex-col" : "w-full"
+				)}
+			>
+				<Button type="button" className="flex-1 gap-1.5" onClick={() => onBook(notary)}>
+					<HugeiconsIcon icon={Calendar03Icon} strokeWidth={1.75} className="size-4" aria-hidden />
+					Book Now
+				</Button>
+				<Button type="button" variant="outline" className="flex-1" onClick={() => onViewProfile(notary)}>
+					View Profile
+				</Button>
+			</div>
+		</article>
+	)
+}
