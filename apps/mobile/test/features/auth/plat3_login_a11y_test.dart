@@ -59,7 +59,7 @@ void main() {
         chrome: PumpChrome.page,
         checkGuardRail: false, // see the note above — 310% truncation, reported
         builder: (BuildContext context) =>
-            login(initialEmail: 'juan.miguel.delacruz@halimbawa.example.ph'),
+            login(initialEmail: 'juan.miguel.delacruz@example.ph'),
       );
     });
   });
