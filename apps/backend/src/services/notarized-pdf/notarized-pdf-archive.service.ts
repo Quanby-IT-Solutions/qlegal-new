@@ -13,6 +13,7 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+import { isDocusignEnvelopeIdShape } from "@/services/docusign/lib/docusign-envelope-id"
 import { db } from "@/common/database/database.client"
 import { doconchainOrgEmailFallback, usesDocusignForLiveSigning } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
@@ -170,7 +171,7 @@ export class NotarizedPdfArchiveService {
 
 		let bytes = pdf
 		if (!bytes?.length) {
-			if (usesDocusignForLiveSigning(row.signingMode)) {
+			if (this.readsFromDocusign(row.signingMode, row.doconchainProjectUuid)) {
 				try {
 					bytes = await this.docusign.downloadCombinedPdf(row.doconchainProjectUuid.trim())
 				} catch (e) {
@@ -199,7 +200,9 @@ export class NotarizedPdfArchiveService {
 			}
 		}
 		if (!bytes?.length) return null
-		if (usesDocusignForLiveSigning(row.signingMode)) {
+		// Judged by the vendor the bytes actually came from: a DocOnChain document fetched above
+		// must clear DocOnChain's seal rules, not DocuSign's bare validity check.
+		if (this.readsFromDocusign(row.signingMode, row.doconchainProjectUuid)) {
 			if (!this.isValidPdfBuffer(bytes)) return null
 		} else if (
 			pdfLooksLikeDoconchainCertificateOfCompletion(bytes) ||
@@ -651,6 +654,23 @@ export class NotarizedPdfArchiveService {
 		return Boolean(bytes?.length && bytes.subarray(0, 4).toString("ascii") === "%PDF")
 	}
 
+	/**
+	 * Whether DocuSign is the vendor to ask about this document.
+	 *
+	 * **Both halves, never the env var alone.** `DOCUMENT_SIGNING_PROVIDER` is deployment-wide,
+	 * but `doconchain_project_uuid` holds whichever vendor's id created the row, so the switch
+	 * says "DocuSign" for documents DocuSign has never heard of. Asking it anyway gets a
+	 * malformed-GUID refusal that every call site here swallows, and the document then reads as
+	 * absent rather than as belonging to someone else.
+	 */
+	private readsFromDocusign(
+		signingMode: string | null | undefined,
+		projectUuid: string | null | undefined
+	): boolean {
+		if (!usesDocusignForLiveSigning(signingMode)) return false
+		return isDocusignEnvelopeIdShape((projectUuid ?? "").trim())
+	}
+
 	private async clearInvalidStoredNotarizedPdf(projectId: string): Promise<void> {
 		const now = new Date()
 		await db
@@ -689,7 +709,7 @@ export class NotarizedPdfArchiveService {
 			}
 		}
 
-		if (usesDocusignForLiveSigning(row.signingMode)) {
+		if (this.readsFromDocusign(row.signingMode, projectUuid)) {
 			try {
 				const status = await this.docusign.getEnvelopeStatus(projectUuid)
 				const ready = status.status === "completed" || status.status === "signed"
@@ -790,7 +810,19 @@ export class NotarizedPdfArchiveService {
 			this.scheduleArchiveToS3(row.id, { force: true })
 		}
 
-		if (usesDocusignForLiveSigning(row.signingMode)) {
+		// **The vendor that owns the document decides the read, not the env var.**
+		// `usesDocusignForLiveSigning` is a deployment-wide switch, but both vendors write into
+		// `doconchain_project_uuid` (`docusign-envelope-id.ts`), so on a `docusign` deployment a
+		// DocOnChain-created document was handed to DocuSign, refused as a malformed GUID, and
+		// the `return null` below ended the resolve — without ever asking the vault that actually
+		// holds the instrument. Six attempts of that is a 425, and the ENP sees a View that loads
+		// forever rather than a document.
+		//
+		// `4f04dfea` guarded the same mismatch at `getEnvelopeStatus`, the signer-facing read, and
+		// called provider switching symmetric; this read was the half it missed. Deciding by id
+		// shape keeps DocuSign documents on DocuSign and sends DocOnChain documents down the
+		// DocOnChain path below, unchanged.
+		if (this.readsFromDocusign(row.signingMode, projectUuid)) {
 			try {
 				const fromDs = await this.docusign.downloadCombinedPdf(projectUuid)
 				if (this.isValidPdfBuffer(fromDs)) return fromDs
@@ -801,6 +833,13 @@ export class NotarizedPdfArchiveService {
 				)
 			}
 			return null
+		}
+
+		if (usesDocusignForLiveSigning(row.signingMode)) {
+			this.log.warn(
+				`Notarized PDF resolve: project=${projectUuid} is not a DocuSign envelope id ` +
+					`(DOCUMENT_SIGNING_PROVIDER=docusign) — reading it from DocOnChain, which created it`
+			)
 		}
 
 		const [enp] = await db
