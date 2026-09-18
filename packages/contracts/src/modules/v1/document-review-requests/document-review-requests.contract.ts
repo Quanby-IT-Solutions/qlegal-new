@@ -21,6 +21,7 @@ import {
 	PrepareDocumentReviewQuicksignSigningResponseSchema,
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
+	SelectDocumentReviewOfferSchema,
 	SendDocumentReviewQuoteSchema,
 	UploadLimitPaymentStatusSchema,
 } from "./document-review-requests.schema.js"
@@ -84,6 +85,17 @@ export const documentReviewRequestsContract = {
 		})
 		.input(AcceptDocumentReviewQuoteSchema)
 		.output(AcceptDocumentReviewQuoteResponseSchema),
+
+	selectOffer: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/select-offer",
+			summary:
+				"Client selects one open-pool marketplace offer; assigns the ENP and materializes the quote for pay/accept",
+			tags: ["Document Review Requests"],
+		})
+		.input(SelectDocumentReviewOfferSchema)
+		.output(DocumentReviewRequestSchema),
 
 	ensureQuoteAppointment: oc
 		.route({

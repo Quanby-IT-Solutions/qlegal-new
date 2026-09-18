@@ -12,6 +12,7 @@ import {
 	type DocumentReviewRequest,
 	type MeetingPaymentBrands,
 	type RejectDocumentReviewRequest,
+	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
 	type UploadLimitPaymentStatus,
 } from "@repo/contracts"
@@ -31,6 +32,10 @@ const api = orpc as any
 
 function reviewNeedsLiveRefresh(request: DocumentReviewRequest | undefined): boolean {
 	if (!request) return false
+	if (request.status === "open" && request.offersOpenUntil) {
+		// Keep polling while marketplace is open so expired empty windows can be re-extended.
+		return true
+	}
 	if (request.status === "quote_sent") return true
 	if (request.status !== "approved" || request.approvedPath !== "meeting") return false
 	const slots = request.sessionSignerSlots ?? []
@@ -41,11 +46,16 @@ function reviewNeedsLiveRefresh(request: DocumentReviewRequest | undefined): boo
 export function useDocumentReviewRequestsQuery() {
 	return useQuery<DocumentReviewRequest[]>({
 		...api.documentReviewRequest.list.queryOptions({
-			staleTime: 10 * 1000,
+			staleTime: 5 * 1000,
 			refetchIntervalInBackground: false,
 			refetchOnWindowFocus: true,
 		}),
-		refetchInterval: query => (query.state.error ? false : 20_000),
+		refetchInterval: query => {
+			if (query.state.error) return false
+			const rows = query.state.data ?? []
+			const marketplaceLive = rows.some(reviewNeedsLiveRefresh)
+			return marketplaceLive ? 3_000 : 20_000
+		},
 	})
 }
 
@@ -71,8 +81,10 @@ export function useCreateDocumentReviewRequestMutation() {
 		mutationFn: async (input: CreateDocumentReviewRequest) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.create(input) as Promise<DocumentReviewRequest>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			// Do not await — mutateAsync waits on onSuccess, and list refetch can finish
+			// (showing the new upload) while the dialog stays stuck on Submitting.
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -83,8 +95,8 @@ export function useApproveDocumentReviewRequestMutation() {
 		mutationFn: async (input: ApproveDocumentReviewRequest) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.approve(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -95,8 +107,8 @@ export function useAdvanceDocumentReviewQuicksignMutation() {
 		mutationFn: async (reviewRequestId: string) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.advanceQuicksign({ id: reviewRequestId }),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -120,8 +132,8 @@ export function usePrepareReviewQuicksignSigningMutation() {
 				totalDocuments: number
 				allReady: boolean
 			}>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -132,8 +144,8 @@ export function useRejectDocumentReviewRequestMutation() {
 		mutationFn: async (input: RejectDocumentReviewRequest) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.reject(input) as Promise<DocumentReviewRequest>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -144,8 +156,8 @@ export function useCancelDocumentReviewRequestMutation() {
 		mutationFn: async (id: string) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.cancel({ id }) as Promise<DocumentReviewRequest>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -155,8 +167,8 @@ export function useSendDocumentReviewQuoteMutation() {
 	return useMutation({
 		mutationFn: async (input: SendDocumentReviewQuote) =>
 			(orpcClient as any).documentReviewRequest.sendQuote(input) as Promise<DocumentReviewRequest>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -166,8 +178,19 @@ export function useAcceptDocumentReviewQuoteMutation() {
 	return useMutation({
 		mutationFn: async (input: AcceptDocumentReviewQuote) =>
 			(orpcClient as any).documentReviewRequest.acceptQuote(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useSelectDocumentReviewOfferMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SelectDocumentReviewOffer) =>
+			(orpcClient as any).documentReviewRequest.selectOffer(input) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -180,8 +203,8 @@ export function useEnsureDocumentReviewQuoteAppointmentMutation() {
 				appointmentId: string
 				reviewRequest: DocumentReviewRequest
 			}>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -193,8 +216,8 @@ export function useDeclineDocumentReviewQuoteMutation() {
 			(orpcClient as any).documentReviewRequest.declineQuote(
 				input
 			) as Promise<DocumentReviewRequest>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -204,8 +227,8 @@ export function useClaimDocumentReviewRequestMutation() {
 	return useMutation({
 		mutationFn: async (id: string) =>
 			(orpcClient as any).documentReviewRequest.claim({ id }) as Promise<DocumentReviewRequest>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }

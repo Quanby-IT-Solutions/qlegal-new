@@ -393,10 +393,11 @@ export function IenReviewDocumentCard({
 	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 
 	const onSigningStatusChange = React.useCallback(() => {
+		void meetingSignersQ.refetch()
 		void projectQ.refetch()
 		void refetchEnbSigning()
 		onStatusChange?.()
-	}, [onStatusChange, projectQ, refetchEnbSigning])
+	}, [meetingSignersQ, onStatusChange, projectQ, refetchEnbSigning])
 
 	useMeetingSigningUpdatedSync(appointmentId ?? undefined, documentFileId ?? undefined, {
 		enabled: linksSent && Boolean(appointmentId && documentFileId),

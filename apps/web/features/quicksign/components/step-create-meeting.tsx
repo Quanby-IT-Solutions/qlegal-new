@@ -177,6 +177,7 @@ export function StepCreateMeeting({
 		{
 			enabled: effectiveMeetingCreated,
 			onUpdated: () => {
+				void meetingSignersQ.refetch()
 				if (quicksignProjectId) void projectQuery.refetch()
 			},
 		}
