@@ -4,7 +4,22 @@ import { ZodError } from "zod"
 
 import { env } from "@/config/env.config"
 
-const PRODUCTION_DETAIL_KEYS = new Set(["code", "issues", "validationIssues"])
+/**
+ * Detail keys that survive to the client in production.
+ *
+ * `reason` and `vendor` are here for the notarized-PDF 425, whose single sentence reads the
+ * same for opposite causes — a document nobody sealed, and a sealed document our own check
+ * refused. Both are strings this codebase authors from a fixed set; neither carries a token,
+ * a link, or a signer. Stripping them in production is what made the failure only
+ * diagnosable from server logs, which is precisely where nobody debugging the browser looks.
+ */
+const PRODUCTION_DETAIL_KEYS = new Set([
+	"code",
+	"issues",
+	"validationIssues",
+	"reason",
+	"vendor",
+])
 
 function filterProductionDetails(
 	details: Record<string, unknown>

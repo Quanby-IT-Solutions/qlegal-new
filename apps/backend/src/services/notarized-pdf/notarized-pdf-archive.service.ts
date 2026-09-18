@@ -715,10 +715,16 @@ export class NotarizedPdfArchiveService {
 		throw new HttpException(
 			{
 				message: sentence,
+				// **Top level, not under `error.details`.** `HttpExceptionFilter` builds its
+				// response from this object's own keys and lifts only `error.code` out of a nested
+				// error — anything sitting under `error.details` is dropped before it reaches the
+				// wire. The first version of this put them there, so the diagnosis existed on the
+				// server and never once arrived in a browser.
+				reason,
+				vendor,
 				error: {
 					code: "NOTARIZED_PDF_NOT_READY",
 					message: sentence,
-					details: { reason, vendor },
 				},
 			},
 			425
