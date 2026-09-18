@@ -309,6 +309,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       labelText: l10n.signInPasswordLabel,
                       prefixIcon: const Icon(Icons.lock_outlined),
                       suffixIcon: IconButton(
+                        // SF-30 / FR-GEN-08 — an icon-only control carries no text, so
+                        // without this a screen reader announces "button" and nothing else.
+                        // ONB-5 solves the same problem with a labelled text button; this
+                        // screen is an icon, so the label travels as the tooltip, which is
+                        // what `IconButton` exposes to semantics.
+                        tooltip: _obscurePassword
+                            ? l10n.onbPasswordShow
+                            : l10n.onbPasswordHide,
                         icon: Icon(
                           _obscurePassword
                               ? Icons.visibility_off

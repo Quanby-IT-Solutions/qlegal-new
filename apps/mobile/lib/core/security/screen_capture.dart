@@ -17,6 +17,13 @@ enum ScreenCaptureProtection {
   ///
   /// The best iOS offers: `UIApplication.userDidTakeScreenshotNotification` fires *after*
   /// the fact, and screen-recording state is observable but not preventable.
+  ///
+  /// **No surface uses this today, and that is the correction PAL-25 F2 made.** Covering
+  /// the app-switcher snapshot takes a lifecycle observer that draws over the window on
+  /// resign-active; `ios/Runner` has none, no package supplies one, and nothing in `lib`
+  /// watches `AppLifecycleState`. Every row claimed this value and it was inert —
+  /// [QProtectedSurface] acts only on [blocked] — so the matrix understated its own gap
+  /// to a reviewer. Set a row to this only in the change that adds the observer.
   obscuredInBackgroundOnly,
 
   /// No protection. Named so a screen is never protected by accident or unprotected by
@@ -68,7 +75,7 @@ class ScreenCaptureMatrix {
       id: 'id_capture',
       screens: 'Government ID capture and review (ONB-8, screens 8).',
       android: ScreenCaptureProtection.blocked,
-      ios: ScreenCaptureProtection.obscuredInBackgroundOnly,
+      ios: ScreenCaptureProtection.none,
       rationale:
           'A screenshot of this screen is a photograph of a government ID sitting in the '
           'camera roll, which is backed up to iCloud and readable by every app the user '
@@ -78,7 +85,7 @@ class ScreenCaptureMatrix {
       id: 'liveness',
       screens: 'Liveness check (ONB-9, screen 9).',
       android: ScreenCaptureProtection.blocked,
-      ios: ScreenCaptureProtection.obscuredInBackgroundOnly,
+      ios: ScreenCaptureProtection.none,
       rationale:
           'Biometric capture in progress. SEC-03 names biometrics explicitly, and a '
           'recording of the check is a replay attack against the check.',
@@ -87,7 +94,7 @@ class ScreenCaptureMatrix {
       id: 'document_preview',
       screens: 'Document preview and the notarized copy (DOC-3, DEL-1).',
       android: ScreenCaptureProtection.blocked,
-      ios: ScreenCaptureProtection.obscuredInBackgroundOnly,
+      ios: ScreenCaptureProtection.none,
       rationale:
           'Document content. A notarial instrument in the camera roll is the client\'s '
           'private legal document outside the app\'s control.',
@@ -96,7 +103,7 @@ class ScreenCaptureMatrix {
       id: 'notarial_session',
       screens: 'Live notarial video session and signing (VID-1, VID-2).',
       android: ScreenCaptureProtection.blocked,
-      ios: ScreenCaptureProtection.obscuredInBackgroundOnly,
+      ios: ScreenCaptureProtection.none,
       rationale:
           'The session is the notarial act itself, and the Rules on Electronic '
           'Notarization make the notary the custodian of its recording — not the parties.',

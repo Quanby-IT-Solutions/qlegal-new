@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -140,76 +141,85 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
-    return QAnalyticsStep(
-      flow: 'documents',
-      step: 'document_preview',
-      index: 1,
-      count: 1,
-      child: Material(
-        // Its own, so the rename field does not depend on an ancestor this screen does
-        // not own — the reuse failure DOC-2 hit.
-        type: MaterialType.transparency,
-        child: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.only(left: AppSpacing.sm),
-                child: Row(
-                  children: <Widget>[
-                    QBackControl(
-                      label: l10n.commonBack,
-                      onPressed: widget.onBack,
-                    ),
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        // No ellipsis. SF-03 requires layouts to "reflow and scroll
-                        // rather than shrink text", and a truncated document name at 200%
-                        // is the one piece of text on this screen the user most needs to
-                        // read — it is how they know they opened the right document.
-                        child: Text(
-                          widget.document.title,
-                          style: theme.textTheme.titleLarge,
+    // SEC-06: the matrix has named this surface `blocked` on Android since M2, and no
+    // screen applied it — so the published matrix, the hardening gate and its evidence
+    // file all reported a notarial instrument protected while a screenshot of one
+    // succeeded. Applying the declaration is the fix; see PAL-25 F1.
+    return QProtectedSurface(
+      surfaceId: 'document_preview',
+      child: QAnalyticsStep(
+        flow: 'documents',
+        step: 'document_preview',
+        index: 1,
+        count: 1,
+        child: Material(
+          // Its own, so the rename field does not depend on an ancestor this screen does
+          // not own — the reuse failure DOC-2 hit.
+          type: MaterialType.transparency,
+          child: SafeArea(
+            child: Column(
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                  child: Row(
+                    children: <Widget>[
+                      QBackControl(
+                        label: l10n.commonBack,
+                        onPressed: widget.onBack,
+                      ),
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          // No ellipsis. SF-03 requires layouts to "reflow and scroll
+                          // rather than shrink text", and a truncated document name at 200%
+                          // is the one piece of text on this screen the user most needs to
+                          // read — it is how they know they opened the right document.
+                          child: Text(
+                            widget.document.title,
+                            style: theme.textTheme.titleLarge,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
 
-              // **The body scrolls (SF-03).** At the 3.1x guard-rail scale the controls
-              // and the two actions are together taller than the screen, and SF-03 says
-              // "reflow and scroll rather than shrink text". The page keeps a share of
-              // the viewport rather than a fixed height, so it stays readable while
-              // everything below it remains reachable.
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (BuildContext context, BoxConstraints constraints) =>
-                      SingleChildScrollView(
-                        child: Column(
-                          children: <Widget>[
-                            SizedBox(
-                              height: (constraints.maxHeight * 0.6).clamp(
-                                240,
-                                double.infinity,
+                // **The body scrolls (SF-03).** At the 3.1x guard-rail scale the controls
+                // and the two actions are together taller than the screen, and SF-03 says
+                // "reflow and scroll rather than shrink text". The page keeps a share of
+                // the viewport rather than a fixed height, so it stays readable while
+                // everything below it remains reachable.
+                Expanded(
+                  child: LayoutBuilder(
+                    builder:
+                        (BuildContext context, BoxConstraints constraints) =>
+                            SingleChildScrollView(
+                              child: Column(
+                                children: <Widget>[
+                                  SizedBox(
+                                    height: (constraints.maxHeight * 0.6).clamp(
+                                      240,
+                                      double.infinity,
+                                    ),
+                                    child: widget.document.isAvailable
+                                        ? _page(theme, l10n)
+                                        : _unavailable(theme, l10n),
+                                  ),
+                                  if (widget.document.isAvailable)
+                                    _controls(l10n),
+                                  Padding(
+                                    padding: AppLayout.pagePadding,
+                                    child: _renaming
+                                        ? _renameForm(theme, l10n)
+                                        : _actions(l10n),
+                                  ),
+                                ],
                               ),
-                              child: widget.document.isAvailable
-                                  ? _page(theme, l10n)
-                                  : _unavailable(theme, l10n),
                             ),
-                            if (widget.document.isAvailable) _controls(l10n),
-                            Padding(
-                              padding: AppLayout.pagePadding,
-                              child: _renaming
-                                  ? _renameForm(theme, l10n)
-                                  : _actions(l10n),
-                            ),
-                          ],
-                        ),
-                      ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
