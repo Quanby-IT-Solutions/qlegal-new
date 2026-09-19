@@ -49,8 +49,17 @@ vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 }))
 
 vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({
-	LobbyLocationBlocker: ({ livenessVerified }: { livenessVerified: boolean }) => (
-		<div data-testid="location-gate">
+	LobbyLocationBlocker: ({
+		livenessVerified,
+		geolocationTimeoutMs,
+	}: {
+		livenessVerified: boolean
+		geolocationTimeoutMs?: number
+	}) => (
+		<div
+			data-testid="location-gate"
+			data-geolocation-timeout-ms={geolocationTimeoutMs ?? ""}
+		>
 			{livenessVerified ? "Location unlocked" : "Location locked"}
 		</div>
 	),
@@ -113,5 +122,9 @@ describe("IenPresenceGate", () => {
 			/>
 		)
 		expect(screen.getByTestId("location-gate")).toHaveTextContent("Location unlocked")
+		expect(screen.getByTestId("location-gate")).toHaveAttribute(
+			"data-geolocation-timeout-ms",
+			"60000"
+		)
 	})
 })
