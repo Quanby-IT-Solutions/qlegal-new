@@ -410,7 +410,8 @@ export const ListMeetingDocumentSignersInputSchema = z.object({
 	meetingId: z.string().min(1),
 	documentId: z.string().min(1),
 	/** When true, wait for a DocOnChain status sync before returning (used after the signing tab closes). */
-	awaitDoconchainSync: z.boolean().optional(),
+	// GET query params arrive as strings — coerce like other list flags (syncFromRemote, includeDeleted).
+	awaitDoconchainSync: z.coerce.boolean().optional(),
 })
 
 export const MeetingDocumentSignerStatusSchema = z.object({
