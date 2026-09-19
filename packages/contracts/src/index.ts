@@ -832,11 +832,14 @@ export {
 } from "./modules/v1/tokens/session-token-charge-estimate.js"
 export type {
 	CreditSubOrgTokensResult,
+	CreateSubOrgRestockPurchaseInput,
+	CreateSubOrgRestockPurchaseResult,
 	EnpTokenGrantRequest,
 	ListEnpTokenGrantRequestsResult,
 	ListSubOrgTokenAllocationsResult,
 	ListSubOrgTokenMembersResult,
 	QuanbyTokenBankTransferInstructions,
+	SubOrgRestockPurchaseStatus,
 	SubOrgTokenAllocationRequest,
 	SubOrgTokenGrantResult,
 	SubOrgTokenPool,
