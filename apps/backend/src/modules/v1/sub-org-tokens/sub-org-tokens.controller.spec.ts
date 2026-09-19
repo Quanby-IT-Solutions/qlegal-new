@@ -21,6 +21,9 @@ describe("SubOrgTokensController role contract", () => {
 		for (const method of [
 			"getPool",
 			"createAllocation",
+			"listRestockPaymentBrands",
+			"createRestockPurchase",
+			"getRestockPurchaseStatus",
 			"listGrantQueue",
 			"approveGrant",
 			"rejectGrant",
