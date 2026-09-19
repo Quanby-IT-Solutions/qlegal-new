@@ -3148,45 +3148,20 @@ export class DocumentReviewRequestsService {
 	}
 
 	/**
-	 * When an open-pool window expires with no active offers, roll it forward another
-	 * marketplace window so ENPs keep seeing the upload until the client cancels.
+	 * When an open-pool window expires, roll it forward another marketplace window
+	 * until the client accepts an offer (or cancels). Existing offers stay active.
 	 */
 	private async extendExpiredMarketplaceWindows(
 		rows: DocumentReviewRequestRow[]
 	): Promise<DocumentReviewRequestRow[]> {
 		const now = Date.now()
-		const candidates = rows.filter(
+		const toExtend = rows.filter(
 			row =>
 				row.status === "open" &&
 				!row.enpUserId &&
 				row.offersOpenUntil != null &&
 				row.offersOpenUntil.getTime() <= now
 		)
-		if (candidates.length === 0) return rows
-
-		const candidateIds = candidates.map(row => row.id)
-		let offeredIds = new Set<string>()
-		try {
-			const activeOffers = await db
-				.select({ reviewRequestId: documentReviewOffers.reviewRequestId })
-				.from(documentReviewOffers)
-				.where(
-					and(
-						inArray(documentReviewOffers.reviewRequestId, candidateIds),
-						eq(documentReviewOffers.status, "active")
-					)
-				)
-			offeredIds = new Set(activeOffers.map(o => o.reviewRequestId))
-		} catch (err) {
-			this.log.warn(
-				`extendExpiredMarketplaceWindows: could not load offers (${
-					err instanceof Error ? err.message : String(err)
-				})`
-			)
-			return rows
-		}
-
-		const toExtend = candidates.filter(row => !offeredIds.has(row.id))
 		if (toExtend.length === 0) return rows
 
 		const nextUntil = new Date(now + DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS)

@@ -597,7 +597,7 @@ export function DocumentReviewCard({
 										? "View details and send a quote while the timer is running. The client chooses which offer to accept."
 										: activeOffers.length > 0
 											? `${activeOffers.length} notary offer${activeOffers.length === 1 ? "" : "s"} ready — review and accept one to continue.`
-											: "Certified notaries can send quotes for two minutes. You will see offers here as they arrive."}
+											: "Certified notaries can send quotes for five minutes at a time. You will see offers here as they arrive."}
 								</p>
 								{!isEnp && !r.offersOpenUntil ? (
 									<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
@@ -702,7 +702,7 @@ export function DocumentReviewCard({
 									? "View details and send a quote while the timer runs. The client accepts one offer to assign you."
 									: activeOffers.length > 0
 										? "Review the offers below and accept the notary you want."
-										: "Certified notaries can quote for two minutes. Offers appear here as they arrive."}
+										: "Certified notaries can quote for five minutes at a time. Offers appear here as they arrive."}
 							</p>
 							{!isEnp && !r.offersOpenUntil ? (
 								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />

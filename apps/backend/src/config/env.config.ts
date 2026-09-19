@@ -472,6 +472,13 @@ export const env = createEnv({
 			.max(24 * 60 * 60_000)
 			.default(60 * 60_000),
 
+		/**
+		 * Ver 1 "AI Compression Agent" — easy PDF bloat cleanup + image→PDF on upload.
+		 * When applied, the original is stored as `<s3Key>.original` and the optimized
+		 * file becomes the live `file_objects` row (saves storage/compute at scale).
+		 */
+		AI_COMPRESSION_AGENT_ENABLED: z.enum(["true", "false"]).default("true"),
+
 		/** G1: Cancel payment_intents stuck in pending longer than this (cron, minutes). */
 		PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES: z.coerce
 			.number()

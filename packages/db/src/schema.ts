@@ -3377,7 +3377,7 @@ export const documentReviewRequests = createTable(
 )
 
 /**
- * Competing ENP quotes on an open-pool upload (2-minute marketplace window).
+ * Competing ENP quotes on an open-pool upload (5-minute marketplace window, auto-renewed).
  * Fees live on the offer until the client accepts one; then they copy onto the request files.
  */
 export const documentReviewOffers = createTable(

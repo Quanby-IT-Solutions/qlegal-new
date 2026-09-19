@@ -21,14 +21,14 @@ export const MEETING_DOCUMENT_ABSOLUTE_MAX_BYTES = bytesForUploadLimitMb(
 )
 
 export const MEETING_DOCUMENT_HINT =
-	"PDF, Word (.docx), or image (JPG/PNG) — up to 15MB total per request (upgrade to 25MB or 50MB available). Word and images convert to PDF on your device before upload."
+	"PDF, Word (.docx), or image (JPG/PNG) — up to 15MB total per request (upgrade to 25MB or 50MB available). Word and images convert to PDF on your device; the AI Compression Agent trims easy file bloat before upload."
 
 export const MEETING_DOCUMENT_HINT_NO_TOTAL_LIMIT =
-	"PDF, Word (.docx), or image (JPG/PNG). Word and images convert to PDF on your device before upload."
+	"PDF, Word (.docx), or image (JPG/PNG). Word and images convert to PDF on your device; the AI Compression Agent trims easy file bloat before upload."
 
 export function meetingDocumentHintForLimitMb(limitMb: number): string {
 	const mb = Math.floor(limitMb)
-	return `PDF, Word (.docx), or image (JPG/PNG) — up to ${mb}MB total per request. Word and images convert to PDF on your device before upload.`
+	return `PDF, Word (.docx), or image (JPG/PNG) — up to ${mb}MB total per request. Word and images convert to PDF on your device; the AI Compression Agent trims easy file bloat before upload.`
 }
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -88,6 +88,12 @@ export function validateMeetingDocumentSourceFile(
 }
 
 async function imageToPdfFile(file: File): Promise<File> {
+	const { runAiCompressionAgentClient } = await import(
+		"@/features/document-compression/lib/ai-compression-agent"
+	)
+	const { file: optimized } = await runAiCompressionAgentClient(file)
+	if (optimized.type === "application/pdf") return optimized
+
 	const { PDFDocument } = await import("pdf-lib")
 	const bytes = new Uint8Array(await file.arrayBuffer())
 	const pdf = await PDFDocument.create()
@@ -109,7 +115,7 @@ async function imageToPdfFile(file: File): Promise<File> {
 		height: drawH,
 	})
 
-	const out = await pdf.save()
+	const out = await pdf.save({ useObjectStreams: true })
 	const stem = stemFromFileName(file.name)
 	return new File([new Uint8Array(out)], `${stem}.pdf`, {
 		type: "application/pdf",
@@ -182,7 +188,8 @@ async function docxToPdfFile(file: File): Promise<File> {
 
 /**
  * Returns a PDF File ready for signing upload.
- * PDFs pass through; images and DOCX are converted in the browser.
+ * PDFs pass through the AI Compression Agent (easy bloat cleanup);
+ * images and DOCX are converted in the browser (images via the agent).
  */
 export async function ensureMeetingDocumentPdf(
 	file: File,
@@ -195,13 +202,23 @@ export async function ensureMeetingDocumentPdf(
 
 	try {
 		if (isPdfFile(file)) {
-			if (file.type !== "application/pdf") {
-				return new File([file], `${stemFromFileName(file.name)}.pdf`, {
-					type: "application/pdf",
-					lastModified: file.lastModified,
-				})
+			const normalized =
+				file.type !== "application/pdf"
+					? new File([file], `${stemFromFileName(file.name)}.pdf`, {
+							type: "application/pdf",
+							lastModified: file.lastModified,
+						})
+					: file
+			const { runAiCompressionAgentClient } = await import(
+				"@/features/document-compression/lib/ai-compression-agent"
+			)
+			const { file: optimized } = await runAiCompressionAgentClient(normalized)
+			if (optimized.size > limit) {
+				throw new MeetingDocumentConversionError(
+					`PDF is larger than ${limitMb}MB after optimization. Use a smaller file.`
+				)
 			}
-			return file
+			return optimized
 		}
 		if (isImageFile(file)) {
 			const pdf = await imageToPdfFile(file)

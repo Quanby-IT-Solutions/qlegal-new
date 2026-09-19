@@ -50,7 +50,8 @@ export {
 } from "./document-upload-limit.js"
 export type { DocumentUploadLimitMb, DocumentUploadLimitTargetMb } from "./document-upload-limit.js"
 
-export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = 120_000
+/** Open-pool competing-quote window (5 minutes). Server rolls it forward until the client accepts. */
+export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = 300_000
 
 export const DocumentReviewOfferStatusEnum = z.enum(["active", "accepted", "withdrawn"])
 
@@ -174,7 +175,7 @@ export const DocumentReviewRequestSchema = z.object({
 	/**
 	 * Open-pool marketplace window end (ISO). Null for directed ENP uploads.
 	 * While in the future, certified ENPs may View Details and send competing quotes.
-	 * When the window ends with no offers, the server extends it by another window.
+	 * When the window ends, the server extends it by another window until the client accepts an offer.
 	 */
 	offersOpenUntil: z.string().nullable().default(null),
 	/** Competing ENP quotes for open-pool uploads (empty for directed pending reviews). */
