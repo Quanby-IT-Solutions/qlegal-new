@@ -297,10 +297,11 @@ export class WalletTopUpService {
 			this.emitTopUp(ctx.userId, intent.id)
 		} else if (
 			(intent.status === "pending" || intent.status === "processing") &&
-			(input.syncFromRemote || input.tlpeTransactionId)
+			input.syncFromRemote
 		) {
+			/** Status polls are DB-only; TLPE sync only on AltPayNet return (force). */
 			const synced = await this.trySyncAndCredit(intent, {
-				force: Boolean(input.syncFromRemote),
+				force: true,
 				transactionIdHint: input.tlpeTransactionId,
 			})
 			if (synced) intent = synced
