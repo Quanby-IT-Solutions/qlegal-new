@@ -18,6 +18,7 @@ import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
+import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -35,7 +36,9 @@ import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
+import { canSubmitDocumentUploadWithOfflineSchedule } from "../lib/firm-offline-schedule-gate"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
+import { FirmEnpScheduleSlots } from "./firm-enp-schedule-slots"
 import { NotaryPickerStep } from "./notary-picker-step"
 import { UploadModeSection } from "./upload-mode-section"
 
@@ -92,9 +95,26 @@ export function PrincipalUploadDocumentForm({
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const isFirmClient = Boolean(profile?.firmBranding)
 	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
+	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(null)
 
 	const targetEnpId = lockedEnp?.id ?? notary?.id ?? null
 	const requiresNotaryPick = isFirmClient && !lockedEnp
+	const selectedEnpOffline = Boolean(requiresNotaryPick && notary && !notary.isOnline)
+	const requiresOfflineSchedule = selectedEnpOffline
+
+	React.useEffect(() => {
+		setScheduledSlotIso(null)
+	}, [notary?.id, notary?.isOnline])
+
+	/** Keep selected notary presence in sync with directory polls. */
+	const directoryQ = useNotaryDirectoryQuery({})
+	React.useEffect(() => {
+		if (!notary?.id || !directoryQ.data) return
+		const fresh = directoryQ.data.find(n => n.id === notary.id)
+		if (!fresh) return
+		if (fresh.isOnline === notary.isOnline) return
+		setNotary(fresh)
+	}, [directoryQ.data, notary])
 
 	// Tour walks upload-form anchors that don't exist behind the KYC gate — dismiss
 	// it so the identity-verification dialog is the only overlay.
@@ -149,7 +169,7 @@ export function PrincipalUploadDocumentForm({
 
 	const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
 	const isConsultation = appointmentPurpose === "consultation"
-	const isValid =
+	const baseValid =
 		sessionMode !== null &&
 		canSubmitDocumentUpload({
 			appointmentPurpose,
@@ -159,6 +179,11 @@ export function PrincipalUploadDocumentForm({
 		Boolean(title) &&
 		(!requiresNotaryPick || Boolean(notary)) &&
 		(!lockedEnp || Boolean(lockedEnp.id))
+	const isValid = canSubmitDocumentUploadWithOfflineSchedule({
+		baseValid,
+		requiresOfflineSchedule,
+		scheduledSlotIso,
+	})
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -170,7 +195,8 @@ export function PrincipalUploadDocumentForm({
 			createMutation.isPending ||
 			docsUploading ||
 			(requiresNotaryPick && !notary) ||
-			(lockedEnp && !lockedEnp.id)
+			(lockedEnp && !lockedEnp.id) ||
+			(requiresOfflineSchedule && !scheduledSlotIso)
 		)
 			return
 
@@ -204,7 +230,8 @@ export function PrincipalUploadDocumentForm({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
 				})),
-				proposedSlots: [],
+				proposedSlots:
+					requiresOfflineSchedule && scheduledSlotIso ? [scheduledSlotIso] : [],
 				...(uploadLimitPaymentIntentId ? { uploadLimitPaymentIntentId } : {}),
 			})
 			// Close immediately after create resolves — do not wait on navigation compile.
@@ -213,7 +240,9 @@ export function PrincipalUploadDocumentForm({
 				lockedEnp
 					? `Document sent to ${lockedEnp.displayName}.`
 					: isFirmClient
-						? "Document sent to your firm’s notary."
+						? requiresOfflineSchedule
+							? "Document sent. Your firm’s notary will review it for the scheduled time."
+							: "Document sent to your firm’s notary."
 						: appointmentPurpose === "consultation"
 							? uploadedDocs.length > 0
 								? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
@@ -262,7 +291,18 @@ export function PrincipalUploadDocumentForm({
 							title="Your firm’s notaries"
 							description="Choose a notary from your law firm. Marketplace notaries cannot receive this upload."
 						/>
-						<NotaryPickerStep selectedId={notary?.id ?? null} onSelect={setNotary} />
+						<NotaryPickerStep
+							selectedId={notary?.id ?? null}
+							onSelect={setNotary}
+							pollPresence
+						/>
+						{requiresOfflineSchedule && notary ? (
+							<FirmEnpScheduleSlots
+								enpId={notary.id}
+								selectedSlotIso={scheduledSlotIso}
+								onSelectSlot={setScheduledSlotIso}
+							/>
+						) : null}
 					</section>
 				) : null}
 				<UploadModeSection

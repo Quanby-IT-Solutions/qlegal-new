@@ -132,11 +132,13 @@ export function ClientWalletBanner({
 	}
 
 	useWalletTopUpReturnFromAltPayNet({
-		onIntent: () => {
-			setTopUpOpen(true)
-		},
-		onPaid: () => {
+		onPaid: status => {
 			void refreshWalletQueries()
+			if (typeof status.availableBalancePhp === "number") {
+				toast.success(
+					`Wallet topped up. Balance is now ₱${status.availableBalancePhp.toLocaleString("en-PH")}.`
+				)
+			}
 		},
 	})
 

@@ -26,6 +26,7 @@ import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	clearStoredLastWalletTopUpIntentId,
+	patchWalletBalanceCache,
 	readStoredLastWalletTopUpIntentId,
 	storeLastWalletTopUpIntentId,
 	useCreateWalletTopUpMutation,
@@ -97,10 +98,13 @@ export function WalletTopUpDialog({
 		if (!paid || !status || !activeIntentId) return
 		if (paidNotifiedRef.current === activeIntentId) return
 		paidNotifiedRef.current = activeIntentId
+		if (typeof status.availableBalancePhp === "number") {
+			patchWalletBalanceCache(queryClient, status.availableBalancePhp)
+		}
 		void refreshWalletQueries()
 		onPaid?.(status)
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [activeIntentId, paid, status?.paymentIntentId])
+	}, [activeIntentId, paid, status?.paymentIntentId, status?.availableBalancePhp])
 
 	React.useEffect(() => {
 		if (!open) return

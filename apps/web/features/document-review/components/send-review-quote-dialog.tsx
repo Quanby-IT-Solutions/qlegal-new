@@ -126,6 +126,11 @@ export function SendReviewQuoteDialog({
 	const defaultAct = (actOptions[0] ?? "acknowledgment") as NotarizationType
 	React.useEffect(() => {
 		if (!open || !request) return
+		const clientProposed = request.proposedSlots?.[0]?.trim()
+		const seededAt =
+			clientProposed && !Number.isNaN(Date.parse(clientProposed))
+				? new Date(clientProposed).toISOString()
+				: undefined
 		setLines(
 			request.files.map(f => ({
 				fileObjectId: f.fileObjectId,
@@ -136,7 +141,7 @@ export function SendReviewQuoteDialog({
 				instrumentSelected: "",
 				instrumentCustomTitle: "",
 				signingMode: "live",
-				sessionSignerSlots: defaultSessionSignerSlots("live"),
+				sessionSignerSlots: defaultSessionSignerSlots("live", seededAt),
 				edstCount: EDST_COUNT_DEFAULT,
 			}))
 		)
