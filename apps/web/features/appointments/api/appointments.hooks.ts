@@ -12,6 +12,8 @@ import type {
 	DeclineBookingQuote,
 	DirectorySearchInput,
 	ListAppointmentsInput,
+	ListEnpOpenSlotsInput,
+	ListEnpOpenSlotsResult,
 	ListPendingPrincipalIenQuicksignResponse,
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
@@ -96,6 +98,24 @@ export function useNotaryDirectoryQuery(input: DirectorySearchInput) {
 			input,
 		}),
 		staleTime: 30 * 1000,
+	})
+}
+
+export function useEnpOpenSlotsQuery(
+	enpId: string | null | undefined,
+	opts?: { enabled?: boolean }
+) {
+	const id = enpId?.trim() || ""
+	return useQuery<ListEnpOpenSlotsResult>({
+		queryKey: ["appointments", "enp-open-slots", id],
+		enabled: Boolean(id) && (opts?.enabled ?? true),
+		staleTime: 60 * 1000,
+		queryFn: async () => {
+			const input: ListEnpOpenSlotsInput = { enpId: id }
+			return (orpcClient as any).appointment.listEnpOpenSlots(
+				input
+			) as Promise<ListEnpOpenSlotsResult>
+		},
 	})
 }
 
