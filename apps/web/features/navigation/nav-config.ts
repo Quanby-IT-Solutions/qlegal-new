@@ -27,11 +27,11 @@ export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Templates", href: "/legal-templates" as Route },
 	{
-		label: "Notarize",
+		label: "Upload",
 		href: "/book-appointments" as Route,
 	},
 	{ label: "Recordings", href: "/recordings" as Route },
-	{ label: "Registry", href: "/signed" as Route },
+	{ label: "Notarized", href: "/signed" as Route },
 	// ENB Access lives under admin (ENA) — not principal/client nav.
 	{ label: "QChat", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.

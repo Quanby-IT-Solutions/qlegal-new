@@ -69,6 +69,13 @@ export type {
 	TemplateId,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
 export {
+	allowedDefaultTemplateIds,
+	BASIC_DEFAULT_TEMPLATE_IDS,
+	BASIC_DEFAULT_TEMPLATE_LIMIT,
+	defaultTemplateLimit,
+	FIRM_DEFAULT_TEMPLATE_IDS,
+	FIRM_DEFAULT_TEMPLATE_LIMIT,
+	isAllowedDefaultTemplateId,
 	LEGAL_TEMPLATE_FIELD_LIMIT,
 	LegalTemplateRenderRequestSchema,
 	TemplateIdSchema,

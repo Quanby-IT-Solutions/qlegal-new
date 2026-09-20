@@ -20,9 +20,9 @@ export const bookNotarizationTour: Tour = {
 		{
 			...pageStepOptions,
 			icon: tourIcon.compass,
-			title: "Notarize",
+			title: "Upload",
 			content:
-				"Open Notarize from the sidebar whenever you need to upload documents or track notarization requests.",
+				"Open Upload from the sidebar whenever you need to upload documents or track notarization requests.",
 			selector: `#${tourAnchors.bookNotarizationNav}`,
 			side: "bottom",
 		},
