@@ -12,6 +12,7 @@ import type {
 import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
 import { unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
 import {
+	readStoredTlpeCheckoutTransactionId,
 	readTlpeTransactionIdFromReturnUrl,
 	storeTlpeGatewayTransactionId,
 } from "@/core/lib/tlpe-transaction-id"
@@ -42,6 +43,43 @@ export function walletTopUpStatusQueryKey(paymentIntentId: string) {
 	return ["wallet", "top-up", paymentIntentId] as const
 }
 
+export function patchWalletBalanceCache(
+	queryClient: ReturnType<typeof useQueryClient>,
+	availableBalancePhp: number
+) {
+	queryClient.setQueryData(["wallet"], (prev: Wallet | undefined) =>
+		prev
+			? { ...prev, availableBalancePhp }
+			: {
+					availableBalancePhp,
+					recentLedger: [],
+					pendingRefundPhp: 0,
+				}
+	)
+}
+
+export function resolveTlpeTransactionIdForWalletTopUp(
+	paymentIntentId: string,
+	search = typeof window !== "undefined" ? window.location.search : ""
+): string | undefined {
+	const id = paymentIntentId.trim()
+	if (!id) return undefined
+	return (
+		readTlpeTransactionIdFromReturnUrl(search) ||
+		readStoredTlpeCheckoutTransactionId(id) ||
+		undefined
+	)
+}
+
+function walletTopUpStatusRequest(paymentIntentId: string, opts?: { forceSync?: boolean }) {
+	const tlpeTransactionId = resolveTlpeTransactionIdForWalletTopUp(paymentIntentId)
+	return {
+		paymentIntentId,
+		...(opts?.forceSync ? { syncFromRemote: true as const } : {}),
+		...(tlpeTransactionId ? { tlpeTransactionId } : {}),
+	}
+}
+
 export function readStoredLastWalletTopUpIntentId(): string | null {
 	if (typeof window === "undefined") return null
 	return sessionStorage.getItem(LAST_WALLET_TOPUP_INTENT_KEY)?.trim() || null
@@ -57,7 +95,13 @@ export function clearStoredLastWalletTopUpIntentId(): void {
 
 function isTerminalWalletTopUpStatus(status: WalletTopUpStatus | undefined): boolean {
 	if (!status) return false
-	return status.paid || status.status === "failed" || status.status === "cancelled"
+	return (
+		status.paid ||
+		status.status === "succeeded" ||
+		status.status === "failed" ||
+		status.status === "cancelled" ||
+		status.status === "refunded"
+	)
 }
 
 export function useWalletQuery(enabled = true) {
@@ -141,6 +185,7 @@ export function useWalletTopUpStatusQuery(
 	paymentIntentId: string | null | undefined,
 	opts?: { enabled?: boolean }
 ) {
+	const queryClient = useQueryClient()
 	const id = paymentIntentId?.trim() || ""
 	return useQuery({
 		queryKey: walletTopUpStatusQueryKey(id),
@@ -151,12 +196,18 @@ export function useWalletTopUpStatusQuery(
 			if (query.state.fetchStatus === "fetching") return false
 			const data = query.state.data as WalletTopUpStatus | undefined
 			if (!data || isTerminalWalletTopUpStatus(data)) return false
+			if (resolveTlpeTransactionIdForWalletTopUp(id)) return 4_000
 			return unpaidTlpePaymentPollMs(data)
 		},
-		queryFn: async () =>
-			(orpcClient as any).wallet.getTopUpStatus({
-				paymentIntentId: id,
-			}) as Promise<WalletTopUpStatus>,
+		queryFn: async () => {
+			const data = (await (orpcClient as any).wallet.getTopUpStatus(
+				walletTopUpStatusRequest(id)
+			)) as WalletTopUpStatus
+			if (typeof data.availableBalancePhp === "number") {
+				patchWalletBalanceCache(queryClient, data.availableBalancePhp)
+			}
+			return data
+		},
 	})
 }
 
@@ -176,11 +227,17 @@ export function useCreateWalletTopUpMutation() {
 				qrCode: result.qrCode ?? null,
 				selectedPaymentBrand: result.selectedPaymentBrand ?? null,
 			} satisfies WalletTopUpStatus)
-			await invalidateWalletRelatedQueries(queryClient)
+			if (result.status === "succeeded") {
+				await invalidateWalletRelatedQueries(queryClient)
+			}
 		},
 	})
 }
 
+/**
+ * After AltPayNet redirects to /book-appointments?payment=return&paymentIntentId=…
+ * Force-sync status (and peso balance) before return query params are stripped.
+ */
 export function useWalletTopUpReturnFromAltPayNet(handlers?: {
 	onIntent?: (paymentIntentId: string) => void
 	onPaid?: (status: WalletTopUpStatus) => void
@@ -197,7 +254,7 @@ export function useWalletTopUpReturnFromAltPayNet(handlers?: {
 		const intentId =
 			params.get("paymentIntentId")?.trim() || readStoredLastWalletTopUpIntentId() || ""
 		if (!intentId) {
-			await queryClient.invalidateQueries({ queryKey: ["wallet"] })
+			await invalidateWalletRelatedQueries(queryClient)
 			return
 		}
 
@@ -210,7 +267,6 @@ export function useWalletTopUpReturnFromAltPayNet(handlers?: {
 		}
 
 		try {
-			/** Match token purchase: poll with force sync until paid or terminal. */
 			let data: WalletTopUpStatus | null = null
 			const deadline = Date.now() + 45_000
 			let attempt = 0
@@ -218,18 +274,19 @@ export function useWalletTopUpReturnFromAltPayNet(handlers?: {
 			while (Date.now() < deadline) {
 				const forceSync = attempt === 0 || Date.now() - lastForceAt >= 22_000
 				if (forceSync) lastForceAt = Date.now()
-				data = (await (orpcClient as any).wallet.getTopUpStatus({
-					paymentIntentId: intentId,
-					syncFromRemote: forceSync,
-					...(returnGatewayId ? { tlpeTransactionId: returnGatewayId } : {}),
-				})) as WalletTopUpStatus
+				data = (await (orpcClient as any).wallet.getTopUpStatus(
+					walletTopUpStatusRequest(intentId, { forceSync })
+				)) as WalletTopUpStatus
 				queryClient.setQueryData(walletTopUpStatusQueryKey(intentId), data)
+				if (typeof data.availableBalancePhp === "number") {
+					patchWalletBalanceCache(queryClient, data.availableBalancePhp)
+				}
 				if (data.paid) {
 					handlersRef.current?.onPaid?.(data)
 					clearStoredLastWalletTopUpIntentId()
 					break
 				}
-				if (data.status === "failed" || data.status === "cancelled" || data.status === "refunded") {
+				if (isTerminalWalletTopUpStatus(data)) {
 					clearStoredLastWalletTopUpIntentId()
 					break
 				}
@@ -243,5 +300,6 @@ export function useWalletTopUpReturnFromAltPayNet(handlers?: {
 		await invalidateWalletRelatedQueries(queryClient)
 	}, [queryClient])
 
+	/** Callback URL for wallet top-up is /book-appointments (see tlpeWalletTopUpCallbackUrl). */
 	useTlpePaymentReturnRefetch(syncFromReturn, "/book-appointments")
 }
