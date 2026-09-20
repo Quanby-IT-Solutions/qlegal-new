@@ -29,6 +29,7 @@ import { env } from "@/config/env.config"
 
 import { EventsWsMetricsService } from "./events-ws.metrics"
 import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
+import { EnpPresenceService } from "./enp-presence.service"
 import { EventsService } from "./events.service"
 
 const joinRoomSchema = z.object({
@@ -101,7 +102,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 
 	constructor(
 		private readonly eventsService: EventsService,
-		private readonly metrics: EventsWsMetricsService
+		private readonly metrics: EventsWsMetricsService,
+		private readonly enpPresence: EnpPresenceService
 	) {}
 
 	afterInit(): void {
@@ -129,6 +131,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		client.data.userId = userId
 		await client.join(userRoom(userId))
 		this.metrics.onConnect(userId, client.id)
+		void this.enpPresence.touchHeartbeat(userId)
 	}
 
 	handleDisconnect(client: Socket): void {
@@ -137,6 +140,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 
 	@SubscribeMessage("ping")
 	handlePing(client: Socket): void {
+		const userId = getSocketUserId(client)
+		if (userId) void this.enpPresence.touchHeartbeat(userId)
 		client.emit("pong", { timestamp: new Date().toISOString() })
 	}
 
