@@ -282,8 +282,7 @@ export const sessionsContract = {
 		.route({
 			method: "GET",
 			path: "/sessions/meetings/{meetingId}/enp-kyc-id",
-			summary:
-				"Signed ENP government ID images for meeting document preview (participants only)",
+			summary: "Signed ENP government ID images for meeting document preview (participants only)",
 			tags: ["Sessions"],
 		})
 		.input(MeetingIdSchema)

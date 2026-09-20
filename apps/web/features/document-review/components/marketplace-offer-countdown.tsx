@@ -112,12 +112,10 @@ export function MarketplaceOfferCountdown({
 						? "View details and send a quote before the timer ends. The client picks one offer to accept."
 						: "Certified notaries can send competing quotes. Accept one offer to approve your notary."
 					: isEnp
-						? hasActiveOffers
-							? "You can no longer send a new quote unless you already submitted one."
-							: "Waiting for the next offer window — it reopens automatically if no one quoted."
+						? "Waiting for the next five-minute window — it reopens until the client accepts an offer."
 						: hasActiveOffers
-							? "New quotes are closed. Accept an existing offer below, or cancel and upload again."
-							: "No offers yet — the window will reopen automatically until you cancel."}
+							? "Accept an offer below, or wait — the quote window reopens every five minutes until you choose."
+							: "No offers yet — the window reopens every five minutes until you cancel or accept."}
 			</p>
 		</div>
 	)

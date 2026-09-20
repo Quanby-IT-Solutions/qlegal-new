@@ -14,10 +14,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
 
-import {
-	REGISTER_ACCOUNT_TYPE_COPY,
-	type RegisterAccountType,
-} from "../lib/register-account-type"
+import { REGISTER_ACCOUNT_TYPE_COPY, type RegisterAccountType } from "../lib/register-account-type"
 
 const ICONS = {
 	basic: UserIcon,
@@ -29,20 +26,28 @@ interface RegisterAccountTypeChooserProps {
 	className?: string
 }
 
-export function RegisterAccountTypeChooser({ onSelect, className }: RegisterAccountTypeChooserProps) {
+export function RegisterAccountTypeChooser({
+	onSelect,
+	className,
+}: RegisterAccountTypeChooserProps) {
 	const [detailType, setDetailType] = useState<RegisterAccountType | null>(null)
 	const detail = detailType ? REGISTER_ACCOUNT_TYPE_COPY[detailType] : null
 
 	return (
-		<div className={cn("flex flex-col gap-3", className)} data-testid="register-account-type-chooser">
+		<div
+			className={cn("flex flex-col gap-3", className)}
+			data-testid="register-account-type-chooser"
+		>
 			<p className="text-muted-foreground text-sm leading-relaxed dark:text-white/60">
 				Compare plans, then continue.
 			</p>
 
 			<div className="grid gap-3">
-				{(Object.values(REGISTER_ACCOUNT_TYPE_COPY) as Array<
-					(typeof REGISTER_ACCOUNT_TYPE_COPY)[RegisterAccountType]
-				>).map(option => (
+				{(
+					Object.values(REGISTER_ACCOUNT_TYPE_COPY) as Array<
+						(typeof REGISTER_ACCOUNT_TYPE_COPY)[RegisterAccountType]
+					>
+				).map(option => (
 					<button
 						key={option.id}
 						type="button"
@@ -53,7 +58,7 @@ export function RegisterAccountTypeChooser({ onSelect, className }: RegisterAcco
 							"flex w-full items-start gap-3 rounded-lg border p-4 text-left transition-colors"
 						)}
 					>
-						<span className="bg-muted text-foreground dark:bg-white/10 mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md">
+						<span className="bg-muted text-foreground mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md dark:bg-white/10">
 							<HugeiconsIcon icon={ICONS[option.id]} strokeWidth={2} className="size-4.5" />
 						</span>
 						<div className="min-w-0 flex-1 space-y-1">
@@ -74,7 +79,7 @@ export function RegisterAccountTypeChooser({ onSelect, className }: RegisterAcco
 							<p className="text-foreground/85 text-xs leading-snug font-medium dark:text-white/70">
 								Best for: {option.bestFor}
 							</p>
-							<span className="text-primary dark:text-[#5b8dff] pt-1 text-xs font-medium">
+							<span className="text-primary pt-1 text-xs font-medium dark:text-[#5b8dff]">
 								View details →
 							</span>
 						</div>
@@ -103,12 +108,8 @@ export function RegisterAccountTypeChooser({ onSelect, className }: RegisterAcco
 						<>
 							<DialogHeader className="shrink-0 space-y-3 border-b px-4 pt-4 pr-12 pb-4 text-left sm:px-5 sm:pt-5">
 								<div className="flex items-start gap-3">
-									<span className="bg-muted text-foreground dark:bg-white/10 flex size-9 shrink-0 items-center justify-center rounded-md">
-										<HugeiconsIcon
-											icon={ICONS[detail.id]}
-											strokeWidth={2}
-											className="size-4.5"
-										/>
+									<span className="bg-muted text-foreground flex size-9 shrink-0 items-center justify-center rounded-md dark:bg-white/10">
+										<HugeiconsIcon icon={ICONS[detail.id]} strokeWidth={2} className="size-4.5" />
 									</span>
 									<div className="min-w-0 flex-1 space-y-1">
 										<div className="flex flex-wrap items-center gap-2">

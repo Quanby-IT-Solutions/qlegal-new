@@ -18,13 +18,13 @@ import { memoryStorage } from "multer"
 
 import { EnterpriseApplicationDocumentTypeSchema } from "@repo/contracts"
 
+import { getClientIp } from "@/common/http/client-ip"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { v1 } from "@/config/api-versions.config"
 import { env } from "@/config/env.config"
 import { Roles } from "@/shared/decorators/roles.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
-import { getClientIp } from "@/common/http/client-ip"
 
 import { EnterpriseApplicationsService } from "./enterprise-applications.service"
 

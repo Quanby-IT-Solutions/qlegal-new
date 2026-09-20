@@ -312,12 +312,15 @@ export function DocumentReviewsContent({
 			if (!request.enpId || !profile?.id || request.enpId !== profile.id) continue
 
 			const title = request.title.trim()
-			toast.success(title ? `Client accepted your quote for “${title}”` : "Client accepted your quote", {
-				action: {
-					label: "View",
-					onClick: () => setActiveTab("approved"),
-				},
-			})
+			toast.success(
+				title ? `Client accepted your quote for “${title}”` : "Client accepted your quote",
+				{
+					action: {
+						label: "View",
+						onClick: () => setActiveTab("approved"),
+					},
+				}
+			)
 			setActiveTab("approved")
 		}
 	}, [isEnp, listQuery.isLoading, profile?.id, requests])

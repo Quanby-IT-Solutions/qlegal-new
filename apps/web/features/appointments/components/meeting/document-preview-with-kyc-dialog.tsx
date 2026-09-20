@@ -13,12 +13,12 @@ import {
 } from "@/core/components/ui/dialog"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
-import { env } from "@/env"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	fetchNotarizedPdfBlob,
 	notarizedPdfOpenErrorMessage,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { env } from "@/env"
 
 export type DocumentPreviewKycImage = {
 	url: string
@@ -157,8 +157,7 @@ export function DocumentPreviewWithKycDialog({
 				if (cancelled) return
 				const notarizedMessage = notarizedUrl ? notarizedPdfOpenErrorMessage(e) : null
 				setPdfError(
-					notarizedMessage ||
-						(e instanceof Error ? e.message : "Could not load document")
+					notarizedMessage || (e instanceof Error ? e.message : "Could not load document")
 				)
 			})
 			.finally(() => {
@@ -192,8 +191,7 @@ export function DocumentPreviewWithKycDialog({
 		} catch (e: unknown) {
 			const notarizedMessage = notarizedUrl ? notarizedPdfOpenErrorMessage(e) : null
 			toast.error(
-				notarizedMessage ||
-					(e instanceof Error ? e.message : "Could not download document")
+				notarizedMessage || (e instanceof Error ? e.message : "Could not download document")
 			)
 		}
 	}
@@ -235,9 +233,7 @@ export function DocumentPreviewWithKycDialog({
 							<div className="border-border shrink-0 space-y-1 border-b px-4 py-3">
 								<p className="text-sm font-medium">{kycName}</p>
 								<p className="text-muted-foreground text-xs">
-									{kyc.governmentIdType?.trim() ||
-										kyc.idTypeFallback ||
-										"Government ID on file"}
+									{kyc.governmentIdType?.trim() || kyc.idTypeFallback || "Government ID on file"}
 								</p>
 							</div>
 							<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">

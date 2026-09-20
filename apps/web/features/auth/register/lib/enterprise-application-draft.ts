@@ -8,9 +8,7 @@ export type EnterpriseWizardDraft = Omit<
 > & {
 	stepIndex?: number
 	documentStagingIds?: Partial<FormValuesCompatible["documentStagingIds"]>
-	documentFileNames?: Partial<
-		Record<keyof FormValuesCompatible["documentStagingIds"], string>
-	>
+	documentFileNames?: Partial<Record<keyof FormValuesCompatible["documentStagingIds"], string>>
 }
 
 /** Loose form shape for draft persistence (acceptedTerms is boolean while drafting). */

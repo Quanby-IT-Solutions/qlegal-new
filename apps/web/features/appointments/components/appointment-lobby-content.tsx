@@ -703,11 +703,7 @@ export function AppointmentLobbyContent({
 			}
 			if (!meetingApt) return
 			if (meetingApt.status === "confirmed") {
-				if (
-					!isCommissionHearing &&
-					isEnpForAppointment &&
-					meetingApt.canStart === false
-				) {
+				if (!isCommissionHearing && isEnpForAppointment && meetingApt.canStart === false) {
 					setMeetErr(
 						"This meeting is not open yet. Start activates shortly before the scheduled signing time."
 					)
@@ -740,7 +736,8 @@ export function AppointmentLobbyContent({
 		}
 	}
 
-	const sessionOpen = canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow && !renOutsideStartWindow
+	const sessionOpen =
+		canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow && !renOutsideStartWindow
 
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6">

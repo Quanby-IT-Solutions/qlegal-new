@@ -3,8 +3,12 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { DocumentUploadLimitMb, DocumentUploadLimitTargetMb } from "@repo/contracts"
-import { normalizeDocumentUploadLimitMb, uploadLimitUpgradeOptions } from "@repo/contracts"
+import {
+	normalizeDocumentUploadLimitMb,
+	uploadLimitUpgradeOptions,
+	type DocumentUploadLimitMb,
+	type DocumentUploadLimitTargetMb,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {

@@ -47,9 +47,7 @@ describe("mapRegistryActTypeToSc", () => {
 
 describe("resolveModeOfNotarization", () => {
 	it("maps session modes to IEN / REN strings", () => {
-		expect(resolveModeOfNotarization("in_person")).toBe(
-			"IEN (In-Person Electronic Notarization)"
-		)
+		expect(resolveModeOfNotarization("in_person")).toBe("IEN (In-Person Electronic Notarization)")
 		expect(resolveModeOfNotarization("remote")).toBe("REN (Remote Electronic Notarization)")
 		expect(resolveModeOfNotarization("hybrid")).toBe("REN (Remote Electronic Notarization)")
 		expect(resolveModeOfNotarization(null)).toBe("REN (Remote Electronic Notarization)")
@@ -146,9 +144,7 @@ describe("uploadNotarialPdfToSupremeCourt", () => {
 				const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
 				expect(body.notarialRegistryNumber).toBe("NRN-abc")
 				expect(body.notarialDocumentType).toBe("acknowledgments")
-				expect(body.files).toEqual([
-					{ fileName: "deed.pdf", contentType: "application/pdf" },
-				])
+				expect(body.files).toEqual([{ fileName: "deed.pdf", contentType: "application/pdf" }])
 				return jsonResponse(200, {
 					message: "Presigned URLs generated.",
 					files: [{ fileName: "deed.pdf", s3Key, uploadUrl }],
@@ -156,9 +152,7 @@ describe("uploadNotarialPdfToSupremeCourt", () => {
 			}
 
 			if (u === uploadUrl && method === "PUT") {
-				expect((init?.headers as Record<string, string>)?.["Content-Type"]).toBe(
-					"application/pdf"
-				)
+				expect((init?.headers as Record<string, string>)?.["Content-Type"]).toBe("application/pdf")
 				return { ok: true, status: 200, text: async () => "" }
 			}
 

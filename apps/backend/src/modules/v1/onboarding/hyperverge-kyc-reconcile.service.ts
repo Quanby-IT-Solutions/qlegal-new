@@ -3,7 +3,12 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "dri
 
 import { clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
-import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { sleepMs } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
+import {
+	HypervergeKycLogsService,
+	HypervergeRateLimitError,
+	HypervergeTransactionNotFoundError,
+} from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 import { FilesService } from "@/modules/v1/files/files.service"
@@ -13,9 +18,15 @@ import { HypervergeWebhookService } from "./hyperverge-webhook.service"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 
-const BATCH_SIZE = 25
+/** Keep batches small — each row can hit link-kyc + /v1/output (2 calls). */
+const BATCH_SIZE = 10
+/** Pace HV Logs API calls to stay under their rate limit. */
+const REQUEST_GAP_MS = 400
 const STARTED_MIN_AGE_MS = 15 * 60_000
 const UNVERIFIED_IDENTITY = ["pending", "unverified", "failed"] as const
+
+/** Do not re-query HV for IDs it already said do not exist. */
+const EXCLUDE_NOT_FOUND = sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') <> 'transaction_not_found'`
 
 type HypervergeTxn = typeof hypervergeTransactions.$inferSelect
 
@@ -24,12 +35,14 @@ export type HypervergeKycReconcileResult = {
 	applied: number
 	skipped: number
 	failed: number
+	abortedForRateLimit?: boolean
 }
 
 export type HypervergeKycArtifactReconcileResult = {
 	scanned: number
 	synced: number
 	failed: number
+	abortedForRateLimit?: boolean
 }
 
 @Injectable()
@@ -67,7 +80,12 @@ export class HypervergeKycReconcileService {
 			failed: 0,
 		}
 
+		let rateLimited = false
+		let pacedCalls = 0
+
 		for (const txn of rows) {
+			if (rateLimited) break
+
 			const transactionId = txn.hvTransactionId?.trim()
 			if (!transactionId) {
 				result.skipped += 1
@@ -81,6 +99,8 @@ export class HypervergeKycReconcileService {
 			}
 
 			try {
+				if (pacedCalls > 0) await sleepMs(REQUEST_GAP_MS)
+				pacedCalls += 1
 				const hyperStatus = await this.resolveHyperStatus(txn, transactionId)
 				if (!hyperStatus) {
 					result.skipped += 1
@@ -100,6 +120,25 @@ export class HypervergeKycReconcileService {
 				})
 				result.applied += 1
 			} catch (error) {
+				if (error instanceof HypervergeTransactionNotFoundError) {
+					result.skipped += 1
+					await this.touchAttempt(txn, now, { lastReconcileSkip: "transaction_not_found" })
+					this.log.warn(`KYC reconcile skipped missing HyperVerge transaction ${transactionId}`)
+					continue
+				}
+				if (error instanceof HypervergeRateLimitError) {
+					result.failed += 1
+					rateLimited = true
+					result.abortedForRateLimit = true
+					await this.touchAttempt(txn, now, {
+						lastReconcileSkip: "rate_limited",
+						lastReconcileError: error.message,
+					})
+					this.log.warn(
+						`KYC reconcile aborted after HyperVerge rate limit on ${transactionId}; remaining rows deferred`
+					)
+					break
+				}
 				result.failed += 1
 				await this.touchAttempt(txn, now, {
 					lastReconcileSkip: "error",
@@ -111,15 +150,26 @@ export class HypervergeKycReconcileService {
 			}
 		}
 
-		if (result.applied > 0 || result.failed > 0) {
+		if (result.applied > 0 || result.failed > 0 || result.abortedForRateLimit) {
 			this.log.log(JSON.stringify({ event: "hyperverge_kyc_reconcile", ...result }))
 		}
 
+		if (rateLimited) {
+			return result
+		}
+
 		const artifactResult = await this.reconcileMissingKycArtifacts(now)
-		if (artifactResult.synced > 0 || artifactResult.failed > 0) {
+		if (
+			artifactResult.synced > 0 ||
+			artifactResult.failed > 0 ||
+			artifactResult.abortedForRateLimit
+		) {
 			this.log.log(
 				JSON.stringify({ event: "hyperverge_kyc_artifact_reconcile", ...artifactResult })
 			)
+		}
+		if (artifactResult.abortedForRateLimit) {
+			result.abortedForRateLimit = true
 		}
 
 		return result
@@ -135,18 +185,29 @@ export class HypervergeKycReconcileService {
 			failed: 0,
 		}
 
+		let pacedCalls = 0
 		for (const txn of rows) {
 			const transactionId = txn.hvTransactionId?.trim()
 			if (!transactionId) continue
 			if (workflowKindFromTxnRaw(txn.rawResponseJson) === "liveness") continue
 
 			try {
+				if (pacedCalls > 0) await sleepMs(REQUEST_GAP_MS)
+				pacedCalls += 1
 				const out = await syncKycArtifactsFromHyperverge(
 					{ kycLogs: this.kycLogs, files: this.files },
 					{ txnId: txn.id, userId: txn.userId, hvTransactionId: transactionId }
 				)
 				if (out.synced) result.synced += 1
 			} catch (error) {
+				if (error instanceof HypervergeRateLimitError) {
+					result.failed += 1
+					result.abortedForRateLimit = true
+					this.log.warn(
+						`KYC artifact reconcile aborted after HyperVerge rate limit on ${transactionId}`
+					)
+					break
+				}
 				result.failed += 1
 				this.log.warn(
 					`KYC artifact reconcile failed for ${transactionId}: ${error instanceof Error ? error.message : String(error)}`
@@ -178,7 +239,8 @@ export class HypervergeKycReconcileService {
 				and(
 					isNull(hypervergeTransactions.deletedAt),
 					isNotNull(hypervergeTransactions.hvTransactionId),
-					eq(hypervergeTransactions.status, "needs_review")
+					eq(hypervergeTransactions.status, "needs_review"),
+					EXCLUDE_NOT_FOUND
 				)
 			)
 			.orderBy(asc(hypervergeTransactions.updatedAt))
@@ -194,7 +256,8 @@ export class HypervergeKycReconcileService {
 					isNull(hypervergeTransactions.deletedAt),
 					isNotNull(hypervergeTransactions.hvTransactionId),
 					eq(hypervergeTransactions.status, "started"),
-					lt(hypervergeTransactions.updatedAt, cutoff)
+					lt(hypervergeTransactions.updatedAt, cutoff),
+					EXCLUDE_NOT_FOUND
 				)
 			)
 			.orderBy(asc(hypervergeTransactions.updatedAt))
@@ -229,6 +292,7 @@ export class HypervergeKycReconcileService {
 					isNull(hypervergeTransactions.deletedAt),
 					isNotNull(hypervergeTransactions.hvTransactionId),
 					eq(hypervergeTransactions.status, "success"),
+					EXCLUDE_NOT_FOUND,
 					or(
 						inArray(enpProfiles.identityStatus, [...UNVERIFIED_IDENTITY]),
 						inArray(clientProfiles.identityStatus, [...UNVERIFIED_IDENTITY])
@@ -250,7 +314,8 @@ export class HypervergeKycReconcileService {
 					isNotNull(hypervergeTransactions.hvTransactionId),
 					eq(hypervergeTransactions.status, "success"),
 					or(isNull(hypervergeTransactions.idImageFileId), isNull(hypervergeTransactions.ocrJson)),
-					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'kycArtifactsUnavailable', '') = ''`
+					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'kycArtifactsUnavailable', '') = ''`,
+					EXCLUDE_NOT_FOUND
 				)
 			)
 			.orderBy(asc(hypervergeTransactions.updatedAt))
