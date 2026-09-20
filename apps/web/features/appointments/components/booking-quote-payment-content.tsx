@@ -15,12 +15,9 @@ import {
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
 
-import {
-	BookingQuotePaymentPanel,
-	type BookingQuoteOnlineFacilityPreview,
-} from "./booking-quote-payment-panel"
+import { BookingQuotePaymentPanel } from "./booking-quote-payment-panel"
 
-type PaymentMethodChoice = "online" | "cash"
+type PaymentMethodChoice = "wallet" | "cash"
 
 export interface BookingQuotePaymentContentProps {
 	appointment: Appointment
@@ -32,13 +29,15 @@ export interface BookingQuotePaymentContentProps {
 	idPrefix?: string
 	/** Hide server fee breakdown when quotation is already shown above. */
 	hideFeeBreakdown?: boolean
-	/** Notarial + Platform fee ₱ for MDR preview before status loads. */
+	/** Notarial + Platform fee ₱ (unused for MDR; kept for call-site compatibility). */
 	quoteFeeBasePhp?: number
-	/** Bubbles AltPayNet MDR for the selected TLPE brand (or null when cash / unpaid cleared). */
-	onOnlineFacilityPreviewChange?: (preview: BookingQuoteOnlineFacilityPreview | null) => void
+	/**
+	 * @deprecated Quote settlement is wallet-only; always cleared to null.
+	 */
+	onOnlineFacilityPreviewChange?: (preview: null) => void
 }
 
-/** Inline payment UI for quote review (same dialog — no nested payment dialog). */
+/** Inline payment UI for quote review (wallet or cash — no nested AltPayNet checkout). */
 export function BookingQuotePaymentContent({
 	appointment,
 	enabled = true,
@@ -47,37 +46,33 @@ export function BookingQuotePaymentContent({
 	onAcceptCash,
 	idPrefix = "quote-pay",
 	hideFeeBreakdown = false,
-	quoteFeeBasePhp,
 	onOnlineFacilityPreviewChange,
 }: BookingQuotePaymentContentProps) {
 	const isInPerson = appointment.sessionMode === "in_person"
-	const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethodChoice>("online")
+	const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethodChoice>("wallet")
 	const paidHandledRef = React.useRef(false)
 
 	const acceptQuote = useAcceptBookingQuoteMutation()
 	const aptQ = useAppointmentQuery(enabled ? appointment.id : undefined)
-	const showOnlineFlow = !isInPerson || paymentMethod === "online"
+	const showWalletFlow = !isInPerson || paymentMethod === "wallet"
 	const appointmentConfirmed =
 		aptQ.data?.status === "confirmed" || appointment.status === "confirmed"
 	const paymentStatusQ = useBookingQuotePaymentStatusQuery(appointment.id, {
-		enabled: enabled && showOnlineFlow && !appointmentConfirmed,
+		enabled: enabled && showWalletFlow && !appointmentConfirmed,
 	})
 	const quotePaid =
 		(paymentStatusQ.data as BookingQuotePaymentStatus | undefined)?.paid ?? appointmentConfirmed
 
 	React.useEffect(() => {
 		if (!enabled) {
-			setPaymentMethod("online")
+			setPaymentMethod("wallet")
 			paidHandledRef.current = false
 		}
 	}, [enabled])
 
 	React.useEffect(() => {
-		if (!onOnlineFacilityPreviewChange) return
-		if (!enabled || !showOnlineFlow) {
-			onOnlineFacilityPreviewChange(null)
-		}
-	}, [enabled, onOnlineFacilityPreviewChange, showOnlineFlow])
+		onOnlineFacilityPreviewChange?.(null)
+	}, [enabled, onOnlineFacilityPreviewChange, showWalletFlow])
 
 	const handlePaid = React.useCallback(() => {
 		if (paidHandledRef.current) return
@@ -122,9 +117,9 @@ export function BookingQuotePaymentContent({
 						className="grid gap-2"
 					>
 						<div className="flex items-center gap-2 rounded-lg border p-3">
-							<RadioGroupItem value="online" id={`${idPrefix}-online`} />
-							<Label htmlFor={`${idPrefix}-online`} className="cursor-pointer font-normal">
-								Pay online
+							<RadioGroupItem value="wallet" id={`${idPrefix}-wallet`} />
+							<Label htmlFor={`${idPrefix}-wallet`} className="cursor-pointer font-normal">
+								Pay with wallet
 							</Label>
 						</div>
 						<div className="flex items-center gap-2 rounded-lg border p-3">
@@ -137,19 +132,17 @@ export function BookingQuotePaymentContent({
 				</div>
 			) : null}
 
-			{showOnlineFlow ? (
+			{showWalletFlow ? (
 				<BookingQuotePaymentPanel
 					appointmentId={appointment.id}
-					enabled={enabled && showOnlineFlow}
+					enabled={enabled && showWalletFlow}
 					onPaid={handlePaid}
 					hideFeeBreakdown={hideFeeBreakdown}
-					quoteFeeBasePhp={quoteFeeBasePhp}
-					onOnlineFacilityPreviewChange={onOnlineFacilityPreviewChange}
 				/>
 			) : (
 				<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
 					<p className="text-muted-foreground text-xs">
-						You will pay your notary in cash at the in-person session. No online payment is required
+						You will pay your notary in cash at the in-person session. No wallet payment is required
 						now.
 					</p>
 					{typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0 ? (
@@ -176,13 +169,13 @@ export function BookingQuotePaymentContent({
 					>
 						{!onAcceptCash && acceptQuote.isPending ? "Confirming…" : "Confirm (pay cash)"}
 					</Button>
-				) : showOnlineFlow && quotePaid ? (
+				) : showWalletFlow && quotePaid ? (
 					<Button type="button" onClick={() => onConfirmed?.()}>
 						Done
 					</Button>
-				) : showOnlineFlow ? (
+				) : showWalletFlow ? (
 					<p className="text-muted-foreground self-center text-xs">
-						Complete checkout above to confirm
+						Pay from your wallet above to confirm
 					</p>
 				) : null}
 			</div>

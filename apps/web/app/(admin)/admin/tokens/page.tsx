@@ -7,7 +7,7 @@ import { AdminSubOrgTokensContent } from "@/features/admin/components/admin-sub-
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
-	title: "Sub-org tokens",
+	title: "Sub-org Qredits",
 }
 
 export default async function AdminSubOrgTokensPage() {
@@ -19,8 +19,8 @@ export default async function AdminSubOrgTokensPage() {
 	return (
 		<div className="space-y-6">
 			<PageHeader
-				title="Sub-org tokens"
-				description="Grant inventory tokens to member ENPs. Restock via bank transfer to Quanby."
+				title="Sub-org Qredits"
+				description="Grant inventory Qredits to member ENPs. Restock via AltPayNet or bank transfer to Quanby."
 			/>
 			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading…</p>}>
 				<AdminSubOrgTokensContent />

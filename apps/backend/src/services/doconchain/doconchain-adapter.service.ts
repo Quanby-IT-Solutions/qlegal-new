@@ -2987,7 +2987,9 @@ export class DoconchainAdapterService {
 			}
 		}
 
-		const parsed = await this.fetchProjectGetJson(args.token, projectUuid)
+		const parsed = await this.fetchProjectGetJson(args.token, projectUuid, {
+			bypassMissCooldown: args.bypassCache === true,
+		})
 		const details = parsed ? parseDoconchainProjectDetailsBody(parsed) : null
 		if (!details) {
 			this.projectGetMissUntil.set(projectUuid, Date.now() + PROJECT_GET_MISS_COOLDOWN_MS)
@@ -3020,7 +3022,11 @@ export class DoconchainAdapterService {
 		}
 	}
 
-	private async fetchProjectGetJson(token: string, projectUuid: string): Promise<unknown | null> {
+	private async fetchProjectGetJson(
+		token: string,
+		projectUuid: string,
+		opts?: { bypassMissCooldown?: boolean }
+	): Promise<unknown | null> {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl || !projectUuid || token.startsWith("mock_dc_token_")) return null
 		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
@@ -3031,8 +3037,13 @@ export class DoconchainAdapterService {
 		}
 
 		const missUntil = this.projectGetMissUntil.get(projectUuid) ?? 0
-		if (Date.now() < missUntil) {
+		if (!opts?.bypassMissCooldown && Date.now() < missUntil) {
 			return null
+		}
+		// User-critical paths (mark-signed, fresh sync) must not stay blocked for 10 minutes
+		// after a poll miss armed the cooldown.
+		if (opts?.bypassMissCooldown) {
+			this.projectGetMissUntil.delete(projectUuid)
 		}
 
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(baseUrl, projectUuid)) {

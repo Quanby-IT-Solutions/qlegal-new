@@ -90,6 +90,7 @@ import { IenAttestationService } from "../ien-attestation/ien-attestation.servic
 import { MessagesService } from "../messages/messages.service"
 import { RegistryService } from "../registry/registry.service"
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
+import { ensureIenWitnessMeetingSignatureRequest } from "../sessions/lib/is-ien-quicksign-witness"
 import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { completePreSignedDocumentSigning } from "./lib/complete-pre-signed-document-signing"
@@ -494,6 +495,13 @@ export class QuicksignService {
 			"witness"
 		)
 		for (const [index, witness] of witnessInviteTargets.entries()) {
+			if (witness.userId) {
+				await ensureIenWitnessMeetingSignatureRequest({
+					appointmentId: args.appointmentId,
+					documentFileObjectId: args.documentFileObjectId,
+					userId: witness.userId,
+				})
+			}
 			const recipientName = `${witness.firstName} ${witness.lastName}`.trim() || witness.email
 			const invite = buildIenSigningTurnInviteEmail({
 				recipientName,

@@ -10,50 +10,79 @@ jest.mock("@repo/db/schema", () => ({
 		id: "appointments.id",
 		kind: "appointments.kind",
 		sessionMode: "appointments.sessionMode",
+		sessionSignerSlots: "appointments.sessionSignerSlots",
+		scheduledAt: "appointments.scheduledAt",
 	},
 	meetingSignatureRequests: {
 		id: "meetingSignatureRequests.id",
 		appointmentId: "meetingSignatureRequests.appointmentId",
+		documentFileObjectId: "meetingSignatureRequests.documentFileObjectId",
 		signerUserId: "meetingSignatureRequests.signerUserId",
 		signerRole: "meetingSignatureRequests.signerRole",
+		signingOrder: "meetingSignatureRequests.signingOrder",
+	},
+	quicksignProjects: {
+		id: "quicksignProjects.id",
+		appointmentId: "quicksignProjects.appointmentId",
+		documentFileObjectId: "quicksignProjects.documentFileObjectId",
+	},
+	quicksignSigners: {
+		id: "quicksignSigners.id",
+		projectId: "quicksignSigners.projectId",
+		role: "quicksignSigners.role",
+		email: "quicksignSigners.email",
+	},
+	users: {
+		id: "users.id",
+		email: "users.email",
 	},
 }))
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
+		insert: jest.fn(),
 	},
 }))
 
-function mockSelectLimit(rows: unknown[]) {
+function mockSelectChain(rows: unknown[], opts?: { thenableWhere?: boolean }) {
 	const limit = jest.fn().mockResolvedValue(rows)
-	const where = jest.fn().mockReturnValue({ limit })
-	const from = jest.fn().mockReturnValue({ where })
+	const orderBy = jest.fn().mockReturnValue({ limit })
+	const whereResult =
+		opts?.thenableWhere === true
+			? Object.assign(Promise.resolve(rows), { limit, orderBy })
+			: { limit, orderBy }
+	const where = jest.fn().mockReturnValue(whereResult)
+	const innerJoin = jest.fn().mockReturnValue({ where })
+	const from = jest.fn().mockReturnValue({ where, innerJoin })
 	;(db.select as jest.Mock).mockReturnValueOnce({ from })
 }
 
 describe("isIenQuicksignWitness", () => {
 	beforeEach(() => {
 		;(db.select as jest.Mock).mockReset()
+		;(db.insert as jest.Mock).mockReset()
 	})
 
 	it("returns false when the appointment is not in-person QuickSign", async () => {
-		mockSelectLimit([{ kind: "quicksign", sessionMode: "remote" }])
+		mockSelectChain([{ kind: "quicksign", sessionMode: "remote" }])
 
 		await expect(isIenQuicksignWitness("apt-1", "witness-1")).resolves.toBe(false)
 		expect(db.select).toHaveBeenCalledTimes(1)
 	})
 
 	it("returns true for an assigned IEN witness", async () => {
-		mockSelectLimit([{ kind: "quicksign", sessionMode: "in_person" }])
-		mockSelectLimit([{ id: "msr-1" }])
+		mockSelectChain([{ kind: "quicksign", sessionMode: "in_person" }])
+		mockSelectChain([{ id: "msr-1" }])
 
 		await expect(isIenQuicksignWitness("apt-1", "witness-1")).resolves.toBe(true)
 	})
 
 	it("returns false when the user is not an assigned witness", async () => {
-		mockSelectLimit([{ kind: "quicksign", sessionMode: "in_person" }])
-		mockSelectLimit([])
+		mockSelectChain([{ kind: "quicksign", sessionMode: "in_person" }])
+		mockSelectChain([])
+		mockSelectChain([{ email: "stranger@example.com" }])
+		mockSelectChain([], { thenableWhere: true })
 
 		await expect(isIenQuicksignWitness("apt-1", "stranger")).resolves.toBe(false)
 	})
@@ -62,6 +91,7 @@ describe("isIenQuicksignWitness", () => {
 describe("isIenQuicksignWitnessOnAppointment", () => {
 	beforeEach(() => {
 		;(db.select as jest.Mock).mockReset()
+		;(db.insert as jest.Mock).mockReset()
 	})
 
 	it("skips the DB when the appointment is not IEN QuickSign", async () => {
@@ -75,7 +105,7 @@ describe("isIenQuicksignWitnessOnAppointment", () => {
 	})
 
 	it("returns true when the loaded appointment has an assigned witness row", async () => {
-		mockSelectLimit([{ id: "msr-1" }])
+		mockSelectChain([{ id: "msr-1" }])
 
 		await expect(
 			isIenQuicksignWitnessOnAppointment(
@@ -83,5 +113,29 @@ describe("isIenQuicksignWitnessOnAppointment", () => {
 				"witness-1"
 			)
 		).resolves.toBe(true)
+	})
+
+	it("links MSR and returns true when email matches a project witness signer", async () => {
+		mockSelectChain([]) // no MSR yet
+		mockSelectChain([{ email: "witness@example.com" }]) // loadUserEmail for project check
+		mockSelectChain([{ id: "qs-signer-1" }], { thenableWhere: true }) // project email match
+		// linkIenWitnessMeetingSignatureRequestsIfNeeded:
+		mockSelectChain([{ email: "witness@example.com" }])
+		mockSelectChain([{ documentFileObjectId: "file-1" }], { thenableWhere: true })
+		mockSelectChain([{ scheduledAt: null }])
+		mockSelectChain([]) // existing MSR for doc
+		mockSelectChain([{ signingOrder: 2 }]) // max order
+		const onConflictDoNothing = jest.fn().mockResolvedValue(undefined)
+		const values = jest.fn().mockReturnValue({ onConflictDoNothing })
+		;(db.insert as jest.Mock).mockReturnValueOnce({ values })
+		mockSelectChain([{ id: "msr-new" }]) // isAssignedWitness after link
+
+		await expect(
+			isIenQuicksignWitnessOnAppointment(
+				{ id: "apt-1", kind: "quicksign", sessionMode: "in_person" },
+				"witness-1"
+			)
+		).resolves.toBe(true)
+		expect(db.insert).toHaveBeenCalled()
 	})
 })

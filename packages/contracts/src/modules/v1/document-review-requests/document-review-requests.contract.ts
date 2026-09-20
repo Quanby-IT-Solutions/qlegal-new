@@ -1,7 +1,6 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
-import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
 import {
 	AcceptDocumentReviewQuoteResponseSchema,
 	AcceptDocumentReviewQuoteSchema,
@@ -9,7 +8,6 @@ import {
 	ApproveDocumentReviewRequestResponseSchema,
 	ApproveDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
-	CreateUploadLimitPaymentInputSchema,
 	CreateUploadLimitPaymentResultSchema,
 	DeclineDocumentReviewQuoteSchema,
 	DocumentReviewClientKycIdSchema,
@@ -18,6 +16,7 @@ import {
 	EnsureDocumentReviewQuoteAppointmentResponseSchema,
 	EnsureDocumentReviewQuoteAppointmentSchema,
 	GetUploadLimitPaymentStatusInputSchema,
+	PayUploadLimitWithWalletInputSchema,
 	PrepareDocumentReviewQuicksignSigningResponseSchema,
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
@@ -184,28 +183,20 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "GET",
 			path: "/document-review-requests/upload-limit/payment-status",
-			summary: "Client upload-limit upgrade payment status and available tiers",
+			summary:
+				"Client upload-limit upgrade status, tiers, and wallet balance (wallet-only upgrades)",
 			tags: ["Document Review Requests"],
 		})
 		.input(GetUploadLimitPaymentStatusInputSchema)
 		.output(UploadLimitPaymentStatusSchema),
 
-	listUploadLimitPaymentBrands: oc
-		.route({
-			method: "GET",
-			path: "/document-review-requests/upload-limit/payment-brands",
-			summary: "List TLPE brands for document upload-limit upgrade checkout",
-			tags: ["Document Review Requests"],
-		})
-		.output(MeetingPaymentBrandsSchema),
-
-	createUploadLimitPayment: oc
+	payUploadLimitWithWallet: oc
 		.route({
 			method: "POST",
-			path: "/document-review-requests/upload-limit/payment",
-			summary: "Create TLPE checkout to raise this request's aggregate upload limit",
+			path: "/document-review-requests/upload-limit/pay-with-wallet",
+			summary: "Pay for an upload-limit upgrade using peso QLegal Wallet balance",
 			tags: ["Document Review Requests"],
 		})
-		.input(CreateUploadLimitPaymentInputSchema)
+		.input(PayUploadLimitWithWalletInputSchema)
 		.output(CreateUploadLimitPaymentResultSchema),
 }

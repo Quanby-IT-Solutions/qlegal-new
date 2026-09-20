@@ -41,6 +41,12 @@ export function tlpeDocumentUploadLimitCallbackUrl(paymentIntentId: string): str
 	return appUrlWithPath(`/upload-document?${params.toString()}`)
 }
 
+/** AltPayNet redirect after client peso wallet top-up checkout. */
+export function tlpeWalletTopUpCallbackUrl(paymentIntentId: string): string {
+	const params = new URLSearchParams({ payment: "return", paymentIntentId })
+	return appUrlWithPath(`/book-appointments?${params.toString()}`)
+}
+
 /** AltPayNet redirect after client token purchase checkout. */
 export function tlpeTokenPurchaseCallbackUrl(paymentIntentId: string): string {
 	const params = new URLSearchParams({ payment: "return", paymentIntentId, focus: "tokens" })

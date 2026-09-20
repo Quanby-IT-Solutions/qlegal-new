@@ -10,7 +10,6 @@ import {
 	type DeclineDocumentReviewQuote,
 	type DocumentReviewClientKycId,
 	type DocumentReviewRequest,
-	type MeetingPaymentBrands,
 	type RejectDocumentReviewRequest,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
@@ -21,7 +20,6 @@ import { unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
 import {
 	readStoredTlpeCheckoutTransactionId,
 	readTlpeTransactionIdFromReturnUrl,
-	storeTlpeCheckoutTransactionId,
 } from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -188,9 +186,7 @@ export function useSelectDocumentReviewOfferMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: SelectDocumentReviewOffer) =>
-			(orpcClient as any).documentReviewRequest.selectOffer(
-				input
-			) as Promise<DocumentReviewRequest>,
+			(orpcClient as any).documentReviewRequest.selectOffer(input) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
@@ -285,7 +281,7 @@ export function useUploadLimitPaymentStatusQuery(options?: {
 		}),
 	})
 
-	const fetchStatus = React.useCallback(
+	const loadStatus = React.useCallback(
 		async (opts?: { syncFromRemote?: boolean }) => {
 			const search = typeof window !== "undefined" ? window.location.search : ""
 			const returningFromAltPayNet = isUploadLimitAltPayNetReturn(search)
@@ -307,14 +303,9 @@ export function useUploadLimitPaymentStatusQuery(options?: {
 					? { syncFromRemote: true }
 					: {}),
 			})
-			return queryClient.fetchQuery({
-				queryKey: statusQueryKey,
-				queryFn: async () =>
-					(orpcClient as any).documentReviewRequest.getUploadLimitPaymentStatus(
-						input
-					) as Promise<UploadLimitPaymentStatus>,
-				staleTime: 0,
-			})
+			return (orpcClient as any).documentReviewRequest.getUploadLimitPaymentStatus(
+				input
+			) as Promise<UploadLimitPaymentStatus>
 		},
 		[queryClient, statusQueryKey]
 	)
@@ -326,7 +317,7 @@ export function useUploadLimitPaymentStatusQuery(options?: {
 			}),
 		}),
 		queryKey: statusQueryKey,
-		queryFn: async () => fetchStatus(),
+		queryFn: () => loadStatus(),
 		enabled: options?.enabled !== false,
 		staleTime: 0,
 		refetchOnWindowFocus: true,
@@ -338,43 +329,41 @@ export function useUploadLimitPaymentStatusQuery(options?: {
 		},
 	})
 
-	return { ...query, syncFromRemote: () => fetchStatus({ syncFromRemote: true }) }
+	const syncFromRemote = React.useCallback(async () => {
+		const data = await loadStatus({ syncFromRemote: true })
+		queryClient.setQueryData(statusQueryKey, data)
+		return data
+	}, [loadStatus, queryClient, statusQueryKey])
+
+	return { ...query, syncFromRemote }
 }
 
-/** Invalidate/refetch upload-limit status after TLPE webhook or return sync. */
+/** Invalidate/refetch upload-limit status after wallet pay or legacy in-flight settlement. */
 export function useUploadLimitPaymentRealtimeSync(enabled = true) {
 	const queryClient = useQueryClient()
 	React.useEffect(() => {
 		if (!enabled) return
 		return subscribeQlegalEvent("document-review:upload-limit-payment-updated", () => {
 			void queryClient.invalidateQueries({
-				predicate: q => JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
+				predicate: q =>
+					JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
 			})
 		})
 	}, [enabled, queryClient])
 }
 
-export function useUploadLimitPaymentBrandsQuery(options?: { enabled?: boolean }) {
-	return useQuery<MeetingPaymentBrands>({
-		...api.documentReviewRequest.listUploadLimitPaymentBrands.queryOptions({}),
-		enabled: options?.enabled !== false,
-		staleTime: 60_000,
-	})
-}
-
-export function useCreateUploadLimitPaymentMutation() {
+export function usePayUploadLimitWithWalletMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { targetLimitMb: 25 | 50; paymentOptionCode?: string }) =>
-			(orpcClient as any).documentReviewRequest.createUploadLimitPayment(
-				input
-			) as Promise<CreateUploadLimitPaymentResult>,
-		onSuccess: async result => {
-			if (result.paymentIntentId) {
-				storeTlpeCheckoutTransactionId(result.paymentIntentId, result.checkoutUrl)
-			}
+		mutationFn: async (input: { targetLimitMb: 25 | 50 }) =>
+			(orpcClient as any).documentReviewRequest.payUploadLimitWithWallet(input) as Promise<
+				CreateUploadLimitPaymentResult
+			>,
+		onSuccess: async () => {
 			await queryClient.invalidateQueries({
-				predicate: q => JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
+				predicate: q =>
+					JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus") ||
+					JSON.stringify(q.queryKey).includes("wallet"),
 			})
 		},
 	})

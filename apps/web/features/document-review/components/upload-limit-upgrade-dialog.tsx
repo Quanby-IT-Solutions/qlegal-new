@@ -18,19 +18,12 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
-import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
-import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
-import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import {
-	defaultPaymentBrandLabel,
-	MeetingPaymentBrandPicker,
-	MeetingPaymentLinkDisplay,
-} from "@/features/appointments/components/meeting/meeting-payment-panel"
+import { useWalletQuery } from "@/features/appointments/api/wallet.hooks"
+import { WalletTopUpDialog } from "@/features/appointments/components/wallet-top-up-dialog"
 
 import {
-	useCreateUploadLimitPaymentMutation,
-	useUploadLimitPaymentBrandsQuery,
+	usePayUploadLimitWithWalletMutation,
 	useUploadLimitPaymentRealtimeSync,
 	useUploadLimitPaymentStatusQuery,
 } from "../api/document-review.hooks"
@@ -54,36 +47,49 @@ export function UploadLimitUpgradeDialog({
 	const [targetLimitMb, setTargetLimitMb] = React.useState<DocumentUploadLimitTargetMb | null>(
 		options[0]?.targetLimitMb ?? null
 	)
-	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const [topUpOpen, setTopUpOpen] = React.useState(false)
 	const upgradedIntentRef = React.useRef<string | null>(null)
 
 	React.useEffect(() => {
 		if (!open) return
 		const nextOptions = uploadLimitUpgradeOptions(currentLimitMb)
 		setTargetLimitMb(nextOptions[0]?.targetLimitMb ?? null)
-		setSelectedBrandLabel("")
 		upgradedIntentRef.current = null
+		setTopUpOpen(false)
 	}, [open, currentLimitMb])
 
 	const statusQ = useUploadLimitPaymentStatusQuery({
 		enabled: open,
-		pollWhileUnpaid: open,
+		pollWhileUnpaid: false,
 	})
 	useUploadLimitPaymentRealtimeSync(open)
+	const walletQ = useWalletQuery(open)
 	const status = statusQ.data
-	const brandsQ = useUploadLimitPaymentBrandsQuery({
-		enabled: open && statusQ.isSuccess && !status?.paid,
-	})
-	const brands = brandsQ.data?.brands
-	const createPayment = useCreateUploadLimitPaymentMutation()
-
-	React.useEffect(() => {
-		if (!brands?.length) return
-		setSelectedBrandLabel(prev => {
-			if (prev && brands.some(b => b.label === prev)) return prev
-			return defaultPaymentBrandLabel(brands)
-		})
-	}, [brands])
+	const payWithWallet = usePayUploadLimitWithWalletMutation()
+	/** Prefer live wallet query (same source as banner); fall back to status payload. */
+	const walletBalancePhp = Math.max(
+		0,
+		Math.floor(
+			walletQ.data?.availableBalancePhp ?? status?.availableBalancePhp ?? 0
+		)
+	)
+	const balanceReady = walletQ.isSuccess || statusQ.isSuccess
+	const selectedOption = options.find(o => o.targetLimitMb === targetLimitMb) ?? null
+	const paidTargetMb =
+		status?.paid && status.targetLimitMb != null
+			? normalizeDocumentUploadLimitMb(status.targetLimitMb)
+			: null
+	/** Already-paid unconsumed tier (e.g. 25MB) must not block paying for a higher tier (50MB). */
+	const needsHigherPayment =
+		targetLimitMb != null && (paidTargetMb == null || targetLimitMb > paidTargetMb)
+	const canPayWithWallet =
+		balanceReady &&
+		Boolean(selectedOption) &&
+		walletBalancePhp >= (selectedOption?.amountPhp ?? Number.POSITIVE_INFINITY) &&
+		needsHigherPayment
+	const shortfallPhp = selectedOption
+		? Math.max(0, selectedOption.amountPhp - walletBalancePhp)
+		: 0
 
 	React.useEffect(() => {
 		if (!open || !status?.paid || !status.paymentIntentId) return
@@ -93,6 +99,7 @@ export function UploadLimitUpgradeDialog({
 				? normalizeDocumentUploadLimitMb(status.targetLimitMb)
 				: status.currentLimitMb
 		const limitMb = paidTarget > status.currentLimitMb ? paidTarget : status.currentLimitMb
+		/** Only auto-apply when the paid tier is above what the form already has. */
 		if (limitMb <= currentLimitMb) return
 		upgradedIntentRef.current = status.paymentIntentId
 		onUpgraded({ limitMb, paymentIntentId: status.paymentIntentId })
@@ -109,133 +116,170 @@ export function UploadLimitUpgradeDialog({
 		status?.targetLimitMb,
 	])
 
-	const createForTarget = React.useMemo(
-		() => ({
-			isPending: createPayment.isPending,
-			mutateAsync: async (vars?: { paymentOptionCode?: string }) => {
-				if (!targetLimitMb) throw new Error("Select an upgrade tier")
-				return createPayment.mutateAsync({
-					targetLimitMb,
-					paymentOptionCode: vars?.paymentOptionCode ?? (selectedBrandLabel || undefined),
-				})
-			},
-		}),
-		[createPayment, selectedBrandLabel, targetLimitMb]
-	)
-
-	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
-		enabled: open && Boolean(targetLimitMb) && Boolean(brands?.length) && !status?.paid,
-		selectedBrandLabel,
-		paymentStatus: status,
-		createPayment: createForTarget,
-	})
-
-	const syncStatusFromTlpe = React.useCallback(() => {
-		void statusQ.syncFromRemote()
-	}, [statusQ])
-
-	useRefetchOnPaymentReturn(syncStatusFromTlpe, open && !status?.paid)
-	useTlpePaymentReturnRefetch(syncStatusFromTlpe, "/upload-document")
-
-	const selectedOption = options.find(o => o.targetLimitMb === targetLimitMb) ?? null
+	const suggestedTopUpPhp = React.useMemo(() => {
+		if (shortfallPhp <= 0) return 500
+		const presets = [5, 100, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000]
+		return presets.find(n => n >= shortfallPhp) ?? Math.max(5, shortfallPhp)
+	}, [shortfallPhp])
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="max-w-md">
-				<DialogHeader>
-					<DialogTitle>Increase upload limit</DialogTitle>
-					<DialogDescription>
-						Your current limit for this request is {currentLimitMb}MB. Pay once to raise it for this
-						upload only.
-					</DialogDescription>
-				</DialogHeader>
-
-				{options.length === 0 ? (
-					<p className="text-muted-foreground text-sm">You already have the maximum 50MB limit.</p>
-				) : (
-					<div className="space-y-4">
-						<div className="grid gap-2">
-							{options.map(option => (
-								<button
-									key={option.targetLimitMb}
-									type="button"
-									className={
-										targetLimitMb === option.targetLimitMb
-											? "border-primary bg-primary/5 rounded-lg border p-3 text-left"
-											: "hover:bg-muted/40 rounded-lg border p-3 text-left"
-									}
-									onClick={() => setTargetLimitMb(option.targetLimitMb)}
-								>
-									<p className="text-sm font-medium">
-										{option.targetLimitMb}MB total · {formatPhp(option.amountPhp)}
-									</p>
-									<p className="text-muted-foreground mt-0.5 text-xs">
-										{currentLimitMb}MB → {option.targetLimitMb}MB for this request
-									</p>
-								</button>
-							))}
-						</div>
-
-						{selectedOption ? (
-							<p className="text-sm font-medium">
-								Total due: {formatPhp(selectedOption.amountPhp)}
-							</p>
-						) : null}
-
-						{brandsQ.isLoading ? (
-							<p className="text-muted-foreground text-xs">Loading payment methods…</p>
-						) : brandsQ.isError ? (
-							<p className="text-destructive text-xs" role="alert">
-								{getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")}
-							</p>
-						) : brands && brands.length > 0 ? (
-							<MeetingPaymentBrandPicker
-								brands={brands}
-								selectedLabel={selectedBrandLabel}
-								onSelect={setSelectedBrandLabel}
-								disabled={preparing || createPayment.isPending}
-							/>
-						) : null}
-
-						{preparing ? (
-							<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
-						) : null}
-						{checkoutError ? (
-							<p className="text-destructive text-center text-xs" role="alert">
-								{checkoutError}
-							</p>
-						) : null}
-						{linkReady && paymentUrl ? (
-							<MeetingPaymentLinkDisplay
-								paymentUrl={paymentUrl}
-								brandLabel={status?.selectedPaymentBrand ?? selectedBrandLabel}
-							/>
-						) : null}
-
-						{status && !status.paid && (status.checkoutUrl || status.qrCode) ? (
-							<p className="text-muted-foreground text-center text-xs">
-								After paying, return here — we will confirm the upgrade automatically.
-							</p>
-						) : null}
-
-						<div className="flex justify-end gap-2">
-							{status && !status.paid ? (
-								<Button
-									type="button"
-									variant="secondary"
-									disabled={statusQ.isFetching}
-									onClick={syncStatusFromTlpe}
-								>
-									{statusQ.isFetching ? "Checking…" : "I've paid"}
-								</Button>
-							) : null}
-							<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-								Close
-							</Button>
-						</div>
+		<>
+			<Dialog open={open} onOpenChange={onOpenChange}>
+				<DialogContent className="max-w-md overflow-hidden p-0">
+					<div className="border-border/70 from-primary/[0.08] via-background to-background relative overflow-hidden border-b bg-linear-to-br px-5 pt-5 pb-4 sm:px-6">
+						<div
+							aria-hidden
+							className="bg-primary/15 pointer-events-none absolute -top-16 -right-10 size-40 rounded-full blur-3xl"
+						/>
+						<div
+							aria-hidden
+							className="bg-accent/10 pointer-events-none absolute -bottom-20 -left-8 size-36 rounded-full blur-3xl"
+						/>
+						<DialogHeader className="relative text-left">
+							<DialogTitle className="font-poppins">Increase upload limit</DialogTitle>
+							<DialogDescription className="font-montserrat">
+								Your current limit for this request is {currentLimitMb}MB. Pay once from your QLegal
+								Wallet to raise it for this upload only.
+							</DialogDescription>
+						</DialogHeader>
 					</div>
-				)}
-			</DialogContent>
-		</Dialog>
+
+					<div className="space-y-4 px-5 py-4 sm:px-6">
+						{options.length === 0 ? (
+							<p className="text-muted-foreground text-sm">
+								You already have the maximum 50MB limit.
+							</p>
+						) : (
+							<>
+								<div className="grid gap-2">
+									{options.map(option => (
+										<button
+											key={option.targetLimitMb}
+											type="button"
+											className={
+												targetLimitMb === option.targetLimitMb
+													? "border-primary bg-primary/5 rounded-lg border p-3 text-left shadow-sm"
+													: "border-border hover:border-primary/30 hover:bg-primary/[0.03] rounded-lg border p-3 text-left"
+											}
+											onClick={() => setTargetLimitMb(option.targetLimitMb)}
+										>
+											<p className="font-poppins text-sm font-medium">
+												{option.targetLimitMb}MB total · {formatPhp(option.amountPhp)}
+											</p>
+											<p className="text-muted-foreground font-montserrat mt-0.5 text-xs">
+												{currentLimitMb}MB → {option.targetLimitMb}MB for this request
+											</p>
+										</button>
+									))}
+								</div>
+
+								{selectedOption ? (
+									<div className="border-primary/30 bg-primary/10 rounded-xl border px-3 py-2.5">
+										<p className="font-poppins text-sm font-medium">
+											Total due: {formatPhp(selectedOption.amountPhp)}
+										</p>
+										<p className="text-muted-foreground font-montserrat mt-0.5 text-xs">
+											Wallet available {formatPhp(walletBalancePhp)}
+										</p>
+										
+									</div>
+								) : null}
+
+								{!balanceReady && (walletQ.isLoading || statusQ.isLoading) ? (
+									<p className="text-muted-foreground text-xs">Loading wallet balance…</p>
+								) : null}
+								{walletQ.isError && statusQ.isError ? (
+									<p className="text-destructive text-xs" role="alert">
+										{getOrpcMutationErrorMessage(
+											walletQ.error ?? statusQ.error,
+											"Could not load wallet balance."
+										)}
+									</p>
+								) : null}
+
+								{canPayWithWallet && targetLimitMb ? (
+									<Button
+										type="button"
+										className="w-full"
+										disabled={payWithWallet.isPending}
+										onClick={() => {
+											void payWithWallet
+												.mutateAsync({ targetLimitMb })
+												.then(
+													result => {
+														void walletQ.refetch()
+														void statusQ.refetch()
+														if (result.paid && result.paymentIntentId) {
+															const limitMb = normalizeDocumentUploadLimitMb(
+																result.targetLimitMb ?? targetLimitMb
+															)
+															if (
+																upgradedIntentRef.current !== result.paymentIntentId &&
+																limitMb > currentLimitMb
+															) {
+																upgradedIntentRef.current = result.paymentIntentId
+																onUpgraded({
+																	limitMb,
+																	paymentIntentId: result.paymentIntentId,
+																})
+																toast.success(`Upload limit raised to ${limitMb}MB`)
+																onOpenChange(false)
+															}
+														}
+													},
+													e =>
+														toast.error(
+															getOrpcMutationErrorMessage(e, "Could not pay with wallet.")
+														)
+												)
+										}}
+									>
+										{payWithWallet.isPending
+											? "Paying…"
+											: `Pay with wallet · ${formatPhp(selectedOption!.amountPhp)}`}
+									</Button>
+								) : null}
+
+								{!canPayWithWallet && selectedOption && needsHigherPayment && balanceReady ? (
+									<div className="space-y-2">
+										<p className="text-muted-foreground font-montserrat text-sm">
+											{walletBalancePhp <= 0
+												? `You need ${formatPhp(selectedOption.amountPhp)} in your wallet to upgrade.`
+												: `Short by ${formatPhp(shortfallPhp)}. Top up your wallet, then pay from balance.`}
+										</p>
+										<Button
+											type="button"
+											className="w-full"
+											variant="default"
+											onClick={() => setTopUpOpen(true)}
+										>
+											Top up wallet
+										</Button>
+									</div>
+								) : null}
+
+								<div className="flex justify-end gap-2">
+									<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+										Close
+									</Button>
+								</div>
+							</>
+						)}
+					</div>
+				</DialogContent>
+			</Dialog>
+
+			<WalletTopUpDialog
+				open={topUpOpen}
+				onOpenChange={setTopUpOpen}
+				initialAmountPhp={suggestedTopUpPhp}
+				onPaid={() => {
+					toast.success("Wallet topped up")
+					void walletQ.refetch()
+					void statusQ.refetch()
+					setTopUpOpen(false)
+				}}
+			/>
+		</>
 	)
 }

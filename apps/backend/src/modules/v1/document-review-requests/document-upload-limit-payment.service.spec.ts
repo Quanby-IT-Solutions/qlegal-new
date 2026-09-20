@@ -1,5 +1,3 @@
-import { DocumentUploadLimitPaymentService } from "./document-upload-limit-payment.service"
-
 jest.mock("@/config/env.config", () => ({
 	env: {
 		NODE_ENV: "test",
@@ -17,30 +15,8 @@ jest.mock("@/services/tlpe/tlpe.client", () => ({
 	tlpeTestMode: () => true,
 }))
 
-jest.mock("@/services/tlpe/tlpe-brand-availability", () => ({
-	isTlpeBrandUnavailableOnTestApi: () => false,
-	tlpeBrandUnavailableMessage: () => "unavailable",
-}))
-
-jest.mock("@/services/tlpe/tlpe-callback-url", () => ({
-	tlpeDocumentUploadLimitCallbackUrl: () => "https://app.test/callback",
-}))
-
 jest.mock("@/services/tlpe/tlpe-intent-sync", () => ({
 	trySyncPaymentIntentFromTlpe: jest.fn(),
-}))
-
-jest.mock("@/services/tlpe/tlpe-options", () => ({
-	resolveTlpePaymentOption: jest.fn(),
-}))
-
-jest.mock("@/services/tlpe/tlpe-sync-transaction-ids", () => ({
-	resolveTlpeCheckoutExternalId: jest.fn(),
-	extractTlpeTransactionIdFromCheckoutUrl: jest.fn(),
-}))
-
-jest.mock("@/modules/v1/appointments/lib/meeting-payment-provider", () => ({
-	meetingPaymentDevSkipConfigured: () => false,
 }))
 
 jest.mock("@/modules/v1/platform-modules/lib/payments-module", () => ({
@@ -48,7 +24,6 @@ jest.mock("@/modules/v1/platform-modules/lib/payments-module", () => ({
 }))
 
 jest.mock("@/modules/v1/payments/lib/payment-settlement", () => ({
-	buildPaymentCaptureUpdate: jest.fn(),
 	settlementFieldsForApi: () => ({}),
 }))
 
@@ -94,13 +69,15 @@ jest.mock("drizzle-orm", () => ({
 	isNull: (col: unknown) => ({ isNull: col }),
 }))
 
-jest.mock("@/services/tlpe/tlpe.service", () => ({
-	TlpeService: class TlpeService {},
-}))
-
 jest.mock("@/modules/v1/events/events.service", () => ({
 	EventsService: class EventsService {},
 }))
+
+jest.mock("@/modules/v1/wallet/wallet.service", () => ({
+	WalletService: class WalletService {},
+}))
+
+import { DocumentUploadLimitPaymentService } from "./document-upload-limit-payment.service"
 
 function mockResolveSelect(rows: unknown[]) {
 	const orderBy = jest.fn().mockResolvedValue(rows)
@@ -186,10 +163,7 @@ describe("DocumentUploadLimitPaymentService.consumeUpgradeForRequest", () => {
 				userId: "user_1",
 				paymentIntentId: "pi_used",
 			})
-		).rejects.toMatchObject({
-			code: "BAD_REQUEST",
-			message: expect.stringMatching(/already used/i),
-		})
+		).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringMatching(/already used/i) })
 	})
 
 	it("rejects pending intents", async () => {
