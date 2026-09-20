@@ -118,7 +118,8 @@ function resolveNotarizationModeColumn(act: RegistryAct): string {
 /** Col. 10 — reasons and circumstances for not completing the electronic notarial act. */
 function resolveIncompleteColumn(act: RegistryAct): string {
 	if (act.completionStatus === "void") {
-		return "Void"
+		const reason = act.voidReason?.trim() || act.voidRequestReason?.trim()
+		return reason ? `Void: ${reason}` : "Void"
 	}
 	if (act.completionStatus === "incomplete") {
 		const reason = act.incompleteReason?.trim()

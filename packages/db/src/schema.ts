@@ -3022,6 +3022,14 @@ export const registryActs = createTable(
 		/** Rule 24-10-14-SC (b): reasons when act was not completed. */
 		incompleteReason: t.text("incomplete_reason"),
 		incompleteCircumstances: t.text("incomplete_circumstances"),
+		/** Client-requested void: reason provided when asking the ENP to void this entry. */
+		voidRequestReason: t.text("void_request_reason"),
+		voidRequestedAt: t.timestamp("void_requested_at"),
+		voidRequestedByUserId: t
+			.text("void_requested_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** Reason recorded by the ENP when marking the entry void. */
+		voidReason: t.text("void_reason"),
 		/**
 		 * Free ENB document storage ends at this time (default: executed_at + 90 days).
 		 * ENP may extend by 1 year per token via storage_upgrade.
@@ -3037,6 +3045,7 @@ export const registryActs = createTable(
 		index("registry_acts_entry_number_idx").on(t.entryNumber),
 		index("registry_acts_completion_status_idx").on(t.completionStatus),
 		index("registry_acts_enp_storage_expires_idx").on(t.enpUserId, t.storageExpiresAt),
+		index("registry_acts_void_requested_at_idx").on(t.voidRequestedAt),
 	]
 )
 

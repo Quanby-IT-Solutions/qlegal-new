@@ -6,6 +6,7 @@ import type {
 	CtcPaymentStatus,
 	MeetingPaymentBrands,
 	RequestCertifiedTrueCopy,
+	RequestVoidDocument,
 	SignedDocument,
 } from "@repo/contracts"
 
@@ -67,6 +68,17 @@ export function useRequestCertifiedTrueCopyMutation() {
 			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
 			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
 			await queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() })
+		},
+	})
+}
+
+export function useRequestVoidDocumentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: RequestVoidDocument) => (orpcClient as any).signed.requestVoid(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
+			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
 		},
 	})
 }

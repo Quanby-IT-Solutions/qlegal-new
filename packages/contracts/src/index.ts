@@ -263,8 +263,10 @@ export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
 	RequestCertifiedTrueCopy,
+	RequestVoidDocument,
 	SignedDocument,
 	SignedDocumentCtcRequest,
+	SignedDocumentVoidRequest,
 } from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export type {
@@ -283,6 +285,7 @@ export type {
 	SubmitMonthlyNotarialBook,
 	SubmitMonthlyNotarialBookResult,
 	UpsertProtestProceedings,
+	VoidRegistryAct,
 } from "./modules/v1/registry/registry.schema.js"
 export type {
 	CtcComplianceForm,

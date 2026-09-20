@@ -56,6 +56,12 @@ export interface RegistryAct {
 	completionStatus: "completed" | "incomplete" | "void"
 	incompleteReason: string | null
 	incompleteCircumstances: string | null
+	/** Client reason when requesting ENP to void this entry. */
+	voidRequestReason: string | null
+	voidRequestedAt: string | null
+	voidRequestedByUserId: string | null
+	/** Reason recorded by ENP when marking void. */
+	voidReason: string | null
 	/** ISO timestamp of notarization (SC date & time column). */
 	executedAt: string
 	date: string
