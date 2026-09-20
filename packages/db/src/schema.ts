@@ -37,6 +37,11 @@ export const users = createTable("users", t => ({
 	 * Toggleable from Settings → Security. Defaults to off for new users.
 	 */
 	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(false),
+	/**
+	 * Last WebSocket heartbeat (ENP presence). Null until first connect.
+	 * Online = now - lastSeenAt ≤ 3 minutes.
+	 */
+	lastSeenAt: t.timestamp("last_seen_at"),
 	deletedAt: t.timestamp("deleted_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
