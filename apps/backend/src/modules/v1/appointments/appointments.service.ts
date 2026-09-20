@@ -7,10 +7,12 @@ import {
 	count,
 	desc,
 	eq,
+	gte,
 	inArray,
 	isNotNull,
 	isNull,
 	like,
+	lt,
 	lte,
 	ne,
 	notInArray,
@@ -51,6 +53,8 @@ import {
 	type EnpDocumentTypeOverview,
 	type FinalizeSecretaryCancellationInput,
 	type ListAppointmentsInput,
+	type ListEnpOpenSlotsInput,
+	type ListEnpOpenSlotsResult,
 	type ListPendingPrincipalIenQuicksignResponse,
 	type MeetingFeeBreakdown,
 	type MeetingPaymentBrands,
@@ -140,6 +144,7 @@ import { EnpDocumentTypesService } from "../enp-document-types/enp-document-type
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
+import { isEnpOnline } from "../events/lib/enp-presence"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
 import {
@@ -163,6 +168,11 @@ import {
 	aggregateDocumentTypeOverview,
 	mergeDocumentTypeOverviews,
 } from "./lib/aggregate-document-type-overview"
+import {
+	ENP_OPEN_SLOT_DURATION_MINUTES,
+	generateEnpOpenSlots,
+	resolveOpenSlotsWindow,
+} from "./lib/enp-open-slots"
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresWalletPayment,
@@ -673,12 +683,14 @@ export class AppointmentsService {
 				specializations: enpProfiles.directorySpecializations,
 				baseFee: enpProfiles.directoryBaseFeePhp,
 				modes: enpProfiles.directoryOfferedModes,
+				lastSeenAt: users.lastSeenAt,
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
 			.where(and(buildDirectorySearchWhereClause(input), firmScope))
 
+		const nowMs = Date.now()
 		return rows.map(r => {
 			const [city, province = ""] = splitCityProvince(r.cityProvince)
 			return {
@@ -693,8 +705,61 @@ export class AppointmentsService {
 				availableModes: (r.modes ?? []) as NotaryDirectoryEntry["availableModes"],
 				rating: 4.9,
 				reviewCount: 0,
+				isOnline: isEnpOnline(r.lastSeenAt, nowMs),
 			}
 		})
+	}
+
+	async listEnpOpenSlots(
+		ctx: QlegalSessionContext | null,
+		input: ListEnpOpenSlotsInput
+	): Promise<ListEnpOpenSlotsResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+		const enpId = input.enpId.trim()
+		if (!enpId) {
+			throw new ORPCError("BAD_REQUEST", { message: "enpId is required" })
+		}
+
+		await assertSameFirmOrIndependent(ctx.userId, enpId)
+
+		const { fromMs, toMs } = resolveOpenSlotsWindow({
+			from: input.from,
+			to: input.to,
+		})
+		const fromIso = new Date(fromMs).toISOString()
+		const toIso = new Date(toMs).toISOString()
+
+		const [{ timeZone, busy }, bookedRows] = await Promise.all([
+			this.googleCalendar.getBusyPeriodsForUser(enpId, fromIso, toIso),
+			db
+				.select({ scheduledAt: appointments.scheduledAt })
+				.from(appointments)
+				.where(
+					and(
+						eq(appointments.enpUserId, enpId),
+						gte(appointments.scheduledAt, new Date(fromMs)),
+						lt(appointments.scheduledAt, new Date(toMs)),
+						notInArray(appointments.status, ["cancelled", "declined"])
+					)
+				),
+		])
+
+		const slots = generateEnpOpenSlots({
+			fromMs,
+			toMs,
+			timeZone,
+			busy,
+			bookedStarts: bookedRows.map(r => r.scheduledAt.toISOString()),
+		})
+
+		return {
+			enpId,
+			timeZone,
+			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
+			slots,
+		}
 	}
 
 	async resolveBookingInvite(
