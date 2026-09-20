@@ -150,4 +150,47 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 		expect(loadPersistedMock).not.toHaveBeenCalled()
 		expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("DC token memory cache hit"))
 	})
+
+	it("force-remints on signing-session start and coalesces multi-doc Initiate All", async () => {
+		loadPersistedMock.mockResolvedValue({
+			token: "old-session-token",
+			expiresAtMs: Date.now() + 60 * 60 * 1000,
+		})
+		invalidateMock.mockImplementation(async () => {
+			loadPersistedMock.mockResolvedValue(null)
+		})
+		fetchSpy.mockResolvedValue({
+			ok: true,
+			status: 200,
+			text: async () => "{}",
+		} as Response)
+
+		const service = new DoconchainAdapterService()
+		jest.spyOn(service as never, "requestGenerateToken" as never).mockResolvedValue({
+			ok: true,
+			token: "session-mint-1",
+			userId: null,
+			json: {},
+		} as never)
+
+		const first = await service.remintAccessTokenForSigningSession(email, {
+			preferGenerated: true,
+		})
+		expect(first).toBe("session-mint-1")
+		expect(invalidateMock).toHaveBeenCalledWith(email)
+		expect(persistMock).toHaveBeenCalledWith(
+			expect.objectContaining({ email, token: "session-mint-1" })
+		)
+
+		invalidateMock.mockClear()
+		persistMock.mockClear()
+		const mintSpy = jest.spyOn(service as never, "requestGenerateToken" as never)
+
+		const second = await service.remintAccessTokenForSigningSession(email, {
+			preferGenerated: true,
+		})
+		expect(second).toBe("session-mint-1")
+		expect(invalidateMock).not.toHaveBeenCalled()
+		expect(mintSpy).toHaveBeenCalledTimes(1)
+	})
 })
