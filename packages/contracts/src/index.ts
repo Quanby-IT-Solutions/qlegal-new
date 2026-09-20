@@ -100,6 +100,8 @@ export type {
 	DirectorySearchInput,
 	EnpDocumentTypeOverview,
 	ListAppointmentsInput,
+	ListEnpOpenSlotsInput,
+	ListEnpOpenSlotsResult,
 	ListPendingPrincipalIenQuicksignResponse,
 	NotaryDirectoryEntry,
 	PendingPrincipalIenQuicksign,
@@ -112,6 +114,8 @@ export type {
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,
+	ListEnpOpenSlotsInputSchema,
+	ListEnpOpenSlotsResultSchema,
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
 } from "./modules/v1/appointments/appointments.schema.js"
