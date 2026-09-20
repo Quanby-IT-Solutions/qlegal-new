@@ -598,7 +598,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<MarketplaceOfferCountdown
 							offersOpenUntil={request.offersOpenUntil}
 							isEnp={isEnp}
-							hasActiveOffers={(request.offers ?? []).some(o => o.status === "active")}
 						/>
 					) : null}
 					<Card>
