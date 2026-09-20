@@ -34,9 +34,25 @@ jest.mock("drizzle-orm", () => ({
 }))
 
 jest.mock("@/services/hyperverge/hyperverge-kyc-logs-retry", () => ({
-	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS: [0],
+	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS: [0, 1, 1],
 	sleepMs: jest.fn(async () => undefined),
 }))
+
+jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => {
+	class HypervergeTransactionNotFoundError extends Error {
+		transactionId: string
+		status: number
+		constructor(transactionId: string, status: number, body: string) {
+			super(body)
+			this.name = "HypervergeTransactionNotFoundError"
+			this.transactionId = transactionId
+			this.status = status
+		}
+	}
+	return { HypervergeTransactionNotFoundError }
+})
+
+import { HypervergeTransactionNotFoundError } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 
 describe("syncGovernmentIdExpiryFromKyc", () => {
 	beforeEach(() => {
@@ -110,6 +126,20 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 				governmentIdValidUntil: null,
 			})
 		)
+	})
+
+	it("stops calling Logs after HypervergeTransactionNotFoundError", async () => {
+		const getKycLogs = jest.fn(async () => {
+			throw new HypervergeTransactionNotFoundError("txn-missing", 404, "transaction id not found")
+		})
+
+		const result = await syncGovernmentIdExpiryFromKyc(
+			{ getKycLogs } as never,
+			"u1",
+			"txn-missing"
+		)
+		expect(getKycLogs).toHaveBeenCalledTimes(1)
+		expect(result.saved).toBe(false)
 	})
 
 	it("marks license without expiry as unknown", async () => {

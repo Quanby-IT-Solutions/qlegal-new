@@ -25,8 +25,14 @@ const REQUEST_GAP_MS = 400
 const STARTED_MIN_AGE_MS = 15 * 60_000
 const UNVERIFIED_IDENTITY = ["pending", "unverified", "failed"] as const
 
-/** Do not re-query HV for IDs it already said do not exist. */
-const EXCLUDE_NOT_FOUND = sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') <> 'transaction_not_found'`
+/** Do not re-query HV for IDs it already said do not exist (or prior not-found errors). */
+const EXCLUDE_NOT_FOUND = sql`
+	coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') <> 'transaction_not_found'
+	AND NOT (
+		coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') = 'error'
+		AND coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileError', '') ~* 'transaction[[:space:]]*id[[:space:]]*not[[:space:]]*found'
+	)
+`
 
 type HypervergeTxn = typeof hypervergeTransactions.$inferSelect
 
