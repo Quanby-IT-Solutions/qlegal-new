@@ -203,6 +203,12 @@ export class HypervergeKycLogsService {
 			throw new HypervergeTransactionNotFoundError(transactionId, output.status, output.text)
 		}
 
+		// Link KYC often 422s for Web SDK IDs that only exist on /v1/output. If output also
+		// has no usable payload after a missing Link KYC response, treat as permanently gone.
+		if (linkMissing && !fromOutput && (output.status === 404 || !output.text.trim())) {
+			throw new HypervergeTransactionNotFoundError(transactionId, output.status, output.text)
+		}
+
 		throw new Error(`HyperVerge Logs API error: ${output.status} - ${output.text.slice(0, 400)}`)
 	}
 

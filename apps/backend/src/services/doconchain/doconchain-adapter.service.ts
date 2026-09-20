@@ -287,6 +287,12 @@ export class DoconchainAdapterService {
 		string,
 		Promise<{ token: string } | { failure: string }>
 	>()
+	/**
+	 * Coalesce Initiate All multi-doc remints for the same ENP (one mint per signing session start).
+	 * Keyed by lowercased email → last remint timestamp.
+	 */
+	private readonly signingSessionRemintAtByEmail = new Map<string, number>()
+	private static readonly SIGNING_SESSION_REMINT_COALESCE_MS = 90_000
 	private readonly meetingNotarizedPdfCache = new Map<string, MeetingNotarizedPdfCacheEntry>()
 	/** Throttle repeated vault diagnostic lines (same key, 60s). */
 	private readonly vaultDiagLogAt = new Map<string, number>()
@@ -811,6 +817,11 @@ export class DoconchainAdapterService {
 	/**
 	 * Bearer for DocOnChain API.
 	 *
+	 * **Signing session model:** Initiate Signing / new booking project create should call
+	 * {@link remintAccessTokenForSigningSession} once (force remint + upsert DB). Plot, sign
+	 * links, and finish reuse that stored token via normal {@link getAccessToken} until the next
+	 * initiate (or until verify/401/`null.token` forces a remint).
+	 *
 	 * **One JWT per DocOnChain user email** is cached in-process and in Postgres
 	 * (`doconchain_api_tokens`) and reused until near JWT expiry (or until
 	 * {@link clearTokenCacheForEmail} after a 401). On DB hydrate, tokens are checked with
@@ -841,6 +852,11 @@ export class DoconchainAdapterService {
 			preferGenerated?: boolean
 			/** Always mint with parent env credentials (sub-org create/list/credits, auto-join). */
 			forceParentCredentials?: boolean
+			/**
+			 * Clear memory+DB and mint a fresh token (Initiate Signing / new booking session start).
+			 * Prefer {@link remintAccessTokenForSigningSession} so multi-doc Initiate All coalesces.
+			 */
+			forceRemint?: boolean
 		}
 	): Promise<string> {
 		const allowMock = options?.allowMock ?? true
@@ -848,6 +864,14 @@ export class DoconchainAdapterService {
 		const preferGenerated = options?.preferGenerated ?? false
 		const staticToken = env.DOCONCHAIN_API_TOKEN
 		const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
+
+		if (options?.forceRemint) {
+			await this.clearTokenCacheForEmail(enpEmail)
+			this.logTokenDecision(
+				`DC token force remint (signing session) email=${enpEmail.trim()}`,
+				"warn"
+			)
+		}
 
 		const baseUrl = env.DOCONCHAIN_API_URL
 		const credentials = await resolveDoconchainApiCredentialsForEmail(enpEmail, {
@@ -922,6 +946,43 @@ export class DoconchainAdapterService {
 		throw new Error(
 			`Could not obtain DOCONCHAIN token for configured emails.${suffix} Set DOCONCHAIN_API_TOKEN as a fallback when DocOnChain /generate/token is unavailable, enable DOCONCHAIN_DEV_MOCK_ON_FAILURE=true for local UI-only testing, or fix the DocOnChain environment.`
 		)
+	}
+
+	/**
+	 * Mint once at Initiate Signing / new booking project create, upsert DB, reuse for plot→finish.
+	 * Coalesces multi-doc "Initiate All" so doc 2 does not remint and kill doc 1's session.
+	 */
+	async remintAccessTokenForSigningSession(
+		enpEmail: string,
+		options?: {
+			allowMock?: boolean
+			allowOrgFallback?: boolean
+			preferGenerated?: boolean
+			forceParentCredentials?: boolean
+		}
+	): Promise<string> {
+		const key = enpEmail.trim().toLowerCase()
+		if (!key) {
+			throw new Error("ENP email is required to remint a DocOnChain signing-session token")
+		}
+		const now = Date.now()
+		const lastAt = this.signingSessionRemintAtByEmail.get(key) ?? 0
+		if (now - lastAt < DoconchainAdapterService.SIGNING_SESSION_REMINT_COALESCE_MS) {
+			this.logTokenDecision(
+				`DC signing-session remint coalesced email=${enpEmail.trim()} (multi-doc initiate)`
+			)
+			return this.getAccessToken(enpEmail, {
+				...options,
+				preferGenerated: options?.preferGenerated ?? true,
+				forceRemint: false,
+			})
+		}
+		this.signingSessionRemintAtByEmail.set(key, now)
+		return this.getAccessToken(enpEmail, {
+			...options,
+			preferGenerated: options?.preferGenerated ?? true,
+			forceRemint: true,
+		})
 	}
 
 	/**
@@ -1687,6 +1748,8 @@ export class DoconchainAdapterService {
 		role?: string
 		doconchainOrganizationId: string
 		subOrganizationUuid: string
+		/** Re-run add/move even when the member list already shows this email. */
+		force?: boolean
 	}): Promise<void> {
 		const email = args.email.trim().toLowerCase()
 		const role = args.role?.trim() || "Member"
@@ -1719,7 +1782,7 @@ export class DoconchainAdapterService {
 			}
 		}
 
-		if (await inTargetOrg()) return
+		if (!args.force && (await inTargetOrg())) return
 
 		const waitUntilInTargetOrg = async (): Promise<boolean> => {
 			for (const delayMs of [0, 500, 1200, 2500]) {

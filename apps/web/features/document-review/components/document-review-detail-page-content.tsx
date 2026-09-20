@@ -595,10 +595,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			<div className="grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
 				<div className="space-y-4">
 					{showMarketplaceCountdown ? (
-						<MarketplaceOfferCountdown
-							offersOpenUntil={request.offersOpenUntil}
-							isEnp={isEnp}
-						/>
+						<MarketplaceOfferCountdown offersOpenUntil={request.offersOpenUntil} isEnp={isEnp} />
 					) : null}
 					<Card>
 						<CardHeader>

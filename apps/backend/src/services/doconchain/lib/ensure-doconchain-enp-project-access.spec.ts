@@ -77,9 +77,12 @@ describe("loadSubOrgJoinTargetForEnp", () => {
 describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 	const dc = {
 		joinMemberToDoconchainSubOrganization: jest.fn().mockResolvedValue(undefined),
-		isEmailMemberOfConfiguredParentOrganization: jest.fn(),
-		getAccessToken: jest.fn(),
-		autoJoinMemberInOrganization: jest.fn(),
+		isEmailMemberOfConfiguredParentOrganization: jest.fn().mockResolvedValue(false),
+		getAccessToken: jest.fn().mockResolvedValue("org-token"),
+		autoJoinMemberInOrganization: jest
+			.fn()
+			.mockResolvedValue({ memberId: "1", alreadyMember: false }),
+		invalidateOrganizationMemberCaches: jest.fn(),
 	} as unknown as DoconchainAdapterService
 
 	beforeEach(() => {
@@ -92,7 +95,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 		])
 	})
 
-	it("joins firm ENPs to their DocOnChain sub-org", async () => {
+	it("parent-joins then joins firm ENPs to their DocOnChain sub-org", async () => {
 		;(resolveDoconchainApiCredentialsForEmail as jest.Mock).mockResolvedValue({
 			source: "sub-org",
 			clientKey: "firm-key",
@@ -106,6 +109,12 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 			lastName: "Vega",
 		})
 
-		expect(dc.joinMemberToDoconchainSubOrganization).toHaveBeenCalled()
+		expect(dc.autoJoinMemberInOrganization).toHaveBeenCalled()
+		expect(dc.joinMemberToDoconchainSubOrganization).toHaveBeenCalledWith(
+			expect.objectContaining({
+				email: "vega.clarence.09@gmail.com",
+				subOrganizationUuid: "sub-uuid",
+			})
+		)
 	})
 })
