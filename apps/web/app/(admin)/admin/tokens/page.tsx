@@ -20,7 +20,7 @@ export default async function AdminSubOrgTokensPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Sub-org Qredits"
-				description="Grant inventory Qredits to member ENPs. Restock via AltPayNet or bank transfer to Quanby."
+				description="Grant inventory Qredits to member ENPs. Restock via Online Payment or bank transfer to Quanby."
 			/>
 			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading…</p>}>
 				<AdminSubOrgTokensContent />
