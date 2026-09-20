@@ -27,9 +27,9 @@ import { db } from "@/common/database/database.client"
 import { parseCorsOrigins } from "@/config/cors-origins.config"
 import { env } from "@/config/env.config"
 
+import { EnpPresenceService } from "./enp-presence.service"
 import { EventsWsMetricsService } from "./events-ws.metrics"
 import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
-import { EnpPresenceService } from "./enp-presence.service"
 import { EventsService } from "./events.service"
 
 const joinRoomSchema = z.object({

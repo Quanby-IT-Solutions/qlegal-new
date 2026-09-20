@@ -140,9 +140,9 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
+import { isEnpOnline } from "../events/lib/enp-presence"
 import { FilesService } from "../files/files.service"
 import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
-import { isEnpOnline } from "../events/lib/enp-presence"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
 import {
@@ -167,11 +167,6 @@ import {
 	mergeDocumentTypeOverviews,
 } from "./lib/aggregate-document-type-overview"
 import {
-	ENP_OPEN_SLOT_DURATION_MINUTES,
-	generateEnpOpenSlots,
-	resolveOpenSlotsWindow,
-} from "./lib/enp-open-slots"
-import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresWalletPayment,
 } from "./lib/booking-quote-payment"
@@ -185,6 +180,11 @@ import {
 	buildDirectorySearchWhereClause,
 	resolveDirectoryFirmAudience,
 } from "./lib/directory-search-filters"
+import {
+	ENP_OPEN_SLOT_DURATION_MINUTES,
+	generateEnpOpenSlots,
+	resolveOpenSlotsWindow,
+} from "./lib/enp-open-slots"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {

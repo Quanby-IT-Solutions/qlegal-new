@@ -44,9 +44,7 @@ export function MarketplaceOfferCountdown({
 
 	const remaining = untilMs - nowMs
 	const open = remaining > 0
-	const elapsedRatio = open
-		? 1 - remaining / DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS
-		: 1
+	const elapsedRatio = open ? 1 - remaining / DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS : 1
 	const urgent = open && remaining <= 15_000
 
 	if (variant === "badge") {
