@@ -8,7 +8,10 @@ import {
 	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS,
 	sleepMs,
 } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
-import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import {
+	HypervergeTransactionNotFoundError,
+	type HypervergeKycLogsService,
+} from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	extractLegalNameFromLogs,
 	pickOcrFieldsFromLogs,
@@ -52,6 +55,12 @@ async function resolveLegalNameFromLogs(
 				return null
 			}
 		} catch (error) {
+			if (error instanceof HypervergeTransactionNotFoundError) {
+				log.warn(
+					`PLATFORM_NAME_TRANSACTION_NOT_FOUND userId=${userId} transactionId=${hvTransactionId}`
+				)
+				return null
+			}
 			log.warn(
 				`PLATFORM_NAME_LOGS_ATTEMPT_FAILED userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}: ${error instanceof Error ? error.message : String(error)}`
 			)
