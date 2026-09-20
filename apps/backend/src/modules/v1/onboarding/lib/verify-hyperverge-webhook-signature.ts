@@ -17,7 +17,10 @@ function readHeader(headers: Record<string, unknown>, name: string): string | un
 }
 
 function normalizeSignatureHex(provided: string): string {
-	return provided.replace(/^sha256=/i, "").trim().toLowerCase()
+	return provided
+		.replace(/^sha256=/i, "")
+		.trim()
+		.toLowerCase()
 }
 
 function timingSafeHexEqual(expectedHex: string, provided: string): boolean {
@@ -104,10 +107,7 @@ export function assertHypervergeWebhookSignature(input: {
 		}
 	}
 
-	if (
-		legacySig &&
-		verifyRawBodyHmacSignature({ secret, rawBody, signature: legacySig })
-	) {
+	if (legacySig && verifyRawBodyHmacSignature({ secret, rawBody, signature: legacySig })) {
 		return
 	}
 

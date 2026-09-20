@@ -40,9 +40,7 @@ import {
 	firmSubOrgIdForClientUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
-import {
-	type AiCompressionReport,
-} from "./ai-compression-agent"
+import { type AiCompressionReport } from "./ai-compression-agent"
 import { AiCompressionAgentService } from "./ai-compression-agent.service"
 import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
 import {

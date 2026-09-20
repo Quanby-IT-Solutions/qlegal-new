@@ -1,10 +1,10 @@
 import { Injectable, Logger } from "@nestjs/common"
 
-import { env } from "@/config/env.config"
 import {
 	assertHypervergeResultsBudget,
 	HypervergeResultsRateLimitedError,
 } from "@/services/hyperverge/hyperverge-results-rate-limit"
+import { env } from "@/config/env.config"
 
 import { HYPERVERGE_IDV_FALLBACK, hypervergeIdvApiBase } from "./hyperverge-idv-base"
 

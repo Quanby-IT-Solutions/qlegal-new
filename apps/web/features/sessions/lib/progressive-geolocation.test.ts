@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 
 import {
-	GEO_PROGRESSIVE_MAX_ATTEMPTS,
 	buildProgressiveGeolocationOptions,
+	GEO_PROGRESSIVE_MAX_ATTEMPTS,
 	locationStatusFromGeoErrorCode,
 	shouldSilentRetryGeolocationError,
 } from "./progressive-geolocation"

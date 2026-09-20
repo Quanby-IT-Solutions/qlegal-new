@@ -126,8 +126,8 @@ export default function AppointmentLivenessCallbackPage() {
 		return (
 			<div className="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
 				<p className="text-destructive text-sm">
-					Liveness result is not ready yet from HyperVerge. Try again in a moment, or
-					return and re-run the check.
+					Liveness result is not ready yet from HyperVerge. Try again in a moment, or return and
+					re-run the check.
 				</p>
 				<Link
 					href={safeLobbyRedirect(redirectUrl, appointmentId) as Route}

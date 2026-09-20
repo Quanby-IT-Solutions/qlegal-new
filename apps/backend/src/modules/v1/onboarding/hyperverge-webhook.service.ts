@@ -24,11 +24,11 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
-import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
 import {
 	applyLivenessDecisionFromHypervergeOutput,
 	isLivenessWebhookDeferredStatus,
 } from "./lib/apply-liveness-from-hyperverge-output"
+import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import {
 	identityProfileSetFromUpdate,
@@ -193,7 +193,12 @@ export class HypervergeWebhookService implements OnModuleInit {
 					eventType: "hyperverge_liveness_webhook",
 					targetTable: "hyperverge_transactions",
 					targetId: txn.id,
-					payload: { status: dbStatus, transactionId, workflowKind, applicationStatus: hyperStatus },
+					payload: {
+						status: dbStatus,
+						transactionId,
+						workflowKind,
+						applicationStatus: hyperStatus,
+					},
 					occurredAt: now,
 				})
 				return

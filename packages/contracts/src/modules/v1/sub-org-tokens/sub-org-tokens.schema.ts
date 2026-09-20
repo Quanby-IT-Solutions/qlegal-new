@@ -225,7 +225,9 @@ export type ListEnpTokenGrantRequestsResult = z.infer<typeof ListEnpTokenGrantRe
 export type SubOrgTokenGrantResult = z.infer<typeof SubOrgTokenGrantResultSchema>
 export type ListSubOrgTokenMembersResult = z.infer<typeof ListSubOrgTokenMembersResultSchema>
 export type CreditSubOrgTokensResult = z.infer<typeof CreditSubOrgTokensResultSchema>
-export type CreateSubOrgRestockPurchaseInput = z.infer<typeof CreateSubOrgRestockPurchaseInputSchema>
+export type CreateSubOrgRestockPurchaseInput = z.infer<
+	typeof CreateSubOrgRestockPurchaseInputSchema
+>
 export type CreateSubOrgRestockPurchaseResult = z.infer<
 	typeof CreateSubOrgRestockPurchaseResultSchema
 >

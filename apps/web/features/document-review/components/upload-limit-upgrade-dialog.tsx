@@ -69,9 +69,7 @@ export function UploadLimitUpgradeDialog({
 	/** Prefer live wallet query (same source as banner); fall back to status payload. */
 	const walletBalancePhp = Math.max(
 		0,
-		Math.floor(
-			walletQ.data?.availableBalancePhp ?? status?.availableBalancePhp ?? 0
-		)
+		Math.floor(walletQ.data?.availableBalancePhp ?? status?.availableBalancePhp ?? 0)
 	)
 	const balanceReady = walletQ.isSuccess || statusQ.isSuccess
 	const selectedOption = options.find(o => o.targetLimitMb === targetLimitMb) ?? null
@@ -87,9 +85,7 @@ export function UploadLimitUpgradeDialog({
 		Boolean(selectedOption) &&
 		walletBalancePhp >= (selectedOption?.amountPhp ?? Number.POSITIVE_INFINITY) &&
 		needsHigherPayment
-	const shortfallPhp = selectedOption
-		? Math.max(0, selectedOption.amountPhp - walletBalancePhp)
-		: 0
+	const shortfallPhp = selectedOption ? Math.max(0, selectedOption.amountPhp - walletBalancePhp) : 0
 
 	React.useEffect(() => {
 		if (!open || !status?.paid || !status.paymentIntentId) return
@@ -181,7 +177,6 @@ export function UploadLimitUpgradeDialog({
 										<p className="text-muted-foreground font-montserrat mt-0.5 text-xs">
 											Wallet available {formatPhp(walletBalancePhp)}
 										</p>
-										
 									</div>
 								) : null}
 
@@ -203,35 +198,31 @@ export function UploadLimitUpgradeDialog({
 										className="w-full"
 										disabled={payWithWallet.isPending}
 										onClick={() => {
-											void payWithWallet
-												.mutateAsync({ targetLimitMb })
-												.then(
-													result => {
-														void walletQ.refetch()
-														void statusQ.refetch()
-														if (result.paid && result.paymentIntentId) {
-															const limitMb = normalizeDocumentUploadLimitMb(
-																result.targetLimitMb ?? targetLimitMb
-															)
-															if (
-																upgradedIntentRef.current !== result.paymentIntentId &&
-																limitMb > currentLimitMb
-															) {
-																upgradedIntentRef.current = result.paymentIntentId
-																onUpgraded({
-																	limitMb,
-																	paymentIntentId: result.paymentIntentId,
-																})
-																toast.success(`Upload limit raised to ${limitMb}MB`)
-																onOpenChange(false)
-															}
-														}
-													},
-													e =>
-														toast.error(
-															getOrpcMutationErrorMessage(e, "Could not pay with wallet.")
+											void payWithWallet.mutateAsync({ targetLimitMb }).then(
+												result => {
+													void walletQ.refetch()
+													void statusQ.refetch()
+													if (result.paid && result.paymentIntentId) {
+														const limitMb = normalizeDocumentUploadLimitMb(
+															result.targetLimitMb ?? targetLimitMb
 														)
-												)
+														if (
+															upgradedIntentRef.current !== result.paymentIntentId &&
+															limitMb > currentLimitMb
+														) {
+															upgradedIntentRef.current = result.paymentIntentId
+															onUpgraded({
+																limitMb,
+																paymentIntentId: result.paymentIntentId,
+															})
+															toast.success(`Upload limit raised to ${limitMb}MB`)
+															onOpenChange(false)
+														}
+													}
+												},
+												e =>
+													toast.error(getOrpcMutationErrorMessage(e, "Could not pay with wallet."))
+											)
 										}}
 									>
 										{payWithWallet.isPending

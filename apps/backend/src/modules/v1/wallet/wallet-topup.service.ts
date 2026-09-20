@@ -2,16 +2,14 @@ import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, eq, inArray } from "drizzle-orm"
 
-import type {
-	CreateWalletTopUpInput,
-	CreateWalletTopUpResult,
-	MeetingPaymentBrands,
-	WalletTopUpStatus,
-} from "@repo/contracts"
 import {
 	WALLET_TOPUP_MAX_PHP,
 	WALLET_TOPUP_MIN_PHP,
 	WALLET_TOPUP_STEP_PHP,
+	type CreateWalletTopUpInput,
+	type CreateWalletTopUpResult,
+	type MeetingPaymentBrands,
+	type WalletTopUpStatus,
 } from "@repo/contracts"
 import { paymentIntents, users } from "@repo/db/schema"
 
@@ -57,8 +55,7 @@ function paymentMetadata(row: typeof paymentIntents.$inferSelect): {
 		typeof row.metadata === "object" && row.metadata
 			? (row.metadata as Record<string, unknown>)
 			: {}
-	const checkoutUrl =
-		typeof meta.checkoutUrl === "string" ? meta.checkoutUrl.trim() || null : null
+	const checkoutUrl = typeof meta.checkoutUrl === "string" ? meta.checkoutUrl.trim() || null : null
 	const qrCode = typeof meta.qrCode === "string" ? meta.qrCode.trim() || null : null
 	const paymentBrandLabel =
 		typeof meta.paymentBrandLabel === "string" ? meta.paymentBrandLabel.trim() || null : null
@@ -288,9 +285,7 @@ export class WalletTopUpService {
 		const [row] = await db
 			.select()
 			.from(paymentIntents)
-			.where(
-				and(eq(paymentIntents.id, input.paymentIntentId), eq(paymentIntents.purpose, PURPOSE))
-			)
+			.where(and(eq(paymentIntents.id, input.paymentIntentId), eq(paymentIntents.purpose, PURPOSE)))
 			.limit(1)
 		if (!row || row.userId !== ctx.userId) {
 			throw new ORPCError("NOT_FOUND", { message: "Top-up payment not found" })

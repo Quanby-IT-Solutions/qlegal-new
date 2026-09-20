@@ -1,10 +1,10 @@
 import { Injectable, Logger } from "@nestjs/common"
 
 import {
-	type AiCompressionResult,
 	isAiCompressionPurpose,
 	runAiCompressionAgent,
 	safeUnlink,
+	type AiCompressionResult,
 } from "./ai-compression-agent"
 
 function isCompressionAgentEnabled(): boolean {

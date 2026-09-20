@@ -9,12 +9,12 @@ import type {
 	WalletTopUpStatus,
 } from "@repo/contracts"
 
+import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
 import { unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
 import {
 	readTlpeTransactionIdFromReturnUrl,
 	storeTlpeGatewayTransactionId,
 } from "@/core/lib/tlpe-transaction-id"
-import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
 import { orpcClient } from "@/services/orpc/client"
 
 const LAST_WALLET_TOPUP_INTENT_KEY = "qlegal:wallet-topup:last-intent-id"
@@ -229,11 +229,7 @@ export function useWalletTopUpReturnFromAltPayNet(handlers?: {
 					clearStoredLastWalletTopUpIntentId()
 					break
 				}
-				if (
-					data.status === "failed" ||
-					data.status === "cancelled" ||
-					data.status === "refunded"
-				) {
+				if (data.status === "failed" || data.status === "cancelled" || data.status === "refunded") {
 					clearStoredLastWalletTopUpIntentId()
 					break
 				}

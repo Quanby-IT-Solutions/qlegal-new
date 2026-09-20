@@ -24,8 +24,8 @@ import {
 	storeTlpeCheckoutTransactionId,
 	storeTlpeGatewayTransactionId,
 } from "@/core/lib/tlpe-transaction-id"
-import { resolveTlpeTransactionIdForTokenPurchase } from "@/features/tokens/api/tokens.hooks"
 import { orpcClient } from "@/services/orpc/client"
+import { resolveTlpeTransactionIdForTokenPurchase } from "@/features/tokens/api/tokens.hooks"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = () => (orpcClient as any).subOrgTokens

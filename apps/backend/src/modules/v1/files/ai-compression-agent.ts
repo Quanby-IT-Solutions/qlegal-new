@@ -37,11 +37,7 @@ export type AiCompressionResult = AiCompressionReport & {
 	suggestedFileName?: string
 }
 
-const COMPRESSIBLE_PURPOSES = new Set([
-	"appointment_attachment",
-	"qs_original",
-	"dm_attachment",
-])
+const COMPRESSIBLE_PURPOSES = new Set(["appointment_attachment", "qs_original", "dm_attachment"])
 
 export function isAiCompressionPurpose(purpose: string): boolean {
 	return COMPRESSIBLE_PURPOSES.has(purpose)
@@ -64,11 +60,7 @@ function isImageMime(mime: string, fileName?: string): boolean {
 	return Boolean(fileName && /\.(jpe?g|png)$/i.test(fileName))
 }
 
-function skipped(
-	originalBytes: number,
-	reason: string,
-	mime: string
-): AiCompressionResult {
+function skipped(originalBytes: number, reason: string, mime: string): AiCompressionResult {
 	return {
 		agent: AI_COMPRESSION_AGENT_NAME,
 		version: AI_COMPRESSION_AGENT_VERSION,
@@ -102,7 +94,10 @@ function applied(args: {
 }
 
 async function writeTempPdf(bytes: Uint8Array): Promise<{ path: string; size: number }> {
-	const path = join(os.tmpdir(), `ai-compress-${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`)
+	const path = join(
+		os.tmpdir(),
+		`ai-compress-${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`
+	)
 	await writeFile(path, bytes)
 	return { path, size: bytes.byteLength }
 }
@@ -133,8 +128,7 @@ export async function imageBytesToPdf(
 ): Promise<Uint8Array> {
 	const pdf = await PDFDocument.create()
 	const lower = mime.toLowerCase()
-	const isPng =
-		lower === "image/png" || Boolean(fileName && /\.png$/i.test(fileName))
+	const isPng = lower === "image/png" || Boolean(fileName && /\.png$/i.test(fileName))
 	const image = isPng ? await pdf.embedPng(input) : await pdf.embedJpg(input)
 
 	const maxW = PAGE_W - MARGIN * 2

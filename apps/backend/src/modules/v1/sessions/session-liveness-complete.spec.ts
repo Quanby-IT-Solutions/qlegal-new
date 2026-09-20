@@ -43,8 +43,9 @@ describe("SessionLivenessService complete* (webhook-first + Output fallback)", (
 	const mockDb = require("@/common/database/database.client").db as {
 		select: jest.Mock
 	}
-	const applyLivenessDecisionFromHypervergeOutput = require("@/modules/v1/onboarding/lib/apply-liveness-from-hyperverge-output")
-		.applyLivenessDecisionFromHypervergeOutput as jest.Mock
+	const applyLivenessDecisionFromHypervergeOutput =
+		require("@/modules/v1/onboarding/lib/apply-liveness-from-hyperverge-output")
+			.applyLivenessDecisionFromHypervergeOutput as jest.Mock
 
 	const getWorkflowOutput = jest.fn()
 	let service: SessionLivenessService

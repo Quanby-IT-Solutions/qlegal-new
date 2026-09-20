@@ -478,9 +478,7 @@ export class SubOrgTokensService {
 		}
 	}
 
-	async listRestockPaymentBrands(
-		ctx: QlegalSessionContext | null
-	): Promise<MeetingPaymentBrands> {
+	async listRestockPaymentBrands(ctx: QlegalSessionContext | null): Promise<MeetingPaymentBrands> {
 		this.requireTenantSubOrgId(ctx)
 
 		if (meetingPaymentDevSkipConfigured()) {
@@ -898,10 +896,7 @@ export class SubOrgTokensService {
 					})
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
-					if (
-						msg.includes("sub_org_token_ledger_payment_intent_uidx") ||
-						msg.includes("unique")
-					) {
+					if (msg.includes("sub_org_token_ledger_payment_intent_uidx") || msg.includes("unique")) {
 						throw new Error("SUB_ORG_ALLOCATION_ALREADY_CREDITED")
 					}
 					throw e

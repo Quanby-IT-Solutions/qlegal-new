@@ -5,8 +5,8 @@ import { sessionRoomGuests, sessionRooms, type appointments } from "@repo/db/sch
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { isMeetingSigningParticipant } from "@/modules/v1/sessions/lib/is-assigned-meeting-signer"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import { isMeetingSigningParticipant } from "@/modules/v1/sessions/lib/is-assigned-meeting-signer"
 
 /**
  * ENP, assigned secretary, client, IEN/MSR document signer, or joined session-room guest.
