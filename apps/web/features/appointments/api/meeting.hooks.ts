@@ -476,20 +476,24 @@ export function useListMeetingDocumentSignersQuery(
 	options?: { pollWhileSigning?: boolean }
 ) {
 	const socketConnected = useQlegalSocketConnected()
+	const pollWhileSigning = Boolean(options?.pollWhileSigning)
+	// While parties are signing, sync DocOnChain on each fetch — WS alone does not observe
+	// external DocOnChain completions until something polls with awaitDoconchainSync.
+	const awaitDoconchainSync = pollWhileSigning
 
 	return useQuery({
 		...api.session.listMeetingDocumentSigners.queryOptions({
 			input: {
 				meetingId: meetingId ?? "__skip__",
 				documentId: documentId ?? "__skip__",
+				...(awaitDoconchainSync ? { awaitDoconchainSync: true } : {}),
 			},
 		}),
 		enabled: Boolean(meetingId && documentId),
 		staleTime: 5 * 1000,
 		refetchOnMount: "always",
 		refetchInterval: query => {
-			if (socketConnected) return false
-			if (!options?.pollWhileSigning) return false
+			if (!pollWhileSigning) return false
 			if (typeof document !== "undefined" && document.visibilityState === "hidden") return false
 			const data = query.state.data as
 				| {
@@ -498,13 +502,16 @@ export function useListMeetingDocumentSignersQuery(
 						doconchainProjectUuid?: string | null
 						totalCount?: number
 						notarizedPdfReady?: boolean
+						signedCount?: number
 				  }
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
 			if (data.totalCount === 0) return 10_000
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
-			if (!data.completed) return 5_000
-			if (!data.notarizedPdfReady) return 15_000
+			// Keep polling until parties finish (and notarized PDF is ready when applicable).
+			// When the socket is up, still poll slowly — DocOnChain does not push to us.
+			if (!data.completed) return socketConnected ? 8_000 : 5_000
+			if (!data.notarizedPdfReady) return socketConnected ? 15_000 : 10_000
 			return false
 		},
 		refetchIntervalInBackground: false,
@@ -548,6 +555,17 @@ export function useMeetingSigningUpdatedSync(
 				void queryClient.invalidateQueries({
 					queryKey: api.session.listMeetingDocumentSigners.key({
 						input: { meetingId, documentId },
+					}),
+				})
+				// Also refetch the syncing variant used while parties are still signing.
+				void queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSigners.key({
+						input: { meetingId, documentId, awaitDoconchainSync: true },
+					}),
+				})
+				void queryClient.refetchQueries({
+					queryKey: api.session.listMeetingDocumentSigners.key({
+						input: { meetingId, documentId, awaitDoconchainSync: true },
 					}),
 				})
 				void queryClient.invalidateQueries({

@@ -62,6 +62,7 @@ import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-p
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { docusignEmbeddedReturnUrl, env, usesDocusignForLiveSigning } from "@/config/env.config"
+import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -824,12 +825,19 @@ export class MeetingSignersService {
 					currentAssigned = true
 				}
 			}
+			const lookedUpEmail = emails.get(r.signerUserId)?.trim() ?? ""
+			const role: MeetingSignerRole =
+				r.signerRole === "witness"
+					? "witness"
+					: r.signerRole === "principal"
+						? "principal"
+						: "notary"
 			return {
 				userId: r.signerUserId,
-				email: emails.get(r.signerUserId) ?? "",
+				email: lookedUpEmail || `missing-email-${r.signerUserId}`,
 				displayName: names.get(r.signerUserId) ?? "Signer",
 				sequence: r.signingOrder,
-				role: r.signerRole as MeetingSignerRole,
+				role,
 				signedAt: r.signedAt ? r.signedAt.toISOString() : null,
 				status,
 				appearanceMode:
@@ -3074,30 +3082,7 @@ export class MeetingSignersService {
 		ctx: QlegalSessionContext,
 		apt: typeof appointments.$inferSelect
 	) {
-		if (ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId) return
-		if (await secretaryCanActForEnp(ctx.userId, apt.enpUserId)) return
-
-		const [room] = await db
-			.select({ id: sessionRooms.id })
-			.from(sessionRooms)
-			.where(eq(sessionRooms.appointmentId, apt.id))
-			.limit(1)
-
-		if (!room?.id) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
-		}
-
-		const [guest] = await db
-			.select({ userId: sessionRoomGuests.userId })
-			.from(sessionRoomGuests)
-			.where(
-				and(eq(sessionRoomGuests.sessionRoomId, room.id), eq(sessionRoomGuests.userId, ctx.userId))
-			)
-			.limit(1)
-
-		if (!guest) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
-		}
+		await assertMeetingParticipantAccess(ctx, apt)
 	}
 
 	/**
@@ -3248,7 +3233,22 @@ export class MeetingSignersService {
 				)
 			)
 			.limit(1)
-		if (!link) throw new ORPCError("NOT_FOUND", { message: "Document not found on this meeting" })
+		if (link) return
+
+		// IEN QuickSign: document may exist only via the project row after prune/relink races.
+		const [projectDoc] = await db
+			.select({ id: quicksignProjects.id })
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.appointmentId, appointmentId),
+					eq(quicksignProjects.documentFileObjectId, documentId)
+				)
+			)
+			.limit(1)
+		if (projectDoc) return
+
+		throw new ORPCError("NOT_FOUND", { message: "Document not found on this meeting" })
 	}
 
 	private quicksignProjectSelectFields = {

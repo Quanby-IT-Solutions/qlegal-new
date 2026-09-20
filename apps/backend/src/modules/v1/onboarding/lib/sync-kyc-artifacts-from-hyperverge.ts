@@ -14,6 +14,7 @@ import {
 	sleepMs,
 } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import {
+	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
 	type HypervergeKycLogsService,
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
@@ -130,6 +131,9 @@ export async function syncKycArtifactsFromHyperverge(
 				break
 			}
 		} catch (error) {
+			if (error instanceof HypervergeRateLimitError) {
+				throw error
+			}
 			if (error instanceof HypervergeTransactionNotFoundError) {
 				const now = new Date()
 				await db

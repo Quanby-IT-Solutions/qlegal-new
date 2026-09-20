@@ -61,6 +61,7 @@ export const PaymentIntentPurposeEnum = z.enum([
 	"token_purchase",
 	"sub_org_token_allocation",
 	"document_upload_limit",
+	"wallet_topup",
 	"other",
 ])
 

@@ -1,42 +1,28 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 
-import type {
-	CreateUploadLimitPaymentInput,
-	CreateUploadLimitPaymentResult,
-	DocumentUploadLimitMb,
-	DocumentUploadLimitTargetMb,
-	MeetingPaymentBrands,
-	UploadLimitPaymentStatus,
-} from "@repo/contracts"
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	normalizeDocumentUploadLimitMb,
 	resolveUploadLimitUpgradePricePhp,
 	uploadLimitUpgradeOptions,
+	type CreateUploadLimitPaymentResult,
+	type DocumentUploadLimitMb,
+	type DocumentUploadLimitTargetMb,
+	type PayUploadLimitWithWalletInput,
+	type UploadLimitPaymentStatus,
 } from "@repo/contracts"
-import { paymentIntents, users } from "@repo/db/schema"
+import { paymentIntents } from "@repo/db/schema"
 
-import {
-	isTlpeBrandUnavailableOnTestApi,
-	tlpeBrandUnavailableMessage,
-} from "@/services/tlpe/tlpe-brand-availability"
-import { tlpeDocumentUploadLimitCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
 import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
-import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
-import { resolveTlpeCheckoutExternalId, extractTlpeTransactionIdFromCheckoutUrl } from "@/services/tlpe/tlpe-sync-transaction-ids"
-import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
-import { TlpeService } from "@/services/tlpe/tlpe.service"
+import { tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { meetingPaymentDevSkipConfigured } from "@/modules/v1/appointments/lib/meeting-payment-provider"
 import { EventsService } from "@/modules/v1/events/events.service"
-import {
-	buildPaymentCaptureUpdate,
-	settlementFieldsForApi,
-} from "@/modules/v1/payments/lib/payment-settlement"
+import { settlementFieldsForApi } from "@/modules/v1/payments/lib/payment-settlement"
 import { assertPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
+import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 const PURPOSE = "document_upload_limit" as const
 
@@ -47,11 +33,9 @@ function readTargetLimitMb(meta: Record<string, unknown> | null | undefined): nu
 
 @Injectable()
 export class DocumentUploadLimitPaymentService {
-	private readonly log = new Logger(DocumentUploadLimitPaymentService.name)
-
 	constructor(
-		private readonly tlpe: TlpeService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		private readonly wallet: WalletService
 	) {}
 
 	private paymentMetadata(row: typeof paymentIntents.$inferSelect): {
@@ -76,7 +60,8 @@ export class DocumentUploadLimitPaymentService {
 			checkoutUrl,
 			paymentBrandLabel,
 			targetLimitMb: readTargetLimitMb(meta),
-			fromLimitMb: typeof fromRaw === "number" && Number.isFinite(fromRaw) ? Math.floor(fromRaw) : null,
+			fromLimitMb:
+				typeof fromRaw === "number" && Number.isFinite(fromRaw) ? Math.floor(fromRaw) : null,
 		}
 	}
 
@@ -192,16 +177,17 @@ export class DocumentUploadLimitPaymentService {
 		const paid = intent?.status === "succeeded" && !intent.consumedAt
 		return {
 			currentLimitMb,
-			targetLimitMb: paid || intent?.status === "processing" || intent?.status === "pending"
-				? targetLimitMb
-				: null,
+			targetLimitMb:
+				paid || intent?.status === "processing" || intent?.status === "pending"
+					? targetLimitMb
+					: null,
 			amountPhp,
 			paid,
 			paymentIntentId: intent?.id ?? null,
 			status: intent?.status ?? null,
 			qrCode: meta?.qrCode ?? null,
 			checkoutUrl: meta?.checkoutUrl ?? null,
-			paymentProvider: "tlpe",
+			paymentProvider: intent?.provider === "wallet" ? ("wallet" as const) : ("tlpe" as const),
 			tlpeTestMode: tlpeDevTestSimulateEnabled(),
 			selectedPaymentBrand: meta?.paymentBrandLabel ?? null,
 			upgradeOptions: uploadLimitUpgradeOptions(currentLimitMb),
@@ -249,16 +235,6 @@ export class DocumentUploadLimitPaymentService {
 		})
 	}
 
-	async listPaymentBrands(_ctx: QlegalSessionContext | null): Promise<MeetingPaymentBrands> {
-		await assertPaymentsModuleEnabled()
-		try {
-			return await this.tlpe.listPaymentBrands()
-		} catch (e) {
-			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
-			throw new ORPCError("BAD_GATEWAY", { message })
-		}
-	}
-
 	async getPaymentStatus(
 		ctx: QlegalSessionContext | null,
 		input?: {
@@ -287,194 +263,54 @@ export class DocumentUploadLimitPaymentService {
 		const succeeded = await this.findLatestUnconsumedSucceeded(ctx.userId)
 		const currentLimitMb = await this.resolveCurrentLimitMb(ctx.userId)
 		const intent = succeeded ?? active
-		return this.shapeStatus(currentLimitMb, intent)
+		const availableBalancePhp = await this.wallet.loadAvailableBalancePhp(ctx.userId)
+		return {
+			...this.shapeStatus(currentLimitMb, intent),
+			availableBalancePhp,
+		}
 	}
 
-	async createPayment(
+	async payWithWallet(
 		ctx: QlegalSessionContext | null,
-		input: CreateUploadLimitPaymentInput
+		input: PayUploadLimitWithWalletInput
 	): Promise<CreateUploadLimitPaymentResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await assertPaymentsModuleEnabled()
 
 		const currentLimitMb = await this.resolveCurrentLimitMb(ctx.userId)
-		const targetLimitMb = input.targetLimitMb
+		const targetLimitMb = normalizeDocumentUploadLimitMb(input.targetLimitMb)
+		if (targetLimitMb <= currentLimitMb) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Choose a higher upload limit than your current allowance",
+			})
+		}
 		const amountPhp = resolveUploadLimitUpgradePricePhp(currentLimitMb, targetLimitMb)
-		if (amountPhp == null) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					currentLimitMb >= targetLimitMb
-						? `Your upload limit is already ${currentLimitMb}MB for this request`
-						: `Cannot upgrade from ${currentLimitMb}MB to ${targetLimitMb}MB`,
-			})
+		if (amountPhp == null || amountPhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", { message: "No upgrade price for this tier" })
 		}
 
-		const existingPaid = await this.findLatestUnconsumedSucceeded(ctx.userId)
-		if (existingPaid) {
-			const existingTarget = readTargetLimitMb(
-				typeof existingPaid.metadata === "object" && existingPaid.metadata
-					? (existingPaid.metadata as Record<string, unknown>)
-					: null
-			)
-			if (existingTarget != null && normalizeDocumentUploadLimitMb(existingTarget) >= targetLimitMb) {
-				const current = await this.resolveCurrentLimitMb(ctx.userId)
-				return {
-					...this.shapeStatus(current, existingPaid),
-					paymentIntentId: existingPaid.id,
-					status: existingPaid.status,
-				}
-			}
-		}
-
-		const now = new Date()
-		await db
-			.update(paymentIntents)
-			.set({ status: "cancelled", updatedAt: now })
-			.where(
-				and(
-					eq(paymentIntents.userId, ctx.userId),
-					eq(paymentIntents.purpose, PURPOSE),
-					inArray(paymentIntents.status, ["pending", "processing"])
-				)
-			)
-
-		const [clientUser] = await db
-			.select({ email: users.email, name: users.name })
-			.from(users)
-			.where(eq(users.id, ctx.userId))
-			.limit(1)
-
-		const description = `Document upload limit · ${currentLimitMb}MB → ${targetLimitMb}MB`
-
-		if (meetingPaymentDevSkipConfigured()) {
-			const [intent] = await db
-				.insert(paymentIntents)
-				.values({
-					userId: ctx.userId,
-					amount: amountPhp,
-					currency: "PHP",
-					status: "succeeded",
-					description: `${description} (dev simulated)`,
-					purpose: PURPOSE,
-					provider: "tlpe",
-					metadata: {
-						targetLimitMb,
-						fromLimitMb: currentLimitMb,
-						simulatedDev: true,
-						paymentOptionCode: "DEV_SKIP",
-						paymentBrandLabel: "Dev simulate (no charge)",
-					},
-					paidAt: now,
-					createdAt: now,
-					updatedAt: now,
-				})
-				.returning()
-			if (!intent) {
-				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create payment intent" })
-			}
-			this.emitPaid(ctx.userId, intent.id)
-			const current = await this.resolveCurrentLimitMb(ctx.userId)
-			return {
-				...this.shapeStatus(current, intent),
-				paymentIntentId: intent.id,
-				status: "succeeded",
-			}
-		}
-
-		if (!tlpeConfigured()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "AltPayNet TLPE is not configured on this server",
-			})
-		}
-
-		const explicitPreference = input.paymentOptionCode?.trim() || undefined
-		if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: tlpeBrandUnavailableMessage(explicitPreference),
-			})
-		}
-		const tlpeResolvedOption = explicitPreference
-			? await resolveTlpePaymentOption(explicitPreference)
-			: await resolveTlpePaymentOption()
-		if (explicitPreference && !tlpeResolvedOption) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
-			})
-		}
+		const { paymentIntentId } = await this.wallet.debitForUploadLimitUpgrade({
+			userId: ctx.userId,
+			amountPhp,
+			targetLimitMb,
+			fromLimitMb: currentLimitMb,
+		})
 
 		const [intent] = await db
-			.insert(paymentIntents)
-			.values({
-				userId: ctx.userId,
-				amount: amountPhp,
-				currency: "PHP",
-				status: "pending",
-				description,
-				purpose: PURPOSE,
-				provider: "tlpe",
-				metadata: {
-					targetLimitMb,
-					fromLimitMb: currentLimitMb,
-				},
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
+			.select()
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, paymentIntentId))
+			.limit(1)
 
-		if (!intent) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create payment intent" })
-		}
-
-		try {
-			const tlpeResult = await this.tlpe.createEasyPaymentLink({
-				amountPhp,
-				transactionId: intent.id,
-				description: `QLegal upload limit · ${targetLimitMb}MB`,
-				callbackUrl: tlpeDocumentUploadLimitCallbackUrl(intent.id),
-				customer: {
-					email: clientUser?.email,
-					name: clientUser?.name,
-				},
-				paymentOptionCode: tlpeResolvedOption?.value ?? explicitPreference,
-			})
-
-			const tlpeGatewayId =
-				tlpeResult.tlpeTransactionId ?? extractTlpeTransactionIdFromCheckoutUrl(tlpeResult.link)
-			const tlpeExternalId = resolveTlpeCheckoutExternalId(tlpeGatewayId, intent.id)
-			const brandLabel = tlpeResolvedOption?.value ?? explicitPreference ?? null
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					...(tlpeExternalId ? { externalId: tlpeExternalId } : {}),
-					status: "processing",
-					metadata: {
-						targetLimitMb,
-						fromLimitMb: currentLimitMb,
-						checkoutUrl: tlpeResult.link,
-						qrCode: tlpeResult.link,
-						paymentBrandLabel: brandLabel,
-						paymentOptionCode: tlpeResolvedOption?.value ?? explicitPreference ?? null,
-					},
-					updatedAt: new Date(),
-				})
-				.where(eq(paymentIntents.id, intent.id))
-				.returning()
-
-			const shapedIntent = updated ?? intent
-			const current = await this.resolveCurrentLimitMb(ctx.userId)
-			return {
-				...this.shapeStatus(current, shapedIntent),
-				paymentIntentId: shapedIntent.id,
-				status: shapedIntent.status,
-			}
-		} catch (e) {
-			await db
-				.update(paymentIntents)
-				.set({ status: "failed", updatedAt: new Date() })
-				.where(eq(paymentIntents.id, intent.id))
-			const message = e instanceof Error ? e.message : "Could not create AltPayNet checkout"
-			this.log.error(`Upload limit payment create failed: ${message}`)
-			throw new ORPCError("BAD_GATEWAY", { message })
+		this.emitPaid(ctx.userId, paymentIntentId)
+		const nextLimit = await this.resolveCurrentLimitMb(ctx.userId)
+		const availableBalancePhp = await this.wallet.loadAvailableBalancePhp(ctx.userId)
+		return {
+			...this.shapeStatus(nextLimit, intent ?? null),
+			paymentIntentId,
+			status: "succeeded",
+			availableBalancePhp,
+			paid: true,
 		}
 	}
 }

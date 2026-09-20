@@ -77,6 +77,7 @@ import { hasFreshEnpPresenceAnchor } from "@/modules/v1/sessions/session-presenc
 import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
 
 import { AppointmentsService } from "../appointments/appointments.service"
+import { formatIenScheduleLabel } from "../appointments/lib/reschedule-ien-signer-slots"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { loadReviewRequestTitleForAppointment } from "../appointments/lib/review-request-instrument-title"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
@@ -88,6 +89,7 @@ import { FilesService } from "../files/files.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
 import { RegistryService } from "../registry/registry.service"
+import { ensureIenWitnessMeetingSignatureRequest } from "../sessions/lib/is-ien-quicksign-witness"
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
@@ -285,18 +287,6 @@ export class QuicksignService {
 		].join("\n")
 	}
 
-	private formatIenSigningScheduleLabel(
-		scheduledAt: Date | string | null | undefined
-	): string | null {
-		if (scheduledAt == null) return null
-		const date = scheduledAt instanceof Date ? scheduledAt : new Date(scheduledAt)
-		if (Number.isNaN(date.getTime())) return null
-		return date.toLocaleString("en-PH", {
-			dateStyle: "medium",
-			timeStyle: "short",
-		})
-	}
-
 	private async loadAppointmentSignerScheduleContext(appointmentId: string): Promise<{
 		slots: SessionSignerSlot[] | null
 		appointmentScheduledAt: Date | null
@@ -330,7 +320,7 @@ export class QuicksignService {
 			role,
 			occurrenceIndex,
 		})
-		return this.formatIenSigningScheduleLabel(fromSlot ?? ctx.appointmentScheduledAt)
+		return formatIenScheduleLabel(fromSlot ?? ctx.appointmentScheduledAt)
 	}
 
 	/**
@@ -505,6 +495,13 @@ export class QuicksignService {
 			"witness"
 		)
 		for (const [index, witness] of witnessInviteTargets.entries()) {
+			if (witness.userId) {
+				await ensureIenWitnessMeetingSignatureRequest({
+					appointmentId: args.appointmentId,
+					documentFileObjectId: args.documentFileObjectId,
+					userId: witness.userId,
+				})
+			}
 			const recipientName = `${witness.firstName} ${witness.lastName}`.trim() || witness.email
 			const invite = buildIenSigningTurnInviteEmail({
 				recipientName,

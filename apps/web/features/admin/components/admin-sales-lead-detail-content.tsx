@@ -8,16 +8,14 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type {
-	AdminSalesLead,
-	EnterpriseApplication,
-	EnterpriseApplicationDocumentType,
-	EnterpriseDeploymentMethod,
-	EnterpriseInHouseLegalTeamStatus,
-} from "@repo/contracts"
 import {
 	ENTERPRISE_APPLICATION_DOCUMENT_LABELS,
 	ENTERPRISE_APPLICATION_DOCUMENT_TYPES,
+	type AdminSalesLead,
+	type EnterpriseApplication,
+	type EnterpriseApplicationDocumentType,
+	type EnterpriseDeploymentMethod,
+	type EnterpriseInHouseLegalTeamStatus,
 } from "@repo/contracts"
 
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
@@ -41,13 +39,13 @@ import {
 import { Separator } from "@/core/components/ui/separator"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn } from "@/core/lib/utils"
+import { orpcClient } from "@/services/orpc/client"
 import {
 	useAdminSalesLeadQuery,
 	useUpdateAdminSalesLeadStatusMutation,
 } from "@/features/admin/api/admin.hooks"
 import { isEnterpriseFirmInterestLead } from "@/features/auth/register/lib/register-account-type"
 import { env } from "@/env"
-import { orpcClient } from "@/services/orpc/client"
 
 type SalesLeadStatus = AdminSalesLead["status"]
 type SalesLeadHelpTopic = AdminSalesLead["helpTopic"]
@@ -223,10 +221,7 @@ export function AdminSalesLeadDetailContent({
 		}
 	}
 
-	async function handleDownloadDocument(args: {
-		applicationId: string
-		doc: ApplicationDocument
-	}) {
+	async function handleDownloadDocument(args: { applicationId: string; doc: ApplicationDocument }) {
 		setBusyDocId(args.doc.id)
 		try {
 			const blob = await fetchDocumentBlob(
@@ -575,10 +570,7 @@ function EnterpriseApplicationFields({ application }: { application: EnterpriseA
 			<section className="space-y-3">
 				<SectionTitle>Part I — Company</SectionTitle>
 				<div className="grid gap-3 sm:grid-cols-2">
-					<Detail
-						label="Registered corporate name"
-						value={application.registeredCorporateName}
-					/>
+					<Detail label="Registered corporate name" value={application.registeredCorporateName} />
 					<Detail label="Trade / DBA name" value={application.tradeDbaName || "—"} />
 					<Detail
 						label="SEC / DTI registration number"
@@ -597,10 +589,7 @@ function EnterpriseApplicationFields({ application }: { application: EnterpriseA
 						label="Primary corporate website"
 						value={application.primaryCorporateWebsite || "—"}
 					/>
-					<Detail
-						label="Whitelisted email domains"
-						value={application.whitelistedEmailDomains}
-					/>
+					<Detail label="Whitelisted email domains" value={application.whitelistedEmailDomains} />
 				</div>
 			</section>
 
@@ -647,10 +636,7 @@ function EnterpriseApplicationFields({ application }: { application: EnterpriseA
 			<section className="space-y-3">
 				<SectionTitle>Part III — Scope</SectionTitle>
 				<div className="grid gap-3 sm:grid-cols-2">
-					<Detail
-						label="Estimated monthly volume"
-						value={application.estimatedMonthlyVolume}
-					/>
+					<Detail label="Estimated monthly volume" value={application.estimatedMonthlyVolume} />
 					<Detail
 						label="In-house legal team"
 						value={IN_HOUSE_LEGAL_LABELS[application.inHouseLegalTeamStatus]}
@@ -710,15 +696,9 @@ function EnterpriseApplicationFields({ application }: { application: EnterpriseA
 				<SectionTitle>Part V — Compliance & sign-off</SectionTitle>
 				<div className="grid gap-3 sm:grid-cols-2">
 					<Detail label="Printed signatory name" value={application.signatoryPrintedName} />
-					<Detail
-						label="Designated corporate title"
-						value={application.designatedCorporateTitle}
-					/>
+					<Detail label="Designated corporate title" value={application.designatedCorporateTitle} />
 					<Detail label="Signed date" value={application.signedAtDate} />
-					<Detail
-						label="Terms accepted at"
-						value={formatDateTime(application.acceptedTermsAt)}
-					/>
+					<Detail label="Terms accepted at" value={formatDateTime(application.acceptedTermsAt)} />
 					<div className="sm:col-span-2">
 						<p className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wider uppercase">
 							Signature

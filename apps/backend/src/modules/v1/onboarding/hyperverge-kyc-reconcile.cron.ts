@@ -1,27 +1,18 @@
-import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
+import { Injectable, Logger } from "@nestjs/common"
 import { Cron, CronExpression } from "@nestjs/schedule"
 
 import { DistributedLockService } from "@/common/distributed-lock/distributed-lock.service"
 
 import { HypervergeKycReconcileService } from "./hyperverge-kyc-reconcile.service"
 
-const BOOT_RECONCILE_DELAY_MS = 10_000
-
 @Injectable()
-export class HypervergeKycReconcileCron implements OnModuleInit {
+export class HypervergeKycReconcileCron {
 	private readonly log = new Logger(HypervergeKycReconcileCron.name)
 
 	constructor(
 		private readonly reconcile: HypervergeKycReconcileService,
 		private readonly locks: DistributedLockService
 	) {}
-
-	onModuleInit(): void {
-		const timer = setTimeout(() => {
-			void this.syncStuckKyc()
-		}, BOOT_RECONCILE_DELAY_MS)
-		timer.unref?.()
-	}
 
 	@Cron(CronExpression.EVERY_5_MINUTES)
 	async syncStuckKyc(): Promise<void> {

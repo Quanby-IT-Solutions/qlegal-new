@@ -144,6 +144,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "CTC Requests",
+		shortLabel: "CTC",
+		href: "/admin/ctc-requests" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Reports",
 		href: "/admin/payments" as Route,
 		roles: ["admin", "super_admin", "sub_org_admin"],
@@ -161,8 +167,8 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
-		label: "Sub-org tokens",
-		shortLabel: "Tokens",
+		label: "Sub-org Qredits",
+		shortLabel: "Qredits",
 		href: "/admin/tokens" as Route,
 		roles: ["sub_org_admin"],
 	},

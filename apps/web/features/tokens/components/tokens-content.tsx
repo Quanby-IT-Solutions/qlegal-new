@@ -519,8 +519,8 @@ export function TokensContent({
 												<span className="text-foreground font-medium">
 													1 Qredit per registered signer
 												</span>{" "}
-												(client, you, and witnesses). Recording and session length do not add
-												extra Qredits.
+												(client, you, and witnesses). Recording and session length do not add extra
+												Qredits.
 											</li>
 											<li>
 												Shortfall becomes <span className="text-foreground font-medium">debt</span>{" "}

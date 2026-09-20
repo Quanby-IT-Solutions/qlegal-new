@@ -66,6 +66,7 @@ export function formatIenScheduleLabel(
 	const date = scheduledAt instanceof Date ? scheduledAt : new Date(scheduledAt)
 	if (Number.isNaN(date.getTime())) return null
 	return date.toLocaleString("en-PH", {
+		timeZone: "Asia/Manila",
 		dateStyle: "medium",
 		timeStyle: "short",
 	})

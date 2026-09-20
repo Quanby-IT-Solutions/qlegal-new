@@ -10,8 +10,8 @@ import {
 	type DeclineDocumentReviewQuote,
 	type DocumentReviewClientKycId,
 	type DocumentReviewRequest,
-	type MeetingPaymentBrands,
 	type RejectDocumentReviewRequest,
+	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
 	type UploadLimitPaymentStatus,
 } from "@repo/contracts"
@@ -20,7 +20,6 @@ import { unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
 import {
 	readStoredTlpeCheckoutTransactionId,
 	readTlpeTransactionIdFromReturnUrl,
-	storeTlpeCheckoutTransactionId,
 } from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -31,6 +30,10 @@ const api = orpc as any
 
 function reviewNeedsLiveRefresh(request: DocumentReviewRequest | undefined): boolean {
 	if (!request) return false
+	if (request.status === "open" && request.offersOpenUntil) {
+		// Keep polling while marketplace is open so expired empty windows can be re-extended.
+		return true
+	}
 	if (request.status === "quote_sent") return true
 	if (request.status !== "approved" || request.approvedPath !== "meeting") return false
 	const slots = request.sessionSignerSlots ?? []
@@ -41,11 +44,16 @@ function reviewNeedsLiveRefresh(request: DocumentReviewRequest | undefined): boo
 export function useDocumentReviewRequestsQuery() {
 	return useQuery<DocumentReviewRequest[]>({
 		...api.documentReviewRequest.list.queryOptions({
-			staleTime: 10 * 1000,
+			staleTime: 5 * 1000,
 			refetchIntervalInBackground: false,
 			refetchOnWindowFocus: true,
 		}),
-		refetchInterval: query => (query.state.error ? false : 20_000),
+		refetchInterval: query => {
+			if (query.state.error) return false
+			const rows = query.state.data ?? []
+			const marketplaceLive = rows.some(reviewNeedsLiveRefresh)
+			return marketplaceLive ? 3_000 : 20_000
+		},
 	})
 }
 
@@ -71,8 +79,10 @@ export function useCreateDocumentReviewRequestMutation() {
 		mutationFn: async (input: CreateDocumentReviewRequest) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.create(input) as Promise<DocumentReviewRequest>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			// Do not await — mutateAsync waits on onSuccess, and list refetch can finish
+			// (showing the new upload) while the dialog stays stuck on Submitting.
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -83,8 +93,8 @@ export function useApproveDocumentReviewRequestMutation() {
 		mutationFn: async (input: ApproveDocumentReviewRequest) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.approve(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -95,8 +105,8 @@ export function useAdvanceDocumentReviewQuicksignMutation() {
 		mutationFn: async (reviewRequestId: string) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.advanceQuicksign({ id: reviewRequestId }),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -120,8 +130,8 @@ export function usePrepareReviewQuicksignSigningMutation() {
 				totalDocuments: number
 				allReady: boolean
 			}>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -132,8 +142,8 @@ export function useRejectDocumentReviewRequestMutation() {
 		mutationFn: async (input: RejectDocumentReviewRequest) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.reject(input) as Promise<DocumentReviewRequest>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -144,8 +154,8 @@ export function useCancelDocumentReviewRequestMutation() {
 		mutationFn: async (id: string) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.cancel({ id }) as Promise<DocumentReviewRequest>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -155,8 +165,8 @@ export function useSendDocumentReviewQuoteMutation() {
 	return useMutation({
 		mutationFn: async (input: SendDocumentReviewQuote) =>
 			(orpcClient as any).documentReviewRequest.sendQuote(input) as Promise<DocumentReviewRequest>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -166,8 +176,21 @@ export function useAcceptDocumentReviewQuoteMutation() {
 	return useMutation({
 		mutationFn: async (input: AcceptDocumentReviewQuote) =>
 			(orpcClient as any).documentReviewRequest.acceptQuote(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useSelectDocumentReviewOfferMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SelectDocumentReviewOffer) =>
+			(orpcClient as any).documentReviewRequest.selectOffer(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -180,8 +203,8 @@ export function useEnsureDocumentReviewQuoteAppointmentMutation() {
 				appointmentId: string
 				reviewRequest: DocumentReviewRequest
 			}>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -193,8 +216,8 @@ export function useDeclineDocumentReviewQuoteMutation() {
 			(orpcClient as any).documentReviewRequest.declineQuote(
 				input
 			) as Promise<DocumentReviewRequest>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -204,8 +227,8 @@ export function useClaimDocumentReviewRequestMutation() {
 	return useMutation({
 		mutationFn: async (id: string) =>
 			(orpcClient as any).documentReviewRequest.claim({ id }) as Promise<DocumentReviewRequest>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -260,7 +283,7 @@ export function useUploadLimitPaymentStatusQuery(options?: {
 		}),
 	})
 
-	const fetchStatus = React.useCallback(
+	const loadStatus = React.useCallback(
 		async (opts?: { syncFromRemote?: boolean }) => {
 			const search = typeof window !== "undefined" ? window.location.search : ""
 			const returningFromAltPayNet = isUploadLimitAltPayNetReturn(search)
@@ -282,14 +305,9 @@ export function useUploadLimitPaymentStatusQuery(options?: {
 					? { syncFromRemote: true }
 					: {}),
 			})
-			return queryClient.fetchQuery({
-				queryKey: statusQueryKey,
-				queryFn: async () =>
-					(orpcClient as any).documentReviewRequest.getUploadLimitPaymentStatus(
-						input
-					) as Promise<UploadLimitPaymentStatus>,
-				staleTime: 0,
-			})
+			return (orpcClient as any).documentReviewRequest.getUploadLimitPaymentStatus(
+				input
+			) as Promise<UploadLimitPaymentStatus>
 		},
 		[queryClient, statusQueryKey]
 	)
@@ -301,7 +319,7 @@ export function useUploadLimitPaymentStatusQuery(options?: {
 			}),
 		}),
 		queryKey: statusQueryKey,
-		queryFn: async () => fetchStatus(),
+		queryFn: () => loadStatus(),
 		enabled: options?.enabled !== false,
 		staleTime: 0,
 		refetchOnWindowFocus: true,
@@ -313,48 +331,40 @@ export function useUploadLimitPaymentStatusQuery(options?: {
 		},
 	})
 
-	return { ...query, syncFromRemote: () => fetchStatus({ syncFromRemote: true }) }
+	const syncFromRemote = React.useCallback(async () => {
+		const data = await loadStatus({ syncFromRemote: true })
+		queryClient.setQueryData(statusQueryKey, data)
+		return data
+	}, [loadStatus, queryClient, statusQueryKey])
+
+	return { ...query, syncFromRemote }
 }
 
-/** Invalidate/refetch upload-limit status after TLPE webhook or return sync. */
+/** Invalidate/refetch upload-limit status after wallet pay or legacy in-flight settlement. */
 export function useUploadLimitPaymentRealtimeSync(enabled = true) {
 	const queryClient = useQueryClient()
 	React.useEffect(() => {
 		if (!enabled) return
 		return subscribeQlegalEvent("document-review:upload-limit-payment-updated", () => {
 			void queryClient.invalidateQueries({
-				predicate: q =>
-					JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
+				predicate: q => JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
 			})
 		})
 	}, [enabled, queryClient])
 }
 
-export function useUploadLimitPaymentBrandsQuery(options?: { enabled?: boolean }) {
-	return useQuery<MeetingPaymentBrands>({
-		...api.documentReviewRequest.listUploadLimitPaymentBrands.queryOptions({}),
-		enabled: options?.enabled !== false,
-		staleTime: 60_000,
-	})
-}
-
-export function useCreateUploadLimitPaymentMutation() {
+export function usePayUploadLimitWithWalletMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: {
-			targetLimitMb: 25 | 50
-			paymentOptionCode?: string
-		}) =>
-			(orpcClient as any).documentReviewRequest.createUploadLimitPayment(input) as Promise<
-				CreateUploadLimitPaymentResult
-			>,
-		onSuccess: async result => {
-			if (result.paymentIntentId) {
-				storeTlpeCheckoutTransactionId(result.paymentIntentId, result.checkoutUrl)
-			}
+		mutationFn: async (input: { targetLimitMb: 25 | 50 }) =>
+			(orpcClient as any).documentReviewRequest.payUploadLimitWithWallet(
+				input
+			) as Promise<CreateUploadLimitPaymentResult>,
+		onSuccess: async () => {
 			await queryClient.invalidateQueries({
 				predicate: q =>
-					JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
+					JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus") ||
+					JSON.stringify(q.queryKey).includes("wallet"),
 			})
 		},
 	})

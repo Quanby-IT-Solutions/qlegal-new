@@ -7,8 +7,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
-import type { DocumentUploadLimitMb, NotaryDirectoryEntry, UserProfile } from "@repo/contracts"
-import { DOCUMENT_UPLOAD_LIMIT_BASE_MB } from "@repo/contracts"
+import {
+	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
+	type DocumentUploadLimitMb,
+	type NotaryDirectoryEntry,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
@@ -112,8 +116,9 @@ export function PrincipalUploadDocumentForm({
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
-	const [uploadLimitMb, setUploadLimitMb] =
-		React.useState<DocumentUploadLimitMb>(DOCUMENT_UPLOAD_LIMIT_BASE_MB)
+	const [uploadLimitMb, setUploadLimitMb] = React.useState<DocumentUploadLimitMb>(
+		DOCUMENT_UPLOAD_LIMIT_BASE_MB
+	)
 	const [uploadLimitPaymentIntentId, setUploadLimitPaymentIntentId] = React.useState<string | null>(
 		null
 	)
@@ -200,10 +205,10 @@ export function PrincipalUploadDocumentForm({
 					displayName: doc.displayName,
 				})),
 				proposedSlots: [],
-				...(uploadLimitPaymentIntentId
-					? { uploadLimitPaymentIntentId }
-					: {}),
+				...(uploadLimitPaymentIntentId ? { uploadLimitPaymentIntentId } : {}),
 			})
+			// Close immediately after create resolves — do not wait on navigation compile.
+			onSubmitted?.()
 			toast.success(
 				lockedEnp
 					? `Document sent to ${lockedEnp.displayName}.`
@@ -215,10 +220,7 @@ export function PrincipalUploadDocumentForm({
 								: "Consultation request submitted. A certified lawyer will contact you through Quanby Legal."
 							: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
 			)
-			if (onSubmitted) {
-				onSubmitted()
-			}
-			router.push(resolveCreatedDocumentReviewRedirectHref(created))
+			void router.push(resolveCreatedDocumentReviewRedirectHref(created))
 		} catch (error) {
 			toast.error(mutationErrorMessage(error))
 		}

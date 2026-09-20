@@ -100,9 +100,7 @@ describe("getMeetingEnpKycIdForParticipant", () => {
 
 	it("returns empty payload when ENP has no HyperVerge txn", async () => {
 		mockSelectLimit([{ id: "apt_1", enpUserId: "enp_1", clientUserId: "client_1" }])
-		mockSelectLimit([
-			{ governmentIdType: "Philippine National ID", latestHypervergeTxnId: null },
-		])
+		mockSelectLimit([{ governmentIdType: "Philippine National ID", latestHypervergeTxnId: null }])
 
 		const result: MeetingEnpKycId = await getMeetingEnpKycIdForParticipant({
 			ctx: { userId: "client_1" } as never,
@@ -121,9 +119,7 @@ describe("getMeetingEnpKycIdForParticipant", () => {
 
 	it("returns signed front image for a meeting client", async () => {
 		mockSelectLimit([{ id: "apt_1", enpUserId: "enp_1", clientUserId: "client_1" }])
-		mockSelectLimit([
-			{ governmentIdType: "Driver's License", latestHypervergeTxnId: "txn_1" },
-		])
+		mockSelectLimit([{ governmentIdType: "Driver's License", latestHypervergeTxnId: "txn_1" }])
 		mockSelectLimit([
 			{
 				userId: "enp_1",

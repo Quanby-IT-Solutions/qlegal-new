@@ -136,6 +136,15 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.selectOffer)
+	async selectOffer(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.selectOffer).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.selectOffer(qlegal, input)
+		})
+	}
+
 	@Implement(v1.documentReviewRequest.ensureQuoteAppointment)
 	async ensureQuoteAppointment(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.ensureQuoteAppointment).handler(
@@ -205,24 +214,13 @@ export class DocumentReviewRequestsController {
 		)
 	}
 
-	@Implement(v1.documentReviewRequest.listUploadLimitPaymentBrands)
-	async listUploadLimitPaymentBrands(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.documentReviewRequest.listUploadLimitPaymentBrands).handler(
-			async ({ context }) => {
-				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session, req)
-				return this.uploadLimitPayment.listPaymentBrands(qlegal)
-			}
-		)
-	}
-
-	@Implement(v1.documentReviewRequest.createUploadLimitPayment)
-	async createUploadLimitPayment(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.documentReviewRequest.createUploadLimitPayment).handler(
+	@Implement(v1.documentReviewRequest.payUploadLimitWithWallet)
+	async payUploadLimitWithWallet(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.payUploadLimitWithWallet).handler(
 			async ({ input, context }) => {
 				requireAuthSession(session)
 				const qlegal = resolveQlegalContext(context, session, req)
-				return this.uploadLimitPayment.createPayment(qlegal, input)
+				return this.uploadLimitPayment.payWithWallet(qlegal, input)
 			}
 		)
 	}

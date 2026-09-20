@@ -25,7 +25,6 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { BookingQuotePaymentContent } from "@/features/appointments/components/booking-quote-payment-content"
-import type { BookingQuoteOnlineFacilityPreview } from "@/features/appointments/components/booking-quote-payment-panel"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
@@ -82,13 +81,7 @@ export function DocumentReviewQuoteDialog({
 	const [quoteAppointmentId, setQuoteAppointmentId] = React.useState<string | null>(null)
 	const [paymentAppointment, setPaymentAppointment] = React.useState<Appointment | null>(null)
 	const [selectedSlot, setSelectedSlot] = React.useState("")
-	const [onlineFacility, setOnlineFacility] =
-		React.useState<BookingQuoteOnlineFacilityPreview | null>(null)
 	const ensureAttemptedForRef = React.useRef<string | null>(null)
-
-	React.useEffect(() => {
-		if (!open) setOnlineFacility(null)
-	}, [open])
 
 	const quotedLines = request?.files ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
@@ -96,7 +89,8 @@ export function DocumentReviewQuoteDialog({
 	const offeredSlots = request?.quoteProposedSlots ?? []
 	const requiresSlot = offeredSlots.length > 0
 	const slotReady = !requiresSlot || Boolean(selectedSlot)
-	const canPreparePayment = open && mode === "review" && feeRequired && slotReady && Boolean(request)
+	const canPreparePayment =
+		open && mode === "review" && feeRequired && slotReady && Boolean(request)
 	const aptQ = useAppointmentQuery(
 		canPreparePayment ? (quoteAppointmentId ?? undefined) : undefined
 	)
@@ -119,7 +113,7 @@ export function DocumentReviewQuoteDialog({
 		? computeQuotationPesoPreview({
 				notarialFeePhp: quotation.notarialFeePhp,
 				qreditsConsumed: quotation.qreditsConsumed,
-				onlineFacilityFeePhp: onlineFacility?.processingFeePhp ?? 0,
+				onlineFacilityFeePhp: 0,
 			}).totalPhp
 		: quoteTotalPhp
 	const quoteFeeBasePhp = quotation
@@ -344,9 +338,7 @@ export function DocumentReviewQuoteDialog({
 									<p className="text-sm font-medium">Available times</p>
 									<RadioGroup
 										value={selectedSlot}
-										onValueChange={value =>
-											setSelectedSlot(typeof value === "string" ? value : "")
-										}
+										onValueChange={value => setSelectedSlot(typeof value === "string" ? value : "")}
 									>
 										{offeredSlots.map(slot => (
 											<label
@@ -364,16 +356,11 @@ export function DocumentReviewQuoteDialog({
 							{quotedLines.length > 0 ? (
 								<ul className="space-y-2">
 									{quotedLines.map(line => (
-										<li
-											key={line.fileObjectId}
-											className="space-y-3 rounded-lg border p-3 text-sm"
-										>
+										<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
 											<div className="flex items-start justify-between gap-3">
 												<div className="min-w-0 flex-1 space-y-2 text-left">
 													<div>
-														<p className="truncate font-medium">
-															{line.displayName ?? "Document"}
-														</p>
+														<p className="truncate font-medium">{line.displayName ?? "Document"}</p>
 														<p className="text-muted-foreground text-xs">
 															{line.notarizationType
 																? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
@@ -420,8 +407,8 @@ export function DocumentReviewQuoteDialog({
 									isEstimate={false}
 									isConsultation={quotation.isConsultation}
 									signerCountLabel={quotation.signerCountLabel}
-									onlineFacilityFeePhp={onlineFacility?.processingFeePhp ?? 0}
-									onlineFacilityHint={onlineFacility?.processingFeeLabel}
+									onlineFacilityFeePhp={0}
+									onlineFacilityHint={null}
 								/>
 							) : (
 								<p className="text-left text-sm font-semibold tabular-nums">
@@ -448,7 +435,6 @@ export function DocumentReviewQuoteDialog({
 									hideFeeBreakdown
 									quoteFeeBasePhp={quoteFeeBasePhp}
 									onConfirmed={handlePaymentConfirmed}
-									onOnlineFacilityPreviewChange={setOnlineFacility}
 									idPrefix="review-quote-pay"
 									onAcceptCash={
 										!isVideoMeeting

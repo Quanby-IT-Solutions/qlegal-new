@@ -19,6 +19,7 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/documen
 import { GoogleCalendarService } from "@/modules/v1/google-calendar/google-calendar.service"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
+import { SubOrgTokensService } from "@/modules/v1/sub-org-tokens/sub-org-tokens.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
@@ -39,6 +40,8 @@ export class PaymentTlpeWebhookService {
 		private readonly wallet: WalletService,
 		@Inject(forwardRef(() => TokensService))
 		private readonly tokens: TokensService,
+		@Inject(forwardRef(() => SubOrgTokensService))
+		private readonly subOrgTokens: SubOrgTokensService,
 		@Inject(forwardRef(() => getDocumentReviewRequestsService()))
 		private readonly documentReviewRequests: InstanceType<
 			ReturnType<typeof getDocumentReviewRequestsService>
@@ -182,6 +185,21 @@ export class PaymentTlpeWebhookService {
 			return
 		}
 
+		if (intent.purpose === "wallet_topup") {
+			const succeededIntent = alreadySucceeded
+				? intent
+				: {
+						...intent,
+						status: "succeeded" as const,
+					}
+			await this.wallet.creditFromSucceededTopUp(succeededIntent)
+			this.events.emitToUser(intent.userId, "wallet:topup-updated", {
+				paymentIntentId: intent.id,
+				status: "succeeded" as const,
+			})
+			return
+		}
+
 		if (intent.purpose === "document_upload_limit") {
 			if (alreadySucceeded) return
 			this.events.emitToUser(intent.userId, "document-review:upload-limit-payment-updated", {
@@ -192,9 +210,13 @@ export class PaymentTlpeWebhookService {
 		}
 
 		if (intent.purpose === "sub_org_token_allocation") {
-			this.log.warn(
-				`Ignoring TLPE intent ${intent.id} with purpose sub_org_token_allocation; firm restock is offline bank transfer only`
-			)
+			const succeededIntent = alreadySucceeded
+				? intent
+				: {
+						...intent,
+						status: "succeeded" as const,
+					}
+			await this.subOrgTokens.creditFromSucceededAllocation(succeededIntent)
 			return
 		}
 

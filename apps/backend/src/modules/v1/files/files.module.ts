@@ -4,6 +4,7 @@ import { env } from "@/config/env.config"
 import { FileObjectTenancyGuard } from "@/shared/guards/file-object-tenancy.guard"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 
+import { AiCompressionAgentService } from "./ai-compression-agent.service"
 import { createFileStorageAdapter, FILE_STORAGE_ADAPTER } from "./file-storage.adapter"
 import { FilesController } from "./files.controller"
 import { FilesService } from "./files.service"
@@ -13,6 +14,7 @@ import { FilesService } from "./files.service"
 	exports: [FilesService],
 	providers: [
 		FilesService,
+		AiCompressionAgentService,
 		FileObjectTenancyGuard,
 		QlegalSessionGuard,
 		{

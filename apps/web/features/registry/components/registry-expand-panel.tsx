@@ -7,7 +7,6 @@ import { toast } from "sonner"
 
 import { IEN_ATTESTATION_ROLE_LABELS, type EnbAccessRequest } from "@repo/contracts"
 
-import { Badge } from "@/core/components/ui/badge"
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -18,11 +17,13 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/core/components/ui/alert-dialog"
+import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
+	registryNotarizedPdfFetchOptions,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { env } from "@/env"
@@ -209,7 +210,7 @@ export function RegistryExpandPanel({
 		if (canProxyNotarizedPdf) {
 			setOpeningPdf(true)
 			try {
-				await viewNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
+				await viewNotarizedPdfFromApiUrl(viewHref, registryNotarizedPdfFetchOptions)
 			} catch (e) {
 				const message = notarizedPdfOpenErrorMessage(e)
 				if (message) toast.error(message)
@@ -227,7 +228,11 @@ export function RegistryExpandPanel({
 		if (canProxyNotarizedPdf) {
 			setOpeningPdf(true)
 			try {
-				await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName, { bypassCache: true })
+				await downloadNotarizedPdfFromApiUrl(
+					downloadHref,
+					downloadName,
+					registryNotarizedPdfFetchOptions
+				)
 			} catch (e) {
 				const message = notarizedPdfOpenErrorMessage(e)
 				if (message) toast.error(message)
@@ -279,10 +284,7 @@ export function RegistryExpandPanel({
 							</Badge>
 						) : null}
 						{isVoid ? (
-							<Badge
-								variant="outline"
-								className="border-destructive/40 text-destructive text-xs"
-							>
+							<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
 								Void
 							</Badge>
 						) : null}
@@ -308,10 +310,7 @@ export function RegistryExpandPanel({
 						</Badge>
 					) : null}
 					{isVoid ? (
-						<Badge
-							variant="outline"
-							className="border-destructive/40 text-destructive text-xs"
-						>
+						<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
 							Void
 						</Badge>
 					) : null}

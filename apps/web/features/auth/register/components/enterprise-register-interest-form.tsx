@@ -10,8 +10,8 @@ import { Input } from "@/core/components/ui/input"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import { SignupLegalConsent } from "@/features/auth/components/signup-legal-consent"
 import { orpcClient } from "@/services/orpc/client"
+import { SignupLegalConsent } from "@/features/auth/components/signup-legal-consent"
 
 import { EnterpriseRegisterInterestSchema } from "../api/enterprise-register-interest.schema"
 import { buildEnterpriseFirmInterestDetails } from "../lib/register-account-type"
@@ -95,7 +95,8 @@ export function EnterpriseRegisterInterestForm({
 				form.reset()
 				setHasConsented(false)
 				toast.success("Thanks — we received your firm details.", {
-					description: "Our sales team will follow up. Superadmin will create your firm after that.",
+					description:
+						"Our sales team will follow up. Superadmin will create your firm after that.",
 				})
 			} catch (error) {
 				toast.error(getOrpcMutationErrorMessage(error))
@@ -112,7 +113,7 @@ export function EnterpriseRegisterInterestForm({
 				data-testid="enterprise-register-interest-success"
 			>
 				<RegisterAccountTypeBack onBack={onBack} />
-				<div className="border-border/80 bg-muted/40 dark:border-white/12 dark:bg-white/5 space-y-2 rounded-lg border p-4">
+				<div className="border-border/80 bg-muted/40 space-y-2 rounded-lg border p-4 dark:border-white/12 dark:bg-white/5">
 					<p className="text-foreground text-sm font-semibold">Request received</p>
 					<p className="text-muted-foreground text-sm leading-relaxed dark:text-white/60">
 						We saved your firm details as a sales inquiry. Our team will contact you — this is not
@@ -128,7 +129,10 @@ export function EnterpriseRegisterInterestForm({
 	}
 
 	return (
-		<div className={cn("flex flex-col gap-3", className)} data-testid="enterprise-register-interest-form">
+		<div
+			className={cn("flex flex-col gap-3", className)}
+			data-testid="enterprise-register-interest-form"
+		>
 			<RegisterAccountTypeBack onBack={onBack} />
 			<p className="text-muted-foreground text-xs leading-relaxed dark:text-white/55">
 				Share contact and firm details for a sales-led Enterprise setup (&gt;5,000 Qredits minimum).
