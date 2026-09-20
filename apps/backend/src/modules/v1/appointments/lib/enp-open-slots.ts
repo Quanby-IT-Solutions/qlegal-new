@@ -1,0 +1,115 @@
+/** Fixed open-slot length for firm offline scheduling. */
+export const ENP_OPEN_SLOT_DURATION_MINUTES = 30 as const
+
+/** Weekday business hours in the ENP calendar timezone. */
+export const ENP_BUSINESS_HOUR_START = 9 as const
+export const ENP_BUSINESS_HOUR_END = 17 as const
+
+export const ENP_OPEN_SLOTS_DEFAULT_TIME_ZONE = "Asia/Manila" as const
+
+/** Max booking horizon for open-slot listing. */
+export const ENP_OPEN_SLOTS_MAX_DAYS = 14 as const
+
+export type BusyPeriod = { start: string; end: string }
+
+const WEEKDAY_SHORT = new Set(["Mon", "Tue", "Wed", "Thu", "Fri"])
+
+function zonedParts(
+	instantMs: number,
+	timeZone: string
+): { weekday: string; hour: number; minute: number } {
+	const parts = new Intl.DateTimeFormat("en-US", {
+		timeZone,
+		weekday: "short",
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+	}).formatToParts(new Date(instantMs))
+
+	const map = Object.fromEntries(parts.map(p => [p.type, p.value])) as Record<string, string>
+	return {
+		weekday: map.weekday ?? "",
+		hour: Number(map.hour),
+		minute: Number(map.minute),
+	}
+}
+
+function overlapsBusy(
+	slotStartMs: number,
+	slotEndMs: number,
+	busy: BusyPeriod[]
+): boolean {
+	return busy.some(period => {
+		const busyStart = Date.parse(period.start)
+		const busyEnd = Date.parse(period.end)
+		if (!Number.isFinite(busyStart) || !Number.isFinite(busyEnd)) return false
+		return slotStartMs < busyEnd && slotEndMs > busyStart
+	})
+}
+
+/**
+ * Generate weekday open slots between `fromMs` and `toMs` (exclusive end),
+ * subtracting busy intervals and already-booked appointment starts.
+ */
+export function generateEnpOpenSlots(input: {
+	fromMs: number
+	toMs: number
+	nowMs?: number
+	timeZone?: string
+	slotDurationMinutes?: number
+	busy?: BusyPeriod[]
+	/** Existing appointment start times to exclude (ISO). */
+	bookedStarts?: string[]
+}): string[] {
+	const nowMs = input.nowMs ?? Date.now()
+	const timeZone = input.timeZone?.trim() || ENP_OPEN_SLOTS_DEFAULT_TIME_ZONE
+	const durationMs = (input.slotDurationMinutes ?? ENP_OPEN_SLOT_DURATION_MINUTES) * 60_000
+	const busy = input.busy ?? []
+	const bookedStarts = new Set(
+		(input.bookedStarts ?? [])
+			.map(iso => Date.parse(iso))
+			.filter(ms => Number.isFinite(ms))
+	)
+
+	const stepMs = durationMs
+	/** Align to slot grid on the UTC timeline (good enough for 30-min steps). */
+	const startAligned = Math.ceil(Math.max(input.fromMs, nowMs) / stepMs) * stepMs
+	const slots: string[] = []
+
+	for (let t = startAligned; t + durationMs <= input.toMs; t += stepMs) {
+		if (t < nowMs) continue
+		const parts = zonedParts(t, timeZone)
+		if (!WEEKDAY_SHORT.has(parts.weekday)) continue
+		if (parts.hour < ENP_BUSINESS_HOUR_START || parts.hour >= ENP_BUSINESS_HOUR_END) continue
+		if (parts.hour === ENP_BUSINESS_HOUR_END - 1 && parts.minute > 0 && durationMs > 30 * 60_000) {
+			continue
+		}
+		/** Slot must finish by end of business day in local hour terms. */
+		const endParts = zonedParts(t + durationMs - 1, timeZone)
+		if (endParts.hour >= ENP_BUSINESS_HOUR_END && endParts.weekday === parts.weekday) continue
+
+		if (bookedStarts.has(t)) continue
+		if (overlapsBusy(t, t + durationMs, busy)) continue
+
+		slots.push(new Date(t).toISOString())
+	}
+
+	return slots
+}
+
+export function resolveOpenSlotsWindow(input: {
+	from?: string
+	to?: string
+	nowMs?: number
+}): { fromMs: number; toMs: number } {
+	const nowMs = input.nowMs ?? Date.now()
+	const fromMs = input.from ? Date.parse(input.from) : nowMs
+	const maxTo = fromMs + ENP_OPEN_SLOTS_MAX_DAYS * 24 * 60 * 60_000
+	let toMs = input.to ? Date.parse(input.to) : maxTo
+	if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) {
+		return { fromMs: nowMs, toMs: nowMs + ENP_OPEN_SLOTS_MAX_DAYS * 24 * 60 * 60_000 }
+	}
+	if (toMs <= fromMs) toMs = maxTo
+	if (toMs > maxTo) toMs = maxTo
+	return { fromMs, toMs }
+}
