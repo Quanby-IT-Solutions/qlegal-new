@@ -216,8 +216,30 @@ export function getQlegalSocket(): Socket {
 		}
 	}
 
-	instance.on("connect", () => setConnected(true))
-	instance.on("disconnect", () => setConnected(false))
+	let presencePingTimer: ReturnType<typeof setInterval> | null = null
+	const stopPresencePing = () => {
+		if (presencePingTimer) {
+			clearInterval(presencePingTimer)
+			presencePingTimer = null
+		}
+	}
+	const startPresencePing = () => {
+		stopPresencePing()
+		/** Keep ENP lastSeenAt fresh while the app tab is open (server throttles DB writes). */
+		presencePingTimer = setInterval(() => {
+			if (instance.connected) instance.emit("ping")
+		}, 45_000)
+		if (instance.connected) instance.emit("ping")
+	}
+
+	instance.on("connect", () => {
+		setConnected(true)
+		startPresencePing()
+	})
+	instance.on("disconnect", () => {
+		stopPresencePing()
+		setConnected(false)
+	})
 	instance.io.on("reconnect", attempt => {
 		logWsLifecycle("reconnect", { attempt })
 		// Socket.IO room memberships are per-connection — re-join after reconnect.

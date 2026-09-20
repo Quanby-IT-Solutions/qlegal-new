@@ -1255,8 +1255,17 @@ export class DocumentReviewRequestsService {
 		const quoteSignerRoles = isConsultation
 			? defaultSessionSignerRoles(2)
 			: deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+		const clientProposedSlot = Array.isArray(row.proposedSlots)
+			? row.proposedSlots.find(
+					(iso): iso is string => typeof iso === "string" && !Number.isNaN(Date.parse(iso))
+				)
+			: undefined
 		const quoteFallbackSchedule = (
-			quoteProposedSlots[0] ? new Date(quoteProposedSlots[0]) : new Date()
+			quoteProposedSlots[0]
+				? new Date(quoteProposedSlots[0])
+				: clientProposedSlot
+					? new Date(clientProposedSlot)
+					: new Date()
 		).toISOString()
 		const quoteSignerSlots: SessionSignerSlot[] = isConsultation
 			? resolveLineSessionSignerSlots({
@@ -3159,7 +3168,7 @@ export class DocumentReviewRequestsService {
 			row =>
 				row.status === "open" &&
 				!row.enpUserId &&
-				row.offersOpenUntil != null &&
+				row.offersOpenUntil !== null &&
 				row.offersOpenUntil.getTime() <= now
 		)
 		if (toExtend.length === 0) return rows
