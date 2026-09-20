@@ -583,10 +583,7 @@ export function DocumentReviewCard({
 						) : null}
 
 						{showMarketplaceCountdown ? (
-							<MarketplaceOfferCountdown
-								offersOpenUntil={r.offersOpenUntil}
-								isEnp={isEnp}
-							/>
+							<MarketplaceOfferCountdown offersOpenUntil={r.offersOpenUntil} isEnp={isEnp} />
 						) : null}
 
 						{r.status === "open" ? (
@@ -684,10 +681,7 @@ export function DocumentReviewCard({
 					</div>
 
 					{showMarketplaceCountdown ? (
-						<MarketplaceOfferCountdown
-							offersOpenUntil={r.offersOpenUntil}
-							isEnp={isEnp}
-						/>
+						<MarketplaceOfferCountdown offersOpenUntil={r.offersOpenUntil} isEnp={isEnp} />
 					) : null}
 
 					{r.status === "open" && (

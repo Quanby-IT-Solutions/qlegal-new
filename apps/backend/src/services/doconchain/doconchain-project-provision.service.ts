@@ -204,8 +204,7 @@ export class DoconchainProjectProvisionService {
 		}
 		/** New Initiate Signing / meeting project create — mint once for the session (DB upsert). */
 		const remintForSigningSession =
-			args.logContext === "quicksign.initiateSigningProject" ||
-			args.logContext === "meeting.upload"
+			args.logContext === "quicksign.initiateSigningProject" || args.logContext === "meeting.upload"
 		const maxCreateAttempts = 2
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
 		let membershipEnsured = false
