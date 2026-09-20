@@ -238,7 +238,7 @@ export function WalletTopUpDialog({
 					</div>
 
 					{paid ? (
-						<p className="border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-500/15 dark:text-emerald-200 rounded-lg border px-3 py-2 text-sm">
+						<p className="rounded-lg border border-emerald-600/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-500/15 dark:text-emerald-200">
 							Top-up complete · {formatPhp(status?.amountPhp ?? amountPhp)}
 						</p>
 					) : null}

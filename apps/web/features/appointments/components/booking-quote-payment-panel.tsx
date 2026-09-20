@@ -260,14 +260,11 @@ export function BookingQuotePaymentPanel({
 									void statusQ.refetch()
 									if (result?.fullyCovered) onPaid?.()
 								},
-								e =>
-									toast.error(getOrpcMutationErrorMessage(e, "Could not pay with wallet."))
+								e => toast.error(getOrpcMutationErrorMessage(e, "Could not pay with wallet."))
 							)
 						}}
 					>
-						{applyWallet.isPending
-							? "Paying…"
-							: `Pay with wallet · ${formatPhp(amountDuePhp)}`}
+						{applyWallet.isPending ? "Paying…" : `Pay with wallet · ${formatPhp(amountDuePhp)}`}
 					</Button>
 				) : null}
 

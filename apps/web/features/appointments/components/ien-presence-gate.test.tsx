@@ -56,10 +56,7 @@ vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({
 		livenessVerified: boolean
 		geolocationTimeoutMs?: number
 	}) => (
-		<div
-			data-testid="location-gate"
-			data-geolocation-timeout-ms={geolocationTimeoutMs ?? ""}
-		>
+		<div data-testid="location-gate" data-geolocation-timeout-ms={geolocationTimeoutMs ?? ""}>
 			{livenessVerified ? "Location unlocked" : "Location locked"}
 		</div>
 	),

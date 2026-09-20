@@ -186,7 +186,9 @@ export function useSelectDocumentReviewOfferMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: SelectDocumentReviewOffer) =>
-			(orpcClient as any).documentReviewRequest.selectOffer(input) as Promise<DocumentReviewRequest>,
+			(orpcClient as any).documentReviewRequest.selectOffer(
+				input
+			) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
@@ -345,8 +347,7 @@ export function useUploadLimitPaymentRealtimeSync(enabled = true) {
 		if (!enabled) return
 		return subscribeQlegalEvent("document-review:upload-limit-payment-updated", () => {
 			void queryClient.invalidateQueries({
-				predicate: q =>
-					JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
+				predicate: q => JSON.stringify(q.queryKey).includes("getUploadLimitPaymentStatus"),
 			})
 		})
 	}, [enabled, queryClient])
@@ -356,9 +357,9 @@ export function usePayUploadLimitWithWalletMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: { targetLimitMb: 25 | 50 }) =>
-			(orpcClient as any).documentReviewRequest.payUploadLimitWithWallet(input) as Promise<
-				CreateUploadLimitPaymentResult
-			>,
+			(orpcClient as any).documentReviewRequest.payUploadLimitWithWallet(
+				input
+			) as Promise<CreateUploadLimitPaymentResult>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
 				predicate: q =>

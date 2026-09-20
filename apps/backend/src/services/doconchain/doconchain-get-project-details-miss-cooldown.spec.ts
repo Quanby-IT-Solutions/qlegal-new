@@ -102,11 +102,12 @@ describe("DoconchainAdapterService getProjectDetails miss cooldown", () => {
 		expect(callsAfterMiss).toBeGreaterThan(0)
 
 		fetchSpy.mockReset()
-		fetchSpy.mockImplementation(async () =>
-			({
-				ok: true,
-				json: async () => okProjectJson(),
-			}) as Response
+		fetchSpy.mockImplementation(
+			async () =>
+				({
+					ok: true,
+					json: async () => okProjectJson(),
+				}) as Response
 		)
 
 		const recovered = await service.getProjectDetails({

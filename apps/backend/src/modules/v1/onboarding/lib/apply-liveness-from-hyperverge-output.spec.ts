@@ -1,3 +1,9 @@
+import {
+	applyLivenessDecisionFromHypervergeOutput,
+	isLivenessWebhookDeferredStatus,
+} from "./apply-liveness-from-hyperverge-output"
+import { resetLivenessOutputCooldownForTests } from "./liveness-output-cooldown"
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
@@ -36,12 +42,6 @@ jest.mock("@/services/hyperverge/hyperverge-liveness.service", () => ({
 	},
 	HypervergeLivenessService: class {},
 }))
-
-import {
-	applyLivenessDecisionFromHypervergeOutput,
-	isLivenessWebhookDeferredStatus,
-} from "./apply-liveness-from-hyperverge-output"
-import { resetLivenessOutputCooldownForTests } from "./liveness-output-cooldown"
 
 const richDecision = {
 	isLive: true,
@@ -158,20 +158,23 @@ describe("applyLivenessDecisionFromHypervergeOutput", () => {
 	})
 
 	it("persists session liveness when no daily row exists", async () => {
-		mockDb.select
-			.mockReturnValueOnce(selectChain([]))
-			.mockReturnValueOnce(
-				selectChain([
-					{
-						id: "sess-1",
-						status: "pending",
-						decisionJson: null,
-						transactionId: "LIVENESS_2",
-					},
-				])
-			)
+		mockDb.select.mockReturnValueOnce(selectChain([])).mockReturnValueOnce(
+			selectChain([
+				{
+					id: "sess-1",
+					status: "pending",
+					decisionJson: null,
+					transactionId: "LIVENESS_2",
+				},
+			])
+		)
 		getWorkflowOutput.mockResolvedValue({
-			decision: { ...richDecision, isApproved: false, message: "No live face", summaryAction: "fail" },
+			decision: {
+				...richDecision,
+				isApproved: false,
+				message: "No live face",
+				summaryAction: "fail",
+			},
 			raw: {},
 		})
 

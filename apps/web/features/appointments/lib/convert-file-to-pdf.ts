@@ -88,9 +88,8 @@ export function validateMeetingDocumentSourceFile(
 }
 
 async function imageToPdfFile(file: File): Promise<File> {
-	const { runAiCompressionAgentClient } = await import(
-		"@/features/document-compression/lib/ai-compression-agent"
-	)
+	const { runAiCompressionAgentClient } =
+		await import("@/features/document-compression/lib/ai-compression-agent")
 	const { file: optimized } = await runAiCompressionAgentClient(file)
 	if (optimized.type === "application/pdf") return optimized
 
@@ -209,9 +208,8 @@ export async function ensureMeetingDocumentPdf(
 							lastModified: file.lastModified,
 						})
 					: file
-			const { runAiCompressionAgentClient } = await import(
-				"@/features/document-compression/lib/ai-compression-agent"
-			)
+			const { runAiCompressionAgentClient } =
+				await import("@/features/document-compression/lib/ai-compression-agent")
 			const { file: optimized } = await runAiCompressionAgentClient(normalized)
 			if (optimized.size > limit) {
 				throw new MeetingDocumentConversionError(

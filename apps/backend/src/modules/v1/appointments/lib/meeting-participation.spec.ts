@@ -2,8 +2,8 @@ import { ORPCError } from "@orpc/server"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { isMeetingSigningParticipant } from "@/modules/v1/sessions/lib/is-assigned-meeting-signer"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import { isMeetingSigningParticipant } from "@/modules/v1/sessions/lib/is-assigned-meeting-signer"
 
 import { assertMeetingParticipantAccess } from "./meeting-participation"
 

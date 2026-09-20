@@ -699,10 +699,7 @@ export class SessionLivenessService {
 		}
 
 		try {
-			await applyLivenessDecisionFromHypervergeOutput(
-				{ liveness: this.hypervergeLiveness },
-				tid
-			)
+			await applyLivenessDecisionFromHypervergeOutput({ liveness: this.hypervergeLiveness }, tid)
 		} catch (e) {
 			this.logger.warn(
 				`Liveness Output/Logs enrich failed for ${tid}: ${e instanceof Error ? e.message : String(e)}`

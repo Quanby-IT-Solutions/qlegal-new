@@ -2,18 +2,16 @@ import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 
-import type {
-	CreateUploadLimitPaymentResult,
-	DocumentUploadLimitMb,
-	DocumentUploadLimitTargetMb,
-	PayUploadLimitWithWalletInput,
-	UploadLimitPaymentStatus,
-} from "@repo/contracts"
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	normalizeDocumentUploadLimitMb,
 	resolveUploadLimitUpgradePricePhp,
 	uploadLimitUpgradeOptions,
+	type CreateUploadLimitPaymentResult,
+	type DocumentUploadLimitMb,
+	type DocumentUploadLimitTargetMb,
+	type PayUploadLimitWithWalletInput,
+	type UploadLimitPaymentStatus,
 } from "@repo/contracts"
 import { paymentIntents } from "@repo/db/schema"
 
@@ -62,7 +60,8 @@ export class DocumentUploadLimitPaymentService {
 			checkoutUrl,
 			paymentBrandLabel,
 			targetLimitMb: readTargetLimitMb(meta),
-			fromLimitMb: typeof fromRaw === "number" && Number.isFinite(fromRaw) ? Math.floor(fromRaw) : null,
+			fromLimitMb:
+				typeof fromRaw === "number" && Number.isFinite(fromRaw) ? Math.floor(fromRaw) : null,
 		}
 	}
 
@@ -178,9 +177,10 @@ export class DocumentUploadLimitPaymentService {
 		const paid = intent?.status === "succeeded" && !intent.consumedAt
 		return {
 			currentLimitMb,
-			targetLimitMb: paid || intent?.status === "processing" || intent?.status === "pending"
-				? targetLimitMb
-				: null,
+			targetLimitMb:
+				paid || intent?.status === "processing" || intent?.status === "pending"
+					? targetLimitMb
+					: null,
 			amountPhp,
 			paid,
 			paymentIntentId: intent?.id ?? null,

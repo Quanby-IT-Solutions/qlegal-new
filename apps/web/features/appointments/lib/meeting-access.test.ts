@@ -102,9 +102,7 @@ describe("canAccessMeetingLobby", () => {
 describe("isInPersonQuicksignAppointment", () => {
 	it("is true only for in-person QuickSign", () => {
 		expect(
-			isInPersonQuicksignAppointment(
-				appointment({ kind: "quicksign", sessionMode: "in_person" })
-			)
+			isInPersonQuicksignAppointment(appointment({ kind: "quicksign", sessionMode: "in_person" }))
 		).toBe(true)
 		expect(
 			isInPersonQuicksignAppointment(appointment({ kind: "quicksign", sessionMode: "remote" }))

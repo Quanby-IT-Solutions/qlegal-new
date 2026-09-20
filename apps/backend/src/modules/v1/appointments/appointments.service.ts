@@ -104,9 +104,7 @@ import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
-import {
-	tlpeMeetingPaymentCallbackUrl,
-} from "@/services/tlpe/tlpe-callback-url"
+import { tlpeMeetingPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
 import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import {
@@ -180,6 +178,7 @@ import {
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
+import { formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
 import {
 	buildDirectoryFirmScopeClause,
@@ -210,9 +209,8 @@ import {
 	renMeetingSessionDevSimulateEnabled,
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
-import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
-import { formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
+import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
 	changedSessionSignerSlotIndexes,
 	formatIenScheduleLabel,
@@ -5874,10 +5872,10 @@ export class AppointmentsService {
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		const [reusableBalancePhp, tokenCreditAppliedPhp, outstanding] = await Promise.all([
-				this.wallet.loadAvailableBalancePhp(row.clientUserId),
-				this.wallet.walletAppliedPhpForAppointment(appointmentId),
-				this.outstandingCancellationFeesForClient(row.clientUserId),
-			])
+			this.wallet.loadAvailableBalancePhp(row.clientUserId),
+			this.wallet.walletAppliedPhpForAppointment(appointmentId),
+			this.outstandingCancellationFeesForClient(row.clientUserId),
+		])
 		const tokenCreditAppliedTokens = 0
 		const previewBrand = feeMode === "tokens" ? null : paymentOptionCode?.trim() || null
 		const intentBrand =
@@ -6031,8 +6029,7 @@ export class AppointmentsService {
 			})
 		}
 
-		const tokenCreditAppliedPhp =
-			await this.wallet.walletAppliedPhpForAppointment(appointmentId)
+		const tokenCreditAppliedPhp = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
 		const tokenCreditAppliedTokens = 0
 		const reusableBalancePhp = await this.wallet.loadAvailableBalancePhp(row.clientUserId)
 		const paymentCtx = {
@@ -6058,8 +6055,7 @@ export class AppointmentsService {
 		}
 
 		/** Cancelled-booking wallet credit is opt-in via wallet.applyToQuote — never auto-apply. */
-		const walletAppliedAfterCredit =
-			await this.wallet.walletAppliedPhpForAppointment(appointmentId)
+		const walletAppliedAfterCredit = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
 		const tokenCreditAppliedTokensAfterCredit = 0
 		const paymentCtxAfterCredit = {
 			...this.meetingPaymentShapeContext(

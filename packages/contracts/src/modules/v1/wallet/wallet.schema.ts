@@ -213,4 +213,3 @@ export type CreateCancellationFeePaymentResult = z.infer<
 >
 export type EnpWallet = z.infer<typeof EnpWalletSchema>
 export type EnpWalletLedgerEntry = z.infer<typeof EnpWalletLedgerEntrySchema>
-

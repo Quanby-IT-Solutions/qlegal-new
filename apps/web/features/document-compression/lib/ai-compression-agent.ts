@@ -59,7 +59,10 @@ function formatBytes(bytes: number): string {
 	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-export function formatCompressionToast(report: AiCompressionClientReport, fileName: string): string {
+export function formatCompressionToast(
+	report: AiCompressionClientReport,
+	fileName: string
+): string {
 	if (report.status !== "applied" || report.savedBytes <= 0) {
 		return `Added ${fileName}`
 	}
@@ -138,12 +141,14 @@ async function compressPdfFile(file: File): Promise<File> {
 	const pages = await out.copyPages(src, src.getPageIndices())
 	for (const page of pages) out.addPage(page)
 	const bytes = await out.save({ useObjectStreams: true })
-	return new File([new Uint8Array(bytes)], file.name.toLowerCase().endsWith(".pdf")
-		? file.name
-		: `${stemFromFileName(file.name)}.pdf`, {
-		type: "application/pdf",
-		lastModified: Date.now(),
-	})
+	return new File(
+		[new Uint8Array(bytes)],
+		file.name.toLowerCase().endsWith(".pdf") ? file.name : `${stemFromFileName(file.name)}.pdf`,
+		{
+			type: "application/pdf",
+			lastModified: Date.now(),
+		}
+	)
 }
 
 /**

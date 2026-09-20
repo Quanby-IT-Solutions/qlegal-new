@@ -115,9 +115,8 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 		expect(result.redirectUrl).toBe("https://hv.example/start")
 		expect(startHostedWorkflow).toHaveBeenCalled()
 
-		const hvInsert = inserted.find(
-			(row): row is Record<string, unknown> =>
-				Boolean(row && typeof row === "object" && "hvTransactionId" in row)
+		const hvInsert = inserted.find((row): row is Record<string, unknown> =>
+			Boolean(row && typeof row === "object" && "hvTransactionId" in row)
 		)
 		expect(hvInsert).toBeDefined()
 		expect(hvInsert?.userId).toBe("u1")

@@ -58,10 +58,7 @@ export type QlegalServerToClientEvents = {
 		paymentIntentId?: string
 	}) => void
 	/** Client: peso wallet top-up settled */
-	"wallet:topup-updated": (payload: {
-		paymentIntentId: string
-		status: "succeeded"
-	}) => void
+	"wallet:topup-updated": (payload: { paymentIntentId: string; status: "succeeded" }) => void
 	"signed:ctc-payment-updated": (payload: { requestId: string; status: string }) => void
 	"enb-access:payment-updated": (payload: { requestId: string; status: string }) => void
 	"commission-hearing:payment-updated": (payload: {

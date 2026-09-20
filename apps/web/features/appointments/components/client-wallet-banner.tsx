@@ -176,7 +176,7 @@ export function ClientWalletBanner({
 				<article
 					className={cn(
 						"relative isolate w-full max-w-[22rem] shrink-0 overflow-hidden rounded-2xl",
-						"aspect-[1.586/1] text-primary-foreground shadow-lg",
+						"text-primary-foreground aspect-[1.586/1] shadow-lg",
 						"from-primary via-primary to-accent bg-linear-to-br",
 						"transition-transform duration-300 ease-out hover:-translate-y-0.5 hover:shadow-xl"
 					)}

@@ -313,19 +313,18 @@ export function AppointmentLobbyContent({
 		router.replace("/appointments" as Route)
 	}, [apt, currentUserId, isGuestInvite, router])
 
-	const ienLobbyAttachments =
-		(attachmentsQ.data as { fileObjectId?: string }[] | undefined) ?? []
+	const ienLobbyAttachments = (attachmentsQ.data as { fileObjectId?: string }[] | undefined) ?? []
 	const ienLobbyDocumentFileId = ienLobbyAttachments
 		.find(a => a.fileObjectId?.trim())
 		?.fileObjectId?.trim()
 	const shouldRedirectIenLobby = Boolean(
 		!isGuestInvite &&
-			apt &&
-			isInPersonQuicksignAppointment(apt) &&
-			apt.status !== "cancelled" &&
-			apt.status !== "ended" &&
-			ienLobbyDocumentFileId &&
-			currentUserId
+		apt &&
+		isInPersonQuicksignAppointment(apt) &&
+		apt.status !== "cancelled" &&
+		apt.status !== "ended" &&
+		ienLobbyDocumentFileId &&
+		currentUserId
 	)
 
 	React.useEffect(() => {
@@ -339,14 +338,7 @@ export function AppointmentLobbyContent({
 				clientId: apt.clientId,
 			}) as Route
 		)
-	}, [
-		appointmentId,
-		apt,
-		currentUserId,
-		ienLobbyDocumentFileId,
-		router,
-		shouldRedirectIenLobby,
-	])
+	}, [appointmentId, apt, currentUserId, ienLobbyDocumentFileId, router, shouldRedirectIenLobby])
 
 	const enterGuestMeeting = React.useCallback(async () => {
 		if (!guestInviteToken) return
@@ -477,8 +469,8 @@ export function AppointmentLobbyContent({
 				<p className="text-destructive text-sm">We could not load this appointment.</p>
 				<p className="text-muted-foreground text-sm">
 					If you were invited as a witness or signer for an in-person notarization, open the{" "}
-					<span className="font-medium text-foreground">Review and sign</span> link from your
-					invite email instead of Join session.
+					<span className="text-foreground font-medium">Review and sign</span> link from your invite
+					email instead of Join session.
 				</p>
 				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
 					Back
@@ -506,8 +498,8 @@ export function AppointmentLobbyContent({
 			<div className="space-y-4">
 				<p className="text-muted-foreground text-sm">
 					This in-person notarization does not use a video lobby. Open the{" "}
-					<span className="font-medium text-foreground">Review and sign</span> link from your
-					invite email to continue.
+					<span className="text-foreground font-medium">Review and sign</span> link from your invite
+					email to continue.
 				</p>
 				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
 					Back

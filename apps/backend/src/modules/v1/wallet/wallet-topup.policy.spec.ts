@@ -1,8 +1,4 @@
-import {
-	WALLET_TOPUP_MAX_PHP,
-	WALLET_TOPUP_MIN_PHP,
-	WALLET_TOPUP_STEP_PHP,
-} from "@repo/contracts"
+import { WALLET_TOPUP_MAX_PHP, WALLET_TOPUP_MIN_PHP, WALLET_TOPUP_STEP_PHP } from "@repo/contracts"
 
 /** Mirrors WalletService.creditFromSucceededTopUp gate. */
 function shouldCreditWalletTopUp(input: {
@@ -98,10 +94,10 @@ describe("cancel credit destination", () => {
 })
 
 describe("quote apply wallet full-cover", () => {
-	function canApplyWalletToQuote(input: {
-		availableBalancePhp: number
-		remainingDuePhp: number
-	}): { ok: boolean; reason: string } {
+	function canApplyWalletToQuote(input: { availableBalancePhp: number; remainingDuePhp: number }): {
+		ok: boolean
+		reason: string
+	} {
 		const balance = Math.max(0, Math.floor(input.availableBalancePhp))
 		const due = Math.max(0, Math.floor(input.remainingDuePhp))
 		if (balance <= 0) return { ok: false, reason: "empty" }

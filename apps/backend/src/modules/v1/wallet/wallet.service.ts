@@ -1387,9 +1387,7 @@ export class WalletService {
 				entryType: input.debitEntryType,
 				appointmentId: input.appointmentId ?? null,
 				paymentIntentId:
-					input.paymentIntentId !== undefined
-						? input.paymentIntentId
-						: credit.paymentIntentId,
+					input.paymentIntentId !== undefined ? input.paymentIntentId : credit.paymentIntentId,
 				sourceLedgerId: credit.id,
 				metadata: input.metadata ?? null,
 			})
@@ -1409,14 +1407,23 @@ export class WalletService {
 		availableBalancePhp: number
 	}> {
 		if (intent.purpose !== "wallet_topup") {
-			return { creditedPhp: 0, availableBalancePhp: await this.loadAvailableBalancePhp(intent.userId) }
+			return {
+				creditedPhp: 0,
+				availableBalancePhp: await this.loadAvailableBalancePhp(intent.userId),
+			}
 		}
 		if (intent.status !== "succeeded") {
-			return { creditedPhp: 0, availableBalancePhp: await this.loadAvailableBalancePhp(intent.userId) }
+			return {
+				creditedPhp: 0,
+				availableBalancePhp: await this.loadAvailableBalancePhp(intent.userId),
+			}
 		}
 		const amountPhp = Math.max(0, Math.floor(Number(intent.amount) || 0))
 		if (amountPhp <= 0) {
-			return { creditedPhp: 0, availableBalancePhp: await this.loadAvailableBalancePhp(intent.userId) }
+			return {
+				creditedPhp: 0,
+				availableBalancePhp: await this.loadAvailableBalancePhp(intent.userId),
+			}
 		}
 
 		return db.transaction(async tx => {

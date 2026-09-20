@@ -62,9 +62,7 @@ function tokensFromPhp(amountPhp: number): number {
 }
 
 /** Same packs as Basic ENP Buy Qredits. */
-const RESTOCK_PRESETS_PHP: number[] = [
-	50, 100, 150, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000,
-]
+const RESTOCK_PRESETS_PHP: number[] = [50, 100, 150, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000]
 
 const DEFAULT_RESTOCK_PHP = 500
 
@@ -98,8 +96,8 @@ export function SubOrgRestockApnCard() {
 		typeof window !== "undefined"
 			? Boolean(
 					new URLSearchParams(window.location.search).get("payment") === "return" ||
-						new URLSearchParams(window.location.search).get("paymentIntentId")?.trim() ||
-						new URLSearchParams(window.location.search).get("transaction_id")?.trim()
+					new URLSearchParams(window.location.search).get("paymentIntentId")?.trim() ||
+					new URLSearchParams(window.location.search).get("transaction_id")?.trim()
 				)
 			: false
 	)
@@ -213,11 +211,7 @@ export function SubOrgRestockApnCard() {
 		}
 		if (!status?.amountPhp || amountHydratedFromStatusRef.current) return
 		const n = Math.floor(status.amountPhp)
-		if (
-			n < TOKEN_PURCHASE_MIN_PHP ||
-			n > TOKEN_PURCHASE_MAX_PHP ||
-			n % TOKEN_PHP_PER_TOKEN !== 0
-		) {
+		if (n < TOKEN_PURCHASE_MIN_PHP || n > TOKEN_PURCHASE_MAX_PHP || n % TOKEN_PHP_PER_TOKEN !== 0) {
 			return
 		}
 		amountHydratedFromStatusRef.current = true
@@ -367,18 +361,15 @@ export function SubOrgRestockApnCard() {
 			<div>
 				<p className="text-sm font-semibold">Restock with AltPayNet</p>
 				<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-					Pay online to credit firm {QREDITS_PLURAL} immediately (
-					{formatPhp(TOKEN_PHP_PER_TOKEN)} = 1 Qredit). You can also restock via bank transfer
-					below.
+					Pay online to credit firm {QREDITS_PLURAL} immediately ({formatPhp(TOKEN_PHP_PER_TOKEN)} =
+					1 Qredit). You can also restock via bank transfer below.
 				</p>
 			</div>
 
 			{paid ? (
 				<p className="rounded-md border border-emerald-600/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-500/15 dark:text-emerald-200">
 					Restock complete
-					{status?.tokensToCredit
-						? ` · ${formatQreditsLabel(status.tokensToCredit)} credited`
-						: ""}
+					{status?.tokensToCredit ? ` · ${formatQreditsLabel(status.tokensToCredit)} credited` : ""}
 				</p>
 			) : null}
 
@@ -497,8 +488,7 @@ export function SubOrgRestockApnCard() {
 									) : (
 										<p className="text-muted-foreground text-xs">
 											Multiples of {formatPhp(TOKEN_PHP_PER_TOKEN)} ·{" "}
-											{formatPhp(TOKEN_PURCHASE_MIN_PHP)}–
-											{formatPhp(TOKEN_PURCHASE_MAX_PHP)}
+											{formatPhp(TOKEN_PURCHASE_MIN_PHP)}–{formatPhp(TOKEN_PURCHASE_MAX_PHP)}
 										</p>
 									)}
 								</div>

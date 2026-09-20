@@ -96,9 +96,7 @@ export async function linkIenWitnessMeetingSignatureRequestsIfNeeded(
 
 	const documentIds = [
 		...new Set(
-			projectDocs
-				.map(r => r.documentFileObjectId?.trim())
-				.filter((id): id is string => Boolean(id))
+			projectDocs.map(r => r.documentFileObjectId?.trim()).filter((id): id is string => Boolean(id))
 		),
 	]
 	if (!documentIds.length) return

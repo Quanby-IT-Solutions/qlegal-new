@@ -1,5 +1,5 @@
-import { createHmac } from "node:crypto"
 import { UnauthorizedException } from "@nestjs/common"
+import { createHmac } from "node:crypto"
 import stringify from "fast-json-stable-stringify"
 
 import {
@@ -75,9 +75,7 @@ describe("verifyRawBodyHmacSignature", () => {
 	it("rejects wrong secret", () => {
 		const rawBody = Buffer.from(JSON.stringify(samplePayload), "utf8")
 		const signature = legacySig(rawBody)
-		expect(
-			verifyRawBodyHmacSignature({ secret: "other-secret", rawBody, signature })
-		).toBe(false)
+		expect(verifyRawBodyHmacSignature({ secret: "other-secret", rawBody, signature })).toBe(false)
 	})
 })
 
