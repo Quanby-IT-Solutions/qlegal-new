@@ -586,7 +586,6 @@ export function DocumentReviewCard({
 							<MarketplaceOfferCountdown
 								offersOpenUntil={r.offersOpenUntil}
 								isEnp={isEnp}
-								hasActiveOffers={activeOffers.length > 0}
 							/>
 						) : null}
 
@@ -688,7 +687,6 @@ export function DocumentReviewCard({
 						<MarketplaceOfferCountdown
 							offersOpenUntil={r.offersOpenUntil}
 							isEnp={isEnp}
-							hasActiveOffers={activeOffers.length > 0}
 						/>
 					) : null}
 

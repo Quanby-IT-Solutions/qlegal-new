@@ -19,19 +19,16 @@ interface MarketplaceOfferCountdownProps {
 	/** Compact inline badge vs callout block. */
 	variant?: "badge" | "callout"
 	isEnp?: boolean
-	/** When true and the window ended, do not promise an automatic reopen. */
-	hasActiveOffers?: boolean
 }
 
 /**
- * Live marketplace offer-window countdown shared on client + ENP upload cards.
+ * Live 1-minute marketplace window countdown shared on client + ENP upload cards.
  */
 export function MarketplaceOfferCountdown({
 	offersOpenUntil,
 	className,
 	variant = "callout",
 	isEnp = false,
-	hasActiveOffers = false,
 }: MarketplaceOfferCountdownProps) {
 	const untilMs = offersOpenUntil ? Date.parse(offersOpenUntil) : NaN
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
@@ -112,10 +109,8 @@ export function MarketplaceOfferCountdown({
 						? "View details and send a quote before the timer ends. The client picks one offer to accept."
 						: "Certified notaries can send competing quotes. Accept one offer to approve your notary."
 					: isEnp
-						? "Waiting for the next five-minute window — it reopens until the client accepts an offer."
-						: hasActiveOffers
-							? "Accept an offer below, or wait — the quote window reopens every five minutes until you choose."
-							: "No offers yet — the window reopens every five minutes until you cancel or accept."}
+						? "You can no longer send a new quote unless you already submitted one."
+						: "New quotes are closed. Accept an existing offer below, or cancel and upload again."}
 			</p>
 		</div>
 	)

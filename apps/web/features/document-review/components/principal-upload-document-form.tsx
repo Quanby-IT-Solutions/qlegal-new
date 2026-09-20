@@ -17,8 +17,8 @@ import {
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
-import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
+import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -32,11 +32,11 @@ import {
 } from "../api/document-review.hooks"
 import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
+import { canSubmitDocumentUploadWithOfflineSchedule } from "../lib/firm-offline-schedule-gate"
 import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
-import { canSubmitDocumentUploadWithOfflineSchedule } from "../lib/firm-offline-schedule-gate"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import { FirmEnpScheduleSlots } from "./firm-enp-schedule-slots"
 import { NotaryPickerStep } from "./notary-picker-step"
@@ -230,8 +230,7 @@ export function PrincipalUploadDocumentForm({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
 				})),
-				proposedSlots:
-					requiresOfflineSchedule && scheduledSlotIso ? [scheduledSlotIso] : [],
+				proposedSlots: requiresOfflineSchedule && scheduledSlotIso ? [scheduledSlotIso] : [],
 				...(uploadLimitPaymentIntentId ? { uploadLimitPaymentIntentId } : {}),
 			})
 			// Close immediately after create resolves — do not wait on navigation compile.
@@ -291,11 +290,7 @@ export function PrincipalUploadDocumentForm({
 							title="Your firm’s notaries"
 							description="Choose a notary from your law firm. Marketplace notaries cannot receive this upload."
 						/>
-						<NotaryPickerStep
-							selectedId={notary?.id ?? null}
-							onSelect={setNotary}
-							pollPresence
-						/>
+						<NotaryPickerStep selectedId={notary?.id ?? null} onSelect={setNotary} pollPresence />
 						{requiresOfflineSchedule && notary ? (
 							<FirmEnpScheduleSlots
 								enpId={notary.id}

@@ -34,11 +34,7 @@ function zonedParts(
 	}
 }
 
-function overlapsBusy(
-	slotStartMs: number,
-	slotEndMs: number,
-	busy: BusyPeriod[]
-): boolean {
+function overlapsBusy(slotStartMs: number, slotEndMs: number, busy: BusyPeriod[]): boolean {
 	return busy.some(period => {
 		const busyStart = Date.parse(period.start)
 		const busyEnd = Date.parse(period.end)
@@ -66,9 +62,7 @@ export function generateEnpOpenSlots(input: {
 	const durationMs = (input.slotDurationMinutes ?? ENP_OPEN_SLOT_DURATION_MINUTES) * 60_000
 	const busy = input.busy ?? []
 	const bookedStarts = new Set(
-		(input.bookedStarts ?? [])
-			.map(iso => Date.parse(iso))
-			.filter(ms => Number.isFinite(ms))
+		(input.bookedStarts ?? []).map(iso => Date.parse(iso)).filter(ms => Number.isFinite(ms))
 	)
 
 	const stepMs = durationMs
@@ -97,11 +91,10 @@ export function generateEnpOpenSlots(input: {
 	return slots
 }
 
-export function resolveOpenSlotsWindow(input: {
-	from?: string
-	to?: string
-	nowMs?: number
-}): { fromMs: number; toMs: number } {
+export function resolveOpenSlotsWindow(input: { from?: string; to?: string; nowMs?: number }): {
+	fromMs: number
+	toMs: number
+} {
 	const nowMs = input.nowMs ?? Date.now()
 	const fromMs = input.from ? Date.parse(input.from) : nowMs
 	const maxTo = fromMs + ENP_OPEN_SLOTS_MAX_DAYS * 24 * 60 * 60_000

@@ -1,6 +1,4 @@
-import {
-	canSubmitDocumentUploadWithOfflineSchedule,
-} from "./firm-offline-schedule-gate"
+import { canSubmitDocumentUploadWithOfflineSchedule } from "./firm-offline-schedule-gate"
 
 describe("canSubmitDocumentUploadWithOfflineSchedule", () => {
 	it("allows submit when ENP is online without a slot", () => {

@@ -310,8 +310,7 @@ export class GoogleCalendarService {
 		endIso: string
 	): Promise<{ timeZone: string; busy: { start: string; end: string }[] }> {
 		const connection = await this.connectionForUser(userId)
-		const timeZone =
-			connection?.selectedCalendarTimeZone?.trim() || "Asia/Manila"
+		const timeZone = connection?.selectedCalendarTimeZone?.trim() || "Asia/Manila"
 		if (!connection || connection.status !== "connected") {
 			return { timeZone, busy: [] }
 		}

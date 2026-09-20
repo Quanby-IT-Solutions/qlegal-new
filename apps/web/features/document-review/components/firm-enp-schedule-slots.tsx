@@ -2,9 +2,9 @@
 
 import * as React from "react"
 
+import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { cn } from "@/core/lib/utils"
 import { useEnpOpenSlotsQuery } from "@/features/appointments/api/appointments.hooks"
-import { ErrorState, LoadingState } from "@/core/components/shared-states"
 
 function formatSlotLabel(iso: string, timeZone: string): string {
 	const d = new Date(iso)

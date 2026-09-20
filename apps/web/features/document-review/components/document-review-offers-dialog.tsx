@@ -108,8 +108,7 @@ export function DocumentReviewOffersDialog({
 
 					{offers.length === 0 ? (
 						<p className="text-muted-foreground text-sm">
-							No offers yet. Wait for notaries to send quotes while the timer is running — it
-							reopens every five minutes until you accept an offer.
+							No offers yet. Wait for notaries to send quotes while the timer is running.
 						</p>
 					) : (
 						<ul className="space-y-3">
