@@ -206,7 +206,7 @@ export function WalletTopUpDialog({
 					<DialogHeader className="relative text-left">
 						<DialogTitle className="font-poppins">Top up wallet</DialogTitle>
 						<DialogDescription className="font-montserrat">
-							Add prepaid peso via AltPayNet. Amounts from {formatPhp(WALLET_TOPUP_MIN_PHP)} to{" "}
+							Add prepaid peso via Online Payment. Amounts from {formatPhp(WALLET_TOPUP_MIN_PHP)} to{" "}
 							{formatPhp(WALLET_TOPUP_MAX_PHP)}.
 						</DialogDescription>
 					</DialogHeader>

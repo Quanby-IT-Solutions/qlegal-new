@@ -241,7 +241,7 @@ export function ClientWalletBanner({
 						</h2>
 						<p className="text-muted-foreground font-montserrat mt-1 text-sm leading-relaxed">
 							Use prepaid peso for notarization quotes and document upload upgrades. Top up anytime
-							via AltPayNet.
+							via Online Payment.
 						</p>
 					</div>
 					<div className="flex flex-wrap gap-2">

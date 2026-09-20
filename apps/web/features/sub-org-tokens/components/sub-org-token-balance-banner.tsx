@@ -44,7 +44,7 @@ export function SubOrgTokenBalanceBanner({ enabled = true }: { enabled?: boolean
 						</p>
 					) : (
 						<p className="text-muted-foreground mt-1 text-sm">
-							Grant to ENPs · restock via AltPayNet or bank transfer
+							Grant to ENPs · restock via Online Payment or bank transfer
 						</p>
 					)}
 				</div>
