@@ -825,6 +825,8 @@ export const ListEnpOpenSlotsResultSchema = z.object({
 	timeZone: z.string(),
 	slotDurationMinutes: z.number().int().positive(),
 	slots: z.array(z.string().datetime({ offset: true })),
+	/** Profile photo from the user account when set. */
+	avatarUrl: z.string().nullable(),
 })
 
 export const ResolveBookingInviteInputSchema = z.object({
