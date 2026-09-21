@@ -678,6 +678,7 @@ export class AppointmentsService {
 				firstName: enpProfiles.firstName,
 				lastName: enpProfiles.lastName,
 				email: users.email,
+				image: users.image,
 				cityProvince: enpProfiles.cityProvince,
 				specializations: enpProfiles.directorySpecializations,
 				baseFee: enpProfiles.directoryBaseFeePhp,
@@ -714,6 +715,7 @@ export class AppointmentsService {
 				rating: 4.9,
 				reviewCount: 0,
 				isOnline: isEnpOnline(r.lastSeenAt, nowMs),
+				avatarUrl: r.image?.trim() ? r.image : null,
 			}
 		})
 	}
