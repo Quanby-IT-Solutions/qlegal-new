@@ -16,7 +16,5 @@ export function formatAppointmentTitleDisplay(raw: string): string {
 
 	if (!looksEncoded) return spaced === withoutExt ? trimmed : spaced
 
-	return spaced
-		.toLowerCase()
-		.replace(/\b([a-z])/g, char => char.toUpperCase())
+	return spaced.toLowerCase().replace(/\b([a-z])/g, char => char.toUpperCase())
 }

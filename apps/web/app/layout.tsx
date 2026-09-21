@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, Inter } from "next/font/google"
 
 import { GoogleAnalytics } from "@/core/components/google-analytics"
 import { RootClientProviders } from "@/core/components/root-client-providers"
+import { getAppUrl } from "@/core/lib/utils"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { env } from "@/env"
 
@@ -30,7 +31,7 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-	metadataBase: new URL(env.NEXT_PUBLIC_APP_URL),
+	metadataBase: new URL(getAppUrl()),
 	title: {
 		default: LANDING_BRAND.name,
 		template: `%s | ${LANDING_BRAND.name}`,

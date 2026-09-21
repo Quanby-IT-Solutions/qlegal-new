@@ -82,7 +82,7 @@ const platformQuickActions: { label: string; href: Route }[] = [
 ]
 
 const subOrgQuickActions: { label: string; href: Route }[] = [
-	{ label: "Stock tokens and grant them to ENPs", href: "/admin/tokens" },
+	{ label: "Stock Qredits and grant them to ENPs", href: "/admin/tokens" },
 	{ label: "Review users in your organization", href: "/admin/users" },
 	{ label: "View payments for your organization", href: "/admin/payments" },
 ]

@@ -2634,6 +2634,24 @@ abstract class AppL10n {
   /// **'Your notary has been told.'**
   String get reqQuoteDeclineDone;
 
+  /// DOC-2 — an open-pool request that notaries have bid on, where the count is not available. The row form with the count is docStatusOffersReadyCount; this one is used by the filter chips, which stand over many documents and so cannot name one document's offers.
+  ///
+  /// In en, this message translates to:
+  /// **'Notaries have quoted'**
+  String get docStatusOffersReady;
+
+  /// DOC-2 — the row label for an open-pool request with standing offers. **The count is the point**: it tells the user there is a choice to make, which "Your quote is ready" would hide. The request itself stays `open` throughout, so this number cannot be read off the status and comes from the offers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 notary has quoted} other{{count} notaries have quoted}}'**
+  String docStatusOffersReadyCount(num count);
+
+  /// DOC-2 — says what the user will do on the next screen, and that arriving there costs nothing. Mirrors docStatusQuoteReadyDetail's promise for the same reason: the row has to be safe to tap.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare their prices and times, then choose one. Nothing is charged until you agree a price.'**
+  String get docStatusOffersReadyDetail;
+
   /// DOC-2 — the notary has answered with a price and the user must decide. Its own status because "waiting for a notary" is the opposite of true once a quote exists.
   ///
   /// In en, this message translates to:
@@ -3450,6 +3468,66 @@ abstract class AppL10n {
   /// **'You had already sent this one, so we did not send it twice.'**
   String get reqSentAlready;
 
+  /// The open-pool offers screen. **An instruction, not a state**, for the same reason docStatusSessionLive is: the whole screen exists because nothing moves until the user picks one.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your notary'**
+  String get reqOffersTitle;
+
+  /// Sits under the offers screen's title and names the size of the choice. Separate from docStatusOffersReadyCount because that one labels a row in a list of documents and this one is a sentence about the request already open.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 notary has quoted your request.} other{{count} notaries have quoted your request.}}'**
+  String reqOffersSubtitle(num count);
+
+  /// The per-offer action. Names the consequence — a notary is assigned — rather than "Select", because this is the tap that ends the bidding.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose this notary'**
+  String get reqOffersChoose;
+
+  /// The pool's own deadline, shown because an unchosen pool stops growing when it passes. Omitted where the server sent no window rather than guessing one.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers close {date}.'**
+  String reqOffersClosesAt(String date);
+
+  /// How long this notary expects the session to take, beside their proposed time.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String reqOffersDuration(num minutes);
+
+  /// Shown for an offer that proposed no times. **Not an omission the user has to notice**: a card that simply had no time line would read as an oversight beside one that has three.
+  ///
+  /// In en, this message translates to:
+  /// **'This notary will confirm the time with you.'**
+  String get reqOffersTimeToBeConfirmed;
+
+  /// Every offer was withdrawn, or the last one was taken while this screen was open. Not an error — the request is still live and notaries can still bid.
+  ///
+  /// In en, this message translates to:
+  /// **'No offers right now'**
+  String get reqOffersEmptyTitle;
+
+  /// Says the request is still working, so the user does not withdraw it thinking it died.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody has a standing offer on this request. We will tell you as soon as one arrives.'**
+  String get reqOffersEmptyBody;
+
+  /// A select-offer that the server refused. Names the likeliest cause, which is a race the user cannot see, and gives the one action that resolves it.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not choose that notary. Their offer may have just been withdrawn — pull to refresh and try again.'**
+  String get reqOffersChooseFailed;
+
+  /// The disabled reason on every other card while one selection is in flight, so SF-08 is satisfied and a second tap cannot start a second assignment.
+  ///
+  /// In en, this message translates to:
+  /// **'Assigning your notary…'**
+  String get reqOffersChoosing;
+
   /// WIR-14 / FR-REQ-06 — the quote screen.
   ///
   /// In en, this message translates to:
@@ -3479,6 +3557,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Decline this price'**
   String get reqQuoteCancel;
+
+  /// REQ-2 / FR-REQ-06 — why Accept is blocked when the itemisation does not sum to the total. Says what is wrong and who can fix it, because the screen is terminal: nothing recalculates and the only other exit is Decline. Not REQ-1's reqReviewFeeUnavailable, which promises a later step and belongs to a quote that has not arrived yet.
+  ///
+  /// In en, this message translates to:
+  /// **'These lines don\'t add up to the total, so this price can\'t be accepted. Ask the notary to send it again.'**
+  String get reqQuoteNotItemisable;
 
   /// WIR-14 / SF-24 — the consequence is stated before the action.
   ///
@@ -4086,6 +4170,12 @@ abstract class AppL10n {
   /// **'Confirm you can be seen and heard before joining.'**
   String get vidReadinessPending;
 
+  /// VID-1 / SF-08 — why the Join action is unavailable when a readiness check has FAILED, as opposed to the confirmations being outstanding. Names the check rather than repeating its fix line, which is already on screen in that check's own row (PAL-17 F2).
+  ///
+  /// In en, this message translates to:
+  /// **'Fix the {check} check above before joining.'**
+  String vidReadinessBlockedBy(Object check);
+
   /// VID-1 / NFR-OFF-05 — the pre-session warning.
   ///
   /// In en, this message translates to:
@@ -4098,23 +4188,29 @@ abstract class AppL10n {
   /// **'Video may freeze. You can join with audio only — the notary can still verify you and the session still counts.'**
   String get vidPoorConnectionBody;
 
+  /// VID-1 / NFR-OFF-05 / QA-SESS-1 AC2 — the audio-only offer when the camera check failed. Says nothing about why the camera failed, because the check's own row directly above it already does and offers the settings link.
+  ///
+  /// In en, this message translates to:
+  /// **'No camera available'**
+  String get vidNoCameraTitle;
+
+  /// VID-1 / NFR-OFF-05 / QA-SESS-1 AC2 — the second sentence is the load-bearing one: a client mid-notarisation will refuse the fallback unless told the session is still valid without video.
+  ///
+  /// In en, this message translates to:
+  /// **'You can join with audio only. The notary can still verify you and the session still counts.'**
+  String get vidNoCameraBody;
+
+  /// VID-1 / SF-08 — why the audio-only action is unavailable. Deliberately not vidReadinessPending, which asks the user to confirm they can be SEEN as well; on this path there is nothing to see.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm you can be heard before joining.'**
+  String get vidAudioOnlyConfirmAudio;
+
   /// VID-1 / NFR-OFF-05 — the fallback, offered where the provider supports it.
   ///
   /// In en, this message translates to:
   /// **'Join with audio only'**
   String get vidAudioOnlyJoin;
-
-  /// VID-1 — the backend requires a guest to have a linked Google account before joining (sessions.service.ts, guest_requires_google). Says the one thing that unblocks them.
-  ///
-  /// In en, this message translates to:
-  /// **'You\'ll need to sign in with Google first'**
-  String get vidLobbyGoogleRequiredTitle;
-
-  /// VID-1 / SF-26 — the forward path is a person until Google sign-in exists in the app (WN-090).
-  ///
-  /// In en, this message translates to:
-  /// **'To join as a guest, your account needs to be connected to Google. Get in touch and we\'ll help you set that up before your session.'**
-  String get vidLobbyGoogleRequiredBody;
 
   /// VID-1 — the lobby's identity liveness row. Named for what it proves rather than for the provider running it (WN-191).
   ///

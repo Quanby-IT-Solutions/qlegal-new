@@ -2,18 +2,16 @@ import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 
-import type {
-	CreateUploadLimitPaymentResult,
-	DocumentUploadLimitMb,
-	DocumentUploadLimitTargetMb,
-	PayUploadLimitWithWalletInput,
-	UploadLimitPaymentStatus,
-} from "@repo/contracts"
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	normalizeDocumentUploadLimitMb,
 	resolveUploadLimitUpgradePricePhp,
 	uploadLimitUpgradeOptions,
+	type CreateUploadLimitPaymentResult,
+	type DocumentUploadLimitMb,
+	type DocumentUploadLimitTargetMb,
+	type PayUploadLimitWithWalletInput,
+	type UploadLimitPaymentStatus,
 } from "@repo/contracts"
 import { paymentIntents } from "@repo/db/schema"
 
@@ -62,7 +60,8 @@ export class DocumentUploadLimitPaymentService {
 			checkoutUrl,
 			paymentBrandLabel,
 			targetLimitMb: readTargetLimitMb(meta),
-			fromLimitMb: typeof fromRaw === "number" && Number.isFinite(fromRaw) ? Math.floor(fromRaw) : null,
+			fromLimitMb:
+				typeof fromRaw === "number" && Number.isFinite(fromRaw) ? Math.floor(fromRaw) : null,
 		}
 	}
 
@@ -178,9 +177,10 @@ export class DocumentUploadLimitPaymentService {
 		const paid = intent?.status === "succeeded" && !intent.consumedAt
 		return {
 			currentLimitMb,
-			targetLimitMb: paid || intent?.status === "processing" || intent?.status === "pending"
-				? targetLimitMb
-				: null,
+			targetLimitMb:
+				paid || intent?.status === "processing" || intent?.status === "pending"
+					? targetLimitMb
+					: null,
 			amountPhp,
 			paid,
 			paymentIntentId: intent?.id ?? null,
@@ -263,7 +263,10 @@ export class DocumentUploadLimitPaymentService {
 		const succeeded = await this.findLatestUnconsumedSucceeded(ctx.userId)
 		const currentLimitMb = await this.resolveCurrentLimitMb(ctx.userId)
 		const intent = succeeded ?? active
-		const availableBalancePhp = await this.wallet.loadAvailableBalancePhp(ctx.userId)
+		const availableBalancePhp = await this.wallet.loadAvailableBalancePhp(
+			ctx.userId,
+			ctx.activeSubOrgId ?? ""
+		)
 		return {
 			...this.shapeStatus(currentLimitMb, intent),
 			availableBalancePhp,
@@ -289,8 +292,13 @@ export class DocumentUploadLimitPaymentService {
 			throw new ORPCError("BAD_REQUEST", { message: "No upgrade price for this tier" })
 		}
 
+		const workspaceSubOrgId = await this.wallet.resolveClientWalletWorkspaceSubOrgId(
+			ctx.userId,
+			ctx.activeSubOrgId
+		)
 		const { paymentIntentId } = await this.wallet.debitForUploadLimitUpgrade({
 			userId: ctx.userId,
+			workspaceSubOrgId,
 			amountPhp,
 			targetLimitMb,
 			fromLimitMb: currentLimitMb,
@@ -304,7 +312,10 @@ export class DocumentUploadLimitPaymentService {
 
 		this.emitPaid(ctx.userId, paymentIntentId)
 		const nextLimit = await this.resolveCurrentLimitMb(ctx.userId)
-		const availableBalancePhp = await this.wallet.loadAvailableBalancePhp(ctx.userId)
+		const availableBalancePhp = await this.wallet.loadAvailableBalancePhp(
+			ctx.userId,
+			workspaceSubOrgId
+		)
 		return {
 			...this.shapeStatus(nextLimit, intent ?? null),
 			paymentIntentId,

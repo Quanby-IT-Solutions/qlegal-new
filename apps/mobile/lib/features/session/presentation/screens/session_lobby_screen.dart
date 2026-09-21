@@ -129,13 +129,6 @@ class SessionLobbyScreen extends StatelessWidget {
   /// (`WN-090`) — but a **wrong** explanation is worse than a general one, so the general
   /// case says only what is certainly true and offers a person.
   ({String title, String body}) _refusal(AppL10n l10n) => switch (gate) {
-    // The one gate with a specific, actionable cause: the backend requires a linked Google
-    // account before a guest may enter (`sessions.service.ts` — `guest_requires_google`).
-    // Telling the user that is the difference between a door and a wall.
-    LobbyGate.guestNeedsGoogle => (
-      title: l10n.vidLobbyGoogleRequiredTitle,
-      body: l10n.vidLobbyGoogleRequiredBody,
-    ),
     // Some gate closed. Which one is not something this screen should guess at in words it
     // made up — but when the server sends its own sentence, that beats the general copy,
     // because it is the only description of this refusal that is certainly accurate
@@ -183,9 +176,10 @@ class SessionLobbyScreen extends StatelessWidget {
         label: l10n.vidLobbyJoin,
         icon: Icons.videocam_outlined,
         onPressed: canJoin ? onJoin : null,
-        // SF-08 — a disabled control says why, and here the reason is the criterion:
-        // the confirmations happen **before** joining.
-        disabledReason: canJoin ? null : l10n.vidReadinessPending,
+        // SF-08 — a disabled control says why, and **why** is whichever of the four
+        // conditions is actually holding it shut. One sentence for all four told a user
+        // with a denied camera to confirm what they had already confirmed (PAL-17 F2).
+        disabledReason: readiness.joinBlockedReasonOf(l10n),
         analyticsAction: 'join_session',
       ),
       secondaryAction: QButton.secondary(
@@ -275,27 +269,26 @@ class SessionLobbyScreen extends StatelessWidget {
 
         // NFR-OFF-05 — the warning and the fallback, together, because a warning without
         // an alternative is just bad news.
-        if (readiness.shouldOfferAudioOnly &&
-            onJoinAudioOnly != null) ...<Widget>[
+        if (readiness.audioOnlyReason case final AudioOnlyReason reason
+            when onJoinAudioOnly != null) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           QCard(
             tone: QCardTone.tinted,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  l10n.vidPoorConnectionTitle,
-                  style: theme.textTheme.titleMedium,
-                ),
+                Text(reason.titleOf(l10n), style: theme.textTheme.titleMedium),
                 const SizedBox(height: AppSpacing.xs),
-                Text(
-                  l10n.vidPoorConnectionBody,
-                  style: theme.textTheme.bodyMedium,
-                ),
+                Text(reason.bodyOf(l10n), style: theme.textTheme.bodyMedium),
                 const SizedBox(height: AppSpacing.sm),
                 QButton.secondary(
                   label: l10n.vidAudioOnlyJoin,
-                  onPressed: onJoinAudioOnly,
+                  // SF-08 — the same rule the primary Join now follows (F2): a way out
+                  // that is offered and then refused has to say which check refused it.
+                  onPressed: readiness.canJoinAudioOnly
+                      ? onJoinAudioOnly
+                      : null,
+                  disabledReason: readiness.audioOnlyBlockedReasonOf(l10n),
                   analyticsAction: 'join_audio_only',
                 ),
               ],

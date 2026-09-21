@@ -86,6 +86,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/intake": FileEditIcon,
 	"/admin/content-filter": Shield01FreeIcons,
 	"/admin/settings": Settings01FreeIcons,
+	"/admin/integration-api-keys": Settings01FreeIcons,
 	"/admin/sc-sync-monitor": Chart01Icon,
 	"/admin/identity-audit": Shield01FreeIcons,
 	"/audit-trails": BookOpen01Icon,
@@ -125,6 +126,7 @@ const adminNavGroups = [
 			"/admin/chatbot",
 			"/admin/content-filter",
 			"/admin/settings",
+			"/admin/integration-api-keys",
 		],
 	},
 	{

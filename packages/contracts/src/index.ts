@@ -50,6 +50,30 @@ export type {
 } from "./modules/v1/contract-copilot/contract-copilot.schema.js"
 export type { GoogleCalendarAvailabilityInput } from "./modules/v1/google-calendar/google-calendar.schema.js"
 export {
+	EnterprisePreparedEditableFieldKeySchema,
+	EnterprisePreparedEditableFieldKeysSchema,
+	EnterprisePreparedFieldKeySchema,
+	PreparedEnterpriseFormStatusSchema,
+	PreparedEnterpriseLinkStatusSchema,
+	PreparedEnterpriseFormValuesSchema,
+	PublicPreparedEnterpriseDocumentUploadResultSchema,
+	PublicPreparedEnterpriseDocumentUploadSchema,
+	PublicPreparedEnterpriseFormResolveSchema,
+	PublicPreparedEnterpriseFormSubmitSchema,
+	PublicPreparedEnterpriseFormSubmitResultSchema,
+} from "./modules/v1/enterprise-prefilled-forms/enterprise-prefilled-forms.schema.js"
+export type {
+	EnterprisePreparedEditableFieldKey,
+	EnterprisePreparedFieldKey,
+	PreparedEnterpriseFormManagement,
+	PreparedEnterpriseFormValues,
+	PublicPreparedEnterpriseFormResolve,
+	PublicPreparedEnterpriseDocumentUpload,
+	PublicPreparedEnterpriseDocumentUploadResult,
+	PublicPreparedEnterpriseFormSubmit,
+	PublicPreparedEnterpriseFormSubmitResult,
+} from "./modules/v1/enterprise-prefilled-forms/enterprise-prefilled-forms.schema.js"
+export {
 	CHATBOT_SCOPE_SECTIONS,
 	ChatbotSectionSchema,
 	ChatbotHistoryMessageSchema,
@@ -69,6 +93,13 @@ export type {
 	TemplateId,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
 export {
+	allowedDefaultTemplateIds,
+	BASIC_DEFAULT_TEMPLATE_IDS,
+	BASIC_DEFAULT_TEMPLATE_LIMIT,
+	defaultTemplateLimit,
+	FIRM_DEFAULT_TEMPLATE_IDS,
+	FIRM_DEFAULT_TEMPLATE_LIMIT,
+	isAllowedDefaultTemplateId,
 	LEGAL_TEMPLATE_FIELD_LIMIT,
 	LegalTemplateRenderRequestSchema,
 	TemplateIdSchema,
@@ -100,6 +131,8 @@ export type {
 	DirectorySearchInput,
 	EnpDocumentTypeOverview,
 	ListAppointmentsInput,
+	ListEnpOpenSlotsInput,
+	ListEnpOpenSlotsResult,
 	ListPendingPrincipalIenQuicksignResponse,
 	NotaryDirectoryEntry,
 	PendingPrincipalIenQuicksign,
@@ -112,6 +145,8 @@ export type {
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,
+	ListEnpOpenSlotsInputSchema,
+	ListEnpOpenSlotsResultSchema,
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
 } from "./modules/v1/appointments/appointments.schema.js"
@@ -186,6 +221,8 @@ export type {
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
 	MeetingEnbSigningWsEvent,
+	MeetingClientKycId,
+	MeetingClientKycImage,
 	MeetingEnpKycId,
 	MeetingEnpKycImage,
 	MeetingSigningWsEvent,
@@ -259,8 +296,10 @@ export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
 	RequestCertifiedTrueCopy,
+	RequestVoidDocument,
 	SignedDocument,
 	SignedDocumentCtcRequest,
+	SignedDocumentVoidRequest,
 } from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export type {
@@ -279,6 +318,7 @@ export type {
 	SubmitMonthlyNotarialBook,
 	SubmitMonthlyNotarialBookResult,
 	UpsertProtestProceedings,
+	VoidRegistryAct,
 } from "./modules/v1/registry/registry.schema.js"
 export type {
 	CtcComplianceForm,
@@ -367,6 +407,7 @@ export type {
 	SnoozeCommissionExpiryWarning,
 	SnoozeGovernmentIdExpiryWarning,
 	SessionBootstrap,
+	SwitchWorkspace,
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
@@ -444,6 +485,13 @@ export type {
 	AdminUpdateTicketStatusInput,
 	AdminUser,
 	AdminUserSummary,
+	AdminIntegrationApiKey,
+	AdminCreateIntegrationApiKeyInput,
+	AdminCreateIntegrationApiKeyResult,
+	AdminListIntegrationApiKeysResult,
+	AdminRevokeIntegrationApiKeyInput,
+	AdminRevealIntegrationApiKeyInput,
+	AdminRevealIntegrationApiKeyResult,
 	ChatbotConversationDetail,
 	ChatbotConversationSummary,
 	ChatbotDocumentUpload,
@@ -451,6 +499,22 @@ export type {
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
 export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
+export type {
+	GetIntegrationEnpInput,
+	IntegrationEnpProfile,
+	ListIntegrationEnpsInput,
+	ListIntegrationEnpsResult,
+} from "./modules/v1/external-api/external-api.schema.js"
+export {
+	GetIntegrationEnpInputSchema,
+	IntegrationEnpCertificateStatusEnum,
+	IntegrationEnpGovernmentIdExpiryKindEnum,
+	IntegrationEnpIdentityStatusEnum,
+	IntegrationEnpProfileSchema,
+	IntegrationSubOrgKindEnum,
+	ListIntegrationEnpsInputSchema,
+	ListIntegrationEnpsResultSchema,
+} from "./modules/v1/external-api/external-api.schema.js"
 export type {
 	CreateMyTicketInput,
 	CreateTicketInput,
@@ -859,11 +923,14 @@ export {
 } from "./modules/v1/tokens/session-token-charge-estimate.js"
 export type {
 	CreditSubOrgTokensResult,
+	CreateSubOrgRestockPurchaseInput,
+	CreateSubOrgRestockPurchaseResult,
 	EnpTokenGrantRequest,
 	ListEnpTokenGrantRequestsResult,
 	ListSubOrgTokenAllocationsResult,
 	ListSubOrgTokenMembersResult,
 	QuanbyTokenBankTransferInstructions,
+	SubOrgRestockPurchaseStatus,
 	SubOrgTokenAllocationRequest,
 	SubOrgTokenGrantResult,
 	SubOrgTokenPool,

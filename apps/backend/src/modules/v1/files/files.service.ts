@@ -1,10 +1,4 @@
-import {
-	BadRequestException,
-	Inject,
-	Injectable,
-	Logger,
-	NotFoundException,
-} from "@nestjs/common"
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
 import { readFile, stat, unlink, writeFile } from "node:fs/promises"
@@ -46,6 +40,8 @@ import {
 	firmSubOrgIdForClientUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
+import { type AiCompressionReport } from "./ai-compression-agent"
+import { AiCompressionAgentService } from "./ai-compression-agent.service"
 import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
 import {
 	assertFileSizeForBucket,
@@ -94,12 +90,17 @@ const CONVERTIBLE_MIMES = new Set<string>([
 /** A conversion that has not answered by now is not going to save this upload. */
 const CONVERT_TIMEOUT_MS = 30_000
 
-
 /** Gotenberg's own default. Legibility is a legal requirement, so this is not tuned down. */
 const COMPRESS_IMAGE_QUALITY = 80
 
 /** Longer than the Word conversion: a 40MB scan is a lot of images to re-encode. */
 const COMPRESS_TIMEOUT_MS = 120_000
+
+export type FileUploadResult = {
+	fileObjectId: string
+	mimeType: string
+	compression?: AiCompressionReport
+}
 
 function splitClientDisplayName(name: string): { firstName: string; lastName: string } {
 	const trimmed = name.trim()
@@ -167,7 +168,8 @@ export class FilesService {
 
 	constructor(
 		@Inject(FILE_STORAGE_ADAPTER)
-		private readonly storage: FileStorageAdapter
+		private readonly storage: FileStorageAdapter,
+		private readonly compressionAgent: AiCompressionAgentService
 	) {}
 
 	async uploadMultipart(args: {
@@ -183,7 +185,7 @@ export class FilesService {
 		 * Defaults to `userId` (file owner).
 		 */
 		storagePersonUserId?: string
-	}): Promise<{ fileObjectId: string; mimeType: string }> {
+	}): Promise<FileUploadResult> {
 		const bucket = parseBucket(args.rawBucket)
 		const purpose = parsePurpose(args.rawPurpose)
 
@@ -218,10 +220,47 @@ export class FilesService {
 		// refusing a document we could have saved is the failure this exists to prevent.
 		const file = await this.compressedForSigning(args.file, purpose)
 
-		assertFileSizeForBucket(bucket, file.size)
-		assertFileSizeForPurpose(purpose, file.size)
+		let uploadPath = file.path
+		let uploadMime = file.mimetype
+		let uploadSize = file.size
+		let uploadOriginalName = file.originalname
+		let compressionReport: AiCompressionReport | undefined
+		let compressedTempPath: string | undefined
+		const originalPathForSidecar = file.path
 
-		const sha256 = await sha256File(file.path)
+		const compression = await this.compressionAgent.optimizeUpload({
+			filePath: file.path,
+			mime: file.mimetype,
+			originalName: file.originalname,
+			originalSizeBytes: file.size,
+			purpose,
+		})
+
+		if (compression) {
+			compressionReport = {
+				agent: compression.agent,
+				version: compression.version,
+				status: compression.status,
+				originalBytes: compression.originalBytes,
+				finalBytes: compression.finalBytes,
+				savedBytes: compression.savedBytes,
+				reason: compression.reason,
+			}
+			if (compression.status === "applied" && compression.outputPath) {
+				compressedTempPath = compression.outputPath
+				uploadPath = compression.outputPath
+				uploadMime = compression.mime
+				uploadSize = compression.finalBytes
+				if (compression.suggestedFileName) {
+					uploadOriginalName = compression.suggestedFileName
+				}
+			}
+		}
+
+		assertFileSizeForBucket(bucket, uploadSize)
+		assertFileSizeForPurpose(purpose, uploadSize)
+
+		const sha256 = await sha256File(uploadPath)
 		const objectId = randomUUID()
 		const labels = await resolveDocumentStorageLabels({
 			subOrgId: args.subOrgId,
@@ -232,16 +271,34 @@ export class FilesService {
 			personName: labels.personName,
 			subOrgId: args.subOrgId,
 			objectId,
-			originalName: file.originalname,
+			originalName: uploadOriginalName,
 		})
 
 		try {
+			if (compression?.status === "applied") {
+				try {
+					await this.storage.putObjectFromFile({
+						bucket,
+						key: `${s3Key}.original`,
+						subOrgId: args.subOrgId,
+						filePath: originalPathForSidecar,
+						contentType: file.mimetype,
+					})
+				} catch (error) {
+					this.log.warn(
+						`AI Compression Agent could not store original sidecar for ${objectId}: ${
+							error instanceof Error ? error.message : "unknown"
+						}`
+					)
+				}
+			}
+
 			await this.storage.putObjectFromFile({
 				bucket,
 				key: s3Key,
 				subOrgId: args.subOrgId,
-				filePath: file.path,
-				contentType: file.mimetype,
+				filePath: uploadPath,
+				contentType: uploadMime,
 			})
 
 			const row = await db.transaction(async tx => {
@@ -253,8 +310,8 @@ export class FilesService {
 						ownerUserId: args.userId,
 						bucket,
 						s3Key,
-						mime: file.mimetype,
-						sizeBytes: file.size,
+						mime: uploadMime,
+						sizeBytes: uploadSize,
 						sha256,
 						purpose,
 						virusScanStatus: "pending",
@@ -270,13 +327,25 @@ export class FilesService {
 			// `application/pdf` and one that did not reports the Word type it still is. That
 			// difference is the only thing that lets a client say which file the notary will
 			// actually open, and it is the fact the mobile upload card now shows.
-			return { fileObjectId: row!.id, mimeType: file.mimetype }
+			return {
+				fileObjectId: row!.id,
+				mimeType: uploadMime,
+				...(compressionReport ? { compression: compressionReport } : {}),
+			}
 		} finally {
 			try {
 				await unlink(file.path)
 			} catch {
 				// temp file may already be removed
 			}
+			if (args.file.path !== file.path) {
+				try {
+					await unlink(args.file.path)
+				} catch {
+					// original temp may already be removed by compressedForSigning
+				}
+			}
+			await this.compressionAgent.cleanupOutput(compressedTempPath)
 		}
 	}
 
@@ -290,7 +359,7 @@ export class FilesService {
 		notaryUserId: string
 		userId: string
 		file: Express.Multer.File
-	}): Promise<{ fileObjectId: string; mimeType: string }> {
+	}): Promise<FileUploadResult> {
 		const [notary] = await db
 			.select({
 				subOrgId: enpProfiles.subOrgId,
@@ -365,8 +434,9 @@ export class FilesService {
 	 */
 	async uploadOpenDocumentForClient(args: {
 		userId: string
+		activeContext?: "personal" | "firm" | null
 		file: Express.Multer.File
-	}): Promise<{ fileObjectId: string; mimeType: string }> {
+	}): Promise<FileUploadResult> {
 		this.assertConvertibleImage(args.file)
 		const firmSubOrgId = await firmSubOrgIdForClientUser(args.userId)
 		const subOrgId = firmSubOrgId ?? (await this.ensureClientPersonalSubOrgId(args.userId))

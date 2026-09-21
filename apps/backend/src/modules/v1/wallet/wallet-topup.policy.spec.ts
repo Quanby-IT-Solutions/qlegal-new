@@ -1,8 +1,7 @@
-import {
-	WALLET_TOPUP_MAX_PHP,
-	WALLET_TOPUP_MIN_PHP,
-	WALLET_TOPUP_STEP_PHP,
-} from "@repo/contracts"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
+import { WALLET_TOPUP_MAX_PHP, WALLET_TOPUP_MIN_PHP, WALLET_TOPUP_STEP_PHP } from "@repo/contracts"
 
 /** Mirrors WalletService.creditFromSucceededTopUp gate. */
 function shouldCreditWalletTopUp(input: {
@@ -98,10 +97,10 @@ describe("cancel credit destination", () => {
 })
 
 describe("quote apply wallet full-cover", () => {
-	function canApplyWalletToQuote(input: {
-		availableBalancePhp: number
-		remainingDuePhp: number
-	}): { ok: boolean; reason: string } {
+	function canApplyWalletToQuote(input: { availableBalancePhp: number; remainingDuePhp: number }): {
+		ok: boolean
+		reason: string
+	} {
 		const balance = Math.max(0, Math.floor(input.availableBalancePhp))
 		const due = Math.max(0, Math.floor(input.remainingDuePhp))
 		if (balance <= 0) return { ok: false, reason: "empty" }
@@ -122,5 +121,15 @@ describe("quote apply wallet full-cover", () => {
 			ok: false,
 			reason: "empty",
 		})
+	})
+})
+
+describe("wallet top-up TLPE checkout metadata", () => {
+	const topUpSource = readFileSync(join(__dirname, "wallet-topup.service.ts"), "utf8")
+
+	it("preserves workspaceSubOrgId when writing TLPE checkout metadata", () => {
+		expect(topUpSource).toMatch(
+			/metadata:\s*\{[\s\S]*workspaceSubOrgId,[\s\S]*checkoutUrl:\s*tlpeResult\.link/
+		)
 	})
 })

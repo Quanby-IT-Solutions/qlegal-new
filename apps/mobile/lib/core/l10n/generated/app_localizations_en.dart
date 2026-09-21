@@ -1485,6 +1485,24 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteDeclineDone => 'Your notary has been told.';
 
   @override
+  String get docStatusOffersReady => 'Notaries have quoted';
+
+  @override
+  String docStatusOffersReadyCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count notaries have quoted',
+      one: '1 notary has quoted',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get docStatusOffersReadyDetail =>
+      'Compare their prices and times, then choose one. Nothing is charged until you agree a price.';
+
+  @override
   String get docStatusQuoteReady => 'Your quote is ready';
 
   @override
@@ -1986,6 +2004,51 @@ class AppL10nEn extends AppL10n {
       'You had already sent this one, so we did not send it twice.';
 
   @override
+  String get reqOffersTitle => 'Choose your notary';
+
+  @override
+  String reqOffersSubtitle(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count notaries have quoted your request.',
+      one: '1 notary has quoted your request.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get reqOffersChoose => 'Choose this notary';
+
+  @override
+  String reqOffersClosesAt(String date) {
+    return 'Offers close $date.';
+  }
+
+  @override
+  String reqOffersDuration(num minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get reqOffersTimeToBeConfirmed =>
+      'This notary will confirm the time with you.';
+
+  @override
+  String get reqOffersEmptyTitle => 'No offers right now';
+
+  @override
+  String get reqOffersEmptyBody =>
+      'Nobody has a standing offer on this request. We will tell you as soon as one arrives.';
+
+  @override
+  String get reqOffersChooseFailed =>
+      'We could not choose that notary. Their offer may have just been withdrawn — pull to refresh and try again.';
+
+  @override
+  String get reqOffersChoosing => 'Assigning your notary…';
+
+  @override
   String get reqQuoteTitle => 'Your price';
 
   @override
@@ -2001,6 +2064,10 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqQuoteCancel => 'Decline this price';
+
+  @override
+  String get reqQuoteNotItemisable =>
+      'These lines don\'t add up to the total, so this price can\'t be accepted. Ask the notary to send it again.';
 
   @override
   String get reqCancelTitle => 'Cancel this request?';
@@ -2355,6 +2422,11 @@ class AppL10nEn extends AppL10n {
       'Confirm you can be seen and heard before joining.';
 
   @override
+  String vidReadinessBlockedBy(Object check) {
+    return 'Fix the $check check above before joining.';
+  }
+
+  @override
   String get vidPoorConnectionTitle => 'Your connection looks weak';
 
   @override
@@ -2362,15 +2434,18 @@ class AppL10nEn extends AppL10n {
       'Video may freeze. You can join with audio only — the notary can still verify you and the session still counts.';
 
   @override
+  String get vidNoCameraTitle => 'No camera available';
+
+  @override
+  String get vidNoCameraBody =>
+      'You can join with audio only. The notary can still verify you and the session still counts.';
+
+  @override
+  String get vidAudioOnlyConfirmAudio =>
+      'Confirm you can be heard before joining.';
+
+  @override
   String get vidAudioOnlyJoin => 'Join with audio only';
-
-  @override
-  String get vidLobbyGoogleRequiredTitle =>
-      'You\'ll need to sign in with Google first';
-
-  @override
-  String get vidLobbyGoogleRequiredBody =>
-      'To join as a guest, your account needs to be connected to Google. Get in touch and we\'ll help you set that up before your session.';
 
   @override
   String get vidCheckLiveness => 'Identity check';
@@ -5073,6 +5148,24 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqQuoteDeclineDone => '«Ÿôûř ñôţářÿ ĥáš bééñ ţôļð. ng ang mga»';
 
   @override
+  String get docStatusOffersReady => '«Ñôţářîéš ĥávé qûôţéð ng ang mga»';
+
+  @override
+  String docStatusOffersReadyCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ñôţářîéš ĥávé qûôţéð',
+      one: '1 ñôţářÿ ĥáš qûôţéð',
+    );
+    return '«$_temp0 ng ang mga sa ay at»';
+  }
+
+  @override
+  String get docStatusOffersReadyDetail =>
+      '«Çômpářé ţĥéîř přîçéš áñð ţîméš, ţĥéñ çĥôôšé ôñé. Ñôţĥîñğ îš çĥářğéð ûñţîļ ÿôû áğřéé á přîçé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
   String get docStatusQuoteReady => '«Ÿôûř qûôţé îš řéáðÿ ng ang mga»';
 
   @override
@@ -5585,6 +5678,51 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôû ĥáð áļřéáðÿ šéñţ ţĥîš ôñé, šô ŵé ðîð ñôţ šéñð îţ ţŵîçé. ng ang mga sa ay at ito»';
 
   @override
+  String get reqOffersTitle => '«Çĥôôšé ÿôûř ñôţářÿ ng ang mga»';
+
+  @override
+  String reqOffersSubtitle(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ñôţářîéš ĥávé qûôţéð ÿôûř řéqûéšţ.',
+      one: '1 ñôţářÿ ĥáš qûôţéð ÿôûř řéqûéšţ.',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get reqOffersChoose => '«Çĥôôšé ţĥîš ñôţářÿ ng ang mga»';
+
+  @override
+  String reqOffersClosesAt(String date) {
+    return '«Ôfféřš çļôšé $date. ng ang»';
+  }
+
+  @override
+  String reqOffersDuration(num minutes) {
+    return '«$minutes mîñ ng»';
+  }
+
+  @override
+  String get reqOffersTimeToBeConfirmed =>
+      '«Ţĥîš ñôţářÿ ŵîļļ çôñfîřm ţĥé ţîmé ŵîţĥ ÿôû. ng ang mga sa ay at»';
+
+  @override
+  String get reqOffersEmptyTitle => '«Ñô ôfféřš řîğĥţ ñôŵ ng ang mga»';
+
+  @override
+  String get reqOffersEmptyBody =>
+      '«Ñôbôðÿ ĥáš á šţáñðîñğ ôfféř ôñ ţĥîš řéqûéšţ. Ŵé ŵîļļ ţéļļ ÿôû áš šôôñ áš ôñé ářřîvéš. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqOffersChooseFailed =>
+      '«Ŵé çôûļð ñôţ çĥôôšé ţĥáţ ñôţářÿ. Ţĥéîř ôfféř máÿ ĥávé ĵûšţ bééñ ŵîţĥðřáŵñ — pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get reqOffersChoosing => '«Áššîğñîñğ ÿôûř ñôţářÿ… ng ang mga»';
+
+  @override
   String get reqQuoteTitle => '«Ÿôûř přîçé ng ang»';
 
   @override
@@ -5600,6 +5738,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuoteCancel => '«Ðéçļîñé ţĥîš přîçé ng ang mga»';
+
+  @override
+  String get reqQuoteNotItemisable =>
+      '«Ţĥéšé ļîñéš ðôñ\'ţ áðð ûp ţô ţĥé ţôţáļ, šô ţĥîš přîçé çáñ\'ţ bé áççépţéð. Ášķ ţĥé ñôţářÿ ţô šéñð îţ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get reqCancelTitle => '«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»';
@@ -5970,6 +6112,11 @@ class AppL10nEnXa extends AppL10nEn {
       '«Çôñfîřm ÿôû çáñ bé šééñ áñð ĥéářð béfôřé ĵôîñîñğ. ng ang mga sa ay at»';
 
   @override
+  String vidReadinessBlockedBy(Object check) {
+    return '«Fîx ţĥé $check çĥéçķ ábôvé béfôřé ĵôîñîñğ. ng ang mga sa ay»';
+  }
+
+  @override
   String get vidPoorConnectionTitle =>
       '«Ÿôûř çôññéçţîôñ ļôôķš ŵéáķ ng ang mga»';
 
@@ -5978,15 +6125,18 @@ class AppL10nEnXa extends AppL10nEn {
       '«Vîðéô máÿ fřééžé. Ÿôû çáñ ĵôîñ ŵîţĥ áûðîô ôñļÿ — ţĥé ñôţářÿ çáñ šţîļļ véřîfÿ ÿôû áñð ţĥé šéššîôñ šţîļļ çôûñţš. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
+  String get vidNoCameraTitle => '«Ñô çáméřá áváîļábļé ng ang mga»';
+
+  @override
+  String get vidNoCameraBody =>
+      '«Ÿôû çáñ ĵôîñ ŵîţĥ áûðîô ôñļÿ. Ţĥé ñôţářÿ çáñ šţîļļ véřîfÿ ÿôû áñð ţĥé šéššîôñ šţîļļ çôûñţš. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get vidAudioOnlyConfirmAudio =>
+      '«Çôñfîřm ÿôû çáñ bé ĥéářð béfôřé ĵôîñîñğ. ng ang mga sa ay»';
+
+  @override
   String get vidAudioOnlyJoin => '«Ĵôîñ ŵîţĥ áûðîô ôñļÿ ng ang mga»';
-
-  @override
-  String get vidLobbyGoogleRequiredTitle =>
-      '«Ÿôû\'ļļ ñééð ţô šîğñ îñ ŵîţĥ Ğôôğļé fîřšţ ng ang mga sa ay»';
-
-  @override
-  String get vidLobbyGoogleRequiredBody =>
-      '«Ţô ĵôîñ áš á ğûéšţ, ÿôûř áççôûñţ ñééðš ţô bé çôññéçţéð ţô Ğôôğļé. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ ĥéļp ÿôû šéţ ţĥáţ ûp béfôřé ÿôûř šéššîôñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
 
   @override
   String get vidCheckLiveness => '«Îðéñţîţÿ çĥéçķ ng ang»';

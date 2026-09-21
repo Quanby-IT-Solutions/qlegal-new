@@ -1,14 +1,17 @@
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 
 import {
 	appointmentDocuments,
+	clientWalletLedger,
 	enbAccessRequests,
 	fileObjects,
 	paymentIntents,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+
+import { expectedMeetingChargePhp } from "./meeting-payment-credit.utils"
 
 async function computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
 	const rows = await db
@@ -28,6 +31,25 @@ async function computeMeetingSessionFeeTotal(appointmentId: string): Promise<num
 		if (typeof r.feePhp === "number" && r.feePhp > 0) total += Math.floor(r.feePhp)
 	}
 	return total
+}
+
+/** Same ledger sum as WalletService.walletAppliedPhpForAppointment. */
+async function walletAppliedPhpForAppointment(appointmentId: string): Promise<number> {
+	const rows = await db
+		.select({ amountPhp: clientWalletLedger.amountPhp, entryType: clientWalletLedger.entryType })
+		.from(clientWalletLedger)
+		.where(
+			and(
+				eq(clientWalletLedger.appointmentId, appointmentId),
+				inArray(clientWalletLedger.entryType, ["quote_apply", "quote_apply_reversal"])
+			)
+		)
+	let applied = 0
+	for (const r of rows) {
+		if (r.entryType === "quote_apply") applied += Math.abs(r.amountPhp)
+		else applied -= Math.abs(r.amountPhp)
+	}
+	return Math.max(0, applied)
 }
 
 async function findSucceededMeetingPaymentIntent(appointmentId: string) {
@@ -66,6 +88,9 @@ async function findSucceededCtcPaymentIntent(requestId: string) {
  * ENP may always view notarized PDFs. Clients and witnesses (everyone else) must wait until
  * session fees are paid when document fees are required. After the session ends, principals
  * also need an approved certified true copy request before post-session view/download.
+ *
+ * Settlement matches getMeetingPaymentStatus: cash booking, succeeded meeting_session intent,
+ * or wallet quote_apply credit that fully covers the notarial fee.
  */
 export async function assertMeetingNotarizedPdfViewAllowed(
 	appointmentId: string,
@@ -87,12 +112,17 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 		} else {
 			const succeeded = await findSucceededMeetingPaymentIntent(appointmentId)
 			if (!succeeded) {
-				throw new ORPCError("FORBIDDEN", {
-					message: "Complete session fee payment before viewing or downloading notarized documents",
-					// `WN-232` — a stable code beside the sentence, so a native client can
-					// branch to its own approved copy instead of a generic "no access".
-					data: { code: "session_fee_payment_required" },
-				})
+				const walletAppliedPhp = await walletAppliedPhpForAppointment(appointmentId)
+				const amountDuePhp = expectedMeetingChargePhp(notarialFeePhp, walletAppliedPhp)
+				if (!(amountDuePhp <= 0 && walletAppliedPhp > 0)) {
+					throw new ORPCError("FORBIDDEN", {
+						message:
+							"Complete session fee payment before viewing or downloading notarized documents",
+						// `WN-232` — a stable code beside the sentence, so a native client can
+						// branch to its own approved copy instead of a generic "no access".
+						data: { code: "session_fee_payment_required" },
+					})
+				}
 			}
 		}
 	}

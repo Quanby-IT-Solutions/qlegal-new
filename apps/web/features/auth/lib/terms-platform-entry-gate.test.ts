@@ -28,6 +28,8 @@ function bootstrap(overrides: Partial<SessionBootstrap> = {}): SessionBootstrap 
 		tokenPurchaseModuleEnabled: true,
 		paymentsModuleEnabled: true,
 		firmBranding: null,
+		activeContext: "personal",
+		availableContexts: { personal: true, firm: null },
 		...overrides,
 	}
 }

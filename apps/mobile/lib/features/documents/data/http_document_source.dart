@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/request/domain/marketplace_offer.dart';
 
 /// Where the user's documents come from (WIR-13, FR-DOC-05, FR-DOC-06, FR-DOC-09).
 abstract interface class DocumentSource {
@@ -230,7 +231,13 @@ class HttpDocumentSource implements DocumentSource {
     if (json['approvedAppointmentId'] is String) return null;
 
     final String? status = json['status'] as String?;
+    // **The request stays `open` while notaries bid on it**, so the status alone cannot
+    // tell "nobody has looked at this" from "three notaries have quoted and you have to
+    // choose". The offers are the difference, and they have been on this payload all along.
+    final int offers = MarketplaceOffer.activeCount(json['offers']);
     final PlainStatus plain = switch (status) {
+      // Open with offers standing is the user's move, not ours.
+      'open' || 'pending' when offers > 0 => PlainStatus.offersReady,
       // The server needs three words for "nobody has picked this up yet"; the user needs
       // one, and it is the same one an appointment awaiting its notary already shows.
       'open' || 'pending' => PlainStatus.waitingForNotary,
@@ -253,6 +260,7 @@ class HttpDocumentSource implements DocumentSource {
       title: title is String && title.trim().isNotEmpty ? title.trim() : id,
       status: plain,
       updatedAt: _time(json['updatedAt']) ?? _time(json['createdAt']),
+      offerCount: offers,
     );
   }
 

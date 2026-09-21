@@ -43,13 +43,28 @@ export async function firmSubOrgIdForEnpUser(enpUserId: string): Promise<string 
 	const id = enpUserId.trim()
 	if (!id) return null
 	const [row] = await db
-		.select({ subOrgId: enpProfiles.subOrgId, kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
+		.select({
+			subOrgId: enpProfiles.subOrgId,
+			firmSubOrgId: enpProfiles.firmSubOrgId,
+			kind: subOrgs.kind,
+			deletedAt: subOrgs.deletedAt,
+		})
 		.from(enpProfiles)
 		.innerJoin(subOrgs, eq(enpProfiles.subOrgId, subOrgs.id))
 		.where(eq(enpProfiles.userId, id))
 		.limit(1)
-	if (!row || row.kind !== "firm" || row.deletedAt) return null
-	return row.subOrgId
+	if (!row) return null
+	if (row.firmSubOrgId) {
+		const [firm] = await db
+			.select({ kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, row.firmSubOrgId))
+			.limit(1)
+		if (firm?.kind === "firm" && !firm.deletedAt) return row.firmSubOrgId
+	}
+	// Legacy: ENP still sitting directly on the firm org
+	if (row.kind === "firm" && !row.deletedAt) return row.subOrgId
+	return null
 }
 
 export async function firmSubOrgIdForClientUser(clientUserId: string): Promise<string | null> {
@@ -140,16 +155,24 @@ export function pickDirectoryViewerFirmId(
 	return clientFirmId ?? enpFirmId ?? ownedFirmId
 }
 
-/** Firm id for notary directory search so joined clients see that firm's ENPs. */
-export async function firmSubOrgIdForDirectoryViewer(userId: string): Promise<string | null> {
+/** Firm id for notary directory search — only when viewer is in firm workspace. */
+export async function firmSubOrgIdForDirectoryViewer(
+	userId: string,
+	activeContext?: "personal" | "firm" | null
+): Promise<string | null> {
 	const id = userId.trim()
 	if (!id) return null
-	const [clientFirmId, enpFirmId, ownedFirmId] = await Promise.all([
-		firmSubOrgIdForClientUser(id),
-		firmSubOrgIdForEnpUser(id),
-		firmSubOrgIdForOwner(id),
-	])
-	return pickDirectoryViewerFirmId(clientFirmId, enpFirmId, ownedFirmId)
+	const { resolveUserWorkspace, effectiveFirmIdForWorkspace } = await import(
+		"@/common/session/resolve-user-workspace"
+	)
+	const workspace = await resolveUserWorkspace(
+		id,
+		activeContext === "personal" || activeContext === "firm" ? activeContext : null
+	)
+	const firmFromWorkspace = effectiveFirmIdForWorkspace(workspace)
+	if (firmFromWorkspace) return firmFromWorkspace
+	if (workspace.activeContext !== "firm") return null
+	return firmSubOrgIdForOwner(id)
 }
 
 /** True while an enterprise intake case links this client to the assigned firm ENP (no firm membership). */
@@ -177,14 +200,55 @@ export async function hasActiveEnterpriseIntakeEngagement(
 	return Boolean(row)
 }
 
+/** True when the sub-org is an active firm workspace (not personal / deleted). */
+async function isFirmWorkspaceSubOrgId(workspaceSubOrgId: string | null | undefined): Promise<boolean> {
+	const id = workspaceSubOrgId?.trim()
+	if (!id) return false
+	const [row] = await db
+		.select({ kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
+		.from(subOrgs)
+		.where(eq(subOrgs.id, id))
+		.limit(1)
+	return row?.kind === "firm" && !row.deletedAt
+}
+
+/**
+ * Pairing uses the client's *active* workspace firm (not always-on membership).
+ * ENP firm membership only applies when the job itself is firm-scoped
+ * (`jobWorkspaceSubOrgId` is a firm), or when booking in firm context without a job yet.
+ * Pass `clientActiveContext` / `jobWorkspaceSubOrgId` from the session when available.
+ */
 export async function assertSameFirmOrIndependent(
 	clientUserId: string,
-	enpUserId: string
+	enpUserId: string,
+	opts?: {
+		clientActiveContext?: "personal" | "firm" | null
+		jobWorkspaceSubOrgId?: string | null
+	}
 ): Promise<void> {
-	const [clientFirmId, enpFirmId] = await Promise.all([
-		firmSubOrgIdForClientUser(clientUserId),
-		firmSubOrgIdForEnpUser(enpUserId),
-	])
+	const { resolveUserWorkspace, effectiveFirmIdForWorkspace } = await import(
+		"@/common/session/resolve-user-workspace"
+	)
+	const clientWorkspace = await resolveUserWorkspace(
+		clientUserId,
+		opts?.clientActiveContext === "personal" || opts?.clientActiveContext === "firm"
+			? opts.clientActiveContext
+			: null
+	)
+	const clientFirmId = effectiveFirmIdForWorkspace(clientWorkspace)
+
+	let enpFirmId = await firmSubOrgIdForEnpUser(enpUserId)
+	const jobWs = opts?.jobWorkspaceSubOrgId
+	if (jobWs !== undefined) {
+		// Appointment/review workspace is the source of truth for the job.
+		if (!(await isFirmWorkspaceSubOrgId(jobWs))) {
+			enpFirmId = null
+		}
+	} else if (opts?.clientActiveContext === "personal") {
+		// Booking/create before a job workspace exists — personal client → independent ENP.
+		enpFirmId = null
+	}
+
 	if (evaluateFirmPairing(clientFirmId, enpFirmId) === "ok") return
 
 	if (

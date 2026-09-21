@@ -10,16 +10,21 @@ export interface GeolocationState {
 }
 
 /**
- * Subscribes to `navigator.geolocation` with both an initial `getCurrentPosition`
- * call and an ongoing `watchPosition` subscription. Callers should set
- * `enabled=false` until the user is ready to grant the prompt — otherwise
- * Chrome shows the permission dialog as soon as the component mounts.
+ * Acquires location via `getCurrentPosition`, then optionally keeps a `watchPosition`
+ * subscription for fresher fixes. Callers should set `enabled=false` until ready —
+ * otherwise Chrome shows the permission dialog on mount.
+ *
+ * Does not clear a successful position when a later watch error arrives (common when
+ * high-accuracy GPS briefly fails after a network fix succeeded).
  */
 export function useGeolocation(options?: PositionOptions, enabled = true): GeolocationState {
 	const [position, setPosition] = useState<GeolocationPosition | null>(null)
 	const [error, setError] = useState<GeolocationPositionError | null>(null)
 
 	const watchId = useRef<number | null>(null)
+	const hasSucceededRef = useRef(false)
+	const optionsRef = useRef(options)
+	optionsRef.current = options
 
 	const clearWatch = useCallback(() => {
 		if (watchId.current !== null && "geolocation" in navigator) {
@@ -31,12 +36,16 @@ export function useGeolocation(options?: PositionOptions, enabled = true): Geolo
 	useEffect(() => {
 		if (!enabled) {
 			clearWatch()
+			hasSucceededRef.current = false
+			queueMicrotask(() => {
+				setPosition(null)
+				setError(null)
+			})
 			return
 		}
 
 		if (!("geolocation" in navigator)) {
-			// Deferred so the state update happens outside the effect body itself
-			// (satisfies react-hooks/set-state-in-effect for this one-time error).
+			hasSucceededRef.current = false
 			queueMicrotask(() => {
 				setError({
 					code: 0,
@@ -46,28 +55,53 @@ export function useGeolocation(options?: PositionOptions, enabled = true): Geolo
 			return
 		}
 
+		let cancelled = false
+		hasSucceededRef.current = false
+
+		queueMicrotask(() => {
+			if (cancelled) return
+			setPosition(null)
+			setError(null)
+		})
+
+		const startWatch = () => {
+			if (cancelled || watchId.current !== null) return
+			watchId.current = navigator.geolocation.watchPosition(
+				fresh => {
+					if (cancelled) return
+					hasSucceededRef.current = true
+					setPosition(fresh)
+					setError(null)
+				},
+				() => {
+					// Keep the last good fix; transient watch errors are common on laptops.
+				},
+				optionsRef.current
+			)
+		}
+
 		const onSuccess = (pos: GeolocationPosition) => {
+			if (cancelled) return
+			hasSucceededRef.current = true
 			setPosition(pos)
 			setError(null)
+			startWatch()
 		}
 
 		const onError = (err: GeolocationPositionError) => {
+			if (cancelled || hasSucceededRef.current) return
 			setError(err)
 			setPosition(null)
 		}
 
 		navigator.geolocation.getCurrentPosition(onSuccess, onError, options)
 
-		const id = navigator.geolocation.watchPosition(onSuccess, onError, options)
-		watchId.current = id
-
 		return () => {
+			cancelled = true
 			clearWatch()
 		}
 	}, [options, enabled, clearWatch])
 
-	// Derive isLoading from the underlying data so we never need to setState
-	// synchronously inside the effect just to track the loading flag.
 	const isLoading = enabled && position === null && error === null
 
 	return { position, error, isLoading, clearWatch }

@@ -33,9 +33,7 @@ function isCardBrand(normalized: string): boolean {
 	)
 }
 
-export function resolveAltPayNetMdrPreview(
-	paymentBrandLabel?: string | null
-): AltPayNetMdrPreview {
+export function resolveAltPayNetMdrPreview(paymentBrandLabel?: string | null): AltPayNetMdrPreview {
 	const normalized = normalizeBrandLabel(paymentBrandLabel)
 
 	if (normalized.includes("pesonet")) {

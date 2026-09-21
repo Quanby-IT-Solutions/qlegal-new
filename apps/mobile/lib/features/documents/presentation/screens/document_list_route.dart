@@ -237,6 +237,14 @@ class DocumentListRoute extends ConsumerWidget {
             context.push(AppRoutes.requestQuoteFor(document.id));
             return;
           }
+          // **Offers are compared before a price exists.** The same reasoning as the line
+          // above — the row is telling the user about a decision, so it opens that
+          // decision — but the pool has several prices and no quote yet, so the
+          // destination is the list rather than the quote screen.
+          if (document.status == PlainStatus.offersReady) {
+            context.push(AppRoutes.requestOffersFor(document.id));
+            return;
+          }
           // **The session is running now** (`WN-190`). Opening DOC-3's viewer here shows
           // the user their own document while the notary sits in an empty room; the lobby
           // is the only destination that answers what the row is telling them.

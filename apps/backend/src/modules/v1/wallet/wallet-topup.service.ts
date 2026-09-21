@@ -2,16 +2,14 @@ import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, eq, inArray } from "drizzle-orm"
 
-import type {
-	CreateWalletTopUpInput,
-	CreateWalletTopUpResult,
-	MeetingPaymentBrands,
-	WalletTopUpStatus,
-} from "@repo/contracts"
 import {
 	WALLET_TOPUP_MAX_PHP,
 	WALLET_TOPUP_MIN_PHP,
 	WALLET_TOPUP_STEP_PHP,
+	type CreateWalletTopUpInput,
+	type CreateWalletTopUpResult,
+	type MeetingPaymentBrands,
+	type WalletTopUpStatus,
 } from "@repo/contracts"
 import { paymentIntents, users } from "@repo/db/schema"
 
@@ -42,6 +40,14 @@ const PURPOSE = "wallet_topup" as const
 
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
 
+function requireActiveWorkspaceSubOrgId(ctx: QlegalSessionContext): string {
+	const id = ctx.activeSubOrgId?.trim()
+	if (!id) {
+		throw new ORPCError("BAD_REQUEST", { message: "No active workspace" })
+	}
+	return id
+}
+
 function isValidTopUpAmountPhp(amountPhp: number): boolean {
 	const n = Math.floor(Number(amountPhp) || 0)
 	if (n < WALLET_TOPUP_MIN_PHP || n > WALLET_TOPUP_MAX_PHP) return false
@@ -57,8 +63,7 @@ function paymentMetadata(row: typeof paymentIntents.$inferSelect): {
 		typeof row.metadata === "object" && row.metadata
 			? (row.metadata as Record<string, unknown>)
 			: {}
-	const checkoutUrl =
-		typeof meta.checkoutUrl === "string" ? meta.checkoutUrl.trim() || null : null
+	const checkoutUrl = typeof meta.checkoutUrl === "string" ? meta.checkoutUrl.trim() || null : null
 	const qrCode = typeof meta.qrCode === "string" ? meta.qrCode.trim() || null : null
 	const paymentBrandLabel =
 		typeof meta.paymentBrandLabel === "string" ? meta.paymentBrandLabel.trim() || null : null
@@ -138,6 +143,7 @@ export class WalletTopUpService {
 						simulatedDev: true,
 						paymentOptionCode: "DEV_SKIP",
 						paymentBrandLabel: "Dev simulate (no charge)",
+						workspaceSubOrgId: requireActiveWorkspaceSubOrgId(ctx),
 					},
 					createdAt: now,
 					updatedAt: now,
@@ -197,6 +203,8 @@ export class WalletTopUpService {
 				)
 			)
 
+		const workspaceSubOrgId = requireActiveWorkspaceSubOrgId(ctx)
+
 		const [intent] = await db
 			.insert(paymentIntents)
 			.values({
@@ -207,6 +215,7 @@ export class WalletTopUpService {
 				description: `QLegal Wallet top-up · ₱${amountPhp}`,
 				purpose: PURPOSE,
 				provider: "tlpe",
+				metadata: { workspaceSubOrgId },
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -238,6 +247,7 @@ export class WalletTopUpService {
 					...(tlpeExternalId ? { externalId: tlpeExternalId } : {}),
 					status: "processing",
 					metadata: {
+						workspaceSubOrgId,
 						checkoutUrl: tlpeResult.link,
 						merchantReferenceId: intent.id,
 						...(tlpeGatewayId ? { tlpeTransactionId: tlpeGatewayId } : {}),
@@ -288,9 +298,7 @@ export class WalletTopUpService {
 		const [row] = await db
 			.select()
 			.from(paymentIntents)
-			.where(
-				and(eq(paymentIntents.id, input.paymentIntentId), eq(paymentIntents.purpose, PURPOSE))
-			)
+			.where(and(eq(paymentIntents.id, input.paymentIntentId), eq(paymentIntents.purpose, PURPOSE)))
 			.limit(1)
 		if (!row || row.userId !== ctx.userId) {
 			throw new ORPCError("NOT_FOUND", { message: "Top-up payment not found" })
@@ -302,17 +310,21 @@ export class WalletTopUpService {
 			this.emitTopUp(ctx.userId, intent.id)
 		} else if (
 			(intent.status === "pending" || intent.status === "processing") &&
-			(input.syncFromRemote || input.tlpeTransactionId)
+			input.syncFromRemote
 		) {
+			/** Status polls are DB-only; TLPE sync only on AltPayNet return (force). */
 			const synced = await this.trySyncAndCredit(intent, {
-				force: Boolean(input.syncFromRemote),
+				force: true,
 				transactionIdHint: input.tlpeTransactionId,
 			})
 			if (synced) intent = synced
 		}
 
 		const meta = paymentMetadata(intent)
-		const availableBalancePhp = await this.wallet.loadAvailableBalancePhp(ctx.userId)
+		const availableBalancePhp = await this.wallet.loadAvailableBalancePhp(
+			ctx.userId,
+			ctx.activeSubOrgId
+		)
 		return {
 			paymentIntentId: intent.id,
 			status: intent.status,

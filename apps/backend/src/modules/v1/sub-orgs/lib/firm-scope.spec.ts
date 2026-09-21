@@ -1,3 +1,17 @@
+jest.mock("@/common/session/resolve-user-workspace", () => ({
+	resolveUserWorkspace: jest.fn().mockResolvedValue({
+		activeContext: "personal" as const,
+		activeSubOrgId: "personal-1",
+		personalSubOrgId: "personal-1",
+		firmSubOrgId: "firm-1",
+		availableContexts: {
+			personal: true,
+			firm: { subOrgId: "firm-1", name: "Acme" },
+		},
+	}),
+	effectiveFirmIdForWorkspace: jest.fn().mockReturnValue(null),
+}))
+
 import { db } from "@/common/database/database.client"
 
 import {
@@ -80,37 +94,132 @@ describe("hasActiveEnterpriseIntakeEngagement", () => {
 })
 
 describe("assertSameFirmOrIndependent", () => {
+	const workspaceMock = jest.requireMock("@/common/session/resolve-user-workspace") as {
+		effectiveFirmIdForWorkspace: jest.Mock
+		resolveUserWorkspace: jest.Mock
+	}
+
 	beforeEach(() => {
 		jest.clearAllMocks()
+		workspaceMock.effectiveFirmIdForWorkspace.mockReturnValue(null)
+		workspaceMock.resolveUserWorkspace.mockResolvedValue({
+			activeContext: "personal" as const,
+			activeSubOrgId: "personal-1",
+			personalSubOrgId: "personal-1",
+			firmSubOrgId: "firm-1",
+			availableContexts: {
+				personal: true,
+				firm: { subOrgId: "firm-1", name: "Acme" },
+			},
+		})
 	})
 
-	it("allows independent client with firm ENP when enterprise intake is active", async () => {
+	function mockDbSelectSequence(responses: unknown[][]) {
 		let call = 0
 		dbMock.select.mockImplementation(() => {
+			const rows = responses[Math.min(call, responses.length - 1)] ?? []
 			call += 1
-			const limit = jest
-				.fn()
-				.mockResolvedValue(
-					call === 1
-						? [{ firmSubOrgId: null, kind: "firm", deletedAt: null }]
-						: call === 2
-							? [{ subOrgId: "firm-1", kind: "firm", deletedAt: null }]
-							: [{ id: "intake-sub-1" }]
-				)
-			return {
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({ limit }),
-					innerJoin: jest.fn().mockReturnValue({
-						where: jest.fn().mockReturnValue({ limit }),
-					}),
-					leftJoin: jest.fn().mockReturnValue({
-						where: jest.fn().mockReturnValue({ limit }),
-					}),
-				}),
-			}
+			const limit = jest.fn().mockResolvedValue(rows)
+			const where = jest.fn().mockReturnValue({ limit })
+			const innerJoin = jest.fn().mockReturnValue({ where })
+			const leftJoin = jest.fn().mockReturnValue({ where })
+			const from = jest.fn().mockReturnValue({ where, innerJoin, leftJoin })
+			return { from }
+		})
+	}
+
+	it("allows personal job workspace with firm-member ENP and personal client", async () => {
+		// 1) firmSubOrgIdForEnpUser profile  2) firm membership check  3) job workspace kind
+		mockDbSelectSequence([
+			[{ subOrgId: "personal-enp", firmSubOrgId: "firm-1", kind: "personal", deletedAt: null }],
+			[{ kind: "firm", deletedAt: null }],
+			[{ kind: "personal", deletedAt: null }],
+		])
+
+		const { assertSameFirmOrIndependent } = await import("./firm-scope")
+		await expect(
+			assertSameFirmOrIndependent("client-1", "enp-1", {
+				clientActiveContext: "personal",
+				jobWorkspaceSubOrgId: "personal-client-ws",
+			})
+		).resolves.toBeUndefined()
+	})
+
+	it("allows personal clientActiveContext booking without job workspace (independent ENP)", async () => {
+		mockDbSelectSequence([
+			[{ subOrgId: "personal-enp", firmSubOrgId: "firm-1", kind: "personal", deletedAt: null }],
+			[{ kind: "firm", deletedAt: null }],
+		])
+
+		const { assertSameFirmOrIndependent } = await import("./firm-scope")
+		await expect(
+			assertSameFirmOrIndependent("client-1", "enp-1", { clientActiveContext: "personal" })
+		).resolves.toBeUndefined()
+	})
+
+	it("rejects firm job workspace when personal client has no firm membership", async () => {
+		mockDbSelectSequence([
+			[{ subOrgId: "personal-enp", firmSubOrgId: "firm-1", kind: "personal", deletedAt: null }],
+			[{ kind: "firm", deletedAt: null }],
+			[{ kind: "firm", deletedAt: null }],
+			[], // no enterprise intake
+		])
+
+		const { assertSameFirmOrIndependent } = await import("./firm-scope")
+		await expect(
+			assertSameFirmOrIndependent("client-1", "enp-1", {
+				clientActiveContext: "personal",
+				jobWorkspaceSubOrgId: "firm-1",
+			})
+		).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: expect.stringContaining("limited to the firm's notaries"),
+		})
+	})
+
+	it("allows same-firm job when client is in firm workspace", async () => {
+		workspaceMock.effectiveFirmIdForWorkspace.mockReturnValue("firm-1")
+		workspaceMock.resolveUserWorkspace.mockResolvedValue({
+			activeContext: "firm" as const,
+			activeSubOrgId: "firm-1",
+			personalSubOrgId: "personal-1",
+			firmSubOrgId: "firm-1",
+			availableContexts: {
+				personal: true,
+				firm: { subOrgId: "firm-1", name: "Acme" },
+			},
 		})
 
-		await expect(assertSameFirmOrIndependent("client-1", "enp-1")).resolves.toBeUndefined()
+		mockDbSelectSequence([
+			[{ subOrgId: "personal-enp", firmSubOrgId: "firm-1", kind: "personal", deletedAt: null }],
+			[{ kind: "firm", deletedAt: null }],
+			[{ kind: "firm", deletedAt: null }],
+		])
+
+		const { assertSameFirmOrIndependent } = await import("./firm-scope")
+		await expect(
+			assertSameFirmOrIndependent("client-1", "enp-1", {
+				clientActiveContext: "firm",
+				jobWorkspaceSubOrgId: "firm-1",
+			})
+		).resolves.toBeUndefined()
+	})
+
+	it("allows independent client with firm ENP on firm job when enterprise intake is active", async () => {
+		mockDbSelectSequence([
+			[{ subOrgId: "personal-enp", firmSubOrgId: "firm-1", kind: "personal", deletedAt: null }],
+			[{ kind: "firm", deletedAt: null }],
+			[{ kind: "firm", deletedAt: null }],
+			[{ id: "intake-sub-1" }],
+		])
+
+		const { assertSameFirmOrIndependent } = await import("./firm-scope")
+		await expect(
+			assertSameFirmOrIndependent("client-1", "enp-1", {
+				clientActiveContext: "personal",
+				jobWorkspaceSubOrgId: "firm-1",
+			})
+		).resolves.toBeUndefined()
 	})
 })
 

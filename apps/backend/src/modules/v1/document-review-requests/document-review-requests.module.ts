@@ -1,6 +1,7 @@
 import { forwardRef, Module } from "@nestjs/common"
 
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
+import { TlpeModule } from "@/services/tlpe/tlpe.module"
 
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { EventsModule } from "../events/events.module"

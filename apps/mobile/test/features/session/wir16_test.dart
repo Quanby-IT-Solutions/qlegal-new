@@ -204,7 +204,6 @@ void main() {
         'wrong_status': LobbyGate.wrongStatus,
         'session_ended': LobbyGate.ended,
         'identity_required': LobbyGate.identityRequired,
-        'guest_requires_google': LobbyGate.guestNeedsGoogle,
         'guest_invite_invalid': LobbyGate.inviteInvalid,
         'guest_invite_expired': LobbyGate.inviteExpired,
       };

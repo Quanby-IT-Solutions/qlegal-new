@@ -61,9 +61,7 @@ export function activeWalletBalanceSources(
  * Human-readable summary of where available balance still comes from.
  * Collapses duplicates (e.g. six top-ups → "Top-ups (6)").
  */
-export function formatActiveWalletBalanceSources(
-	entries: WalletLedgerEntryLike[]
-): string | null {
+export function formatActiveWalletBalanceSources(entries: WalletLedgerEntryLike[]): string | null {
 	const sources = activeWalletBalanceSources(entries)
 	if (sources.length === 0) return null
 

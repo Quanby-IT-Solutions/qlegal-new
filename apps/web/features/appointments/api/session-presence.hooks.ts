@@ -18,16 +18,10 @@ const api = orpc as any
 type PresenceClient = {
 	session: {
 		presence: {
-			getPresenceStatus: (input: {
-				appointmentId: string
-			}) => Promise<PresenceStatusResult>
-			getEnpAnchorStatus: (input: {
-				appointmentId: string
-			}) => Promise<PresenceAnchorStatusResult>
+			getPresenceStatus: (input: { appointmentId: string }) => Promise<PresenceStatusResult>
+			getEnpAnchorStatus: (input: { appointmentId: string }) => Promise<PresenceAnchorStatusResult>
 			capturePresence: (input: CapturePresenceInput) => Promise<PresenceCaptureResult>
-			captureEnpAnchor: (
-				input: CapturePresenceAnchorInput
-			) => Promise<PresenceAnchorCaptureResult>
+			captureEnpAnchor: (input: CapturePresenceAnchorInput) => Promise<PresenceAnchorCaptureResult>
 		}
 	}
 }

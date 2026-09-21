@@ -3,12 +3,14 @@ import { z } from "zod"
 
 import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
 import { EnbAccessRequestSchema } from "../registry/enb-compliance.schema.js"
+import { RegistryActSchema } from "../registry/registry.schema.js"
 import {
 	CreateCtcPaymentInputSchema,
 	CreateCtcPaymentResultSchema,
 	CtcPaymentStatusSchema,
 	CtcRequestIdSchema,
 	RequestCertifiedTrueCopySchema,
+	RequestVoidDocumentSchema,
 	SignedDocumentSchema,
 } from "./signed.schema.js"
 
@@ -31,6 +33,16 @@ export const signedContract = {
 		})
 		.input(RequestCertifiedTrueCopySchema)
 		.output(EnbAccessRequestSchema),
+
+	requestVoid: oc
+		.route({
+			method: "POST",
+			path: "/signed/documents/void-request",
+			summary: "Request that the ENP void a completed notarized document in the notarial registry",
+			tags: ["Signed"],
+		})
+		.input(RequestVoidDocumentSchema)
+		.output(RegistryActSchema),
 
 	getCtcPaymentStatus: oc
 		.route({

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Upload04Icon } from "@hugeicons/core-free-icons"
+import { Search01Icon, Upload04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
@@ -15,6 +15,7 @@ import {
 } from "@/features/enp-client-invite/lib/enp-client-invite-target"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/upload-document-tour-bridge"
+import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 
 export function BookNotarizationPageActions() {
 	const router = useRouter()
@@ -65,18 +66,28 @@ export function BookNotarizationPageActions() {
 	}
 
 	return (
-		<span id={tourAnchors.uploadDocument} className="inline-flex">
-			<Button onClick={() => setOpen(true)}>
-				<HugeiconsIcon icon={Upload04Icon} className="size-4" />
-				Upload a Document
+		<span className="inline-flex flex-wrap items-center gap-2">
+			<span id={tourAnchors.uploadDocument} className="inline-flex">
+				<Button onClick={() => setOpen(true)}>
+					<HugeiconsIcon icon={Upload04Icon} className="size-4" />
+					Upload a Document
+				</Button>
+				<UploadDocumentDialog
+					open={open}
+					onOpenChange={handleOpenChange}
+					lockedEnp={
+						lockedEnp ? { id: lockedEnp.enpId, displayName: lockedEnp.enpDisplayName } : null
+					}
+				/>
+			</span>
+			<Button
+				type="button"
+				variant="outline"
+				onClick={() => router.replace(bookAppointmentHref("find-notary"), { scroll: false })}
+			>
+				<HugeiconsIcon icon={Search01Icon} className="size-4" aria-hidden />
+				Find a Notary
 			</Button>
-			<UploadDocumentDialog
-				open={open}
-				onOpenChange={handleOpenChange}
-				lockedEnp={
-					lockedEnp ? { id: lockedEnp.enpId, displayName: lockedEnp.enpDisplayName } : null
-				}
-			/>
 		</span>
 	)
 }

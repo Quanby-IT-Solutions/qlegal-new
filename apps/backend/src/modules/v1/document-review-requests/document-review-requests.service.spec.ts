@@ -51,4 +51,55 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(source).toContain("appointmentReassignmentProposals.acceptedReplacementAppointmentId")
 		expect(source).toContain("approvedAppointmentId: replacement.id")
 	})
+
+	it("scopes firm owned reviews exactly; personal owned skips viewer personal-id equality", () => {
+		const listFn = source.slice(source.indexOf("async list("), source.indexOf("async getOne("))
+		expect(listFn).toContain('ctx.activeContext === "firm"')
+		expect(listFn).toContain("inFirmContext")
+		expect(listFn).toContain("canBrowseOpenPool")
+		expect(listFn).toContain("ownedWorkspaceFilter")
+		expect(listFn).toContain("ownedVisibility")
+		// Firm owned: exact workspace. Personal owned: no viewer personal-id equality.
+		expect(listFn).toMatch(
+			/ctx\.activeSubOrgId && ctx\.activeContext === "firm"\s*\?\s*eq\(documentReviewRequests\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/
+		)
+		expect(listFn).toContain("isVisibleInPersonalWorkspace")
+		expect(listFn).toContain('ctx.activeContext !== "firm"')
+		// Marketplace open rows still allowed without personal workspace equality
+		expect(listFn).toContain(
+			"and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, \"open\"))"
+		)
+		expect(listFn).toContain('eq(subOrgs.kind, "firm")')
+	})
+
+	it("stamps quote staging appointments with the review workspace", () => {
+		expect(source).toMatch(
+			/insert\(appointments\)\s*\.values\(\{\s*clientUserId:\s*row\.clientUserId,\s*enpUserId,\s*workspaceSubOrgId:\s*row\.workspaceSubOrgId\s*\?\?\s*null/
+		)
+	})
+
+	it("gates marketplace claim via firm pairing, not a blanket firm-membership refusal", () => {
+		// `WN-223`: claim uses client↔ENP pairing (`enpMayTakeOpenUpload`) so a firm notary
+		// can take that firm's open upload. The old blanket "Firm notaries cannot claim…"
+		// refusal must stay gone.
+		const claimFn = source.slice(source.indexOf("async claim("), source.indexOf("async cancel("))
+		expect(claimFn).toContain("enpMayTakeOpenUpload")
+		expect(claimFn).toContain("This upload is limited to the client's law firm")
+		expect(claimFn).not.toContain("Firm notaries cannot claim marketplace uploads")
+	})
+
+	it("applies marketplace offers with ENP personal workspace, not the client's activeSubOrgId", () => {
+		const applyFn = source.slice(
+			source.indexOf("private async applyMarketplaceOfferForAccept"),
+			source.indexOf("async selectOffer(")
+		)
+		expect(applyFn).toContain("buildEnpSessionContext(offer.enpUserId)")
+		expect(applyFn).not.toMatch(
+			/const enpCtx:\s*QlegalSessionContext\s*=\s*\{\s*\.\.\.clientCtx/
+		)
+		expect(applyFn).toContain(
+			"This notary no longer has enough Qredits for this session. Choose another offer or try again later."
+		)
+		expect(applyFn).toContain("before approving this upload")
+	})
 })

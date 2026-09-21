@@ -47,7 +47,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		{
 			...pageStepOptions,
 			icon: tourIcon.lock,
-			title: "Start encrypted meeting",
+			title: "Start REN",
 			content:
 				"Once liveness and location are verified, open the encrypted room. Recording starts as the session begins.",
 			selector: `#${tourAnchors.renStartEncryptedBtn}`,

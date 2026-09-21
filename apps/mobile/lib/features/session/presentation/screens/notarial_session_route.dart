@@ -120,9 +120,18 @@ class NotarialSessionRoute extends ConsumerStatefulWidget {
     this.notaryName,
     this.ticket,
     this.appointmentId,
+    this.withCamera = true,
   });
 
   final String? notaryName;
+
+  /// Whether to publish this device's camera on joining (NFR-OFF-05).
+  ///
+  /// **False is a choice, not a fault**, and the difference shows on screen: a camera this
+  /// session never published still exists, so the control reads "Camera off" and turns
+  /// back on. A camera that was tried and failed reads "No camera" and does not, because
+  /// retrying a publish that already failed cannot succeed (`VID2-T09`, WN-089).
+  final bool withCamera;
 
   /// Which appointment this session belongs to (`WN-209`).
   ///
@@ -269,7 +278,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     }
 
     _video = _videoRoom.changes.listen(_onRoomChanged);
-    await _videoRoom.connect(ticket);
+    await _videoRoom.connect(ticket, publishCamera: widget.withCamera);
     if (mounted) _onRoomChanged(_videoRoom.state);
   }
 

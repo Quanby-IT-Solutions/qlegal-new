@@ -2,6 +2,19 @@ import { db } from "@/common/database/database.client"
 
 import { syncPlatformNameFromKyc } from "./sync-platform-name-from-kyc"
 
+jest.mock("@/config/env.config", () => ({
+	env: {
+		NODE_ENV: "test",
+		HYPERVERGE_APP_ID: "test",
+		HYPERVERGE_APP_KEY: "test",
+		HYPERVERGE_BASE_URL: "https://example.test",
+	},
+}))
+
+jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
+	HypervergeTransactionNotFoundError: class HypervergeTransactionNotFoundError extends Error {},
+}))
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),

@@ -4,6 +4,7 @@ import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
+import 'package:mobile/features/request/domain/marketplace_offer.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 
 /// One thing this notary will notarise, and what they charge for it.
@@ -289,6 +290,20 @@ abstract interface class RequestClient {
   /// answer and a second round trip would only be a second thing to fail.
   Future<BookingQuote?> reviewQuote(String requestId);
 
+  /// The standing offers on an open-pool request, newest server order.
+  ///
+  /// **The same GET as [reviewQuote], read for a different field.** Offers ride on
+  /// `DocumentReviewRequestSchema` beside the quote, so there is no offers endpoint to call
+  /// and no second round trip to make.
+  Future<MarketplaceOfferBoard> reviewOffers(String requestId);
+
+  /// Picks one offer, which assigns that ENP and materialises the quote.
+  ///
+  /// After this the request reads `quote_sent` and [reviewQuote] answers, so the caller's
+  /// next screen is the ordinary quote — nothing about accepting, declining or paying
+  /// changes for an offer that was chosen this way.
+  Future<void> selectOffer(String requestId, String offerId);
+
   /// Accepts it. Payment is deliberately not part of this (`WN-179`).
   ///
   /// [selectedSlot] is required when the quote offered times — see
@@ -362,6 +377,13 @@ class HttpRequestClient implements RequestClient {
       '${reviewRequestEndpoint(id)}/accept-quote';
   static String declineReviewQuoteEndpoint(String id) =>
       '${reviewRequestEndpoint(id)}/decline-quote';
+
+  /// `POST /document-review-requests/{id}/select-offer` — the contract's own path.
+  ///
+  /// Its summary is the whole feature in one line: *"Client selects one open-pool
+  /// marketplace offer; assigns the ENP and materializes the quote for pay/accept"*.
+  static String selectOfferEndpoint(String id) =>
+      '${reviewRequestEndpoint(id)}/select-offer';
 
   /// `POST /document-review-requests/{id}/cancel` — the contract's own path.
   static String cancelReviewRequestEndpoint(String id) =>
@@ -447,6 +469,26 @@ class HttpRequestClient implements RequestClient {
                   feePhp: fee.toInt(),
                 ),
       ],
+    );
+  }
+
+  @override
+  Future<MarketplaceOfferBoard> reviewOffers(String requestId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      reviewRequestEndpoint(requestId),
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, Object?>) {
+      return const MarketplaceOfferBoard.empty();
+    }
+    return MarketplaceOfferBoard.fromRequestJson(body);
+  }
+
+  @override
+  Future<void> selectOffer(String requestId, String offerId) async {
+    await _dio.post<Object?>(
+      selectOfferEndpoint(requestId),
+      data: <String, Object?>{'offerId': offerId},
     );
   }
 
@@ -784,6 +826,14 @@ class UnavailableRequestClient implements RequestClient {
 
   @override
   Future<BookingQuote?> reviewQuote(String requestId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<MarketplaceOfferBoard> reviewOffers(String requestId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> selectOffer(String requestId, String offerId) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override

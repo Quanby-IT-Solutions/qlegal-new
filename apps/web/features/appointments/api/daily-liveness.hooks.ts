@@ -42,8 +42,7 @@ export function useDailyLivenessStatusQuery(options?: {
 }) {
 	return useQuery<SessionLivenessStatus>({
 		...api.session.getDailyLivenessStatus.queryOptions(),
-		queryFn: async () =>
-			(orpcClient as unknown as SessionClient).session.getDailyLivenessStatus(),
+		queryFn: async () => (orpcClient as unknown as SessionClient).session.getDailyLivenessStatus(),
 		enabled: options?.enabled ?? true,
 		staleTime: options?.staleTime ?? 5 * 1000,
 		refetchOnMount: "always",

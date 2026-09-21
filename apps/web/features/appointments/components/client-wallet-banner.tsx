@@ -132,11 +132,13 @@ export function ClientWalletBanner({
 	}
 
 	useWalletTopUpReturnFromAltPayNet({
-		onIntent: () => {
-			setTopUpOpen(true)
-		},
-		onPaid: () => {
+		onPaid: status => {
 			void refreshWalletQueries()
+			if (typeof status.availableBalancePhp === "number") {
+				toast.success(
+					`Wallet topped up. Balance is now ₱${status.availableBalancePhp.toLocaleString("en-PH")}.`
+				)
+			}
 		},
 	})
 
@@ -176,7 +178,7 @@ export function ClientWalletBanner({
 				<article
 					className={cn(
 						"relative isolate w-full max-w-[22rem] shrink-0 overflow-hidden rounded-2xl",
-						"aspect-[1.586/1] text-primary-foreground shadow-lg",
+						"text-primary-foreground aspect-[1.586/1] shadow-lg",
 						"from-primary via-primary to-accent bg-linear-to-br",
 						"transition-transform duration-300 ease-out hover:-translate-y-0.5 hover:shadow-xl"
 					)}
@@ -241,7 +243,7 @@ export function ClientWalletBanner({
 						</h2>
 						<p className="text-muted-foreground font-montserrat mt-1 text-sm leading-relaxed">
 							Use prepaid peso for notarization quotes and document upload upgrades. Top up anytime
-							via AltPayNet.
+							via Online Payment.
 						</p>
 					</div>
 					<div className="flex flex-wrap gap-2">

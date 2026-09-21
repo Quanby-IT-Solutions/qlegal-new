@@ -22,6 +22,7 @@ import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.
 import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
 import { EnterpriseApplicationsModule } from "./enterprise-applications/enterprise-applications.module"
 import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
+import { EnterprisePrefilledFormsModule } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.module"
 import { EventsModule } from "./events/events.module"
 import { FilesModule } from "./files/files.module"
 import { FirmClientInviteModule } from "./firm-client-invite/firm-client-invite.module"
@@ -29,6 +30,7 @@ import { GoogleCalendarModule } from "./google-calendar/google-calendar.module"
 import { HealthModule } from "./health/health.module"
 import { HomeModule } from "./home/home.module"
 import { IntegrationModule } from "./integration/integration.module"
+import { ExternalApiModule } from "./external-api/external-api.module"
 import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
 import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
 import { MaintenanceModule } from "./maintenance/maintenance.module"
@@ -61,9 +63,11 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		GoogleCalendarModule,
 		HomeModule,
 		IntegrationModule,
+		ExternalApiModule,
 		TicketsModule,
 		SalesLeadsModule,
 		EnterpriseApplicationsModule,
+		EnterprisePrefilledFormsModule,
 		SecretaryModule,
 		PartnerOrdersModule,
 		EnpPartnerApplicationsModule,

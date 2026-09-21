@@ -1,14 +1,14 @@
 export type AttachEnpToFirmDecision =
 	| { action: "noop" }
 	| { action: "already-member" }
-	| { action: "move"; softDeletePersonalId: string | null }
+	| { action: "attach" }
 
 /**
- * Firm membership is set when the person joins a DocOnChain sub-org, including
- * certified ENPs. Independent personal workspaces are retired when they move.
+ * Firm membership is recorded on `enpProfiles.firmSubOrgId` while keeping the
+ * personal `subOrgId` for Personal ↔ Firm workspace switching.
  */
 export function decideAttachEnpToFirm(args: {
-	enp: { subOrgId: string } | null
+	enp: { subOrgId: string; firmSubOrgId?: string | null } | null
 	currentSub: {
 		id: string
 		kind: string
@@ -19,17 +19,11 @@ export function decideAttachEnpToFirm(args: {
 	firmSubOrgId: string
 }): AttachEnpToFirmDecision {
 	if (!args.enp) return { action: "noop" }
-	if (args.enp.subOrgId === args.firmSubOrgId) return { action: "already-member" }
+	if (args.enp.firmSubOrgId === args.firmSubOrgId) return { action: "already-member" }
+	// Legacy: ENP still sitting directly on the firm org
+	if (args.enp.subOrgId === args.firmSubOrgId && !args.enp.firmSubOrgId) {
+		return { action: "already-member" }
+	}
 
-	const current = args.currentSub
-	const softDeletePersonalId =
-		current &&
-		!current.deletedAt &&
-		current.kind === "personal" &&
-		current.ownerId === args.userId &&
-		current.id !== args.firmSubOrgId
-			? current.id
-			: null
-
-	return { action: "move", softDeletePersonalId }
+	return { action: "attach" }
 }

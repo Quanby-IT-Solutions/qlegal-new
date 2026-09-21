@@ -30,10 +30,7 @@ function PesoRow({
 }) {
 	return (
 		<div
-			className={cn(
-				"grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 text-sm",
-				className
-			)}
+			className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 text-sm", className)}
 		>
 			<span
 				className={cn(
@@ -46,10 +43,7 @@ function PesoRow({
 				{hint ? <span className="mt-0.5 block text-[10px]">{hint}</span> : null}
 			</span>
 			<span
-				className={cn(
-					"shrink-0 text-right tabular-nums",
-					emphasize ? "font-semibold" : undefined
-				)}
+				className={cn("shrink-0 text-right tabular-nums", emphasize ? "font-semibold" : undefined)}
 			>
 				{formatPhp(amountPhp)}
 			</span>
@@ -188,11 +182,7 @@ export function SessionQuotationBreakdown({
 				<div className="space-y-2">
 					<PesoRow label="ENP notarial act fee" amountPhp={peso.notarialFeePhp} />
 					<PesoRow
-						label={
-							isClient
-								? "Platform fee"
-								: `Qredits consumed (${peso.qreditsConsumed})`
-						}
+						label={isClient ? "Platform fee" : `Qredits consumed (${peso.qreditsConsumed})`}
 						amountPhp={peso.qreditsFeePhp}
 					/>
 					<div className="border-border border-t pt-2">

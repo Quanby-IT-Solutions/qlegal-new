@@ -58,10 +58,7 @@ export type QlegalServerToClientEvents = {
 		paymentIntentId?: string
 	}) => void
 	/** Client: peso wallet top-up settled */
-	"wallet:topup-updated": (payload: {
-		paymentIntentId: string
-		status: "succeeded"
-	}) => void
+	"wallet:topup-updated": (payload: { paymentIntentId: string; status: "succeeded" }) => void
 	"signed:ctc-payment-updated": (payload: { requestId: string; status: string }) => void
 	"enb-access:payment-updated": (payload: { requestId: string; status: string }) => void
 	"commission-hearing:payment-updated": (payload: {
@@ -219,8 +216,30 @@ export function getQlegalSocket(): Socket {
 		}
 	}
 
-	instance.on("connect", () => setConnected(true))
-	instance.on("disconnect", () => setConnected(false))
+	let presencePingTimer: ReturnType<typeof setInterval> | null = null
+	const stopPresencePing = () => {
+		if (presencePingTimer) {
+			clearInterval(presencePingTimer)
+			presencePingTimer = null
+		}
+	}
+	const startPresencePing = () => {
+		stopPresencePing()
+		/** Keep ENP lastSeenAt fresh while the app tab is open (server throttles DB writes). */
+		presencePingTimer = setInterval(() => {
+			if (instance.connected) instance.emit("ping")
+		}, 45_000)
+		if (instance.connected) instance.emit("ping")
+	}
+
+	instance.on("connect", () => {
+		setConnected(true)
+		startPresencePing()
+	})
+	instance.on("disconnect", () => {
+		stopPresencePing()
+		setConnected(false)
+	})
 	instance.io.on("reconnect", attempt => {
 		logWsLifecycle("reconnect", { attempt })
 		// Socket.IO room memberships are per-connection — re-join after reconnect.
@@ -481,4 +500,9 @@ export async function emitQlegalClientEventAsync(
 	ensureQlegalSocketConnected()
 	await whenSocketConnected()
 	emitQlegalClientEvent(event, payload)
+}
+
+/** Stamp workspace presence after switch (or any time the active workspace changes). */
+export function emitPresencePing(): void {
+	void emitQlegalClientEventAsync("ping").catch(() => undefined)
 }

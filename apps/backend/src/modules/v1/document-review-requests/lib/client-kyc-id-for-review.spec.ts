@@ -40,7 +40,7 @@ describe("assertEnpCanViewClientKycForReview", () => {
 	it("allows the assigned ENP", async () => {
 		await expect(
 			assertEnpCanViewClientKycForReview(
-				{ userId: "enp-1" },
+				{ userId: "enp-1", activeContext: "personal" },
 				{ clientUserId: "client-1", enpUserId: "enp-1", status: "pending" },
 				async () => false
 			)
@@ -50,7 +50,7 @@ describe("assertEnpCanViewClientKycForReview", () => {
 	it("forbids an unrelated ENP on an assigned review", async () => {
 		await expect(
 			assertEnpCanViewClientKycForReview(
-				{ userId: "enp-other" },
+				{ userId: "enp-other", activeContext: "personal" },
 				{ clientUserId: "client-1", enpUserId: "enp-1", status: "pending" },
 				async () => true
 			)
@@ -60,28 +60,39 @@ describe("assertEnpCanViewClientKycForReview", () => {
 	it("allows a certified independent ENP for an open pool upload", async () => {
 		await expect(
 			assertEnpCanViewClientKycForReview(
-				{ userId: "enp-pool" },
+				{ userId: "enp-pool", activeContext: "personal" },
 				{ clientUserId: "client-1", enpUserId: null, status: "open" },
 				async () => true
 			)
 		).resolves.toBeUndefined()
 	})
 
-	it("forbids firm ENPs from open pool KYC access", async () => {
+	it("forbids firm-context ENPs from open pool KYC access", async () => {
 		;(firmSubOrgIdForEnpUser as jest.Mock).mockResolvedValue("firm-1")
 		await expect(
 			assertEnpCanViewClientKycForReview(
-				{ userId: "enp-firm" },
+				{ userId: "enp-firm", activeContext: "firm" },
 				{ clientUserId: "client-1", enpUserId: null, status: "open" },
 				async () => true
 			)
 		).rejects.toMatchObject({ code: "FORBIDDEN" })
 	})
 
+	it("allows firm-member ENPs in personal context for open pool KYC", async () => {
+		;(firmSubOrgIdForEnpUser as jest.Mock).mockResolvedValue("firm-1")
+		await expect(
+			assertEnpCanViewClientKycForReview(
+				{ userId: "enp-firm", activeContext: "personal" },
+				{ clientUserId: "client-1", enpUserId: null, status: "open" },
+				async () => true
+			)
+		).resolves.toBeUndefined()
+	})
+
 	it("forbids the client principal", async () => {
 		await expect(
 			assertEnpCanViewClientKycForReview(
-				{ userId: "client-1" },
+				{ userId: "client-1", activeContext: "personal" },
 				{ clientUserId: "client-1", enpUserId: "enp-1", status: "pending" },
 				async () => false
 			)

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -24,7 +25,8 @@ import {
 	useWalletQuery,
 } from "@/features/appointments/api/wallet.hooks"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
-import { WalletTopUpDialog } from "@/features/appointments/components/wallet-top-up-dialog"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -32,8 +34,6 @@ const api = orpc as any
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
-
-const TOPUP_PRESETS_PHP = [5, 100, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000]
 
 interface BookingQuotePaymentPanelProps {
 	appointmentId: string
@@ -46,15 +46,16 @@ interface BookingQuotePaymentPanelProps {
 	hideFeeBreakdown?: boolean
 }
 
-/** Wallet-only quote settlement (top up when short). No AltPayNet checkout on the quote. */
+/** Wallet-only quote settlement. Top up from Profile when short — no inline checkout. */
 export function BookingQuotePaymentPanel({
 	appointmentId,
 	enabled = true,
 	onPaid,
 	hideFeeBreakdown = false,
 }: BookingQuotePaymentPanelProps) {
+	const router = useRouter()
 	const queryClient = useQueryClient()
-	const [topUpOpen, setTopUpOpen] = React.useState(false)
+	const profileQ = useAuthProfileMeQuery()
 
 	const statusQ = useBookingQuotePaymentStatusQuery(appointmentId, { enabled })
 	const walletQ = useWalletQuery(enabled)
@@ -74,10 +75,6 @@ export function BookingQuotePaymentPanel({
 		typeof status?.amountDuePhp === "number" ? status.amountDuePhp : Math.max(0, totalFeePhp)
 	const canPayWithWallet = balanceReady && amountDuePhp > 0 && walletBalancePhp >= amountDuePhp
 	const shortfallPhp = Math.max(0, amountDuePhp - walletBalancePhp)
-	const suggestedTopUpPhp = React.useMemo(() => {
-		if (shortfallPhp <= 0) return 500
-		return TOPUP_PRESETS_PHP.find(n => n >= shortfallPhp) ?? Math.max(5, shortfallPhp)
-	}, [shortfallPhp])
 
 	const refetchStatus = React.useCallback(async () => {
 		await statusQ.refetch()
@@ -198,133 +195,124 @@ export function BookingQuotePaymentPanel({
 	}
 
 	return (
-		<>
-			<div className="space-y-3">
-				{!hideFeeBreakdown && status?.breakdown ? (
-					<div className="space-y-2">
-						<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
-						<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
-						{(status.outstandingCancellationFeePhp ?? 0) > 0 ? (
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								+ {formatPhp(Number(status.outstandingCancellationFeePhp))} prior cancellation
-								{(status.outstandingCancellationFeeCount ?? 0) > 1
-									? ` fees (${status.outstandingCancellationFeeCount})`
-									: " fee"}{" "}
-								— added to this quote.
-							</p>
-						) : null}
-						{totalFeePhp > 0 ? (
-							<p className="text-foreground text-sm font-medium">
-								Total due: {formatPhp(amountDuePhp)}
-							</p>
-						) : null}
-					</div>
-				) : null}
-
-				{hideFeeBreakdown && (status?.outstandingCancellationFeePhp ?? 0) > 0 ? (
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						+ {formatPhp(Number(status?.outstandingCancellationFeePhp))} prior cancellation
-						{(status?.outstandingCancellationFeeCount ?? 0) > 1
-							? ` fees (${status?.outstandingCancellationFeeCount})`
-							: " fee"}{" "}
-						— added to this quote.
-					</p>
-				) : null}
-
-				{hideFeeBreakdown && amountDuePhp > 0 ? (
-					<div className="border-primary/30 bg-primary/10 rounded-xl border px-3 py-2.5">
-						<p className="text-sm font-medium">Total due: {formatPhp(amountDuePhp)}</p>
-						<p className="text-muted-foreground mt-0.5 text-xs">
-							Wallet available {formatPhp(walletBalancePhp)}
+		<div className="space-y-3">
+			{!hideFeeBreakdown && status?.breakdown ? (
+				<div className="space-y-2">
+					<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
+					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
+					{(status.outstandingCancellationFeePhp ?? 0) > 0 ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							+ {formatPhp(Number(status.outstandingCancellationFeePhp))} prior cancellation
+							{(status.outstandingCancellationFeeCount ?? 0) > 1
+								? ` fees (${status.outstandingCancellationFeeCount})`
+								: " fee"}{" "}
+							— added to this quote.
 						</p>
-					</div>
-				) : (
-					<p className="text-muted-foreground text-xs">
+					) : null}
+					{totalFeePhp > 0 ? (
+						<p className="text-foreground text-sm font-medium">
+							Total due: {formatPhp(amountDuePhp)}
+						</p>
+					) : null}
+				</div>
+			) : null}
+
+			{hideFeeBreakdown && (status?.outstandingCancellationFeePhp ?? 0) > 0 ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					+ {formatPhp(Number(status?.outstandingCancellationFeePhp))} prior cancellation
+					{(status?.outstandingCancellationFeeCount ?? 0) > 1
+						? ` fees (${status?.outstandingCancellationFeeCount})`
+						: " fee"}{" "}
+					— added to this quote.
+				</p>
+			) : null}
+
+			{hideFeeBreakdown && amountDuePhp > 0 ? (
+				<div className="border-primary/30 bg-primary/10 rounded-xl border px-3 py-2.5">
+					<p className="text-sm font-medium">Total due: {formatPhp(amountDuePhp)}</p>
+					<p className="text-muted-foreground mt-0.5 text-xs">
 						Wallet available {formatPhp(walletBalancePhp)}
 					</p>
-				)}
+				</div>
+			) : (
+				<p className="text-muted-foreground text-xs">
+					Wallet available {formatPhp(walletBalancePhp)}
+				</p>
+			)}
 
-				{!balanceReady ? (
-					<p className="text-muted-foreground text-xs">Loading wallet balance…</p>
-				) : null}
+			{!balanceReady ? (
+				<p className="text-muted-foreground text-xs">Loading wallet balance…</p>
+			) : null}
 
-				{canPayWithWallet ? (
+			{canPayWithWallet ? (
+				<Button
+					type="button"
+					className="w-full"
+					disabled={applyWallet.isPending}
+					onClick={() => {
+						void applyWallet.mutateAsync(appointmentId).then(
+							result => {
+								void walletQ.refetch()
+								void statusQ.refetch()
+								if (result?.fullyCovered) onPaid?.()
+							},
+							e => toast.error(getOrpcMutationErrorMessage(e, "Could not pay with wallet."))
+						)
+					}}
+				>
+					{applyWallet.isPending ? "Paying…" : `Pay with wallet · ${formatPhp(amountDuePhp)}`}
+				</Button>
+			) : null}
+
+			{!canPayWithWallet && amountDuePhp > 0 && balanceReady ? (
+				<div className="space-y-2">
+					<p className="text-muted-foreground text-sm">
+						{walletBalancePhp <= 0
+							? `You need ${formatPhp(amountDuePhp)} in your wallet to confirm this quote.`
+							: `Short by ${formatPhp(shortfallPhp)}. Top up your wallet on Profile, then return to pay.`}
+					</p>
 					<Button
 						type="button"
 						className="w-full"
-						disabled={applyWallet.isPending}
 						onClick={() => {
-							void applyWallet.mutateAsync(appointmentId).then(
-								result => {
-									void walletQ.refetch()
-									void statusQ.refetch()
-									if (result?.fullyCovered) onPaid?.()
-								},
-								e =>
-									toast.error(getOrpcMutationErrorMessage(e, "Could not pay with wallet."))
+							router.push(
+								profilePath(profileQ.data?.role ?? "client", { focus: "wallet" })
 							)
 						}}
 					>
-						{applyWallet.isPending
-							? "Paying…"
-							: `Pay with wallet · ${formatPhp(amountDuePhp)}`}
+						Go to profile to top up
 					</Button>
-				) : null}
+				</div>
+			) : null}
 
-				{!canPayWithWallet && amountDuePhp > 0 && balanceReady ? (
-					<div className="space-y-2">
-						<p className="text-muted-foreground text-sm">
-							{walletBalancePhp <= 0
-								? `You need ${formatPhp(amountDuePhp)} in your wallet to confirm this quote.`
-								: `Short by ${formatPhp(shortfallPhp)}. Top up your wallet, then pay from balance.`}
-						</p>
-						<Button type="button" className="w-full" onClick={() => setTopUpOpen(true)}>
-							Top up wallet
-						</Button>
-					</div>
-				) : null}
+			{applyWallet.isError ? (
+				<p className="text-destructive text-xs" role="alert">
+					{getOrpcMutationErrorMessage(applyWallet.error, "Could not pay with wallet.")}
+				</p>
+			) : null}
 
-				{applyWallet.isError ? (
-					<p className="text-destructive text-xs" role="alert">
-						{getOrpcMutationErrorMessage(applyWallet.error, "Could not pay with wallet.")}
+			{devSimulateEnabled ? (
+				<div className="space-y-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
+					<p className="text-muted-foreground text-xs">
+						Dev mode (REN only): skip wallet and confirm this booking quote for local testing.
 					</p>
-				) : null}
-
-				{devSimulateEnabled ? (
-					<div className="space-y-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
-						<p className="text-muted-foreground text-xs">
-							Dev mode (REN only): skip wallet and confirm this booking quote for local testing.
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="w-full"
+						disabled={simulatePayment.isPending}
+						onClick={() => simulatePayment.mutate()}
+					>
+						{simulatePayment.isPending ? "Confirming…" : "Skip payment (dev)"}
+					</Button>
+					{simulatePayment.isError ? (
+						<p className="text-destructive text-xs" role="alert">
+							{getOrpcMutationErrorMessage(simulatePayment.error, "Could not simulate payment.")}
 						</p>
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							className="w-full"
-							disabled={simulatePayment.isPending}
-							onClick={() => simulatePayment.mutate()}
-						>
-							{simulatePayment.isPending ? "Confirming…" : "Skip payment (dev)"}
-						</Button>
-						{simulatePayment.isError ? (
-							<p className="text-destructive text-xs" role="alert">
-								{getOrpcMutationErrorMessage(simulatePayment.error, "Could not simulate payment.")}
-							</p>
-						) : null}
-					</div>
-				) : null}
-			</div>
-
-			<WalletTopUpDialog
-				open={topUpOpen}
-				onOpenChange={setTopUpOpen}
-				initialAmountPhp={suggestedTopUpPhp}
-				onPaid={() => {
-					toast.success("Wallet topped up")
-					void walletQ.refetch()
-					void statusQ.refetch()
-					setTopUpOpen(false)
-				}}
-			/>
-		</>
+					) : null}
+				</div>
+			) : null}
+		</div>
 	)
 }

@@ -40,6 +40,8 @@ import {
 	LinkMeetingDocumentInputSchema,
 	LinkMeetingRecordingInputSchema,
 	ListAppointmentsInputSchema,
+	ListEnpOpenSlotsInputSchema,
+	ListEnpOpenSlotsResultSchema,
 	ListPendingPrincipalIenQuicksignResponseSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingPaymentBrandsSchema,
@@ -79,6 +81,16 @@ export const appointmentsContract = {
 		})
 		.input(DirectorySearchSchema)
 		.output(z.array(NotaryDirectoryEntrySchema)),
+
+	listEnpOpenSlots: oc
+		.route({
+			method: "GET",
+			path: "/appointments/enp-open-slots",
+			summary: "List open booking slots for a same-firm ENP (firm clients)",
+			tags: ["Appointments"],
+		})
+		.input(ListEnpOpenSlotsInputSchema)
+		.output(ListEnpOpenSlotsResultSchema),
 
 	resolveBookingInvite: oc
 		.route({
