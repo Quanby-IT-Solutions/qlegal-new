@@ -1,11 +1,10 @@
-import { ORPCError } from "@orpc/server"
-
 import { db } from "@/common/database/database.client"
 
 import {
 	assertFirmEnpCannotSelfPurchase,
 	FIRM_ENP_SELF_PURCHASE_MESSAGE,
 	isFirmEnpManagedBySubOrgAdmin,
+	managedFirmSubOrgIdForEnp,
 } from "./firm-enp-token-scope"
 
 jest.mock("@orpc/server", () => ({
@@ -26,37 +25,95 @@ jest.mock("@/common/database/database.client", () => ({
 
 const dbMock = db as unknown as { select: jest.Mock }
 
-function mockOwnerRole(ownerRole: string | null) {
-	dbMock.select.mockReturnValue({
+/** Chain: select → from → where → limit (enp profile lookup). */
+function mockEnpSelect(enp: { subOrgId: string; firmSubOrgId: string | null } | null) {
+	return {
+		from: jest.fn().mockReturnValue({
+			where: jest.fn().mockReturnValue({
+				limit: jest.fn().mockResolvedValue(enp ? [enp] : []),
+			}),
+		}),
+	}
+}
+
+/** Chain: select → from → innerJoin → where → limit (firm owner role). */
+function mockFirmOwnerSelect(row: { ownerRole: string; kind: string; deletedAt: Date | null } | null) {
+	return {
 		from: jest.fn().mockReturnValue({
 			innerJoin: jest.fn().mockReturnValue({
-				innerJoin: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue(ownerRole ? [{ ownerRole }] : []),
-					}),
+				where: jest.fn().mockReturnValue({
+					limit: jest.fn().mockResolvedValue(row ? [row] : []),
 				}),
 			}),
 		}),
-	})
+	}
 }
 
-describe("isFirmEnpManagedBySubOrgAdmin", () => {
+describe("managedFirmSubOrgIdForEnp / isFirmEnpManagedBySubOrgAdmin", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 	})
 
-	it("is true when the ENP belongs to a firm owned by a sub_org_admin", async () => {
-		mockOwnerRole("sub_org_admin")
+	it("resolves firm via firmSubOrgId when owned by sub_org_admin", async () => {
+		dbMock.select
+			.mockReturnValueOnce(
+				mockEnpSelect({ subOrgId: "personal-1", firmSubOrgId: "firm-1" })
+			)
+			.mockReturnValueOnce(
+				mockFirmOwnerSelect({
+					ownerRole: "sub_org_admin",
+					kind: "firm",
+					deletedAt: null,
+				})
+			)
+		await expect(managedFirmSubOrgIdForEnp("enp-1")).resolves.toBe("firm-1")
+	})
+
+	it("is true when managed firm resolves", async () => {
+		dbMock.select
+			.mockReturnValueOnce(
+				mockEnpSelect({ subOrgId: "personal-1", firmSubOrgId: "firm-1" })
+			)
+			.mockReturnValueOnce(
+				mockFirmOwnerSelect({
+					ownerRole: "sub_org_admin",
+					kind: "firm",
+					deletedAt: null,
+				})
+			)
 		await expect(isFirmEnpManagedBySubOrgAdmin("enp-1")).resolves.toBe(true)
 	})
 
+	it("falls back to legacy firm-on-subOrgId", async () => {
+		dbMock.select
+			.mockReturnValueOnce(mockEnpSelect({ subOrgId: "firm-legacy", firmSubOrgId: null }))
+			.mockReturnValueOnce(
+				mockFirmOwnerSelect({
+					ownerRole: "sub_org_admin",
+					kind: "firm",
+					deletedAt: null,
+				})
+			)
+		await expect(managedFirmSubOrgIdForEnp("enp-1")).resolves.toBe("firm-legacy")
+	})
+
 	it("is false for independent ENPs and empty ids", async () => {
-		mockOwnerRole("none")
+		dbMock.select
+			.mockReturnValueOnce(mockEnpSelect({ subOrgId: "personal-1", firmSubOrgId: null }))
+			.mockReturnValueOnce(
+				mockFirmOwnerSelect({
+					ownerRole: "none",
+					kind: "personal",
+					deletedAt: null,
+				})
+			)
 		await expect(isFirmEnpManagedBySubOrgAdmin("enp-1")).resolves.toBe(false)
-		mockOwnerRole(null)
+
+		dbMock.select.mockReturnValueOnce(mockEnpSelect(null))
 		await expect(isFirmEnpManagedBySubOrgAdmin("enp-1")).resolves.toBe(false)
+
 		await expect(isFirmEnpManagedBySubOrgAdmin("")).resolves.toBe(false)
-		expect(dbMock.select).toHaveBeenCalledTimes(2)
+		expect(dbMock.select).toHaveBeenCalledTimes(3)
 	})
 })
 
@@ -65,16 +122,43 @@ describe("assertFirmEnpCannotSelfPurchase", () => {
 		jest.clearAllMocks()
 	})
 
-	it("rejects self-purchase for firm ENPs", async () => {
-		mockOwnerRole("sub_org_admin")
-		await expect(assertFirmEnpCannotSelfPurchase("firm-enp")).rejects.toMatchObject({
+	it("rejects self-purchase for firm ENPs in firm workspace", async () => {
+		dbMock.select
+			.mockReturnValueOnce(
+				mockEnpSelect({ subOrgId: "personal-1", firmSubOrgId: "firm-1" })
+			)
+			.mockReturnValueOnce(
+				mockFirmOwnerSelect({
+					ownerRole: "sub_org_admin",
+					kind: "firm",
+					deletedAt: null,
+				})
+			)
+		await expect(assertFirmEnpCannotSelfPurchase("firm-enp", "firm")).rejects.toMatchObject({
 			code: "BAD_REQUEST",
 			message: FIRM_ENP_SELF_PURCHASE_MESSAGE,
 		})
 	})
 
-	it("lets independent ENPs continue past the firm gate", async () => {
-		mockOwnerRole("none")
-		await expect(assertFirmEnpCannotSelfPurchase("independent-enp")).resolves.toBeUndefined()
+	it("allows self-purchase in personal workspace even for firm members", async () => {
+		await expect(
+			assertFirmEnpCannotSelfPurchase("firm-enp", "personal")
+		).resolves.toBeUndefined()
+		expect(dbMock.select).not.toHaveBeenCalled()
+	})
+
+	it("lets independent ENPs continue past the firm gate in firm workspace", async () => {
+		dbMock.select
+			.mockReturnValueOnce(mockEnpSelect({ subOrgId: "personal-1", firmSubOrgId: null }))
+			.mockReturnValueOnce(
+				mockFirmOwnerSelect({
+					ownerRole: "none",
+					kind: "personal",
+					deletedAt: null,
+				})
+			)
+		await expect(
+			assertFirmEnpCannotSelfPurchase("independent-enp", "firm")
+		).resolves.toBeUndefined()
 	})
 })
