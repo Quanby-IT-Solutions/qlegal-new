@@ -14,7 +14,10 @@ jest.mock("@thallesp/nestjs-better-auth", () => ({
 }))
 
 jest.mock("@/config/env.config", () => ({
-	env: { FILE_UPLOAD_RATE_LIMIT_MAX: 60, FILE_UPLOAD_RATE_LIMIT_WINDOW_MS: 60_000 },
+	env: {
+		ENTERPRISE_PREPARED_FORM_RATE_LIMIT_MAX: 60,
+		ENTERPRISE_PREPARED_FORM_RATE_LIMIT_WINDOW_MS: 60_000,
+	},
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -39,7 +42,9 @@ describe("EnterprisePrefilledFormsController", () => {
 			const guard = new RoleGuard(new Reflector())
 
 			await expect(
-				guard.canActivate(createRoleContext(role, EnterprisePrefilledFormsController.prototype.createDraft))
+				guard.canActivate(
+					createRoleContext(role, EnterprisePrefilledFormsController.prototype.createDraft)
+				)
 			).resolves.toBe(true)
 		}
 	)
@@ -50,7 +55,9 @@ describe("EnterprisePrefilledFormsController", () => {
 			const guard = new RoleGuard(new Reflector())
 
 			await expect(
-				guard.canActivate(createRoleContext(role, EnterprisePrefilledFormsController.prototype.createDraft))
+				guard.canActivate(
+					createRoleContext(role, EnterprisePrefilledFormsController.prototype.createDraft)
+				)
 			).rejects.toThrow(ForbiddenException)
 		}
 	)

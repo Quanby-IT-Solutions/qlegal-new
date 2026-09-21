@@ -100,8 +100,8 @@ export class PublicEnterprisePrefilledFormsController {
 	private async withPublicRateLimit<T>(token: string, req: Request, action: () => Promise<T>) {
 		const ip = getClientIp(req)
 		await this.rateLimit.check(`enterprise-prepared:${hashPreparedEnterpriseToken(token)}:${ip}`, {
-			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
-			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			limit: env.ENTERPRISE_PREPARED_FORM_RATE_LIMIT_MAX,
+			windowMs: env.ENTERPRISE_PREPARED_FORM_RATE_LIMIT_WINDOW_MS,
 			message: "Too many prepared form requests. Try again later.",
 		})
 		return runOrpcHandler(action)

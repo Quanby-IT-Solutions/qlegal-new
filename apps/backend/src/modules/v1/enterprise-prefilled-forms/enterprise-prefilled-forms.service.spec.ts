@@ -3,6 +3,7 @@ import {
 	ConflictException,
 	GoneException,
 	InternalServerErrorException,
+	Logger,
 	NotFoundException,
 } from "@nestjs/common"
 import { createHash } from "node:crypto"
@@ -28,6 +29,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 jest.mock("@/config/env.config", () => ({
+	enterprisePreparedFormLinkTtlMs: () => 2 * 60 * 60 * 1000,
 	publicAppUrl: () => "https://app.example.test",
 }))
 
@@ -246,6 +248,8 @@ describe("EnterprisePrefilledFormsService", () => {
 	})
 
 	it("looks up public links by the SHA-256 token hash and returns no internal link data", async () => {
+		const logSpy = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined)
+		const warnSpy = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
 		const token = "customer-token-123"
 		const tokenHash = createHash("sha256").update(token).digest("hex")
 		const now = new Date()
@@ -284,6 +288,15 @@ describe("EnterprisePrefilledFormsService", () => {
 		expect(result).not.toHaveProperty("preparedFormId")
 		expect(db.select).toHaveBeenCalled()
 		expect(tokenHash).toHaveLength(64)
+		const logs = logSpy.mock.calls.flat().join("\n")
+		expect(logs).toContain("enterprise_prepared_form.link_resolved")
+		expect(logs).toContain("form-1")
+		expect(logs).toContain("link-1")
+		expect(logs).not.toContain(token)
+		expect(logs).not.toContain("Ada Signatory")
+		expect(logs).not.toContain("Example Corp")
+		logSpy.mockRestore()
+		warnSpy.mockRestore()
 	})
 
 	it("reports expired public links without treating them as valid", async () => {
@@ -312,6 +325,8 @@ describe("EnterprisePrefilledFormsService", () => {
 	})
 
 	it("revokes every pending link before issuing a replacement token", async () => {
+		const auditValues = jest.fn().mockResolvedValue(undefined)
+		;(db.insert as jest.Mock).mockReturnValueOnce({ values: auditValues })
 		const now = new Date()
 		const tx = {
 			select: jest.fn().mockReturnValue({
@@ -358,6 +373,23 @@ describe("EnterprisePrefilledFormsService", () => {
 		const inserted = tx.insert.mock.results[0]?.value.values.mock.calls[0]?.[0]
 		expect(inserted.tokenHash).toHaveLength(64)
 		expect(inserted.token).toBeUndefined()
+		expect(inserted.expiresAt.getTime()).toBeGreaterThanOrEqual(
+			now.getTime() + 2 * 60 * 60 * 1000 - 1000
+		)
+		expect(inserted.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 2 * 60 * 60 * 1000 + 1000)
+		expect(auditValues).toHaveBeenCalledWith(
+			expect.objectContaining({
+				actorUserId: "sales-user",
+				eventType: "enterprise_prepared_form.link_generated",
+				targetId: "new-link",
+				payload: expect.objectContaining({
+					preparedFormId: "form-1",
+					linkId: "new-link",
+					status: "active",
+				}),
+			})
+		)
+		expect(JSON.stringify(auditValues.mock.calls)).not.toContain(result.url.split("/").pop())
 	})
 
 	it("rejects link activation until locked required values are complete or editable", async () => {
@@ -622,6 +654,8 @@ describe("EnterprisePrefilledFormsService", () => {
 	})
 
 	it("rejects a tampered locked business field without mutation", async () => {
+		const logSpy = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined)
+		const warnSpy = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
 		const { tx } = createSubmissionTransaction()
 		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
 
@@ -630,6 +664,14 @@ describe("EnterprisePrefilledFormsService", () => {
 		).rejects.toBeInstanceOf(BadRequestException)
 		expect(tx.insert).not.toHaveBeenCalled()
 		expect(tx.update).not.toHaveBeenCalled()
+		const logs = logSpy.mock.calls.flat().join("\n")
+		expect(logs).toContain("enterprise_prepared_form.submit_rejected")
+		expect(logs).toContain("bad_request")
+		expect(logs).not.toContain("customer-token-123")
+		expect(logs).not.toContain("Mallory Impostor")
+		expect(logs).not.toContain("President")
+		logSpy.mockRestore()
+		warnSpy.mockRestore()
 	})
 
 	it("rejects unknown customer fields without mutation", async () => {

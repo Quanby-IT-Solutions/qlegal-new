@@ -472,6 +472,22 @@ export const env = createEnv({
 			.max(24 * 60 * 60_000)
 			.default(60 * 60_000),
 
+		/** Sales-prepared enterprise application links — public token validity window. */
+		ENTERPRISE_PREPARED_FORM_LINK_TTL_HOURS: z.coerce
+			.number()
+			.int()
+			.min(1)
+			.max(90 * 24)
+			.default(7 * 24),
+		/** Sales-prepared enterprise public token resolve/upload/submit rate-limit. */
+		ENTERPRISE_PREPARED_FORM_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
+		ENTERPRISE_PREPARED_FORM_RATE_LIMIT_WINDOW_MS: z.coerce
+			.number()
+			.int()
+			.min(60_000)
+			.max(24 * 60 * 60_000)
+			.default(60_000),
+
 		/** G1: Cancel payment_intents stuck in pending longer than this (cron, minutes). */
 		PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES: z.coerce
 			.number()
@@ -589,6 +605,10 @@ export function publicAppUrl(): string {
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
 	return "http://localhost:3001"
+}
+
+export function enterprisePreparedFormLinkTtlMs(): number {
+	return env.ENTERPRISE_PREPARED_FORM_LINK_TTL_HOURS * 60 * 60 * 1000
 }
 
 function isLocalOrPrivateAppHost(hostname: string): boolean {
