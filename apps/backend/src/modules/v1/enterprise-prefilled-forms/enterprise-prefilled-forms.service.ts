@@ -288,61 +288,76 @@ export class EnterprisePrefilledFormsService {
 	async uploadDocument(
 		input: PublicDocumentUploadInput
 	): Promise<PublicPreparedEnterpriseDocumentUploadResult> {
-		const resolved = await this.resolveActiveLink(input.token)
-		const [form] = await db
-			.select({
-				status: salesPreparedEnterpriseForms.status,
-				submittedAt: salesPreparedEnterpriseForms.submittedAt,
-			})
-			.from(salesPreparedEnterpriseForms)
-			.where(eq(salesPreparedEnterpriseForms.id, resolved.preparedFormId))
-			.limit(1)
-		if (!form || form.status !== "sent" || form.submittedAt) {
-			throw new GoneException("This prepared form link has already been submitted")
-		}
 		const content = await this.decodePdf(input.fileBase64, input.sizeBytes)
 
-		const [existing] = await db
-			.select({ id: enterpriseApplicationDocuments.id })
-			.from(enterpriseApplicationDocuments)
-			.where(
-				and(
-					eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId),
-					eq(enterpriseApplicationDocuments.documentType, input.documentType)
+		return db.transaction(async tx => {
+			const [resolved] = await tx
+				.select({
+					linkId: salesPreparedEnterpriseLinks.id,
+					preparedFormId: salesPreparedEnterpriseLinks.preparedFormId,
+					expiresAt: salesPreparedEnterpriseLinks.expiresAt,
+					revokedAt: salesPreparedEnterpriseLinks.revokedAt,
+					submittedAt: salesPreparedEnterpriseLinks.submittedAt,
+					formStatus: salesPreparedEnterpriseForms.status,
+					formSubmittedAt: salesPreparedEnterpriseForms.submittedAt,
+				})
+				.from(salesPreparedEnterpriseLinks)
+				.innerJoin(
+					salesPreparedEnterpriseForms,
+					eq(salesPreparedEnterpriseLinks.preparedFormId, salesPreparedEnterpriseForms.id)
 				)
-			)
-			.limit(1)
+				.where(eq(salesPreparedEnterpriseLinks.tokenHash, this.hashToken(input.token)))
+				.for("update")
+				.limit(1)
 
-		const values = {
-			preparedFormId: resolved.preparedFormId,
-			documentType: input.documentType,
-			fileName: input.fileName.trim(),
-			mimeType: "application/pdf",
-			sizeBytes: content.byteLength,
-			contentBase64: content.toString("base64"),
-			expiresAt: null,
-		}
-		if (existing) {
-			await db
-				.update(enterpriseApplicationDocuments)
-				.set(values)
+			this.assertSubmittableLink(resolved)
+
+			const [existing] = await tx
+				.select({ id: enterpriseApplicationDocuments.id })
+				.from(enterpriseApplicationDocuments)
 				.where(
 					and(
-						eq(enterpriseApplicationDocuments.id, existing.id),
 						eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId),
-						isNull(enterpriseApplicationDocuments.applicationId)
+						eq(enterpriseApplicationDocuments.documentType, input.documentType)
 					)
 				)
-		} else {
-			await db.insert(enterpriseApplicationDocuments).values({ applicationId: null, ...values })
-		}
+				.limit(1)
 
-		return {
-			documentType: input.documentType,
-			fileName: values.fileName,
-			mimeType: "application/pdf" as const,
-			sizeBytes: values.sizeBytes,
-		}
+			const values = {
+				preparedFormId: resolved.preparedFormId,
+				documentType: input.documentType,
+				fileName: input.fileName.trim(),
+				mimeType: "application/pdf",
+				sizeBytes: content.byteLength,
+				contentBase64: content.toString("base64"),
+				expiresAt: null,
+			}
+			if (existing) {
+				const [updated] = await tx
+					.update(enterpriseApplicationDocuments)
+					.set(values)
+					.where(
+						and(
+							eq(enterpriseApplicationDocuments.id, existing.id),
+							eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId),
+							isNull(enterpriseApplicationDocuments.applicationId)
+						)
+					)
+					.returning({ id: enterpriseApplicationDocuments.id })
+				if (!updated) {
+					throw new GoneException("This prepared form link has already been submitted")
+				}
+			} else {
+				await tx.insert(enterpriseApplicationDocuments).values({ applicationId: null, ...values })
+			}
+
+			return {
+				documentType: input.documentType,
+				fileName: values.fileName,
+				mimeType: "application/pdf" as const,
+				sizeBytes: values.sizeBytes,
+			}
+		})
 	}
 
 	async submit(input: PublicSubmitInput): Promise<{
@@ -644,7 +659,7 @@ export class EnterprisePrefilledFormsService {
 					height < 1 ||
 					compressionMethod !== 0 ||
 					filterMethod !== 0 ||
-					(interlaceMethod !== 0 && interlaceMethod !== 1) ||
+					interlaceMethod !== 0 ||
 					this.pngBitsPerPixel(bitDepth, colorType) === null
 				) {
 					return false
@@ -691,11 +706,14 @@ export class EnterprisePrefilledFormsService {
 		if (bitsPerPixel === null) return false
 		try {
 			const inflated = inflateSync(Buffer.concat(args.idatChunks))
-			if (args.interlaceMethod === 1) {
-				return inflated.byteLength > 0
-			}
 			const bytesPerRow = Math.ceil((args.width * bitsPerPixel) / 8)
-			return inflated.byteLength === (bytesPerRow + 1) * args.height
+			const rowLength = bytesPerRow + 1
+			if (inflated.byteLength !== rowLength * args.height) return false
+			for (let offset = 0; offset < inflated.byteLength; offset += rowLength) {
+				const filterType = inflated[offset]
+				if (filterType === undefined || filterType > 4) return false
+			}
+			return true
 		} catch {
 			return false
 		}

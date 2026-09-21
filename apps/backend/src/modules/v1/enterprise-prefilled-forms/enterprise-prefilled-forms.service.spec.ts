@@ -152,6 +152,49 @@ function createSubmissionTransaction(args?: {
 	return { tx, updateSets }
 }
 
+function createUploadTransaction(args?: {
+	resolved?: Partial<Record<string, unknown>>
+	existingDocument?: { id: string } | undefined
+}) {
+	const now = new Date()
+	const resolved = {
+		linkId: "link-1",
+		preparedFormId: "form-1",
+		expiresAt: new Date(now.getTime() + 60_000),
+		revokedAt: null,
+		submittedAt: null,
+		formStatus: "sent",
+		formSubmittedAt: null,
+		...args?.resolved,
+	}
+	const selectChain = (rows: unknown[]) => ({
+		from: jest.fn().mockReturnValue({
+			innerJoin: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({
+					for: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue(rows) }),
+				}),
+			}),
+			where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue(rows) }),
+		}),
+	})
+	const values = jest.fn().mockResolvedValue(undefined)
+	const tx = {
+		select: jest
+			.fn()
+			.mockReturnValueOnce(selectChain([resolved]))
+			.mockReturnValueOnce(selectChain(args?.existingDocument ? [args.existingDocument] : [])),
+		insert: jest.fn().mockReturnValue({ values }),
+		update: jest.fn().mockReturnValue({
+			set: jest.fn().mockReturnValue({
+				where: jest
+					.fn()
+					.mockReturnValue({ returning: jest.fn().mockResolvedValue([{ id: "document-1" }]) }),
+			}),
+		}),
+	}
+	return { tx, values }
+}
+
 function createSubmitInput(formValues: Record<string, unknown> = {}) {
 	return {
 		token: "customer-token-123",
@@ -340,22 +383,8 @@ describe("EnterprisePrefilledFormsService", () => {
 	it("binds a token-authorized PDF upload to the resolved prepared form and returns safe metadata", async () => {
 		const pdfBase64 = await createValidPdfBase64()
 		const pdfSize = Buffer.from(pdfBase64, "base64").byteLength
-		selectRows([
-			{
-				linkId: "link-1",
-				preparedFormId: "form-1",
-				expiresAt: new Date(Date.now() + 60_000),
-				revokedAt: null,
-				submittedAt: null,
-				formStatus: "sent",
-				valuesJson: {},
-				editableFieldKeysJson: [],
-			},
-		])
-		selectRows([{ status: "sent", submittedAt: null }])
-		selectRows([])
-		const values = jest.fn().mockResolvedValue(undefined)
-		;(db.insert as jest.Mock).mockReturnValue({ values })
+		const { tx, values } = createUploadTransaction()
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
 
 		await expect(
 			service.uploadDocument({
@@ -375,24 +404,16 @@ describe("EnterprisePrefilledFormsService", () => {
 		expect(values.mock.calls[0]?.[0]).toEqual(
 			expect.objectContaining({ preparedFormId: "form-1", applicationId: null })
 		)
+		expect(tx.update).not.toHaveBeenCalled()
 	})
 
 	it("rejects document uploads after the prepared form is submitted", async () => {
 		const pdfBase64 = await createValidPdfBase64()
 		const pdfSize = Buffer.from(pdfBase64, "base64").byteLength
-		selectRows([
-			{
-				linkId: "link-1",
-				preparedFormId: "form-1",
-				expiresAt: new Date(Date.now() + 60_000),
-				revokedAt: null,
-				submittedAt: null,
-				formStatus: "sent",
-				valuesJson: {},
-				editableFieldKeysJson: [],
-			},
-		])
-		selectRows([{ status: "submitted", submittedAt: new Date() }])
+		const { tx } = createUploadTransaction({
+			resolved: { formStatus: "submitted", formSubmittedAt: new Date() },
+		})
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
 
 		await expect(
 			service.uploadDocument({
@@ -404,25 +425,35 @@ describe("EnterprisePrefilledFormsService", () => {
 				fileBase64: pdfBase64,
 			})
 		).rejects.toBeInstanceOf(GoneException)
-		expect(db.insert).not.toHaveBeenCalled()
-		expect(db.update).not.toHaveBeenCalled()
+		expect(tx.insert).not.toHaveBeenCalled()
+		expect(tx.update).not.toHaveBeenCalled()
+	})
+
+	it("rejects document updates when the staged row is consumed before mutation returns", async () => {
+		const pdfBase64 = await createValidPdfBase64()
+		const pdfSize = Buffer.from(pdfBase64, "base64").byteLength
+		const { tx } = createUploadTransaction({ existingDocument: { id: "document-1" } })
+		tx.update.mockReturnValue({
+			set: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue([]) }),
+			}),
+		})
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(
+			service.uploadDocument({
+				token: "customer-token-123",
+				documentType: "sec_dti_certificate",
+				fileName: "certificate.pdf",
+				mimeType: "application/pdf",
+				sizeBytes: pdfSize,
+				fileBase64: pdfBase64,
+			})
+		).rejects.toBeInstanceOf(GoneException)
+		expect(tx.insert).not.toHaveBeenCalled()
 	})
 
 	it("rejects marker-wrapped arbitrary bytes uploaded as a PDF", async () => {
-		selectRows([
-			{
-				linkId: "link-1",
-				preparedFormId: "form-1",
-				expiresAt: new Date(Date.now() + 60_000),
-				revokedAt: null,
-				submittedAt: null,
-				formStatus: "sent",
-				valuesJson: {},
-				editableFieldKeysJson: [],
-			},
-		])
-		selectRows([{ status: "sent", submittedAt: null }])
-
 		const content = Buffer.from("%PDF-1.4\nnot actually a parseable pdf\n%%EOF")
 		await expect(
 			service.uploadDocument({
@@ -434,6 +465,7 @@ describe("EnterprisePrefilledFormsService", () => {
 				fileBase64: content.toString("base64"),
 			})
 		).rejects.toBeInstanceOf(BadRequestException)
+		expect(db.transaction).not.toHaveBeenCalled()
 	})
 
 	it("converts a valid prepared submission without creating another sales lead", async () => {
@@ -545,6 +577,22 @@ describe("EnterprisePrefilledFormsService", () => {
 				createSubmitInput({
 					signatureDataUrl:
 						"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAEUlEQVRub3QgYSB6bGliIHN0cmVhbUUA3FEAAAAASUVORK5CYII=",
+				})
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(tx.insert).not.toHaveBeenCalled()
+		expect(tx.update).not.toHaveBeenCalled()
+	})
+
+	it("rejects PNG signatures with invalid scanline filters without mutation", async () => {
+		const { tx } = createSubmissionTransaction()
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(
+			service.submit(
+				createSubmitInput({
+					signatureDataUrl:
+						"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNlYGAAAAAYAAY32LKtAAAAAElFTkSuQmCC",
 				})
 			)
 		).rejects.toBeInstanceOf(BadRequestException)
