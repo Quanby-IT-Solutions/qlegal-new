@@ -69,6 +69,7 @@ import {
 	resolveDoconchainApiCredentialsForEmail,
 	resolveDoconchainApiCredentialsForSubOrganization,
 } from "./lib/resolve-doconchain-api-credentials.js"
+import { isDoconchainExistingOrganizationEmailError } from "./lib/is-doconchain-existing-org-email-error.js"
 import {
 	deleteNotarizedPdfBytesCache,
 	readNotarizedPdfBytesCache,
@@ -857,6 +858,8 @@ export class DoconchainAdapterService {
 			 * Prefer {@link remintAccessTokenForSigningSession} so multi-doc Initiate All coalesces.
 			 */
 			forceRemint?: boolean
+			/** Prefer session Personal vs Firm for DocOnChain branding (firm logo only in firm workspace). */
+			activeContext?: "personal" | "firm" | null
 		}
 	): Promise<string> {
 		const allowMock = options?.allowMock ?? true
@@ -876,6 +879,7 @@ export class DoconchainAdapterService {
 		const baseUrl = env.DOCONCHAIN_API_URL
 		const credentials = await resolveDoconchainApiCredentialsForEmail(enpEmail, {
 			forceParent: options?.forceParentCredentials,
+			activeContext: options?.activeContext,
 		})
 		const useSubOrgCredentials = credentials?.source === "sub-org"
 		if (staticToken && !forceGenerated && !preferGenerated && !useSubOrgCredentials) {
@@ -959,6 +963,7 @@ export class DoconchainAdapterService {
 			allowOrgFallback?: boolean
 			preferGenerated?: boolean
 			forceParentCredentials?: boolean
+			activeContext?: "personal" | "firm" | null
 		}
 	): Promise<string> {
 		const key = enpEmail.trim().toLowerCase()
@@ -1242,7 +1247,10 @@ export class DoconchainAdapterService {
 		)
 
 		const raw = await res.text()
-		const alreadyMember = res.status === 409 || raw.toLowerCase().includes("already")
+		const alreadyInAnotherOrganization = isDoconchainExistingOrganizationEmailError(raw)
+		const alreadyMember =
+			!alreadyInAnotherOrganization &&
+			(res.status === 409 || /already (exists|a member|joined)/i.test(raw))
 		if (!res.ok && !alreadyMember) {
 			throw new Error(`DC auto-join ${res.status}: ${raw.slice(0, 400)}`)
 		}
@@ -1574,6 +1582,32 @@ export class DoconchainAdapterService {
 		)
 	}
 
+	/**
+	 * Resolve a movable member id (parent roster, member-token, or sibling sub-org scan)
+	 * and move that email into `organizationId` (parent or sub-org numeric id).
+	 * Used when auto-join rejects "already exist in your or another organization".
+	 */
+	async moveExistingOrganizationMemberToOrganization(args: {
+		email: string
+		organizationId: string
+		role?: string
+		knownMemberId?: string | null
+	}): Promise<boolean> {
+		const email = args.email.trim().toLowerCase()
+		const organizationId = args.organizationId.trim()
+		const role = args.role?.trim() || "Member"
+		if (!email || !organizationId) return false
+		return this.withParentOrgAuthRetry(parentToken =>
+			this.moveExistingOrganizationMemberToSubOrg(
+				parentToken,
+				email,
+				organizationId,
+				role,
+				args.knownMemberId
+			)
+		)
+	}
+
 	private async moveOrganizationMemberWithToken(
 		token: string,
 		args: {
@@ -1750,11 +1784,18 @@ export class DoconchainAdapterService {
 		subOrganizationUuid: string
 		/** Re-run add/move even when the member list already shows this email. */
 		force?: boolean
+		/**
+		 * Member id from a preceding parent-org auto-join. Prefer moving this id into the
+		 * target sub-org — DocOnChain rejects POST sub-org members when the email already
+		 * sits on the parent (or another) organization.
+		 */
+		knownMemberId?: string | null
 	}): Promise<void> {
 		const email = args.email.trim().toLowerCase()
 		const role = args.role?.trim() || "Member"
 		const targetOrgId = args.doconchainOrganizationId.trim()
 		const subUuid = args.subOrganizationUuid.trim()
+		const knownMemberId = args.knownMemberId?.trim() || null
 		if (!email || !targetOrgId || !subUuid) {
 			throw new Error("Email, DocOnChain organization id, and sub-organization UUID are required")
 		}
@@ -1792,6 +1833,74 @@ export class DoconchainAdapterService {
 			return false
 		}
 
+		const moveKnownMember = async (): Promise<boolean> => {
+			if (!knownMemberId) return false
+			try {
+				await this.withParentOrgAuthRetry(parentToken =>
+					this.moveOrganizationMemberWithToken(parentToken, {
+						memberId: knownMemberId,
+						organizationId: numericOrgId,
+						role,
+					})
+				)
+				return true
+			} catch (err) {
+				this.log.warn(
+					`DC move known member id=${knownMemberId} for ${email} failed: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+				return false
+			}
+		}
+
+		const autoJoinIntoTarget = async (): Promise<boolean> => {
+			try {
+				const joined = await this.withParentOrgAuthRetry(async parentToken =>
+					this.autoJoinMemberInOrganization({
+						token: parentToken,
+						email: args.email.trim(),
+						firstName: args.firstName.trim(),
+						lastName: args.lastName.trim(),
+						role,
+						organizationId: numericOrgId,
+					})
+				)
+				if (await inTargetOrg()) return true
+				const joinedId = joined.memberId?.trim()
+				if (joinedId) {
+					try {
+						await this.withParentOrgAuthRetry(parentToken =>
+							this.moveOrganizationMemberWithToken(parentToken, {
+								memberId: joinedId,
+								organizationId: numericOrgId,
+								role,
+							})
+						)
+						return true
+					} catch (err) {
+						this.log.warn(
+							`DC move after target auto-join id=${joinedId} for ${email} failed: ${
+								err instanceof Error ? err.message : String(err)
+							}`
+						)
+					}
+				}
+				return joined.alreadyMember || Boolean(joinedId)
+			} catch (err) {
+				this.log.warn(
+					`DC auto-join into target org ${numericOrgId} for ${email} failed: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+				return false
+			}
+		}
+
+		// Parent auto-join puts the email on the parent org — POST sub-org members then fails
+		// with "already exist in another organization". Move the known id first.
+		if (knownMemberId && (await moveKnownMember())) return
+
 		await this.withSubOrgAuthRetry(liveUuid, numericOrgId, async token => {
 			let directAddErr: unknown
 			try {
@@ -1808,7 +1917,7 @@ export class DoconchainAdapterService {
 				return
 			} catch (addErr) {
 				directAddErr = addErr
-				const fallbackAction = this.isDoconchainExistingOrganizationEmailError(addErr)
+				const fallbackAction = isDoconchainExistingOrganizationEmailError(addErr)
 					? "will try moving existing organization member"
 					: "skipping organization-member fallback"
 				this.log.warn(
@@ -1818,11 +1927,22 @@ export class DoconchainAdapterService {
 				)
 			}
 
-			if (this.isDoconchainExistingOrganizationEmailError(directAddErr)) {
+			if (isDoconchainExistingOrganizationEmailError(directAddErr)) {
+				if (await moveKnownMember()) return
 				const moved = await this.withParentOrgAuthRetry(parentToken =>
-					this.moveExistingOrganizationMemberToSubOrg(parentToken, email, numericOrgId, role)
+					this.moveExistingOrganizationMemberToSubOrg(
+						parentToken,
+						email,
+						numericOrgId,
+						role,
+						knownMemberId
+					)
 				)
 				if (moved) return
+				if (await autoJoinIntoTarget()) {
+					if (await inTargetOrg()) return
+					if (await waitUntilInTargetOrg()) return
+				}
 			}
 			if (await inTargetOrg()) return
 			if (await waitUntilInTargetOrg()) return
@@ -1831,33 +1951,44 @@ export class DoconchainAdapterService {
 		})
 	}
 
-	private isDoconchainExistingOrganizationEmailError(err: unknown): boolean {
-		const message = err instanceof Error ? err.message : String(err)
-		return /email that already exist in another organization/i.test(message)
-	}
-
 	private async moveExistingOrganizationMemberToSubOrg(
 		token: string,
 		email: string,
 		organizationId: string,
-		role: string
+		role: string,
+		knownMemberId?: string | null
 	): Promise<boolean> {
-		const row = await this.findOrganizationMemberRowByEmailWithRetry(token, email)
-		if (!row) {
-			this.log.warn(`DC duplicate email ${email} was not found in the parent organization roster`)
+		const { ids } = await this.collectMemberIdsForMove(token, email, knownMemberId ?? null)
+		if (ids.length === 0) {
+			this.log.warn(
+				`DC duplicate email ${email} was not found in the parent roster or via member-token lookup`
+			)
 			return false
 		}
-		const memberId = this.extractMoveMemberIdsFromRow(row)[0]
-		if (!memberId) {
-			this.log.warn(`DC duplicate email ${email} did not include a movable member id`)
-			return false
+		let lastErr: unknown
+		for (const memberId of ids) {
+			try {
+				await this.moveOrganizationMemberWithToken(token, {
+					memberId,
+					organizationId,
+					role,
+				})
+				return true
+			} catch (err) {
+				lastErr = err
+				this.log.warn(
+					`DC move member id=${memberId} for ${email} failed: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			}
 		}
-		await this.moveOrganizationMemberWithToken(token, {
-			memberId,
-			organizationId,
-			role,
-		})
-		return true
+		if (lastErr) {
+			this.log.warn(
+				`DC could not move ${email} into organization ${organizationId} after ${ids.length} member id(s)`
+			)
+		}
+		return false
 	}
 
 	private async collectMemberIdsForMove(
@@ -1872,31 +2003,72 @@ export class DoconchainAdapterService {
 			ids.push(id)
 		}
 		add(joinedMemberId)
+
+		// Prefer parent roster when the email is still listed there (parent / searchable).
+		const row = await this.findOrganizationMemberRowByEmailWithRetry(token, email)
+		if (row) {
+			for (const id of this.extractMoveMemberIdsFromRow(row)) add(id)
+		}
+
+		// A parent-org token cannot list a user who currently belongs to another
+		// organization. Mint their token and resolve the movable membership id.
+		if (ids.length === 0) {
+			const mintAttempts: Array<{ forceParentCredentials?: boolean }> = [
+				{},
+				{ forceParentCredentials: true },
+			]
+			for (const mintOpts of mintAttempts) {
+				try {
+					const memberToken = await this.getAccessToken(email, {
+						allowMock: false,
+						allowOrgFallback: false,
+						preferGenerated: true,
+						...mintOpts,
+					})
+					const memberRows = await this.fetchOrganizationMemberRowsWithToken(memberToken)
+					const memberRow = memberRows.find(row => this.recordMentionsEmail(row, email))
+					if (memberRow) {
+						for (const id of this.extractMoveMemberIdsFromRow(memberRow)) add(id)
+					}
+					if (ids.length > 0) break
+				} catch (err) {
+					this.log.warn(
+						`DC member-token lookup failed for ${email}${
+							mintOpts.forceParentCredentials ? " (parent credentials)" : ""
+						}: ${err instanceof Error ? err.message : String(err)}`
+					)
+				}
+			}
+		}
+
+		// Last resort: scan sibling DocOnChain sub-orgs for a membership row we can move.
 		if (ids.length === 0) {
 			try {
-				// A parent-org token cannot list a user who currently belongs to another
-				// organization. Generate the user's token and resolve their current membership.
-				const memberToken = await this.getAccessToken(email, {
-					allowMock: false,
-					allowOrgFallback: false,
-					preferGenerated: true,
-				})
-				const memberRows = await this.fetchOrganizationMemberRowsWithToken(memberToken)
-				const memberRow = memberRows.find(row => this.recordMentionsEmail(row, email))
-				if (memberRow) {
-					for (const id of this.extractMoveMemberIdsFromRow(memberRow)) add(id)
+				const subs = await this.fetchSubOrganizations()
+				for (const sub of subs) {
+					const uuid = sub.uuid?.trim()
+					if (!uuid) continue
+					try {
+						const members = await this.fetchSubOrganizationMembers(uuid)
+						const match = members.find(m => m.email.trim().toLowerCase() === email)
+						if (match?.id?.trim()) {
+							add(match.id)
+							this.log.log(
+								`DC found ${email} in sibling sub-org ${uuid.slice(0, 8)}… memberId=${match.id}`
+							)
+							break
+						}
+					} catch {
+						// skip unreachable sibling lists
+					}
 				}
 			} catch (err) {
 				this.log.warn(
-					`DC member-token lookup failed for ${email}: ${
+					`DC sibling sub-org scan failed for ${email}: ${
 						err instanceof Error ? err.message : String(err)
 					}`
 				)
 			}
-		}
-		const row = await this.findOrganizationMemberRowByEmailWithRetry(token, email)
-		if (row) {
-			for (const id of this.extractMoveMemberIdsFromRow(row)) add(id)
 		}
 		return { ids: preferNumericDoconchainIds(ids), foundInRoster: Boolean(row) }
 	}
