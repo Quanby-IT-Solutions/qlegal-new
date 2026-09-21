@@ -1,4 +1,5 @@
 import {
+	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	defaultSessionSignerRoles,
 	estimateSessionTokenCharge,
 	pickSessionSignerRolesForEstimate,
@@ -15,6 +16,7 @@ export type ClientQuoteQuotationInput = {
 	expectedSessionSignerCount?: number | null
 	sessionSignerRoles?: SessionSignerRole[] | null
 	documentCount?: number
+	durationMinutes?: number | null
 	clientRecordingRequested?: boolean | null
 	enpRecordingRequested?: boolean | null
 	/** Per-file rows when available (document review quote). */
@@ -63,19 +65,21 @@ export function buildClientQuoteQuotation(
 				)
 			: (input.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount))
 
+	const durationMinutes = input.durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
 	const estimate = estimateSessionTokenCharge({
 		expectedSessionSignerCount: declaredCount,
 		sessionSignerRoles: declaredRoles,
 		documentCount: input.documentCount ?? quotedFiles.length,
 		sessionMode: input.sessionMode,
 		appointmentPurpose,
+		durationMinutes,
 		clientRecordingRequested: Boolean(input.clientRecordingRequested),
 		enpRecordingRequested: Boolean(input.enpRecordingRequested),
 		enpUserId: "client-preview",
 	})
 
 	const signerCountLabel = isConsultation
-		? "2 participants (you and the notary) for this consultation."
+		? `Estimated from a ${durationMinutes} min session (1 Qredit / 30 min).`
 		: `${estimate.expectedSessionSignerCount} signer${estimate.expectedSessionSignerCount === 1 ? "" : "s"} for this session (includes notary).`
 
 	return {
