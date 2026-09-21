@@ -10,6 +10,14 @@ import type { AdminSalesLead } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import {
 	Select,
@@ -18,14 +26,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import {
-	Sheet,
-	SheetContent,
-	SheetDescription,
-	SheetHeader,
-	SheetTitle,
-	SheetTrigger,
-} from "@/core/components/ui/sheet"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Table,
@@ -130,24 +130,24 @@ export function AdminSalesLeadsContent({
 							enterprise application link for qualified customers.
 						</p>
 					</div>
-					<Sheet open={enterpriseFormOpen} onOpenChange={setEnterpriseFormOpen}>
-						<SheetTrigger nativeButton render={<Button type="button" className="shrink-0" />}>
+					<Dialog open={enterpriseFormOpen} onOpenChange={setEnterpriseFormOpen}>
+						<DialogTrigger render={<Button type="button" className="shrink-0" />}>
 							<HugeiconsIcon icon={Link04Icon} className="size-4" strokeWidth={2} />
 							Create enterprise form
-						</SheetTrigger>
-						<SheetContent side="right" className="w-full overflow-y-auto sm:max-w-4xl">
-							<SheetHeader>
-								<SheetTitle>Create enterprise form</SheetTitle>
-								<SheetDescription>
+						</DialogTrigger>
+						<DialogContent className="max-h-[92vh] w-[min(94vw,56rem)] max-w-[min(94vw,56rem)] overflow-y-auto p-0 sm:max-w-none">
+							<DialogHeader className="px-4 pt-4 pr-12">
+								<DialogTitle>Create enterprise form</DialogTitle>
+								<DialogDescription>
 									Prefill the enterprise application, choose customer-editable fields, then generate
 									a secure link to send through sales communication.
-								</SheetDescription>
-							</SheetHeader>
+								</DialogDescription>
+							</DialogHeader>
 							<div className="px-4 pb-6">
 								<SalesPrefilledEnterpriseForm />
 							</div>
-						</SheetContent>
-					</Sheet>
+						</DialogContent>
+					</Dialog>
 				</div>
 				<div className="grid grid-cols-1 gap-3 sm:max-w-4xl sm:grid-cols-3">
 					<Input
