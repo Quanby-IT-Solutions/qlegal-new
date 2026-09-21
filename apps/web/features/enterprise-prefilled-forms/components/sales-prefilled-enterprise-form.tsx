@@ -1,0 +1,522 @@
+"use client"
+
+import * as React from "react"
+import { Copy01Icon, Link04Icon, RefreshIcon, Unlink01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
+
+import type {
+	EnterprisePreparedEditableFieldKey,
+	EnterprisePreparedFieldKey,
+	PreparedEnterpriseFormManagement,
+	PreparedEnterpriseFormValues,
+} from "@repo/contracts"
+
+import { Alert, AlertDescription } from "@/core/components/ui/alert"
+import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Checkbox } from "@/core/components/ui/checkbox"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
+import { Separator } from "@/core/components/ui/separator"
+import { Skeleton } from "@/core/components/ui/skeleton"
+import { Textarea } from "@/core/components/ui/textarea"
+import { cn } from "@/core/lib/utils"
+import {
+	useCreateEnterprisePrefilledFormDraftMutation,
+	useCreateEnterprisePrefilledFormLinkMutation,
+	useEnterprisePrefilledFormBySalesLeadQuery,
+	useRevokeEnterprisePrefilledFormLinkMutation,
+	useUpdateEnterprisePrefilledFormDraftMutation,
+} from "@/features/enterprise-prefilled-forms/api/enterprise-prefilled-forms.hooks"
+import {
+	defaultEditablePreparedEnterpriseFields,
+	ENTERPRISE_PREPARED_FORM_FIELDS,
+	ENTERPRISE_PREPARED_FORM_GROUPS,
+	isEnterprisePreparedEditableField,
+} from "@/features/enterprise-prefilled-forms/lib/enterprise-form-fields"
+
+type DraftValues = Partial<Record<EnterprisePreparedFieldKey, unknown>>
+type PreparedLink = PreparedEnterpriseFormManagement["links"][number]
+
+interface SalesPrefilledEnterpriseFormProps {
+	salesLeadId: number
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+	return error instanceof Error ? error.message : fallback
+}
+
+function formatDateTime(value: Date | string): string {
+	return new Date(value).toLocaleString()
+}
+
+function latestLink(links: PreparedLink[]): PreparedLink | null {
+	return (
+		[...links].sort(
+			(a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+		)[0] ?? null
+	)
+}
+
+function stringValue(value: unknown): string {
+	if (value === null || value === undefined) return ""
+	if (typeof value === "string") return value
+	if (typeof value === "boolean") return value ? "true" : "false"
+	if (Array.isArray(value)) return value.join(", ")
+	return String(value)
+}
+
+function valuesForApi(values: DraftValues): PreparedEnterpriseFormValues {
+	const next: Record<string, unknown> = {}
+	for (const field of ENTERPRISE_PREPARED_FORM_FIELDS) {
+		const value = values[field.key]
+		if (value === "" || value === undefined) continue
+		next[field.key] = value
+	}
+	return next as PreparedEnterpriseFormValues
+}
+
+function toggleArrayValue(current: unknown, value: string, checked: boolean): string[] {
+	const values = Array.isArray(current) ? current.map(String) : []
+	const set = new Set(values)
+	if (checked) {
+		set.add(value)
+	} else {
+		set.delete(value)
+	}
+	return [...set]
+}
+
+function changedLockedFields(
+	current: DraftValues,
+	saved: DraftValues,
+	editable: readonly EnterprisePreparedEditableFieldKey[]
+): string[] {
+	const editableSet = new Set<EnterprisePreparedFieldKey>(editable)
+	return ENTERPRISE_PREPARED_FORM_FIELDS.filter(
+		field =>
+			!field.permanentlyLocked &&
+			!editableSet.has(field.key) &&
+			JSON.stringify(current[field.key] ?? "") !== JSON.stringify(saved[field.key] ?? "")
+	).map(field => field.label)
+}
+
+function isDraftDirty(
+	values: DraftValues,
+	savedValues: DraftValues,
+	editableFieldKeys: readonly EnterprisePreparedEditableFieldKey[],
+	form: PreparedEnterpriseFormManagement | null
+): boolean {
+	if (!form) return true
+	return (
+		JSON.stringify(valuesForApi(values)) !== JSON.stringify(valuesForApi(savedValues)) ||
+		JSON.stringify(editableFieldKeys) !== JSON.stringify(form.editableFieldKeys)
+	)
+}
+
+function linkStatusVariant(
+	status: PreparedLink["status"]
+): "default" | "secondary" | "outline" | "destructive" {
+	switch (status) {
+		case "active":
+			return "default"
+		case "submitted":
+			return "secondary"
+		case "revoked":
+			return "destructive"
+		case "expired":
+			return "outline"
+		default:
+			return "outline"
+	}
+}
+
+export function SalesPrefilledEnterpriseForm({ salesLeadId }: SalesPrefilledEnterpriseFormProps) {
+	const formQuery = useEnterprisePrefilledFormBySalesLeadQuery(salesLeadId)
+	const createDraft = useCreateEnterprisePrefilledFormDraftMutation()
+	const updateDraft = useUpdateEnterprisePrefilledFormDraftMutation()
+	const createLink = useCreateEnterprisePrefilledFormLinkMutation()
+	const revokeLink = useRevokeEnterprisePrefilledFormLinkMutation()
+	const [values, setValues] = React.useState<DraftValues>({})
+	const [savedValues, setSavedValues] = React.useState<DraftValues>({})
+	const [editableFieldKeys, setEditableFieldKeys] = React.useState<
+		EnterprisePreparedEditableFieldKey[]
+	>(defaultEditablePreparedEnterpriseFields)
+	const [generatedUrl, setGeneratedUrl] = React.useState<string | null>(null)
+	const [localError, setLocalError] = React.useState<string | null>(null)
+	const hydratedFormId = React.useRef<string | null>(null)
+
+	React.useEffect(() => {
+		const form = formQuery.data
+		if (!form || hydratedFormId.current === form.id) return
+		hydratedFormId.current = form.id
+		setValues(form.values as DraftValues)
+		setSavedValues(form.values as DraftValues)
+		setEditableFieldKeys(form.editableFieldKeys)
+		setGeneratedUrl(null)
+		setLocalError(null)
+	}, [formQuery.data])
+
+	const form = formQuery.data ?? null
+	const link = form ? latestLink(form.links) : null
+	const lockedChanges = changedLockedFields(values, savedValues, editableFieldKeys)
+	const dirty = isDraftDirty(values, savedValues, editableFieldKeys, form)
+	const isBusy =
+		createDraft.isPending || updateDraft.isPending || createLink.isPending || revokeLink.isPending
+
+	function setFieldValue(key: EnterprisePreparedFieldKey, value: unknown) {
+		setValues(current => ({ ...current, [key]: value }))
+	}
+
+	function toggleCustomerEditable(key: EnterprisePreparedFieldKey, checked: boolean) {
+		if (!isEnterprisePreparedEditableField(key)) return
+		setEditableFieldKeys(current => {
+			const set = new Set(current)
+			if (checked) {
+				set.add(key)
+			} else {
+				set.delete(key)
+			}
+			return ENTERPRISE_PREPARED_FORM_FIELDS.map(field => field.key).filter(
+				(fieldKey): fieldKey is EnterprisePreparedEditableFieldKey =>
+					isEnterprisePreparedEditableField(fieldKey) && set.has(fieldKey)
+			)
+		})
+	}
+
+	async function saveDraft(): Promise<PreparedEnterpriseFormManagement> {
+		setLocalError(null)
+		const inputValues = valuesForApi(values)
+		try {
+			const saved = form
+				? await updateDraft.mutateAsync({
+						id: form.id,
+						values: inputValues,
+						editableFieldKeys,
+					})
+				: await createDraft.mutateAsync({
+						salesLeadId,
+						values: inputValues,
+						editableFieldKeys,
+					})
+			hydratedFormId.current = saved.id
+			setSavedValues(saved.values as DraftValues)
+			setValues(saved.values as DraftValues)
+			setEditableFieldKeys(saved.editableFieldKeys)
+			toast.success("Prepared enterprise form saved")
+			return saved
+		} catch (error) {
+			setLocalError(errorMessage(error, "Could not save prepared enterprise form."))
+			throw error
+		}
+	}
+
+	function validateBeforeLink() {
+		if (!String(values.signatoryFullName ?? "").trim()) {
+			setLocalError("Enter the authorized signatory full name before generating a link.")
+			return false
+		}
+		setLocalError(null)
+		return true
+	}
+
+	async function handleSave() {
+		try {
+			await saveDraft()
+		} catch {
+			// Local error state is set in saveDraft.
+		}
+	}
+
+	async function handleCreateLink() {
+		if (!validateBeforeLink()) return
+		try {
+			const saved = form && !dirty ? form : await saveDraft()
+			const result = await createLink.mutateAsync({ id: saved.id })
+			setGeneratedUrl(result.url)
+			toast.success("Customer link generated")
+		} catch (error) {
+			setLocalError(errorMessage(error, "Could not generate customer link."))
+		}
+	}
+
+	async function handleRevokeLink() {
+		if (!form || !link || link.status !== "active") return
+		try {
+			setLocalError(null)
+			await revokeLink.mutateAsync({ id: form.id, linkId: link.id })
+			setGeneratedUrl(null)
+			toast.success("Customer link revoked")
+		} catch (error) {
+			setLocalError(errorMessage(error, "Could not revoke customer link."))
+		}
+	}
+
+	async function handleCopyLink() {
+		if (!generatedUrl) return
+		await navigator.clipboard.writeText(generatedUrl)
+		toast.success("Link copied")
+	}
+
+	if (formQuery.isPending) {
+		return (
+			<Card>
+				<CardHeader>
+					<CardTitle className="text-base">Prepare enterprise form</CardTitle>
+				</CardHeader>
+				<CardContent>
+					<Skeleton className="h-48 w-full" />
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (formQuery.isError) {
+		return (
+			<Alert variant="destructive">
+				<AlertDescription>
+					{errorMessage(formQuery.error, "Could not load prepared enterprise form.")}
+				</AlertDescription>
+			</Alert>
+		)
+	}
+
+	return (
+		<Card>
+			<CardHeader className="space-y-2">
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<div className="space-y-1">
+						<CardTitle className="text-base">Prepare enterprise form</CardTitle>
+						<p className="text-muted-foreground text-sm leading-relaxed">
+							Prefill verified business values, choose what the customer may correct, then copy the
+							one-time generated link for your existing sales channel.
+						</p>
+					</div>
+					<div className="flex flex-wrap items-center gap-2">
+						<Badge variant={form?.status === "submitted" ? "secondary" : "outline"}>
+							{form?.status ?? "not started"}
+						</Badge>
+						{link ? <Badge variant={linkStatusVariant(link.status)}>{link.status}</Badge> : null}
+					</div>
+				</div>
+				{link ? (
+					<p className="text-muted-foreground text-xs">
+						Last generated {formatDateTime(link.createdAt)}
+						{link.status === "active" ? ` · expires ${formatDateTime(link.expiresAt)}` : ""}
+					</p>
+				) : null}
+			</CardHeader>
+			<CardContent className="space-y-5">
+				{localError ? (
+					<Alert variant="destructive">
+						<AlertDescription>{localError}</AlertDescription>
+					</Alert>
+				) : null}
+
+				{lockedChanges.length > 0 ? (
+					<Alert>
+						<AlertDescription>
+							You changed {lockedChanges.join(", ")} while the customer cannot edit{" "}
+							{lockedChanges.length === 1 ? "that field" : "those fields"}.
+						</AlertDescription>
+					</Alert>
+				) : null}
+
+				{ENTERPRISE_PREPARED_FORM_GROUPS.map(group => {
+					const fields = ENTERPRISE_PREPARED_FORM_FIELDS.filter(field => field.group === group)
+					return (
+						<section key={group} className="space-y-4">
+							<div>
+								<h3 className="text-sm font-semibold">{group}</h3>
+								{group === "Authorized signatory" ? (
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										The full name is verified from authorized-signatory documentation and is
+										permanently locked for the customer.
+									</p>
+								) : null}
+							</div>
+							<div className="grid gap-4 md:grid-cols-2">
+								{fields.map(field => (
+									<div
+										key={field.key}
+										data-testid={`enterprise-field-${field.key}`}
+										className={cn(
+											"space-y-2 rounded-md border p-3",
+											field.input === "textarea" && "md:col-span-2"
+										)}
+									>
+										<div className="flex flex-wrap items-start justify-between gap-3">
+											<div className="min-w-0 space-y-1">
+												<Label htmlFor={`enterprise-${field.key}`}>{field.label}</Label>
+												{field.description ? (
+													<p className="text-muted-foreground text-xs leading-relaxed">
+														{field.description}
+													</p>
+												) : null}
+											</div>
+											{field.permanentlyLocked ? (
+												<Badge variant="secondary" className="shrink-0">
+													Permanently locked
+												</Badge>
+											) : (
+												<label className="flex shrink-0 items-center gap-2 text-xs">
+													<Checkbox
+														checked={editableFieldKeys.includes(
+															field.key as EnterprisePreparedEditableFieldKey
+														)}
+														onCheckedChange={checked =>
+															toggleCustomerEditable(field.key, checked === true)
+														}
+													/>
+													Customer can edit
+												</label>
+											)}
+										</div>
+										<FieldControl
+											id={`enterprise-${field.key}`}
+											field={field}
+											value={values[field.key]}
+											onChange={value => setFieldValue(field.key, value)}
+										/>
+									</div>
+								))}
+							</div>
+							<Separator />
+						</section>
+					)
+				})}
+
+				<div className="space-y-3 rounded-md border p-3">
+					<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+						<div>
+							<p className="text-sm font-semibold">Customer link</p>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								Generating a replacement revokes the prior active link. No email is sent
+								automatically.
+							</p>
+						</div>
+						<div className="flex flex-wrap gap-2">
+							<Button
+								type="button"
+								variant="outline"
+								disabled={isBusy}
+								onClick={() => void handleSave()}
+							>
+								Save draft
+							</Button>
+							<Button
+								type="button"
+								disabled={isBusy || form?.status === "submitted"}
+								onClick={() => void handleCreateLink()}
+							>
+								<HugeiconsIcon
+									icon={link ? RefreshIcon : Link04Icon}
+									className="size-4"
+									strokeWidth={2}
+								/>
+								{link ? "Generate replacement link" : "Generate link"}
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								disabled={!link || link.status !== "active" || isBusy}
+								onClick={() => void handleRevokeLink()}
+							>
+								<HugeiconsIcon icon={Unlink01Icon} className="size-4" strokeWidth={2} />
+								Revoke link
+							</Button>
+						</div>
+					</div>
+					{generatedUrl ? (
+						<div className="flex flex-col gap-2 sm:flex-row">
+							<Input readOnly value={generatedUrl} aria-label="Generated customer link" />
+							<Button type="button" variant="outline" onClick={() => void handleCopyLink()}>
+								<HugeiconsIcon icon={Copy01Icon} className="size-4" strokeWidth={2} />
+								Copy link
+							</Button>
+						</div>
+					) : link ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							For security, the raw customer URL is only shown immediately after generation.
+							Generate a replacement link if sales needs a fresh copy.
+						</p>
+					) : null}
+				</div>
+			</CardContent>
+		</Card>
+	)
+}
+
+function FieldControl({
+	id,
+	field,
+	value,
+	onChange,
+}: {
+	id: string
+	field: (typeof ENTERPRISE_PREPARED_FORM_FIELDS)[number]
+	value: unknown
+	onChange: (value: unknown) => void
+}) {
+	if (field.input === "textarea") {
+		return (
+			<Textarea
+				id={id}
+				value={stringValue(value)}
+				onChange={event => onChange(event.target.value)}
+				className="min-h-24"
+			/>
+		)
+	}
+
+	if (field.input === "select") {
+		return (
+			<Select
+				value={stringValue(value)}
+				onValueChange={next => onChange(next === "true" ? true : next === "false" ? false : next)}
+			>
+				<SelectTrigger id={id} className="w-full">
+					<SelectValue>Select value</SelectValue>
+				</SelectTrigger>
+				<SelectContent>
+					{field.options?.map(option => (
+						<SelectItem key={option.value} value={option.value}>
+							{option.label}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+		)
+	}
+
+	if (field.input === "checkboxes") {
+		return (
+			<div className="space-y-2">
+				{field.options?.map(option => (
+					<label key={option.value} className="flex items-center gap-2 text-sm">
+						<Checkbox
+							checked={Array.isArray(value) && value.map(String).includes(option.value)}
+							onCheckedChange={checked =>
+								onChange(toggleArrayValue(value, option.value, checked === true))
+							}
+						/>
+						{option.label}
+					</label>
+				))}
+			</div>
+		)
+	}
+
+	return (
+		<Input id={id} value={stringValue(value)} onChange={event => onChange(event.target.value)} />
+	)
+}
