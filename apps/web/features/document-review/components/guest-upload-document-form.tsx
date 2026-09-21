@@ -144,11 +144,13 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 					sessionMode={sessionMode}
 					onAppointmentPurposeChange={purpose => {
 						setAppointmentPurpose(purpose)
+						setSessionMode(purpose === "consultation" ? "remote" : null)
 						setClientRecordingRequested(false)
 						setHighlightRecording(false)
 						recordingNudgeShownRef.current = false
 					}}
 					onSessionModeChange={mode => {
+						if (appointmentPurpose === "consultation" && mode !== "remote") return
 						setSessionMode(mode)
 						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
 						setHighlightRecording(false)

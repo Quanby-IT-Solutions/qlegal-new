@@ -47,18 +47,13 @@ export const REVIEW_SESSION_MODES = [
 	// },
 ] satisfies { value: WizardSessionMode; label: string; description: string }[]
 
-/** Principal-facing session delivery for consultation uploads. */
+/** Principal-facing session delivery for consultation uploads — remote (REN) only. */
 export const REVIEW_CONSULTATION_SESSION_MODES = [
 	{
 		value: "remote" as const,
-		label: "Remote",
+		label: "Remote (REN)",
 		description:
-			"Schedule a video consultation. You and the lawyer review documents together in a live session.",
-	},
-	{
-		value: "in_person" as const,
-		label: "In-person",
-		description: "Meet at the office for a document review consultation with your lawyer.",
+			"Schedule a video consultation. You and the lawyer review documents together in a live session. Consultations are remote only — in-person (IEN) is not available.",
 	},
 ] satisfies { value: WizardSessionMode; label: string; description: string }[]
 
