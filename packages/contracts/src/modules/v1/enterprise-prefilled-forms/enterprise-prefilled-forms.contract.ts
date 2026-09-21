@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract"
 
 import {
 	ConversationPreparedEnterpriseFormInputSchema,
+	CreateConversationPreparedEnterpriseFormSchema,
 	CreatePreparedEnterpriseFormSchema,
 	CreatePreparedEnterpriseLinkResultSchema,
 	CreatePreparedEnterpriseLinkSchema,
@@ -54,6 +55,17 @@ export const enterprisePrefilledFormsContract = {
 			tags: ["Sales Prepared Enterprise Forms"],
 		})
 		.input(CreatePreparedEnterpriseFormSchema)
+		.output(PreparedEnterpriseFormManagementSchema),
+
+	createDraftForConversation: oc
+		.route({
+			method: "POST",
+			path: "/messages/conversations/{conversationId}/prepared-enterprise-form",
+			summary: "Create a sales-prepared enterprise form draft for a QChat conversation",
+			description: "Sales operators and super-admin oversight only.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(CreateConversationPreparedEnterpriseFormSchema)
 		.output(PreparedEnterpriseFormManagementSchema),
 
 	updateDraft: oc

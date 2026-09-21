@@ -52,7 +52,9 @@ export function hashPreparedEnterpriseToken(token: string): string {
 	return createHash("sha256").update(token).digest("hex")
 }
 
-type CreateDraftInput = V1Inputs["enterprisePrefilledForms"]["createDraft"]
+type CreateDraftInput =
+	| V1Inputs["enterprisePrefilledForms"]["createDraft"]
+	| V1Inputs["enterprisePrefilledForms"]["createDraftForConversation"]
 type UpdateDraftInput = V1Inputs["enterprisePrefilledForms"]["updateDraft"]
 type PublicDocumentUploadInput = V1Inputs["enterprisePrefilledForms"]["uploadDocument"]
 type PublicSubmitInput = V1Inputs["enterprisePrefilledForms"]["submit"]
@@ -164,9 +166,10 @@ export class EnterprisePrefilledFormsService {
 		const normalized = this.normalizeValues(input.values ?? {})
 		const editableFieldKeys = this.validateEditableKeys(input.editableFieldKeys ?? [])
 
-		const context = input.conversationId
-			? await this.resolveConversationContext(input.conversationId, actorId)
-			: await this.resolveSalesLeadContext(Number(input.salesLeadId))
+		const context =
+			"conversationId" in input
+				? await this.resolveConversationContext(input.conversationId, actorId)
+				: await this.resolveSalesLeadContext(Number(input.salesLeadId))
 
 		const [form] = await this.insertDraft({
 			salesLeadId: context.salesLeadId,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	CreateConversationPreparedEnterpriseFormSchema,
 	CreatePreparedEnterpriseFormSchema,
 	EnterprisePreparedEditableFieldKeysSchema,
 	EnterprisePreparedFieldKeySchema,
@@ -26,21 +27,12 @@ describe("EnterprisePreparedEditableFieldKeysSchema", () => {
 })
 
 describe("CreatePreparedEnterpriseFormSchema", () => {
-	it("requires a lead id or conversation id", () => {
+	it("requires a sales lead id", () => {
 		expect(
 			CreatePreparedEnterpriseFormSchema.safeParse({
 				values: { registeredCorporateName: "Acme, Inc." },
 			}).success
 		).toBe(false)
-	})
-
-	it("accepts a QChat conversation id", () => {
-		expect(
-			CreatePreparedEnterpriseFormSchema.safeParse({
-				conversationId: "conversation-1",
-				values: { registeredCorporateName: "Acme, Inc." },
-			}).success
-		).toBe(true)
 	})
 
 	it("enforces existing enterprise field maximum lengths", () => {
@@ -50,6 +42,25 @@ describe("CreatePreparedEnterpriseFormSchema", () => {
 				values: { registeredCorporateName: "a".repeat(256) },
 			}).success
 		).toBe(false)
+	})
+})
+
+describe("CreateConversationPreparedEnterpriseFormSchema", () => {
+	it("requires a QChat conversation id", () => {
+		expect(
+			CreateConversationPreparedEnterpriseFormSchema.safeParse({
+				values: { registeredCorporateName: "Acme, Inc." },
+			}).success
+		).toBe(false)
+	})
+
+	it("accepts a QChat conversation id", () => {
+		expect(
+			CreateConversationPreparedEnterpriseFormSchema.safeParse({
+				conversationId: "conversation-1",
+				values: { registeredCorporateName: "Acme, Inc." },
+			}).success
+		).toBe(true)
 	})
 })
 

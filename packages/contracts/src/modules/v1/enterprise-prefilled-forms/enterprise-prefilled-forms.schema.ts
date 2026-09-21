@@ -132,17 +132,17 @@ export const PreparedEnterpriseFormIdSchema = z.object({
 	id: z.string().min(1).max(120),
 })
 
-export const CreatePreparedEnterpriseFormSchema = z
-	.object({
-		salesLeadId: z.coerce.number().int().positive().optional(),
-		conversationId: z.string().min(1).max(120).optional(),
-		values: PreparedEnterpriseFormValuesSchema.default({}),
-		editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema.default([]),
-	})
-	.refine(
-		data => data.salesLeadId !== undefined || data.conversationId !== undefined,
-		"Provide a sales lead id or conversation id"
-	)
+export const CreatePreparedEnterpriseFormSchema = z.object({
+	salesLeadId: z.coerce.number().int().positive(),
+	values: PreparedEnterpriseFormValuesSchema.default({}),
+	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema.default([]),
+})
+
+export const CreateConversationPreparedEnterpriseFormSchema = z.object({
+	conversationId: z.string().min(1).max(120),
+	values: PreparedEnterpriseFormValuesSchema.default({}),
+	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema.default([]),
+})
 
 export const UpdatePreparedEnterpriseFormSchema = PreparedEnterpriseFormIdSchema.extend({
 	values: PreparedEnterpriseFormValuesSchema.optional(),
