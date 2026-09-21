@@ -607,8 +607,8 @@ export function AppointmentLobbyContent({
 			: isEnaHost && meetingApt?.status === "in_session"
 				? "Enter hearing"
 				: isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing
-					? "Start encrypted meeting"
-					: "Enter encrypted meeting"
+					? "Start REN"
+					: "Enter REN"
 	const attestationGateActive =
 		Boolean(meetingApt) &&
 		!isCommissionHearing &&
@@ -876,6 +876,8 @@ export function AppointmentLobbyContent({
 							<AppointmentQreditEstimate
 								appointmentId={appointmentId}
 								expectedSessionSignerCount={meetingApt.expectedSessionSignerCount}
+								appointmentPurpose={meetingApt.appointmentPurpose ?? "notarization"}
+								durationMinutes={meetingApt.durationMinutes}
 							/>
 						) : null}
 

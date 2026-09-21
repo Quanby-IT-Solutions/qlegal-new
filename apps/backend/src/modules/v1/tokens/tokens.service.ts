@@ -73,6 +73,7 @@ import {
 	buildSessionTokenDebits,
 	estimateSessionTokenCharge,
 	isValidTokenPurchaseAmountPhp,
+	resolveConsultationChargeDurationMinutes,
 	resolveOutstandingTokenDebts,
 	shouldCreditTokenPurchase,
 	summarizeSessionTokenDebits,
@@ -800,6 +801,7 @@ export class TokensService {
 		documentCount: number
 		sessionMode: "remote" | "in_person" | "hybrid"
 		appointmentPurpose?: "notarization" | "consultation"
+		durationMinutes?: number | null
 		clientRecordingRequested?: boolean
 		enpRecordingRequested?: boolean
 		workspaceSubOrgId?: string | null
@@ -816,6 +818,7 @@ export class TokensService {
 			documentCount: input.documentCount,
 			sessionMode: input.sessionMode,
 			appointmentPurpose: input.appointmentPurpose,
+			durationMinutes: input.durationMinutes,
 			clientRecordingRequested: Boolean(input.clientRecordingRequested),
 			enpRecordingRequested: Boolean(input.enpRecordingRequested),
 			enpUserId,
@@ -951,6 +954,7 @@ export class TokensService {
 				sessionSignerRoles: appointments.sessionSignerRoles,
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
+				durationMinutes: appointments.durationMinutes,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -976,6 +980,7 @@ export class TokensService {
 			documentCount: computed.documentCount,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			durationMinutes: computed.chargeDurationMinutes ?? row.durationMinutes,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			enpUserId: row.enpUserId,
@@ -1024,6 +1029,7 @@ export class TokensService {
 				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
 				clientRecordingRequested: documentReviewRequests.clientRecordingRequested,
 				enpRecordingRequested: documentReviewRequests.enpRecordingRequested,
+				quoteDurationMinutes: documentReviewRequests.quoteDurationMinutes,
 			})
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, reviewRequestId))
@@ -1073,6 +1079,7 @@ export class TokensService {
 			documentCount,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			durationMinutes: row.quoteDurationMinutes,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			enpUserId,
@@ -1109,8 +1116,9 @@ export class TokensService {
 	}
 
 	/**
-	 * Debit the ENP for completed notarization sessions at 1 Qredit per registered
-	 * participant (including ENP). Shortfall increases ENP token_debt; idempotent
+	 * Debit the ENP for completed sessions. Notarization: 1 Qredit per registered
+	 * participant (including ENP). Consultation: 1 Qredit per 30 minutes of actual
+	 * (or scheduled) meeting length. Shortfall increases ENP token_debt; idempotent
 	 * per (appointment, user, entryType).
 	 */
 	async chargeEnpTokensForCompletedSession(appointmentId: string): Promise<{
@@ -1137,6 +1145,7 @@ export class TokensService {
 				appointmentPurpose: appointments.appointmentPurpose,
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
+				durationMinutes: appointments.durationMinutes,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -1713,11 +1722,13 @@ export class TokensService {
 			appointmentPurpose?: "notarization" | "consultation" | null
 			clientRecordingRequested?: boolean | null
 			enpRecordingRequested?: boolean | null
+			durationMinutes?: number | null
 		}
 	): Promise<{
 		alreadyCharged: boolean
 		legacyCharged: boolean
 		documentCount: number
+		chargeDurationMinutes: number | null
 		debits: SessionTokenDebit[]
 		summary: ReturnType<typeof summarizeSessionTokenDebits>
 	}> {
@@ -1778,6 +1789,24 @@ export class TokensService {
 			.where(eq(appointmentDocuments.appointmentId, appointmentId))
 		const documentCount = Number(docCountRow?.n ?? 0)
 
+		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		let chargeDurationMinutes: number | null = null
+		if (isConsultation) {
+			const [room] = await db
+				.select({
+					startedAt: sessionRooms.startedAt,
+					endedAt: sessionRooms.endedAt,
+				})
+				.from(sessionRooms)
+				.where(eq(sessionRooms.appointmentId, appointmentId))
+				.limit(1)
+			chargeDurationMinutes = resolveConsultationChargeDurationMinutes({
+				scheduledDurationMinutes: row.durationMinutes,
+				roomStartedAt: room?.startedAt ?? null,
+				roomEndedAt: room?.endedAt ?? null,
+			})
+		}
+
 		const debits = buildSessionTokenDebits({
 			enpUserId: row.enpUserId,
 			clientUserId: row.clientUserId,
@@ -1785,6 +1814,7 @@ export class TokensService {
 			documentCount,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 		})
@@ -1794,6 +1824,7 @@ export class TokensService {
 			alreadyCharged,
 			legacyCharged,
 			documentCount,
+			chargeDurationMinutes,
 			debits,
 			summary,
 		}
@@ -1940,6 +1971,7 @@ export class TokensService {
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
 				enpUserId: appointments.enpUserId,
+				durationMinutes: appointments.durationMinutes,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -1950,6 +1982,7 @@ export class TokensService {
 					sessionSignerRoles: row.sessionSignerRoles,
 					sessionMode: row.sessionMode,
 					appointmentPurpose: row.appointmentPurpose,
+					durationMinutes: row.durationMinutes,
 					clientRecordingRequested: row.clientRecordingRequested,
 					enpRecordingRequested: row.enpRecordingRequested,
 					enpUserId: row.enpUserId,
