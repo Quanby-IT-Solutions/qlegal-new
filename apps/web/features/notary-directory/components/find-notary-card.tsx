@@ -17,11 +17,22 @@ import {
 interface FindNotaryCardProps {
 	notary: FindNotarySample
 	layout: FindNotaryLayout
+	isRecent?: boolean
+	canRate?: boolean
 	onViewProfile: (notary: FindNotarySample) => void
 	onBook: (notary: FindNotarySample) => void
+	onRate?: (notary: FindNotarySample) => void
 }
 
-export function FindNotaryCard({ notary, layout, onViewProfile, onBook }: FindNotaryCardProps) {
+export function FindNotaryCard({
+	notary,
+	layout,
+	isRecent = false,
+	canRate = false,
+	onViewProfile,
+	onBook,
+	onRate,
+}: FindNotaryCardProps) {
 	const isList = layout === "list"
 
 	return (
@@ -31,23 +42,25 @@ export function FindNotaryCard({ notary, layout, onViewProfile, onBook }: FindNo
 				isList ? "flex-col gap-4 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-5" : "flex-col gap-4 p-5"
 			)}
 		>
-			<Badge
-				variant="secondary"
-				className={cn(
-					"absolute top-3 right-3 z-10 gap-1.5 border-0 bg-emerald-50 text-[0.65rem] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
-					isList && "sm:top-4 sm:right-4"
-				)}
-			>
-				<span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
-				{notary.availabilityLabel}
-			</Badge>
+			<div className="absolute top-3 right-3 z-10 flex flex-col items-end gap-1.5">
+				<Badge
+					variant="secondary"
+					className="gap-1.5 border-0 bg-emerald-50 text-[0.65rem] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+				>
+					<span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
+					{notary.availabilityLabel}
+				</Badge>
+				{isRecent ? (
+					<Badge
+						variant="secondary"
+						className="border-0 bg-primary/10 text-primary text-[0.65rem] font-medium"
+					>
+						Recent session
+					</Badge>
+				) : null}
+			</div>
 
-			<div
-				className={cn(
-					"flex min-w-0 gap-4",
-					isList ? "flex-1 sm:pr-4" : "flex-col"
-				)}
-			>
+			<div className={cn("flex min-w-0 gap-4", isList ? "flex-1 sm:pr-4" : "flex-col")}>
 				<Avatar
 					className={cn("shrink-0 after:hidden", isList ? "size-16 sm:size-[4.5rem]" : "size-20")}
 				>
@@ -57,8 +70,8 @@ export function FindNotaryCard({ notary, layout, onViewProfile, onBook }: FindNo
 					</AvatarFallback>
 				</Avatar>
 
-					<div className={cn("min-w-0 flex-1 space-y-3", !isList && "pr-0")}>
-					<div className="space-y-1 pr-24">
+				<div className={cn("min-w-0 flex-1 space-y-3", !isList && "pr-0")}>
+					<div className="space-y-1 pr-28">
 						<h3 className="text-foreground text-base font-semibold tracking-tight">
 							{notary.displayName}
 						</h3>
@@ -97,16 +110,32 @@ export function FindNotaryCard({ notary, layout, onViewProfile, onBook }: FindNo
 			<div
 				className={cn(
 					"flex gap-2",
-					isList ? "w-full sm:w-40 sm:shrink-0 sm:flex-col" : "w-full"
+					isList ? "w-full sm:w-40 sm:shrink-0 sm:flex-col" : "w-full flex-wrap"
 				)}
 			>
-				<Button type="button" className="flex-1 gap-1.5" onClick={() => onBook(notary)}>
+				<Button type="button" className="min-w-0 flex-1 gap-1.5" onClick={() => onBook(notary)}>
 					<HugeiconsIcon icon={Calendar03Icon} strokeWidth={1.75} className="size-4" aria-hidden />
 					Book Now
 				</Button>
-				<Button type="button" variant="outline" className="flex-1" onClick={() => onViewProfile(notary)}>
+				<Button
+					type="button"
+					variant="outline"
+					className="min-w-0 flex-1"
+					onClick={() => onViewProfile(notary)}
+				>
 					View Profile
 				</Button>
+				{canRate && onRate ? (
+					<Button
+						type="button"
+						variant="secondary"
+						className="min-w-0 flex-1 gap-1.5"
+						onClick={() => onRate(notary)}
+					>
+						<HugeiconsIcon icon={StarIcon} strokeWidth={1.75} className="size-3.5" aria-hidden />
+						Rate
+					</Button>
+				) : null}
 			</div>
 		</article>
 	)

@@ -42,6 +42,7 @@ import {
 	useAppointmentsQuery,
 	useAppointmentStatusMutation,
 	useCancelAppointmentMutation,
+	useNotaryDirectoryQuery,
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -52,6 +53,10 @@ import {
 } from "@/features/dashboard/lib/enp-commission-gate"
 import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import {
+	buildSampleEndedAppointments,
+	mergeSampleEndedAppointments,
+} from "@/features/notary-directory/lib/sample-ended-sessions"
 import { env } from "@/env"
 
 import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
@@ -220,8 +225,21 @@ export function AppointmentsContent() {
 		status: isClientView ? undefined : listStatus,
 		excludeInPersonQuicksign: !isClientView,
 	})
+	const directoryQuery = useNotaryDirectoryQuery({})
 	const listResponse = selectAppointmentList(listQuery.data)
-	const appointments: Appointment[] = listResponse?.items ?? []
+	const sampleEndedAppointments = React.useMemo(() => {
+		if (!isClientView) return []
+		const notaries = (directoryQuery.data ?? []).slice(0, 3).map(entry => ({
+			id: entry.id,
+			displayName: `Atty. ${entry.firstName} ${entry.lastName}`.trim(),
+		}))
+		return buildSampleEndedAppointments(notaries)
+	}, [isClientView, directoryQuery.data])
+	const appointments: Appointment[] = React.useMemo(() => {
+		const real = listResponse?.items ?? []
+		if (!isClientView) return real
+		return mergeSampleEndedAppointments(real, sampleEndedAppointments)
+	}, [isClientView, listResponse?.items, sampleEndedAppointments])
 	const meta = listResponse?.meta
 	const pendingCancellationFee = listResponse?.pendingCancellationFee
 

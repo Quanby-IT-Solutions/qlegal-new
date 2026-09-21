@@ -14,6 +14,7 @@ export interface FindNotarySample {
 	/** Commission / practice area shown under the name */
 	commissionArea: string
 	city: string
+	province: string
 	rating: number
 	reviewCount: number
 	/** Consultation rate in PHP — fixed product rate for Find a Notary. */
@@ -21,7 +22,8 @@ export interface FindNotarySample {
 	/** Short availability label, e.g. "Remote available" */
 	availabilityLabel: string
 	isAvailableSoon: boolean
-	/** Portrait URL (dicebear fallback — directory has no avatar yet). */
+	availableModes: NotaryDirectoryEntry["availableModes"]
+	/** Portrait URL (dicebear fallback when the account has no photo). */
 	avatarUrl: string
 	initials: string
 	bio: string
@@ -58,11 +60,13 @@ export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): Find
 		title: "Notarial Lawyer",
 		commissionArea,
 		city,
+		province: entry.province || entry.city || "Philippines",
 		rating: entry.rating,
 		reviewCount: entry.reviewCount,
 		consultationRate: DEFAULT_CONSULTATION_RATE_PHP,
 		availabilityLabel: availabilityLabelFor(entry.availableModes),
 		isAvailableSoon: entry.availableModes.length > 0,
+		availableModes: entry.availableModes,
 		avatarUrl: entry.avatarUrl?.trim() ? entry.avatarUrl : avatarFor(seed),
 		initials: initialsFor(entry.firstName, entry.lastName),
 		bio: `Registered ENP serving ${city}. Available for ${
