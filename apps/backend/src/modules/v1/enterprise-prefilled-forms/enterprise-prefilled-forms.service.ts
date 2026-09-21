@@ -7,6 +7,7 @@ import {
 	NotFoundException,
 } from "@nestjs/common"
 import { createHash, randomBytes } from "node:crypto"
+import { inflateSync } from "node:zlib"
 import { and, eq, inArray, isNull } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
 
@@ -609,6 +610,12 @@ export class EnterprisePrefilledFormsService {
 		let offset = PNG_SIGNATURE.length
 		let seenIhdr = false
 		let seenIdat = false
+		let width = 0
+		let height = 0
+		let bitDepth = 0
+		let colorType = 0
+		let interlaceMethod = 0
+		const idatChunks: Buffer[] = []
 		while (offset < content.byteLength) {
 			if (offset + 12 > content.byteLength) return false
 			const chunkLength = content.readUInt32BE(offset)
@@ -625,21 +632,92 @@ export class EnterprisePrefilledFormsService {
 
 			if (!seenIhdr) {
 				if (chunkType !== "IHDR" || chunkLength !== PNG_IHDR_LENGTH) return false
-				const width = content.readUInt32BE(dataStart)
-				const height = content.readUInt32BE(dataStart + 4)
-				if (width < 1 || height < 1) return false
+				width = content.readUInt32BE(dataStart)
+				height = content.readUInt32BE(dataStart + 4)
+				bitDepth = content[dataStart + 8] ?? 0
+				colorType = content[dataStart + 9] ?? -1
+				const compressionMethod = content[dataStart + 10] ?? -1
+				const filterMethod = content[dataStart + 11] ?? -1
+				interlaceMethod = content[dataStart + 12] ?? -1
+				if (
+					width < 1 ||
+					height < 1 ||
+					compressionMethod !== 0 ||
+					filterMethod !== 0 ||
+					(interlaceMethod !== 0 && interlaceMethod !== 1) ||
+					this.pngBitsPerPixel(bitDepth, colorType) === null
+				) {
+					return false
+				}
 				seenIhdr = true
 			} else if (chunkType === "IHDR") {
 				return false
 			}
 
-			if (chunkType === "IDAT") seenIdat = true
+			if (chunkType === "IDAT") {
+				seenIdat = true
+				idatChunks.push(content.subarray(dataStart, dataEnd))
+			}
 			if (chunkType === "IEND") {
-				return chunkLength === 0 && seenIhdr && seenIdat && crcEnd === content.byteLength
+				return (
+					chunkLength === 0 &&
+					seenIhdr &&
+					seenIdat &&
+					crcEnd === content.byteLength &&
+					this.hasDecodablePngImageData({
+						idatChunks,
+						width,
+						height,
+						bitDepth,
+						colorType,
+						interlaceMethod,
+					})
+				)
 			}
 			offset = crcEnd
 		}
 		return false
+	}
+
+	private hasDecodablePngImageData(args: {
+		idatChunks: Buffer[]
+		width: number
+		height: number
+		bitDepth: number
+		colorType: number
+		interlaceMethod: number
+	}): boolean {
+		const bitsPerPixel = this.pngBitsPerPixel(args.bitDepth, args.colorType)
+		if (bitsPerPixel === null) return false
+		try {
+			const inflated = inflateSync(Buffer.concat(args.idatChunks))
+			if (args.interlaceMethod === 1) {
+				return inflated.byteLength > 0
+			}
+			const bytesPerRow = Math.ceil((args.width * bitsPerPixel) / 8)
+			return inflated.byteLength === (bytesPerRow + 1) * args.height
+		} catch {
+			return false
+		}
+	}
+
+	private pngBitsPerPixel(bitDepth: number, colorType: number): number | null {
+		const allowedBitDepthsByColorType: Record<number, readonly number[]> = {
+			0: [1, 2, 4, 8, 16],
+			2: [8, 16],
+			3: [1, 2, 4, 8],
+			4: [8, 16],
+			6: [8, 16],
+		}
+		const samplesByColorType: Record<number, number> = {
+			0: 1,
+			2: 3,
+			3: 1,
+			4: 2,
+			6: 4,
+		}
+		if (!allowedBitDepthsByColorType[colorType]?.includes(bitDepth)) return null
+		return bitDepth * samplesByColorType[colorType]!
 	}
 
 	private assertPreparedDocuments(
