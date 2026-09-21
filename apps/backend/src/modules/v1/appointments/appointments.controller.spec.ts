@@ -20,6 +20,16 @@ describe("AppointmentsController source contract", () => {
 		expect(source).toContain("return readQlegal(context) ?? req.qlegalSessionContext ?? null")
 	})
 
+	it("resolves open slots with request session when oRPC qlegal is null", () => {
+		expect(source).toContain("async listEnpOpenSlots(@Req() req: Request, @Session() session: UserSession)")
+		expect(source).toContain(
+			"this.service.listEnpOpenSlots(resolveQlegalContext(context, session, req), input)"
+		)
+		expect(source).toContain(
+			"const qlegal = readQlegal(context) ?? req?.qlegalSessionContext ?? null"
+		)
+	})
+
 	it("resolves firm booking invites with the same optional session fallback", () => {
 		expect(source).toContain(
 			"this.service.resolveBookingInvite(input.token, readOptionalQlegal(context, req))"
@@ -47,5 +57,48 @@ describe("AppointmentsController source contract", () => {
 		expect(method).toContain("approvedAppointmentId: replacement.id")
 		expect(method).toContain("enpUserId: replacement.enpUserId")
 		expect(method).toContain('"document-review:updated"')
+	})
+
+	it("resolves appointment list and pending IEN with request session when oRPC qlegal is null", () => {
+		expect(source).toContain("async list(@Req() req: Request, @Session() session: UserSession)")
+		expect(source).toContain(
+			"const qlegal = resolveQlegalContext(context, session, req)\n\t\t\treturn this.service.list(qlegal,"
+		)
+		expect(source).toContain(
+			"async listPendingPrincipalIenQuicksign(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"resolveQlegalContext(context, session, req)\n\t\t\t\treturn this.service.listPendingPrincipalIenQuicksign(qlegal)"
+		)
+	})
+
+	it("scopes appointment lists by firm exact workspace vs personal-or-null", () => {
+		const scopeFn = serviceSource.slice(
+			serviceSource.indexOf("private appointmentsScopeWhere("),
+			serviceSource.indexOf("private excludeDocumentReviewStagingAppointments(")
+		)
+		expect(scopeFn).toContain('ctx.activeContext === "firm"')
+		expect(scopeFn).toContain("eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId)")
+		expect(scopeFn).toContain("isNull(appointments.workspaceSubOrgId)")
+		// Firm branch must not OR with isNull in the same expression as the firm eq
+		expect(scopeFn).toMatch(
+			/ctx\.activeContext === "firm"\s*\?\s*eq\(appointments\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/
+		)
+	})
+
+	it("scopes pending principal IEN quicksign by appointment workspace", () => {
+		const method = serviceSource.slice(
+			serviceSource.indexOf("async listPendingPrincipalIenQuicksign("),
+			serviceSource.indexOf("async listPendingPrincipalIenQuicksign(") + 2500
+		)
+		expect(method).toContain("this.appointmentWorkspaceScope(ctx)")
+	})
+
+	it("stamps reassignment replacement appointments with source workspace", () => {
+		const method = serviceSource.slice(
+			serviceSource.indexOf("async acceptEnpReassignment("),
+			serviceSource.indexOf("async denyEnpReassignment(", serviceSource.indexOf("async acceptEnpReassignment("))
+		)
+		expect(method).toContain("workspaceSubOrgId: source.workspaceSubOrgId ?? null")
 	})
 })
