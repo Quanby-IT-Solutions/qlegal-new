@@ -305,10 +305,7 @@ export const enterpriseApplications = createTable(
 		tradeDbaName: t.text("trade_dba_name"),
 		secDtiRegistrationNumber: t.text("sec_dti_registration_number").notNull(),
 		tin: t.text("tin").notNull(),
-		taxRegistrationType: t
-			.text("tax_registration_type")
-			.notNull()
-			.$type<"vat" | "non_vat">(),
+		taxRegistrationType: t.text("tax_registration_type").notNull().$type<"vat" | "non_vat">(),
 		registeredHeadOfficeAddress: t.text("registered_head_office_address").notNull(),
 		primaryCorporateWebsite: t.text("primary_corporate_website").notNull(),
 		whitelistedEmailDomains: t.text("whitelisted_email_domains").notNull(),
@@ -364,6 +361,10 @@ export const enterpriseApplicationDocuments = createTable(
 		applicationId: t
 			.text("application_id")
 			.references(() => enterpriseApplications.id, { onDelete: "cascade" }),
+		/** Bound before conversion when a customer uploads through a prepared-form link. */
+		preparedFormId: t
+			.text("prepared_form_id")
+			.references(() => salesPreparedEnterpriseForms.id, { onDelete: "cascade" }),
 		documentType: t
 			.text("document_type")
 			.notNull()
@@ -385,6 +386,10 @@ export const enterpriseApplicationDocuments = createTable(
 	}),
 	t => [
 		index("enterprise_application_documents_application_id_idx").on(t.applicationId),
+		index("enterprise_application_documents_prepared_form_id_idx").on(t.preparedFormId),
+		uniqueIndex("enterprise_application_documents_prepared_form_type_uidx")
+			.on(t.preparedFormId, t.documentType)
+			.where(sql`${t.preparedFormId} is not null`),
 		index("enterprise_application_documents_expires_at_idx").on(t.expiresAt),
 	]
 )
