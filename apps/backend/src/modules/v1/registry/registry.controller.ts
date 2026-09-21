@@ -266,7 +266,7 @@ export class RegistryController {
 		return implement(v1.registry.voidAct).handler(async ({ input, context }) => {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
 			applyCommonScenario(getMockScenario(req), "Registry Act")
-			return runOrpcHandler(() => this.service.voidAct(enpUserId, input.id))
+			return runOrpcHandler(() => this.service.voidAct(enpUserId, input.id, input.reason))
 		})
 	}
 

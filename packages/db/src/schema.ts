@@ -1438,6 +1438,44 @@ export const enpProfiles = createTable(
 	t => [index("enp_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId)]
 )
 
+/**
+ * Machine credentials for external integrators calling `/api/v1/external/*`.
+ * Auth uses SHA-256 `keyHash`; plaintext is also stored encrypted for admin reveal.
+ */
+export const integrationApiKeys = createTable(
+	"integration_api_keys",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		name: t.text("name").notNull(),
+		/** Public hint, e.g. `qleg_live_ab12`. */
+		keyPrefix: t.text("key_prefix").notNull(),
+		/** SHA-256 hex of the full plaintext API key. */
+		keyHash: t.text("key_hash").notNull().unique(),
+		/** Envelope-encrypted plaintext for admin reveal/copy (`DATA_ENCRYPTION_KEY`). */
+		keyEncrypted: t.text("key_encrypted"),
+		scopes: t
+			.text("scopes")
+			.array()
+			.notNull()
+			.default(sql`ARRAY['enps:read']::text[]`),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		lastUsedAt: t.timestamp("last_used_at"),
+		expiresAt: t.timestamp("expires_at"),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("integration_api_keys_key_prefix_idx").on(t.keyPrefix),
+		index("integration_api_keys_revoked_at_idx").on(t.revokedAt),
+	]
+)
+
 export const auditEvents = createTable(
 	"audit_events",
 	t => ({
@@ -3102,6 +3140,14 @@ export const registryActs = createTable(
 		/** Rule 24-10-14-SC (b): reasons when act was not completed. */
 		incompleteReason: t.text("incomplete_reason"),
 		incompleteCircumstances: t.text("incomplete_circumstances"),
+		/** Client-requested void: reason provided when asking the ENP to void this entry. */
+		voidRequestReason: t.text("void_request_reason"),
+		voidRequestedAt: t.timestamp("void_requested_at"),
+		voidRequestedByUserId: t
+			.text("void_requested_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** Reason recorded by the ENP when marking the entry void. */
+		voidReason: t.text("void_reason"),
 		/**
 		 * Free ENB document storage ends at this time (default: executed_at + 90 days).
 		 * ENP may extend by 1 year per token via storage_upgrade.
@@ -3117,6 +3163,7 @@ export const registryActs = createTable(
 		index("registry_acts_entry_number_idx").on(t.entryNumber),
 		index("registry_acts_completion_status_idx").on(t.completionStatus),
 		index("registry_acts_enp_storage_expires_idx").on(t.enpUserId, t.storageExpiresAt),
+		index("registry_acts_void_requested_at_idx").on(t.voidRequestedAt),
 	]
 )
 
@@ -4532,6 +4579,7 @@ export const relations = defineRelations(
 		hypervergeTransactions,
 		clientProfiles,
 		enpProfiles,
+		integrationApiKeys,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,
@@ -5794,6 +5842,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		hypervergeTransactions,
 		clientProfiles,
 		enpProfiles,
+		integrationApiKeys,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,

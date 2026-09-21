@@ -22,6 +22,7 @@ import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-pa
 import { enterpriseApplicationContract } from "./enterprise-applications/enterprise-applications.contract.js"
 import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
 import { v1Example } from "./examples/v1.example.js"
+import { externalApiContract } from "./external-api/external-api.contract.js"
 import { firmClientInviteContract } from "./firm-client-invite/firm-client-invite.contract.js"
 import { googleCalendarContract } from "./google-calendar/google-calendar.contract.js"
 import { healthContract } from "./health/health.contract.js"
@@ -105,6 +106,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		commissionHearing: commissionHearingsContract,
 		enpDocumentType: enpDocumentTypesContract,
 		integration: integrationContract,
+		externalApi: externalApiContract,
 		legalTemplates: legalTemplatesContract,
 		livekitUsage: livekitUsageContract,
 		wallet: walletContract,

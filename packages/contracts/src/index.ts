@@ -69,6 +69,13 @@ export type {
 	TemplateId,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
 export {
+	allowedDefaultTemplateIds,
+	BASIC_DEFAULT_TEMPLATE_IDS,
+	BASIC_DEFAULT_TEMPLATE_LIMIT,
+	defaultTemplateLimit,
+	FIRM_DEFAULT_TEMPLATE_IDS,
+	FIRM_DEFAULT_TEMPLATE_LIMIT,
+	isAllowedDefaultTemplateId,
 	LEGAL_TEMPLATE_FIELD_LIMIT,
 	LegalTemplateRenderRequestSchema,
 	TemplateIdSchema,
@@ -263,8 +270,10 @@ export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
 	RequestCertifiedTrueCopy,
+	RequestVoidDocument,
 	SignedDocument,
 	SignedDocumentCtcRequest,
+	SignedDocumentVoidRequest,
 } from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export type {
@@ -283,6 +292,7 @@ export type {
 	SubmitMonthlyNotarialBook,
 	SubmitMonthlyNotarialBookResult,
 	UpsertProtestProceedings,
+	VoidRegistryAct,
 } from "./modules/v1/registry/registry.schema.js"
 export type {
 	CtcComplianceForm,
@@ -449,6 +459,13 @@ export type {
 	AdminUpdateTicketStatusInput,
 	AdminUser,
 	AdminUserSummary,
+	AdminIntegrationApiKey,
+	AdminCreateIntegrationApiKeyInput,
+	AdminCreateIntegrationApiKeyResult,
+	AdminListIntegrationApiKeysResult,
+	AdminRevokeIntegrationApiKeyInput,
+	AdminRevealIntegrationApiKeyInput,
+	AdminRevealIntegrationApiKeyResult,
 	ChatbotConversationDetail,
 	ChatbotConversationSummary,
 	ChatbotDocumentUpload,
@@ -456,6 +473,22 @@ export type {
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
 export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
+export type {
+	GetIntegrationEnpInput,
+	IntegrationEnpProfile,
+	ListIntegrationEnpsInput,
+	ListIntegrationEnpsResult,
+} from "./modules/v1/external-api/external-api.schema.js"
+export {
+	GetIntegrationEnpInputSchema,
+	IntegrationEnpCertificateStatusEnum,
+	IntegrationEnpGovernmentIdExpiryKindEnum,
+	IntegrationEnpIdentityStatusEnum,
+	IntegrationEnpProfileSchema,
+	IntegrationSubOrgKindEnum,
+	ListIntegrationEnpsInputSchema,
+	ListIntegrationEnpsResultSchema,
+} from "./modules/v1/external-api/external-api.schema.js"
 export type {
 	CreateMyTicketInput,
 	CreateTicketInput,

@@ -69,6 +69,14 @@ export class SignedController {
 		})
 	}
 
+	@Implement(v1.signed.requestVoid)
+	async requestVoid(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.signed.requestVoid).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.requestVoid(ctx, input)
+		})
+	}
+
 	@Implement(v1.signed.getCtcPaymentStatus)
 	async getCtcPaymentStatus(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.signed.getCtcPaymentStatus).handler(async ({ input, context }) => {
