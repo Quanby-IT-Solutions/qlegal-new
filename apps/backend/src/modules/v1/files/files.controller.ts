@@ -189,6 +189,7 @@ export class FilesController {
 		})
 		return this.filesService.uploadOpenDocumentForClient({
 			userId: q.userId,
+			activeContext: q.activeContext,
 			file,
 		})
 	}
