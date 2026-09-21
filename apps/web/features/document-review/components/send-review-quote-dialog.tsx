@@ -119,7 +119,7 @@ export function SendReviewQuoteDialog({
 	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
-	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState(
+	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
 		CONSULTATION_DEFAULT_DURATION_MINUTES
 	)
 	const [fileBusy, setFileBusy] = React.useState<{
