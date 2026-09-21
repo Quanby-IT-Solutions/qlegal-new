@@ -48,6 +48,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// is an ordinary thing to do; reporting it as an error would tell the user something
   /// went wrong when nothing did.
   Future<void> _handleGoogleSignIn() async {
+    // The keyboard goes before Google's sheet arrives, not after we navigate.
+    //
+    // Nothing in this feature ever dropped focus. Tapping the Google button with the email
+    // or password field focused left the field focused underneath the native account
+    // sheet, and the user landed on Home with a keyboard and no text field to dismiss it
+    // with — the only way out was to focus something else on the next screen. Unfocusing
+    // here rather than beside `context.go` covers the cancel path too, which returns to
+    // this screen and has no more use for the keyboard either.
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _busyWithGoogle = true);
     final GoogleIdentity identity = await ref
         .read(googleIdentityProviderProvider)
