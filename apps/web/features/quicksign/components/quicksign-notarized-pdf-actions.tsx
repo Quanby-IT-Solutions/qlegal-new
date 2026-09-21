@@ -188,7 +188,7 @@ export function QuicksignNotarizedPdfActions({
 								href={"/registry" as Route}
 								className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
 							>
-								Open registry
+								Open notarial book
 							</Link>
 						) : null}
 					</div>

@@ -197,6 +197,8 @@ export type {
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
 	MeetingEnbSigningWsEvent,
+	MeetingClientKycId,
+	MeetingClientKycImage,
 	MeetingEnpKycId,
 	MeetingEnpKycImage,
 	MeetingSigningWsEvent,
