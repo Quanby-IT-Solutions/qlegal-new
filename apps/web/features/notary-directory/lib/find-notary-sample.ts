@@ -14,6 +14,7 @@ export interface FindNotarySample {
 	/** Commission / practice area shown under the name */
 	commissionArea: string
 	city: string
+	province: string
 	rating: number
 	reviewCount: number
 	/** Directory base fee (PHP) per notarization document. */
@@ -59,6 +60,7 @@ export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): Find
 		title: "Notarial Lawyer",
 		commissionArea,
 		city,
+		province: entry.province || entry.city || "Philippines",
 		rating: entry.rating,
 		reviewCount: entry.reviewCount,
 		notarizationRate: entry.baseFee,

@@ -16,6 +16,10 @@ import {
 } from "@/core/components/ui/dialog"
 import { Separator } from "@/core/components/ui/separator"
 import { cn } from "@/core/lib/utils"
+import {
+	getSampleEnpRatingDistribution,
+	getSampleEnpReviewSummary,
+} from "@/features/profile/lib/enp-sample-reviews"
 import { formatFullDateLabel } from "@/features/profile/lib/enp-sample-schedule"
 
 import {
@@ -44,7 +48,8 @@ interface FindNotaryProfileDialogProps {
 	onConfirmBook: (notary: FindNotarySample, slot: FindNotarySelectedSlot | null) => void
 }
 
-function StarRow({ rating }: { rating: number }) {
+function StarRow({ rating, size = "sm" }: { rating: number; size?: "sm" | "md" }) {
+	const iconClass = size === "md" ? "size-3.5" : "size-3"
 	return (
 		<span className="inline-flex items-center gap-0.5" aria-label={`${rating} out of 5 stars`}>
 			{Array.from({ length: 5 }, (_, index) => {
@@ -55,7 +60,7 @@ function StarRow({ rating }: { rating: number }) {
 						icon={StarIcon}
 						strokeWidth={filled ? 0 : 1.75}
 						className={cn(
-							"size-3",
+							iconClass,
 							filled ? "fill-amber-400 text-amber-400" : "text-muted-foreground/35"
 						)}
 						aria-hidden
@@ -63,6 +68,55 @@ function StarRow({ rating }: { rating: number }) {
 				)
 			})}
 		</span>
+	)
+}
+
+function ReviewsSummary({ reviews }: { reviews: FindNotarySampleReview[] }) {
+	const summary = getSampleEnpReviewSummary(reviews)
+	const distribution = getSampleEnpRatingDistribution(reviews)
+
+	return (
+		<div className="border-border/70 bg-muted/20 space-y-3 rounded-xl border p-3">
+			<div className="flex items-end justify-between gap-3">
+				<div>
+					<p className="text-muted-foreground text-[0.65rem] font-medium tracking-wide uppercase">
+						Review summary
+					</p>
+					<p className="text-foreground mt-0.5 text-xl font-semibold tabular-nums">
+						{summary.average.toFixed(1)}
+						<span className="text-muted-foreground ml-1 text-xs font-normal">/ 5</span>
+					</p>
+				</div>
+				<div className="text-right">
+					<StarRow rating={summary.average} size="md" />
+					<p className="text-muted-foreground mt-1 text-[0.65rem] tabular-nums">
+						{summary.count} total review{summary.count === 1 ? "" : "s"}
+					</p>
+				</div>
+			</div>
+
+			<ul className="flex list-none flex-col gap-1.5" aria-label="Rating distribution">
+				{distribution.map(bucket => (
+					<li
+						key={bucket.stars}
+						className="grid grid-cols-[2rem_1fr_1.5rem] items-center gap-2"
+					>
+						<span className="text-muted-foreground text-[0.65rem] font-medium tabular-nums">
+							{bucket.stars}★
+						</span>
+						<div className="bg-muted h-1.5 overflow-hidden rounded-full" role="presentation">
+							<div
+								className="h-full rounded-full bg-amber-400 transition-[width]"
+								style={{ width: `${bucket.percent}%` }}
+							/>
+						</div>
+						<span className="text-muted-foreground text-right text-[0.65rem] tabular-nums">
+							{bucket.count}
+						</span>
+					</li>
+				))}
+			</ul>
+		</div>
 	)
 }
 
@@ -119,7 +173,7 @@ export function FindNotaryProfileDialog({
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent
 				className={cn(
-					"flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0",
+					"flex max-h-[90vh] w-full flex-col gap-0 overflow-hidden p-0",
 					isBooking ? "sm:max-w-3xl" : "sm:max-w-5xl lg:max-w-6xl"
 				)}
 			>
@@ -145,16 +199,16 @@ export function FindNotaryProfileDialog({
 							</div>
 
 							<Separator />
-							<div className="flex shrink-0 flex-col gap-2 px-6 py-4">
+							<div className="bg-background relative z-10 flex shrink-0 flex-col gap-2 px-5 py-4 sm:px-6">
 								{selectedSlot ? (
-									<p className="text-muted-foreground text-center text-[0.7rem]">
+									<p className="text-muted-foreground text-center text-[0.7rem] leading-relaxed">
 										Ready to book{" "}
 										<span className="text-foreground font-medium">
 											{formatFullDateLabel(selectedSlot.date)} · {selectedSlot.time}
 										</span>
 									</p>
 								) : (
-									<p className="text-muted-foreground text-center text-[0.7rem]">
+									<p className="text-muted-foreground text-center text-[0.7rem] leading-relaxed">
 										Select an available (green) time slot to continue.
 									</p>
 								)}
@@ -183,9 +237,9 @@ export function FindNotaryProfileDialog({
 						</>
 					) : (
 						<>
-							<div className="flex min-h-0 flex-1 flex-col md:flex-row">
-								<aside className="border-border/70 flex w-full shrink-0 flex-col border-b md:w-[22rem] md:border-r md:border-b-0 lg:w-96">
-									<div className="space-y-4 px-5 pt-6 pb-4 pr-12 md:pr-5">
+							<div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain md:overflow-hidden md:flex-row">
+								<aside className="border-border/70 flex w-full flex-col border-b md:h-full md:min-h-0 md:w-[22rem] md:shrink-0 md:overflow-hidden md:border-r md:border-b-0 lg:w-96">
+									<div className="shrink-0 space-y-4 px-5 pt-6 pb-4 pr-12 md:pr-5">
 										<div className="flex items-start gap-3">
 											<Avatar className="size-16 shrink-0 after:hidden sm:size-20">
 												{notary.avatarUrl ? (
@@ -240,16 +294,19 @@ export function FindNotaryProfileDialog({
 										</div>
 									</div>
 
-									<Separator />
+									<Separator className="shrink-0" />
 
-									<div className="flex min-h-0 flex-1 flex-col px-5 py-4">
-										<div className="mb-2 flex items-center justify-between gap-2">
+									<div className="flex min-h-0 flex-1 flex-col overflow-hidden px-5 py-4">
+										<div className="mb-2 flex shrink-0 items-center justify-between gap-2">
 											<p className="text-foreground text-sm font-semibold">Client reviews</p>
 											<span className="text-muted-foreground text-[0.65rem]">
 												{reviews.length} shown · sample
 											</span>
 										</div>
-										<ul className="min-h-0 flex-1 list-none overflow-y-auto pr-1">
+										<div className="mb-3 shrink-0">
+											<ReviewsSummary reviews={reviews} />
+										</div>
+										<ul className="min-h-0 flex-1 list-none overflow-y-auto overscroll-contain pr-1 [-webkit-overflow-scrolling:touch]">
 											{reviews.map(review => (
 												<ReviewListItem key={review.id} review={review} />
 											))}
@@ -257,16 +314,13 @@ export function FindNotaryProfileDialog({
 									</div>
 								</aside>
 
-								<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-									<div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
-										<FindNotaryAvailabilityPanel notaryId={notary.id} interactive={false} />
-									</div>
+								<div className="flex w-full min-h-0 flex-col px-5 py-4 sm:px-6 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain">
+									<FindNotaryAvailabilityPanel notaryId={notary.id} interactive={false} />
 								</div>
 							</div>
 
-							<Separator />
-							<div className="flex shrink-0 flex-col gap-2 px-6 py-4">
-								<p className="text-muted-foreground text-center text-[0.7rem]">
+							<div className="bg-background relative z-10 flex shrink-0 flex-col gap-2 border-t px-5 py-4 sm:px-6">
+								<p className="text-muted-foreground text-center text-[0.7rem] leading-relaxed">
 									Tap a date to preview open times. Press Book Now to choose a slot.
 								</p>
 								<div className="flex gap-2">
