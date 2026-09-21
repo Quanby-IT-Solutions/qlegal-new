@@ -5,11 +5,12 @@ import { Copy01Icon, Link04Icon, RefreshIcon, Unlink01Icon } from "@hugeicons/co
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type {
-	EnterprisePreparedEditableFieldKey,
-	EnterprisePreparedFieldKey,
-	PreparedEnterpriseFormManagement,
-	PreparedEnterpriseFormValues,
+import {
+	PreparedEnterpriseFormValuesSchema,
+	type EnterprisePreparedEditableFieldKey,
+	type EnterprisePreparedFieldKey,
+	type PreparedEnterpriseFormManagement,
+	type PreparedEnterpriseFormValues,
 } from "@repo/contracts"
 
 import { Alert, AlertDescription } from "@/core/components/ui/alert"
@@ -47,6 +48,7 @@ import {
 } from "@/features/enterprise-prefilled-forms/lib/enterprise-form-fields"
 
 type DraftValues = Partial<Record<EnterprisePreparedFieldKey, unknown>>
+type FieldValidationErrors = Partial<Record<EnterprisePreparedFieldKey, string>>
 type PreparedLink = PreparedEnterpriseFormManagement["links"][number]
 type PreparedFormStep = (typeof ENTERPRISE_PREPARED_FORM_GROUPS)[number] | "Customer link"
 
@@ -105,20 +107,6 @@ function toggleArrayValue(current: unknown, value: string, checked: boolean): st
 	return [...set]
 }
 
-function changedLockedFields(
-	current: DraftValues,
-	saved: DraftValues,
-	editable: readonly EnterprisePreparedEditableFieldKey[]
-): string[] {
-	const editableSet = new Set<EnterprisePreparedFieldKey>(editable)
-	return ENTERPRISE_PREPARED_FORM_FIELDS.filter(
-		field =>
-			!field.permanentlyLocked &&
-			!editableSet.has(field.key) &&
-			JSON.stringify(current[field.key] ?? "") !== JSON.stringify(saved[field.key] ?? "")
-	).map(field => field.label)
-}
-
 function isDraftDirty(
 	values: DraftValues,
 	savedValues: DraftValues,
@@ -147,6 +135,23 @@ function linkStatusVariant(
 		default:
 			return "outline"
 	}
+}
+
+function validationErrorsForValues(values: DraftValues): FieldValidationErrors {
+	const result = PreparedEnterpriseFormValuesSchema.safeParse(valuesForApi(values))
+	if (result.success) return {}
+
+	const fieldKeys = new Set(ENTERPRISE_PREPARED_FORM_FIELDS.map(field => field.key))
+	const errors: FieldValidationErrors = {}
+	for (const issue of result.error.issues) {
+		const [fieldKey] = issue.path
+		if (typeof fieldKey !== "string" || !fieldKeys.has(fieldKey as EnterprisePreparedFieldKey)) {
+			continue
+		}
+		const key = fieldKey as EnterprisePreparedFieldKey
+		errors[key] ??= issue.message
+	}
+	return errors
 }
 
 function PreparedFormStepper({
@@ -254,6 +259,7 @@ export function SalesPrefilledEnterpriseForm({
 	>(defaultEditablePreparedEnterpriseFields)
 	const [generatedUrl, setGeneratedUrl] = React.useState<string | null>(null)
 	const [localError, setLocalError] = React.useState<string | null>(null)
+	const [fieldErrors, setFieldErrors] = React.useState<FieldValidationErrors>({})
 	const [stepIndex, setStepIndex] = React.useState(0)
 	const [localForm, setLocalForm] = React.useState<PreparedEnterpriseFormManagement | null>(null)
 	const hydratedFormId = React.useRef<string | null>(null)
@@ -268,11 +274,11 @@ export function SalesPrefilledEnterpriseForm({
 		setEditableFieldKeys(form.editableFieldKeys)
 		setGeneratedUrl(null)
 		setLocalError(null)
+		setFieldErrors({})
 	}, [formQuery.data])
 
 	const form = localForm ?? formQuery.data ?? null
 	const link = form ? latestLink(form.links) : null
-	const lockedChanges = changedLockedFields(values, savedValues, editableFieldKeys)
 	const dirty = isDraftDirty(values, savedValues, editableFieldKeys, form)
 	const activeStep = PREPARED_FORM_STEPS[stepIndex] ?? PREPARED_FORM_STEPS[0]
 	const activeFields =
@@ -284,6 +290,12 @@ export function SalesPrefilledEnterpriseForm({
 
 	function setFieldValue(key: EnterprisePreparedFieldKey, value: unknown) {
 		setValues(current => ({ ...current, [key]: value }))
+		setFieldErrors(current => {
+			if (!current[key]) return current
+			const next = { ...current }
+			delete next[key]
+			return next
+		})
 	}
 
 	function toggleCustomerEditable(key: EnterprisePreparedFieldKey, checked: boolean) {
@@ -300,6 +312,21 @@ export function SalesPrefilledEnterpriseForm({
 					isEnterprisePreparedEditableField(fieldKey) && set.has(fieldKey)
 			)
 		})
+	}
+
+	function validateDraftValues(): boolean {
+		const errors = validationErrorsForValues(values)
+		setFieldErrors(errors)
+		const firstInvalidField = ENTERPRISE_PREPARED_FORM_FIELDS.find(field => errors[field.key])
+		if (!firstInvalidField) {
+			setLocalError(null)
+			return true
+		}
+
+		const firstInvalidStep = PREPARED_FORM_STEPS.findIndex(step => step === firstInvalidField.group)
+		if (firstInvalidStep >= 0) setStepIndex(firstInvalidStep)
+		setLocalError("Fix the highlighted fields before saving or generating a customer link.")
+		return false
 	}
 
 	async function saveDraft(): Promise<PreparedEnterpriseFormManagement> {
@@ -346,6 +373,7 @@ export function SalesPrefilledEnterpriseForm({
 	}
 
 	async function handleSave() {
+		if (!validateDraftValues()) return
 		try {
 			await saveDraft()
 		} catch {
@@ -354,6 +382,7 @@ export function SalesPrefilledEnterpriseForm({
 	}
 
 	async function handleCreateLink() {
+		if (!validateDraftValues()) return
 		if (!validateBeforeLink()) return
 		try {
 			const saved = form && !dirty ? form : await saveDraft()
@@ -446,15 +475,6 @@ export function SalesPrefilledEnterpriseForm({
 					</Alert>
 				) : null}
 
-				{lockedChanges.length > 0 ? (
-					<Alert>
-						<AlertDescription>
-							You changed {lockedChanges.join(", ")} while the customer cannot edit{" "}
-							{lockedChanges.length === 1 ? "that field" : "those fields"}.
-						</AlertDescription>
-					</Alert>
-				) : null}
-
 				<PreparedFormStepper currentIndex={stepIndex} onStepClick={setStepIndex} />
 
 				{activeStep !== "Customer link" ? (
@@ -513,8 +533,14 @@ export function SalesPrefilledEnterpriseForm({
 										id={`enterprise-${field.key}`}
 										field={field}
 										value={values[field.key]}
+										error={fieldErrors[field.key]}
 										onChange={value => setFieldValue(field.key, value)}
 									/>
+									{fieldErrors[field.key] ? (
+										<p className="text-destructive text-xs" role="alert">
+											{fieldErrors[field.key]}
+										</p>
+									) : null}
 								</fieldset>
 							))}
 						</div>
@@ -616,11 +642,13 @@ function FieldControl({
 	id,
 	field,
 	value,
+	error,
 	onChange,
 }: {
 	id: string
 	field: (typeof ENTERPRISE_PREPARED_FORM_FIELDS)[number]
 	value: unknown
+	error?: string
 	onChange: (value: unknown) => void
 }) {
 	if (field.input === "textarea") {
@@ -628,6 +656,7 @@ function FieldControl({
 			<Textarea
 				id={id}
 				value={stringValue(value)}
+				aria-invalid={Boolean(error)}
 				onChange={event => onChange(event.target.value)}
 				className="min-h-24"
 			/>
@@ -640,7 +669,7 @@ function FieldControl({
 				value={stringValue(value)}
 				onValueChange={next => onChange(next === "true" ? true : next === "false" ? false : next)}
 			>
-				<SelectTrigger id={id} className="w-full">
+				<SelectTrigger id={id} className="w-full" aria-invalid={Boolean(error)}>
 					<SelectValue>Select value</SelectValue>
 				</SelectTrigger>
 				<SelectContent>
@@ -673,6 +702,11 @@ function FieldControl({
 	}
 
 	return (
-		<Input id={id} value={stringValue(value)} onChange={event => onChange(event.target.value)} />
+		<Input
+			id={id}
+			value={stringValue(value)}
+			aria-invalid={Boolean(error)}
+			onChange={event => onChange(event.target.value)}
+		/>
 	)
 }

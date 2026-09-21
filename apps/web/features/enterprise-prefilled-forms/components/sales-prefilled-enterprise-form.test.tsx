@@ -214,5 +214,18 @@ describe("SalesPrefilledEnterpriseForm", () => {
 			expect(screen.getByText("Draft validation failed")).toBeInTheDocument()
 		})
 		expect(companyInput).toHaveValue("Acme Legal Holdings")
+		expect(screen.queryByText(/while the customer cannot edit/i)).not.toBeInTheDocument()
+	})
+
+	it("blocks saving invalid enterprise field values before calling the API", async () => {
+		const updateDraft = mutation({ mutateAsync: vi.fn() })
+		arrange({ updateDraft })
+
+		fireEvent.change(screen.getByLabelText(/^TIN$/i), { target: { value: "123" } })
+
+		await userEvent.click(screen.getByRole("button", { name: /save draft/i }))
+
+		expect(updateDraft.mutateAsync).not.toHaveBeenCalled()
+		expect(screen.getByText(/enter a valid tin/i)).toBeInTheDocument()
 	})
 })
