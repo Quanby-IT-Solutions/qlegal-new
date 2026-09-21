@@ -30,18 +30,19 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(source).toContain("approvedAppointmentId: replacement.id")
 	})
 
-	it("scopes owned review lists by active workspace; open-pool browse skips personal equality", () => {
+	it("scopes firm owned reviews exactly; personal owned skips viewer personal-id equality", () => {
 		const listFn = source.slice(source.indexOf("async list("), source.indexOf("async getOne("))
 		expect(listFn).toContain('ctx.activeContext === "firm"')
 		expect(listFn).toContain("inFirmContext")
 		expect(listFn).toContain("canBrowseOpenPool")
 		expect(listFn).toContain("ownedWorkspaceFilter")
 		expect(listFn).toContain("ownedVisibility")
-		// Firm owned: exact workspace (no null). Personal owned: active id or legacy null.
+		// Firm owned: exact workspace. Personal owned: no viewer personal-id equality.
 		expect(listFn).toMatch(
 			/ctx\.activeSubOrgId && ctx\.activeContext === "firm"\s*\?\s*eq\(documentReviewRequests\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/
 		)
-		expect(listFn).toContain("isNull(documentReviewRequests.workspaceSubOrgId)")
+		expect(listFn).toContain("isVisibleInPersonalWorkspace")
+		expect(listFn).toContain('ctx.activeContext !== "firm"')
 		// Marketplace open rows still allowed without personal workspace equality
 		expect(listFn).toContain(
 			"and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, \"open\"))"

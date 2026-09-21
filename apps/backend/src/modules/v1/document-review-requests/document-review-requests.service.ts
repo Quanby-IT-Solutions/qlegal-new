@@ -90,6 +90,7 @@ import {
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
 import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
+import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
 	normalizeQuoteProposedSlots,
 	parseQuoteProposedSlotsForSend,
@@ -300,18 +301,12 @@ export class DocumentReviewRequestsService {
 		const canBrowseOpenPool =
 			(await this.userIsCertifiedEnp(ctx.userId)) && !inFirmContext
 
-		// Owned rows: firm = exact workspace; personal = active personal id or legacy null.
-		// Open-pool browse (personal certified ENPs) is not workspace-equality filtered —
-		// firm-tagged opens are stripped in the post-filter below.
+		// Firm owned: exact workspace. Personal owned: no equality to the viewer's personal
+		// sub-org (client stamps differ from the ENP's). Firm-tagged rows are stripped below.
 		const ownedWorkspaceFilter =
 			ctx.activeSubOrgId && ctx.activeContext === "firm"
 				? eq(documentReviewRequests.workspaceSubOrgId, ctx.activeSubOrgId)
-				: ctx.activeSubOrgId
-					? or(
-							eq(documentReviewRequests.workspaceSubOrgId, ctx.activeSubOrgId),
-							isNull(documentReviewRequests.workspaceSubOrgId)
-						)
-					: undefined
+				: undefined
 
 		const ownedVisibility = and(
 			or(
@@ -335,42 +330,29 @@ export class DocumentReviewRequestsService {
 			.orderBy(desc(documentReviewRequests.createdAt))
 
 		let candidateRows = rows
-		if (canBrowseOpenPool) {
-			const openForeignWorkspaceIds = [
+		if (ctx.activeContext !== "firm") {
+			const stampedWorkspaceIds = [
 				...new Set(
-					rows
-						.filter(
-							r =>
-								r.status === "open" &&
-								!r.enpUserId &&
-								r.clientUserId !== ctx.userId &&
-								Boolean(r.workspaceSubOrgId)
-						)
-						.map(r => r.workspaceSubOrgId as string)
+					rows.map(r => r.workspaceSubOrgId).filter((id): id is string => Boolean(id?.trim()))
 				),
 			]
 			const firmWorkspaceIds = new Set<string>()
-			if (openForeignWorkspaceIds.length > 0) {
+			if (stampedWorkspaceIds.length > 0) {
 				const firmOrgs = await db
 					.select({ id: subOrgs.id })
 					.from(subOrgs)
 					.where(
 						and(
-							inArray(subOrgs.id, openForeignWorkspaceIds),
+							inArray(subOrgs.id, stampedWorkspaceIds),
 							eq(subOrgs.kind, "firm"),
 							isNull(subOrgs.deletedAt)
 						)
 					)
 				for (const org of firmOrgs) firmWorkspaceIds.add(org.id)
 			}
-			candidateRows = rows.filter(r => {
-				if (r.clientUserId === ctx.userId || r.enpUserId === ctx.userId) return true
-				if (r.status === "open" && !r.enpUserId) {
-					if (r.workspaceSubOrgId && firmWorkspaceIds.has(r.workspaceSubOrgId)) return false
-					return true
-				}
-				return true
-			})
+			candidateRows = rows.filter(r =>
+				isVisibleInPersonalWorkspace(r.workspaceSubOrgId, firmWorkspaceIds)
+			)
 		}
 
 		const refreshed = await this.extendExpiredMarketplaceWindows(candidateRows)

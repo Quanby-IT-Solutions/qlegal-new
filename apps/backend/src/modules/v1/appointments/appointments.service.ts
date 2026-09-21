@@ -847,6 +847,25 @@ export class AppointmentsService {
 		return { token, expiresAt: expiresAt.toISOString() }
 	}
 
+	/** Firm sub-org ids — used to keep firm-tagged appointments out of personal lists. */
+	private firmSubOrgIdSubquery() {
+		return db
+			.select({ id: subOrgs.id })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+	}
+
+	/**
+	 * Personal: role match and exclude firm workspaces (null / any non-firm stamp, including
+	 * the counterparty's personal id). Firm: exact workspace match.
+	 */
+	private personalAppointmentWorkspaceScope() {
+		return or(
+			isNull(appointments.workspaceSubOrgId),
+			notInArray(appointments.workspaceSubOrgId, this.firmSubOrgIdSubquery())
+		)!
+	}
+
 	private appointmentsScopeWhere(ctx: QlegalSessionContext) {
 		const roleScope =
 			ctx.role === "enp"
@@ -854,28 +873,18 @@ export class AppointmentsService {
 				: ctx.role === "client"
 					? eq(appointments.clientUserId, ctx.userId)
 					: or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId))!
-		if (!ctx.activeSubOrgId) return roleScope
-		// Firm: exact workspace only. Personal: active personal id or legacy null.
-		const workspaceScope =
-			ctx.activeContext === "firm"
-				? eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId)
-				: or(
-						eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId),
-						isNull(appointments.workspaceSubOrgId)
-					)
-		return and(roleScope, workspaceScope)!
+		if (ctx.activeContext === "firm" && ctx.activeSubOrgId) {
+			return and(roleScope, eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId))!
+		}
+		return and(roleScope, this.personalAppointmentWorkspaceScope())!
 	}
 
-	/** Workspace filter for appointment joins (same null policy as appointmentsScopeWhere). */
+	/** Workspace filter for appointment joins (same policy as appointmentsScopeWhere). */
 	private appointmentWorkspaceScope(ctx: QlegalSessionContext) {
-		if (!ctx.activeSubOrgId) return undefined
-		if (ctx.activeContext === "firm") {
+		if (ctx.activeContext === "firm" && ctx.activeSubOrgId) {
 			return eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId)
 		}
-		return or(
-			eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId),
-			isNull(appointments.workspaceSubOrgId)
-		)
+		return this.personalAppointmentWorkspaceScope()
 	}
 
 	/** Hide unpaid document-review checkout appointments; show them once quote payment confirms. */
