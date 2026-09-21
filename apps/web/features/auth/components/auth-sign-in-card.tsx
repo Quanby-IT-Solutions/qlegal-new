@@ -174,7 +174,8 @@ export function AuthSignInCard({
 						? "pt-1"
 						: "border-border/60 border-t pt-3 dark:border-white/10"
 				)}
-			>				{isRegister ? (
+			>
+				{isRegister ? (
 					<>
 						Already have an account?{" "}
 						<button
@@ -214,8 +215,7 @@ function EnterpriseSalesLedRegistration({ onBack }: { onBack: () => void }) {
 				</h2>
 				<p className="text-muted-foreground text-sm leading-relaxed">
 					Sales prepares your enterprise application from your inquiry and supporting documents,
-					then sends your organization a unique secure link to review, complete, sign,
-					and submit.
+					then sends your organization a unique secure link to review, complete, sign, and submit.
 				</p>
 			</div>
 			<Link
