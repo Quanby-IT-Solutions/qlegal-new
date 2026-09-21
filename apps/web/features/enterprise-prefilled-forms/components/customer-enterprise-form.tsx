@@ -80,6 +80,23 @@ const REQUIRED_BUSINESS_KEYS = new Set<EnterprisePreparedFieldKey>([
 	"approximateAttendees",
 ])
 
+const PUBLIC_UPLOAD_ERROR_MESSAGE = "Could not upload this PDF. Please try again."
+const PUBLIC_SUBMIT_ERROR_MESSAGE =
+	"This link could not be submitted. It may already be used or unavailable."
+
+const INPUT_TYPES_BY_FIELD: Partial<
+	Record<EnterprisePreparedFieldKey, React.ComponentProps<"input">["type"]>
+> = {
+	signatoryEmail: "email",
+	adminEmail: "email",
+	signatoryPhone: "tel",
+	adminPhone: "tel",
+	customSchedule1: "datetime-local",
+	customSchedule2: "datetime-local",
+	customSchedule3: "datetime-local",
+	approximateAttendees: "number",
+} as const
+
 function stringValue(value: unknown): string {
 	if (value === null || value === undefined) return ""
 	if (typeof value === "string") return value
@@ -257,6 +274,8 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 	const [localError, setLocalError] = React.useState<string | null>(null)
 	const [uploadingType, setUploadingType] =
 		React.useState<EnterpriseApplicationDocumentType | null>(null)
+	const [isSubmitting, setIsSubmitting] = React.useState(false)
+	const submitStartedRef = React.useRef(false)
 	const hydratedSnapshot = React.useRef<PublicPreparedEnterpriseFormResolve | null>(null)
 
 	React.useEffect(() => {
@@ -293,8 +312,8 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 				fileBase64,
 			})
 			await resolveQuery.refetch?.()
-		} catch (error) {
-			setLocalError(getOrpcMutationErrorMessage(error, "Could not upload this PDF."))
+		} catch {
+			setLocalError(PUBLIC_UPLOAD_ERROR_MESSAGE)
 		} finally {
 			setUploadingType(null)
 		}
@@ -323,7 +342,15 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 	}
 
 	async function handleSubmit() {
-		if (!resolveQuery.data || submitted || submitMutation.isPending) return
+		if (
+			!resolveQuery.data ||
+			submitted ||
+			submitMutation.isPending ||
+			isSubmitting ||
+			submitStartedRef.current
+		) {
+			return
+		}
 		const signatureDataUrl = reviewedSignatureDataUrl
 		const nextErrors = validateCustomerValues(
 			values,
@@ -348,18 +375,19 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 		}
 
 		try {
+			submitStartedRef.current = true
+			setIsSubmitting(true)
 			setLocalError(null)
 			const result = await submitMutation.mutateAsync({ token, formValues })
 			setSubmitted(result)
 			setValues({})
 			setReviewedSignatureDataUrl(null)
 			signatureRef.current?.clear()
-		} catch (error) {
-			const message = getOrpcMutationErrorMessage(
-				error,
-				"This link could not be submitted. It may already be used or unavailable."
-			)
-			setLocalError(message)
+		} catch {
+			submitStartedRef.current = false
+			setLocalError(PUBLIC_SUBMIT_ERROR_MESSAGE)
+		} finally {
+			setIsSubmitting(false)
 		}
 	}
 
@@ -415,7 +443,8 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 	const resolved = resolveQuery.data
 	const editable = new Set<EnterprisePreparedFieldKey>(resolved.editableFieldKeys)
 	const allDocumentsPresent = resolved.documents.every(document => document.present)
-	const isBusy = submitMutation.isPending || uploadMutation.isPending || Boolean(uploadingType)
+	const isBusy =
+		isSubmitting || submitMutation.isPending || uploadMutation.isPending || Boolean(uploadingType)
 
 	return (
 		<main className="mx-auto w-full max-w-6xl px-4 py-8">
@@ -645,6 +674,9 @@ function CustomerFieldControl({
 	return (
 		<Input
 			id={id}
+			type={INPUT_TYPES_BY_FIELD[field.key] ?? "text"}
+			min={field.key === "approximateAttendees" ? 1 : undefined}
+			inputMode={field.key === "approximateAttendees" ? "numeric" : undefined}
 			value={stringValue(value)}
 			disabled={disabled}
 			onChange={event => onChange(event.target.value)}

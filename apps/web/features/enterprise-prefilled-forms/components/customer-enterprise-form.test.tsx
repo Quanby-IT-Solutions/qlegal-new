@@ -234,4 +234,98 @@ describe("CustomerEnterpriseForm", () => {
 		expect(screen.getByRole("alert")).toHaveTextContent(/link is invalid or unavailable/i)
 		expect(screen.queryByText(/raw-token-123/i)).not.toBeInTheDocument()
 	})
+
+	it("sanitizes upload errors that include the raw token", async () => {
+		const upload = mutation({
+			mutateAsync: vi.fn().mockRejectedValue(new Error("upload failed for raw-token-123")),
+		})
+		arrange({
+			resolve: resolvedForm({
+				documents: documents(true).map(document =>
+					document.documentType === "sec_dti_certificate"
+						? { ...document, present: false, fileName: null, mimeType: null, sizeBytes: null }
+						: document
+				),
+			}),
+			upload,
+		})
+
+		fireEvent.change(screen.getByLabelText(/upload sec \/ dti certificate/i), {
+			target: {
+				files: [new File(["pdf body"], "certificate.pdf", { type: "application/pdf" })],
+			},
+		})
+
+		expect(await screen.findByRole("alert")).not.toHaveTextContent(/raw-token-123/i)
+		expect(screen.getByRole("alert")).toHaveTextContent(/could not upload this pdf/i)
+	})
+
+	it("sanitizes submit errors that include the raw token", async () => {
+		const submit = mutation({
+			mutateAsync: vi.fn().mockRejectedValue(new Error("submit failed for raw-token-123")),
+		})
+		arrange({ submit })
+
+		await userEvent.click(screen.getByRole("checkbox", { name: /terms of use and privacy/i }))
+		await userEvent.click(screen.getByRole("button", { name: /review application/i }))
+		await userEvent.click(screen.getByRole("button", { name: /submit application/i }))
+
+		await waitFor(() => expect(submit.mutateAsync).toHaveBeenCalledTimes(1))
+		expect(screen.getByRole("alert")).not.toHaveTextContent(/raw-token-123/i)
+		expect(screen.getByRole("alert")).toHaveTextContent(/could not be submitted/i)
+	})
+
+	it("prevents rapid duplicate final submissions", async () => {
+		const submit = mutation({
+			mutateAsync: vi.fn(
+				() =>
+					new Promise(resolve => {
+						setTimeout(
+							() =>
+								resolve({
+									preparedFormId: "prepared_123",
+									enterpriseApplicationId: "enterprise_456",
+									salesLeadId: 42,
+									status: "submitted",
+								}),
+							50
+						)
+					})
+			),
+		})
+		arrange({ submit })
+
+		await userEvent.click(screen.getByRole("checkbox", { name: /terms of use and privacy/i }))
+		await userEvent.click(screen.getByRole("button", { name: /review application/i }))
+		const button = screen.getByRole("button", { name: /submit application/i })
+		fireEvent.click(button)
+		fireEvent.click(button)
+
+		await waitFor(() => expect(submit.mutateAsync).toHaveBeenCalledTimes(1))
+	})
+
+	it("uses mobile-friendly control types for editable contact and schedule fields", () => {
+		arrange({
+			resolve: resolvedForm({
+				editableFieldKeys: [
+					"signatoryEmail",
+					"signatoryPhone",
+					"adminEmail",
+					"adminPhone",
+					"customSchedule1",
+					"approximateAttendees",
+				],
+			}),
+		})
+
+		expect(screen.getByLabelText(/signatory email/i)).toHaveAttribute("type", "email")
+		expect(screen.getByLabelText(/administrator email/i)).toHaveAttribute("type", "email")
+		expect(screen.getByLabelText(/signatory phone/i)).toHaveAttribute("type", "tel")
+		expect(screen.getByLabelText(/administrator phone/i)).toHaveAttribute("type", "tel")
+		expect(screen.getByLabelText(/custom schedule option 1/i)).toHaveAttribute(
+			"type",
+			"datetime-local"
+		)
+		expect(screen.getByLabelText(/approximate attendees/i)).toHaveAttribute("type", "number")
+	})
 })
