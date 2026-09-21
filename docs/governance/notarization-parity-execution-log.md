@@ -413,3 +413,69 @@ The delivery screens do not read `CtcStage` or `VoidStage` yet — the same wiri
 records for `DeliveryReadiness`, and for the same reason: the state machines and their proof
 are the substance and were worth landing before the screen work. `notarized_document_screen`
 and `completion_screen` are not rebrand-blocked, so this is ordinary work.
+
+## NPQ-1 — Full notarization parity contract, drift check, and web/Android/iOS QA
+
+- Status: **PARTIAL** — the drift gate ships and runs in CI. The manual cross-surface evidence and the sign-off cannot be produced here, and the ticket's own Definition of Done depends on NPR-3..6 closing first.
+- Dependencies: NPF-1 ✅, NPF-2 ✅, NPR-1 ✅, NPR-2 ✅, NPR-3 ⚠ partial, NPR-4 ⚠ partial, NPR-5 ⚠ partial, NPR-6 ⚠ partial
+- Governance tests: PASS (104 tests, up from 96)
+- `pnpm gov:check`: PASS (866 assertions, unchanged)
+- CI: the gate runs on every push and pull request, in the Lint and Typecheck job
+
+### What ships
+
+NPF-2 built the manifest and a validator that asks whether it is **well formed**. That is a
+different question from the one this ticket has to answer, which is whether the manifest still
+describes two clients that can do the same things.
+
+Alignment drifts silently. A web action gets an owner and its mobile counterpart quietly
+points at a file nobody wrote. A platform exception granted "until March" is still there in
+September. Neither breaks a test, and neither is visible in a diff unless somebody goes
+looking. `notarization-parity-drift.mjs` goes looking, and fails the build on:
+
+| Code | What it catches |
+| --- | --- |
+| `ONE_SIDED_TRANSITION` | a state only one client owns |
+| `ONE_SIDED_ACTION_ALLOWED` | a state allowing an action the other client cannot offer |
+| `EXPIRED_PLATFORM_EXCEPTION` | an exception whose date has passed — no longer an exception, just the drift it was granted to cover |
+| `UNREVIEWED_PLATFORM_EXCEPTION` | an exception with no reason, which was therefore never reviewed |
+| `GAP_WITHOUT_TICKET` | a declared gap whose follow-up is a note to self rather than a ticket id |
+
+A passing run prints a census rather than a bare tick, so the gate says what it covered:
+*77 transitions (57 implemented, 20 open), 42 actions, 22 refresh sources — open gaps by
+ticket: NPR-3 3, NPR-6 17.* Today's date is injectable through `PARITY_TODAY`, so a CI
+failure on an expiry reproduces locally without waiting for a date to roll over.
+
+### Acceptance criteria evidence
+
+1. **Every included state/action maps to a shared contract plus web and mobile owners** — PASS, enforced on every CI run.
+2. **A changed action/status/contract fails, or carries a reviewed exception with reason and expiry** — PASS. Both halves of the exception rule are tested, including that an in-date one passes.
+3. **Shared fixtures across web, Android and iOS expose equivalent actions** — **BLOCKED** (no devices, no backend).
+4. **Manual evidence for the primary journeys** — **BLOCKED**, same reason.
+5. **Manual evidence for the negative journeys** — **BLOCKED**, same reason.
+6. **Accessibility and localisation at 200% and on VoiceOver/TalkBack** — partially covered by the mobile gates that run today (`gate:a11y`, `gate:l10n`, `gate:readability`, plus three-scale snapshot evidence); the screen-reader passes need devices.
+7. **Shared-contract checks, web typecheck/tests/build, Flutter analysis/tests, Android/iOS builds all pass** — PASS for everything runnable here: contracts 300 tests, web 745 tests + typecheck + production build, Flutter 2,664 tests + clean analysis, governance 104 tests. Android and iOS **builds** were not run; no toolchain was exercised for them in this environment.
+
+### BLOCKED — the evidence half, and the dependency
+
+**What:** criteria 3, 4 and 5, the device half of 6, and the Definition of Done's *"NPF-1..2
+and NPR-1..6 closed with evidence; product owner signs the matrix."*
+
+**Why, in two parts.**
+
+*The evidence* needs a running backend with a shared fixture set, an ENP account able to send
+quotes and start sessions, and web, Android and iOS clients driven by a person. The ticket is
+explicit that this cannot be substituted: *"Tests are not the whole gate. A real user must be
+observed completing the legal/payment journey through the shipped surface."* Fabricating it
+would defeat the point of the criterion.
+
+*The dependency* is that NPR-3 through NPR-6 are partial. NPQ-1's DoD requires them closed,
+and 20 manifest rows are still open — each now annotated with what shipped and what remains.
+The gate is deliberately built to pass in this state: it fails on *drift*, not on declared,
+ticketed gaps, so it is useful from today rather than only after everything closes.
+
+**Exact next action:** close the outstanding NPR work in the order the log records — the
+`document_list_screen.dart` rendering once the rebrand settles, the delivery and CTC screen
+wiring, and the rating backend — then run the cross-surface matrix against staging and attach
+the captures. The gate will start failing the moment a row is marked implemented without both
+owners, which is what it is for.

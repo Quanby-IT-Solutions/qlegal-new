@@ -44,6 +44,7 @@
 		"gov:test": "node --test \"scripts/governance/**/*.test.mjs\"",
 		"gov:parity": "node scripts/governance/notarization-parity-manifest.mjs",
 		"gov:parity:matrix": "node scripts/governance/build-notarization-parity-matrix.mjs",
+		"gov:parity:drift": "node scripts/governance/notarization-parity-drift.mjs",
 		"mobile:verify": "pnpm --filter @repo/mobile verify",
 		"mobile:gates:test": "node --test \"scripts/mobile/**/*.test.mjs\"",
 		"prepare": "husky"

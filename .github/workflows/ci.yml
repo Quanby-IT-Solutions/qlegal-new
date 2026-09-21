@@ -65,6 +65,13 @@ jobs:
       - name: Workspace dependency check (sherif)
         run: pnpm lint:ws
 
+      # NPQ-1 — alignment drifts silently. A web action gets an owner and its mobile
+      # counterpart quietly points at a file nobody wrote; a platform exception granted
+      # "until March" is still there in September. Neither breaks a test and neither shows
+      # in a diff unless somebody goes looking, so this goes looking on every run.
+      - name: Notarization parity drift check (NPQ-1)
+        run: pnpm gov:parity:drift
+
       - name: Dependency advisory scan (pnpm audit)
         run: |
           IGNORE_ARGS=$(grep -oE '^GHSA-[A-Za-z0-9-]+' .github/audit-allowlist.txt | sed 's/^/--ignore /' | tr '\n' ' ')
