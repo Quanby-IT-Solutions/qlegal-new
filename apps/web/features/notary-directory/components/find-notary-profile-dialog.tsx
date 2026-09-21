@@ -306,7 +306,7 @@ export function FindNotaryProfileDialog({
 										<div className="mb-3 shrink-0">
 											<ReviewsSummary reviews={reviews} />
 										</div>
-										<ul className="min-h-0 flex-1 list-none overflow-y-auto overscroll-contain pr-1 [-webkit-overflow-scrolling:touch]">
+										<ul className="max-h-52 min-h-0 flex-1 list-none overflow-y-auto overscroll-contain pr-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:thin] md:max-h-none">
 											{reviews.map(review => (
 												<ReviewListItem key={review.id} review={review} />
 											))}
