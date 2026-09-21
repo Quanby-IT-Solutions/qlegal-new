@@ -2428,6 +2428,11 @@ class AppL10nEn extends AppL10n {
       'Confirm you can be seen and heard before joining.';
 
   @override
+  String vidReadinessBlockedBy(Object check) {
+    return 'Fix the $check check above before joining.';
+  }
+
+  @override
   String get vidPoorConnectionTitle => 'Your connection looks weak';
 
   @override
@@ -2436,14 +2441,6 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get vidAudioOnlyJoin => 'Join with audio only';
-
-  @override
-  String get vidLobbyGoogleRequiredTitle =>
-      'You\'ll need to sign in with Google first';
-
-  @override
-  String get vidLobbyGoogleRequiredBody =>
-      'To join as a guest, your account needs to be connected to Google. Get in touch and we\'ll help you set that up before your session.';
 
   @override
   String get vidCheckLiveness => 'Identity check';
@@ -6116,6 +6113,11 @@ class AppL10nEnXa extends AppL10nEn {
       '«Çôñfîřm ÿôû çáñ bé šééñ áñð ĥéářð béfôřé ĵôîñîñğ. ng ang mga sa ay at»';
 
   @override
+  String vidReadinessBlockedBy(Object check) {
+    return '«Fîx ţĥé $check çĥéçķ ábôvé béfôřé ĵôîñîñğ. ng ang mga sa ay»';
+  }
+
+  @override
   String get vidPoorConnectionTitle =>
       '«Ÿôûř çôññéçţîôñ ļôôķš ŵéáķ ng ang mga»';
 
@@ -6125,14 +6127,6 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidAudioOnlyJoin => '«Ĵôîñ ŵîţĥ áûðîô ôñļÿ ng ang mga»';
-
-  @override
-  String get vidLobbyGoogleRequiredTitle =>
-      '«Ÿôû\'ļļ ñééð ţô šîğñ îñ ŵîţĥ Ğôôğļé fîřšţ ng ang mga sa ay»';
-
-  @override
-  String get vidLobbyGoogleRequiredBody =>
-      '«Ţô ĵôîñ áš á ğûéšţ, ÿôûř áççôûñţ ñééðš ţô bé çôññéçţéð ţô Ğôôğļé. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ ĥéļp ÿôû šéţ ţĥáţ ûp béfôřé ÿôûř šéššîôñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
 
   @override
   String get vidCheckLiveness => '«Îðéñţîţÿ çĥéçķ ng ang»';

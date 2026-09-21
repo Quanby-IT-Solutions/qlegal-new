@@ -129,13 +129,6 @@ class SessionLobbyScreen extends StatelessWidget {
   /// (`WN-090`) — but a **wrong** explanation is worse than a general one, so the general
   /// case says only what is certainly true and offers a person.
   ({String title, String body}) _refusal(AppL10n l10n) => switch (gate) {
-    // The one gate with a specific, actionable cause: the backend requires a linked Google
-    // account before a guest may enter (`sessions.service.ts` — `guest_requires_google`).
-    // Telling the user that is the difference between a door and a wall.
-    LobbyGate.guestNeedsGoogle => (
-      title: l10n.vidLobbyGoogleRequiredTitle,
-      body: l10n.vidLobbyGoogleRequiredBody,
-    ),
     // Some gate closed. Which one is not something this screen should guess at in words it
     // made up — but when the server sends its own sentence, that beats the general copy,
     // because it is the only description of this refusal that is certainly accurate
@@ -183,9 +176,10 @@ class SessionLobbyScreen extends StatelessWidget {
         label: l10n.vidLobbyJoin,
         icon: Icons.videocam_outlined,
         onPressed: canJoin ? onJoin : null,
-        // SF-08 — a disabled control says why, and here the reason is the criterion:
-        // the confirmations happen **before** joining.
-        disabledReason: canJoin ? null : l10n.vidReadinessPending,
+        // SF-08 — a disabled control says why, and **why** is whichever of the four
+        // conditions is actually holding it shut. One sentence for all four told a user
+        // with a denied camera to confirm what they had already confirmed (PAL-17 F2).
+        disabledReason: readiness.joinBlockedReasonOf(l10n),
         analyticsAction: 'join_session',
       ),
       secondaryAction: QButton.secondary(

@@ -2743,6 +2743,9 @@
   "vidReadinessPending": "Confirm you can be seen and heard before joining.",
   "@vidReadinessPending": { "description": "VID-1 / FR-VID-02 / SF-08 — why the Join action is unavailable. The criterion says the confirmation happens BEFORE joining." },
 
+  "vidReadinessBlockedBy": "Fix the {check} check above before joining.",
+  "@vidReadinessBlockedBy": { "description": "VID-1 / SF-08 — why the Join action is unavailable when a readiness check has FAILED, as opposed to the confirmations being outstanding. Names the check rather than repeating its fix line, which is already on screen in that check's own row (PAL-17 F2).", "placeholders": { "check": {} } },
+
   "vidPoorConnectionTitle": "Your connection looks weak",
   "@vidPoorConnectionTitle": { "description": "VID-1 / NFR-OFF-05 — the pre-session warning." },
 
@@ -2752,11 +2755,7 @@
   "vidAudioOnlyJoin": "Join with audio only",
   "@vidAudioOnlyJoin": { "description": "VID-1 / NFR-OFF-05 — the fallback, offered where the provider supports it." },
 
-  "vidLobbyGoogleRequiredTitle": "You'll need to sign in with Google first",
-  "@vidLobbyGoogleRequiredTitle": { "description": "VID-1 — the backend requires a guest to have a linked Google account before joining (sessions.service.ts, guest_requires_google). Says the one thing that unblocks them." },
 
-  "vidLobbyGoogleRequiredBody": "To join as a guest, your account needs to be connected to Google. Get in touch and we'll help you set that up before your session.",
-  "@vidLobbyGoogleRequiredBody": { "description": "VID-1 / SF-26 — the forward path is a person until Google sign-in exists in the app (WN-090)." },
 
   "vidCheckLiveness": "Identity check",
   "@vidCheckLiveness": { "description": "VID-1 — the lobby's identity liveness row. Named for what it proves rather than for the provider running it (WN-191)." },

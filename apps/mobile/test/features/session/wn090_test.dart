@@ -34,17 +34,17 @@ void main() {
     ),
   );
 
-  group('WN090-T01 — the guest gate names the one thing that unblocks them', () {
-    testWidgets('a missing Google link is said out loud', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(lobby(gate: LobbyGate.guestNeedsGoogle));
+  group('WN090-T01 — a refused gate never borrows INT-04\'s copy', () {
+    // **This group used to be about the guest Google gate.** The backend removed that
+    // requirement on 2026-09-10 (`a99bfb2d`, "remove Google account requirement for guest
+    // sessions"), so `guest_requires_google` can no longer be returned and the phone no
+    // longer maps it. What the group was really guarding survives unchanged: a closed gate
+    // must say something true about the appointment, not something false about the product.
+    testWidgets('a refused gate is said out loud', (WidgetTester tester) async {
+      await tester.pumpWidget(lobby(gate: LobbyGate.identityRequired));
       await tester.pump();
 
-      expect(
-        find.text("You'll need to sign in with Google first"),
-        findsOneWidget,
-      );
+      expect(find.text("We can't let you into this session"), findsOneWidget);
       // The false claim is gone: the app's video support is finished; this user's account
       // is what is not.
       expect(
@@ -105,7 +105,7 @@ void main() {
       WidgetTester tester,
     ) async {
       for (final LobbyGate? gate in <LobbyGate?>[
-        LobbyGate.guestNeedsGoogle,
+        LobbyGate.identityRequired,
         LobbyGate.ended,
         null,
       ]) {

@@ -4182,6 +4182,12 @@ abstract class AppL10n {
   /// **'Confirm you can be seen and heard before joining.'**
   String get vidReadinessPending;
 
+  /// VID-1 / SF-08 — why the Join action is unavailable when a readiness check has FAILED, as opposed to the confirmations being outstanding. Names the check rather than repeating its fix line, which is already on screen in that check's own row (PAL-17 F2).
+  ///
+  /// In en, this message translates to:
+  /// **'Fix the {check} check above before joining.'**
+  String vidReadinessBlockedBy(Object check);
+
   /// VID-1 / NFR-OFF-05 — the pre-session warning.
   ///
   /// In en, this message translates to:
@@ -4199,18 +4205,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Join with audio only'**
   String get vidAudioOnlyJoin;
-
-  /// VID-1 — the backend requires a guest to have a linked Google account before joining (sessions.service.ts, guest_requires_google). Says the one thing that unblocks them.
-  ///
-  /// In en, this message translates to:
-  /// **'You\'ll need to sign in with Google first'**
-  String get vidLobbyGoogleRequiredTitle;
-
-  /// VID-1 / SF-26 — the forward path is a person until Google sign-in exists in the app (WN-090).
-  ///
-  /// In en, this message translates to:
-  /// **'To join as a guest, your account needs to be connected to Google. Get in touch and we\'ll help you set that up before your session.'**
-  String get vidLobbyGoogleRequiredBody;
 
   /// VID-1 — the lobby's identity liveness row. Named for what it proves rather than for the provider running it (WN-191).
   ///

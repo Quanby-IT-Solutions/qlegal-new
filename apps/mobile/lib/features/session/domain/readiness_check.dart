@@ -176,22 +176,41 @@ class SessionReadiness {
       results.isEmpty ||
       results.any((CheckResult r) => r.state == CheckState.checking);
 
-  /// A check that failed in a way the user must act on before video will work.
+  /// Whether this result is a failure the user must act on before video will work.
   ///
   /// **Battery and a weak connection are not blockers** — they are warnings. Someone with
   /// 15% battery who needs a document notarised today should be told, not stopped.
-  bool get hasBlockingFailure => results.any(
-    (CheckResult r) =>
-        r.state == CheckState.failed &&
-        (r.check == ReadinessCheck.camera ||
-            r.check == ReadinessCheck.microphone ||
-            // **Blocking, because the server will refuse the join anyway** (`WN-191`).
-            // Letting the user press Join and be turned away by `lobbyCheck` is drawing a
-            // control that cannot succeed (WN-089); the block here is the honest one, and
-            // it comes with the action that clears it.
-            r.check == ReadinessCheck.liveness ||
-            r.failure == CheckFailure.offline),
-  );
+  static bool _isBlocking(CheckResult r) =>
+      r.state == CheckState.failed &&
+      (r.check == ReadinessCheck.camera ||
+          r.check == ReadinessCheck.microphone ||
+          // **Blocking, because the server will refuse the join anyway** (`WN-191`).
+          // Letting the user press Join and be turned away by `lobbyCheck` is drawing a
+          // control that cannot succeed (WN-089); the block here is the honest one, and
+          // it comes with the action that clears it.
+          r.check == ReadinessCheck.liveness ||
+          r.failure == CheckFailure.offline);
+
+  bool get hasBlockingFailure => results.any(_isBlocking);
+
+  /// The blocking failure to speak about, when more than one is blocking.
+  ///
+  /// **Checked in the order the user can act on them**, not the order the probes happen to
+  /// finish: a denied permission is one tap away, being offline is a room-and-router
+  /// problem, and liveness needs a whole flow. Naming the cheapest fix first is the one
+  /// most likely to get the user into their session.
+  CheckResult? get blockingFailure {
+    for (final ReadinessCheck check in const <ReadinessCheck>[
+      ReadinessCheck.camera,
+      ReadinessCheck.microphone,
+      ReadinessCheck.connection,
+      ReadinessCheck.liveness,
+    ]) {
+      final CheckResult? r = resultFor(check);
+      if (r != null && _isBlocking(r)) return r;
+    }
+    return null;
+  }
 
   /// Whether the connection warrants offering audio-only (NFR-OFF-05).
   bool get shouldOfferAudioOnly =>
@@ -208,4 +227,30 @@ class SessionReadiness {
       !hasBlockingFailure &&
       hasConfirmedSelfView &&
       hasConfirmedAudio;
+
+  /// Why Join is unavailable, in words the user can act on — null when it is available.
+  ///
+  /// **SF-08 says a disabled control must explain why it is unavailable and what to do.**
+  /// It was satisfied only on the letter: [canJoin] is false for four different reasons and
+  /// the screen gave [AppL10n.vidReadinessPending] for all of them, so a user whose camera
+  /// permission was denied — and who had already ticked both confirmations — was told to
+  /// confirm what they had just confirmed. Observed live on 2026-09-21 with a failed
+  /// identity check, and recorded as PAL-17 F2.
+  ///
+  /// A real failure now **names the check**, and the confirmation sentence is kept for the
+  /// case it actually describes.
+  ///
+  /// **It names the check rather than repeating that check's fix line**, which is the
+  /// obvious first attempt and is wrong: the fix line is already on screen in the check's
+  /// own row, so echoing it under the button puts the same sentence on one screen twice.
+  /// `VID1-T01` asserts a fix line appears exactly once, and it caught that attempt.
+  String? joinBlockedReasonOf(AppL10n l10n) {
+    if (canJoin) return null;
+    // Still measuring: the confirmations cannot honestly be asked for yet, and naming a
+    // failure that may not survive the next probe would be worse than the general line.
+    if (isChecking) return l10n.vidReadinessPending;
+    final CheckResult? blocker = blockingFailure;
+    if (blocker == null) return l10n.vidReadinessPending;
+    return l10n.vidReadinessBlockedBy(blocker.check.labelOf(l10n));
+  }
 }
