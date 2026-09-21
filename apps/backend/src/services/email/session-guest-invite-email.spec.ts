@@ -4,7 +4,7 @@ const base = {
 	enpName: "Atty. Christian Lotino Montesor",
 	appointmentTitle: "Affidavit of Loss",
 	intendedRoleLabel: "a witness",
-	joinMeetingUrl: "http://localhost:3001/appointments/abc/guest",
+	joinMeetingUrl: "http://localhost:3201/appointments/abc/guest",
 }
 
 describe("buildSessionGuestInviteEmail", () => {

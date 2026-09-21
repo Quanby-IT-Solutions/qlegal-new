@@ -18,6 +18,7 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
+import { ClientWalletBanner } from "@/features/appointments/components/client-wallet-banner"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
@@ -279,7 +280,8 @@ export function ProfilePageContent({
 			focus !== "liveness" &&
 			focus !== "notarial" &&
 			focus !== "tokens" &&
-			focus !== "attestation"
+			focus !== "attestation" &&
+			focus !== "wallet"
 		) {
 			return
 		}
@@ -292,7 +294,9 @@ export function ProfilePageContent({
 						? "profile-notarial-credentials"
 						: focus === "attestation"
 							? "profile-attestation-text"
-							: "profile-tokens"
+							: focus === "wallet"
+								? "profile-wallet"
+								: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -958,6 +962,11 @@ export function ProfilePageContent({
 	return (
 		<div className="space-y-6">
 			{accountTypeCard}
+			{profile.role === "client" ? (
+				<div id="profile-wallet" className="scroll-mt-24">
+					<ClientWalletBanner />
+				</div>
+			) : null}
 			{profile.role === "client" || isEnpLike ? (
 				<>
 					<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />

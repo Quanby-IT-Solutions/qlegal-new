@@ -185,6 +185,25 @@ describe("EmailVerifiedGuard", () => {
 		).rejects.toThrow(ForbiddenException)
 	})
 
+	it("names the reason as a code a client can branch on, not only as prose", async () => {
+		mockLimit.mockResolvedValueOnce([{ mfaRequiredAt: new Date(), mfaVerifiedAt: null }])
+
+		const guard = makeGuard()
+		const error: unknown = await guard
+			.canActivate(
+				makeContext({
+					originalUrl: "/api/v1/profile/dashboard",
+					qlegalSessionContext: { userId: "u1", sessionId: "s1" },
+				})
+			)
+			.catch((e: unknown) => e)
+		expect(error).toBeInstanceOf(ForbiddenException)
+		expect((error as ForbiddenException).getResponse()).toEqual({
+			message: "MFA required",
+			error: { code: "MFA_REQUIRED" },
+		})
+	})
+
 	it("allows protected APIs after the required MFA session is verified", async () => {
 		mockLimit
 			.mockResolvedValueOnce([{ mfaRequiredAt: new Date(), mfaVerifiedAt: new Date() }])

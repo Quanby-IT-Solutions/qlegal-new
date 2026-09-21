@@ -43,7 +43,7 @@ type StatusDto = V1Outputs["session"]["getSessionLivenessStatus"]
 type CompleteDto = V1Outputs["session"]["completeSessionLiveness"]
 
 function webAppBaseUrl(): string {
-	return env.CORS_ORIGINS.split(",")[0]?.trim() || "http://localhost:3001"
+	return env.CORS_ORIGINS.split(",")[0]?.trim() || "http://localhost:3201"
 }
 
 function generateLivenessTransactionId(userId: string): string {

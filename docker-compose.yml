@@ -27,6 +27,35 @@ services:
     networks:
       - app-network
   # ----------------------------------------------------------
+  # Gotenberg — LibreOffice document conversion (WN-173)
+  #
+  # A sidecar for the same reason ClamAV is one: the backend image is node:22-alpine and
+  # LibreOffice would take it past a gigabyte. Converts .doc, .docx, .odt and .rtf to PDF
+  # faithfully — tables, images, signature blocks and layout preserved — which a text
+  # extractor cannot do, and reads the legacy .doc that mammoth cannot open at all.
+  #
+  # The backend uses it only when DOCUMENT_CONVERTER_URL is set. Unset, the original file
+  # is stored unchanged; there is deliberately no lossy fallback.
+  # ----------------------------------------------------------
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: turbo-template-gotenberg
+    command: ["gotenberg", "--api-port=3202"]
+    expose:
+      - "3202"
+    # No inbound route from outside the compose network: it accepts arbitrary documents and
+    # renders them, so it is reachable by the backend and nothing else.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3202/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - app-network
+
+  # ----------------------------------------------------------
   # Redis (optional shared store for multi-instance backends)
   # ----------------------------------------------------------
   redis:
@@ -64,10 +93,11 @@ services:
         - NEXT_PUBLIC_GA_MEASUREMENT_ID=${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
     container_name: turbo-template-web
     ports:
-      - "3001:3001"
+      - "3201:3201"
     environment:
       # Server Configuration
       - NODE_ENV=production
+      - PORT=3201
 
       # Public URLs (Client-side accessible)
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
@@ -91,13 +121,14 @@ services:
       dockerfile: apps/backend/Dockerfile
     container_name: turbo-template-backend
     ports:
-      - "3000:3000"
+      - "3200:3200"
     env_file:
       - apps/backend/.env
     environment:
+      - DOCUMENT_CONVERTER_URL=http://gotenberg:3202
       # Server Configuration
       - NODE_ENV=production
-      - PORT=3000
+      - PORT=3200
       - METRICS_SCRAPE_TOKEN=${METRICS_SCRAPE_TOKEN:-local-metrics-scrape-token}
       # Uncomment when using `docker compose --profile redis up`
       # - REDIS_URL=redis://redis:6379/0
@@ -120,7 +151,7 @@ services:
           "--no-verbose",
           "--tries=1",
           "--spider",
-          "http://localhost:3000/api/v1/health/ready",
+          "http://localhost:3200/api/v1/health/ready",
         ]
       interval: 30s
       timeout: 10s

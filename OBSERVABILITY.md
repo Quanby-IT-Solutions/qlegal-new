@@ -51,7 +51,7 @@ scrape_configs:
   - job_name: qlegal-backend
     metrics_path: /api/v1/metrics
     static_configs:
-      - targets: ["backend:3000"]
+      - targets: ["backend:3200"]
 ```
 
 ## Dashboards and abort alerts

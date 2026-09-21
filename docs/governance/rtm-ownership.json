@@ -1,0 +1,117 @@
+{
+	"$comment": [
+		"GOV-1 / Annex C initialisation — ownership resolution for the Requirements Traceability Matrix.",
+		"",
+		"Annex C requires exactly one owning ticket per requirement and forbids orphan rows. Deriving the",
+		"matrix mechanically from the TOR (scripts/governance/build-rtm.mjs) showed that Annex F's ticket",
+		"register does not by itself satisfy that: 26 numbered TOR items have no claimant at all, and 44 are",
+		"claimed by two or more tickets. This file records the resolution for every one of them.",
+		"",
+		"'status' states the authority for each call:",
+		"  TICKETS-4.1    — resolved verbatim by the owner-vs-consumer table in docs/TICKETS.md §4.1.",
+		"  DOMAIN-MODEL   — resolved verbatim by the cross-epic ownership rules in docs/DOMAIN-MODEL.md.",
+		"  ANNEX-F        — Annex F assigns the whole family to one ticket; the other claimants restate it.",
+		"  GOV-1-PROPOSED — GOV-1's proposal. NOT settled. Raised in writing per DES-04 and tabled as an",
+		"                   Annex F erratum Change Request (CR-001/CR-002) for the M0 milestone review.",
+		"                   Rows carrying this status render as 'Provisional' in the RTM.",
+		"",
+		"'consumers' is not stored: it is derived as (Annex F claimants − owner), so it cannot drift."
+	],
+
+	"multiClaim": {
+		"FR-GEN-03": { "owner": ["FND-4"], "status": "TICKETS-4.1", "basis": "§4.1: FND-4 owns; NAV-1 mounts screens inside the shell that inherits the affordance." },
+		"FR-GEN-11": { "owner": ["FND-1", "FND-6"], "status": "TICKETS-4.1", "basis": "§4.1 splits deliberately: FND-1 owns sizing/spacing/gestures/confirmation, FND-6 owns timeout extension." },
+		"FR-ON-07": { "owner": ["ONB-7"], "status": "TICKETS-4.1", "basis": "§4.1: ONB-7 owns; FND-5 supplies the data-security notice component the screen renders." },
+		"FR-ON-RES-05": { "owner": ["ONB-11"], "status": "DOMAIN-MODEL", "basis": "Invitation-context persistence contract owned by ONB-11; INV-1 owns resolution only." },
+		"FR-SET-01": { "owner": ["SET-1"], "status": "TICKETS-4.1", "basis": "§4.1: SET-1 owns the Settings control; FND-2 provides the scaling engine it drives." },
+		"FR-SET-02": { "owner": ["SET-1"], "status": "TICKETS-4.1", "basis": "§4.1: SET-1 owns the Settings control; LOC-1 provides the locale engine it drives." },
+
+		"SF-02": { "owner": ["FND-2"], "status": "GOV-1-PROPOSED", "basis": "SF-02 is the scaling capability (four steps to 200%, persisted) which FND-2 builds in Wave 1; SET-1 owns only its placement in Settings (FR-SET-01, §4.1). Splitting this way keeps SF-02 provable at M2 rather than deferred to Wave 3." },
+		"SF-07": { "owner": ["NAV-1"], "status": "GOV-1-PROPOSED", "basis": "Earliest Annex F claimant; DOC-2 consumes. Note: the greyscale proof is a Standard DoD item on every ticket, so per-screen evidence accrues regardless of who carries the row." },
+		"SF-10": { "owner": ["FND-1"], "status": "TICKETS-4.1", "basis": "FR-GEN-11 makes FND-1 the single owner of touch-target sizing, verified by automated measurement." },
+		"SF-12": { "owner": ["NAV-1"], "status": "GOV-1-PROPOSED", "basis": "SF-12 and FR-GEN-01 state the same one-task-per-screen rule; Annex F gives FR-GEN-01 to NAV-1, so both stay with one owner. ONB-3 and REQ-1 consume." },
+		"SF-14": { "owner": ["FND-1"], "status": "TICKETS-4.1", "basis": "FR-GEN-11 makes FND-1 the single owner of the gesture tap-equivalent rule." },
+		"SF-15": { "owner": ["DSG-1"], "status": "DOMAIN-MODEL", "basis": "Grade 5–6 readability is a Copy Deck property; DSG-1 owns the deck." },
+		"SF-16": { "owner": ["LOC-1"], "status": "DOMAIN-MODEL", "basis": "Taglish-capable content architecture is the externalisation architecture, owned by LOC-1; DSG-1 structures the deck and SET-1 surfaces the control." },
+		"SF-18": { "owner": ["ONB-2"], "status": "GOV-1-PROPOSED", "basis": "Earliest Annex F claimant and the screen that establishes the one-instruction-at-a-time pattern; ONB-9 consumes." },
+		"SF-19": { "owner": ["DSG-1"], "status": "GOV-1-PROPOSED", "basis": "Annex F erratum proposed: SF-19 (no jargon or blaming copy) is a copy-quality rule that belongs with SF-15 in the Copy Deck, not with the three screen tickets that happen to cite it." },
+		"SF-20": { "owner": ["ONB-2"], "status": "GOV-1-PROPOSED", "basis": "Earliest Annex F claimant; REQ-1 consumes. CONFLICT NOTED: Annex F gives the same progress-indicator rule to NAV-1 as FR-GEN-02 — tabled in written-notes.md WN-003." },
+		"SF-22": { "owner": ["FND-6"], "status": "GOV-1-PROPOSED", "basis": "Annex F erratum proposed: recovery-options-wherever-stuck is the sibling of SF-26 (forward path, no dead ends), which FND-6 owns as the shared error and recovery layer. ONB-6, ONB-8 and AUTH-3 consume." },
+		"SF-23": { "owner": ["FND-6"], "status": "DOMAIN-MODEL", "basis": "Timeout service: FND-6 owns SF-23 app-wide; AUTH-2, ONB-6 and ONB-9 consume the warning/extension and never re-implement it." },
+		"SF-24": { "owner": ["FND-1"], "status": "TICKETS-4.1", "basis": "FR-GEN-11 makes FND-1 the single owner of the confirmation pattern; DOC-3 consumes the dialog." },
+		"SF-26": { "owner": ["FND-6"], "status": "ANNEX-F", "basis": "FND-6's scope is the shared error/offline layer that guarantees the forward path; AUTH-3, ONB-6 and INV-1 consume." },
+		"SF-27": { "owner": ["FND-4"], "status": "ANNEX-F", "basis": "FND-4 owns the persistent support affordance; ONB-1 renders it." },
+		"SF-29": { "owner": ["FND-4"], "status": "ANNEX-F", "basis": "Proactive help after two failures is in FND-4's scope; ONB-8 consumes." },
+		"SF-31": { "owner": ["FND-3"], "status": "ANNEX-F", "basis": "FND-3 owns the app-wide motion policy; ONB-9 consumes." },
+		"SF-32": { "owner": ["FND-3"], "status": "ANNEX-F", "basis": "FND-3 owns the feedback service; ONB-9 fires it and SET-1 surfaces its toggles." },
+		"SF-35": { "owner": ["QA-2"], "status": "ANNEX-F", "basis": "SF-35 is the WCAG 2.1 AA conformance obligation evidenced by D-12, which QA-2 delivers; ONB-9 cites it for its exception path." },
+
+		"SEC-01": { "owner": ["AUTH-1"], "status": "GOV-1-PROPOSED", "basis": "AUTH-1 implements the transport/session control; HRD-1 audits it in the MASVS pass. Implementer carries the row so the RTM evidence link points at code, not at an audit." },
+		"SEC-02": { "owner": ["AUTH-1"], "status": "GOV-1-PROPOSED", "basis": "As SEC-01: AUTH-1 implements Keychain/Keystore-only storage; HRD-1 audits." },
+		"SEC-03": { "owner": ["AUTH-1"], "status": "GOV-1-PROPOSED", "basis": "As SEC-01: AUTH-1 implements; HRD-1 audits." },
+		"SEC-04": { "owner": ["AUTH-1"], "status": "GOV-1-PROPOSED", "basis": "As SEC-01: AUTH-1 implements; HRD-1 audits." },
+		"SEC-05": { "owner": ["AUTH-1"], "status": "GOV-1-PROPOSED", "basis": "AUTH-1 implements purge-on-sign-out for the session layer; DEL-1 applies it to downloaded documents and HRD-1 audits both." },
+		"SEC-06": { "owner": ["VID-2"], "status": "GOV-1-PROPOSED", "basis": "VID-2 implements screenshot/recording protection on the session surface; HRD-1 audits." },
+		"SEC-08": { "owner": ["ONB-7"], "status": "ANNEX-F", "basis": "Consent recording mechanics are ONB-7's — FND-5 puts them explicitly out of scope. VID-2 records session-recording consent through the same contract." },
+		"SEC-10": { "owner": ["ONB-1"], "status": "GOV-1-PROPOSED", "basis": "Earliest Annex F claimant and the ticket that states the launch-time rule (no OS permission before the step that needs it). ONB-7, ONB-8, ONB-9, VID-1 and NOT-1 consume it at their own points of need." },
+		"SEC-13": { "owner": ["HRD-2"], "status": "ANNEX-F", "basis": "Annex F splits SEC-13 into an M2 first pass (HRD-1) and a final pass (HRD-2); HRD-2 carries D-13 and therefore the row, with HRD-1's M2 pass as contributing evidence." },
+
+		"NFR-LOC-02": { "owner": ["LOC-1"], "status": "ANNEX-F", "basis": "LOC-1 owns the PH date/currency/time format engine; REQ-1 consumes it for fee display." },
+		"NFR-OFF-04": { "owner": ["FND-6"], "status": "GOV-1-PROPOSED", "basis": "Annex F erratum proposed: TICKETS §4 and DOMAIN-MODEL both name FND-6 the owner of NFR-OFF-01..07, but Annex F's register omits NFR-OFF-04 from FND-6 and leaves it claimed by DOC-2, DEL-1 and SUP-1, none of which covers the whole obligation." },
+		"NFR-OFF-07": { "owner": ["FND-6"], "status": "ANNEX-F", "basis": "Annex F assigns NFR-OFF-07 to FND-6; REQ-2 consumes the never-auto-retry rule for payment." },
+
+		"PERF-10": { "owner": ["QA-4"], "status": "ANNEX-F", "basis": "Annex F assigns PERF-01..11 to QA-4; OBS-2 provides the production monitoring that feeds it." },
+		"PERF-11": { "owner": ["QA-4"], "status": "ANNEX-F", "basis": "As PERF-10." },
+
+		"TS-03": { "owner": ["GOV-1"], "status": "TICKETS-4.1", "basis": "TICKETS §4: GOV-1 records the TS-01..05 decisions; QA-4 verifies against the matrix once open item #4 is confirmed." },
+
+		"DES-32": { "owner": ["DSG-1"], "status": "DOMAIN-MODEL", "basis": "DSG-1 owns the Copy Deck and its Client-approval rule; SUP-1 consumes approved copy." },
+
+		"INT-03": { "owner": ["ONB-8"], "status": "GOV-1-PROPOSED", "basis": "ONB-8 is the earliest claimant and integrates the KYC SDK first (ID capture); ONB-9 reuses the same integration for liveness." },
+		"INT-04": { "owner": ["VID-1"], "status": "GOV-1-PROPOSED", "basis": "VID-1 is the earliest claimant and owns the join-token/lobby integration; VID-2 consumes the established connection." },
+		"INT-05": { "owner": ["VID-2"], "status": "GOV-1-PROPOSED", "basis": "VID-2 is the earliest claimant of the Socket.IO /events integration; OPS-1 consumes the same channel for the maintenance banner." },
+
+		"AC-A-01": { "owner": ["QA-2"], "status": "ANNEX-F", "basis": "Annex F assigns AC-A-01..13 to QA-2 as the accessibility audit; FND-2 supplies the snapshot harness that generates the evidence." },
+		"AC-A-05": { "owner": ["QA-2"], "status": "ANNEX-F", "basis": "As AC-A-01; FND-3 supplies the assistive baseline under audit." },
+		"AC-A-06": { "owner": ["QA-2"], "status": "ANNEX-F", "basis": "As AC-A-01; FND-3 supplies the assistive baseline under audit." },
+		"AC-A-12": { "owner": ["QA-2"], "status": "ANNEX-F", "basis": "As AC-A-01; FND-3 supplies the assistive baseline under audit." },
+		"AC-A-13": { "owner": ["QA-2"], "status": "ANNEX-F", "basis": "As AC-A-01; LOC-1 supplies the pseudo-localisation ride-along on the same harness." },
+		"AC-F-08": { "owner": ["QA-5"], "status": "ANNEX-F", "basis": "Annex F assigns AC-F-02/03/07/08 to QA-5; ONB-3 and ONB-10 implement the intent routing it exercises." }
+	},
+
+	"orphans": {
+		"OBJ-01": { "owner": ["QA-1"], "status": "TICKETS-4.1", "basis": "TICKETS §4: OBJ-01 → QA-1." },
+		"OBJ-02": { "owner": ["QA-3"], "status": "TICKETS-4.1", "basis": "TICKETS §4: OBJ-02 → QA-3." },
+		"OBJ-04": { "owner": ["QA-5"], "status": "TICKETS-4.1", "basis": "TICKETS §4: OBJ-04 → QA-5 (AC-F-02 end-to-end)." },
+		"OBJ-05": { "owner": ["QA-2"], "status": "TICKETS-4.1", "basis": "TICKETS §4: OBJ-05 → QA-2." },
+		"OBJ-06": { "owner": ["HRD-2"], "status": "GOV-1-PROPOSED", "basis": "TICKETS §4 names HRD-1/HRD-2 + Annex D. The Annex D checklist is countersigned at closeout, so HRD-2 carries the row and HRD-1's M2 pass contributes evidence." },
+		"OBJ-08": { "owner": ["FND-4"], "status": "TICKETS-4.1", "basis": "TICKETS §4: OBJ-08 → FND-4." },
+
+		"INT-01": { "owner": ["GOV-1"], "status": "GOV-1-PROPOSED", "basis": "No ticket claims the backend API integration because every ticket uses it. GOV-1's D-02 fixes the /api/v1-only integration approach (TS-05), so GOV-1 carries the contract-governance row." },
+		"INT-09": { "owner": ["FND-4"], "status": "GOV-1-PROPOSED", "basis": "FND-4 delivers the Module H chat affordance and names INT-09 in its own out-of-scope note; vendor selection is Annex E open item #5." },
+
+		"FR-GEN-04": { "owner": ["FND-1"], "status": "GOV-1-PROPOSED", "basis": "The Back control is a shared component, not a per-screen behaviour; it pairs with SF-21 and belongs in FND-1's library." },
+		"FR-GEN-06": { "owner": ["FND-1"], "status": "TICKETS-4.1", "basis": "TICKETS §4.1 and FND-1's own acceptance criteria name the destructive-action confirmation dialog (FR-GEN-06, SF-24) as FND-1's." },
+
+		"SF-04": { "owner": ["FND-1"], "status": "GOV-1-PROPOSED", "basis": "Live-text-not-images is a type-scale and component-library property; FND-1 owns the type scale." },
+		"SF-06": { "owner": ["FND-1"], "status": "GOV-1-PROPOSED", "basis": "FND-1's Definition of Done already requires the contrast report on every token pairing, which is the SF-06 evidence." },
+		"SF-08": { "owner": ["FND-1"], "status": "GOV-1-PROPOSED", "basis": "Disabled-state legibility plus explanatory text is a component state in FND-1's library." },
+		"SF-21": { "owner": ["FND-1"], "status": "GOV-1-PROPOSED", "basis": "Pairs with FR-GEN-04: one Back control, built once in FND-1 and consumed by every screen." },
+
+		"SEC-15": { "owner": ["HRD-1"], "status": "GOV-1-PROPOSED", "basis": "TOR §10.2.8 pairs SEC-14 and SEC-15 as the Developer's data-handling obligations; Annex F already gives SEC-14 to HRD-1." },
+
+		"DES-01": { "owner": ["QA-1"], "status": "GOV-1-PROPOSED", "basis": "DES-01 makes Annex A and A-2 binding; the obligation is evidenced by QA-1's Design Conformance Pack (D-11), which already owns DES-35/36." },
+		"DES-03": { "owner": ["GOV-1"], "status": "GOV-1-PROPOSED", "basis": "Design deviation requires written approval through the Section 10.4 change-control process, and GOV-1 owns the Change Request log." },
+		"DES-04": { "owner": ["GOV-1"], "status": "GOV-1-PROPOSED", "basis": "DES-04 is the raise-conflicts-in-writing process itself; GOV-1 owns the written-notes register that implements it." },
+		"DES-10": { "owner": ["FND-1"], "status": "GOV-1-PROPOSED", "basis": "Qee asset usage constraints bind the component library that renders the Qee slot." },
+		"DES-11": { "owner": ["FND-3"], "status": "GOV-1-PROPOSED", "basis": "FND-3's technical notes already state the decorative-vs-informative Qee rule (DES-11) as its own." },
+
+		"D-03": { "owner": ["FND-1"], "status": "TICKETS-4.1", "basis": "TICKETS §4: D-03 → FND-1 + DSG-1; the Design Specification and Component Library is FND-1's deliverable." },
+		"D-06": { "owner": ["REL-1"], "status": "TICKETS-4.1", "basis": "TICKETS §4: D-06/07/08 → all build tickets via REL-1." },
+		"D-07": { "owner": ["REL-1"], "status": "TICKETS-4.1", "basis": "TICKETS §4: D-06/07/08 → all build tickets via REL-1." },
+		"D-08": { "owner": ["REL-1"], "status": "TICKETS-4.1", "basis": "TICKETS §4: D-06/07/08 → all build tickets via REL-1." },
+
+		"AC-N-02": { "owner": ["FND-6"], "status": "GOV-1-PROPOSED", "basis": "AC-N-02 verifies the Section 5.4 offline behaviours, which FND-6 owns as NFR-OFF-01..07; DOC-2, DEL-1, SUP-1 and FND-4 supply the per-surface evidence." },
+		"AC-N-04": { "owner": ["HRD-1"], "status": "GOV-1-PROPOSED", "basis": "AC-N-04 spans consent capture, log/analytics hygiene, secure storage, purge and data-subject rights — the M2 privacy verification HRD-1 performs; ONB-7, OBS-1, AUTH-1 and SET-1 supply the implementations." }
+	}
+}

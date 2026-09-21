@@ -1,0 +1,167 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
+import 'package:mobile/features/home/domain/recent_home_documents.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/home/domain/home_summary.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+import 'package:mobile/features/home/presentation/screens/home_dashboard.dart';
+import 'package:mobile/features/home/presentation/widgets/verification_required_sheet.dart';
+import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
+import 'package:mobile/features/onboarding/domain/invitation_context.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
+import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
+
+/// Wires Home to the deferred-verification contract (NAV-1, FR-NAV-05).
+class HomeRoute extends ConsumerWidget {
+  const HomeRoute({super.key, this.summary, this.clock});
+
+  /// Injected for tests and for DOC-2, which will supply the real recent list. Empty by
+  /// default — and empty is a designed state (FR-NAV-06), not a placeholder.
+  final HomeSummary? summary;
+
+  final DateTime Function()? clock;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // **The list Home never had** (`WN-190`-shaped: built, and joined to nothing). This
+    // route set only a greeting and a verification flag, so `documents` fell through to its
+    // empty default and a user with notarised documents was told "Nothing here yet".
+    //
+    // The same controller the Documents tab uses, deliberately: it answers from cache
+    // first and refreshes behind that, so Home shows real rows on the first frame instead
+    // of waiting on a round trip, and the two screens cannot disagree about what the user
+    // has.
+    final AsyncValue<DocumentList> documents = ref.watch(
+      documentListControllerProvider,
+    );
+    final DocumentList? list = documents.value;
+
+    final HomeSummary data =
+        summary ??
+        HomeSummary(
+          documents: recentHomeDocuments(
+            list?.documents ?? const <DocumentSummary>[],
+          ),
+          // Empty *and* stale means the list has never been answered — no cache, no reply.
+          // Saying "Nothing here yet" then is the confident lie `DocumentListController`
+          // documents; saying nothing is honest and lets "See all" carry the user through.
+          documentsUnknown: list == null || (list.isEmpty && list.isStale),
+          // The other end of the same signal (QA-HOME-1 AC3). `isStale` was being reduced
+          // to `documentsUnknown` alone, which only ever suppresses the empty state — so a
+          // user reading cached rows offline was given no way to tell they were cached.
+          documentsStale: list?.isStale ?? false,
+          documentsRetrievedAt: list?.retrievedAt,
+          // The server's verdict (`WN-130`). This inferred verification from onboarding
+          // completion, and `_startNotarization` below admits a verified user straight into
+          // the wizard — so the inference did not merely mislabel a badge, it opened the
+          // notarisation flow to someone who had never photographed an ID.
+          isVerified:
+              ref
+                  .watch(currentProfileProvider)
+                  .value
+                  ?.identityStatus
+                  .isVerified ??
+              false,
+          // WIR-11 — the real first name. Null while loading or when the fetch failed,
+          // which NAV-1 already draws as "Welcome back!" — greeting someone by a blank, or
+          // by "user", is worse than greeting them warmly without a name.
+          firstName: ref.watch(currentProfileProvider).value?.greetingName,
+        );
+
+    return HomeDashboard(
+      summary: data,
+      now: clock?.call(),
+      // The refetch the tabs used to get by accident (`WN-183`). The profile decides the
+      // greeting and whether the notarisation card lets the user through, so a stale one is
+      // the difference between being admitted and being sent to verify again.
+      onRefresh: () async => ref.invalidate(currentProfileProvider),
+      onStartNotarization: () => _startNotarization(context, ref, data),
+      onSeeAllDocuments: () => context.go(AppRoutes.documents),
+      onOpenDocument: (HomeDocument _) => context.go(AppRoutes.documents),
+      onGetHelp: () => context.go(AppRoutes.help),
+      // **Pushed, not replaced** (`WN-159`). Settings is somewhere the user comes back
+      // from, and `go` leaves nothing to come back to — no paired transition and, on iOS,
+      // no back-swipe. The tabs stay on `go`, because switching tab is not going deeper.
+      onOpenSettings: () => context.push(AppRoutes.settings),
+    );
+  }
+
+  /// FR-NAV-05 — explain, resume, and come back.
+  Future<void> _startNotarization(
+    BuildContext context,
+    WidgetRef ref,
+    HomeSummary summary,
+  ) async {
+    if (summary.isVerified) {
+      // REQ-1 owns the wizard. Until it registers its route this is the one place that
+      // would send someone to a screen that does not exist, so it is left to the router's
+      // own not-found handling rather than faked.
+      context.go(IntentDestination.notarizeRoute);
+      return;
+    }
+
+    final bool verify = await VerificationRequiredSheet.show(context);
+    if (!verify || !context.mounted) return;
+
+    // ONB-11's contract, not a second implementation: remember where they were, send them
+    // to screen 7 rather than screen 1, and screen 10's hand-off brings them back.
+    await ref
+        .read(interruptedActionControllerProvider.notifier)
+        .remember(
+          InterruptedAction(
+            route: IntentDestination.notarizeRoute,
+            startedAt: DateTime.now(),
+          ),
+        );
+    if (context.mounted) {
+      context.go(DeferredVerification.entryStep.route);
+    }
+  }
+}
+
+/// The three tabs whose content belongs to later tickets.
+///
+/// **Registered now, empty by design.** FR-NAV-02 requires the navigation pattern to work
+/// "anywhere in the app", and a tab that navigates nowhere is a tab the screen-reader
+/// walkthrough cannot pass. Each says what will live here rather than showing a blank
+/// screen (FR-NAV-06, FR-GEN-09), and names the ticket that will fill it — so the
+/// placeholder is visibly a placeholder rather than a half-built feature.
+class TabPlaceholder extends StatelessWidget {
+  const TabPlaceholder({super.key, required this.title, required this.body});
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return SafeArea(
+      bottom: false,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Semantics(
+                header: true,
+                child: Text(title, style: theme.textTheme.headlineSmall),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                body,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

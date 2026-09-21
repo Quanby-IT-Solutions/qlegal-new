@@ -243,7 +243,7 @@ BASE_URL=https://staging.example.com pnpm test:e2e:web
 | Retries | 0 | 2 |
 | Workers | CPU-based | 1 (serial) |
 | Reporter | HTML | Blob |
-| Base URL | `http://localhost:3001` | `$BASE_URL` |
+| Base URL | `http://localhost:3201` | `$BASE_URL` |
 | Screenshots | On failure | On failure |
 | Trace | On first retry | On first retry |
 

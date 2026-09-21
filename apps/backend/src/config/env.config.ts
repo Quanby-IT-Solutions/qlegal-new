@@ -1,6 +1,10 @@
 import { createEnv } from "@t3-oss/env-core"
 import { z } from "zod"
 
+import {
+	docusignPrivateKeyLoads,
+	loadDocusignPrivateKeyPem,
+} from "@/common/security/docusign-private-key"
 import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encryption"
 
 /**
@@ -12,7 +16,7 @@ export const env = createEnv({
 	server: {
 		// Server
 		NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
-		PORT: z.coerce.number().int().positive().default(3000),
+		PORT: z.coerce.number().int().positive().default(3200),
 		CORS_ORIGINS: z.string(),
 		/** Enables fail-closed safeguards for the disposable local load-test profile. */
 		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
@@ -116,6 +120,17 @@ export const env = createEnv({
 		LOCAL_FILE_STORAGE_DIR: z.string().optional(),
 
 		/** ClamAV daemon used exclusively by the file-scan worker. */
+		/**
+		 * Gotenberg's base URL, e.g. `http://gotenberg:3202` (`WN-173`).
+		 *
+		 * **Optional, and its absence is a behaviour rather than a failure.** With it, Word
+		 * documents are converted to PDF by LibreOffice — faithfully, and including the
+		 * legacy `.doc` that nothing else in this stack can read. Without it the original
+		 * file is stored unchanged, which the bucket accepts. What must never happen is the
+		 * middle option: a text-only rendering that silently discards a legal document's
+		 * tables, signature blocks and layout.
+		 */
+		DOCUMENT_CONVERTER_URL: z.string().url().optional(),
 		CLAMAV_HOST: z.string().min(1).default("clamav"),
 		CLAMAV_PORT: z.coerce.number().int().positive().default(3310),
 		CLAMAV_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
@@ -193,6 +208,11 @@ export const env = createEnv({
 		TLPE_AUTHORIZATION: z.string().optional(),
 		TLPE_SECRET: z.string().optional(),
 		TLPE_API_URL: z.string().url().optional(),
+		/**
+		 * Checkout JWT alg. Default HS256 (required for current AltPayNet live + test merchants).
+		 * Set RS256 only if AltPayNet confirms RSA verification for this merchant.
+		 */
+		TLPE_JWT_ALGORITHM: z.enum(["HS256", "RS256"]).optional(),
 		/** Dynamic Easy Payment Link URL from AltPayNet (required for TLPE meeting/CTC payments). */
 		TLPE_PAYMENT_LINK_URL: z.string().url().optional(),
 		/** Optional payment option code from GET /options (e.g. QRPH brand JWT) */
@@ -279,7 +299,38 @@ export const env = createEnv({
 		 * Document e-sign vendor for IEN **live** (not pre-signed) QuickSign / meeting signing.
 		 * Pre-signed flows always stay on DocOnChain regardless of this flag.
 		 */
-		DOCUMENT_SIGNING_PROVIDER: z.enum(["docusign", "doconchain"]).default("doconchain"),
+		/**
+		 * CFG-1 (F-02): when the switch selects DocuSign, the credentials it needs are
+		 * validated here at module load — including actually parsing the signing key —
+		 * so a misconfiguration fails the boot rather than the first notarial session.
+		 * Selecting `doconchain` runs no DocuSign validation and requires no DocuSign
+		 * variable, so rolling back stays costless.
+		 */
+		DOCUMENT_SIGNING_PROVIDER: z
+			.enum(["docusign", "doconchain"])
+			.default("doconchain")
+			.superRefine((provider, ctx) => {
+				if (provider !== "docusign") return
+
+				const addIssue = (message: string) => ctx.addIssue({ code: "custom", message })
+
+				if (!process.env.DOCUSIGN_INTEGRATION_KEY?.trim()) {
+					addIssue(
+						"DOCUSIGN_INTEGRATION_KEY is required when DOCUMENT_SIGNING_PROVIDER=docusign"
+					)
+				}
+				if (!process.env.DOCUSIGN_USER_ID?.trim()) {
+					addIssue("DOCUSIGN_USER_ID is required when DOCUMENT_SIGNING_PROVIDER=docusign")
+				}
+				try {
+					loadDocusignPrivateKeyPem({
+						privateKeyPath: process.env.DOCUSIGN_PRIVATE_KEY_PATH,
+						privateKey: process.env.DOCUSIGN_PRIVATE_KEY,
+					})
+				} catch (error) {
+					addIssue(error instanceof Error ? error.message : String(error))
+				}
+			}),
 
 		/** DocuSign eSignature JWT Grant — required when DOCUMENT_SIGNING_PROVIDER=docusign. */
 		DOCUSIGN_INTEGRATION_KEY: z.string().optional(),
@@ -287,12 +338,48 @@ export const env = createEnv({
 		DOCUSIGN_ACCOUNT_ID: z.string().optional(),
 		/** OAuth host only: account-d.docusign.com (demo) or account.docusign.com (prod). */
 		DOCUSIGN_OAUTH_BASE_PATH: z.string().default("account-d.docusign.com"),
+		/**
+		 * HTTP budget for every DocuSign API call, in milliseconds.
+		 *
+		 * **The SDK's own default is 60s and nothing overrode it**, which is how a signing
+		 * project that could not finish its upload in a minute reported `timeout of 60000ms
+		 * exceeded` — a message naming no document, no call and no cause. An envelope carries
+		 * the whole PDF base64-encoded in one request body, so the budget is a function of
+		 * document size and link speed rather than of DocuSign being slow.
+		 *
+		 * Raised rather than removed: a request with no ceiling holds a worker until the
+		 * socket dies, and the caller is an interactive handler with a person waiting on it.
+		 */
+		DOCUSIGN_TIMEOUT_MS: z.coerce.number().int().min(10_000).max(600_000).default(120_000),
 		DOCUSIGN_PRIVATE_KEY_PATH: z.string().optional(),
 		/** PEM with `\n` newlines when not using DOCUSIGN_PRIVATE_KEY_PATH. */
 		DOCUSIGN_PRIVATE_KEY: z.string().optional(),
 		DOCUSIGN_EMBEDDED_RETURN_URL: z.string().url().optional(),
+		/**
+		 * HMAC secret for DocuSign Connect deliveries (DS-HOOK-1). Unset means the
+		 * webhook rejects every request — polling still works, so an unconfigured
+		 * secret degrades responsiveness rather than correctness.
+		 */
+		DOCUSIGN_CONNECT_SECRET: z.string().optional(),
+		/** Public URL DocuSign posts Connect deliveries to. Defaults to PUBLIC_APP_URL. */
+		DOCUSIGN_CONNECT_WEBHOOK_URL: z.string().url().optional(),
 
 		/** DOCONCHAIN (E6). Optional: QuickSign uses mock DC UUIDs and skips HTTP when unset. */
+		/**
+		 * Ceiling on a single DocOnChain HTTP call.
+		 *
+		 * **Every DocOnChain call was unbounded**, while DocuSign has had
+		 * `DOCUSIGN_TIMEOUT_MS` all along. DocOnChain staging is known to stall rather than
+		 * refuse — this file's own notes cite a "504 wait" and Redis MISCONF on token
+		 * minting — so a stalled vendor held an interactive handler open indefinitely. The
+		 * caller gives up first and reports a slow connection, which is the one explanation
+		 * that is never true: mobile's budget is 10s, so a hung call and a refused call
+		 * looked identical from the device and differed only in the wait.
+		 *
+		 * Below mobile's own ceiling by default, so the server's reason wins the race and
+		 * the device shows a real fault instead of a timeout.
+		 */
+		DOCONCHAIN_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(8_000),
 		DOCONCHAIN_API_URL: z.string().url().optional(),
 		DOCONCHAIN_APP_URL: z.string().url().optional(),
 		DOCONCHAIN_CLIENT_KEY: z.string().optional(),
@@ -362,7 +449,7 @@ export const env = createEnv({
 		/** Shared secret: Nest → Python `X-Internal-Token`, and Python → Nest resolve callback. */
 		CONTRACT_AI_INTERNAL_TOKEN: z.string().optional(),
 		/**
-		 * Base URL the AI container uses to reach this API for `resolve-download` (e.g. http://host.docker.internal:3000).
+		 * Base URL the AI container uses to reach this API for `resolve-download` (e.g. http://host.docker.internal:3200).
 		 * Defaults to http://127.0.0.1:{PORT} when unset.
 		 */
 		INTERNAL_API_BASE_URL: z.string().url().optional(),
@@ -500,8 +587,10 @@ export const env = createEnv({
 		/** When `true`, location dialogs surface technical detail bodies (`requestId`, status codes, etc). */
 		LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
 		/**
-		 * When `true` and NODE_ENV is `development`, skip the lobby location gate at the join-token mint
-		 * step (UI gate still runs). Only intended for local testing on machines without GPS.
+		 * When `true` and NODE_ENV is `development`, skip the lobby location gate entirely: the
+		 * join-token mint step, the `verifyLocation` endpoint (no GPS, IP, geocode or VPN lookup) and
+		 * `checkVpn`. Only intended for local testing on machines without GPS or provider keys. No
+		 * audit row is written for a relaxed verification.
 		 */
 		SESSION_DEV_RELAX_LOCATION: z.enum(["true", "false"]).optional(),
 		/** Max age (minutes) of a successful `session_location_verify` audit row to satisfy the token gate. */
@@ -588,7 +677,7 @@ export function publicAppUrl(): string {
 	if (explicit) return explicit.replace(/\/$/, "")
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
-	return "http://localhost:3001"
+	return "http://localhost:3201"
 }
 
 function isLocalOrPrivateAppHost(hostname: string): boolean {
@@ -634,13 +723,13 @@ export function tlpePaymentReturnBaseUrl(): string {
 	const explicit = env.PUBLIC_APP_URL?.trim()
 	if (explicit) return explicit.replace(/\/$/, "")
 	if (env.NODE_ENV === "development") {
-		return "http://localhost:3001"
+		return "http://localhost:3201"
 	}
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
 	const frontend = process.env.FRONTEND_URL?.trim()
 	if (frontend) return frontend.replace(/\/$/, "")
-	return "http://localhost:3001"
+	return "http://localhost:3201"
 }
 
 /** Terms of Service URL for email footers; falls back to `{PUBLIC_APP_URL}/terms`. */
@@ -665,12 +754,37 @@ export function doconchainDevMockOnFailure(): boolean {
 	return env.NODE_ENV === "development" && env.DOCONCHAIN_DEV_MOCK_ON_FAILURE === "true"
 }
 
+/**
+ * Memo for the key probe below. `usesDocusignForLiveSigning()` is evaluated on
+ * hot paths, so the key is parsed once per distinct configuration rather than on
+ * every call (CFG-1 technical notes). Keyed on the inputs so a test that changes
+ * them is not served a stale answer.
+ */
+let docusignKeyProbe: { path: string; pem: string; loads: boolean } | null = null
+
+/**
+ * True only when DocuSign could actually authenticate — the key is resolved and
+ * parsed, not merely named. Previously this returned true for a key path that
+ * did not exist, so the guard passed and the first token mint died on ENOENT
+ * mid-session (F-02).
+ */
 export function docusignConfigured(): boolean {
 	const integrationKey = env.DOCUSIGN_INTEGRATION_KEY?.trim()
 	const userId = env.DOCUSIGN_USER_ID?.trim()
-	const hasKeyPath = Boolean(env.DOCUSIGN_PRIVATE_KEY_PATH?.trim())
-	const hasKeyPem = Boolean(env.DOCUSIGN_PRIVATE_KEY?.trim())
-	return Boolean(integrationKey && userId && (hasKeyPath || hasKeyPem))
+	if (!integrationKey || !userId) return false
+
+	const path = env.DOCUSIGN_PRIVATE_KEY_PATH?.trim() ?? ""
+	const pem = env.DOCUSIGN_PRIVATE_KEY?.trim() ?? ""
+	if (!path && !pem) return false
+
+	if (docusignKeyProbe?.path !== path || docusignKeyProbe?.pem !== pem) {
+		docusignKeyProbe = {
+			path,
+			pem,
+			loads: docusignPrivateKeyLoads({ privateKeyPath: path, privateKey: pem }),
+		}
+	}
+	return docusignKeyProbe.loads
 }
 
 /** Browser return URL after DocuSign embedded sender/recipient views. */

@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm"
 import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+import { renderNotarialStampPdf } from "@/services/notarized-pdf/render-notarial-stamp"
 import { db } from "@/common/database/database.client"
 import {
 	doconchainDevMockOnFailure,
@@ -150,6 +151,18 @@ export class DoconchainProjectProvisionService {
 		}
 
 		const signingMode = args.stampLayout === "presigned" ? "pre_signed" : "live"
+
+		// DS-SEAL-1: the stamp is a QLegal artefact, not a DocOnChain one, so it is built
+		// once here for every provider. DocOnChain renders it server-side from this JSON;
+		// vendors without that service have it rendered locally before upload.
+		const docStamp = buildDoconchainStampJsonFromEnpRow(enp, {
+			sessionMode: args.sessionMode,
+			layout: args.stampLayout ?? "presigned",
+			notarialBook: args.notarialBook,
+			entryNumber: args.entryNumber,
+			publicAppUrl: publicAppUrlForDoconchainCommissionQr(),
+		})
+
 		if (usesDocusignForLiveSigning(signingMode)) {
 			return this.createDocusignEnvelopeFromPdfFile({
 				...args,
@@ -157,6 +170,8 @@ export class DoconchainProjectProvisionService {
 				enpName:
 					[enp.prefix, enp.firstName, enp.lastName, enp.suffix].filter(Boolean).join(" ").trim() ||
 					enp.email.trim(),
+				docStamp,
+				expectedSizeBytes: fileRow?.sizeBytes,
 			})
 		}
 
@@ -166,13 +181,6 @@ export class DoconchainProjectProvisionService {
 		)
 		const pdf = await readableToBuffer(stream)
 		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
-		const docStamp = buildDoconchainStampJsonFromEnpRow(enp, {
-			sessionMode: args.sessionMode,
-			layout: args.stampLayout ?? "presigned",
-			notarialBook: args.notarialBook,
-			entryNumber: args.entryNumber,
-			publicAppUrl: publicAppUrlForDoconchainCommissionQr(),
-		})
 		const quanbyUrl = describeDoconchainStampQuanbyUrl(docStamp)
 		const commissionQrOrigin = (() => {
 			try {
@@ -283,17 +291,33 @@ export class DoconchainProjectProvisionService {
 		args: Parameters<DoconchainProjectProvisionService["createProjectUuidFromPdfFile"]>[0] & {
 			enpEmail: string
 			enpName: string
+			/** Provider-neutral notarial stamp, built by the caller (DS-SEAL-1). */
+			docStamp: string
+			expectedSizeBytes?: number | null
 		}
 	): Promise<DoconchainProjectCreateResult> {
 		const { stream } = await this.files.openDownloadStreamForTenant(
 			args.fileObjectId,
 			args.subOrgIds
 		)
-		const pdf = await readableToBuffer(stream)
+		const source = await readableToBuffer(stream)
+		// Same upload preflight the DocOnChain path runs. Previously skipped here, so
+		// malformed or oversized PDFs reached the vendor unvalidated (F-06).
+		assertDoconchainUploadablePdf(source, { expectedSizeBytes: args.expectedSizeBytes })
+
+		// DS-SEAL-1: burn the notarial certificate in BEFORE the envelope is created.
+		// DocuSign returns a flattened combined PDF, so anything added afterwards is not
+		// part of the signed instrument. If stamping fails, no envelope is created — the
+		// ENP is never left holding an unsealed envelope in progress.
+		const pdf = await renderNotarialStampPdf({ pdf: source, stampJson: args.docStamp })
+
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
 
 		const { envelopeId } = await this.docusign.createDraftEnvelopeFromPdf({
 			pdf,
+			// Pre-stamp size, so an over-limit refusal can tell the ENP whether their own
+			// file was too large or our notarial certificate is what pushed it over.
+			sourceBytes: source.length,
 			documentName: args.documentName,
 			emailSubject: `QLegal: ${args.documentName}`,
 			signers: [

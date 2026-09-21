@@ -24,3 +24,34 @@ export function isDoconchainCreateProjectUuidShape(id: string): boolean {
 export function shouldSkipDoconchainProjectHttp(id: string): boolean {
 	return !isDoconchainCreateProjectUuidShape(id)
 }
+
+/**
+ * Why this id cannot be used against DocOnChain, phrased for whoever has to act on it.
+ *
+ * **The two vendors mint different-shaped ids into the same column.** `quicksign_projects
+ * .doconchain_project_uuid` holds a DocOnChain create-project slug when DocOnChain made
+ * the document and a DocuSign envelope GUID when DocuSign did — `meeting-signers.service`
+ * passes it as `envelopeId: projectUuid`. So a document created under one provider and
+ * opened under the other arrives here, and "id is not a create-project slug" describes the
+ * string rather than the situation: the document is simply not this vendor's.
+ *
+ * Returns null when the id is usable.
+ */
+export function describeUnusableDoconchainProjectId(id: string): string | null {
+	const t = id.trim()
+	if (isDoconchainCreateProjectUuidShape(t)) return null
+
+	if (isDoconchainVaultItemUuidShape(t)) {
+		return (
+			`This document was created with DocuSign, and DOCUMENT_SIGNING_PROVIDER is now ` +
+			`doconchain. A document stays with the vendor that created it — its envelope ` +
+			`(…${t.slice(-12)}) means nothing to DocOnChain. Finish it under ` +
+			`DOCUMENT_SIGNING_PROVIDER=docusign, or start a new document.`
+		)
+	}
+
+	return (
+		`DocOnChain cannot be called with this project id (…${t.slice(-12)} len=${t.length}): ` +
+		`it is neither a create-project slug nor a DocuSign envelope.`
+	)
+}

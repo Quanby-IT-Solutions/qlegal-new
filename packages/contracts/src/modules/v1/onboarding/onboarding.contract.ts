@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract"
 
 import {
 	EnpOnboardingGateResponseSchema,
+	HypervergeCapabilitiesResponseSchema,
 	HypervergeSdkCallbackInputSchema,
 	HypervergeSdkCallbackResponseSchema,
 	OnboardingProgressSchema,
@@ -31,6 +32,15 @@ export const onboardingContract = {
 		})
 		.input(SubmitOnboardingStepSchema)
 		.output(OnboardingStepResultSchema),
+
+	hypervergeCapabilities: oc
+		.route({
+			method: "GET",
+			path: "/onboarding/hyperverge/capabilities",
+			summary: "Whether the server holds Hyperverge credentials (no transaction is started)",
+			tags: ["Onboarding"],
+		})
+		.output(HypervergeCapabilitiesResponseSchema),
 
 	startHypervergeAttempt: oc
 		.route({

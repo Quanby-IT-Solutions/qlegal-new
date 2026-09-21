@@ -1,122 +1,67 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mobile/core/theme/flex_theme_config.dart';
+import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'theme_provider.g.dart';
 
-/// State class holding the current theme configuration.
-class ThemeState {
-  const ThemeState({
-    required this.themeMode,
-    required this.colorScheme,
-  });
+/// Whether a dark appearance may be selected by the user.
+///
+/// **Approved by the product owner on 2026-08-31** — Annex E open item #11, confirmed
+/// (`WN-138`).
+///
+/// It was `false` for the reason DES-03/DES-04 give: Annex A and Annex A-2 are light-only
+/// and binding under DES-01, DES-30 requires delivery in light "and **any approved** dark
+/// appearance", and shipping one unapproved would be a design deviation resolved
+/// unilaterally. `AppTheme.dark()` was built and contrast-checked throughout regardless,
+/// because `open-items.md` #11 records that FND-1 owes the dark-mode legibility check
+/// either way — which is why confirming #11 flips this constant and nothing else changes.
+///
+/// **Token pairings are not the whole check.** They prove the palette legible; they cannot
+/// see a screen that sets a colour of its own on a fixed surface, which is exactly what
+/// `WN-135` was. Raised as `WN-008`, answered here.
+const bool darkAppearanceEnabled = true;
 
-  final ThemeMode themeMode;
-  final AppColorScheme colorScheme;
-
-  /// Creates a default theme state.
-  factory ThemeState.defaults() => const ThemeState(
-        themeMode: FlexThemeConfig.defaultThemeMode,
-        colorScheme: FlexThemeConfig.defaultColorScheme,
-      );
-
-  /// Creates a copy with the given fields replaced.
-  ThemeState copyWith({
-    ThemeMode? themeMode,
-    AppColorScheme? colorScheme,
-  }) {
-    return ThemeState(
-      themeMode: themeMode ?? this.themeMode,
-      colorScheme: colorScheme ?? this.colorScheme,
-    );
-  }
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is ThemeState &&
-        other.themeMode == themeMode &&
-        other.colorScheme == colorScheme;
-  }
-
-  @override
-  int get hashCode => Object.hash(themeMode, colorScheme);
-}
-
-/// Provider for the theme state with persistence.
+/// The app's appearance selection.
+///
+/// The template this repository started from offered a six-way brand-palette picker.
+/// That is incompatible with DES-12 — there is one approved palette — so the picker is
+/// gone and only the light/dark axis remains, itself pinned by [darkAppearanceEnabled].
 @Riverpod(keepAlive: true)
 class ThemeController extends _$ThemeController {
-  late ThemeStorageService _storageService;
-
   @override
-  ThemeState build() {
-    _storageService = ref.watch(themeStorageServiceProvider);
-
-    // Load persisted preferences
-    final savedThemeMode = _storageService.getThemeMode();
-    final savedColorScheme = _storageService.getColorScheme();
-
-    return ThemeState(
-      themeMode: savedThemeMode ?? FlexThemeConfig.defaultThemeMode,
-      colorScheme: savedColorScheme ?? FlexThemeConfig.defaultColorScheme,
-    );
+  ThemeMode build() {
+    if (!darkAppearanceEnabled) return ThemeMode.light;
+    return ref.watch(themeStorageServiceProvider).getThemeMode() ??
+        ThemeMode.system;
   }
 
-  /// Sets the theme mode and persists the preference.
+  /// Sets the appearance and persists it.
+  ///
+  /// Callable only once open item #11 is confirmed; until then there is no approved
+  /// dark appearance for it to select, and a control that silently does nothing is worse
+  /// than no control (SF-26).
   Future<void> setThemeMode(ThemeMode mode) async {
-    await _storageService.setThemeMode(mode);
-    state = state.copyWith(themeMode: mode);
-  }
-
-  /// Sets the color scheme and persists the preference.
-  Future<void> setColorScheme(AppColorScheme scheme) async {
-    await _storageService.setColorScheme(scheme);
-    state = state.copyWith(colorScheme: scheme);
-  }
-
-  /// Resets all theme preferences to defaults.
-  Future<void> resetToDefaults() async {
-    await _storageService.clearPreferences();
-    state = ThemeState.defaults();
+    assert(
+      darkAppearanceEnabled,
+      'Dark appearance is not approved — Annex E open item #11 is unconfirmed. '
+      'See darkAppearanceEnabled and written-notes.md WN-008.',
+    );
+    if (!darkAppearanceEnabled) return;
+    await ref.read(themeStorageServiceProvider).setThemeMode(mode);
+    state = mode;
   }
 }
 
-/// Provider for the current theme mode.
+/// The current appearance mode.
 @riverpod
-ThemeMode themeMode(Ref ref) {
-  return ref.watch(themeControllerProvider).themeMode;
-}
+ThemeMode themeMode(Ref ref) => ref.watch(themeControllerProvider);
 
-/// Provider for the current color scheme.
+/// The shipped light theme, built from FND-1 tokens.
 @riverpod
-AppColorScheme appColorScheme(Ref ref) {
-  return ref.watch(themeControllerProvider).colorScheme;
-}
+ThemeData lightTheme(Ref ref) => AppTheme.light();
 
-/// Provider for the light theme based on the current color scheme.
+/// The dark theme — built and contrast-checked, unreachable while
+/// [darkAppearanceEnabled] is `false`. See `WN-008`.
 @riverpod
-ThemeData lightTheme(Ref ref) {
-  final colorScheme = ref.watch(appColorSchemeProvider);
-  return FlexThemeConfig.light(colorScheme);
-}
-
-/// Provider for the dark theme based on the current color scheme.
-@riverpod
-ThemeData darkTheme(Ref ref) {
-  final colorScheme = ref.watch(appColorSchemeProvider);
-  return FlexThemeConfig.dark(colorScheme);
-}
-
-/// Provider that returns a display name for the current theme mode.
-@riverpod
-String themeModeDisplayName(Ref ref) {
-  final mode = ref.watch(themeModeProvider);
-  return switch (mode) {
-    ThemeMode.system => 'System',
-    ThemeMode.light => 'Light',
-    ThemeMode.dark => 'Dark',
-    _ => 'System',
-  };
-}
+ThemeData darkTheme(Ref ref) => AppTheme.dark();

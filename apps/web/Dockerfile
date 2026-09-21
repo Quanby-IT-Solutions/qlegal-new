@@ -30,7 +30,7 @@ ARG NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M
 ARG NEXT_PUBLIC_ENABLE_LMS_INTEGRATION
 ARG NEXT_PUBLIC_WS_ORIGIN
 ARG NEXT_PUBLIC_GA_MEASUREMENT_ID
-ARG BACKEND_PROXY_ORIGIN=http://backend:3100
+ARG BACKEND_PROXY_ORIGIN=http://backend:3200
 
 # Set as environment variables for the build process
 ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
@@ -65,5 +65,5 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/public ./apps/web/public
 
-EXPOSE 3001
+EXPOSE 3201
 CMD node apps/web/server.js

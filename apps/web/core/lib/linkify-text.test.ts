@@ -8,7 +8,7 @@ describe("splitLinkifiedText", () => {
 	})
 
 	it("linkifies a standalone URL", () => {
-		const url = "http://localhost:3001/appointments/abc/enb-sign"
+		const url = "http://localhost:3201/appointments/abc/enb-sign"
 		expect(splitLinkifiedText(url)).toEqual([{ type: "link", href: url, value: url }])
 	})
 

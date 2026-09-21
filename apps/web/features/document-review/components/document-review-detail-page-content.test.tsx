@@ -40,6 +40,8 @@ const requestFixture: DocumentReviewRequest = {
 	sessionSignerSlots: [],
 	childAppointmentIds: [],
 	uploadLimitMb: 15,
+	offersOpenUntil: null,
+	offers: [],
 	respondedAt: null,
 	files: [
 		{
@@ -75,7 +77,6 @@ const socketHandlers = new Map<string, (payload: never) => void>()
 
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-	useClaimDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDocumentReviewRequestQuery: () => ({
 		data: requestData,
 		isPending: requestPending,
@@ -128,6 +129,11 @@ vi.mock("next/navigation", () => ({
 vi.mock("./document-review-quote-dialog", () => ({
 	DocumentReviewQuoteDialog: ({ open }: { open: boolean }) =>
 		open ? <div role="dialog">Quote dialog</div> : null,
+}))
+
+vi.mock("./document-review-offers-dialog", () => ({
+	DocumentReviewOffersDialog: ({ open }: { open: boolean }) =>
+		open ? <div role="dialog">Offers dialog</div> : null,
 }))
 
 vi.mock("./send-review-quote-dialog", () => ({

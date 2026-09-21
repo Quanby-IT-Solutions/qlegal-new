@@ -1,0 +1,214 @@
+import 'package:dio/dio.dart';
+
+import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
+
+/// Who the signed-in user is, for display (WIR-11, FR-SET-06, FR-NAV-04).
+///
+/// **Deliberately not part of `Session`.** AUTH-1 made the session carry an opaque
+/// `accountReference` and no email (`WN-048`), and widening it would put a name in the token
+/// store. This is a separate read with its own failure mode: a profile that cannot be
+/// fetched degrades to a neutral heading, where a session that cannot be read means signed
+/// out.
+/// Where the **server** says this account stands on identity verification (`WN-130`).
+///
+/// `IdentityStatusEnum` in the contract, verbatim. The app had no notion of it at all: it
+/// inferred "verified" from having finished onboarding, which is a different fact about a
+/// different thing, and which is true of every user who registered by email and never
+/// photographed anything.
+enum IdentityStatus {
+  unverified,
+  pending,
+  verified,
+  rejected,
+  expired;
+
+  /// **Anything unrecognised is unverified.** The default leans the safe way on purpose: a
+  /// new status the server starts sending, a typo, a null, a missing field — none of them
+  /// may add up to "this person's identity is confirmed" on a notarisation product.
+  static IdentityStatus fromWire(Object? value) => switch (value) {
+    'verified' => IdentityStatus.verified,
+    'pending' => IdentityStatus.pending,
+    'rejected' => IdentityStatus.rejected,
+    'expired' => IdentityStatus.expired,
+    _ => IdentityStatus.unverified,
+  };
+
+  /// Only `verified` is verified.
+  ///
+  /// `pending` is a check in progress, and `expired` is one that *was* passed and has since
+  /// lapsed — `identityVerificationValidityDays` is why that state exists. Both read as
+  /// "not now", and treating either as a pass is the same error as treating onboarding
+  /// completion as one.
+  bool get isVerified => this == IdentityStatus.verified;
+}
+
+class UserProfile {
+  const UserProfile({
+    required this.id,
+    required this.name,
+    required this.email,
+    this.firstName,
+    this.isEmailVerified = false,
+    this.identityStatus = IdentityStatus.unverified,
+  });
+
+  final String id;
+  final String name;
+  final String email;
+  final String? firstName;
+  final bool isEmailVerified;
+
+  /// The server's verdict on identity. Never inferred locally (`WN-130`).
+  final IdentityStatus identityStatus;
+
+  /// The name NAV-1's greeting uses — first only, per its existing rule.
+  ///
+  /// Falls back to the first word of [name] when the server sends no `firstName`, which is
+  /// optional in the contract. Never to the email: greeting someone as "maria@example.ph"
+  /// is worse than greeting them without a name.
+  String? get greetingName {
+    final String? explicit = firstName?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    final String trimmed = name.trim();
+    if (trimmed.isEmpty) return null;
+    return trimmed.split(RegExp(r'\s+')).first;
+  }
+
+  /// Reads `UserProfileSchema`. Returns null for a response missing what a profile *is*.
+  ///
+  /// An id and a name are the minimum: a card headed by a blank is worse than one headed by
+  /// the neutral fallback, because the blank looks like a bug and the fallback looks like a
+  /// decision.
+  static UserProfile? fromJson(Map<String, Object?> json) {
+    final Object? id = json['id'];
+    final Object? name = json['name'];
+    final Object? email = json['email'];
+    if (id is! String || id.isEmpty) return null;
+    if (name is! String || name.trim().isEmpty) return null;
+    return UserProfile(
+      id: id,
+      name: name.trim(),
+      email: email is String ? email : '',
+      firstName: json['firstName'] as String?,
+      isEmailVerified: json['emailVerified'] == true,
+      identityStatus: IdentityStatus.fromWire(json['identityStatus']),
+    );
+  }
+}
+
+/// Reads and updates the signed-in user's profile (WIR-11).
+abstract interface class ProfileClient {
+  Future<UserProfile> me();
+
+  /// Changes the legal name (FR-SET-06).
+  ///
+  /// Returns the profile the server now holds, not the name we sent — a screen that echoes
+  /// its own request shows the new name after a refusal.
+  Future<UserProfile> updateName(String name);
+
+  /// Creates the client profile row a new account needs (`WN-100`).
+  ///
+  /// `apps/web` calls this immediately after sign-up, and mobile did not — so an account
+  /// made on a phone arrived without the row later flows expect. Best-effort at the call
+  /// site, exactly as the web app treats it: the account exists either way.
+  Future<void> ensureClientProfile();
+
+  /// Stores the name in parts, the way registration collected it.
+  ///
+  /// Distinct from [updateName], which sends the composed display name. The server keeps
+  /// both, and guessing the parts back out of a display name is how "Dela Cruz" becomes a
+  /// middle name.
+  Future<void> updateNameParts({
+    required String firstName,
+    required String middleName,
+    required String lastName,
+  });
+}
+
+/// The shipped implementation, reachable because of BEN-1.
+class HttpProfileClient implements ProfileClient {
+  const HttpProfileClient(this._dio);
+
+  final Dio _dio;
+
+  static String get endpoint => '${ApiConstants.versionedUrl}/profile/me';
+
+  /// The route `apps/web` calls straight after sign-up.
+  static String get ensureClientEndpoint =>
+      '${ApiConstants.versionedUrl}/profile/me/ensure-client';
+
+  @override
+  Future<UserProfile> me() async => _profile(await _dio.get<Object?>(endpoint));
+
+  @override
+  Future<UserProfile> updateName(String name) async => _profile(
+    await _dio.put<Object?>(
+      endpoint,
+      // `UpdateProfileSchema` takes `name`. Only the field being changed is sent: a PUT
+      // carrying every field would overwrite anything the user changed elsewhere in
+      // between with whatever this screen last read.
+      data: <String, String>{'name': name.trim()},
+    ),
+  );
+
+  static UserProfile _profile(Response<Object?> response) {
+    final Object? body = response.data;
+    final UserProfile? parsed = body is Map<String, Object?>
+        ? UserProfile.fromJson(body)
+        : null;
+    if (parsed == null) throw FailureMapper.of(FailureKind.server);
+    return parsed;
+  }
+
+  @override
+  Future<void> ensureClientProfile() async {
+    await _dio.post<Object?>(ensureClientEndpoint);
+  }
+
+  @override
+  Future<void> updateNameParts({
+    required String firstName,
+    required String middleName,
+    required String lastName,
+  }) async {
+    await _dio.put<Object?>(
+      endpoint,
+      // Only the parts. A PUT carrying every field would overwrite whatever the user has
+      // changed elsewhere — the same reasoning `updateName` above records.
+      data: <String, String>{
+        'firstName': firstName,
+        'middleName': middleName,
+        'lastName': lastName,
+      },
+    );
+  }
+}
+
+/// Used where a profile must not be fetched.
+///
+/// **Throws rather than returning a placeholder.** SET-1's card already has a designed
+/// fallback for "we do not know who you are", and a fabricated profile would replace that
+/// honest state with a confident wrong one.
+class UnavailableProfileClient implements ProfileClient {
+  const UnavailableProfileClient();
+
+  @override
+  Future<UserProfile> me() async => throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<UserProfile> updateName(String name) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> ensureClientProfile() async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> updateNameParts({
+    required String firstName,
+    required String middleName,
+    required String lastName,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
+}

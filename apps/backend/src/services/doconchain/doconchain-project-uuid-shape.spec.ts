@@ -1,4 +1,5 @@
 import {
+	describeUnusableDoconchainProjectId,
 	isDoconchainCreateProjectUuidShape,
 	isDoconchainVaultItemUuidShape,
 	shouldSkipDoconchainProjectHttp,
@@ -30,5 +31,27 @@ describe("DocOnChain project vs vault uuid shapes", () => {
 		expect(isDoconchainCreateProjectUuidShape("")).toBe(false)
 		expect(isDoconchainCreateProjectUuidShape("short")).toBe(false)
 		expect(shouldSkipDoconchainProjectHttp("")).toBe(true)
+	})
+
+	describe("says which vendor owns a document rather than describing the string", () => {
+		it("names DocuSign, the setting, and both ways out", () => {
+			// A real envelope id from the live data, shape-wise.
+			const message = describeUnusableDoconchainProjectId("a0af2520-5b1e-4a3c-9f77-1c2d3e4f104d")
+
+			expect(message).toContain("created with DocuSign")
+			expect(message).toContain("DOCUMENT_SIGNING_PROVIDER=docusign")
+			expect(message).toContain("start a new document")
+		})
+
+		it("separates an unrecognised id from the other vendor's", () => {
+			const message = describeUnusableDoconchainProjectId("!!not an id!!")
+
+			expect(message).toContain("neither a create-project slug")
+			expect(message).not.toContain("created with DocuSign")
+		})
+
+		it("stays silent when the id is DocOnChain's own", () => {
+			expect(describeUnusableDoconchainProjectId("fXXe0MgbwOdWUKE")).toBeNull()
+		})
 	})
 })

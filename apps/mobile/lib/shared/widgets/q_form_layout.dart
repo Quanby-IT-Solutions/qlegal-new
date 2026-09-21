@@ -1,0 +1,180 @@
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/theme/app_tokens.dart';
+
+/// A form page whose primary action stays reachable with the keyboard open (SF-13).
+///
+/// SF-13: "Primary actions MUST be positioned consistently across the app and MUST remain
+/// reachable when the on-screen keyboard is open." At 100% that is nearly automatic. At
+/// 200% it is not: a two-line heading, a label, a field and a below-field error can fill
+/// the viewport on their own, and the keyboard then takes half of what is left. The
+/// action ends up below the fold with no indication it is there.
+///
+/// **ONB-4 owns the SF-13 RTM row.** FND-2 owns the scaling architecture that makes the
+/// rule satisfiable and the harness that verifies it, and supplies this layout so no
+/// screen has to solve it again (DOMAIN-MODEL §4.1 — consume, never re-implement).
+///
+/// The arrangement, and why:
+///
+/// * **Content scrolls; the action does not.** The action is pinned below the scroll view
+///   rather than placed at the end of it, so it is on screen at every scroll position.
+///   Putting it inside the scroll view is the common shape and the one that fails at
+///   200% — the user has to know to scroll to reach a button they cannot see.
+/// * **The pin sits above the keyboard inset.** `viewInsets.bottom` is added as padding,
+///   so the action rides up with the keyboard instead of behind it.
+/// * **Scrolling always works.** The content area keeps its scroll physics even when it
+///   fits, so a screen that fits at 100% and does not at 200% behaves the same way at
+///   both — SF-03's "reflow and scroll rather than shrink text".
+class QFormLayout extends StatelessWidget {
+  const QFormLayout({
+    super.key,
+    required this.children,
+    required this.primaryAction,
+    this.secondaryAction,
+    this.padding = AppLayout.pagePadding,
+  });
+
+  /// The form's content, laid out in a single column (DES-22).
+  final List<Widget> children;
+
+  /// The one primary action for this screen (DES-28), pinned and always reachable.
+  final Widget primaryAction;
+
+  /// An optional lower-weight action beneath the primary — "I'll do this later".
+  /// Pinned with it, because an escape hatch the user cannot find is not an escape hatch.
+  final Widget? secondaryAction;
+
+  final EdgeInsets padding;
+
+  /// The most of the viewport the pinned action region may take before it scrolls.
+  ///
+  /// Above this the content area would be squeezed to nothing, which trades one
+  /// unreachable thing for another.
+  static const double maxPinnedFraction = 0.6;
+
+  @override
+  Widget build(BuildContext context) {
+    final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        // **Below the notch, on every screen that uses this** (`WN-182`).
+        //
+        // A full-screen route has no `Scaffold` chrome above it and nothing else inserts
+        // the top inset, so the first child — usually the Back control — rendered under the
+        // Dynamic Island and could not be tapped. It was reported on the quote screen and
+        // was true of all 21 screens built on this layout.
+        //
+        // Top only. The pinned action already handles the keyboard inset and its own
+        // spacing, and taking the bottom inset here as well would shift every one of those
+        // screens for a problem nobody has.
+        //
+        // Safe to add even where a caller already wraps in `SafeArea`: the outer one
+        // removes the padding it consumes from the `MediaQuery` it hands down, so a nested
+        // one contributes nothing rather than doubling it.
+        return SafeArea(
+          bottom: false,
+          child: Column(
+            children: <Widget>[
+              Expanded(
+                child: SingleChildScrollView(
+                  // Always scrollable: a screen that fits at 100% and not at 200% should
+                  // not change its interaction model between the two.
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: padding,
+                  // **DES-22's cap, applied** (`WN-242`). `AppLayout.maxContentWidth`
+                  // existed and its test asserted only that it was greater than zero,
+                  // which it was while every screen stretched the full width of an iPad. A
+                  // field 1366 points wide is not a readable column, and a primary button
+                  // that wide is a target whose ends are in different hands.
+                  //
+                  // Centred, not flush left: capped-but-left-hugging puts the text where
+                  // the eye starts and the action under the other thumb.
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppLayout.maxContentWidth,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: children,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // The pinned region: a **non-flex** child, so the Column gives it its natural
+              // height and hands the remainder to the content above.
+              //
+              // It was briefly a `Flexible`, which looked equivalent and was not: `Expanded`
+              // and `Flexible` both default to flex 1, so the two split the viewport evenly
+              // and the action landed halfway down the screen, behind the keyboard. Caught
+              // by this file's own SF-13 tests.
+              //
+              // The cap and the internal scroll are what ONB-1 needed at the 3.1× guard
+              // rail: a primary button whose label wraps to three lines, above a two-line
+              // subordinate action, is taller than the viewport, and the Column then
+              // overflowed with nothing left for the content. Pinning the action is what
+              // SF-13 asks for; pinning it at any height is what breaks.
+              // The keyboard inset is applied *outside* the cap, and the cap is computed
+              // from what remains above the keyboard. Putting the inset inside the cap
+              // makes the keyboard eat the room the button needs — the region stays within
+              // its budget and the action sits just below the fold, which is the defect
+              // this whole layout exists to prevent.
+              Padding(
+                padding: EdgeInsets.only(bottom: keyboardInset),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight:
+                        (constraints.maxHeight - keyboardInset) *
+                        maxPinnedFraction,
+                  ),
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.only(
+                      left: padding.left,
+                      right: padding.right,
+                      // FND-4's persistent affordance floats bottom-right over every route.
+                      // Without this reservation it lands on top of the pinned action —
+                      // covering the one control the screen exists to offer. FND-4 owns the
+                      // number; this consumes it, so no screen has to know.
+                      // `padding.bottom` **already carries** FND-4's gutter: `SupportScope`
+                      // adds it to the bottom inset for every screen it wraps (`WN-097`).
+                      // Adding it a second time here reserved it twice and left a visible
+                      // gap under the pinned action.
+                      bottom: padding.bottom,
+                      top: AppSpacing.md,
+                    ),
+                    // The same cap as the content above it, or the action would sit
+                    // wider than the form it completes.
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppLayout.maxContentWidth,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            primaryAction,
+                            if (secondaryAction != null) ...<Widget>[
+                              const SizedBox(
+                                height: AppSizing.minNeighbourSpacing,
+                              ),
+                              secondaryAction!,
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

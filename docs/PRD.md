@@ -1,53 +1,55 @@
-# QLegal Security Remediation — PRD
+# QLegal Mobile App — PRD
 
-Source: *QLegal Monorepo — Pre-Production Security Audit* (2026-08-11, verdict NO-GO, 78 findings).
-Stack: TypeScript monorepo (NestJS backend, Next.js web, Better Auth, Drizzle/Postgres, Redis, Docker Compose + Nginx edge, Python ai-service).
+Source: *Terms of Reference v1.1* — Design and Development of the Quanby Legal ("QLegal") Mobile Application, Quanby Solutions, Inc. Delivered as the feature ticket package: **38 feature tickets · 17 epics · 3 waves**, with 12 delivery-process tickets (governance, design workstream, CI/CD, QA gates, store publication, handover) tracked in the TICKETS Appendix.
+Stack: Flutter single codebase (iOS 15+ / Android 8+) in the Client monorepo, consuming the published `/api/v1` contracts only; KYC via native provider SDK (incumbent HyperVerge); media via LiveKit; realtime via Socket.IO `/events`; payment via gateway hand-off (INT-06).
 
 ## Problem
-The audit blocks release on a small set of exploitable defects — payment settlement (PAY-01/04), a committed super-admin backdoor (AUTH-01), a bypassed network edge (INFRA-01), defeatable MFA (AUTH-02/03/04), and ungated file serving (FILE-01/02) — plus a 30-day tier of abuse-limit, PII, and supply-chain gaps. The systemic pattern: controls exist in schema/helpers but are not enforced at the point of use.
+The Philippines' Supreme Court-accredited electronic notarization platform has no mobile client, and its primary users — including senior citizens with low technology confidence — cannot complete a legal act designed around desktop assumptions. The TOR makes senior-friendliness *contractual*: SF-01..40 are acceptance criteria, senior-user testing (≥ 8 participants aged 60+, unassisted) gates milestone M6, and two binding design references (Annex A onboarding, Annex A-2 in-app) define what "correct" looks like pixel by pixel.
 
 ## Goal
-Ship the 🔴 blocking set fixed and verified (flips the audit verdict to GO), then complete the 🟠 30-day tier. Every fix lands as a vertical slice: code change + regression test that reproduces the vulnerability and proves it closed + audit/verification evidence.
+Both apps live on the App Store and Google Play under the Client's accounts (AC-N-06), with every MUST requirement traced to an owning ticket, a test, and evidence in the RTM (Annex C) — and a 68-year-old on a 3 GB-RAM Android able to notarize a document alone. Feature waves: BLOCKING → M2 (onboarding) · CORE → M3 (documents, request, home, signing) · SESSION/DELIVERY/ENGAGEMENT → M4. Milestones M5–M7 are carried by the Appendix delivery tickets (QA gates, publication, handover).
 
 ## Primary users
-Developers implementing fixes with AI assistance; the release owner verifying the blocking set; the security reviewer re-checking each finding ID.
+Senior and low-tech-confidence Filipinos notarizing documents; invited co-signers arriving by email link; QLegal support staff walking users through flows; the Client's reviewers accepting each milestone against the TOR.
 
 ## Non-goals
-- Cloud-side controls (S3 policies, IAM, ALB/TLS/WAF) — residual risk per audit scope.
-- Third-party provider behaviour (TLPE, Hyperverge, DocOnChain, LiveKit server-side).
-- The VPS deploy scripts (unauditable here).
-- 🟡 hardening-backlog items as full tickets (tracked in TICKETS.md Appendix so nothing is lost).
-- New product features. Remediation only.
+- Backend services and enablement work (bearer tokens, mobile MFA, push infrastructure, native KYC invocation — Sec. 3.5 gaps are coordinated, never worked around client-side).
+- Notary-side tooling (Sec. 3.3).
+- Legal/regulatory copy, translations, brand assets, provider credentials, store accounts — all Client-supplied (Sec. 10.1).
+- Fee computation, ENP assignment logic, OTP issuance policy — server-side.
+- Any feature not traceable to a TOR requirement ID.
+- Delivery-process work as feature tickets — governance, design workstream, CI/CD, QA gates, publication and handover run alongside the build and are tracked as the 12 Appendix tickets, keeping the feature board focused on app behavior.
 
 ## Key constraints
-- **Every fix must carry a failing-then-passing test** that encodes the exploit (e.g. a test that settles a mismatched-reference transaction must fail after PMT-1).
-- **Enforce at the shared point, not per caller** — the audit's core lesson. Gates live in shared predicates/guards/middleware, never re-implemented per endpoint.
-- **Fail closed** on ambiguity: guard errors, Redis outages on auth-class limits, missing env in production.
-- **Ordering matters for FILE-01:** scan worker + backfill (FIL-1) ships before serve-path enforcement (FIL-2), or every existing file 404s.
-- One finding-cluster per branch/PR, sized ~1–2 days.
+- **Binding designs:** Annex A + Annex A-2 govern under DES-01; non-conformance is S2 by definition (DES-36). Screens without a client design are built only after written DSG-1 approval (DES-02).
+- **One owner per requirement:** Annex C demands one RTM row per MUST; 16 shared requirements are resolved owner-vs-consumer in TICKETS §4.1. Shared capabilities (signature control, route registry, timeout service) are built once and consumed, never re-implemented.
+- **Open items block, never assume:** any `[TO BE CONFIRMED]` (Annex E) is logged with owner + needed-by date; SGN-1 cannot start before open item #24 is decided.
+- **Order is load-bearing:** LOC-1 and OBS-1 precede the first screen; AUTH-1 precedes ONB-6; NOT-1 precedes DEL-1; FND-1's tokens precede DSG-1's designs.
+- **No milestone ships with an open S1/S2**; a red pipeline is grounds for rejecting a submission (Sec. 9.1).
 
 ## Non-functional requirements
-- No production behaviour change for legitimate users except: email verification now required at signup (AUTH-07 decision) and new rate limits at documented thresholds.
-- All environment gating keys off validated `NODE_ENV`, never ad-hoc flags.
-- CI gains `pnpm audit --prod` and `pip-audit` (closing the audit's open gap).
+- Performance on the lowest tier: cold start ≤ 3.0 s, ≤ 300 ms perceived navigation, 60 fps primary flows, 30-minute video session stable on 3 GB RAM, 10 MB upload over 3 Mbps (PERF-01..09); production ≥ 99.5% crash-free, ≤ 0.47% ANR (PERF-10/11).
+- Every screen survives 200% font scale and pseudo-localisation with zero truncation (SF-03, AC-A-13); WCAG 2.1 AA evidenced (D-12).
+- Offline: list, downloaded notarized documents, retrieved help, and the hotline all work with no connectivity (NFR-OFF-04, verified by AC-N-02).
+- Security: TLS 1.2+ with pinning, Keychain/Keystore-only secrets, MASVS pass at M2 and final, per-release SBOM with no High/Critical dependencies (SEC-01..16).
 
 ## Definition of Ready
-Ticket cites its finding ID(s) and file:line targets; acceptance criteria in Given/When/Then; dependencies identified; any Flow (A/B/C) it touches is referenced.
+Ticket cites its TOR requirement ID(s); acceptance criteria in Given/When/Then; DSG-1 design approval and any blocking Annex E open item cleared; dependencies identified; screen reference attached with its tier (binding / proposed).
 
 ## Definition of Done
-Code + tests merged · acceptance criteria pass · the original exploit path demonstrably closed by a test · audit/permission checks verified · PR reviewed · finding ID(s) marked remediated in the tracking sheet · docs updated.
+The **Standard DoD** (TICKETS §3, 14 items) plus ticket-specific items: criteria signed off by the Client's focal person · tests + ≥ 70% business-logic coverage · zero lint errors/new warnings · no hard-coded strings or raw colours · 3-scale screenshots · screen-reader pass · contrast + greyscale proof · target sizing · support affordance present · help entry mapped · analytics events emitted · negative paths tested · RTM updated with evidence · conflicts raised in writing (DES-04).
 
 ## Decisions made
-**Business-fact (asked, resolved by user "use your defaults"):**
-1. **Scope = blocking + 30-day as full tickets; 🟡 backlog as titles-and-IDs appendix** — keeps the near-term board focused on unblocking release.
-2. **AUTH-07: enable real email verification** (`requireEmailVerification: true`, remove forced `emailVerified`) — the audit's preferred branch.
-3. **FILE-01: build a real ClamAV scan worker** (self-hosted container in compose) rather than enforce-with-skipped + risk acceptance — defensible for a platform serving files into a notary review queue.
-4. **PII-02: configurable per-data-class retention; 30 days for non-notarial user data; notarial records excluded from automated purge pending legal review** (stated explicitly in PRV-4).
+**Business-fact (resolved with the Client):**
+1. **Annex A-2 supplied and made binding** — the client's 11-screen in-app design was rebranded (colour + logo only, layout untouched) and now governs; QA-1 conformance extends from 10 to 21 screens.
+2. **Navigation = Annex A-2's pattern** — the earlier proposed 5-tab bar with centre Notarize action is superseded; proposed screens are corrected during DSG-1 approval.
+3. **Signing flow shape awaits open item #24** — distinct service vs REQ-1 variant is a Client determination; SGN-1 and its designs are blocked, tracked in the GOV-1 risk register.
+4. **Browse-only intent (d) defers verification** — exploration lands on Home; verification resumes at the correct step when a real transaction starts (FR-NAV-04/05).
 
-**Notable auto-resolved best-practice calls:**
-- Ticket keys (PMT/ATH/EDG/THR/FIL/CFG/PRV/VAL) are distinct from audit finding IDs so "AUTH-03" always means the finding and "ATH-3" the ticket.
-- Findings sharing one root cause or one file are merged into one ticket (e.g. PAY-01+PAY-04+HOOK-04; FILE-04+FILE-05; PII-03+PII-04), mirroring the audit's own roadmap groupings.
-- Build order = the audit's 🔴 roadmap order 1–12, then 30-day by dependency.
-- FIL-1 before FIL-2 (worker + backfill before enforcement) to avoid bricking existing files; existing rows backfilled `skipped`.
-- SEC-04, CFG quick wins kept in Wave 2 per the audit's own tiering even though they are <1-day changes — the blocking wave stays exactly the audit's blocking set.
-- Actor phrasing uses the platform's real enforcement vocabulary (`admin` / `super_admin` platform roles and named guards), since this codebase enforces roles via guards, not permission keys.
+**Notable structural calls:**
+- **Feature/delivery split:** the ticket set contains only app features; the 12 delivery-process tickets (GOV, DSG, REL, QA, OBS-2, HRD-2, CLO) live in the Appendix with resolvable IDs, since feature tickets gate on them ("DSG-1 approval", "per REL-1").
+- QA-1/2/4/5 run as **recurring wave gates** alongside the feature waves, not end-of-project activities; QA-3 carries a mandatory senior re-test.
+- QA-5 (Appendix) owns D-09, the end-to-end journey (AC-F-02), negative paths (AC-F-03) and the named UAT engineer — feature tickets carry the behaviors; the test plan has one owner.
+- OBS and HRD each split app-side vs process: OBS-1 instrumentation and HRD-1 in-app controls are feature tickets in the blocking wave (NFR-REL-06, SEC-13); OBS-2 dashboards and HRD-2 assessments/SBOM are Appendix delivery work.
+- Cross-cutting rules centralised via FR-GEN-11: FND-1 owns sizing/spacing/gesture/confirmation, FND-6 owns the SF-23 timeout extension.
+- Ticket keys (GOV/FND/DSG/LOC/OBS/ONB/AUTH/NAV/DOC/REQ/SGN/INV/VID/DEL/NOT/SET/SUP/OPS/HRD/QA/REL/CLO) are distinct from TOR requirement IDs, so "FR-NAV-01" always means the requirement and "NAV-1" the ticket.

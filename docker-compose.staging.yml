@@ -36,6 +36,42 @@ services:
           memory: 512M
     restart: unless-stopped
   # ----------------------------------------------------------
+  # Document converter (Gotenberg / LibreOffice) — `WN-173`, DOC-1
+  # ----------------------------------------------------------
+  # Word documents are converted to PDF on upload: an ENP cannot annotate, stamp or sign a
+  # .docx, and the mobile viewer cannot render one. LibreOffice renders the document as
+  # written — tables, images, signature blocks, layout — and reads the legacy .doc that no
+  # text extractor in this stack can open at all.
+  #
+  # The backend uses it only when DOCUMENT_CONVERTER_URL is set. Unset, the original file is
+  # stored unchanged and a warning is logged; there is deliberately no lossy fallback.
+  #
+  # `expose`, never `ports`: it renders arbitrary documents with LibreOffice and has no
+  # authentication of its own, so it is reachable from the backend over the compose network
+  # and from nowhere else.
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: staging-gotenberg
+    command: ["gotenberg", "--api-port=3202"]
+    expose:
+      - "3202"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3202/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+        reservations:
+          cpus: "0.25"
+          memory: 512M
+    restart: unless-stopped
+
+  # ----------------------------------------------------------
   # Edge reverse proxy (Socket.IO → Nest, everything else → Next)
   # ----------------------------------------------------------
   edge:
@@ -65,13 +101,13 @@ services:
     image: ${ECR_REGISTRY}/${ECR_REPOSITORY_WEB}:${IMAGE_TAG:-latest}
     container_name: staging-web
     expose:
-      - "3001"
+      - "3201"
     environment:
       - NODE_ENV=production
-      - PORT=3001
-      - INTERNAL_API_BASE_URL=http://backend:${BACKEND_PORT:-3100}/api
+      - PORT=3201
+      - INTERNAL_API_BASE_URL=http://backend:${BACKEND_PORT:-3200}/api
       # RSC talks to Nest on the Docker network. Browser `/api` is split at nginx, not via Next rewrites.
-      - BACKEND_PROXY_ORIGIN=http://backend:${BACKEND_PORT:-3100}
+      - BACKEND_PROXY_ORIGIN=http://backend:${BACKEND_PORT:-3200}
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
       - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
       - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION}
@@ -91,10 +127,10 @@ services:
     image: ${ECR_REGISTRY}/${ECR_REPOSITORY_BACKEND}:${IMAGE_TAG:-latest}
     container_name: staging-backend
     expose:
-      - "${BACKEND_PORT:-3100}"
+      - "${BACKEND_PORT:-3200}"
     environment:
       - NODE_ENV=production
-      - PORT=${BACKEND_PORT:-3100}
+      - PORT=${BACKEND_PORT:-3200}
       - DATABASE_URL=${DATABASE_URL}
       - CORS_ORIGINS=${CORS_ORIGINS}
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
@@ -184,7 +220,7 @@ services:
           "--no-verbose",
           "--tries=1",
           "--spider",
-          "http://localhost:${BACKEND_PORT:-3100}/api/v1/health/ready",
+          "http://localhost:${BACKEND_PORT:-3200}/api/v1/health/ready",
         ]
       interval: 30s
       timeout: 10s
@@ -221,6 +257,7 @@ services:
       - S3_FORCE_PATH_STYLE=${S3_FORCE_PATH_STYLE:-true}
       - RESEND_API_KEY=${RESEND_API_KEY:-}
       - RESEND_FROM_EMAIL=${RESEND_FROM_EMAIL:-}
+      - DOCUMENT_CONVERTER_URL=http://gotenberg:3202
       - CLAMAV_HOST=clamav
       - CLAMAV_PORT=3310
       - FILE_SCAN_OPERATOR_EMAIL=${FILE_SCAN_OPERATOR_EMAIL:?FILE_SCAN_OPERATOR_EMAIL must be set}

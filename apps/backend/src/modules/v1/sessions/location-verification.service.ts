@@ -77,6 +77,41 @@ export class LocationVerificationService {
 
 		await this.assertAppointmentAccess(ctx.userId, input.appointmentId, ctx)
 
+		// **The local bypass, on the switch the token gate already honours.**
+		//
+		// `SESSION_DEV_RELAX_LOCATION` short-circuited only `getRecentAllowedLocationAudit`,
+		// so the join token was minted without a check while this endpoint still ran the
+		// whole battery — GPS accuracy, ip-api, proxycheck, Google geocode, Nominatim — on a
+		// developer machine that has none of the keys and no GPS. The result was a lobby that
+		// let you in and a log full of `REQUEST_DENIED` and `VPN_CHECK_UNAVAILABLE` from
+		// checks whose answer was already being ignored downstream.
+		//
+		// **Double-guarded, and it stays that way.** `NODE_ENV === "development"` as well as
+		// the flag, which is the same pair every other `SESSION_DEV_RELAX_*` uses. This is a
+		// compliance gate — RON requires the parties to be in the jurisdiction — so it must be
+		// impossible to reach in a deployed environment even if the flag leaks into an env
+		// file.
+		//
+		// **Access is still asserted, above.** A developer testing the wrong appointment
+		// should be told so; that check is a local database read and not the thing being
+		// relaxed.
+		//
+		// **No audit row is written.** The real path records `session_location_verify` as
+		// evidence, and a synthetic "allowed, in PH" row would be a false entry in an audit
+		// trail that exists to be believed. The token gate synthesises its answer in memory
+		// for the same reason.
+		if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_LOCATION === "true") {
+			this.log.warn(
+				`LOCATION_DEV_RELAXED userId=${ctx.userId} appointmentId=${input.appointmentId} ` +
+					`— SESSION_DEV_RELAX_LOCATION is on, so no GPS, IP or geocode check was made`
+			)
+			return {
+				allowed: true,
+				reason: "in_philippines",
+				details: { isInPhilippines: true, countryCode: "PH" },
+			}
+		}
+
 		const { latitude, longitude, accuracyMeters, appointmentId } = input
 		const userId = ctx.userId
 		const role = mapRoleForLocation(ctx.role)
@@ -353,6 +388,19 @@ export class LocationVerificationService {
 	}
 
 	async checkVpn(req: Request, browserPublicIp?: string): Promise<CheckVpnResult> {
+		// Relaxed with the same switch, for the same reason: the lobby calls this separately,
+		// and leaving it live would keep ip-api and proxycheck being asked about a loopback
+		// address whose answer the relaxed lobby ignores. `checked: false` is the honest
+		// shape — it is what the endpoint already returns when it could not determine an IP,
+		// so no caller has to learn a new state.
+		if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_LOCATION === "true") {
+			return {
+				checked: false,
+				isVpn: false,
+				message: "VPN check relaxed for local development",
+			}
+		}
+
 		const effective = resolveEffectiveClientIp(req, browserPublicIp)
 		const clientIp = effective.ip
 

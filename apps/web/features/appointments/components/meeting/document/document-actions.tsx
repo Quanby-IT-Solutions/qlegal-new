@@ -15,6 +15,7 @@ import type {
 import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { env } from "@/env"
 
 import {
 	useListMeetingDocumentSignerAssignmentsQuery,
@@ -215,6 +216,27 @@ export const DocumentActions = React.memo(function DocumentActions({
 		!allSignersDone &&
 		Boolean(onPlotClick)
 
+	// **A failing signer query used to be indistinguishable from a pending one** (`WN-224`).
+	//
+	// Every gate on this card reads `signersResult`, and a failed query leaves that
+	// `undefined` — so `plotCompleted` reads false, `Plot Signature Fields` stays on screen,
+	// and the card looks exactly as it does before plotting. It cost an afternoon: the
+	// server was answering 400 to this query the whole time (a `z.boolean()` input on a GET
+	// route, arriving as the string `"true"`), the database was correct, and nothing on
+	// screen or in any log said the request had failed at all.
+	//
+	// So the failure is now stated rather than absorbed. The console line is for whoever is
+	// debugging; the sentence below it is for the ENP, who otherwise sits pressing a button
+	// that cannot work.
+	React.useEffect(() => {
+		if (env.NODE_ENV === "production" || !signersQ.isError) return
+		// eslint-disable-next-line no-console -- names the failing query for the next person
+		console.error(
+			`[qlegal] listMeetingDocumentSigners failed for document ${documentId}:`,
+			signersQ.error
+		)
+	}, [documentId, signersQ.error, signersQ.isError])
+
 	const handleSignersChange = React.useCallback(
 		async (
 			userIds: string[],
@@ -256,6 +278,14 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const plotLoading = isPlottingThisDocument
 
 	const statusMessage = React.useMemo(() => {
+		// **Said first, because everything below it is a guess when this is true** (`WN-224`).
+		// The other sentences describe signing state read out of `signersResult`; if that
+		// query failed there is no state to describe, and picking one of them would tell the
+		// ENP something the app does not know. The queue retries on its own, so this reads as
+		// a wait rather than an instruction.
+		if (signersQ.isError) {
+			return "Could not read this document's signing status. Retrying — if this persists, reload the page."
+		}
 		if (declined) {
 			return "A recipient declined this document in DocOnChain. It is not signed. Recreate the signing project to continue."
 		}
@@ -311,6 +341,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		presignedEnpDoconchain,
 		signingComplete,
 		signerUserIds.length,
+		signersQ.isError,
 		signersStatusLoading,
 		userNotInSignerList,
 	])

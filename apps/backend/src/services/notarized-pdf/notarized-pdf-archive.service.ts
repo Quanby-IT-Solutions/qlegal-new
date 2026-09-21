@@ -13,6 +13,7 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+import { isDocusignEnvelopeIdShape } from "@/services/docusign/lib/docusign-envelope-id"
 import { db } from "@/common/database/database.client"
 import { doconchainOrgEmailFallback, usesDocusignForLiveSigning } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
@@ -33,9 +34,60 @@ import {
 
 import { IntegratedNotarizedBundleService } from "./integrated-notarized-bundle.service"
 
-const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000, 120_000, 180_000]
-/** View/Download — same wait/archive loop for every QuickSign document (doc 1, doc 2, …). */
-const VIEW_RESOLVE_RETRY_DELAYS_MS = ARCHIVE_RETRY_DELAYS_MS.slice(0, 6)
+export const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000, 120_000, 180_000]
+/**
+ * View/Download — the wait a *person* is sitting through, which is not the wait a background
+ * job can afford.
+ *
+ * **Patience belongs in the archive job, not inside a request.** At six entries this slept
+ * 166s before answering, on top of a 9-page vault scan per token candidate — and the browser
+ * then repeated the whole thing up to three times, because neither side knows the other is
+ * retrying. The ENP saw a button that span for minutes and then said "not published yet", a
+ * sentence that would have been just as true, and far more useful, after ten seconds.
+ *
+ * Three entries is 11s: long enough to catch a seal that lands moments after signing, short
+ * enough that "not yet" arrives while the user is still looking at it. `runArchiveJob` keeps
+ * the full ladder out to three minutes, where waiting costs nobody anything.
+ */
+export const VIEW_RESOLVE_RETRY_DELAYS_MS = ARCHIVE_RETRY_DELAYS_MS.slice(0, 3)
+
+/**
+ * What the resolve actually found, so a 425 can say why instead of only that.
+ *
+ * **One distinction carries almost all the value**: did the vault hand us bytes we then
+ * refused, or hand us nothing at all? Those are opposite faults — the first is ours, a
+ * heuristic refusing a real instrument; the second is upstream, a document DocOnChain has
+ * not sealed. "Not published yet" reads identically in both cases, which is how a seal
+ * gate and an unfinished plotting step can each be mistaken for the other for days.
+ */
+export type NotarizedResolveDiag = {
+	/** DocOnChain access tokens we managed to mint (0 means we never got to ask). */
+	tokens: number
+	/** The vault returned a non-empty PDF at least once. */
+	sawBytes: boolean
+	/** …and we refused it. With `sawBytes`, this says the fault is on our side of the line. */
+	refusedBytes: boolean
+	/** A stored S3 copy existed but did not satisfy the seal check. */
+	storedRefused: boolean
+}
+
+export function newNotarizedResolveDiag(): NotarizedResolveDiag {
+	return { tokens: 0, sawBytes: false, refusedBytes: false, storedRefused: false }
+}
+
+/** The one-line summary that goes in the log and in the refusal body. */
+export function describeNotarizedResolveDiag(d: NotarizedResolveDiag): string {
+	if (d.sawBytes && d.refusedBytes) {
+		return "the vault returned a PDF that failed our seal check — the document may be sealed while we refuse it"
+	}
+	if (d.tokens === 0) {
+		return "no DocOnChain access token could be minted for the ENP or org email — we never reached the vault"
+	}
+	if (d.storedRefused) {
+		return "a stored copy exists but is not a sealed copy, and the vault returned nothing"
+	}
+	return "DocOnChain returned no sealed PDF — nothing has been published for this project yet"
+}
 /** Meeting poll: skip heavy DocOnChain vault probes between attempts. */
 const NOTARIZED_PROBE_COOLDOWN_MS = 45_000
 
@@ -170,7 +222,7 @@ export class NotarizedPdfArchiveService {
 
 		let bytes = pdf
 		if (!bytes?.length) {
-			if (usesDocusignForLiveSigning(row.signingMode)) {
+			if (this.readsFromDocusign(row.signingMode, row.doconchainProjectUuid)) {
 				try {
 					bytes = await this.docusign.downloadCombinedPdf(row.doconchainProjectUuid.trim())
 				} catch (e) {
@@ -199,7 +251,9 @@ export class NotarizedPdfArchiveService {
 			}
 		}
 		if (!bytes?.length) return null
-		if (usesDocusignForLiveSigning(row.signingMode)) {
+		// Judged by the vendor the bytes actually came from: a DocOnChain document fetched above
+		// must clear DocOnChain's seal rules, not DocuSign's bare validity check.
+		if (this.readsFromDocusign(row.signingMode, row.doconchainProjectUuid)) {
 			if (!this.isValidPdfBuffer(bytes)) return null
 		} else if (
 			pdfLooksLikeDoconchainCertificateOfCompletion(bytes) ||
@@ -326,7 +380,7 @@ export class NotarizedPdfArchiveService {
 	 */
 	async awaitResolvedNotarizedPdfBytes(
 		quicksignProjectId: string,
-		opts?: { beforeAttempt?: () => Promise<void> }
+		opts?: { beforeAttempt?: () => Promise<void>; diag?: NotarizedResolveDiag }
 	): Promise<Buffer | null> {
 		for (const delay of VIEW_RESOLVE_RETRY_DELAYS_MS) {
 			if (delay > 0) await sleep(delay)
@@ -361,6 +415,7 @@ export class NotarizedPdfArchiveService {
 
 			const fromDc = await this.resolveNotarizedPdfBytes(row, projectUuid, {
 				requireReadableSeal,
+				diag: opts?.diag,
 			})
 			if (fromDc?.length) return fromDc
 
@@ -623,8 +678,10 @@ export class NotarizedPdfArchiveService {
 			)
 		}
 
+		const diag = newNotarizedResolveDiag()
 		const pdfBytes = await this.awaitResolvedNotarizedPdfBytes(quicksignProjectId, {
 			beforeAttempt: opts?.beforeResolveAttempt,
+			diag,
 		})
 
 		if (pdfBytes?.length) {
@@ -633,14 +690,41 @@ export class NotarizedPdfArchiveService {
 			return
 		}
 
+		// **The sentence stays; the reason travels beside it.** "Not published yet" is the right
+		// thing to tell a signer either way, but on its own it cannot tell an unsealed document
+		// from a sealed one we refused — and those need opposite fixes. `reason` is for whoever
+		// has to act on it, not for the person reading the card.
+		const reason = describeNotarizedResolveDiag(diag)
+
+		// **Name the vendor that actually holds this document.** This said "DocOnChain" whatever
+		// the truth was, including on a `docusign` deployment where DocuSign owns the envelope —
+		// so the one sentence the ENP sees pointed at the wrong vendor, and every investigation it
+		// started went looking down the wrong path. The vendor is not a detail here: it decides
+		// which system is asked, which failure is possible, and who can fix it.
+		const vendor = this.readsFromDocusign(row.signingMode, row.doconchainProjectUuid)
+			? "DocuSign"
+			: "DocOnChain"
+		const sentence = `${vendor} has not published the sealed notarized PDF yet. Wait a moment and try View again.`
+
+		this.log.warn(
+			`Notarized PDF not ready project=${quicksignProjectId} vendor=${vendor}: ${reason} ` +
+				`[tokens=${diag.tokens} sawBytes=${diag.sawBytes} refusedBytes=${diag.refusedBytes} ` +
+				`storedRefused=${diag.storedRefused}]`
+		)
+
 		throw new HttpException(
 			{
-				message:
-					"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
+				message: sentence,
+				// **Top level, not under `error.details`.** `HttpExceptionFilter` builds its
+				// response from this object's own keys and lifts only `error.code` out of a nested
+				// error — anything sitting under `error.details` is dropped before it reaches the
+				// wire. The first version of this put them there, so the diagnosis existed on the
+				// server and never once arrived in a browser.
+				reason,
+				vendor,
 				error: {
 					code: "NOTARIZED_PDF_NOT_READY",
-					message:
-						"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
+					message: sentence,
 				},
 			},
 			425
@@ -649,6 +733,23 @@ export class NotarizedPdfArchiveService {
 
 	private isValidPdfBuffer(bytes: Buffer | null | undefined): bytes is Buffer {
 		return Boolean(bytes?.length && bytes.subarray(0, 4).toString("ascii") === "%PDF")
+	}
+
+	/**
+	 * Whether DocuSign is the vendor to ask about this document.
+	 *
+	 * **Both halves, never the env var alone.** `DOCUMENT_SIGNING_PROVIDER` is deployment-wide,
+	 * but `doconchain_project_uuid` holds whichever vendor's id created the row, so the switch
+	 * says "DocuSign" for documents DocuSign has never heard of. Asking it anyway gets a
+	 * malformed-GUID refusal that every call site here swallows, and the document then reads as
+	 * absent rather than as belonging to someone else.
+	 */
+	private readsFromDocusign(
+		signingMode: string | null | undefined,
+		projectUuid: string | null | undefined
+	): boolean {
+		if (!usesDocusignForLiveSigning(signingMode)) return false
+		return isDocusignEnvelopeIdShape((projectUuid ?? "").trim())
 	}
 
 	private async clearInvalidStoredNotarizedPdf(projectId: string): Promise<void> {
@@ -689,7 +790,7 @@ export class NotarizedPdfArchiveService {
 			}
 		}
 
-		if (usesDocusignForLiveSigning(row.signingMode)) {
+		if (this.readsFromDocusign(row.signingMode, projectUuid)) {
 			try {
 				const status = await this.docusign.getEnvelopeStatus(projectUuid)
 				const ready = status.status === "completed" || status.status === "signed"
@@ -770,7 +871,7 @@ export class NotarizedPdfArchiveService {
 			signingMode?: string | null
 		},
 		projectUuid: string,
-		opts?: { skipStoredCopy?: boolean; requireReadableSeal?: boolean }
+		opts?: { skipStoredCopy?: boolean; requireReadableSeal?: boolean; diag?: NotarizedResolveDiag }
 	): Promise<Buffer | null> {
 		const sealOpts = { requireReadableSeal: opts?.requireReadableSeal }
 
@@ -778,10 +879,18 @@ export class NotarizedPdfArchiveService {
 			try {
 				const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
 				if (this.isCompletedNotarizedPdfBytes(stored, sealOpts)) return stored
-				if (this.isValidPdfBuffer(stored)) {
-					await this.clearInvalidStoredNotarizedPdf(row.id)
-				}
+				if (this.isValidPdfBuffer(stored) && opts?.diag) opts.diag.storedRefused = true
+				// **Not accepted is not the same as not worth keeping.** Dropping the reference here
+				// made a read path do a write: a copy that is merely unfinished — an acknowledgment
+				// form whose Doc./Page./Book. lines are still blank hard-fails above — was deleted on
+				// every View, re-fetched over a 9-page vault scan, re-archived, and deleted again on
+				// the next View. The cache could never warm, so every View paid full price.
+				//
+				// The rejection already did its job: these bytes are not served. `archiveQuicksignProjectPdf`
+				// re-validates before it trusts the reference, so leaving it costs one S3 read and
+				// saves the scan once a sealed copy does land.
 			} catch {
+				// Unreadable is different — the reference points at nothing, so it is genuinely stale.
 				await this.clearInvalidStoredNotarizedPdf(row.id).catch(() => undefined)
 			}
 		}
@@ -790,7 +899,19 @@ export class NotarizedPdfArchiveService {
 			this.scheduleArchiveToS3(row.id, { force: true })
 		}
 
-		if (usesDocusignForLiveSigning(row.signingMode)) {
+		// **The vendor that owns the document decides the read, not the env var.**
+		// `usesDocusignForLiveSigning` is a deployment-wide switch, but both vendors write into
+		// `doconchain_project_uuid` (`docusign-envelope-id.ts`), so on a `docusign` deployment a
+		// DocOnChain-created document was handed to DocuSign, refused as a malformed GUID, and
+		// the `return null` below ended the resolve — without ever asking the vault that actually
+		// holds the instrument. Six attempts of that is a 425, and the ENP sees a View that loads
+		// forever rather than a document.
+		//
+		// `4f04dfea` guarded the same mismatch at `getEnvelopeStatus`, the signer-facing read, and
+		// called provider switching symmetric; this read was the half it missed. Deciding by id
+		// shape keeps DocuSign documents on DocuSign and sends DocOnChain documents down the
+		// DocOnChain path below, unchanged.
+		if (this.readsFromDocusign(row.signingMode, projectUuid)) {
 			try {
 				const fromDs = await this.docusign.downloadCombinedPdf(projectUuid)
 				if (this.isValidPdfBuffer(fromDs)) return fromDs
@@ -803,6 +924,13 @@ export class NotarizedPdfArchiveService {
 			return null
 		}
 
+		if (usesDocusignForLiveSigning(row.signingMode)) {
+			this.log.warn(
+				`Notarized PDF resolve: project=${projectUuid} is not a DocuSign envelope id ` +
+					`(DOCUMENT_SIGNING_PROVIDER=docusign) — reading it from DocOnChain, which created it`
+			)
+		}
+
 		const [enp] = await db
 			.select({ email: users.email })
 			.from(enpProfiles)
@@ -812,6 +940,7 @@ export class NotarizedPdfArchiveService {
 		if (!enp?.email?.trim()) return null
 
 		const tokens = await this.listDoconchainTokenCandidates(enp.email)
+		if (opts?.diag) opts.diag.tokens = tokens.length
 		if (!tokens.length) {
 			this.log.warn("Notarized PDF resolve: no DocOnChain token (ENP or org email)")
 			return null
@@ -825,7 +954,46 @@ export class NotarizedPdfArchiveService {
 					tryVault: true,
 					forceVaultScan: true,
 				})
+				// Read before the type guards below narrow `fromDc` out of existence.
+				const vaultByteCount = fromDc?.length ?? 0
+				if (vaultByteCount > 0 && opts?.diag) opts.diag.sawBytes = true
 				if (this.isCompletedNotarizedPdfBytes(fromDc, sealOpts)) return fromDc
+
+				// **Vault bytes are DocOnChain's published sealed copy, and are trusted as such** —
+				// the standing DocuSign's combined PDF already has above, where `isValidPdfBuffer`
+				// alone is enough. The strict scan has two ways to say yes and a sealed document can
+				// fail both: `pdfBinarySample` reads raw latin1 and never inflates a stream, so seal
+				// text compressed by DocOnChain is invisible to it, and `document_password` is sent
+				// only at project creation — a project created without one has no `/Encrypt` to fall
+				// back on and can never be given one afterwards. That pair rejected a genuinely
+				// notarized instrument on every attempt, permanently, and it reaches the ENP as a
+				// View that never finishes rather than as an error.
+				//
+				// Not "accept anything": the relaxed check still rejects the shapes that matter —
+				// the audit Certificate of Completion, the blank notarial template, and the
+				// qLegal-footer interim copy. Logged when it is what let the document through,
+				// because a missing `document_password` is a real provisioning fault and this is
+				// the point where it would otherwise go quiet.
+				if (sealOpts.requireReadableSeal && this.isCompletedNotarizedPdfBytes(fromDc, {})) {
+					this.log.warn(
+						`Notarized PDF accepted from DocOnChain vault on published-source trust ` +
+							`project=${projectUuid} — no scannable seal block and no /Encrypt ` +
+							`(check document_password provisioning for this project)`
+					)
+					return fromDc
+				}
+
+				// Bytes arrived and we turned them down. Recorded rather than inferred, because from
+				// the outside this is indistinguishable from DocOnChain having sealed nothing — and
+				// the two call for opposite fixes.
+				if (vaultByteCount > 0) {
+					if (opts?.diag) opts.diag.refusedBytes = true
+					this.log.warn(
+						`Notarized PDF resolve refused vault bytes project=${projectUuid} ` +
+							`(${vaultByteCount}B) — failed the seal check, so the document is treated as ` +
+							`unpublished. If it is in fact sealed, the heuristic is what is wrong here.`
+					)
+				}
 			} catch (error) {
 				const msg = error instanceof Error ? error.message : String(error)
 				this.log.warn(

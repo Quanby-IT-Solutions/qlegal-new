@@ -1,0 +1,15 @@
+{
+	"$comment": [
+		"FND-3 / SF-30 accessibility baseline — see scripts/mobile/a11y-lint.mjs.",
+		"",
+		"Every entry is Turbo Template scaffolding that NAV-1 removes (risk R-12). Keys are",
+		"RULE|FILE. The list may shrink freely (`--update`); it may not grow without deleting",
+		"an entry first.",
+		"",
+		"The shared spine — lib/core, lib/shared/widgets — may never appear here."
+	],
+	"entries": {
+		"untooltipped-icon-button|lib/features/auth/presentation/screens/login_screen.dart": 1,
+		"untooltipped-icon-button|lib/features/auth/presentation/screens/register_screen.dart": 2
+	}
+}

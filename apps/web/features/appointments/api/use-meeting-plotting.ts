@@ -136,10 +136,22 @@ export function useMeetingPlotting(meetingId: string) {
 					documentId,
 				})) as { plotCompletedAt?: string | null }
 				const plotCompletedAt = result.plotCompletedAt ?? new Date().toISOString()
-				queryClient.setQueryData(
-					api.session.listMeetingDocumentSigners.key({
-						input: { meetingId, documentId },
-					}),
+				// `setQueriesData`, not `setQueryData`. The signers query is registered with
+				// `input: { meetingId, documentId, awaitDoconchainSync: true }`, while this key
+				// omits `awaitDoconchainSync` and `type`. `setQueryData` matches the key *hash
+				// exactly*, so the write landed on an entry that does not exist — and its
+				// updater returns `current` (undefined) when there is none, so nothing was even
+				// created. The optimistic update was a guaranteed no-op, and the UI only caught
+				// up on the refetch below.
+				//
+				// The filter form partial-matches instead, so it patches every input variant of
+				// this query rather than the one this call site happens to guess.
+				queryClient.setQueriesData(
+					{
+						queryKey: api.session.listMeetingDocumentSigners.key({
+							input: { meetingId, documentId },
+						}),
+					},
 					(current: { plotCompletedAt?: string | null } | undefined) =>
 						current ? { ...current, plotCompletedAt } : current
 				)
@@ -220,11 +232,26 @@ export function useMeetingPlotting(meetingId: string) {
 			if (data.meetingId && data.meetingId !== meetingId) return
 			const documentId = data.documentId ?? plotPopupDocumentIdRef.current
 			if (!documentId) return
+			// DocuSign returns to the same address for every ending, and only `send` put the
+			// envelope out — Save, Cancel and Discard did not. Without this check the sender
+			// view being *cancelled* was recorded as plotting complete, and
+			// `markMeetingDocumentPlotComplete` then sends the envelope on the server. The
+			// signing path has always checked this; the plot path never did.
+			if (data.succeeded === false) {
+				plotMarkTriggeredRef.current = false
+				plotPopupDocumentIdRef.current = null
+				clearPlotWatchers()
+				toast.error(
+					"DocuSign closed without sending the document. Signature fields were not saved — try Plot Signature Fields again."
+				)
+				void refetchDocumentSigners(documentId)
+				return
+			}
 			void finishPlotAfterDocuSignReturn(documentId)
 		}
 		window.addEventListener("message", onMessage)
 		return () => window.removeEventListener("message", onMessage)
-	}, [finishPlotAfterDocuSignReturn, meetingId])
+	}, [clearPlotWatchers, finishPlotAfterDocuSignReturn, meetingId, refetchDocumentSigners])
 
 	const openDoconchainPlotting = React.useCallback(
 		async (documentId: string, pendingTab: Window) => {

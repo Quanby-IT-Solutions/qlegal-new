@@ -27,6 +27,8 @@ import type {
 	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
 	AdminListChatbotKnowledgeResult,
+	AdminListCtcRequestsInput,
+	AdminListCtcRequestsResult,
 	AdminListEnpPartnerApplicationsInput,
 	AdminListEnpPartnerApplicationsResult,
 	AdminListPartnerOrdersInput,
@@ -834,6 +836,15 @@ export function useSoftDeleteAdminSubOrgMutation() {
 export function useAdminRegistryOversightQuery() {
 	return useQuery<AdminRegistryOversightEntry[]>({
 		...api.admin.registryOversight.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminCtcRequestsQuery(input: AdminListCtcRequestsInput) {
+	return useQuery<AdminListCtcRequestsResult>({
+		...api.admin.listCtcRequests.queryOptions({
+			input,
 			staleTime: 30 * 1000,
 		}),
 	})

@@ -40,11 +40,11 @@ export const env = createEnv({
 		/** Google Maps (Static Map / JS) — browser key, HTTP referrer–restricted in Google Cloud. */
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
 		// Public URLs
-		NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3001"),
+		NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3201"),
 		NEXT_PUBLIC_TERMS_URL: optionalUrl,
 		NEXT_PUBLIC_PRIVACY_URL: optionalUrl,
 		/** Browser hits this origin + `/api` (Next dev proxies to Nest — see `next.config.ts` rewrites). */
-		NEXT_PUBLIC_API_BASE_URL: z.url().default("http://localhost:3001/api"),
+		NEXT_PUBLIC_API_BASE_URL: z.url().default("http://localhost:3201/api"),
 		/** Override Socket.IO base URL (no path). Dev default: same tab origin so `/socket.io` can proxy through Next. */
 		NEXT_PUBLIC_WS_ORIGIN: optionalUrl,
 		NEXT_PUBLIC_API_VERSION: z.string().default("v1"),

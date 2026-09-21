@@ -5,6 +5,7 @@ import {
 	pdfHasDoconchainNotarialSeal,
 	pdfHasDoconchainSealedExportEvidence,
 } from "./doconchain-sealed-pdf-heuristic"
+import { pdfBufferLooksEncrypted } from "./decrypt-doconchain-pdf"
 
 describe("looksLikePdfMissingDoconchainNotarialSeal", () => {
 	it("flags interim PDFs with blank notarial template lines", () => {
@@ -57,5 +58,29 @@ describe("looksLikePdfMissingDoconchainNotarialSeal", () => {
 		const compressedLike = Buffer.from(`%PDF-1.4\n/Filter/FlateDecode\n`)
 		expect(isAcceptableSealedNotarizedPdf(compressedLike, false)).toBe(false)
 		expect(isAcceptableSealedNotarizedPdf(compressedLike, true)).toBe(true)
+	})
+
+	it("a sealed PDF can fail both strict routes at once, which is why the vault is trusted", () => {
+		// The shape that stalled registry View on a real notarization: DocOnChain compressed the
+		// seal text out of latin1 reach, and the project carried no `document_password`, so there
+		// was no `/Encrypt` either. Both strict acceptance routes say no — and they keep saying no
+		// on every retry, because neither condition can change after the project is created.
+		const compressedUnencrypted = Buffer.from(`%PDF-1.4\n/Filter/FlateDecode\n/Type /Page\n`)
+
+		expect(pdfHasDoconchainNotarialSeal(compressedUnencrypted)).toBe(false)
+		expect(pdfBufferLooksEncrypted(compressedUnencrypted)).toBe(false)
+		expect(pdfHasDoconchainSealedExportEvidence(compressedUnencrypted)).toBe(false)
+
+		// Trusting the published source is what makes it viewable…
+		expect(isAcceptableSealedNotarizedPdf(compressedUnencrypted, true)).toBe(true)
+
+		// …and trust is not blanket: the audit certificate and the blank template stay rejected,
+		// so a sign-only interim copy cannot ride in on the same allowance.
+		const certificate = Buffer.from(`%PDF-1.4\nCERTIFICATE OF COMPLETION\nRecipient Activity\n`)
+		const blankTemplate = Buffer.from(
+			`%PDF-1.4\nRoll of Attorneys No. ____\nPTR No. ____\nIBP No. ____\n`
+		)
+		expect(isAcceptableSealedNotarizedPdf(certificate, true)).toBe(false)
+		expect(isAcceptableSealedNotarizedPdf(blankTemplate, true)).toBe(false)
 	})
 })

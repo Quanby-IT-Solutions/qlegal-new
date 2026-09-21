@@ -14,6 +14,26 @@ export type DocusignEmbeddedReturnMessage = {
 	projectId: string | null
 	meetingId: string | null
 	documentId: string | null
+	/**
+	 * DocuSign's own outcome. It uses the same return URL for every ending, so
+	 * without this a `ttl_expired` or `decline` is indistinguishable from success.
+	 */
+	event: string | null
+	/** True only for the events that mean the work was actually completed. */
+	succeeded: boolean
+}
+
+/** Sender View: only "Send" means the envelope went out. Save/Cancel/Discard did not. */
+const PLOT_SUCCESS_EVENTS = new Set(["send"])
+/** Signing: only signing_complete means a signature exists. */
+const SIGN_SUCCESS_EVENTS = new Set(["signing_complete"])
+
+export function docusignReturnSucceeded(kind: "plot" | "sign", event: string | null): boolean {
+	const normalized = (event ?? "").trim().toLowerCase()
+	// No event at all is treated as success for backwards compatibility: the
+	// configured return URL has not always carried one.
+	if (!normalized) return true
+	return kind === "plot" ? PLOT_SUCCESS_EVENTS.has(normalized) : SIGN_SUCCESS_EVENTS.has(normalized)
 }
 
 /**
@@ -26,6 +46,8 @@ export function DocusignEmbeddedReturnClient() {
 	const projectId = searchParams.get("projectId")
 	const meetingId = searchParams.get("meetingId")
 	const documentId = searchParams.get("documentId")
+	const event = searchParams.get("event")
+	const succeeded = docusignReturnSucceeded(kind, event)
 	const [closed, setClosed] = React.useState(false)
 
 	React.useEffect(() => {
@@ -35,6 +57,8 @@ export function DocusignEmbeddedReturnClient() {
 			projectId,
 			meetingId,
 			documentId,
+			event,
+			succeeded,
 		}
 
 		try {
@@ -55,15 +79,19 @@ export function DocusignEmbeddedReturnClient() {
 		}, 400)
 
 		return () => window.clearTimeout(timer)
-	}, [documentId, kind, meetingId, projectId])
+	}, [documentId, event, kind, meetingId, projectId, succeeded])
 
 	return (
 		<main className="bg-background text-foreground flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
 			{!closed ? <Spinner className="size-6" /> : null}
 			<p className="text-sm" role="status">
-				{kind === "plot"
-					? "Plotting finished in DocuSign. Returning to IEN Session..."
-					: "Signing finished in DocuSign. Returning to IEN Session..."}
+				{succeeded
+					? kind === "plot"
+						? "Plotting finished in DocuSign. Returning to IEN Session..."
+						: "Signing finished in DocuSign. Returning to IEN Session..."
+					: kind === "plot"
+						? "DocuSign closed without sending the document. Returning to IEN Session..."
+						: "DocuSign closed without recording a signature. You can try signing again. Returning..."}
 			</p>
 			<p className="text-muted-foreground text-xs">
 				If this tab does not close,{" "}

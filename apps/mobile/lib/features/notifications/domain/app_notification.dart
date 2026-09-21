@@ -1,0 +1,151 @@
+import 'package:mobile/core/l10n/ph_formats.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
+
+/// One entry in the notification centre (NOT-1, FR-NOT-04).
+class AppNotification {
+  const AppNotification({
+    required this.id,
+    required this.category,
+    required this.title,
+    required this.body,
+    required this.receivedAt,
+    this.isRead = false,
+    this.deepLink,
+  });
+
+  /// The server's identifier. Used to de-duplicate: push and the in-app list are two
+  /// deliveries of the same event, and a user who taps a notification then opens the tab
+  /// must not find the same message twice.
+  final String id;
+
+  final NotificationCategory category;
+
+  /// Plain title, already localised by the sender (FR-NOT-04, SF-15).
+  final String title;
+  final String body;
+  final DateTime receivedAt;
+  final bool isRead;
+
+  /// Where tapping goes — a **path**, resolved against the FR-NAV-07 registry before use.
+  final String? deepLink;
+
+  AppNotification markRead() => isRead ? this : _copyWith(isRead: true);
+
+  AppNotification _copyWith({bool? isRead}) => AppNotification(
+    id: id,
+    category: category,
+    title: title,
+    body: body,
+    receivedAt: receivedAt,
+    isRead: isRead ?? this.isRead,
+    deepLink: deepLink,
+  );
+
+  /// The stamp Annex A-2 screen 11 shows: a time for today, a date and time before that.
+  ///
+  /// Annex A-2 draws `10:48 AM` on today's rows and `Aug 26, 10:43 AM` on earlier ones,
+  /// and the difference carries meaning — a bare time on a three-day-old message would
+  /// read as "just now".
+  String stampFor(DateTime now) => isToday(now)
+      ? PhFormats.time(receivedAt)
+      : PhFormats.dateTime(receivedAt);
+
+  /// Whether this arrived on the same Manila day as [now].
+  bool isToday(DateTime now) {
+    final DateTime a = PhFormats.toManila(receivedAt);
+    final DateTime b = PhFormats.toManila(now);
+    return a.year == b.year && a.month == b.month && a.day == b.day;
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    'category': category.name,
+    'title': title,
+    'body': body,
+    'receivedAt': receivedAt.toUtc().toIso8601String(),
+    'isRead': isRead,
+    if (deepLink != null) 'deepLink': deepLink,
+  };
+
+  /// Returns `null` for anything unreadable rather than throwing.
+  ///
+  /// One malformed row must not cost the user the whole list — the caller drops the row
+  /// and keeps the rest.
+  static AppNotification? fromJson(Map<String, Object?> json) {
+    final Object? id = json['id'];
+    final Object? title = json['title'];
+    final Object? body = json['body'];
+    final NotificationCategory? category = NotificationCategory.parse(
+      json['category'] as String?,
+    );
+    final DateTime? at = DateTime.tryParse(json['receivedAt'] as String? ?? '');
+    if (id is! String || title is! String || body is! String) return null;
+    if (category == null || at == null) return null;
+    return AppNotification(
+      id: id,
+      category: category,
+      title: title,
+      body: body,
+      receivedAt: at,
+      isRead: json['isRead'] == true,
+      deepLink: json['deepLink'] as String?,
+    );
+  }
+}
+
+/// The notification centre's contents (FR-NOT-04).
+///
+/// Sorted newest first and split into the two sections Annex A-2 screen 11 draws.
+class NotificationInbox {
+  NotificationInbox(List<AppNotification> notifications)
+    : notifications = List<AppNotification>.unmodifiable(
+        <AppNotification>[...notifications]..sort(
+          (AppNotification a, AppNotification b) =>
+              b.receivedAt.compareTo(a.receivedAt),
+        ),
+      );
+
+  static final NotificationInbox empty = NotificationInbox(
+    const <AppNotification>[],
+  );
+
+  final List<AppNotification> notifications;
+
+  bool get isEmpty => notifications.isEmpty;
+
+  int get unreadCount =>
+      notifications.where((AppNotification n) => !n.isRead).length;
+
+  List<AppNotification> today(DateTime now) =>
+      notifications.where((AppNotification n) => n.isToday(now)).toList();
+
+  List<AppNotification> earlier(DateTime now) =>
+      notifications.where((AppNotification n) => !n.isToday(now)).toList();
+
+  NotificationInbox markRead(String id) => NotificationInbox(
+    notifications
+        .map((AppNotification n) => n.id == id ? n.markRead() : n)
+        .toList(),
+  );
+
+  /// FR-NOT-04's "Mark all as read". Idempotent: running it twice is running it once.
+  NotificationInbox markAllRead() => NotificationInbox(
+    notifications.map((AppNotification n) => n.markRead()).toList(),
+  );
+
+  /// Adds [incoming], replacing any entry with the same id.
+  ///
+  /// The read state of an entry already in the list **survives** — a re-delivery of a
+  /// message the user has already read must not make it unread again, which is how a
+  /// badge that will not clear starts.
+  NotificationInbox merge(Iterable<AppNotification> incoming) {
+    final Map<String, AppNotification> byId = <String, AppNotification>{
+      for (final AppNotification n in notifications) n.id: n,
+    };
+    for (final AppNotification n in incoming) {
+      final AppNotification? existing = byId[n.id];
+      byId[n.id] = existing != null && existing.isRead ? n.markRead() : n;
+    }
+    return NotificationInbox(byId.values.toList());
+  }
+}

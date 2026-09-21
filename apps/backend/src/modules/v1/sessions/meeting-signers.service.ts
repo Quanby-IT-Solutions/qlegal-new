@@ -52,11 +52,15 @@ import {
 	isDoconchainProjectAlreadySentError,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
-import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
+import {
+	assertDoconchainProjectReadyForSigning,
+	generateDoconchainSignLink,
+} from "@/services/doconchain/generate-sign-link"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
 } from "@/services/docusign/docusign-esign.service"
+import { isDocusignEnvelopeAlreadySent } from "@/services/docusign/lib/envelope-status"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
@@ -70,6 +74,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
+import { ESIGN_SIGNATURE_NOT_FINISHED_MESSAGE } from "./lib/esign-signature-messages"
 import {
 	ienLivePartySignersFromQuicksign,
 	listPendingIenLivePartySigners,
@@ -767,10 +772,16 @@ export class MeetingSignersService {
 			opts?.awaitDoconchainSync &&
 			projectUuid &&
 			(apt.status === "in_session" || apt.status === "confirmed") &&
-			!usesDocusignForLiveSigning(qs?.signingMode)
+			// DocuSign used to be excluded here, which left nothing to discover a
+			// signature: the provider pushes nothing (F-10), and the websocket event is
+			// emitted *by* this sync, so with no sync there was no event either. The ENP
+			// sat on "waiting on others" until some unrelated refetch happened to run.
+			// Throttled rather than excluded, so a burst of polls costs one vendor read.
+			!this.isDcSignerSyncThrottled(apt.id, documentId)
 		) {
 			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
+				this.markDcSignerSyncRan(apt.id, documentId)
 				const quicksignProjectId = qs?.id
 				const preSignedForSync = isPreSigned
 				await this.syncMeetingSignaturesFromDoconchain(
@@ -892,6 +903,18 @@ export class MeetingSignersService {
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
 		const notarizedPdfReady = notarizedStoredInDb || qs?.status === "completed"
 
+		// **What this endpoint actually answered.** The meeting UI hides `Plot Signature
+		// Fields` on `plotCompletedAt` alone, so when the button will not go away there are
+		// only three possibilities: the client never asked, the server answered null, or the
+		// client got a timestamp and rendered the button anyway. Nothing distinguished them
+		// from outside — this endpoint logged nothing at all — and each has a different fix.
+		this.log.debug(
+			`listMeetingDocumentSigners appointment=${apt.id} document=${documentId} ` +
+				`project=${qs?.id ? `${qs.id.slice(0, 8)}…` : "none"} ` +
+				`plotCompletedAt=${qs?.plotCompletedAt?.toISOString() ?? "null"} ` +
+				`signers=${signers.length} completed=${completed} sync=${opts?.awaitDoconchainSync === true}`
+		)
+
 		return {
 			signers,
 			persistedSignerCount: qsSignerCount,
@@ -956,6 +979,62 @@ export class MeetingSignersService {
 				`resolveNotarizedDocumentUrlForMeeting project=${projectUuid.slice(0, 8)}…: ${msg.slice(0, 160)}`
 			)
 			return null
+		}
+	}
+
+	/**
+	 * Pull the latest signature state for every document on an appointment, from
+	 * whichever provider owns it.
+	 *
+	 * Signature state only advances when something asks: there is no provider
+	 * webhook yet (F-10), so `meeting_signature_requests` is updated by the meeting
+	 * screen polling. Ending a session is therefore a race — an ENP who ends
+	 * promptly after the last party signs can beat the poll, leaving the requests
+	 * unsigned, the QuickSign project not marked completed, and no registry act
+	 * written. Ending a meeting now refreshes first so completion depends on the
+	 * provider's state rather than on a poll having happened to land.
+	 */
+	async refreshMeetingSignaturesFromProvider(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<void> {
+		const docRows = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+
+		const [enp] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, enpUserId))
+			.limit(1)
+		const enpEmail = enp?.email?.trim()
+		if (!enpEmail) return
+
+		for (const doc of docRows) {
+			try {
+				const qs = await this.loadQuicksignProjectForDocument(
+					enpUserId,
+					doc.fileObjectId,
+					appointmentId
+				)
+				const projectUuid = qs?.doconchainProjectUuid?.trim()
+				if (!projectUuid) continue
+				await this.syncMeetingSignaturesFromDoconchain(
+					appointmentId,
+					doc.fileObjectId,
+					projectUuid,
+					enpEmail,
+					enpUserId
+				)
+			} catch (e) {
+				// Best effort: a provider that is briefly unreachable must not block the
+				// ENP from ending the session.
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(
+					`Signature refresh on meeting end skipped document=${doc.fileObjectId}: ${msg.slice(0, 160)}`
+				)
+			}
 		}
 	}
 
@@ -1241,6 +1320,60 @@ export class MeetingSignersService {
 		}
 	}
 
+	/**
+	 * Marks plotting complete when DocuSign says the envelope was already sent.
+	 *
+	 * **The provider is the evidence, not the browser.** Plot completion was recorded only
+	 * by the meeting tab: the DocuSign popup posts a message to its opener, the opener calls
+	 * `markMeetingDocumentPlotComplete`, and that call is the *only* thing that ever set
+	 * `plotCompletedAt`. Every one of those steps can be lost — the opener reloads and its
+	 * in-memory `plotPopupDocumentIdRef` resets, the popup is closed by hand, the message
+	 * arrives mid-navigation, the tab is killed. When it is lost the fields are placed, the
+	 * envelope is out, the signers can sign — and the UI still shows `Plot Signature Fields`
+	 * with no way back, because plotting the same envelope again is a 400 (`already sent`).
+	 *
+	 * **A sent envelope can only mean plotting finished.** Only two paths call
+	 * `sendEnvelope`, and both are plot confirmations that set `plotCompletedAt` in the same
+	 * breath; otherwise an envelope leaves `created` exclusively when the ENP presses Send
+	 * inside DocuSign's own Sender View, which is the act of finishing plotting. So `sent`
+	 * with no `plotCompletedAt` is never ambiguous — it is a confirmation that never made it
+	 * home, and this is the repair.
+	 *
+	 * Runs inside the existing signature sync, on the envelope status that sync already
+	 * fetched, so recovery costs no additional vendor call.
+	 */
+	private async recoverPlotCompletionFromSentEnvelope(args: {
+		appointmentId: string
+		documentFileId: string
+		enpUserId: string
+		envelopeStatus: string
+	}): Promise<void> {
+		if (!isDocusignEnvelopeAlreadySent(args.envelopeStatus)) return
+
+		const qsRow = await this.loadQuicksignProjectForDocument(
+			args.enpUserId,
+			args.documentFileId,
+			args.appointmentId
+		)
+		// Already recorded, or there is no project to record it on. Both are ordinary.
+		if (!qsRow?.id || qsRow.plotCompletedAt) return
+
+		// `persistPlotCompleteAndNotify`, not a bare update: it also emits the signing-updated
+		// event, which is what moves every *other* participant's screen on. A repair that only
+		// fixed the row would leave the client staring at the same button until something
+		// unrelated refetched.
+		await this.persistPlotCompleteAndNotify({
+			quicksignProjectId: qsRow.id,
+			appointmentId: args.appointmentId,
+			documentId: args.documentFileId,
+		})
+		this.log.warn(
+			`Plot completion recovered from a sent envelope appointment=${args.appointmentId} ` +
+				`document=${args.documentFileId} envelopeStatus=${args.envelopeStatus} — the ` +
+				`client's confirmation never arrived`
+		)
+	}
+
 	private async syncMeetingSignaturesFromDocusign(
 		appointmentId: string,
 		documentFileId: string,
@@ -1249,6 +1382,12 @@ export class MeetingSignersService {
 	): Promise<boolean> {
 		try {
 			const status = await this.docusign.getEnvelopeStatus(envelopeId)
+			await this.recoverPlotCompletionFromSentEnvelope({
+				appointmentId,
+				documentFileId,
+				enpUserId,
+				envelopeStatus: status.status,
+			})
 			const reqRows = await db
 				.select({
 					id: meetingSignatureRequests.id,
@@ -2091,6 +2230,25 @@ export class MeetingSignersService {
 
 		if (usesDocusignForLiveSigning(qs?.signingMode)) {
 			try {
+				const returnUrl = docusignEmbeddedReturnUrl({
+					kind: "plot",
+					projectId: qs?.id,
+					meetingId,
+					documentId,
+				})
+
+				// The ENP may already have pressed Send inside DocuSign's Sender View,
+				// which ships the envelope immediately. Re-tagging a sent envelope is a
+				// 400, so hand back the return page and let the meeting tab mark plotting
+				// complete — the same guard QuickSign's plot path applies.
+				const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
+				if (isDocusignEnvelopeAlreadySent(envelopeStatus.status)) {
+					this.log.debug(
+						`generateMeetingDocumentPlotLink (DocuSign, already sent) appointment=${apt.id} document=${documentId} envelope=…${projectUuid.slice(-12)}`
+					)
+					return { plotLink: returnUrl, projectUuid }
+				}
+
 				const envelopeSigners = this.buildDocusignSignersFromMeetingAssignments({
 					enpUserId: apt.enpUserId,
 					enpEmail: enp.email,
@@ -2104,12 +2262,7 @@ export class MeetingSignersService {
 				})
 				const { url } = await this.docusign.createSenderView({
 					envelopeId: projectUuid,
-					returnUrl: docusignEmbeddedReturnUrl({
-						kind: "plot",
-						projectId: qs?.id,
-						meetingId,
-						documentId,
-					}),
+					returnUrl,
 				})
 				this.log.debug(
 					`generateMeetingDocumentPlotLink (DocuSign) appointment=${apt.id} document=${documentId} envelope=…${projectUuid.slice(-12)}`
@@ -2402,6 +2555,34 @@ export class MeetingSignersService {
 			})
 		}
 
+		// **Confirming plotting claimed a fact about DocOnChain without asking it.**
+		//
+		// Registering the signers is not the same as DocOnChain leaving draft — Send is
+		// clicked inside the plot window, and nothing here noticed when it had not been.
+		// `plotCompletedAt` was written anyway, so the roster reported the document plotted,
+		// the Sign button was offered on that basis, and the refusal arrived one step later
+		// as "DocOnChain is not ready for signing yet" — at signing time, in front of the
+		// parties, rather than at the confirm the ENP was actually performing.
+		//
+		// The QuickSign flow has always asserted this before treating plotting as complete
+		// (`quicksign.service.ts`). The meeting flow is the one that did not.
+		//
+		// It polls, so a Send clicked a moment earlier still passes, and it returns without
+		// throwing when DocOnChain cannot be read at all — an unreachable vendor must not
+		// block a confirm it cannot adjudicate.
+		const enpForReadiness = await this.loadEnpRow(apt.enpUserId)
+		if (enpForReadiness?.email) {
+			try {
+				await assertDoconchainProjectReadyForSigning(this.dc, {
+					ownerEmail: enpForReadiness.email,
+					projectUuid,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throw new ORPCError("BAD_REQUEST", { message: msg.slice(0, 300) })
+			}
+		}
+
 		const plotCompletedAt = await this.persistPlotCompleteAndNotify({
 			quicksignProjectId: qs.id,
 			appointmentId: apt.id,
@@ -2490,6 +2671,15 @@ export class MeetingSignersService {
 			return { ok: true }
 		}
 
+		const readSignerStatus = async (): Promise<string | undefined> => {
+			const [fresh] = await db
+				.select({ status: meetingSignatureRequests.status })
+				.from(meetingSignatureRequests)
+				.where(eq(meetingSignatureRequests.id, row.id))
+				.limit(1)
+			return fresh?.status
+		}
+
 		if (projectUuid && qs && usesDocusignForLiveSigning(qs.signingMode)) {
 			try {
 				await this.syncMeetingSignaturesFromDocusign(apt.id, documentId, projectUuid, apt.enpUserId)
@@ -2497,13 +2687,42 @@ export class MeetingSignersService {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.debug(`Post-sign DocuSign sync skipped: ${msg.slice(0, 120)}`)
 			}
-			const [syncedRow] = await db
-				.select({ status: meetingSignatureRequests.status })
-				.from(meetingSignatureRequests)
-				.where(eq(meetingSignatureRequests.id, row.id))
-				.limit(1)
-			if (syncedRow?.status === "signed") {
+			let syncedStatus = await readSignerStatus()
+
+			// DocuSign is eventually consistent: the signer's browser can return before
+			// the envelope reports them completed. Refusing on the first look was correct
+			// but premature — it pushed a signature that had just happened onto the next
+			// poll, which is what made "waiting on others" linger after everyone had
+			// signed. Retry briefly instead. This weakens nothing: the signature is still
+			// only recorded once the provider confirms it, just not on the first attempt.
+			for (let attempt = 0; attempt < 4 && syncedStatus !== "signed"; attempt++) {
+				await new Promise(resolve => setTimeout(resolve, 700))
+				try {
+					await this.syncMeetingSignaturesFromDocusign(
+						apt.id,
+						documentId,
+						projectUuid,
+						apt.enpUserId
+					)
+				} catch {
+					/* transient; the next attempt or a later poll will catch it */
+				}
+				syncedStatus = await readSignerStatus()
+			}
+
+			if (syncedStatus === "signed") {
 				signerStatus = "signed"
+			} else {
+				// The provider owns the signature, and it says this party has not signed.
+				// Returning from the embedded view proves only that the tab closed —
+				// DocuSign sends the same return URL for ttl_expired, cancel, decline and
+				// session_timeout as it does for signing_complete. Without this the code
+				// fell through and recorded a signature the vendor never saw, which is the
+				// one thing a notarial register must never do. DocOnChain already refuses
+				// here via assertDoconchainAllowsMarkSigned; this makes the two symmetric.
+				throw new ORPCError("BAD_REQUEST", {
+					message: ESIGN_SIGNATURE_NOT_FINISHED_MESSAGE,
+				})
 			}
 		}
 

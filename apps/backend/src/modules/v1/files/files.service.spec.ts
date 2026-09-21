@@ -134,7 +134,12 @@ describe("FilesService", () => {
 				} as Express.Multer.File,
 			})
 
-			expect(result).toEqual({ fileObjectId: "file-object-id" })
+			// The stored mime travels with the id (`WN-222`): a Word document converted on
+			// the way in is a PDF by the time it is stored, and the client is told which.
+			expect(result).toEqual({
+				fileObjectId: "file-object-id",
+				mimeType: "application/pdf",
+			})
 			expect(mockResolveLabels).toHaveBeenCalledWith({
 				subOrgId: "enp-sub-org",
 				preferredUserId: "enp-user-id",
@@ -167,6 +172,52 @@ describe("FilesService", () => {
 			expect(mockDb.insert.mock.results[1]?.value.values).toHaveBeenCalledWith({
 				fileObjectId: "file-object-id",
 			})
+		} finally {
+			await unlink(tempPath).catch(() => undefined)
+		}
+	})
+
+	it("stores a firm client's open upload under the firm, not refused", async () => {
+		// `WN-223`: this threw `FIRM_OPEN_POOL_MESSAGE`, which left the mobile wizard — whose
+		// document step has no notary picker and so can only take this route — with no way for
+		// a firm's client to attach anything at all.
+		const tempPath = await createTempFile("deed.pdf", "pdf")
+		try {
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					leftJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockReturnValue({
+							limit: jest
+								.fn()
+								.mockResolvedValue([
+									{ firmSubOrgId: "firm-sub-org", kind: "firm", deletedAt: null },
+								]),
+						}),
+					}),
+				}),
+			})
+
+			const result = await service.uploadOpenDocumentForClient({
+				userId: "firm-client-id",
+				file: {
+					path: tempPath,
+					mimetype: "application/pdf",
+					size: 3,
+					originalname: "deed.pdf",
+				} as Express.Multer.File,
+			})
+
+			expect(result.fileObjectId).toBe("file-object-id")
+			// The firm's own sub-org, so the notaries who may claim it can read the bytes and
+			// nobody outside the firm can.
+			expect(insertedValues).toMatchObject({
+				subOrgId: "firm-sub-org",
+				ownerUserId: "firm-client-id",
+				purpose: "appointment_attachment",
+			})
+			expect(storage.putObjectFromFile).toHaveBeenCalledWith(
+				expect.objectContaining({ subOrgId: "firm-sub-org" })
+			)
 		} finally {
 			await unlink(tempPath).catch(() => undefined)
 		}
@@ -216,6 +267,79 @@ describe("FilesService", () => {
 					} as Express.Multer.File,
 				})
 			).rejects.toThrow(BadRequestException)
+		} finally {
+			await unlink(tempPath).catch(() => undefined)
+		}
+	})
+
+	// ── WN-231 ────────────────────────────────────────────────────────────────
+	// The app accepts any `image/*`; Gotenberg's LibreOffice route reads five of them. The
+	// rest uploaded cleanly, sat in the list looking like documents, and failed only once
+	// signing began — with a notary already waiting.
+	it("refuses a photo format that will never convert, and names it", async () => {
+		const tempPath = await createTempFile("deed.heic", "heic")
+		try {
+			await expect(
+				service.uploadOpenDocumentForClient({
+					userId: "firm-client-id",
+					file: {
+						path: tempPath,
+						mimetype: "image/heic",
+						size: 3,
+						originalname: "deed.heic",
+					} as Express.Multer.File,
+				})
+			).rejects.toThrow(BadRequestException)
+
+			// The format is in the message: "unsupported file type" sends the user back to
+			// guess which part of the file was wrong.
+			await expect(
+				service.uploadOpenDocumentForClient({
+					userId: "firm-client-id",
+					file: {
+						path: tempPath,
+						mimetype: "image/heic",
+						size: 3,
+						originalname: "deed.heic",
+					} as Express.Multer.File,
+				})
+			).rejects.toThrow(/HEIC/)
+		} finally {
+			await unlink(tempPath).catch(() => undefined)
+		}
+	})
+
+	it("does not refuse a format the converter can read when it is simply down", async () => {
+		// A JPEG that is still a JPEG means the converter did not answer, which is
+		// transient and already has an answer: store the original and say so. Refusing it
+		// would turn a Gotenberg outage into a wall of upload failures.
+		const tempPath = await createTempFile("scan.jpg", "jpg")
+		try {
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					leftJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockReturnValue({
+							limit: jest
+								.fn()
+								.mockResolvedValue([
+									{ firmSubOrgId: "firm-sub-org", kind: "firm", deletedAt: null },
+								]),
+						}),
+					}),
+				}),
+			})
+
+			await expect(
+				service.uploadOpenDocumentForClient({
+					userId: "firm-client-id",
+					file: {
+						path: tempPath,
+						mimetype: "image/jpeg",
+						size: 3,
+						originalname: "scan.jpg",
+					} as Express.Multer.File,
+				})
+			).resolves.toBeDefined()
 		} finally {
 			await unlink(tempPath).catch(() => undefined)
 		}

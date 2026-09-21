@@ -27,6 +27,18 @@ apps/expo/android
 
 # flutter
 apps/mobile/build/
+apps/mobile/analyze.txt
+apps/mobile/analyze_output.txt
+
+# REL-1 / TS-08 — signing material never enters source control. Listed repo-wide rather than under
+# apps/mobile so a keystore dropped anywhere is ignored; `pnpm --filter @repo/mobile gate:release`
+# fails the build if one is committed anyway, because an ignore rule is a convenience, not a control.
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.mobileprovision
+*.p8
 apps/mobile/.dart_tool/
 apps/mobile/.flutter-plugins
 apps/mobile/.flutter-plugins-dependencies
@@ -58,8 +70,15 @@ yarn-error.log*
 !*.tfvars.example
 
 # local env files
-.env
-.env*.local
+#
+# `.env*` rather than `.env` alone: `.env.staging` / `.env.production` were **not**
+# covered before, so a real environment file dropped beside the app would have been
+# committed with its secrets. The negation keeps the four checked-in `*.example`
+# templates tracked, which is the only kind of env file that belongs in the repo.
+.env*
+!.env.example
+!**/.env.example
+!.env.load-test.example
 .venv/
 *.pyc
 # vercel
@@ -160,3 +179,17 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # END Ruler Generated Files
 .worktrees/
 apps/web/public/home/demo.mp4
+
+# TS-08 — Google OAuth client files land in the repo root by download default.
+# The iOS plist carries only public ids, but a web or desktop client's JSON carries a
+# client_secret, and the two are told apart only by opening them. Ignore the shape, not the
+# one that happens to be safe.
+client_secret*.json
+client_*.apps.googleusercontent.com*.plist
+GoogleService-Info.plist
+google-services.json
+
+# Sample certificates rendered by scripts/render-sample-certificate.ts — review artefacts,
+# not source. Regenerate rather than commit one.
+apps/backend/*.pdf
+sample-certificate.pdf

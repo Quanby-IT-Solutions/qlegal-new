@@ -1,806 +1,1010 @@
-# QLegal Security Remediation — Tickets
+# QLegal Mobile App — Development Tickets
 
-Source: Pre-Production Security Audit (2026-08-11). Every ticket cites its audit finding ID(s) and file:line targets. Waves: 🔴 blocking (audit roadmap #1–12) → 🟠 30-day → 🟡 backlog (Appendix). Flows A/B/C are defined in DOMAIN-MODEL.md.
+Source: **Terms of Reference v1.1** — Design and Development of the Quanby Legal ("QLegal") Mobile Application, Quanby Solutions, Inc. Every ticket cites its TOR requirement ID(s); each maps to a UAT test and a Requirements Traceability Matrix row (Annex C). **Annex A** (approved onboarding mockup, 10 screens) and **Annex A-2** (approved in-app design, rebranded — 11 screens) are the binding design references under DES-01; screens without a client design carry proposed mocks pending DSG-1 approval (DES-02). Senior-friendly requirements (SF-*) are contractual acceptance criteria.
+
+**38 feature tickets · 17 epics · 3 waves:** BLOCKING → CORE → SESSION, DELIVERY & ENGAGEMENT. Delivery-process tickets (governance, design workstream, CI/CD, quality gates, store publication, handover) are listed in the Appendix — they gate milestones but are not app features.
+
+Screen files referenced below live in `tickets/screens/`; full sheets: `quanby-legal-onboarding-rebrand.png` (Annex A) and `quanby-legal-inapp-rebrand.png` (Annex A-2).
 
 ---
 
 ## 1. Epic map
 
-| Epic key | Label | Audit source | Note |
+| Epic key | Label | TOR source | Note |
 |---|---|---|---|
-| `PMT` | Payments & Settlement Integrity | Areas 8, 9, 13 | Flow A invariant; atomic ledger; webhook idempotency. |
-| `ATH` | Auth, Session & MFA | Areas 1, 2, 6 | Backdoor removal, MFA hard paths, guard coverage. |
-| `EDG` | Edge & API Exposure | Areas 7, 12 | Single public reach path; headers; deny rules. |
-| `THR` | Rate Limiting & Abuse | Area 3 | Owns the shared limiter; IP derivation first. |
-| `FIL` | File Pipeline | Area 5 | Scan worker → enforcement → boundaries (order matters). |
-| `CFG` | Secrets, Supply Chain & Build | Areas 6, 11, 12 | Env validation, pinning, container hardening, CI scans. |
-| `PRV` | PII & Audit Integrity | Areas 9, 10 | Log guards, audit targetId, secret storage, retention. |
-| `VAL` | Input Bounds | Area 4 | Parameterisation and size bounds. |
-| `BLG` | Hardening Backlog | 🟡 tier | Appendix — titles + finding IDs only (per scope decision). |
+| `FND` | Senior-Friendly Foundations | Sec. 5.1; DES-05, DES-12..30; FR-GEN-11 | Design tokens, text sizing, assistive baseline, app shell, support affordance, security notice. Everything else builds on these. |
+| `LOC` | Localisation & Formats | NFR-LOC-01/02; SF-16; FR-SET-02 | Externalised strings, Taglish architecture, PH date/currency/time. **Blocking wave** — must precede the first screen. |
+| `OBS` | Analytics & Crash Reporting | NFR-REL-01/06; SEC-09; OBJ-03; INT-10 | In-app crash reporting + analytics instrumentation (vendor wiring: Appendix OBS-2). |
+| `ONB` | Onboarding (Annex A, Screens 1-10) | Module A; FR-ON-01..10, FR-ON-RES-01..05 | One ticket per approved screen, screenshot attached. Gates milestone M2. |
+| `AUTH` | Account, Auth & Session | Module B; FR-AU-01..08 | Sign-in, OTP MFA, recovery, session lifecycle. AUTH-1 precedes ONB-6 (email verification issues a session). |
+| `NAV` | App Home & Navigation | **Module J**; FR-NAV-01..07 | The post-onboarding destination: home, navigation shell, browse-only state. Annex A-2 screen 1. |
+| `DOC` | Document Upload & Management | Module C; FR-DOC-01..09 | Capture, upload resilience, scan-status handling, list/preview, offline list. |
+| `REQ` | Request, Notary & Payment | Module D; FR-REQ-01..09 | One-task-per-screen wizard incl. ENP selection; explicit payment outcomes. |
+| `SGN` | Signing Flow | **Module K.1**; FR-SGN-01..06 | "I want to sign a document" — the destination for ONB-3 intent (b). |
+| `INV` | Signer Invitation Flow | **Module K.2**; FR-INV-01..06 | "I was invited to sign": deep-link resolution and the invited signer journey. |
+| `VID` | Notary Video Session | Module E; FR-VID-01..10 | Lobby checks first; large controls; reconnection paths. |
+| `DEL` | Notarized Document Delivery | Module F; FR-DEL-01..05 | Notify, view, download, share, verify, offline view. |
+| `NOT` | Notifications | Module G; FR-NOT-01..06 | Push + in-app centre; contextual permission ask. Precedes DEL-1. |
+| `SET` | Settings, Profile & Privacy | Module I; FR-SET-01..06, SEC-12 | Text size, language, consents, data-subject rights. |
+| `SUP` | Help Content | Module H; FR-SUP-04/05/07 | Contextual help, FAQ, refresher, offline help (FND-4 covers the chat/call affordance). |
+| `OPS` | Operability | FR-GEN-10; NFR-REL-02, NFR-REL-05 | Maintenance kill-switch, forced update, feature flags. |
+| `HRD` | Client Security Hardening | Sec. 5.2; D-13 | In-app security controls: pinning, secure storage, backup exclusion, screenshot matrix (assessments: Appendix). |
+
+---
 
 ## 2. Build order
 
-🔴 Blocking (audit roadmap order):
-1. **PMT-1** Verify gateway-transaction ownership before settlement
-2. **ATH-1** Remove the production bootstrap backdoor
-3. **EDG-1** Remove public backend port binding
-4. **EDG-2** Disable Swagger in production; token-gate metrics
-5. **EDG-3** Consolidated Nginx edge hardening + deny rules
-6. **ATH-2** Delete the no-OTP admin MFA verify endpoint
-7. **ATH-3** Pathname-matched session context; fail-closed guard
-8. **THR-2** Correct client-IP derivation; bound trust proxy
-9. **ATH-4** OTP attempt lockout + verify rate limit
-10. **FIL-1** ClamAV scan worker + status lifecycle + backfill
-11. **FIL-2** Enforce scan status on every serve path
-12. **FIL-3** Trusted-caller boundary on `…ById` file methods
-13. **ATH-5** Secure cookies + unconditional production URL assertion
-14. **CFG-1** Strong auth secret + always-on env validation
-15. **ATH-7** Role-guard the support-tickets endpoints
-16. **PMT-2** Server-compute payment amounts
-17. **PMT-3** Atomic balance mutations
-18. **THR-1** Configure Better Auth rate limiting
-19. **THR-3** Fail-closed mode for auth-class limits
-20. **EDG-4** Security headers on web and backend
-21. **CFG-2** Remove unpinned postinstall remote code
-22. **ATH-6** Require real email verification
+Feature tickets only, in dependency order. Delivery gates (QA passes, CI/CD, store publication) run alongside per the Appendix.
 
-🟠 30-day (dependency order): PMT-4, PMT-5 · ATH-8, ATH-9, ATH-10, ATH-11, ATH-12 · EDG-5, EDG-6, EDG-7, EDG-8 · THR-4, THR-5, THR-6, THR-7 · FIL-4, FIL-5 · CFG-3, CFG-4, CFG-5, CFG-6, CFG-7 · PRV-1, PRV-2, PRV-3, PRV-4 · VAL-1, VAL-2
+### Wave 1 — BLOCKING (onboarding release, M2)
 
----
-
-## 3. Full tickets
-
-### Epic: `PMT`
-
----
-
-**Title:** [PMT-1] Verify gateway-transaction ownership before settling any intent
-**Epic:** `PMT`
-**Problem / context:** PAY-01 (Critical), PAY-04, HOOK-04. `resolveTlpeSyncTransactionIds` gives a client-supplied `tlpeTransactionId` precedence over the intent's stored gateway id (`tlpe-sync-transaction-ids.ts:69-75`) and nothing verifies the remote transaction belongs to the intent — one real ₱30 payment settles unlimited intents on both the token path (`tokens.service.ts:1485-1536`) and the meeting-session path (`appointments.service.ts:3544-3552`).
-**User story:** As the platform operator, I want a gateway transaction to settle only the intent it actually references, at the exact amount, at most once, so that payments cannot be replayed to mint free tokens or unpaid sessions.
-**Acceptance criteria:**
-- *Given* an intent with a stored gateway id, *when* a sync request supplies a different `tlpeTransactionId` hint, *then* the stored id is used and the hint is ignored (hint confirms, never overrides).
-- *Given* a remote transaction whose `merchantReferenceId` ≠ the intent id or whose amount ≠ `Math.floor(intent.amount)`, *when* sync runs, *then* the intent is **not** captured, no credit occurs, and a discrepancy is logged and audited.
-- *Given* a gateway id already attached to a `succeeded` intent, *when* any second intent tries to settle with it, *then* the insert fails on the unique index and the intent stays `pending`.
-- *Given* the PAY-01 exploit test (₱30 paid id vs ₱49,980 intent), *when* run, *then* it fails to credit.
-- *Given* a legitimate matching transaction, *when* sync runs, *then* capture + credit succeed exactly as today.
-**In scope:** Reference + amount verification mirroring the HitPay path (`appointments.service.ts:3511-3522`) applied to the TLPE token and session paths; `CREATE UNIQUE INDEX payment_intents_external_id_uidx ON payment_intents (external_id) WHERE external_id IS NOT NULL AND status = 'succeeded'`; remove the JSONB `tlpeTransactionId` metadata fallback (`payment-tlpe-webhook.service.ts:83-95`); regression tests encoding the exploit.
-**Out of scope:** Client-supplied amounts on create (PMT-2); non-atomic balance writes (PMT-3); webhook transactionality (PMT-4); replay guards (PMT-5).
-**Technical notes:** **Flow A** is the spec. Touches `tlpe-sync-transaction-ids.ts`, `tokens.service.ts`, `appointments.service.ts`, `payment-tlpe-webhook.service.ts`, one migration. Verification helper is shared so both consumer paths call one function. Audit every rejected settlement.
-**Definition of done:** as standard, plus exploit regression test in CI.
-**Dependencies:** none.
-
----
-
-**Title:** [PMT-2] Server-compute payment amounts on `payment.create`
-**Epic:** `PMT`
-**Problem / context:** PAY-02. `payment.create` persists client-supplied amount, purpose and description (`payments.schema.ts:84-89`; `payments.service.ts:65-83`) with no server-side pricing.
-**User story:** As the platform operator, I want payment amounts derived server-side from the priced entity so that clients cannot name their own price.
-**Acceptance criteria:**
-- *Given* a create request, *when* it arrives, *then* `amount`, `purpose`, `description` are absent from the input schema and any extra keys are rejected.
-- *Given* a priced entity reference, *when* the intent is created, *then* the amount is computed server-side from that entity's pricing.
-- *Given* a request for an entity the caller isn't authorized to pay for, *when* submitted, *then* it is denied and audited.
-- *Given* existing legitimate flows (token purchase, session fees), *when* exercised, *then* amounts match the pricing invariant already validated on those paths.
-**In scope:** Input-schema change; server pricing resolution keyed by purpose→entity; tests.
-**Out of scope:** Settlement verification (PMT-1); ledger atomicity (PMT-3).
-**Technical notes:** Mirror the already-correct token-purchase pricing invariant (audit Area 8 positive assurance). Touches `payments.schema.ts`, `payments.service.ts`.
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [PMT-3] Atomic balance mutations across wallet and token ledgers
-**Epic:** `PMT`
-**Problem / context:** PAY-03 merged with LOGIC-02/03. Every balance update is a non-atomic read-modify-write with no row lock (`tokens.service.ts:1807-1823, 637-649`; `wallet.service.ts:1283-1294, 1237-1248`); concurrent requests lose updates or double-spend.
-**User story:** As the platform operator, I want every balance mutation to be an atomic guarded write so that concurrent requests can never overdraw or lose ledger updates.
-**Acceptance criteria:**
-- *Given* a debit, *when* executed, *then* it is a single SQL `UPDATE … SET balance = balance - n WHERE … AND balance >= n` (or `SELECT … FOR UPDATE` in a transaction), and a 0-row result surfaces as insufficient-funds.
-- *Given* N concurrent debits summing past the balance, *when* run in a concurrency test, *then* total debited never exceeds the starting balance.
-- *Given* a credit tied to settlement, *when* applied, *then* it shares the settlement transaction (coordinates with PMT-1/PMT-4).
-- *Given* the existing ledger idempotency indexes, *when* the refactor lands, *then* they remain the enforcement of exactly-once (audit Area 8 positive assurance — do not regress).
-**In scope:** All four cited call sites plus a repo-wide sweep for the same pattern; concurrency tests.
-**Out of scope:** Webhook transaction wrapping beyond credit (PMT-4).
-**Technical notes:** Prefer atomic SQL over locks where possible. Touches `tokens.service.ts`, `wallet.service.ts`.
-**Definition of done:** as standard, plus concurrency test in CI.
-**Dependencies:** none (coordinate credit path with PMT-1).
-
----
-
-**Title:** [PMT-4] Make webhook capture and downstream credit one transaction
-**Epic:** `PMT`
-**Problem / context:** LOGIC-01 (🟠). Capture update and downstream credit are separate operations (`payment-tlpe-webhook.service.ts:107-118`); a crash between them strands a paid-but-uncredited intent.
-**User story:** As the platform operator, I want capture and credit to commit or roll back together so that no payment can be half-applied.
-**Acceptance criteria:**
-- *Given* a valid webhook, *when* processed, *then* capture + credit occur in one DB transaction.
-- *Given* a failure after capture inside the transaction, *when* it rolls back, *then* the intent remains `pending` and the webhook retry re-processes cleanly (idempotent).
-- *Given* the reconciler, *when* it finds a captured-uncredited intent from pre-fix data, *then* it completes the credit exactly once.
-**In scope:** Transaction wrapping; reconciler backstop; tests.
-**Out of scope:** Replay guards (PMT-5).
-**Technical notes:** Reuses PMT-3's transactional credit function and PMT-1's unique index.
-**Definition of done:** as standard.
-**Dependencies:** PMT-1, PMT-3.
-
----
-
-**Title:** [PMT-5] Replay and idempotency guards on inbound payment webhooks
-**Epic:** `PMT`
-**Problem / context:** HOOK-02, HOOK-03 (🟠). The TLPE notify JWT has no jti/nonce and no iat window (`tlpe-jwt.ts:156-161`); the generic gateway webhook has no replay/idempotency guard (`payment-webhook.service.ts:23-38`).
-**User story:** As the platform operator, I want each webhook event processed at most once within a freshness window so that captured requests cannot be replayed.
-**Acceptance criteria:**
-- *Given* a TLPE notify JWT, *when* its `iat` is outside the freshness window or its id was already processed, *then* it is rejected and the rejection audited.
-- *Given* a generic gateway webhook, *when* its event id was already processed, *then* it is acknowledged without re-applying effects.
-- *Given* a first-time valid event, *when* processed, *then* its id is persisted in the same transaction as its effects.
-**In scope:** Processed-event store (unique-indexed); freshness window; timestamp folded into the HMAC input where the gateway supports it; tests.
-**Out of scope:** Signature schemes themselves (already correct — audit Area 9 positive assurance).
-**Technical notes:** Touches `tlpe-jwt.ts`, `payment-webhook.service.ts`. Persist inside PMT-4's transaction.
-**Definition of done:** as standard.
-**Dependencies:** PMT-4.
-
----
-
-### Epic: `ATH`
-
----
-
-**Title:** [ATH-1] Remove the production bootstrap backdoor and committed credentials
-**Epic:** `ATH`
-**Problem / context:** AUTH-01 (Critical) + AUTH-13. `DevAdminBootstrapService.onModuleInit` (`dev-admin-bootstrap.service.ts:48-93`) creates `superadmin@qlegal.local` / committed password and re-asserts `super_admin` on every boot in every environment; the dev role-sync controller (`dev-admin.controller.ts:21,41`) is also registered in production.
-**User story:** As the platform operator, I want no bootstrap accounts, credentials, or dev controllers to exist in production so that there is no standing backdoor that redeploys keep resurrecting.
-**Acceptance criteria:**
-- *Given* `NODE_ENV === "production"`, *when* the app boots, *then* `BootstrapModule` registers no providers and no controllers (excluded from the module graph, not guarded in-handler).
-- *Given* the repo, *when* searched, *then* no password literal exists in `dev-admin.constants.ts` (dev creds come from env, dev-only).
-- *Given* a production database containing the bootstrap account, *when* the fix deploys, *then* a migration/runbook step disables the account and strips its role — and the next boot does **not** re-create it.
-- *Given* development, *when* booting, *then* the dev bootstrap still works from env-sourced values.
-**In scope:** Module-graph gating (`app.module.ts:48`, bootstrap module); credential deletion; production cleanup migration + runbook note; boot test per environment.
-**Out of scope:** Admin role-change authorization (ATH-8).
-**Technical notes:** Follow the env-gating convention in DOMAIN-MODEL.md. Rotate/invalidate any environment where the account may have existed.
-**Definition of done:** as standard, plus production cleanup verified.
-**Dependencies:** none.
-
----
-
-**Title:** [ATH-2] Delete the no-OTP admin MFA verify endpoint
-**Epic:** `ATH`
-**Problem / context:** AUTH-02. `POST /email/mfa/admin-session/verify` sets `mfaVerifiedAt` after checking only role, consuming no OTP (`email-mfa.service.ts:214-234`; `email-mfa.http.controller.ts:11-20`), and is reachable while MFA-pending.
-**User story:** As a user with role `admin` or `super_admin`, I want my session marked MFA-verified only by a real OTP so that admin MFA cannot be self-bypassed.
-**Acceptance criteria:**
-- *Given* the codebase, *when* built, *then* the endpoint and `markAdminSessionVerified` no longer exist.
-- *Given* an MFA-pending admin session, *when* any request to the removed path is made, *then* it 404s and the session stays unverified.
-- *Given* a correct OTP via the standard verify path, *when* submitted, *then* verification proceeds normally.
-**In scope:** Endpoint + service-method removal; whitelist entry removal from `EmailVerifiedGuard`; regression test.
-**Out of scope:** OTP lockout (ATH-4); middleware matching (ATH-3).
-**Technical notes:** Quick win per audit checklist. Confirm no frontend caller depends on it; if one does, point it at the real OTP flow.
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [ATH-3] Match session-context routes on parsed pathname; fail the guard closed
-**Epic:** `ATH`
-**Problem / context:** AUTH-03. `session-context.middleware.ts:15` uses `url.includes("/auth/")` against `originalUrl` (query string included), so `?_=/auth/` skips session resolution and `EmailVerifiedGuard` (`email-verified.guard.ts:41-42`) fails open.
-**User story:** As the platform operator, I want route matching to see only the parsed pathname and guards to deny when context is missing so that a query-string trick cannot bypass authentication state checks.
-**Acceptance criteria:**
-- *Given* any request, *when* the middleware matches routes, *then* it matches against the parsed pathname only (split on `?` / use `URL`), with `startsWith` semantics on exact prefixes.
-- *Given* a protected route with `?_=/auth/` appended, *when* requested, *then* session context is resolved and the guard evaluates normally (regression test).
-- *Given* a request where session context is absent on a guarded route, *when* the guard runs, *then* it **denies** (fail closed) and the denial is audited.
-- *Given* genuine `/auth/*` paths, *when* requested, *then* behaviour is unchanged.
-**In scope:** Middleware matching fix; guard fail-closed change; bypass regression tests.
-**Out of scope:** The proxy-side gate with the same class of bug (EDG-6).
-**Technical notes:** **Flow C** is the spec. Touches `session-context.middleware.ts`, `email-verified.guard.ts`.
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [ATH-4] OTP attempt lockout and verify-path rate limit
-**Epic:** `ATH`
-**Problem / context:** AUTH-04 (merged with RL-03). `verifyOtp` has no attempt counter, lockout, or rate limit (`email-mfa.service.ts:236-290`; `email-verification.service.ts:145-197`) — a 6-digit, 5-minute-TTL code is brute-forceable.
-**User story:** As a user with an MFA-protected account, I want OTP guessing capped so that my second factor cannot be brute-forced.
-**Acceptance criteria:**
-- *Given* an OTP, *when* the 5th failed attempt occurs, *then* the code is invalidated and a fresh one is required; the lockout is audited.
-- *Given* the verify endpoint, *when* called past the transport rate limit, *then* requests are rejected via `SlidingWindowRateLimitService` keyed on user id (+ client IP secondarily).
-- *Given* a correct OTP within limits, *when* submitted, *then* verification succeeds and the attempt counter resets.
-- *Given* concurrent failed attempts, *when* racing, *then* the counter cannot be skipped (atomic increment).
-**In scope:** `attempt_count` column (cap 5) on both OTP stores; limiter on both verify paths; tests including a race test.
-**Out of scope:** Limiter fail-closed semantics (THR-3); IP derivation (THR-2).
-**Technical notes:** Consumes the THR-owned limiter — pass `failClosed: true` once THR-3 lands. IP keying is only meaningful after THR-2.
-**Definition of done:** as standard.
-**Dependencies:** THR-2 (for the IP key); THR-3 (option availability — can land with user-id keying first).
-
----
-
-**Title:** [ATH-5] Secure cookies and unconditional production URL assertion
-**Epic:** `ATH`
-**Problem / context:** AUTH-05. `useSecureCookies` resolves false in production when `BETTER_AUTH_URL` is unset and Google OAuth is disabled (`packages/auth/src/config.ts:319-326, 349-350, 175`).
-**User story:** As the platform operator, I want session cookies always Secure in production and boot to fail if the auth URL is missing so that sessions can never ride plain HTTP.
-**Acceptance criteria:**
-- *Given* production, *when* config resolves, *then* `useSecureCookies` is true regardless of OAuth or `BETTER_AUTH_URL` (`isProduction || baseURL?.startsWith("https://")`).
-- *Given* production with `BETTER_AUTH_URL` unset or non-https, *when* booting, *then* the app refuses to start with a clear error.
-- *Given* development over http, *when* booting, *then* behaviour is unchanged.
-**In scope:** Config derivation; unconditional production assertion; boot tests.
-**Out of scope:** Secret strength (CFG-1); session revocation (ATH-11).
-**Technical notes:** `packages/auth/src/config.ts` is shared across the wave — see the cross-epic ownership rule in DOMAIN-MODEL.md; land in build order.
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [ATH-6] Require real email verification at signup
-**Epic:** `ATH`
-**Problem / context:** AUTH-07. Both user-create hooks force `emailVerified: true` (`packages/auth/src/config.ts:369-387, 414`); email ownership is never proven. PRD decision #2: enable real verification.
-**User story:** As a new user, I want to prove ownership of my email before my account is usable so that a typo'd or squatted address cannot receive my legal notifications or reset my access.
-**Acceptance criteria:**
-- *Given* signup, *when* the account is created, *then* `emailVerified` is false and `requireEmailVerification: true` gates sign-in until the emailed link is clicked.
-- *Given* the verification email, *when* the link is used, *then* the account verifies via the existing (CSPRNG, hashed, single-use) token machinery.
-- *Given* pre-existing unverified-in-truth accounts, *when* the fix deploys, *then* the migration strategy is applied: accounts created before cutoff keep verified status (grandfathered), and this is documented.
-- *Given* an unverified account, *when* it tries protected actions, *then* `EmailVerifiedGuard` denies.
-**In scope:** Remove forced flags; `requireEmailVerification: true`; grandfathering migration + doc; signup e2e test.
-**Out of scope:** OTP lockout (ATH-4); MFA endpoints (ATH-2).
-**Technical notes:** Verify email delivery works in staging before production deploy — this change makes delivery availability user-facing. Touches `packages/auth/src/config.ts` (ownership rule applies).
-**Definition of done:** as standard, plus staging delivery check recorded.
-**Dependencies:** ATH-5 (same file, land after).
-
----
-
-**Title:** [ATH-7] Role-guard the support-tickets read endpoints
-**Epic:** `ATH`
-**Problem / context:** AUTH-06. `ticket.list` / `ticket.get` return every ticket (name, email, free-text concern) to any authenticated user (`tickets.controller.ts:14-26`; `tickets.service.ts:14-24`).
-**User story:** As a user with role `admin` or `super_admin`, I want ticket reads restricted to my roles so that support PII is not exposed to every account.
-**Acceptance criteria:**
-- *Given* a user with role `admin` or `super_admin`, *when* they call `ticket.list`/`ticket.get`, *then* results return as today.
-- *Given* any other authenticated user, *when* they call either endpoint, *then* 403 and the denial is audited.
-- *Given* an unauthenticated caller, *when* calling, *then* 401.
-**In scope:** `@UseGuards(QlegalSessionGuard, RoleGuard)` + `@Roles("admin","super_admin")` on both handlers; tests.
-**Out of scope:** Anonymous submit throttling (THR-4).
-**Technical notes:** Enforce the role, not a job title, per DOMAIN-MODEL.md. Quick win.
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [ATH-8] Restrict platform-role changes to super_admin; forbid self-targeting
-**Epic:** `ATH`
-**Problem / context:** AUTH-08 (🟠). An `admin` can promote self or anyone to `super_admin` (`admin.controller.ts:17, 92-101`; `admin.service.ts:355-371`).
-**User story:** As a user with role `super_admin`, I want role changes reserved to my role and never self-applied so that privilege escalation requires a second person.
-**Acceptance criteria:**
-- *Given* a `super_admin`, *when* they change another user's role, *then* it succeeds and is audited with actor, target, old→new.
-- *Given* an `admin`, *when* they attempt any role change, *then* 403 + audit.
-- *Given* any actor, *when* they target their own account, *then* the change is rejected.
-**In scope:** `@Roles("super_admin")` override on `updateUserRole`; self-target rejection; tests.
-**Out of scope:** Bootstrap backdoor (ATH-1).
-**Technical notes:** Touches `admin.controller.ts:92`, `admin.service.ts`.
-**Definition of done:** as standard.
-**Dependencies:** ATH-1.
-
----
-
-**Title:** [ATH-9] Validate the liveness-callback redirect
-**Epic:** `ATH`
-**Problem / context:** AUTH-09 (🟠). `location.href = redirectUrl` runs unvalidated on two branches of the liveness callback (`appointments/liveness/callback/page.tsx:39, 69-80`) — an open redirect three lines below a correct validator.
-**User story:** As a participant returning from liveness verification, I want the callback to send me only to in-app lobby destinations so that a crafted link cannot bounce me to a phishing site.
-**Acceptance criteria:**
-- *Given* any `redirectUrl`, *when* the callback navigates, *then* both branches route through `safeLobbyRedirect(redirectUrl, appointmentId)`.
-- *Given* an absolute or protocol-relative external URL, *when* supplied, *then* navigation falls back to the safe lobby default.
-- *Given* a legitimate lobby target, *when* supplied, *then* navigation works as today.
-**In scope:** Wrap both branches; unit tests over hostile URLs.
-**Out of scope:** none adjacent.
-**Technical notes:** The validator already exists in the same file — use it.
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [ATH-10] Harden DocOnChain invite tokens
-**Epic:** `ATH`
-**Problem / context:** AUTH-10 (🟠). Invite tokens are plaintext at rest with no expiry and no single-use (`admin.service.ts:1380`; `doconchain-invite.service.ts:87-99`).
-**User story:** As the platform operator, I want invite tokens hashed, expiring, and single-use so that a database read or an old email cannot become a live credential.
-**Acceptance criteria:**
-- *Given* a new invite, *when* stored, *then* only its SHA-256 is at rest, with `expiresAt` and `consumedAt` columns.
-- *Given* redemption, *when* the token is compared, *then* comparison is `timingSafeEqual` on hashes, and success sets `consumedAt`.
-- *Given* an expired or consumed token, *when* presented, *then* it is rejected and audited.
-- *Given* pre-existing plaintext tokens, *when* the migration runs, *then* they are hashed in place (or invalidated with re-issue, documented).
-**In scope:** Schema migration; hashing + expiry + single-use; tests.
-**Out of scope:** Sub-org clientSecret storage (PRV-3).
-**Technical notes:** Mirror the booking-invite pattern the audit certifies as correct (Area 1 positive assurance).
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [ATH-11] Revoke sessions on password change
-**Epic:** `ATH`
-**Problem / context:** AUTH-11 (🟠). No configured session revocation on password change (`packages/auth/src/config.ts:437-442`) — a stolen session survives the victim's password reset.
-**User story:** As a user who changes my password, I want all other sessions revoked so that resetting my password actually evicts an attacker.
-**Acceptance criteria:**
-- *Given* a password change, *when* it completes, *then* all other sessions for the user are invalidated and the current one persists.
-- *Given* a revoked session cookie, *when* replayed, *then* it is rejected.
-- *Given* the change, *when* applied, *then* it is audited.
-**In scope:** Explicit Better Auth option; e2e test with two sessions.
-**Out of scope:** Cookie security (ATH-5).
-**Technical notes:** Same shared config file — land after ATH-6 per the ownership rule.
-**Definition of done:** as standard.
-**Dependencies:** ATH-5, ATH-6 (file ordering only).
-
----
-
-**Title:** [ATH-12] Authenticate and constant-time-compare the manual-unlock server action
-**Epic:** `ATH`
-**Problem / context:** SEC-03 (🟠). `verify-manual-unlock.ts:6-10` is an unauthenticated Next server action using `===` password comparison.
-**User story:** As the platform operator, I want the manual-unlock action to require a session, compare in constant time, and be rate-limited so that it is not an anonymous oracle.
-**Acceptance criteria:**
-- *Given* no session, *when* the action is invoked, *then* it rejects before any comparison.
-- *Given* a comparison, *when* performed, *then* it uses `timingSafeEqual` with a length pre-check.
-- *Given* repeated failures, *when* past the limit, *then* attempts are throttled (limiter, user-keyed).
-**In scope:** Session check; constant-time compare; rate limit; tests.
-**Out of scope:** none adjacent.
-**Technical notes:** Consumes the THR limiter.
-**Definition of done:** as standard.
-**Dependencies:** THR-2.
-
----
-
-### Epic: `EDG`
-
-Moved to one-ticket-per-file execution docs:
-
-- [EDG-1 Remove the public backend port binding](tickets/egde/edg-1-remove-public-backend-port-binding-DONE.md)
-- [EDG-2 Disable Swagger in production; token-gate metrics](tickets/egde/edg-2-disable-swagger-in-production-token-gate-metrics-DONE.md)
-- [EDG-3 Consolidated Nginx edge hardening and deny rules](tickets/egde/edg-3-consolidated-nginx-edge-hardening-and-deny-rules.md)
-- [EDG-4 Security headers on web and backend responses](tickets/egde/edg-4-security-headers-on-web-and-backend-responses.md)
-- [EDG-5 Validate CORS origin lists](tickets/egde/edg-5-validate-cors-origin-lists.md)
-- [EDG-6 Fail-closed, exact-match proxy MFA gate](tickets/egde/edg-6-fail-closed-exact-match-proxy-mfa-gate.md)
-- [EDG-7 Minimal public health response](tickets/egde/edg-7-minimal-public-health-response.md)
-- [EDG-8 Whitelist error details keys in production](tickets/egde/edg-8-whitelist-error-details-keys-in-production.md)
-
----
-
-### Epic: `THR`
-
----
-
-**Title:** [THR-1] Configure Better Auth rate limiting
-**Epic:** `THR`
-**Problem / context:** RL-01. No `rateLimit` block anywhere (`packages/auth/src/config.ts:352-472`; `auth.config.ts:22-36`); the versioned mount registers before Nest guards so nothing else covers it.
-**User story:** As the platform operator, I want explicit per-path rate limits on the auth surface so that credential stuffing and signup abuse are bounded in-repo, not by library defaults we don't control.
-**Acceptance criteria:**
-- *Given* the config, *when* deployed, *then* an explicit `rateLimit` block exists with per-path rules for sign-in, sign-up, password reset, and verification sends.
-- *Given* requests past a rule, *when* sent, *then* 429 with a Retry-After.
-- *Given* normal usage patterns, *when* exercised in e2e, *then* no legitimate flow trips a limit.
-**In scope:** Explicit `rateLimit` config with documented thresholds; storage backed by Redis; tests.
-**Out of scope:** Nest-side limiter changes (THR-3); IP derivation (THR-2 — land first for IP-keyed rules).
-**Technical notes:** Shared config file — ownership rule; land after CFG-1 or coordinate.
-**Definition of done:** as standard.
-**Dependencies:** THR-2.
-
----
-
-**Title:** [THR-2] Correct client-IP derivation; bound trust proxy
-**Epic:** `THR`
-**Problem / context:** RL-02. `getClientIp` trusts the leftmost `X-Forwarded-For` value (`client-ip.ts:4-13`) and `trust proxy: true` is unbounded (`bootstrap.ts:265`) — one header bypasses every IP-keyed limit.
-**User story:** As the platform operator, I want the client IP taken from the right-hand trusted hop so that a spoofed header cannot launder rate limits or audit attribution.
-**Acceptance criteria:**
-- *Given* `trust proxy: 1` and a request through the edge, *when* IP is derived, *then* it is the edge-observed peer (right-hand hop), not any client-supplied left value.
-- *Given* a request with a forged `X-Forwarded-For` prefix, *when* limits key on IP, *then* the forged value has no effect (regression test).
-- *Given* audit rows and logs using client IP, *when* written, *then* they use the corrected derivation.
-**In scope:** `getClientIp` rewrite; `trust proxy: 1`; sweep of IP consumers; tests.
-**Out of scope:** The limits themselves (THR-1, THR-4..7).
-**Technical notes:** Prerequisite for every IP-keyed limit — that's why it sits early in the build order. Assumes exactly one trusted hop (the edge, guaranteed by EDG-1).
-**Definition of done:** as standard.
-**Dependencies:** EDG-1.
-
----
-
-**Title:** [THR-3] Fail-closed mode for auth-class rate limits
-**Epic:** `THR`
-**Problem / context:** RL-04. On Redis failure the limiter silently falls back to per-process memory (`sliding-window-rate-limit.service.ts:40-59`), multiplying effective limits by replica count exactly when under stress.
-**User story:** As the platform operator, I want security-critical limits to deny when the limiter's backend is down so that an attacker can't turn a Redis outage into an unlimited window.
-**Acceptance criteria:**
-- *Given* a limit configured `failClosed: true`, *when* Redis errors, *then* the request is denied (429/503) and the outage is logged loudly.
-- *Given* a convenience limit without the flag, *when* Redis errors, *then* current memory fallback behaviour continues.
-- *Given* ATH-4's OTP limit and THR-1's auth rules, *when* wired, *then* they set `failClosed: true`.
-**In scope:** `failClosed` option; wiring on auth-class consumers; fault-injection test.
-**Out of scope:** Memory-map eviction (BLG/RL-10).
-**Technical notes:** THR owns the limiter (cross-epic rule); consumers only pass options.
-**Definition of done:** as standard.
-**Dependencies:** none (consumers wire after).
-
----
-
-**Title:** [THR-4] Throttle anonymous ticket and sales-lead submissions
-**Epic:** `THR`
-**Problem / context:** RL-05 (🟠). Anonymous submit endpoints are unthrottled (`tickets.controller.ts:28-34`; `sales-leads.controller.ts:14-20`).
-**User story:** As the platform operator, I want anonymous submissions capped per IP+email so that the endpoints can't be used for spam or database flooding.
-**Acceptance criteria:**
-- *Given* either endpoint, *when* an IP+email pair exceeds 5/hour, *then* 429.
-- *Given* distinct legitimate submitters behind one NAT, *when* under the cap, *then* submissions succeed.
-- *Given* a throttle event, *when* it fires, *then* it is logged with the corrected client IP.
-**In scope:** Limiter on both endpoints keyed IP+email; tests.
-**Out of scope:** Read-side guarding (ATH-7).
-**Technical notes:** Depends on THR-2 for meaningful IP keys.
-**Definition of done:** as standard.
-**Dependencies:** THR-2.
-
----
-
-**Title:** [THR-5] Cap session guest invites
-**Epic:** `THR`
-**Problem / context:** RL-06 (🟠). `inviteSessionGuest` mails arbitrary recipients unthrottled (`sessions.controller.ts:177-184`; `sessions.service.ts:889-960`) — an open relay for phishing-adjacent mail.
-**User story:** As the platform operator, I want guest invites bounded per notary and per appointment so that the invite mailer cannot be abused as a spam channel.
-**Acceptance criteria:**
-- *Given* an inviter, *when* they exceed the hourly per-user cap, *then* 429 and the event is audited.
-- *Given* an appointment, *when* its total invite ceiling is reached, *then* further invites are rejected with a clear message.
-- *Given* normal appointments (few guests), *when* invited, *then* behaviour is unchanged.
-**In scope:** Per-user hourly limit + per-appointment ceiling; tests.
-**Out of scope:** Invite-token hardening (correct already per audit Area 1).
-**Definition of done:** as standard.
-**Dependencies:** THR-2.
-
----
-
-**Title:** [THR-6] Per-socket event throttle on the realtime gateway
-**Epic:** `THR`
-**Problem / context:** RL-07 (🟠). No per-socket event throttle on `events.gateway.ts:137-315` — one authenticated socket can flood the gateway.
-**User story:** As the platform operator, I want each socket's event rate bounded so that a single client cannot degrade realtime sessions for everyone.
-**Acceptance criteria:**
-- *Given* a socket exceeding the token-bucket rate, *when* it emits, *then* excess events are dropped/rejected and repeated abuse disconnects the socket with an audit entry.
-- *Given* normal session event rates, *when* exercised in e2e, *then* no legitimate event is dropped.
-**In scope:** Per-socket token bucket in the gateway; disconnect policy; tests.
-**Out of scope:** Per-process notice maps (BLG/RT-01).
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [THR-7] Throttle KYC transaction starts
-**Epic:** `THR`
-**Problem / context:** RL-09 (🟠). KYC transaction start is unthrottled (onboarding/hyperverge) — each start incurs real provider cost.
-**User story:** As the platform operator, I want KYC starts capped per user so that provider spend can't be run up by a scripted client.
-**Acceptance criteria:**
-- *Given* a user starting a 6th KYC transaction within an hour, *when* requested, *then* 429 with guidance, audited.
-- *Given* legitimate retries under the cap, *when* started, *then* they proceed.
-**In scope:** Per-user 5/hour limit on the start endpoint; tests.
-**Out of scope:** Hyperverge webhook handling (correct per audit Area 9).
-**Definition of done:** as standard.
-**Dependencies:** THR-2.
-
----
-
-### Epic: `FIL`
-
----
-
-**Title:** [FIL-1] ClamAV scan worker, status lifecycle, and backfill
-**Epic:** `FIL`
-**Problem / context:** FILE-01 part 1 (PRD decision #3: real scanner). `virusScanStatus` is written `"pending"` on every upload (`files.service.ts:189`; `schema.ts:320-324`) and nothing ever scans — a designed pipeline never wired up.
-**User story:** As a notary reviewing client documents, I want every uploaded file actually scanned so that the review queue does not deliver malware to my machine.
-**Acceptance criteria:**
-- *Given* an upload, *when* stored, *then* a scan job is enqueued and the worker transitions status `pending → clean | infected | error` per the Flow B state machine.
-- *Given* an EICAR test file, *when* uploaded in e2e, *then* status becomes `infected` and the owner is notified.
-- *Given* a scan error, *when* retries are exhausted, *then* status is `error` and an operator alert fires.
-- *Given* all pre-existing rows, *when* the backfill migration runs, *then* their status is `skipped` (recorded, distinguishable from `clean`).
-- *Given* the worker container, *when* deployed, *then* it runs non-root with a healthcheck in staging and production compose.
-**In scope:** ClamAV container + worker (queue consumer streaming from storage); status transitions; retry policy; backfill migration; compose wiring; EICAR e2e.
-**Out of scope:** Serve-path enforcement (FIL-2 — deliberately after backfill); MIME sniffing (FIL-4).
-**Technical notes:** **Flow B.** New compose service follows INFRA hardening conventions (non-root, healthcheck, resource limits). Definition updates in `schema.ts` if new statuses needed.
-**Definition of done:** as standard, plus EICAR evidence from staging.
-**Dependencies:** none (must precede FIL-2).
-
----
-
-**Title:** [FIL-2] Enforce scan status on every serve path
-**Epic:** `FIL`
-**Problem / context:** FILE-01 part 2. No serve path reads `virusScanStatus` — the control exists but is unenforced at the point of use (the audit's systemic pattern).
-**User story:** As any user downloading a file, I want serving gated on scan status so that `infected`, `error`, and not-yet-scanned files are never delivered.
-**Acceptance criteria:**
-- *Given* the shared predicates `getActiveRecordForUser` / `getActiveRecordForTenant`, *when* resolving a file, *then* only `clean | skipped` are servable; `pending`, `infected`, `error` return 403/423 with a clear reason.
-- *Given* a `pending` file, *when* requested, *then* the response indicates scanning-in-progress (retryable), and flips to servable when the worker marks it `clean`.
-- *Given* every serve route (signed URL, stream, buffer, pipe), *when* exercised in tests, *then* the gate applies — including the `…ById` paths once FIL-3 lands.
-- *Given* an `infected` file, *when* its owner views it, *then* they see the blocked state; it never reaches a notary queue.
-**In scope:** Gate in the shared predicates only (no per-caller checks); route coverage tests; UX for blocked/pending states.
-**Out of scope:** The worker (FIL-1); ownership boundary (FIL-3).
-**Technical notes:** **Flow B.** FIL-2's predicate signature is the contract later FIL tickets extend (cross-epic rule).
-**Definition of done:** as standard.
-**Dependencies:** FIL-1 (worker + backfill must exist or all files block).
-
----
-
-**Title:** [FIL-3] Trusted-caller boundary on the ownership-skipping `…ById` methods
-**Epic:** `FIL`
-**Problem / context:** FILE-02. Four methods (`getSignedDownloadUrlById`, `openDownloadStreamById`, `readStoredFileBuffer`, `pipeStoredFileToResponse` — `files.service.ts:633-649, 674-684, 795-802, 804-818`) skip the ownership predicate; safety depends on every caller remembering to check.
-**User story:** As the platform operator, I want unchecked file access to be impossible to call by accident so that a future endpoint cannot silently serve other tenants' documents.
-**Acceptance criteria:**
-- *Given* the four methods, *when* renamed `…Unchecked` and requiring a `TrustedInternalCaller` marker argument, *then* every legitimate internal call site is updated and compiles.
-- *Given* a new call without the marker (or from outside the whitelist), *when* linted/type-checked, *then* CI fails.
-- *Given* every HTTP-reachable file route, *when* audited in tests, *then* it resolves through the checked predicate (which now also carries FIL-2's scan gate).
-**In scope:** Rename + marker type; lint rule; call-site sweep; route coverage test.
-**Out of scope:** The predicate internals (FIL-2).
-**Technical notes:** Marker-arg + lint is compile-time enforcement of the convention in DOMAIN-MODEL.md.
-**Definition of done:** as standard.
-**Dependencies:** FIL-2.
-
----
-
-**Title:** [FIL-4] Content-sniff MIME validation on upload
-**Epic:** `FIL`
-**Problem / context:** FILE-03 (🟠). Bucket MIME rules trust the client-declared Content-Type only (`file-buckets.ts:76-103`; `files.service.ts:150-151`).
-**User story:** As the platform operator, I want file types verified from leading bytes so that a renamed executable cannot enter a document bucket as a "PDF".
-**Acceptance criteria:**
-- *Given* an upload, *when* validated, *then* magic bytes are sniffed and cross-checked against the declared type and the bucket's allowlist; mismatch → 415.
-- *Given* legitimate files of every allowed type, *when* uploaded in tests, *then* they pass.
-- *Given* a polyglot/mismatch corpus, *when* uploaded, *then* rejections are logged.
-**In scope:** Streaming-safe sniff (first chunk) integrated with existing SHA-256 streaming; per-bucket verified-type matrix; tests.
-**Out of scope:** Size ceilings (FIL-5); scanning (FIL-1).
-**Definition of done:** as standard.
-**Dependencies:** FIL-2 (predicate contract).
-
----
-
-**Title:** [FIL-5] Size ceilings — buffer re-check and per-route upload limits
-**Epic:** `FIL`
-**Problem / context:** FILE-04 + FILE-05 (🟠). `readStoredFileBuffer` buffers whole objects with no ceiling (`files.service.ts:795-802`), and one 4 GB multer cap covers all routes (`files.controller.ts:36-48`; `file-buckets.ts:46-52`).
-**User story:** As the platform operator, I want per-route upload caps and a hard in-memory buffering ceiling so that one oversized object cannot OOM a backend replica.
-**Acceptance criteria:**
-- *Given* `readStoredFileBufferUnchecked`, *when* called, *then* it re-checks `sizeBytes` against a hard ceiling before buffering and refuses above it (callers stream instead).
-- *Given* each upload route, *when* configured, *then* multer limits match that route's bucket's realistic maximum, not a global 4 GB.
-- *Given* EDG-3's `client_max_body_size`, *when* compared, *then* the largest per-route limit and the edge limit agree (documented in both places).
-- *Given* an oversize upload, *when* sent, *then* it is rejected at the earliest layer with a clear error.
-**In scope:** Buffer ceiling; per-route multer config; reconciliation note with EDG-3; tests.
-**Out of scope:** Zip-bomb defences (already correct — audit Area 5).
-**Definition of done:** as standard.
-**Dependencies:** FIL-3 (renamed method), EDG-3 (limit reconciliation).
-
----
-
-### Epic: `CFG`
-
----
-
-**Title:** [CFG-1] Strong auth secret and always-on env validation
-**Epic:** `CFG`
-**Problem / context:** SEC-01 + SEC-02. `BETTER_AUTH_SECRET: z.string()` has no minimum and `.env.example:27` ships a usable weak default; `skipValidation: !!process.env.CI` disables **all** env validation whenever `CI` is set (`env.config.ts:48, 482`; `packages/auth/src/config.ts:23, 39`; `apps/web/env.ts:102`).
-**User story:** As the platform operator, I want weak or placeholder secrets to fail boot and validation to be un-skippable outside lint-only lifecycles so that a copied example file can never run production.
-**Acceptance criteria:**
-- *Given* the schema, *when* `BETTER_AUTH_SECRET` is under 32 chars or matches known placeholders, *then* validation fails with a generation hint (`openssl rand -base64 48`).
-- *Given* `.env.example`, *when* read, *then* the value is blank with the generation comment.
-- *Given* CI or any environment, *when* the app actually boots, *then* validation runs; skip is gated on `npm_lifecycle_event` (build/lint) only — `CI` alone never skips.
-- *Given* all three validator files, *when* changed, *then* the same rule applies consistently.
-**In scope:** `.min(32)` + placeholder refine; example blanking; skip-condition fix across the three files; tests.
-**Out of scope:** Cookie security (ATH-5).
-**Technical notes:** Coordinate rotation: environments running the example value must rotate before deploy. Shared config file ownership rule applies.
-**Definition of done:** as standard, plus rotation confirmed.
-**Dependencies:** none.
-
----
-
-**Title:** [CFG-2] Remove unpinned postinstall remote code execution
-**Epic:** `CFG`
-**Problem / context:** DEP-01. `postinstall` runs `pnpm dlx sherif@latest` (`package.json:34-35`) — unpinned remote code on every install across dev machines, CI, and Docker builds.
-**User story:** As the platform operator, I want no unpinned remote code in install lifecycles so that a compromised upstream release cannot execute in every environment automatically.
-**Acceptance criteria:**
-- *Given* `package.json`, *when* installed, *then* no postinstall runs sherif; the check moves to an explicit CI step pinned to an exact version.
-- *Given* the CI step, *when* it runs, *then* sherif's monorepo checks still gate merges.
-- *Given* Docker builds, *when* run, *then* install completes without network access to sherif.
-**In scope:** Pin + relocate to CI; verify install paths.
-**Out of scope:** Action SHA-pinning (CFG-4).
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [CFG-3] Hard-disable exam dev-assist in production
-**Epic:** `CFG`
-**Problem / context:** SEC-04 (🟠). `CERT_EXAM_DEV_ASSIST=true` enables perfect-score submission in production (`cert-exam.service.ts:776-784`) — a flag away from fraudulent notary certification.
-**User story:** As the platform operator, I want the exam assist impossible in production regardless of flags so that certification integrity cannot be toggled off.
-**Acceptance criteria:**
-- *Given* production, *when* the assist path is invoked with the flag set, *then* it throws FORBIDDEN unconditionally (`NODE_ENV` check inside the service, not only config).
-- *Given* development, *when* the flag is set, *then* the assist still works for testing.
-**In scope:** Hard env assertion at the call site; test.
-**Out of scope:** Other dev toggles (BLG/RT-02, AUTH-15).
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [CFG-4] SHA-pin third-party GitHub Actions
-**Epic:** `CFG`
-**Problem / context:** DEP-03 (🟠). Third-party actions are tag-pinned (`.github/workflows/*.yml`); tags are mutable, so a compromised action repo executes in CI with repo permissions.
-**User story:** As the platform operator, I want every third-party action pinned to a full commit SHA so that CI runs only reviewed code.
-**Acceptance criteria:**
-- *Given* every workflow, *when* reviewed, *then* each third-party action uses a full 40-char SHA with a version comment.
-- *Given* Dependabot/Renovate config, *when* present, *then* it is set to update SHAs so pins don't rot.
-- *Given* all workflows, *when* run post-change, *then* they pass unchanged.
-**In scope:** Pin sweep; update automation config.
-**Out of scope:** Job permission narrowing (BLG/SEC-06).
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [CFG-5] Dependency advisory scans in CI; Python dependency refresh
-**Epic:** `CFG`
-**Problem / context:** DEP-04 (🟠) + the audit's explicit open gap: `pnpm audit` and `pip-audit` were never run. Python pins are exact but early-2025; pymupdf parses untrusted PDFs.
-**User story:** As the platform operator, I want advisory scans gating CI and the PDF-parsing dependencies current so that known CVEs in untrusted-input parsers can't sit unnoticed.
-**Acceptance criteria:**
-- *Given* CI, *when* it runs, *then* `pnpm audit --prod` and `pip-audit` execute; new high/critical advisories fail the build (documented allowlist for accepted risks).
-- *Given* `apps/ai-service/requirements.txt`, *when* refreshed, *then* pymupdf, fastapi and openai are at current patched versions and the service's tests pass.
-- *Given* the first scan results, *when* triaged, *then* findings are filed as follow-ups.
-**In scope:** Two CI steps; Python refresh; triage of the first run.
-**Out of scope:** Drizzle beta decision (BLG/DEP-02).
-**Definition of done:** as standard, plus first-scan triage recorded.
-**Dependencies:** CFG-2 (clean install lifecycle first).
-
----
-
-**Title:** [CFG-6] Harden the ai-service container
-**Epic:** `CFG`
-**Problem / context:** INFRA-02 (🟠). `apps/ai-service/Dockerfile` runs as root, has no healthcheck, and the base image is tag-pinned only — the one container of five that breaks the repo's own good pattern, and it parses untrusted PDFs.
-**User story:** As the platform operator, I want the PDF-parsing service running non-root with a digest-pinned base and a healthcheck so that a parser exploit lands in the least-privileged place.
-**Acceptance criteria:**
-- *Given* the image, *when* built, *then* it creates and switches to a non-root user and the base image is digest-pinned.
-- *Given* compose, *when* deployed, *then* the service has a healthcheck and `depends_on` consumers use `condition: service_healthy`.
-- *Given* the service, *when* processing its test corpus, *then* functionality is unchanged.
-**In scope:** Dockerfile changes; compose healthcheck; smoke tests.
-**Out of scope:** node_modules pruning in other images (BLG/INFRA-05).
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [CFG-7] Complete the production compose environment contract
-**Epic:** `CFG`
-**Problem / context:** INFRA-03 (🟠). `docker-compose.production.yml:72-105` omits required `S3_*` vars and `COMPLIANCE_EXPORT_SIGNING_KEY` — production either boots misconfigured or depends on undocumented host state.
-**User story:** As the platform operator, I want every required production variable declared in compose (or explicitly documented as host-provided) so that a deploy can't silently run without compliance signing.
-**Acceptance criteria:**
-- *Given* the production compose file, *when* compared to the env schema, *then* every required variable is either passed through or listed in a documented host-`.env` contract.
-- *Given* `COMPLIANCE_EXPORT_SIGNING_KEY` absent, *when* booting production, *then* boot fails (aligns with the PII-09 backlog intent — no silent null signature).
-- *Given* a fresh deploy following the runbook, *when* executed, *then* it boots with all vars present.
-**In scope:** Compose env wiring; host-env contract doc; schema cross-check test; includes EDG-2's `METRICS_SCRAPE_TOKEN`.
-**Out of scope:** Cloud-side secret storage (residual risk).
-**Definition of done:** as standard.
-**Dependencies:** CFG-1 (validation is the enforcement), EDG-2.
-
----
-
-### Epic: `PRV`
-
----
-
-**Title:** [PRV-1] Production guards on sensitive-value logging
-**Epic:** `PRV`
-**Problem / context:** PII-03 + PII-04 (🟠). `DOCONCHAIN_LOG_SENSITIVE=true` logs full bearer tokens (`doconchain-adapter.service.ts`), and plaintext OTP + email are logged whenever env ≠ production (`email-mfa.service.ts:179`; `email-verification.service.ts:95`) — staging logs included.
-**User story:** As the platform operator, I want sensitive logging possible only in development so that staging and production logs can never contain tokens or OTPs.
-**Acceptance criteria:**
-- *Given* production, *when* `DOCONCHAIN_LOG_SENSITIVE=true`, *then* the flag is refused (sensitive logging stays off) and a warning is emitted.
-- *Given* the OTP/email log sites, *when* env is anything but `development`, *then* nothing sensitive is logged.
-- *Given* development, *when* debugging, *then* both remain available.
-**In scope:** Guard changes at all three sites; a repo sweep for the same `!== "production"` logging pattern; tests.
-**Out of scope:** Redaction defaults (already correct — audit Area 10).
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [PRV-2] Capture real `targetId` in audit rows
-**Epic:** `PRV`
-**Problem / context:** PII-05 (🟠). `audit.interceptor.ts:42-53` records only `{path}` and hardcodes `targetId: null` — the audit trail can't answer "who touched this record".
-**User story:** As a compliance reviewer, I want audit rows to identify the affected entity so that access reviews can be run per record, not per URL.
-**Acceptance criteria:**
-- *Given* an audited mutation, *when* the row is written, *then* `targetId` is captured from route params or the response entity.
-- *Given* the remediation-wave tickets that audit denials/changes, *when* they emit, *then* their rows carry real target ids (spot-checked in tests).
-- *Given* actions with no single target, *when* audited, *then* the convention for composite targets is documented and applied.
-**In scope:** Interceptor extraction logic; convention doc; tests over representative routes.
-**Out of scope:** The hash-chained compliance log (already correct — Area 10).
-**Technical notes:** Land early enough in Wave 2 that later tickets' audit assertions get real ids.
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [PRV-3] Encrypt and mask DocOnChain sub-org secrets
-**Epic:** `PRV`
-**Problem / context:** HOOK-01 (🟠). Per-sub-org `clientSecret` is plaintext at rest and returned in API responses (`admin.service.ts:1304-1324`).
-**User story:** As a user with role `super_admin`, I want integration secrets encrypted at rest and masked in responses, with an audited reveal, so that a DB read or an admin screen-share doesn't leak live credentials.
-**Acceptance criteria:**
-- *Given* a stored secret, *when* persisted, *then* it is encrypted (app-level, keyed from env/KMS-provided key).
-- *Given* API reads, *when* returning config, *then* the secret is masked (`…last4`); an explicit reveal endpoint requires `super_admin` and writes an audit row.
-- *Given* existing plaintext rows, *when* migrated, *then* they are encrypted in place.
-- *Given* the DocOnChain adapter, *when* using the secret, *then* decryption is server-side only and behaviour is unchanged.
-**In scope:** Envelope-encryption helper (first consumer — grows toward PII-01's design); masking; reveal endpoint; migration; tests.
-**Out of scope:** Full PII encryption-at-rest (BLG/PII-01 — this ticket's helper is its seed).
-**Technical notes:** Shared-service-through-first-consumer: build the helper generically so PII-01 extends rather than rewrites.
-**Definition of done:** as standard.
-**Dependencies:** CFG-1 (key present + validated).
-
----
-
-**Title:** [PRV-4] Configurable retention and purge for soft-deleted data (notarial records exempt)
-**Epic:** `PRV`
-**Problem / context:** PII-02 (elevated from backlog per PRD decision #4). `user-soft-delete.ts:10-13` sets a flag; nothing cascades, nothing purges — deleted users and files persist indefinitely, and file soft-delete never removes the S3 object (absorbs PII-07's mechanism).
-**User story:** As the platform operator, I want per-data-class retention windows with an automated purge so that "deleted" eventually means deleted — except notarial records, which are exempt pending legal review.
-**Acceptance criteria:**
-- *Given* retention config, *when* loaded, *then* classes and windows are explicit: `non_notarial_user_data: 30d`, `notarial_record: exempt` — and the exemption is enforced in code, not convention.
-- *Given* the purge cron, *when* it runs, *then* soft-deleted non-notarial rows past their window are hard-purged, associated storage objects are deleted, and each purge writes an audit row.
-- *Given* a soft-deleted user, *when* cascade runs, *then* dependent non-notarial rows carry `deletedAt` and enter the retention clock.
-- *Given* anything classed notarial, *when* the purge scans, *then* it is skipped and counted in a "held for legal review" report.
-- *Given* a dry-run mode, *when* enabled, *then* the cron reports what it would purge without deleting.
-**In scope:** Data-class mapping across the schema; cascade; cron with dry-run; storage deletion; audit; the legal-review flag in docs.
-**Out of scope:** Encryption at rest (BLG/PII-01); legal determination of notarial retention periods (explicitly deferred to legal — the config accepts a window when they set one).
-**Technical notes:** Ship dry-run first; enable destructive mode only after a reviewed dry-run report. This is the one ticket with irreversible effects — verify before execution.
-**Definition of done:** as standard, plus reviewed dry-run report before enabling.
-**Dependencies:** PRV-2 (audit ids), FIL-2 (predicate awareness of purged files).
-
----
-
-### Epic: `VAL`
-
----
-
-**Title:** [VAL-1] Parameterise the raw SQL site
-**Epic:** `VAL`
-**Problem / context:** INJ-01 (🟠). `appointments.service.ts:592-603` builds `sql.raw` with manual quote escaping — the only non-parameterised site in an otherwise clean injection posture (Area 4).
-**User story:** As the platform operator, I want zero manually-escaped SQL so that the injection-free status the audit certified stays true by construction.
-**Acceptance criteria:**
-- *Given* the site, *when* rewritten, *then* it uses Drizzle `sql` template placeholders with no `sql.raw` on user-influenced input.
-- *Given* the query's inputs including quote-bearing strings, *when* run in tests, *then* results are identical to before.
-- *Given* CI, *when* linted, *then* a rule flags any new `sql.raw` usage for review.
-**In scope:** Rewrite; equivalence tests; lint rule.
-**Out of scope:** The request-path DDL (BLG/INJ-04).
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [VAL-2] Bound unbounded string and record inputs
-**Epic:** `VAL`
-**Problem / context:** INJ-02 + INJ-03 (🟠). Unbounded `z.string()` on ticket concern, sub-org description, appointment city; unbounded `z.record(z.string(), z.unknown())` in legal-templates/onboarding/contract-ai schemas — memory and storage abuse vectors.
-**User story:** As the platform operator, I want every free-text and record input bounded so that a single request cannot inflate rows, logs, or AI-prompt payloads arbitrarily.
-**Acceptance criteria:**
-- *Given* the cited string fields, *when* validated, *then* `.max()` applies (concern 5000, description 2000, city 120) and oversize input → 400.
-- *Given* the record schemas, *when* validated, *then* value types are constrained and key count capped; excess → 400.
-- *Given* legitimate existing payloads (sampled), *when* replayed, *then* all pass the new bounds.
-**In scope:** Schema bounds across the cited files; a sweep for other unbounded `z.string()`/`z.record` on user input; tests.
-**Out of scope:** Multer/body-size limits (FIL-5, EDG-3).
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-## Appendix — 🟡 Hardening backlog (epic `BLG`; titles + finding IDs, per scope decision)
-
-Track as issues; promote to full tickets when scheduled.
-
-| Key | Finding | Title |
+| # | Ticket | Why here |
 |---|---|---|
-| BLG-1 | AUTH-12 | Use `randomUUID()` for liveness transaction ids |
-| BLG-2 | AUTH-14 | Throw when OTP pepper secret is absent |
-| BLG-3 | AUTH-15 | Gate `X-Mock-Scenario` handling to non-production |
-| BLG-4 | RL-10 | Prune limiter memory map; `randomUUID()` ZSET members |
-| BLG-5 | INJ-04 | Move request-path `ALTER TABLE` into a migration |
-| BLG-6 | INJ-05 | Pass document password via stdin/`@file`, not argv |
-| BLG-7 | INJ-06 | Allowlist fields on the third-party geo payload |
-| BLG-8 | INJ-07 | Prefer `execFileSync` in dev bootstrap |
-| BLG-9 | FILE-06 | Disk adapter: throw from `getSignedGetUrl` instead of fake URL |
-| BLG-10 | FILE-07 | `mkdtemp` with `0o700` for conversion temp dirs |
-| BLG-11 | PII-01 | Application-level PII encryption at rest — **start design now** (extends PRV-3's helper; audit open gap #2) |
-| BLG-12 | PII-08 | Stream-and-discard the KYC reference face image |
-| BLG-13 | PII-09 | Throw when compliance signing key unset (partly enforced by CFG-7) |
-| BLG-14 | HOOK-04 | (closed by PMT-1) |
-| BLG-15 | LOGIC-04 | Move sync cooldown/in-flight maps to Redis |
-| BLG-16 | PAY-05 | Make admin retake-grant insert + audit atomic |
-| BLG-17 | API-09 | Deliver `X-Qlegal-Document-Password` out-of-band |
-| BLG-18 | API-10 | Server-side legal-draft storage; clear on sign-out |
-| BLG-19 | API-11 | (edge deny delivered by EDG-3; in-app token stays) |
-| BLG-20 | RT-01 | Move `activeRecordingNotices` to Redis |
-| BLG-21 | RT-02 | `NODE_ENV` assertion on `LOAD_TEST_MODE` mock tokens |
-| BLG-22 | SEC-05 | Enumerate dev-compose env vars instead of `env_file` |
-| BLG-23 | SEC-06 | Split PR-commenting into a minimal-permission CI job |
-| BLG-24 | DEP-02 | Decide: stable Drizzle release or documented beta acceptance |
-| BLG-25 | DEP-05 | Move the TLPE probe script under a gitignored path |
-| BLG-26 | INFRA-05 | `--prod` install in runner stages (drop devDependencies) |
-| BLG-27 | INFRA-06 | Dedicated `production-edge.conf` |
-| BLG-28 | INFRA-07 | Bind dev-compose ports to `127.0.0.1` |
-| BLG-29 | INFRA-08 | Edge healthcheck against `/healthz`, not `nginx -t` |
+| 1 | **FND-1** Design tokens, type scale & component library | The vocabulary every later ticket consumes |
+| 2 | **LOC-1** Localisation architecture | Must 2precede the first screen (NFR-LOC-01) — no screen is ever authored with embedded strings |
+| 3 | **FND-2** Text-size & 200% font scaling | The snapshot harness becomes every screen ticket's pre-merge check |
+| 4 | **FND-3** Assistive baseline | Defaults and lint rules before any screen can ship unlabelled controls |
+| 5 | **FND-6** App shell: errors, loading, offline, timeout extension | Shared networking + presentation layer |
+| 6 | **FND-4** Persistent support affordance | Route-level wrapper, so new screens inherit coverage |
+| 7 | **FND-5** Data-security notice | Consumed by ONB-7 |
+| 8 | **OBS-1** Analytics & crash-reporting instrumentation | Must precede onboarding (NFR-REL-06) so the funnel carries data from first UAT |
+| 9 | **AUTH-1** Session, sign-in & secure storage | Email verification issues a session — precedes ONB-6 |
+| 10 | **ONB-1** Welcome |  |
+| 11 | **ONB-2** How it works |  |
+| 12 | **ONB-3** Choose an option |  |
+| 13 | **ONB-4** Enter name |  |
+| 14 | **ONB-5** Enter email |  |
+| 15 | **ONB-6** Verify email |  |
+| 16 | **ONB-7** Identity intro + consent |  |
+| 17 | **ONB-8** ID capture |  |
+| 18 | **ONB-9** Liveness |  |
+| 19 | **ONB-10** Success |  |
+| 20 | **ONB-11** Resume & persistence |  |
+| 21 | **HRD-1** Security hardening controls + M2 MASVS pass | The app is hardened before it first handles identity data (SEC-13) |
+
+### Wave 2 — CORE (Modules C, D, J, K → M3)
+
+| # | Ticket | Why here |
+|---|---|---|
+| 22 | **AUTH-2** OTP MFA | Once the session layer is proven |
+| 23 | **AUTH-3** Account recovery | Reuses ONB-6 link infrastructure |
+| 24 | **NAV-1** App home & navigation shell | The shell every Module C–K screen mounts inside |
+| 25 | **DOC-1** Add a document |  |
+| 26 | **DOC-2** List, status & offline list |  |
+| 27 | **DOC-3** Preview, rename & confirmed delete |  |
+| 28 | **REQ-1** Request wizard (incl. notary selection) |  |
+| 29 | **REQ-2** Payment |  |
+| 30 | **SGN-1** Signing flow (intent b) | Blocked until Annex E open item #24 is confirmed |
+| 31 | **INV-1** Signer invitation flow (intent c) |  |
+
+### Wave 3 — SESSION, DELIVERY & ENGAGEMENT (Modules E, F, G, H, I → M4)
+
+| # | Ticket | Why here |
+|---|---|---|
+| 32 | **VID-1** Pre-join lobby |  |
+| 33 | **VID-2** Live session & signature |  |
+| 34 | **NOT-1** Notifications | Delivery notification depends on the notification layer — precedes DEL-1 |
+| 35 | **DEL-1** Notarized document delivery |  |
+| 36 | **SET-1** Settings, profile & privacy rights |  |
+| 37 | **SUP-1** Help content |  |
+| 38 | **OPS-1** Maintenance, forced update, feature flags |  |
+
+### Sequencing rules carried from the TOR
+
+1. Design approval for a screen MUST precede build of the ticket that owns it (DES-02; workstream: Appendix DSG-1).
+2. A ticket blocked on an Annex E open item MUST NOT proceed on an assumed value; it is logged with an owner and needed-by date (Sec. 10.5).
+3. Backend enablement gaps (Sec. 3.5) MUST NOT be worked around with insecure client-side substitutes.
 
 ---
 
-**How a developer uses this package:** open your assigned ticket → build from its acceptance criteria (the exploit-regression criterion is the definition of "fixed") → consult DOMAIN-MODEL.md for control names, Flow A/B/C, state machines and ownership rules, and PRD.md for constraints and recorded decisions when unsure.
+## 3. Standard Definition of Done
+
+Every ticket below that says **"Standard"** in its Definition of Done means all of the following, in addition to any ticket-specific items:
+
+| # | Standard DoD item | Source |
+|---|---|---|
+| 1 | Acceptance criteria demonstrated and signed off by the Client's technical focal person | Sec. 9.1 |
+| 2 | Unit/widget tests written; business-logic coverage held at ≥ 70%; CI pipeline green | NFR-REL-04, REL-1 |
+| 3 | Lint, format and analysis pass with zero errors and zero new warnings | NFR-REL-03 |
+| 4 | No hard-coded display strings; no raw colour literals in screen code | NFR-LOC-01, DES-12 |
+| 5 | Screenshots at 100% / 150% / 200% font scale, both platforms, attached to the PR — zero layout defects | SF-03, AC-A-01 |
+| 6 | Screen-reader pass (VoiceOver + TalkBack): every control labelled, correct focus order, announced state changes | SF-30 |
+| 7 | Contrast check on every new token pairing; greyscale render proves nothing depends on colour alone | SF-06, SF-07 |
+| 8 | Touch targets and spacing measured against SF-10 / SF-11 | AC-A-04 |
+| 9 | Support affordance present and reachable on every screen the ticket adds | SF-27, FND-4 |
+| 10 | Contextual help entry mapped, or a documented exemption filed | FR-SUP-04, SUP-1 |
+| 11 | Analytics events emitted per the OBS-1 event dictionary | NFR-REL-06 |
+| 12 | Negative paths tested — no dead ends | SF-26, QA-5 |
+| 13 | RTM row(s) updated with implementation ref, test case ID and evidence link | Annex C |
+| 14 | Any design, platform or legal conflict raised **in writing**, never resolved unilaterally | DES-04 |
+
+---
+
+## 4. Coverage check — every TOR requirement family has an owner
+
+| TOR requirement family | Owning ticket(s) |
+|---|---|
+| Module A — Onboarding: FR-ON-01..10, FR-ON-RES-01..05 | ONB-1..ONB-11 (screenshots attached); FND-5 (data-security notice component consumed by ONB-7) |
+| General screen rules: FR-GEN-01..04, 06..08 | FND-1..FND-4 components + every screen ticket |
+| Global errors & loading: FR-GEN-05, FR-GEN-09 | FND-6 |
+| **Central layout/gesture/timeout rules: FR-GEN-11 (SF-10, SF-11, SF-14, SF-23, SF-24)** | **FND-1 (sizing, spacing, gestures, confirmation) + FND-6 (timeout extension)** |
+| Maintenance / kill-switch / forced update / flags: FR-GEN-10, NFR-REL-02, NFR-REL-05 | OPS-1 |
+| Module B — Auth & session: FR-AU-01..08 | AUTH-1, AUTH-2, AUTH-3 (+HRD-1 storage guarantees) |
+| Module C — Documents: FR-DOC-01..09 | DOC-1, DOC-2 (incl. **FR-DOC-09** offline list), DOC-3 |
+| Module D — Request & payment: FR-REQ-01..09 (incl. ENP selection) | REQ-1, REQ-2 |
+| **Module J — App home & navigation: FR-NAV-01..07** | **NAV-1** (Annex A-2 screen 1) |
+| **Module K.1 — Signing: FR-SGN-01..06** | **SGN-1** |
+| **Module K.2 — Signer invitation: FR-INV-01..06** | **INV-1** |
+| Module E — Video session: FR-VID-01..10 | VID-1, VID-2 |
+| Module F — Delivery: FR-DEL-01..05 | DEL-1 |
+| Module G — Notifications: FR-NOT-01..06 | NOT-1 |
+| Module H — Support: FR-SUP-01..07 | FND-4 (affordance), SUP-1 (content, incl. **FR-SUP-07** offline help) |
+| Module I — Settings & rights: FR-SET-01..06, SEC-12 | SET-1 (text size = FND-2; language = LOC-1) |
+| Senior-friendly & accessibility: SF-01..35 | FND-1..3 foundations; enforced per screen (audit gate: Appendix QA-2) |
+| Senior-user testing: SF-36..40, AC-S-01..07 | Appendix — QA-3 (delivery gate) |
+| Security & privacy: SEC-01..16 | HRD-1 (in-app controls), AUTH-1, ONB-7 (consent), VID-2 (capture protection), SET-1 (rights), OBS-1 (SEC-09); assessments/SBOM: Appendix HRD-2 |
+| Performance: PERF-01..11 | Feature tickets build to target; verification: Appendix QA-4 |
+| Connectivity & offline: NFR-OFF-01..07 | FND-6 (owner); DOC-1 uploads; **DOC-2 offline list**; **DEL-1 offline document**; **SUP-1 offline help**; FND-4 offline hotline; VID-1 fallback; REQ-2 no-auto-retry |
+| Reliability & observability: NFR-REL-01, 06 | OBS-1 (instrumentation); funnel/thresholds and CI gates: Appendix OBS-2, REL-1 |
+| Localisation & store compliance: NFR-LOC-01..02, 04; SF-16 | LOC-1; FND-1 (dark-mode legibility); store policies: Appendix REL-2 |
+| Design requirements: DES-01..33 | FND-1 (tokens/components); design workstream & conformance: Appendix DSG-1, QA-1 |
+| Functional testing: AC-F-02..08 | Feature tickets carry the behaviors; test-plan ownership: Appendix QA-5 |
+| Integrations INT-01..10 | Per-epic feature tickets (INT refs inline); TS decisions and pipeline: Appendix GOV-1, REL-1 |
+| Programme objectives OBJ-03, OBJ-06, OBJ-08 (app-side) | OBS-1 (funnel data), HRD-1 (compliance controls), FND-4 (human help); remaining objectives: Appendix tickets |
+| Deliverables D-01..D-21 | D-06 (source) via every feature ticket; document deliverables: Appendix tickets |
+
+### 4.1 Owner vs consumer — shared requirements
+
+TOR Annex C requires **one RTM row per MUST requirement**, so each requirement needs exactly one **owning** ticket. Sixteen requirements are legitimately touched by more than one ticket: one builds the capability, the others consume it. The owner carries the RTM row and the acceptance evidence; consumers cite the requirement for context only and must not re-implement it.
+
+| Requirement | **Owner** (carries the RTM row) | Consumer(s) | What the consumer does |
+|---|---|---|---|
+| FR-GEN-03 | **FND-4** | NAV-1 | Mounts screens inside the shell that inherits the affordance |
+| FR-GEN-07 | **ONB-11** | ONB-1 | Calls the resume contract on launch |
+| FR-GEN-09 | **FND-6** | NAV-1 | Uses the shared loading/empty-state components |
+| FR-GEN-11 | **FND-1** (sizing, spacing, gestures, confirmation) + **FND-6** (timeout extension) | every screen ticket | Consumes the components; never re-implements the rules |
+| FR-ON-03 | **ONB-3** | NAV-1, SGN-1, INV-1 | Read the recorded intent to serve as its destination |
+| FR-ON-07 | **ONB-7** | FND-5 | Supplies the data-security notice component the screen renders |
+| FR-DOC-06 | **DOC-2** | INV-1 | Adds the "You are invited to sign" status to the list |
+| FR-REQ-03 | **REQ-1** | INV-1 | Resolves, on the recipient's device, the invitations REQ-1 issues |
+| FR-VID-06 | **VID-2** | SGN-1 | Reuses the FND-1 signature control; does not build a second one |
+| FR-DEL-01..05 | **DEL-1** | SGN-1 | Signed documents are delivered through DEL-1's surface |
+| FR-SET-01 | **SET-1** (the Settings control) | FND-2 | Provides the scaling engine the control drives |
+| FR-SET-02 | **SET-1** (the Settings control) | LOC-1 | Provides the locale engine the control drives |
+
+Any requirement not listed here has exactly one claimant, and that ticket is its owner.
+
+**Explicitly Client-owned (per TOR Sec. 10.1 / Annex E):** legal and regulatory copy and translations; brand asset pack and Qee assets; third-party credentials and sandboxes (INT-01..10); store developer accounts; accepted-ID list; hotline number and hours; **the signing-service determination (open item #24)**; budget/timeline figures; usability-participant recruitment. Each ticket flags its `[TO BE CONFIRMED]` inputs.
+
+---
+## 5. Full tickets
+
+### Epic: `FND` — Senior-Friendly Foundations
+
+---
+
+**Title:** [FND-1] Design tokens, type scale and component library from Annex A and Annex A-2
+**Epic:** `FND`
+**TOR references:** DES-05, DES-12..20, DES-21..30; **FR-GEN-06, FR-GEN-11**; SF-01, SF-05, **SF-10, SF-11, SF-14, SF-24**; TS-01
+**Problem / context:** Annex A and Annex A-2 are binding but exist only as mockups. Without a coded token set and component library, every screen team will hard-code colours and sizes, making design conformance (DES-35) and the 200% font-scale requirement unenforceable. FR-GEN-11 additionally makes this library the **single owner** of the layout rules that apply everywhere — touch-target sizing, spacing minimums, the tap-equivalent rule for gestures, and the confirmation pattern — so conformance is verifiable by automated measurement rather than screen-by-screen inspection.
+**User story:** As the development team, we want the entire approved visual language expressed as named tokens and reusable components so that every screen is brand-correct and senior-legible by construction.
+**Acceptance criteria:**
+- *Given* the theme, *when* inspected, *then* all brand colours exist only as named tokens: royal-purple #4A0173 (primary actions), deep-purple #2C0D46 (dark surfaces), magenta #B90173 and pink #E0219E (accents), lavender #F4F0F8 / #F9F4FC (backgrounds), white cards — no literal hex values in screen code, enforced by lint (DES-12).
+- *Given* the type scale, *when* rendered at device default, *then* body text is ≥ 16–18 pt, captions ≥ 14 pt, line height ≥ 1.4×, no weight below Regular 400 for readable text (SF-01, SF-05, DES-19).
+- *Given* the component set, *when* reviewed, *then* it covers: primary/secondary buttons (one primary per screen), cards with approved radii and shadows, gradient progress bar, checkmark guidance list, input field with below-field error slot, the Qee guidance slot, **the destructive-action confirmation dialog (FR-GEN-06, SF-24)**, **the signature-capture control** — large, clearable, retryable without penalty, confirming before submission, **built once here and consumed by both VID-2 (FR-VID-06) and SGN-1 (FR-SGN-04)** — and **the navigation bar per Annex A-2** (DES-21..28).
+- *Given* **FR-GEN-11**, *when* the library is audited, *then* every interactive component enforces ≥ 44×44 pt / 48×48 dp targets (SF-10), ≥ 8 dp/pt neighbour spacing with ≥ 16 dp/pt around destructive actions (SF-11), and **every gesture-based interaction exposes a simple-tap equivalent (SF-14)** — verified by an automated measurement/lint check, not by inspection alone.
+- *Given* any semantic colour need beyond the palette (error/success/disabled), *when* proposed, *then* it is submitted as a token addition for written Client approval — never added silently (DES-13).
+**In scope:** Flutter theme + token file; type scale; core component library incl. confirmation dialog, signature-capture control and nav bar; FR-GEN-11 measurement/lint check; gradient treatments (DES-15); light appearance and dark-mode legibility check (NFR-LOC-04).
+**Out of scope:** Screen implementations (ONB/NAV epics); typeface licensing decision (DES-16 — open item #12, Client to confirm).
+**Technical notes:** Single source: tokens consumed by all epics. Contrast-check every token pairing against SF-06 now; raise brand-vs-contrast conflicts (e.g. pink on lavender) to the Client per DES-14 rather than altering brand colours.
+**Definition of done:** Standard + token file and component gallery reviewed side-by-side against Annex A **and Annex A-2**; contrast report attached; FR-GEN-11 measurement check green; no raw hex in lint sweep.
+**Dependencies:** None. Everything else depends on this.
+
+---
+
+**Title:** [FND-2] In-app text-size setting and 200% OS font-scale support
+**Epic:** `FND`
+**TOR references:** SF-02, SF-03, FR-SET-01, AC-A-01
+**Problem / context:** Senior users are the primary constraint of this product. SF-03 requires every screen to survive 200% OS font scaling with zero truncation, and SF-02 requires an in-app text-size control with at least four steps to 200%, persisted. Retrofitting this later means re-testing every screen.
+**User story:** As a senior user, I want to make all text bigger — once — and have every screen respect it, so that I can read the app without help.
+**Acceptance criteria:**
+- *Given* Settings > Text Size, *when* a step is chosen, *then* it applies instantly app-wide and persists across sessions (four steps minimum, up to 200%).
+- *Given* OS font scale at 100/150/200%, *when* any screen renders, *then* there is no truncation, clipping, overlap, or unreachable control; layouts reflow and scroll rather than shrink text (SF-03).
+- *Given* the primary action with the keyboard open at 200%, *when* a form screen is used, *then* the action remains reachable (SF-13).
+- *Given* the evidence pack, *when* a milestone is submitted, *then* screenshots of every screen at all three scales are attached (AC-A-01 evidence).
+**In scope:** Scaling architecture (no fixed-height text containers, DES-20); Settings control; automated snapshot tests at 3 scales wired into CI.
+**Out of scope:** Per-screen fixes (owned by each screen ticket, verified by this ticket's harness).
+**Technical notes:** Build the snapshot harness first — it becomes the acceptance tool every screen ticket runs before merge, and QA-1 reuses it to generate the conformance pack.
+**Definition of done:** Standard + harness in CI; Settings control shipped; zero layout defects on the component gallery at 200%.
+**Dependencies:** FND-1.
+
+---
+
+**Title:** [FND-3] Assistive-technology baseline: screen reader, reduced motion, feedback
+**Epic:** `FND`
+**TOR references:** SF-09, SF-30..34, FR-GEN-08, AC-A-05, AC-A-06, AC-A-12
+**Problem / context:** VoiceOver/TalkBack operability, Reduce Motion, bold-text and high-contrast OS settings, haptic/audio feedback, and focus management are app-wide behaviours. If they are not established as defaults and lint rules now, every later ticket ships unlabelled controls.
+**User story:** As a user relying on a screen reader or reduced motion, I want every control labelled and every state change announced so that I can complete notarization without sight of the screen.
+**Acceptance criteria:**
+- *Given* any component from FND-1, *when* used with VoiceOver/TalkBack, *then* it has a meaningful label, correct focus order, announced state changes, and no "button, button" elements (SF-30).
+- *Given* OS Reduce Motion, *when* enabled, *then* non-essential transitions become fades; no information is motion-only (SF-31).
+- *Given* OS high-contrast and bold-text settings, *when* enabled, *then* no layout breakage occurs (SF-09).
+- *Given* any modal, *when* opened, *then* focus is not trapped without an accessible dismissal (SF-34).
+- *Given* key confirmations (capture taken, step done, error), *when* they occur, *then* haptic/audio feedback fires per the settings toggles (**SF-32**).
+- *Given* an external keyboard or switch control, *when* used, *then* every essential function is operable (SF-33).
+**In scope:** Semantics defaults on every FND-1 component; motion policy; feedback service exposing the SF-32 toggles SET-1 surfaces; keyboard/switch-control support; CI accessibility lint.
+**Out of scope:** Per-screen walkthrough recordings (QA-2).
+**Technical notes:** Decorative Qee imagery is hidden from the accessibility layer; informative Qee imagery (e.g. head-turn guidance) carries descriptions (DES-11).
+**Definition of done:** Standard + component gallery passes a full screen-reader walkthrough on both platforms, recorded.
+**Dependencies:** FND-1.
+
+---
+
+**Title:** [FND-4] Persistent one-tap human help: chat + hotline on every screen
+**Epic:** `FND`
+**TOR references:** SF-27..29, FR-SUP-01..03, FR-SUP-06, FR-GEN-03, AC-F-06, NFR-OFF-04
+**Problem / context:** The TOR makes "help never more than one tap away" a 100%-of-screens acceptance criterion, audited by screen inventory — including camera, liveness and video-session screens. Bolting it on per-screen guarantees gaps.
+**User story:** As a user who gets stuck anywhere, I want to reach a person — chat or phone — in one tap, so that being stuck never means giving up.
+**Acceptance criteria:**
+- *Given* any screen including modals, capture, liveness and video session, *when* rendered, *then* the support affordance is visible, meets SF-10 sizing, is in the accessibility focus order (FR-SUP-06), and is never behind a menu, gesture or scroll (SF-27, SF-28).
+- *Given* "Call", *when* tapped, *then* the dialler opens pre-filled with the hotline; outside stated hours a "Request a call back" form is offered (FR-SUP-02; number = open item #9).
+- *Given* "Chat", *when* opened, *then* the user's context (screen, step, account ref) attaches automatically (FR-SUP-03).
+- *Given* the same step failed twice, *when* the second failure occurs, *then* help is proactively surfaced (SF-29).
+- *Given* no connectivity, *when* support is opened, *then* the phone number is still shown and dialable (NFR-OFF-04).
+**In scope:** Global support overlay/sheet; context payload; screen-inventory audit script producing the AC-F-06 evidence table, keyed off the NAV-1 route registry.
+**Out of scope:** Chat vendor selection (INT-09 — open item #5); FAQ content authoring (SUP-1, Client-approved copy).
+**Technical notes:** Implement as a route-level wrapper so new screens inherit it by default — the audit then verifies, not enforces.
+**Definition of done:** Standard + inventory audit shows 100% coverage; offline dial test passes.
+**Dependencies:** FND-1, FND-3.
+**Screen reference:** `11-help-support.png` — Annex A — approved "Need help? We're here for you" treatment: chat + hotline with hours
+
+---
+
+**Title:** [FND-5] Data-security notice component
+**Epic:** `FND`
+**TOR references:** Annex A (persistent elements), FR-ON-07, SEC-07, SEC-08, SF-15
+**Problem / context:** Annex A includes an approved data-security notice ("Your data is safe with us…") that reassures users at trust-critical moments. It must exist as a reusable, approved-copy component before onboarding screens consume it.
+**User story:** As a first-time user handing over my ID, I want a plain statement of how my data is protected so that I feel safe continuing.
+**Acceptance criteria:**
+- *Given* the component, *when* rendered, *then* it reproduces the approved deep-purple treatment, copy and "Learn more about security" action exactly as Annex A.
+- *Given* "Learn more", *when* tapped, *then* an approved plain-language security page opens (Grade 5–6 reading level, SF-15).
+- *Given* screen 7 (identity intro), *when* built, *then* it consumes this component adjacent to the consent capture (FR-ON-07).
+**In scope:** Component; security explainer page shell (copy from Client Copy Deck, DES-32).
+**Out of scope:** Consent recording mechanics (ONB-7).
+**Technical notes:** Copy is Client-supplied legal/regulatory text — never Developer-authored (DES-32).
+**Definition of done:** Standard + rendered side-by-side with Annex A; copy approved in Copy Deck.
+**Dependencies:** FND-1.
+**Screen reference:** `12-security-notice.png` — Annex A — approved data-security notice
+
+---
+
+**Title:** [FND-6] App shell: global errors, loading, connectivity, offline and timeout extension
+**Epic:** `FND`
+**TOR references:** FR-GEN-05, FR-GEN-09, **FR-GEN-11**; **SF-23**; SF-26; NFR-OFF-01, NFR-OFF-03, NFR-OFF-06, NFR-OFF-07; AC-A-09
+**Problem / context:** The TOR bans raw error codes, unexplained blank screens and dead ends everywhere — and requires a persistent non-alarming connectivity indicator, preservation of form input across connectivity loss, plain "connection required" gating, and sensible timeouts with backoff that never auto-retry non-idempotent operations. **FR-GEN-11 additionally makes this shell the single owner of SF-23's timeout behaviour**: the expiry warning, the one-tap "I need more time" extension, and preservation of entered data. These are app-wide behaviours; without one owner every epic reinvents them inconsistently.
+**User story:** As a user on a jeepney with flickering signal, I want the app to stay calm, keep my typing, and tell me plainly what is happening so that a bad connection never feels like my mistake.
+**Acceptance criteria:**
+- *Given* any error, *when* surfaced, *then* it is plain language (what happened → why → what to do), never a raw code or provider message; a small support-referenceable code may appear beneath (FR-GEN-05).
+- *Given* any operation over 1 second, *when* running, *then* a friendly mascot-consistent progress state with reassuring copy shows — never an unexplained blank screen (FR-GEN-09).
+- *Given* connectivity loss, *when* detected, *then* a persistent, non-alarming plain-language indicator appears, and form input is preserved locally and submitted on return (NFR-OFF-01, NFR-OFF-03).
+- *Given* a step that cannot complete offline, *when* the user would start it, *then* the app states plainly that a connection is required first (NFR-OFF-06).
+- *Given* **any timed step**, *when* the timeout is longer than 5 minutes and approaching expiry, *then* the shell warns the user before expiry, offers a **one-tap "I need more time" extension**, and preserves all entered data if it does expire; **no step anywhere may impose a timeout shorter than 5 minutes** (SF-23, AC-A-09).
+- *Given* network calls, *when* made, *then* sensible timeouts + retry with exponential backoff apply, and non-idempotent operations (notably payment) are never retried without explicit user confirmation (NFR-OFF-07).
+- *Given* any failure state anywhere, *when* reviewed, *then* a forward path exists — retry, alternative, or human help; dead-end screens are prohibited (SF-26).
+**In scope:** Global error mapper + presenter; loading-state components; connectivity monitor + banner; offline input-preservation service; **session/step timeout service with warning + extension UI**; HTTP client policy (timeouts/backoff/idempotency).
+**Out of scope:** Screen-specific recovery copy (owning tickets, from Copy Deck).
+**Technical notes:** Deliver as the shared networking + presentation layer every epic consumes; the negative-path tests here become QA-5's AC-F-03 evidence base.
+**Definition of done:** Standard + fault-injection suite (airplane mode, 2G throttle, 504s) green; timed-step extension demonstrated end-to-end.
+**Dependencies:** FND-1.
+**Screen reference:** `mock_offline.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
+
+### Epic: `LOC` — Localisation & Formats
+
+---
+
+**Title:** [LOC-1] Localisation architecture: Taglish-ready strings and Philippine formats
+**Epic:** `LOC`
+**TOR references:** NFR-LOC-01, NFR-LOC-02; SF-16; FR-SET-02; DES-18; AC-A-13, AC-N-05
+**Problem / context:** All user-facing strings must be externalised (zero hard-coded display strings), the content architecture must accommodate English, Filipino and mixed-register Taglish without truncation or layout breakage (verified by pseudo-localisation with longest-string sampling on every screen at 200% font scale), and dates/times/currency must follow Philippine conventions throughout. **This ticket sits in the blocking wave**: building the ten onboarding screens first would embed strings and force a retrofit that contradicts NFR-LOC-01 and re-opens the QA-1 conformance pack.
+**User story:** As a user more comfortable in Taglish, I want the app to speak my register everywhere — with nothing cut off or misformatted.
+**Acceptance criteria:**
+- *Given* the codebase, *when* linted, *then* no hard-coded display strings exist; all strings resolve from the externalised Copy Deck structure (NFR-LOC-01, AC-N-05).
+- *Given* pseudo-localisation with longest-string sampling, *when* run on every screen at 200% font scale, *then* zero truncation or layout breakage (SF-16 + SF-03 combined test, AC-A-13).
+- *Given* dates, times, currency and numbers, *when* displayed anywhere, *then* Asia/Manila, PHP, 12-hour AM/PM conventions apply (NFR-LOC-02).
+- *Given* the language setting (FR-SET-02), *when* changed, *then* it applies app-wide immediately and persists; final language configuration per open item #10.
+**In scope:** String externalisation + lint rule; locale plumbing; formatting utilities; pseudo-localisation CI job; the language-switch API that SET-1 surfaces.
+**Out of scope:** Translation content (Client-supplied for approval, Sec. 3.6); the Settings UI itself (SET-1).
+**Technical notes:** Land immediately after FND-1 — **before ONB-1** — so no screen is ever authored with embedded strings.
+**Definition of done:** Standard + pseudo-localisation job green in CI; hard-coded-string lint rule active and enforced on every subsequent PR.
+**Dependencies:** FND-1; DSG-1 (Copy Deck structure).
+
+### Epic: `OBS` — Analytics & Crash Reporting
+
+---
+
+**Title:** [OBS-1] Crash reporting and analytics instrumentation (foundation)
+**Epic:** `OBS`
+**TOR references:** NFR-REL-01, NFR-REL-06; SEC-09; AC-N-07
+**Problem / context:** OBJ-03 (reduced onboarding abandonment) is a programme-level success measure — it cannot be evidenced without a funnel, and a funnel instrumented **after** the onboarding screens are built has no data during M2 UAT. NFR-REL-06 therefore requires event emission to be built into the shared components and in place before the onboarding screens are accepted.
+**User story:** As the product owner, I want the app already emitting the right events the first time a real user touches onboarding — so M2 UAT tells me where people drop off.
+**Acceptance criteria:**
+- *Given* crash reporting, *when* integrated, *then* builds are release-tagged with symbolicated stack traces (NFR-REL-01).
+- *Given* the event dictionary, *when* agreed with the Client, *then* it defines every event the OBJ-03 funnel needs across ONB-1..10 — step view, step complete, drop-off, resume, retry, help invocation — plus the transaction events for later waves.
+- *Given* the FND-1 components, *when* instrumented, *then* events fire from the shared components (button taps, step transitions) so screens inherit tracking rather than adding it per screen (NFR-REL-06).
+- *Given* any emitted payload, *when* inspected, *then* it contains no personal data, document content or identity data; SDKs are listed in the Privacy Notice and consent-gated where required; data residency per open item #14 (SEC-09).
+- *Given* vendor selection (INT-10 — open item #5), *when* still pending, *then* the app ships behind an abstraction so the vendor can change without re-instrumenting.
+**In scope:** Reporting + analytics abstraction; event dictionary agreed with Client; instrumentation inside FND-1 components; consent gating.
+**Out of scope:** Vendor procurement (Client); the funnel dashboard and production thresholds (OBS-2); marketing analytics (out of TOR scope).
+**Technical notes:** Ship before ONB-1 so onboarding is instrumented from its first commit. AC-N-07 requires the funnel to be reporting from M2.
+**Definition of done:** Standard + event dictionary approved; events verified emitting from the component gallery with zero PII in payloads.
+**Dependencies:** FND-1.
+
+### Epic: `AUTH` — Account, Auth & Session
+
+---
+
+**Title:** [AUTH-1] Sign-in, session lifecycle and secure storage
+**Epic:** `AUTH`
+**TOR references:** FR-AU-01, FR-AU-04, FR-AU-05, FR-AU-06, FR-AU-08; SEC-01..05; INT-02
+**Problem / context:** Native bearer-token auth is a named backend-enablement gap (Sec. 3.5). Sessions must persist so routine reopening never forces re-auth; expiry must return the user to where they were with data preserved; tokens live only in Keychain/Keystore; no passwords stored on device. **This ticket is sequenced before ONB-6** because email verification issues a session — the session layer cannot follow the screen that depends on it.
+**User story:** As a returning user, I want the app to simply open — and when my session does expire, to be told plainly and returned to where I was after signing in again.
+**Acceptance criteria:**
+- *Given* a valid session, *when* the app reopens, *then* no re-authentication is demanded (FR-AU-01).
+- *Given* expiry, *when* it occurs mid-task, *then* a plain-language notice leads to sign-in and, after success, back to the prior context with in-progress data preserved where the backend permits (FR-AU-04); the pre-expiry warning and extension come from FND-6 (SF-23).
+- *Given* sign-out, *when* confirmed, *then* all local session material, cached documents and tokens are cleared (FR-AU-05, SEC-05).
+- *Given* storage inspection, *when* audited, *then* tokens exist only in Keychain/Keystore-backed encrypted storage, never in logs/analytics/backups (SEC-02..04); TLS 1.2+ only, no cleartext (SEC-01); no passwords or raw credentials on device (FR-AU-08).
+- *Given* optional biometric unlock, *when* offered, *then* it is convenience-only, default off, and never substitutes for notarial identity verification (FR-AU-06).
+- *Given* **email verification (ONB-6)**, *when* it succeeds, *then* this layer issues and persists the resulting session so the flow can advance to ONB-7.
+**In scope:** Auth client; secure token store; expiry/return-path handling; sign-out purge; biometric unlock toggle; session issuance on email verification.
+**Out of scope:** MFA (AUTH-2); recovery (AUTH-3); backend token endpoints (Client backend team — coordinate per Sec. 3.5).
+**Technical notes:** Specify the exact client interface needed for bearer tokens and MFA to the backend team in week 1; track slippage in the risk register. **No insecure client-side substitutes** (e.g. storing raw credentials to replay sign-in).
+**Definition of done:** Standard + secure-storage audit evidence attached.
+**Dependencies:** FND-1..3, FND-6; INT-02.
+**Screen reference:** `mock_signin.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
+
+### Epic: `ONB` — Onboarding (Annex A, Screens 1-10)
+
+---
+
+**Title:** [ONB-1] Screen 1: Welcome (Qee introduction)
+**Epic:** `ONB`
+**TOR references:** FR-ON-01; FR-GEN-07; SF-17, SF-27; DES-06..09; SEC-10
+**Problem / context:** First contact sets the tone for a user who may be anxious about technology. FR-ON-01 requires the Quanby Legal lockup, Qee's introduction, one primary action, a subordinate sign-in path, and — critically — no OS permission requests on first launch.
+**User story:** As a first-time user, I want a warm, plain welcome that promises guidance so that I feel this app is for someone like me.
+**Acceptance criteria:**
+- *Given* first launch, *when* the screen renders, *then* it matches the attached Annex A screen: Quanby Legal logo + wordmark, "Your Electronic Notarization Guide", Qee waving, "Hi! I'm Qee" card with the reassurance copy, and one primary button ("Let's get started").
+- *Given* a returning user with a valid session, *when* the app launches, *then* onboarding is bypassed and the app resumes at the correct state (FR-GEN-07, AUTH-1).
+- *Given* first launch, *when* observed, *then* **no OS permission prompt appears** (SEC-10).
+- *Given* a returning user without a session, *when* on this screen, *then* a visually subordinate sign-in entry with a full-size touch target is available.
+- *Given* VoiceOver/TalkBack, *when* reading, *then* content is announced in logical order; text survives 200% scale (screenshots attached to PR).
+**In scope:** Screen build; launch routing (session check); sign-in entry point.
+**Out of scope:** Sign-in flow itself (AUTH-1); resume logic across steps (ONB-11).
+**Technical notes:** Qee asset from the Client asset pack (DES-10 — no redraws). Logo per DES-06: exact mark, no recolouring or effects.
+**Definition of done:** Standard + Design Conformance side-by-side at 100%/200%, both platforms.
+**Dependencies:** FND-1..6, LOC-1, OBS-1, AUTH-1.
+**Screen reference:** `01-welcome.png` — Annex A — approved screen (binding design reference)
+
+---
+
+**Title:** [ONB-2] Screen 2: How it works
+**Epic:** `ONB`
+**TOR references:** FR-ON-02; SF-15, SF-18, SF-20, SF-21
+**Problem / context:** Expectation-setting screen. The four approved steps (Upload → Verify → Meet a notary → Receive) must read at Grade 5–6 level and survive 200% font scale by scrolling, never shrinking.
+**User story:** As a user who has never notarized online, I want the whole journey shown in four short steps so that I know what I am agreeing to start.
+**Acceptance criteria:**
+- *Given* the screen, *when* rendered, *then* the four iconographic steps with connecting arrows match the attached screen, each one short sentence.
+- *Given* 200% font scale, *when* content exceeds the viewport, *then* the screen scrolls vertically with "Continue" remaining reachable; **no horizontal scrolling ever**.
+- *Given* back navigation, *when* used, *then* the user returns to Screen 1 with nothing lost (SF-21).
+- *Given* the progress bar, *when* shown, *then* it reflects step position graphically **and as text** for screen readers (SF-20).
+**In scope:** Screen build; step-list component reuse.
+**Out of scope:** Copy authoring (Copy Deck, DES-31/33 — verbatim from Annex A).
+**Technical notes:** Steps are informational, not interactive — keep them out of the tab/focus order except as readable content.
+**Definition of done:** Standard + conformance screenshots.
+**Dependencies:** ONB-1.
+**Screen reference:** `02-how-it-works.png` — Annex A — approved screen (binding design reference)
+
+---
+
+**Title:** [ONB-3] Screen 3: Choose an option (intent routing)
+**Epic:** `ONB`
+**TOR references:** FR-ON-03; SF-10, SF-12; AC-F-08
+**Problem / context:** The four approved intents route the entire post-onboarding experience. Options must be large single-column cards, individually selectable by touch and screen reader, and the recorded intent must demonstrably change the destination after Screen 10 — including the deferred-verification "just exploring" path. **Each of the four intents now has a real owning destination**; intent (b) routes to SGN-1, not to the notarization wizard.
+**User story:** As a user, I want to say what I came to do in one tap so that the app takes me there without a maze of menus.
+**Acceptance criteria:**
+- *Given* the screen, *when* rendered, *then* exactly four card options appear as attached: Notarize a document / Sign a document / I was invited to sign / I'm just exploring — full-width, icon + label, SF-10 touch targets, generous spacing, one task per screen (SF-12).
+- *Given* a selection, *when* made, *then* intent is recorded and transmitted to the backend, and determines the post-Screen-10 destination: **(a) → REQ-1 notarization wizard; (b) → SGN-1 signing flow; (c) → INV-1 invitation entry / deep-link resolution; (d) → NAV-1 browse-only home** with identity verification deferred until a real transaction (FR-ON-RES-03).
+- *Given* a change of mind, *when* the user returns to this screen before completing onboarding, *then* the choice is changeable (reversible).
+- *Given* screen reader use, *when* traversing, *then* each option is individually focusable and announceable.
+**In scope:** Screen; intent persistence; destination routing contract consumed by ONB-10 and NAV-1.
+**Out of scope:** The destination flows themselves (REQ-1, SGN-1, INV-1, NAV-1).
+**Technical notes:** Intent drives ONB-10's button label ("Start my notarization") — store it where Screen 10 and NAV-1 can both read it.
+**Definition of done:** Standard + routing demonstrated for all four intents in integration test (AC-F-08).
+**Dependencies:** ONB-2.
+**Screen reference:** `03-choose-option.png` — Annex A — approved screen (binding design reference)
+
+---
+
+**Title:** [ONB-4] Screen 4: Enter name
+**Epic:** `ONB`
+**TOR references:** FR-ON-04; FR-ON-RES-02; SF-06, SF-07, SF-13, SF-19
+**Problem / context:** First data entry. Fields must be single-column, validated on submit (not per keystroke), with errors below the field in accessible colour **plus** a non-colour indicator, and copy explaining the name must match the government ID because it goes on the notarial record.
+**User story:** As a user, I want to give my name once, plainly, and be told why it must match my ID so that verification later does not surprise-fail me.
+**Acceptance criteria:**
+- *Given* the screen, *when* rendered, *then* First name / Last name appear as separate labelled single-column fields with Qee writing illustration, matching the attached screen.
+- *Given* the keyboard, *when* open, *then* the focused field scrolls into view and "Continue" remains reachable (SF-13); keyboard type = name, autocapitalise words, autocorrect off.
+- *Given* invalid/empty input, *when* submitted, *then* a plain-language error appears directly beneath the offending field with **icon + text, never colour alone** (SF-06, SF-07); pattern: what happened → why → what to do (SF-19).
+- *Given* back navigation, *when* the user returns, *then* entered values persist (FR-ON-RES-02).
+- *Given* the legal note, *when* read, *then* it states plainly the name should match the government-issued ID and will appear on the notarial record.
+**In scope:** Screen; field validation; persistence hookup.
+**Out of scope:** Optional middle name/suffix unless present in Annex A (they are not — excluded).
+**Technical notes:** Server-side name rules from the /api/v1 contract; validate on submit only.
+**Definition of done:** Standard.
+**Dependencies:** ONB-3.
+**Screen reference:** `04-your-name.png` — Annex A — approved screen (binding design reference)
+
+---
+
+**Title:** [ONB-5] Screen 5: Enter email
+**Epic:** `ONB`
+**TOR references:** FR-ON-05; SF-19
+**Problem / context:** Email is the account anchor. Duplicate addresses must route helpfully to sign-in with the address pre-filled — never a bare error — and format errors must teach, not scold.
+**User story:** As a user, I want to give my email and be told exactly why it is needed so that I trust what will arrive in my inbox.
+**Acceptance criteria:**
+- *Given* the screen, *when* rendered, *then* it matches the attached: single email field, Qee with envelope, copy explaining the email secures the account and delivers updates.
+- *Given* a malformed address, *when* submitted, *then* the message follows the approved plain pattern (e.g. "That email address doesn't look complete. It should look like juan@email.com.").
+- *Given* an address that already has an account, *when* submitted, *then* the user is routed to sign-in **with the address pre-filled** ("You already have an account — sign in instead") — never a bare error.
+- *Given* a valid new address, *when* submitted, *then* the verification email is triggered and the flow advances to Screen 6.
+**In scope:** Screen; validation; duplicate-account routing.
+**Out of scope:** Verification mechanics (ONB-6); sign-in (AUTH-1).
+**Technical notes:** Keyboard type email; autocorrect/autocapitalise off. Duplicate detection via backend response, surfaced as a path not an error.
+**Definition of done:** Standard.
+**Dependencies:** ONB-4.
+**Screen reference:** `05-your-email.png` — Annex A — approved screen (binding design reference)
+
+---
+
+**Title:** [ONB-6] Screen 6: Email verification (link)
+**Epic:** `ONB`
+**TOR references:** FR-ON-06; SF-22, SF-23, SF-26
+**Problem / context:** The highest-abandonment step for non-technical users. The TOR requires automatic detection of verification (deep link **and** polling/push), a 60-second-max resend countdown, "Change email" with data preserved, and survival of backgrounding/force-close. Expired links must never dead-end.
+**User story:** As a user, I want the app to notice by itself when I have clicked the email link so that I am not lost between my inbox and the app.
+**Acceptance criteria:**
+- *Given* the screen, *when* rendered, *then* it matches the attached: sent-state illustration, **the exact address used**, Qee-voice instructions including spam-folder reminder, "Open Email", and "Resend email / Change email" recovery links.
+- *Given* the emailed link, *when* tapped on the device, *then* the deep/universal link returns the user into the app advancing to Screen 7, **with AUTH-1 issuing the session**; *and given* verification on another device, *then* polling or push advances the app without manual navigation.
+- *Given* "Resend", *when* tapped, *then* it is enabled after a visible, screen-reader-announced countdown of at most 60 seconds and produces a new email.
+- *Given* "Change email", *when* used, *then* Screen 5 reopens with the current value editable and prior data intact.
+- *Given* an expired or used link, *when* opened, *then* a plain-language screen offers one-tap "Send me a new link" (SF-26 — no dead ends).
+- *Given* backgrounding, force-close and relaunch, *when* the user returns, *then* the flow resumes here correctly; **no in-app timeout under 5 minutes** (SF-23, FND-6).
+**In scope:** Screen; deep-link + polling/push detection; resend/change paths; expired-link recovery screen; Universal Links / App Links association files.
+**Out of scope:** Link validity period (open item #7 — recommend 24h); mail template (Client); session issuance mechanics (AUTH-1).
+**Technical notes:** Universal Links / App Links configuration is a store-submission dependency — set up signing and association files **now**, not at M6. INV-1 and AUTH-3 both reuse this infrastructure.
+**Definition of done:** Standard + background/force-close survival test recorded.
+**Dependencies:** ONB-5, **AUTH-1**.
+**Screen reference:** `06-verify-email.png` — Annex A — approved screen (binding design reference)
+
+---
+
+**Title:** [ONB-7] Screen 7: Identity verification introduction + consent
+**Epic:** `ONB`
+**TOR references:** FR-ON-07; SEC-07, SEC-08, SEC-10; FND-5
+**Problem / context:** Legal gateway to biometrics. Consent must be explicit, unbundled, affirmative (no pre-ticks), recorded server-side with timestamp and notice version; the camera permission may only be requested after this screen with a plain pre-permission explanation; denial must produce a recovery screen, never a dead end.
+**User story:** As a user, I want to be told — before any camera opens — what will be captured, why the law requires it, and how it is protected, so that my consent is real.
+**Acceptance criteria:**
+- *Given* the screen, *when* rendered, *then* it matches the attached: explanation copy, Qee holding an ID, and the three assurance pills (Secure & private / Quick & easy / Legally compliant), plus the data-security notice component (FND-5) and accepted-ID list (open item #6).
+- *Given* consent, *when* captured, *then* it is an **affirmative, unbundled action** linked to the Privacy Notice version, recorded server-side with timestamp; **pre-ticked consent is prohibited** (SEC-08).
+- *Given* Continue after consent, *when* the camera permission is requested, *then* it is preceded by a plain-language explanation and occurs **only after this screen** (SEC-10).
+- *Given* permission denial, *when* it happens, *then* a recovery screen explains the consequence and offers a one-tap OS-settings route **and** one-tap human help — no crash, no dead end.
+**In scope:** Screen; consent capture + server recording; pre-permission and denial-recovery screens.
+**Out of scope:** KYC SDK invocation (ONB-8); accepted-ID list content (Client).
+**Technical notes:** The consent record is audit-relevant — confirm the /api/v1 consent endpoint contract early (backend enablement risk, Sec. 3.5). SET-1's consent view reads these records.
+**Definition of done:** Standard + consent row verified server-side in integration test.
+**Dependencies:** ONB-6, FND-5.
+**Screen reference:** `07-identity-intro.png` — Annex A — approved screen (binding design reference)
+
+---
+
+**Title:** [ONB-8] Screen 8: Government ID photo capture
+**Epic:** `ONB`
+**TOR references:** FR-ON-08; INT-03; SF-10, SF-22, SF-29
+**Problem / context:** Camera capture through the KYC provider's native SDK (incumbent HyperVerge — a known backend-enablement gap, Sec. 3.5). The approved checkmark tips must be reproduced exactly; rejections must translate provider errors into one specific corrective instruction; three attempts minimum before escalation to human help.
+**User story:** As a user with shaky hands and an old phone, I want big controls, clear tips, and forgiving retries so that photographing my ID does not defeat me.
+**Acceptance criteria:**
+- *Given* the screen, *when* rendered, *then* it matches the attached: title, framed ID guide with corner marks, and the **exact approved checkmark tips** (all corners visible / avoid glare and shadows / text readable).
+- *Given* the capture control, *when* measured, *then* it exceeds SF-10 sizing with generous margin from screen edges; live SDK guidance surfaces where supported.
+- *Given* a capture, *when* taken, *then* a review step offers **equally discoverable** "Retake" and "Use this photo".
+- *Given* an ID type requiring both sides, *when* flowed, *then* each side is its own one-task screen with its own guidance.
+- *Given* a provider rejection, *when* shown, *then* the reason is plain language with **one** corrective instruction (e.g. "The photo was a bit blurry. Let's take it again — hold the phone steady and tap the button once.").
+- *Given* three failed attempts, *when* reached, *then* human help is proactively offered (SF-29); a clearly-labelled gallery-select secondary action is available where the platform permits.
+**In scope:** SDK integration (native invocation); capture/review UI; retry + escalation; rejection-message mapping table.
+**Out of scope:** Liveness (ONB-9); SDK licence/keys (Client, INT-03).
+**Technical notes:** Native (non-web) KYC SDK invocation requires backend enablement — specify the exact client interface needed and log slippage in the risk register per Sec. 3.5. **Do NOT work around with insecure substitutes.**
+**Definition of done:** Standard + rejection-mapping table reviewed against provider error codes.
+**Dependencies:** ONB-7; INT-03 credentials.
+**Screen reference:** `08-id-verification.png` — Annex A — approved screen (binding design reference)
+
+---
+
+**Title:** [ONB-9] Screen 9: Liveness check
+**Epic:** `ONB`
+**TOR references:** FR-ON-09; SF-18, SF-23, SF-31, **SF-32**, SF-35; INT-03
+**Problem / context:** The step most likely to exclude the users the product exists for. Instructions must come one at a time in large type, multi-modal (text + illustration, spoken + haptic where supported), with an unhurried readiness cue, ≥ 3 attempts, and — where the SDK cannot be made accessible — a documented assisted alternative reachable in one tap.
+**User story:** As a user who cannot move quickly or see the screen well, I want unhurried, spoken, one-at-a-time instructions and a human fallback so that a machine check cannot lock me out of a legal service.
+**Acceptance criteria:**
+- *Given* the screen, *when* rendered, *then* it matches the attached: face circle, single large instruction ("Great! Now turn your head slightly to the right."), progress dots.
+- *Given* instructions, *when* delivered, *then* **exactly one at a time** (SF-18), visually + illustrated, with spoken audio and haptic cues where supported, **honouring the feedback settings from FND-3 (SF-32)**.
+- *Given* capture start, *when* imminent, *then* a clear readiness cue/countdown precedes it; **no inactivity timeout under 5 minutes** (SF-23, FND-6).
+- *Given* Reduce Motion, *when* enabled, *then* the experience respects it (SF-31).
+- *Given* a failure, *when* shown, *then* the reason is plain with ≥ 3 attempts and proactive human help on repeat failure (SF-29).
+- *Given* an SDK accessibility gap, *when* identified, *then* the **assisted alternative** (one-tap support-completed verification) is implemented, reachable, and documented in the Accessibility Conformance Report (SF-35, QA-2).
+**In scope:** Liveness SDK integration; instruction sequencing UI; assisted-alternative path; failure handling.
+**Out of scope:** Provider choice (Client, INT-03).
+**Technical notes:** Success advances to Screen 10; pending-manual-review outcomes flow to ONB-10's pending state.
+**Definition of done:** Standard + assisted alternative demonstrated end-to-end.
+**Dependencies:** ONB-8.
+**Screen reference:** `09-liveness-check.png` — Annex A — approved screen (binding design reference)
+
+---
+
+**Title:** [ONB-10] Screen 10: Success ("You're all set!")
+**Epic:** `ONB`
+**TOR references:** FR-ON-10; SF-15; AC-F-08
+**Problem / context:** The hand-off into the real product. The primary button must be labelled with the user's actual next action from their Screen-3 intent, and the pending-manual-review state must be honest about waiting time and notification.
+**User story:** As a user who just finished verification, I want to be congratulated plainly and taken straight to the thing I came to do.
+**Acceptance criteria:**
+- *Given* instant approval, *when* rendered, *then* the screen matches the attached: celebration Qee, "You're all set!", confirmation copy, and a single primary action **labelled by intent** (e.g. "Start my notarization"), not a generic label.
+- *Given* pending manual review, *when* rendered, *then* the screen says so plainly, states expected waiting time, and confirms the user will be notified (copy approved).
+- *Given* completion, *when* recorded, *then* onboarding is marked complete server-side and never reappears on later launches.
+- *Given* **each of the four intents**, *when* the button is tapped, *then* the destination matches ONB-3's routing contract — (a) REQ-1, (b) SGN-1, (c) INV-1, (d) NAV-1 browse-only — verified by integration test per intent (AC-F-08).
+**In scope:** Both outcome states; intent-labelled routing; completion flag.
+**Out of scope:** Destination flows themselves (REQ / SGN / INV / NAV epics).
+**Technical notes:** Read intent from ONB-3 persistence; confetti/motion honours Reduce Motion (SF-31).
+**Definition of done:** Standard + four-intent routing test green.
+**Dependencies:** ONB-9, ONB-3.
+**Screen reference:** `10-completed.png` — Annex A — approved screen (binding design reference)
+
+---
+
+**Title:** [ONB-11] Onboarding resume, persistence and exit paths
+**Epic:** `ONB`
+**TOR references:** FR-ON-RES-01..**05**; FR-GEN-07; SF-25; AC-F-04
+**Problem / context:** A senior user interrupted by a call, a dead battery, or a confused week must never restart from zero. The server-derived step is the single source of truth for resumption across relaunch, reinstall and second devices; entered data must survive backgrounding; the "just exploring" path must resume verification at the right step when a real transaction begins; **and invitation context must survive the whole sequence** so an invited signer is not stranded after verifying.
+**User story:** As a user who put the app down for three days, I want to reopen it exactly where I left off with everything I typed still there.
+**Acceptance criteria:**
+- *Given* relaunch, reinstall, or sign-in from another device, *when* the app opens, *then* it resumes at the **server-derived** onboarding step (FR-ON-RES-01).
+- *Given* back navigation or backgrounding, *when* the user returns, *then* no previously entered value must be retyped (FR-ON-RES-02, SF-25).
+- *Given* the exploring intent, *when* the user later starts a transaction, *then* verification resumes at the correct pending step and returns the user to the interrupted action (FR-ON-RES-03, NAV-1).
+- *Given* **onboarding entered from an invitation (intent c)**, *when* the user completes verification — including across app termination and reinstall — *then* the invitation context survives and delivers them to the invited document or session (**FR-ON-RES-05**, INV-1).
+- *Given* a mid-flow exit, *when* reminder communications are configured, *then* they follow the Client's consent policy (FR-ON-RES-04 — open item #17).
+**In scope:** Resume state machine; local draft persistence; invitation-context persistence contract; interruption tests (call, force-close, low battery).
+**Out of scope:** Reminder content/policy (Client); invitation resolution itself (INV-1).
+**Technical notes:** This ticket owns the FR-GEN-07 behaviour every ONB screen relies on — **land its contract early** even though it closes the epic.
+**Definition of done:** Standard + AC-F-04 device-switch test recorded; invitation-context survival test recorded.
+**Dependencies:** ONB-1..10, AUTH-1.
+**Screen reference:** `quanby-legal-onboarding-rebrand.png` — Annex A — full approved flow; resume must land the user on the correct screen with data intact
+
+---
+
+**Title:** [AUTH-2] OTP multi-factor flow
+**Epic:** `AUTH`
+**TOR references:** FR-AU-02, FR-AU-03; SF-19, SF-23
+**Problem / context:** Where MFA is enabled, the OTP flow must meet the same senior-friendly bar as onboarding: large single-purpose entry, paste and OS auto-fill support, resend with countdown, plain errors, no timeout under 5 minutes, one-tap help.
+**User story:** As a user receiving a code, I want it to fill itself in where my phone supports that, and big friendly boxes where it does not.
+**Acceptance criteria:**
+- *Given* an OTP challenge, *when* presented, *then* the entry screen is single-purpose with large targets, a resend countdown, and one-tap help (FND-4).
+- *Given* the OS auto-fill capability, *when* the code arrives, *then* it auto-fills; **paste always works** (FR-AU-03).
+- *Given* a wrong code, *when* submitted, *then* the error follows the plain pattern and never blames (SF-19).
+- *Given* inactivity, *when* under 5 minutes, *then* no timeout fires; longer timeouts warn and offer the FND-6 extension (SF-23).
+**In scope:** OTP UI; auto-fill integration both platforms; resend; error states.
+**Out of scope:** Backend OTP issuance/lockout policy (backend-owned).
+**Technical notes:** Mobile MFA is a listed backend gap — same coordination rule as AUTH-1.
+**Definition of done:** Standard.
+**Dependencies:** AUTH-1.
+**Screen reference:** `mock_otp.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
+
+---
+
+**Title:** [AUTH-3] Account recovery ("I forgot how to get in")
+**Epic:** `AUTH`
+**TOR references:** FR-AU-07; SF-15, SF-22, SF-26
+**Problem / context:** Recovery must be reachable from sign-in in one tap and completable unaided by a non-technical user — the TOR names this flow explicitly because lost access is a top senior-support driver.
+**User story:** As a user who forgot my details, I want one obvious door back in, with a person to call if I still cannot manage.
+**Acceptance criteria:**
+- *Given* the sign-in screen, *when* viewed, *then* a recovery entry is one tap away, plainly labelled.
+- *Given* the flow, *when* walked by a non-technical tester, *then* it completes unaided (feeds the QA-3 task set).
+- *Given* any failure point, *when* reached, *then* a forward path exists — retry, alternative route, or human help; **no dead ends** (SF-26).
+**In scope:** Recovery UI over backend flows; help escalation.
+**Out of scope:** Backend recovery mechanics.
+**Technical notes:** Recovery email/deep-link handling reuses ONB-6 infrastructure.
+**Definition of done:** Standard.
+**Dependencies:** AUTH-1, ONB-6.
+**Screen reference:** `mock_recovery.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
+
+### Epic: `NAV` — App Home & Navigation
+
+---
+
+**Title:** [NAV-1] App home and navigation shell (post-onboarding destination)
+**Epic:** `NAV`
+**TOR references:** **Module J; FR-NAV-01..07**; FR-ON-03 destinations; FR-ON-RES-03; FR-GEN-01..03, FR-GEN-09; SF-07, SF-10, SF-12; DES-01, DES-02
+**Problem / context:** Every onboarding intent must land somewhere, and intent (d) explicitly requires a browse-only home where verification is deferred. **Module J (FR-NAV-01..07)** anchors this ticket. Without it, "finish all tickets" produces flows with no front door: no place that greets the user, starts the primary action, shows recent documents, or hosts the app-wide navigation.
+**User story:** As a user opening the app after onboarding, I want one calm home that shows my documents and the one big thing I came to do — so that I never feel lost inside the app.
+**Acceptance criteria:**
+- *Given* onboarding completion, *when* Screen 10's button is tapped, *then* the user lands per ONB-3's routing contract; **browse-only (intent d) users land on Home** with verification deferred until a real transaction (FR-NAV-04, FR-ON-RES-03).
+- *Given* Home, *when* rendered, *then* it matches **Annex A-2 screen 1**: greeting, **one dominant primary action**, clearly subordinate secondary actions, recent documents with plain-language status, and Qee present — one primary action per screen preserved (FR-NAV-01, FR-GEN-01, SF-12).
+- *Given* the navigation bar, *when* used anywhere in the app, *then* it reproduces **the approved Annex A-2 navigation pattern exactly** — Annex A-2 governs under DES-01 and any proposed placeholder showing a different tab count or arrangement is corrected during DSG-1 approval — with SF-10 touch targets, **text labels (never icons alone, SF-07)**, screen-reader labels and selected state, and the active destination conveyed **by more than colour** (FR-NAV-02).
+- *Given* any Module B–I or K screen, *when* built, *then* it mounts inside this shell so the FND-4 support affordance and SUP-1 contextual help are inherited by default (FR-NAV-03).
+- *Given* an unverified (browse-only) user, *when* they tap a transaction action, *then* the app explains plainly why verification is needed, resumes the deferred flow at the correct step, and returns them to the interrupted action on success (FR-NAV-05, ONB-11).
+- *Given* empty states (no documents, no notifications, no invitations), *when* shown, *then* Qee guides the first action — **no blank screens** (FR-NAV-06, FR-GEN-09).
+- *Given* the **route registry** (FR-NAV-07), *when* published, *then* FND-4's support-coverage audit and SUP-1's help mapping key off it, so coverage of new screens is verifiable rather than assumed.
+**In scope:** Home screen; app-wide navigation shell + route registry; empty states; deferred-verification entry points.
+**Out of scope:** The destination flows themselves (DOC / REQ / SGN / INV epics); notification badge logic (NOT-1).
+**Technical notes:** Build immediately after the AUTH tickets — every Module C–K ticket mounts inside this shell. Design goes through DSG-1 approval before build (DES-02). Proposed placeholder screens that show a different navigation pattern (e.g. a 5-tab bar with a centre Notarize action) are corrected during DSG-1 approval; Annex A-2 is binding and governs.
+**Definition of done:** Standard + all four ONB-3 intents land correctly in integration tests (AC-F-08); navigation walkthrough passes the screen-reader check; route registry published and consumed by FND-4 and SUP-1.
+**Dependencies:** ONB-10, ONB-11, AUTH-1; DSG-1 approval.
+**Screen reference:** `inapp_01-home.png` — Annex A-2 — approved in-app design, rebranded to Quanby Legal (binding reference)
+
+### Epic: `DOC` — Document Upload & Management
+
+---
+
+**Title:** [DOC-1] Add a document: camera, files, cloud — with resilient upload
+**Epic:** `DOC`
+**TOR references:** FR-DOC-01..04; NFR-OFF-02; SF-10, SF-14
+**Problem / context:** Three plainly-labelled routes on one screen (photo / device file / cloud picker), multi-page camera capture with per-page retake and reordering, client-side type/size enforcement stated before upload, and uploads that show real progress, survive backgrounding, and resume after connectivity loss.
+**User story:** As a user with a paper document and a spotty connection, I want to photograph pages one by one and trust the upload to finish itself.
+**Acceptance criteria:**
+- *Given* the add screen, *when* rendered, *then* the three routes are large, plainly labelled options on one screen (FR-DOC-01).
+- *Given* camera capture, *when* used, *then* multi-page with on-screen page count, per-page retake, and reordering via large controls **each with a simple-tap equivalent** (SF-14, FND-1); edge detection/de-skew where feasible (FR-DOC-02).
+- *Given* an unsupported type or oversize file, *when* chosen, *then* the limit is stated in plain language **BEFORE any upload attempt** (FR-DOC-03; values = open item #8).
+- *Given* connectivity loss mid-upload, *when* it returns, *then* the upload resumes or offers one-tap retry; **a multi-page capture is never restarted** (FR-DOC-04, NFR-OFF-02).
+**In scope:** Add-document UI; capture pipeline; upload manager with progress/resume/background transfer.
+**Out of scope:** Scan-status display (DOC-2).
+**Technical notes:** Uploads must survive app backgrounding (FR-DOC-04) — use platform background transfer.
+**Definition of done:** Standard + airplane-mode resume test recorded.
+**Dependencies:** NAV-1, AUTH-1, FND-1..6.
+**Screen reference:** `inapp_03-upload.png` — Annex A-2 — approved in-app design, rebranded to Quanby Legal (binding reference)
+
+---
+
+**Title:** [DOC-2] Document list, plain-language status and offline viewing
+**Epic:** `DOC`
+**TOR references:** FR-DOC-05, FR-DOC-06, **FR-DOC-09**; SF-07; **NFR-OFF-04**
+**Problem / context:** Backend scan/processing states must surface as reassuring plain language ("being checked"), never errors; rejected files get an approved non-alarming explanation plus one-tap support; statuses are text + icon, never colour alone. **NFR-OFF-04 additionally requires the list to remain viewable offline** — owned by this ticket as FR-DOC-09.
+**User story:** As a user, I want to see each document's state in words I understand — "Waiting for your notary", "Ready to sign", "Notarized" — so that I never wonder what is happening.
+**Acceptance criteria:**
+- *Given* the list, *when* rendered, *then* each row shows legible title, plain status (**text + icon, never colour alone**, SF-07), and date (FR-DOC-06).
+- *Given* a not-yet-cleared document, *when* shown, *then* it reads as "being checked", **is not actionable**, and never looks like an error (FR-DOC-05).
+- *Given* a scan-rejected document, *when* shown, *then* the approved non-alarming explanation appears with one-tap support.
+- *Given* a pending invitation, *when* listed, *then* it shows the plain status "You are invited to sign" (FR-DOC-06, INV-1).
+- *Given* **no connectivity**, *when* the list is opened, *then* the last-retrieved list and statuses remain viewable with a plain indication that they may not be current (**FR-DOC-09**, NFR-OFF-04).
+**In scope:** List UI; status mapping table (backend state → approved copy); offline cache + staleness indicator; empty states.
+**Out of scope:** Preview/delete (DOC-3).
+**Technical notes:** Status copy from the Copy Deck; map **every** backend state explicitly — unknown states fall back to a safe "being checked" + support.
+**Definition of done:** Standard + offline list test recorded.
+**Dependencies:** DOC-1.
+**Screen reference:** `inapp_doc2_pair.png` — Annex A-2 — approved in-app design, rebranded to Quanby Legal (binding reference)
+
+---
+
+**Title:** [DOC-3] Document preview, rename and confirmed delete
+**Epic:** `DOC`
+**TOR references:** FR-DOC-07, FR-DOC-08; SF-24
+**Problem / context:** Preview needs pinch-zoom and large page controls; delete must name the document and state irreversibility with the safe option first.
+**User story:** As a user, I want to read my document comfortably and never delete anything by accident.
+**Acceptance criteria:**
+- *Given* preview, *when* open, *then* pinch-zoom works and page navigation uses large controls with tap equivalents (FR-DOC-07, SF-14).
+- *Given* delete, *when* tapped, *then* the confirmation **names the document**, states it cannot be undone, presents the safe option first, and labels the destructive verb ("Delete document") — never a generic OK (SF-24, FND-1 confirmation component).
+- *Given* rename, *when* used, *then* the new title appears in the DOC-2 list immediately.
+**In scope:** Preview; rename; delete confirmation.
+**Out of scope:** Notarized-document viewing (DEL-1).
+**Technical notes:** Reuse the confirmation component from FND-1 — do not hand-roll a dialog.
+**Definition of done:** Standard.
+**Dependencies:** DOC-2.
+**Screen reference:** `mock_doc_preview.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
+
+### Epic: `REQ` — Request, Notary & Payment
+
+---
+
+**Title:** [REQ-1] Notarization request wizard (one task per screen)
+**Epic:** `REQ`
+**TOR references:** FR-REQ-01..05; SF-12, SF-20, SF-21, SF-25; NFR-LOC-02
+**Problem / context:** The request flow must mirror onboarding's discipline: document → notarial act → mode → notary (ENP) selection or assignment → other signers → schedule → review, each its own screen with the same progress indicator. Acts (acknowledgment, jurat, others from backend) are explained in everyday terms with an optional "What's the difference?" helper. The review screen shows everything in large type with the total fee in PHP inclusive of all charges.
+**User story:** As a user, I want to be asked one thing at a time and shown the full price before I pay so that nothing feels like a trick.
+**Acceptance criteria:**
+- *Given* the wizard, *when* traversed, *then* each step is one task with the onboarding-style progress indicator (FR-REQ-01, SF-12, SF-20).
+- *Given* act selection, *when* shown, *then* each act has a one-line everyday explanation and an optional comparison helper (FR-REQ-02).
+- *Given* notary selection, *when* the backend exposes a choice, *then* ENPs present as large single-column cards; where assignment is automatic, the step states plainly that a commissioned Electronic Notary Public will be assigned (FR-REQ-01).
+- *Given* additional signers, *when* required, *then* they are added **one at a time** with a clear statement of what each will receive and do; invitations issued here resolve through INV-1 on the recipient's device (FR-REQ-03).
+- *Given* scheduling, *when* shown, *then* slots are single-column date-then-time, **Asia/Manila, 12-hour AM/PM**; on-demand paths state expected waiting time plainly (FR-REQ-04, NFR-LOC-02).
+- *Given* review, *when* rendered, *then* document, act, schedule, parties and **total PHP fee inclusive of all charges** show in large type before any payment (FR-REQ-05).
+- *Given* back navigation at any step, *when* used, *then* no entered data is lost (SF-21, SF-25).
+**In scope:** Wizard screens; act explanations (Copy Deck); ENP selection/assignment presentation; scheduling UI; review screen.
+**Out of scope:** Payment execution (REQ-2); ENP assignment logic (backend).
+**Technical notes:** Wizard state persists per SF-25; the progress-indicator component comes from FND-1 (DES-24).
+**Definition of done:** Standard.
+**Dependencies:** DOC-2, NAV-1, ONB-10.
+**Screen reference:** `inapp_req1_pair.png` — Annex A-2 — approved in-app design, rebranded to Quanby Legal (binding reference)
+
+---
+
+**Title:** [REQ-2] In-app payment with explicit outcomes
+**Epic:** `REQ`
+**TOR references:** FR-REQ-06..09; NFR-OFF-07; INT-06
+**Problem / context:** Every outcome — success, failure, cancellation, timeout, pending-verification — must resolve to a definite in-app state; the user must never be uncertain whether they paid. Duplicate submissions are prevented client-side; non-idempotent calls are never auto-retried.
+**User story:** As a user paying a legal fee, I want an unambiguous answer — paid or not paid — and a receipt I can find again.
+**Acceptance criteria:**
+- *Given* hand-off to the gateway, *when* it occurs, *then* the app clearly signals the secure payment page and returns the user to a definite in-app outcome (FR-REQ-06).
+- *Given* **each of the five outcomes** (success / failure / cancel / timeout / pending), *when* it occurs, *then* a distinct approved screen explains the state and the next step (FR-REQ-07).
+- *Given* a submit, *when* tapped twice or retried on a flaky network, *then* duplicates are prevented client-side and **payment calls are never auto-retried without explicit confirmation** (FR-REQ-07, NFR-OFF-07).
+- *Given* success, *when* confirmed, *then* a reference number shows and the official receipt is retrievable in-app (FR-REQ-08).
+- *Given* cancellation/reschedule policy, *when* offered, *then* the applicable policy is stated plainly before confirmation (FR-REQ-09).
+**In scope:** Gateway integration (INT-06 sandbox); five outcome screens; receipt retrieval; duplicate guard; cancellation/reschedule.
+**Out of scope:** Fee computation (server-side); settlement (backend).
+**Technical notes:** Merchant config/sandbox from Client. Pending states poll or push to resolution — never leave the user on an indeterminate screen.
+**Definition of done:** Standard + all five outcomes demonstrated in sandbox.
+**Dependencies:** REQ-1; INT-06.
+**Screen reference:** `mock_req_review.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
+
+### Epic: `SGN` — Signing Flow
+
+---
+
+**Title:** [SGN-1] "I want to sign a document": the signing flow (onboarding intent b)
+**Epic:** `SGN`
+**TOR references:** **Module K.1; FR-SGN-01..06** (owner); FR-ON-03 intent (b), FR-VID-06 signature control and FR-DEL-01..05 delivery (**consumer** — owned by ONB-3, VID-2 and DEL-1 respectively); SF-12, SF-20, SF-24; Annex E open item #24
+**Problem / context:** ONB-3 offers *"I want to sign a document"* as a first-class option on an approved screen, and **Module K.1** is its destination. **The shape of this flow depends on a Client determination that has not yet been made** (open item #24): either signing is a distinct non-notarial electronic-signature service, or it is a variant of the REQ-1 wizard. The Developer must not assume either.
+**User story:** As a user who needs a signature — not a notarization — I want the option I chose to take me somewhere real, with the same one-thing-at-a-time clarity as the rest of the app.
+**Acceptance criteria:**
+- *Given* **open item #24**, *when* the Client confirms in writing which determination applies, *then* the flow is designed and built accordingly; **build MUST NOT start on an assumed answer** (FR-SGN-01) and the pending decision is tracked in the GOV-1 risk register.
+- *Given* **determination (i)** — a distinct signing service — *when* built, *then* the flow follows one-task-per-screen with the standard progress indicator and covers: document selection or upload (reusing DOC-1), signer designation where applicable, signature placement and capture, review before submission, submission, and confirmation (FR-SGN-02, SF-12, SF-20).
+- *Given* **determination (ii)** — a wizard variant — *when* built, *then* REQ-1 accepts the signing variant, suppresses steps that do not apply, and **never shows notarial-act choices irrelevant to signing** (FR-SGN-03).
+- *Given* signature capture, *when* used, *then* it uses the same large, clearable, retry-without-penalty control as the notarial session and confirms before final submission (FR-SGN-04, SF-24).
+- *Given* fees, *when* applicable to signing, *then* they follow the REQ-1/REQ-2 rules — full PHP total shown before payment, five explicit outcomes (FR-SGN-05).
+- *Given* completion, *when* the signed document is ready, *then* it is delivered, viewable, downloadable and shareable under the DEL-1 requirements (FR-SGN-06).
+- *Given* ONB-3 intent (b), *when* onboarding completes, *then* the user lands in this flow (AC-F-08).
+**In scope:** The signing journey per the confirmed determination; signature capture reuse; routing from ONB-3/ONB-10; fee handling where applicable.
+**Out of scope:** The invited-signer path (INV-1); notarial acts (REQ-1); backend signing mechanics and DocOnChain link behaviour beyond client presentation (INT-07).
+**Technical notes:** Shares the signature control with VID-2 — build it once in FND-1 and consume it in both. Confirm the /api/v1 signing contract early; INT-07 behaviour is Client-supplied.
+**Definition of done:** Standard + intent-(b) routing test green; the applied determination recorded in the RTM against FR-SGN-01.
+**Dependencies:** DOC-1, REQ-1, NAV-1; **DSG-1 designs, which are themselves blocked on open item #24**.
+**Screen reference:** *Pending DSG-1 — designs cannot be produced until open item #24 is confirmed (DES-02).*
+
+### Epic: `INV` — Signer Invitation Flow
+
+---
+
+**Title:** [INV-1] "I was invited to sign": invitation resolution and the signer journey
+**Epic:** `INV`
+**TOR references:** **Module K.2; FR-INV-01..06**; FR-ON-03 intent (c); **FR-ON-RES-05**; FR-REQ-03 counterpart; FR-DOC-06; SF-26; INT-07
+**Problem / context:** The app serves signers as well as owners, and Screen 3 explicitly routes "I was invited to sign" — but the invited party's journey (open the invitation from an email or link, get verified if required, reach the right document/session) is owned here under **Module K.2**. Without it, intent (c) routes into nothing.
+**User story:** As someone whose relative asked me to co-sign, I want the link in my email to take me — after any required verification — straight to the exact document waiting for me.
+**Acceptance criteria:**
+- *Given* an invitation link, *when* opened on a device **with** the app, *then* the deep/universal link resolves directly to the invitation (FR-INV-01).
+- *Given* an invitation link, *when* opened on a device **without** the app, *then* the correct store listing opens and the invitation survives installation — via deferred deep linking, or by remaining resolvable from the original emailed link after install (FR-INV-02).
+- *Given* an unauthenticated or unverified invitee, *when* the invitation opens, *then* onboarding runs with **intent (c) pre-set**, the invitation context is preserved throughout — including app termination and reinstall (**FR-ON-RES-05**, ONB-11) — and after verification the user lands on the invited document or session lobby (FR-INV-03).
+- *Given* a signed-in user, *when* the invitation opens, *then* it resolves in **one step** to the pending item, which also appears in the DOC-2 list with a plain "You are invited to sign" status (FR-INV-04, FR-DOC-06).
+- *Given* an invalid, expired, already-completed or revoked invitation, *when* opened, *then* a plain-language screen explains it and offers one-tap human help — **no dead ends** (FR-INV-05, SF-26).
+- *Given* an invitation addressed to a different email than the signed-in account, *when* detected, *then* the mismatch is explained plainly with the approved resolution path (FR-INV-06).
+**In scope:** Deep-link resolution incl. the deferred case; invitation-context persistence through onboarding; pending-invitation surfacing in DOC-2 and NAV-1; all error/edge screens.
+**Out of scope:** Owner-side "add signers" (REQ-1); the signing act itself (SGN-1 / VID-2 / backend flow); invitation email content (Client).
+**Technical notes:** Reuses ONB-6 link infrastructure and ONB-11 resume machinery; confirm the /api/v1 invitation-resolution contract early (INT-07). Whether invitations get their own navigation destination is **open item #25**.
+**Definition of done:** Standard + end-to-end test: fresh device → email link → install → onboard → land on the invited document.
+**Dependencies:** ONB-11, DOC-2, NAV-1, AUTH-1.
+**Screen reference:** `mock_invite.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
+
+### Epic: `VID` — Notary Video Session
+
+---
+
+**Title:** [VID-1] Pre-join lobby: device, connection and readiness checks
+**Epic:** `VID`
+**TOR references:** FR-VID-01..03; NFR-OFF-05; SEC-10; INT-04
+**Problem / context:** Seniors fail video sessions at the join step. The lobby must verify camera, mic, connection quality and battery with a one-line fix per failed check and one-tap help; include self-view and audio test; and warn (with audio-only fallback where supported) when the measured connection is inadequate.
+**User story:** As a user about to meet a notary on camera for the first time, I want the app to check everything with me first so that the meeting itself just works.
+**Acceptance criteria:**
+- *Given* the lobby, *when* entered, *then* camera, microphone, connection and battery checks run and report plainly; **each failure carries a one-line fix and one-tap help** (FR-VID-01).
+- *Given* self-view and audio test, *when* used, *then* the user confirms being seen and heard **before** joining (FR-VID-02).
+- *Given* readiness, *when* confirmed, *then* joining is a **single large unmistakable action** (FR-VID-03).
+- *Given* a poor connection, *when* measured pre-session, *then* the user is warned and **audio-only fallback** is offered where the provider supports it (NFR-OFF-05).
+- *Given* a permission that was previously denied, *when* re-checked here, *then* a recovery path with a one-tap OS-settings route is offered (SEC-10).
+**In scope:** Lobby UI; permission re-checks with recovery; connection probe; LiveKit token handshake (INT-04).
+**Out of scope:** In-session UX (VID-2).
+**Technical notes:** Permissions requested at point of need with pre-prompts (SEC-10).
+**Definition of done:** Standard.
+**Dependencies:** REQ-2; INT-04.
+**Screen reference:** `inapp_06-notary-ready.png` — Annex A-2 — approved in-app design, rebranded to Quanby Legal (binding reference)
+
+---
+
+**Title:** [VID-2] Live notarial session: essential controls, signature, reconnection
+**Epic:** `VID`
+**TOR references:** FR-VID-04..10; SEC-06, SEC-08; SF-07, SF-10, SF-18; TS-04; INT-04, INT-05
+**Problem / context:** In-session controls are limited to the essential set with text labels; the document is viewable and signable in-session with instructions one at a time; disconnection auto-reconnects and is rejoinable with an approved recovery path; recording disclosure is shown and recorded before joining; the device must not sleep, and low battery warns.
+**User story:** As a user in the meeting that makes my document legal, I want big labelled buttons, one instruction at a time, and a session that survives my connection hiccuping.
+**Acceptance criteria:**
+- *Given* the session, *when* live, *then* controls are limited to mic / camera / speaker / leave / help, SF-10 sized, **text-labelled — not icons alone** (FR-VID-04, SF-07).
+- *Given* the notarial act, *when* signature is required, *then* the signature control is large, clearable and retryable **without penalty**, confirming before final submission; instructions arrive **one at a time** in large type (FR-VID-05, FR-VID-06, SF-18).
+- *Given* a disconnection on either side, *when* it occurs, *then* the user is told plainly, auto-reconnect attempts, the session is rejoinable, and **the appointment is never lost** without the approved recovery path (FR-VID-07).
+- *Given* an active session, *when* ongoing, *then* the device stays awake and low battery warns (FR-VID-08).
+- *Given* Supreme Court-required recording, *when* applicable, *then* disclosure is shown **before joining** and the acknowledgement recorded (FR-VID-09, SEC-08).
+- *Given* session end, *when* reached, *then* a definite outcome screen states what happens next and when the document arrives (FR-VID-10).
+- *Given* the session and identity screens, *when* the platform supports it, *then* screenshot/recording protection applies, with any gap documented (SEC-06).
+- *Given* device rotation, *when* it occurs during a session, *then* the session continues to function correctly (TS-04, per the GOV-1 orientation decision).
+**In scope:** Session UI; signature capture (shared with SGN-1); reconnection state machine; recording disclosure; wake-lock and battery warning; screenshot protection.
+**Out of scope:** Notary-side tooling (out of TOR scope, Sec. 3.3).
+**Technical notes:** Realtime session state via the Socket.IO `/events` namespace (INT-05); media via LiveKit (INT-04).
+**Definition of done:** Standard + forced-disconnect drill run in **both** directions (user side and notary side).
+**Dependencies:** VID-1; INT-04, INT-05.
+**Screen reference:** `inapp_vid2_pair.png` — Annex A-2 — approved in-app design, rebranded to Quanby Legal (binding reference)
+
+### Epic: `NOT` — Notifications
+
+---
+
+**Title:** [NOT-1] Push and in-app notifications with contextual permission
+**Epic:** `NOT`
+**TOR references:** FR-NOT-01..06; SEC-10; SF-15; INT-08; AC-F-05
+**Problem / context:** Push infrastructure is a named backend gap (Sec. 3.5). Permission must be asked at a meaningful moment (never first launch) with a plain pre-prompt; taps deep-link to the exact screen from any app state; a notification centre lists plainly-titled items; category preferences and quiet hours are honoured; lock-screen previews never expose sensitive content. **Sequenced before DEL-1**, which depends on this layer to announce a finished document.
+**User story:** As a user, I want to be told when my notary is ready or my document arrives — and nothing else I did not ask for.
+**Acceptance criteria:**
+- *Given* device registration, *when* the user signs in, *then* the device registers for push and the token lifecycle is handled, **de-registering on sign-out** (FR-NOT-01).
+- *Given* the permission ask, *when* shown, *then* it is contextual with a plain pre-prompt — **never on first launch** (FR-NOT-02, SEC-10).
+- *Given* a notification tap, *when* the app is **foreground, background or terminated**, *then* it deep-links to the exact relevant screen (FR-NOT-03, AC-F-05).
+- *Given* the notification centre, *when* opened, *then* items show plain titles, timestamps and read state (FR-NOT-04).
+- *Given* preferences and quiet hours, *when* set, *then* they are honoured; only consented time-critical notices ("your notary is ready now") may override (FR-NOT-05).
+- *Given* lock-screen previews, *when* shown, *then* **no sensitive document content appears** (FR-NOT-06).
+**In scope:** FCM/APNs registration + token lifecycle; deep-link routing from all three app states; notification centre; category preferences and quiet hours.
+**Out of scope:** Backend event emission (backend gap — coordinate per Sec. 3.5); the preference UI surface in Settings (SET-1 consumes this ticket's API).
+**Technical notes:** Copy at SF-15 reading level, from the Copy Deck. Coordinate the missing `FCM_*` / `APNS_*` backend configuration in week 1 and track slippage in the risk register.
+**Definition of done:** Standard + AC-F-05 three-state delivery test recorded on both platforms.
+**Dependencies:** AUTH-1, NAV-1; INT-08.
+**Screen reference:** `inapp_11-notifications.png` — Annex A-2 — approved in-app design, rebranded to Quanby Legal (binding reference)
+
+### Epic: `DEL` — Notarized Document Delivery
+
+---
+
+**Title:** [DEL-1] Notarized document delivery, download, share and verification
+**Epic:** `DEL`
+**TOR references:** FR-DEL-01..05; SEC-05; **NFR-OFF-04**; INT-07
+**Problem / context:** Completion must notify via push + in-app + email; the notarized document and its notarial/audit record must be viewable in plain language; download and OS-share must use large plain controls; any verification reference (including blockchain-anchored evidence) must be copyable with a one-line explanation of what it proves. **NFR-OFF-04 additionally requires a downloaded notarized document to remain viewable offline** — owned by this ticket under FR-DEL-05.
+**User story:** As a user, I want my finished notarized document where I can always find it, save it, send it, and prove it is real.
+**Acceptance criteria:**
+- *Given* completion, *when* the document is ready, *then* push + in-app + email notify and deep-link to it (FR-DEL-01, NOT-1).
+- *Given* the document view, *when* open, *then* notarial details and any verification reference render in plain language with copy/share and a one-line "what this proves" (FR-DEL-02, FR-DEL-04).
+- *Given* download/share, *when* used, *then* controls are large and plainly labelled and the OS share sheet is used (FR-DEL-03).
+- *Given* a downloaded copy, *when* stored, *then* it follows SEC-05 — app-private encrypted storage, purged on sign-out, subject to the retention limit (open item #14) — **and remains viewable in-app while offline** (FR-DEL-05, NFR-OFF-04).
+**In scope:** Delivery views; verification-reference presentation; secure local handling; offline viewing.
+**Out of scope:** DocOnChain link mechanics beyond presentation (INT-07 contract, Client-supplied).
+**Technical notes:** Coordinate INT-07 behaviour with the Client — the client app presents the reference, it does not compute it.
+**Definition of done:** Standard + offline document-view test recorded.
+**Dependencies:** VID-2, **NOT-1**, SGN-1 (signed-document delivery shares this surface).
+**Screen reference:** `inapp_09-completed.png` — Annex A-2 — approved in-app design, rebranded to Quanby Legal (binding reference)
+
+### Epic: `SET` — Settings, Profile & Privacy
+
+---
+
+**Title:** [SET-1] Settings, profile, consents and data-subject rights
+**Epic:** `SET`
+**TOR references:** FR-SET-01..06; SEC-12; SF-02, **SF-16** (language), SF-32 (feedback toggles)
+**Problem / context:** Settings carries several contractual controls: the FND-2 text-size setting, language selection, notification and feedback toggles, and the Data Privacy Act rights — view/withdraw consents, request data copy, request deletion — each with plain consequence statements and a confirmed submission receipt.
+**User story:** As a user, I want one calm place to make the app mine — bigger text, my language, my privacy choices — with each choice explained in plain words.
+**Acceptance criteria:**
+- *Given* Settings, *when* opened, *then* it contains: **Text Size** (FND-2), **Language** (LOC-1; open item #10, **SF-16**), notification preferences (NOT-1), **haptic and sound toggles** (FND-3, SF-32), Privacy, legal documents, version/build, and Contact us (FR-SET-01..05).
+- *Given* Privacy, *when* used, *then* the user can view consents (the records ONB-7 created), withdraw where lawful, request a data copy, and request deletion — **each with a plain consequence statement and a confirmed submission receipt** (SEC-12, FR-SET-04).
+- *Given* a legal-name edit, *when* attempted, *then* the user is warned plainly that re-verification may be required (FR-SET-06).
+- *Given* any setting change, *when* made, *then* it applies immediately and persists across sessions.
+**In scope:** Settings screens; data-subject-rights flows over backend endpoints; profile edit.
+**Out of scope:** Legal copy (Client); backend rights processing; the text-size and language engines themselves (FND-2, LOC-1).
+**Technical notes:** Consent views tie to the SEC-08 records created in ONB-7. Language switching consumes the LOC-1 API.
+**Definition of done:** Standard + each data-subject-right flow demonstrated end-to-end with its receipt.
+**Dependencies:** FND-2, FND-3, LOC-1, ONB-7, NOT-1.
+**Screen reference:** `mock_settings.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
+
+### Epic: `SUP` — Help Content
+
+---
+
+**Title:** [SUP-1] Contextual help, FAQ and How-it-works refresher
+**Epic:** `SUP`
+**TOR references:** FR-SUP-04, FR-SUP-05, **FR-SUP-07**; SF-15; **NFR-OFF-04**; DES-32
+**Problem / context:** FND-4 delivers the chat/call affordance, but the TOR also requires per-screen contextual help answering the questions that arise at that step, plus an FAQ and a How-it-works refresher reachable from Settings and the support sheet — all at Grade 5–6 reading level, and **all viewable offline once retrieved**. Content help deflects load from the hotline the product depends on.
+**User story:** As a user unsure what "jurat" means on the screen in front of me, I want help that answers this screen's questions — not a manual to search.
+**Acceptance criteria:**
+- *Given* any step, *when* its contextual help opens, *then* it addresses that step's likely questions in plain language (FR-SUP-04), with escalation to chat/call one tap away (FND-4).
+- *Given* Settings and the support sheet, *when* opened, *then* the FAQ and a How-it-works refresher are reachable (FR-SUP-05).
+- *Given* the readability report, *when* run over help content, *then* Grade 5–6 level is met (SF-15); content is Client-approved via the Copy Deck (DES-32).
+- *Given* **offline mode**, *when* help opens, *then* previously retrieved help content remains viewable (**FR-SUP-07**, NFR-OFF-04).
+- *Given* the **NAV-1 route registry**, *when* audited, *then* every screen has a mapped help entry or a documented exemption.
+**In scope:** Contextual-help framework keyed by the NAV-1 screen registry; FAQ + refresher screens; offline caching.
+**Out of scope:** Help copy authoring (Client-approved via DSG-1); chat vendor (INT-09).
+**Technical notes:** Key help entries to the **same registry FND-4's inventory audit uses** — coverage then becomes checkable rather than assumed.
+**Definition of done:** Standard + every screen has a mapped help entry or a filed exemption; offline help test recorded.
+**Dependencies:** FND-4, NAV-1, DSG-1.
+**Screen reference:** `mock_help.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
+
+### Epic: `OPS` — Operability
+
+---
+
+**Title:** [OPS-1] Maintenance mode, forced update and feature flags
+**Epic:** `OPS`
+**TOR references:** FR-GEN-10; NFR-REL-02, NFR-REL-05; INT-05; AC-F-03
+**Problem / context:** The platform has a maintenance kill-switch the app must honour with an approved, non-alarming screen including support contacts; a forced-update mechanism must exist for breaking API or store-policy changes; and risk-bearing features must sit behind flags disableable without a store release. None of this is visible in a demo — all of it is what keeps a live app safe.
+**User story:** As the platform operator, I want to pause, update or partially disable the app remotely so that an incident never strands users in a broken experience.
+**Acceptance criteria:**
+- *Given* the maintenance switch, *when* active, *then* every session shows the approved plain-language maintenance screen **with support contact details**, and resumes normally when cleared (FR-GEN-10).
+- *Given* a forced-update signal, *when* received, *then* an approved plain screen explains and routes to the store; the app is unusable below the minimum version but **help remains reachable** (NFR-REL-02).
+- *Given* feature flags, *when* a risk-bearing feature (e.g. video, payment provider) is disabled remotely, *then* the app degrades gracefully with approved messaging — **no store release required** (NFR-REL-05).
+- *Given* a flag/config fetch failure, *when* it occurs, *then* the app falls back safely to last-known-good (NFR-REL-05).
+**In scope:** Remote-config client; maintenance + forced-update screens; flag registry for risk-bearing features; realtime maintenance banner via `/events` (INT-05).
+**Out of scope:** Server-side switch administration (backend).
+**Technical notes:** Wire the maintenance state early — **QA-5's AC-F-03 explicitly tests maintenance mode and forced update**.
+**Definition of done:** Standard + drill: flip maintenance and force-update against staging, both platforms.
+**Dependencies:** FND-6, NAV-1; INT-05.
+**Screen reference:** `mock_maintenance.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
+
+### Epic: `HRD` — Client Security Hardening
+
+---
+
+**Title:** [HRD-1] Client security hardening controls and the M2 MASVS pass
+**Epic:** `HRD`
+**TOR references:** SEC-01..06, SEC-11, SEC-14; **SEC-13 (first pass)**; AC-N-04
+**Problem / context:** Security requirements are scattered as constraints across feature tickets but need one owner to implement the cross-cutting controls: TLS-only with pinning + rotation runbook, Keychain/Keystore-only secrets, zero sensitive logging, backup exclusion, encrypted cache with retention limits, a screenshot-protection matrix, root/jailbreak policy handling and synthetic-only test data. **SEC-13 requires a MASVS assessment at M2**, when the app first handles identity data — not only at M5 — which is why this ticket closes the blocking wave rather than sitting at the end.
+**User story:** As the platform operator of a regulated legal service, I want the client hardened before it ever touches a real ID photo — not audited after the fact.
+**Acceptance criteria:**
+- *Given* network traffic, *when* inspected, *then* TLS 1.2+ only, cleartext disabled on both platforms, and pinning applies to Client API domains with a **documented rotation procedure** (SEC-01).
+- *Given* device storage, *when* audited, *then* tokens/credentials exist only in Keychain/Keystore-backed encrypted storage; caches are app-private encrypted, purged on sign-out, and subject to the retention limit (open item #14) (SEC-02, SEC-05).
+- *Given* logs, analytics, crash reports, screenshots and backups, *when* reviewed, *then* **no personal data, identity documents, biometrics, document content or tokens appear** (SEC-03); OS backup of sensitive data is excluded (SEC-04).
+- *Given* the screenshot-protection matrix, *when* applied, *then* ID, notarized-document and session screens are protected to each platform's extent, **with gaps documented** (SEC-06).
+- *Given* a rooted/jailbroken device, *when* detected, *then* the Client-decided policy applies (open item #15: block / warn / allow-with-logging) (SEC-11).
+- *Given* testing, *when* performed, *then* it uses synthetic or Client-approved data only — **never production personal data** (SEC-14).
+- *Given* the **M2 MASVS pass** (L1 baseline; L2 for identity + session components), *when* delivered, *then* findings are logged with owners and High/Critical items are scheduled for closure before production (SEC-13).
+**In scope:** All listed controls; the M2 MASVS self-assessment and remediation log.
+**Out of scope:** Final MASVS pass and SBOM automation (HRD-2); backend security; DPA/contractual clauses (SEC-15, contract-level).
+**Technical notes:** Confirm open items #14 and #15 before this ticket starts — neither may be assumed.
+**Definition of done:** Standard + M2 MASVS pass delivered; storage/logging audit evidence attached; screenshot matrix documented.
+**Dependencies:** AUTH-1, ONB-8, ONB-9, REL-1; open items #14, #15.
+
+## 6. Appendix — Delivery-process tickets (not app features)
+
+These twelve tickets from the full engagement backlog are governance, design-workstream, quality-gate and release work. They gate milestones and are referenced by feature tickets (e.g. "DSG-1 approval", "per REL-1"), but they add no app behavior, so they sit outside the feature set. Full text lives in the engagement backlog.
+
+| ID | Title | What it is |
+|---|---|---|
+| GOV-1 | Inception: work plan, architecture, governance | M0 deliverables (D-01/D-02), TS decisions, risk register, RTM initialisation |
+| DSG-1 | Extended screen designs & Copy Deck | Design workstream: every non-Annex screen approved before build (DES-02); Copy Deck (D-05) |
+| REL-1 | CI/CD, signing & environments | Pipeline, signed builds, test distribution, quality gates, runbook (D-15) |
+| REL-2 | Store readiness & publication | Store assets, privacy declarations, submission and review management (D-16) |
+| OBS-2 | Analytics vendor, funnel & thresholds | Vendor wiring over OBS-1, OBJ-03 funnel dashboard, production alerting |
+| HRD-2 | Final MASVS, SBOM automation, closure | Second MASVS pass, per-release SBOM in CI, remediation closure (D-13) |
+| QA-1 | Design Conformance Pack | Side-by-side evidence for all 21 approved screens per wave (D-11) |
+| QA-2 | Accessibility audit & report | WCAG 2.1 AA evidence, AC-A-01..13 (D-12) |
+| QA-3 | Senior-user testing round | ≥ 8 participants aged 60+, unassisted; thresholds gate M6 (D-10) |
+| QA-4 | Performance verification | Section 5.3 targets on the device matrix (D-14) |
+| QA-5 | Functional test plan & regression | D-09, end-to-end journey, negative paths, UAT support |
+| CLO-1 | Handover & closeout | Docs, knowledge transfer, final RTM, IP/asset transfer (D-17..21) |
+
+---
+
+## 7. Verification status
+
+Machine-checked on every point below:
+
+| Check | Result |
+|---|---|
+| Feature tickets defined | 38 |
+| Tickets in the numbered build sequence | 38 of 38 (1–38, no gaps, no duplicates) |
+| Dependency references unresolvable (feature set + Appendix) | **0** |
+| Delivery-process tickets relocated to the Appendix | 12 |
+| Epic-map keys without tickets / ticket prefixes without an epic row | **0 / 0** |
+| Screen references attached | 32 (all files present; SGN-1 pending by design) |
+| Acceptance criteria in Given/When/Then form | 192 of 192 |
+| Wave composition vs TOR milestone modules (M2/M3/M4) | matches |
+
+---
+
+**How a developer uses this package:** open your assigned ticket (**38 feature tickets**) → check that its design approval (DES-02, Appendix DSG-1) and any blocking Annex E open item are cleared → the referenced screen is the visual spec (Annex A / Annex A-2 screens are **binding** per DES-01; "proposed" screens await design approval) → build from the acceptance criteria (each maps to a TOR MUST requirement and a UAT test) → satisfy the **Standard Definition of Done** in Section 3 → raise any design, platform or legal conflict **in writing** per DES-04 rather than resolving it unilaterally → update your Requirements Traceability Matrix row with evidence at submission. Every `[TO BE CONFIRMED]` item is tracked in TOR Annex E; **do not substitute assumed values.**

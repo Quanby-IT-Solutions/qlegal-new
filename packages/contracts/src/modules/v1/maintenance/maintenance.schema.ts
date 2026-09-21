@@ -46,12 +46,40 @@ export const MaintenanceDismissResponseSchema = z.object({
 export const MaintenanceStatusSchema = z.object({
 	enabled: z.boolean(),
 	message: z.string().nullable(),
+	/**
+	 * BEN-4 — the oldest build still allowed to run, per platform (NFR-REL-02).
+	 *
+	 * Published on this route because it is already **public**: a user on a build below the
+	 * minimum cannot authenticate to find out they are below it.
+	 *
+	 * Null means no minimum. The app treats an absent or unparseable value as permission to
+	 * run — refusing over a formatting mistake in our own version string would be a total
+	 * outage for every user at once, caused by us.
+	 */
+	minimumIosVersion: z.string().nullable().optional(),
+	minimumAndroidVersion: z.string().nullable().optional(),
 })
 
 /** Admin payload to toggle the live maintenance-mode kill switch. */
 export const SetMaintenanceModeSchema = z.object({
 	enabled: z.boolean(),
 	message: z.string().max(2000).optional(),
+	/**
+	 * BEN-4 — set the per-platform minimum. Dotted numerals only, so a typo cannot become a
+	 * version nobody can satisfy. Explicit `null` clears it.
+	 */
+	minimumIosVersion: z
+		.string()
+		.regex(/^\d+(\.\d+)*$/, "minimum version must be dotted numerals")
+		.max(32)
+		.nullable()
+		.optional(),
+	minimumAndroidVersion: z
+		.string()
+		.regex(/^\d+(\.\d+)*$/, "minimum version must be dotted numerals")
+		.max(32)
+		.nullable()
+		.optional(),
 })
 
 export type MaintenanceAudience = z.infer<typeof MaintenanceAudienceEnum>

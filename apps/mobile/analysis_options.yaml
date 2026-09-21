@@ -9,6 +9,15 @@
 # packages, and plugins designed to encourage good coding practices.
 include: package:flutter_lints/flutter.yaml
 
+analyzer:
+  exclude:
+    # Build output, not source. `flutter build ios` vendors each Swift Package's full
+    # checkout under build/*/SourcePackages — including, for livekit_client, a complete
+    # Dart example app. Analysing it reported 16 errors in code this repository does not
+    # own, write or ship, and failed NFR-REL-03's gate on them (`WN-192`).
+    - build/**
+    - .dart_tool/**
+
 linter:
   # The lint rules applied to this project can be customized in the
   # section below to disable rules from the `package:flutter_lints/flutter.yaml`

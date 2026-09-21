@@ -56,7 +56,7 @@ pnpm dev:backend
 pnpm --filter @repo/backend dev
 ```
 
-Runs on [http://localhost:3000](http://localhost:3000)
+Runs on [http://localhost:3200](http://localhost:3200)
 
 ## Run Production Entry Point Locally
 

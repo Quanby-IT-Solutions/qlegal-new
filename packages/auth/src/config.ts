@@ -2,7 +2,7 @@ import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createAuthMiddleware } from "better-auth/api"
-import { openAPI } from "better-auth/plugins"
+import { bearer, emailOTP, openAPI } from "better-auth/plugins"
 import { eq } from "drizzle-orm"
 import { z } from "zod"
 
@@ -28,7 +28,7 @@ export const authEnv = createEnv({
 		BETTER_AUTH_COOKIE_DOMAIN: z.string().optional(),
 		/**
 		 * Public origin used for OAuth redirect_uri and auth URLs (must match the tab
-		 * origin). In dev, default `http://localhost:3001` (Next.js; `/api` proxies to Nest).
+		 * origin). In dev, default `http://localhost:3201` (Next.js; `/api` proxies to Nest).
 		 * If this points at a different host/port than the browser, Google’s callback
 		 * will not receive OAuth state cookies → `please_restart_the_process`.
 		 */
@@ -60,7 +60,7 @@ export const authEnv = createEnv({
  */
 export const AUTH_BASE_PATH = "/api/v1/auth"
 
-const DEV_DEFAULT_PUBLIC_ORIGIN = "http://localhost:3001"
+const DEV_DEFAULT_PUBLIC_ORIGIN = "http://localhost:3201"
 const PLACEHOLDER_MARKERS = ["your-", "placeholder", "example", "change_me", "todo"] as const
 
 function isMfaRequiredAuthPath(path?: string): boolean {
@@ -76,15 +76,84 @@ function isPlaceholderValue(value: string): boolean {
 	return PLACEHOLDER_MARKERS.some(marker => normalized.includes(marker))
 }
 
+/**
+ * Why Google sign-in is not configured, when it is not.
+ *
+ * `null` means it **is** configured. Every other value is a distinct operator mistake, kept
+ * apart because "deliberately off" and "set, but wrong" are the two cases this function
+ * could not previously tell apart.
+ */
+export type GoogleOAuthDisabledReason =
+	| "absent"
+	| "partial"
+	| "placeholder"
+	| "malformed-client-id"
+
+/**
+ * Explains a missing Google provider, without deciding anything.
+ *
+ * Split out from {@link resolveGoogleOAuthCredentials} so the diagnosis is testable on its
+ * own and so the resolver keeps exactly one job.
+ */
+export function diagnoseGoogleOAuth(opts: {
+	clientId: string | undefined
+	clientSecret: string | undefined
+}): GoogleOAuthDisabledReason | null {
+	const clientId = opts.clientId?.trim()
+	const clientSecret = opts.clientSecret?.trim()
+
+	if (!clientId && !clientSecret) return "absent"
+	// **Distinguished from `absent` deliberately.** One of the pair set and the other not is
+	// always a mistake — nobody disables Google sign-in by deleting half of it.
+	if (!clientId || !clientSecret) return "partial"
+	if (isPlaceholderValue(clientId) || isPlaceholderValue(clientSecret)) return "placeholder"
+	if (!clientId.endsWith(".apps.googleusercontent.com")) return "malformed-client-id"
+	return null
+}
+
+const GOOGLE_OAUTH_DIAGNOSTICS: Record<GoogleOAuthDisabledReason, string> = {
+	absent:
+		"GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are unset — Google sign-in is disabled. " +
+		"This is expected in local development and a misconfiguration anywhere a user signs in.",
+	partial:
+		"Only one of GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET is set — Google sign-in is disabled. " +
+		"Half a credential pair is always a mistake; set both or neither.",
+	placeholder:
+		"GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET still holds a placeholder value — Google " +
+		"sign-in is disabled. The value was copied from .env.example and not replaced.",
+	"malformed-client-id":
+		"GOOGLE_CLIENT_ID does not end in .apps.googleusercontent.com — Google sign-in is " +
+		"disabled. This is a client *secret* or a truncated id in the id's place.",
+}
+
+/**
+ * Resolves Google's credentials, and **says so out loud when it cannot**.
+ *
+ * The provider block is omitted entirely when this returns `null`, which used to happen in
+ * total silence: a typo in the client id and a deliberate decision to run without Google
+ * produced byte-identical behaviour and no log line. That matters more here than for most
+ * config, because a guest cannot join a notarial session without a linked Google account
+ * (`sessions.service.ts` — `guest_requires_google`), so the failure surfaces far from its
+ * cause, as a user who cannot get into their own appointment.
+ */
 function resolveGoogleOAuthCredentials(): { clientId: string; clientSecret: string } | null {
 	const clientId = authEnv.GOOGLE_CLIENT_ID?.trim()
 	const clientSecret = authEnv.GOOGLE_CLIENT_SECRET?.trim()
+	const reason = diagnoseGoogleOAuth({ clientId, clientSecret })
 
-	if (!clientId || !clientSecret) return null
-	if (isPlaceholderValue(clientId) || isPlaceholderValue(clientSecret)) return null
-	if (!clientId.endsWith(".apps.googleusercontent.com")) return null
+	if (reason !== null) {
+		// `absent` in development is the ordinary local case and says so at a lower volume;
+		// everything else is a mistake someone needs to see.
+		const isRoutine = reason === "absent" && process.env.NODE_ENV !== "production"
+		const message = `[better-auth] ${GOOGLE_OAUTH_DIAGNOSTICS[reason]}`
+		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
+		if (isRoutine) console.info(message)
+		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
+		else console.error(message)
+		return null
+	}
 
-	return { clientId, clientSecret }
+	return { clientId: clientId!, clientSecret: clientSecret! }
 }
 
 export type AuthUserCreatedPayload = {
@@ -96,6 +165,18 @@ export type AuthUserCreatedPayload = {
 export type AuthPasswordResetEmailPayload = {
 	user: AuthUserCreatedPayload
 	url: string
+}
+
+/**
+ * A one-time code for the passwordless onboarding flow (BEN-6).
+ *
+ * `type` is Better Auth's own discriminator. Onboarding only ever sends `sign-in`; the
+ * others are carried so a future use of the plugin cannot silently reuse the wrong copy.
+ */
+export type AuthSignInOtpEmailPayload = {
+	email: string
+	otp: string
+	type: "sign-in" | "email-verification" | "forget-password"
 }
 
 export type AuthLifecycleHandlers = {
@@ -115,6 +196,12 @@ export type AuthLifecycleHandlers = {
 	 * email (Google SSO included) and creates a credential account on reset.
 	 */
 	onPasswordResetEmail?: (payload: AuthPasswordResetEmailPayload) => void | Promise<void>
+	/**
+	 * Deliver the passwordless one-time code (BEN-6). Registered by the backend, which
+	 * owns the templates and the sending adapter; `packages/auth` must not reach for
+	 * either.
+	 */
+	onSignInOtpEmail?: (payload: AuthSignInOtpEmailPayload) => void | Promise<void>
 }
 
 let authLifecycleHandlers: AuthLifecycleHandlers = {}
@@ -173,6 +260,27 @@ export async function notifyPasswordResetEmail(
 	if (!handler) {
 		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
 		console.error("[better-auth] Password reset email handler is not registered")
+		return
+	}
+	try {
+		await handler(payload)
+	} catch {
+		// Handlers must never break auth; backend logs its own failures.
+	}
+}
+
+/**
+ * Deliver the passwordless one-time code via the backend handler.
+ *
+ * **Failure is deliberately silent to Better Auth and loud to the operator**, the same
+ * contract `notifyPasswordResetEmail` follows: a mail outage must not turn into an auth
+ * error that tells an anonymous caller whether the address exists.
+ */
+export async function notifySignInOtpEmail(payload: AuthSignInOtpEmailPayload): Promise<void> {
+	const handler = authLifecycleHandlers.onSignInOtpEmail
+	if (!handler) {
+		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
+		console.error("[better-auth] Sign-in OTP email handler is not registered")
 		return
 	}
 	try {
@@ -555,7 +663,7 @@ function authCookieCleanupPlugin() {
 function resolveBetterAuthBaseURL(): string | undefined {
 	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
 	// Nest often runs without NODE_ENV in .env; treat unset as non-production so OAuth
-	// redirect_uri targets Next (:3001), not the proxied Nest listener (:3000).
+	// redirect_uri targets Next (:3201), not the proxied Nest listener (:3200).
 	const nodeEnv = process.env.NODE_ENV ?? "development"
 	if (nodeEnv !== "production") return DEV_DEFAULT_PUBLIC_ORIGIN
 	return undefined
@@ -674,6 +782,30 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		}),
 		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
 		/**
+		 * BEN-6 — the two anonymous routes that send mail and create accounts.
+		 *
+		 * **Enabled explicitly rather than left to the default**, which is on in production
+		 * and off everywhere else — so the limit that matters most would be absent from
+		 * every environment it could be tested in.
+		 *
+		 * The custom rules are far tighter than the global allowance because these two are
+		 * not ordinary reads: one sends an email to an arbitrary address, the other creates
+		 * an account. Five sends a minute per IP is generous for a person typing their own
+		 * address and useless as a spam relay.
+		 *
+		 * **This is per-IP, which is not the whole limit BEN-6 asks for.** Rate-limiting per
+		 * *address* — so a pool of IPs cannot flood one inbox — needs state keyed by the
+		 * address, which Better Auth's limiter does not carry. Recorded rather than
+		 * silently treated as done.
+		 */
+		rateLimit: {
+			enabled: true,
+			customRules: {
+				"/email-otp/send-verification-otp": { window: 60, max: 5 },
+				"/sign-in/email-otp": { window: 60, max: 10 },
+			},
+		},
+		/**
 		 * OAuth/state failures (e.g. `state_mismatch`) redirect here instead of
 		 * Better Auth's default HTML error page at `/api/v1/auth/error`.
 		 */
@@ -718,6 +850,77 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		},
 		plugins: [
 			authCookieCleanupPlugin(),
+			/**
+			 * BEN-1 — bearer-token authentication for native clients.
+			 *
+			 * The mobile app cannot hold a browser session cookie, which made 400 of the 437
+			 * published routes unreachable from a phone (risk `R-01`, carried since AUTH-1 as the
+			 * largest blocker in the engagement).
+			 *
+			 * **This one registration is the whole fix.** Every authenticated route — HTTP and
+			 * the Socket.IO `/events` gateway alike — resolves its session through a single call
+			 * that already passes every request header to Better Auth:
+			 *
+			 *   getSession({ headers: fromNodeHeaders(req.headers) })
+			 *
+			 * The plugin converts `Authorization: Bearer <token>` into the session cookie that
+			 * call already reads, so no controller, guard or contract changes. The token is
+			 * returned to the client in the `set-auth-token` response header.
+			 *
+			 * `requireSignature: false` is a **deliberate, recorded decision**, not an inherited
+			 * default. The token is already a bearer secret carried over TLS with certificate
+			 * pinning on the client, it matches how the existing web session cookie is treated,
+			 * and signing would add a verification step on every request without changing what an
+			 * attacker holding the token can do. Revisit if tokens ever travel somewhere TLS does
+			 * not reach. See `WN-072`.
+			 *
+			 * Cookie clients are unaffected: the plugin adds a way in, it does not replace one.
+			 */
+			bearer({ requireSignature: false }),
+			/**
+			 * BEN-6 — passwordless onboarding.
+			 *
+			 * **AUTH-1 specifies this flow and the server had no way to serve it.** "Email
+			 * verification issues a session", and FR-AU-08 forbids a credential on the
+			 * device — but the only account-creating route in the system was Better Auth's
+			 * `sign-up/email`, which requires a password. Annex A never collects one, so
+			 * onboarding stopped dead at screen 5 for every user (`WN-088`).
+			 *
+			 * This plugin is the supported way to serve it, and it replaces nothing:
+			 * `sign-up/email` and password sign-in are untouched, so the web app and every
+			 * existing account behave exactly as before. It adds
+			 * `POST /email-otp/send-verification-otp` and `POST /sign-in/email-otp`, and the
+			 * latter creates the user when the address is new — the account-creating route
+			 * that did not exist.
+			 *
+			 * Four options are set deliberately rather than inherited:
+			 *
+			 * * `storeOTP: "hashed"` — the default is **`"plain"`**, which would put a live
+			 *   credential in the database in clear text. The existing
+			 *   `EmailVerificationService` peppers its own OTPs with `BETTER_AUTH_SECRET`
+			 *   for exactly this reason; this is the same posture through the plugin's own
+			 *   mechanism.
+			 * * `allowedAttempts: 3` — matches the plugin default, stated so a change to
+			 *   the default cannot silently widen a brute-force window on a 6-digit code.
+			 * * `expiresIn: 300` — five minutes, the same TTL `OTP_TTL_MS` already uses, so
+			 *   the two OTP paths do not disagree about how long a code lives.
+			 * * `disableSignUp: false` — **the whole point.** With `true` this plugin signs
+			 *   existing users in and leaves onboarding exactly as broken as it was.
+			 *
+			 * Sending is delegated, not performed: the backend owns the templates and the
+			 * adapter, and reaching for either from this package would invert the
+			 * dependency the lifecycle handlers exist to keep straight.
+			 */
+			emailOTP({
+				otpLength: 6,
+				expiresIn: 300,
+				allowedAttempts: 3,
+				storeOTP: "hashed",
+				disableSignUp: false,
+				sendVerificationOTP: async ({ email, otp, type }) => {
+					await notifySignInOtpEmail({ email, otp, type })
+				},
+			}),
 			openAPI({
 				path: "/reference",
 			}),

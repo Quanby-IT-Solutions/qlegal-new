@@ -6,7 +6,7 @@ import path from "node:path"
 import "./env"
 
 /** Nest origin for dev API proxy (server-side only; default Nest listen address). */
-const DEV_BACKEND_ORIGIN = process.env.BACKEND_PROXY_ORIGIN ?? "http://127.0.0.1:3080"
+const DEV_BACKEND_ORIGIN = process.env.BACKEND_PROXY_ORIGIN ?? "http://127.0.0.1:3200"
 
 const contentSecurityPolicyReportOnly = [
 	"default-src 'self'",
@@ -53,7 +53,7 @@ const config: NextConfig = {
 
 	/**
 	 * Local `pnpm dev` / `pnpm start` without nginx: proxy `/api/*` and `/socket.io/*`
-	 * through Next so the browser stays same-origin (`:3001`). Session cookies then attach
+	 * through Next so the browser stays same-origin (`:3201`). Session cookies then attach
 	 * to `fetch("/api/...")`. Set `BACKEND_PROXY_ORIGIN` to the Nest origin.
 	 * Docker staging/production split `/api` to Nest at nginx (`docker/nginx/staging-edge.conf`);
 	 * these rewrites are not on the public request path there. RSC still uses INTERNAL_API_BASE_URL.

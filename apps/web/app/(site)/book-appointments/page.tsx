@@ -12,6 +12,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
+import { resolveModuleAvailability } from "@/features/dashboard/server/module-availability"
 import { BookNotarizationContent } from "@/features/notary-directory/components/book-notarization-content"
 import { BookNotarizationSkeleton } from "@/features/notary-directory/components/book-notarization-skeleton"
 
@@ -21,8 +22,12 @@ export const metadata: Metadata = {
 
 export default async function BookAppointmentsPage() {
 	const initialProfile = await loadSessionBootstrap()
-	const bootstrapUnavailable = initialProfile === null
-	const moduleEnabled = initialProfile?.notarizeModuleEnabled === true
+	const availability = resolveModuleAvailability(initialProfile, "notarizeModuleEnabled")
+	const moduleEnabled = availability === "enabled"
+	// The dedicated "status unavailable" card below is the better surface for a
+	// state we could not read, so every unknown lands there -- not just a null
+	// bootstrap. A flag that is missing rather than false is equally unknown.
+	const bootstrapUnavailable = availability === "unknown"
 
 	return (
 		<div className="space-y-6">

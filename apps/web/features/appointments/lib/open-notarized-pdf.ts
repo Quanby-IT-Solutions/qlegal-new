@@ -3,8 +3,18 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 /** Backend returns 425 when DocOnChain vault has not published the sealed PDF yet. */
 const RETRYABLE_NOTARIZED_PDF_STATUS = new Set([425, 503])
 
-/** User-initiated View/Download — patient while DocOnChain publishes the seal. */
-const DEFAULT_MAX_ATTEMPTS = 24
+/**
+ * User-initiated View/Download — patient while DocOnChain publishes the seal.
+ *
+ * **Counted against the wait the server already did, not from zero.** A 425 comes back only
+ * after `awaitResolvedNotarizedPdfBytes` has itself slept through its whole retry ladder —
+ * about 166s of backoff plus a vault probe on each pass. Re-issuing the request repeats that
+ * ladder, so attempts here multiply rather than add: at 24 the spinner could sit on
+ * "Opening notarized PDF…" for the better part of an hour before saying anything, which reads
+ * as a hang and not as a document that is not published yet. Three bounds the worst case to
+ * minutes while still covering a seal that lands moments after the first ask.
+ */
+const DEFAULT_MAX_ATTEMPTS = 3
 const DEFAULT_INITIAL_RETRY_DELAY_MS = 1_000
 const DEFAULT_MAX_RETRY_DELAY_MS = 4_000
 const DEFAULT_RETRY_BACKOFF = 1.25
@@ -85,6 +95,34 @@ export function invalidateNotarizedPdfClientCache(url: string): void {
 	clientBlobCache.delete(notarizedPdfCacheKey(url))
 }
 
+/**
+ * Puts the server's own diagnosis where whoever is debugging will actually see it.
+ *
+ * **A 425 is the one refusal that looks identical for opposite causes** — a document nobody
+ * has sealed, and a sealed document our seal check refused. The backend distinguishes them
+ * and sends `vendor` and `reason` in `error.details`, but that body is only visible in the
+ * Network tab, so every report of this arrives as a console paste that cannot answer it.
+ * One `console.warn` turns those pastes into evidence.
+ *
+ * Diagnosis only — no token, no link, no signer. The user still sees the sentence.
+ */
+async function logNotarizedPdfDiagnosis(res: Response): Promise<void> {
+	try {
+		const json = (await res.clone().json()) as {
+			error?: { details?: { reason?: unknown; vendor?: unknown } }
+		}
+		const details = json?.error?.details
+		const reason = typeof details?.reason === "string" ? details.reason : null
+		const vendor = typeof details?.vendor === "string" ? details.vendor : null
+		if (!reason && !vendor) return
+		console.warn(
+			`[notarized-pdf] ${res.status} vendor=${vendor ?? "unknown"} reason=${reason ?? "unstated"}`
+		)
+	} catch {
+		/* not JSON — nothing to report */
+	}
+}
+
 async function notarizedPdfErrorMessage(res: Response): Promise<string> {
 	const fallback = `Could not load notarized PDF (${res.status})`
 	try {
@@ -148,6 +186,12 @@ async function fetchNotarizedPdfBlobFromNetwork(
 				)
 			}
 			return blob
+		}
+
+		if (RETRYABLE_NOTARIZED_PDF_STATUS.has(res.status)) {
+			// Logged on every attempt, not only the last: the reason can change between them
+			// (a stored copy appearing, a token finally minting), and the sequence is the story.
+			await logNotarizedPdfDiagnosis(res)
 		}
 
 		if (RETRYABLE_NOTARIZED_PDF_STATUS.has(res.status) && attempt < maxAttempts) {

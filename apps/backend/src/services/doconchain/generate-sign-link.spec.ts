@@ -256,3 +256,48 @@ describe("generateDoconchainSignLink", () => {
 		expect(dc.getSignLink).not.toHaveBeenCalled()
 	})
 })
+
+describe("a sign link is safe to open in a WebView that denies cleartext", () => {
+	it("upgrades the short-link host DocOnChain answers with over http", () => {
+		// Verbatim shape of what reached a handset as
+		// "-1 net::ERR_CLEARTEXT_NOT_PERMITTED — link.doconchain.com". The host serves a 301
+		// to https itself, but Android refuses the request before the redirect is seen.
+		const out = normalizeDoconchainSignLink("http://link.doconchain.com/s/AbCd1234")
+
+		expect(out.startsWith("https://link.doconchain.com/s/AbCd1234")).toBe(true)
+	})
+
+	it("leaves an https link's scheme and host alone", () => {
+		const url = new URL(normalizeDoconchainSignLink("https://stg-app.doconchain.com/sign/abc"))
+
+		expect(url.protocol).toBe("https:")
+		expect(url.host).toBe("stg-app.doconchain.com")
+	})
+
+	it("still applies the signing params after the upgrade", () => {
+		const url = new URL(normalizeDoconchainSignLink("http://link.doconchain.com/s/x"))
+
+		expect(url.searchParams.get("page")).toBe("1")
+		expect(url.searchParams.get("api")).toBe("true")
+	})
+
+	it("still strips the plot-workspace params that derail a signer", () => {
+		const url = new URL(
+			normalizeDoconchainSignLink("http://link.doconchain.com/s/x?user_type=ENTERPRISE_API&rm=true")
+		)
+
+		expect(url.searchParams.has("user_type")).toBe(false)
+		expect(url.searchParams.has("rm")).toBe(false)
+		expect(url.protocol).toBe("https:")
+	})
+
+	it("preserves the signer's own query, which must not be rewritten", () => {
+		// Mutating these leaves added signers stuck on "SIGNING IN PROGRESS…".
+		const url = new URL(
+			normalizeDoconchainSignLink("http://link.doconchain.com/s/x?token=abc123&email=a%40b.test")
+		)
+
+		expect(url.searchParams.get("token")).toBe("abc123")
+		expect(url.searchParams.get("email")).toBe("a@b.test")
+	})
+})

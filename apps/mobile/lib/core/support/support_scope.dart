@@ -1,0 +1,333 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:mobile/core/a11y/motion_policy.dart';
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/support/bottom_obstruction.dart';
+import 'package:mobile/core/support/support_context.dart';
+import 'package:mobile/core/support/support_controller.dart';
+import 'package:mobile/core/support/support_sheet.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// The persistent support affordance, mounted once (SF-27, SF-28, FR-SUP-01, FR-GEN-03).
+///
+/// **A route-level wrapper, which is the whole design.** FND-4's technical note: "Implement
+/// as a route-level wrapper so new screens inherit it by default — the audit then verifies,
+/// not enforces." Per-screen help buttons are how coverage gaps get hidden, and AC-F-06
+/// audits coverage at 100% of screens including camera capture, liveness and the video
+/// session.
+///
+/// **Mounted after the Navigator inside `MaterialApp.builder`**, so it paints *above* every
+/// route. That placement is what satisfies FR-SUP-01's explicit list — "including modal and
+/// full-screen states such as camera capture and the video session". A wrapper inside a
+/// screen would be covered by the next dialog; this one is not.
+///
+/// **Design conflict, raised as `WN-017`.** Annex A depicts the support panel (screen 11)
+/// but shows no affordance at all on onboarding screens 1–10, while SF-27 requires one on
+/// every screen and SF-28 forbids hiding it behind a menu, gesture or scroll. Something had
+/// to be drawn; the placement is submitted for DSG-1 approval rather than settled here.
+class SupportScope extends ConsumerStatefulWidget {
+  /// Opens the support sheet from anywhere beneath this scope (`WN-203`).
+  ///
+  /// **For screens that already draw their own help control**, which the video session
+  /// does — Annex A-2 screen 7 puts Help in the session's control row. That control used
+  /// `context.go(AppRoutes.help)`, which ended the notarial session (`WN-201`), and then
+  /// `context.push`, which did nothing at all: `/help` is a branch of the bottom-nav shell
+  /// and a full-screen route outside the shell cannot push one.
+  ///
+  /// Opening the sheet is the answer the design already gives. This scope is mounted in
+  /// `MaterialApp.builder`, above the Navigator, so every route is beneath it and the
+  /// sheet paints over the session without disturbing it.
+  ///
+  /// Returns false when no scope is above [context] — in a test that pumped a screen on
+  /// its own, for instance — so a caller can tell "opened" from "nothing there".
+  static bool openFrom(
+    BuildContext context, {
+    String surface = 'screen_control',
+  }) {
+    final _SupportScopeState? scope = context
+        .findAncestorStateOfType<_SupportScopeState>();
+    if (scope == null) return false;
+    scope._open(surface);
+    return true;
+  }
+
+  /// The vertical room the persistent affordance occupies at the bottom of the screen.
+  ///
+  /// Published so a screen with a **pinned bottom action** can reserve it rather than be
+  /// overlapped. Found by ONB-1: the affordance floats bottom-right over the route, which
+  /// is correct on a scrolling screen and wrong the moment a full-width primary button is
+  /// pinned to the bottom — the two occupy the same pixels and the affordance wins,
+  /// covering the one action the screen exists to offer.
+  ///
+  /// FND-4 owns the number because FND-4 owns the button. `QFormLayout` consumes it, so
+  /// every screen using the shared layout is clear of it without knowing why.
+  static const double reservedGutter =
+      AppSizing.minTouchTarget + AppSpacing.md * 2;
+
+  const SupportScope({
+    super.key,
+    required this.child,
+    this.onOpenChat,
+    this.dialler,
+    this.isOffline = false,
+  });
+
+  final Widget child;
+
+  /// Opens the chat vendor. `null` until INT-09 is selected (open item #5) — the affordance
+  /// still renders and still reaches the hotline card.
+  final SupportChatOpener? onOpenChat;
+
+  /// Injected so tests can assert the `tel:` intent without a device.
+  final SupportDialler? dialler;
+
+  /// NFR-OFF-04. Supplied by FND-6's connectivity monitor once it exists; the hotline is
+  /// dialable either way, because `tel:` needs no network.
+  final bool isOffline;
+
+  @override
+  ConsumerState<SupportScope> createState() => _SupportScopeState();
+}
+
+class _SupportScopeState extends ConsumerState<SupportScope> {
+  bool _isSheetOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool proactive = ref.watch(shouldOfferProactiveHelpProvider);
+    // How much chrome the current route already puts at the bottom. Non-zero only inside
+    // NAV-1's shell, which reports its navigation bar (`WN-098`).
+    final double obstruction = ref.watch(bottomObstructionProvider);
+
+    // **Inside the shell, help is already a tab** (`WN-104`).
+    //
+    // SF-27 requires help on every screen and SF-28 forbids hiding it behind a menu or a
+    // scroll. A permanent destination in the navigation bar satisfies both — it is always
+    // visible and always one tap away — which is why the AC-F-06 audit already describes a
+    // tabbed route as "covered by the shell" and a full-screen one as covered by this
+    // wrapper. Drawing the pill as well put a second help control on top of the first, and
+    // over whatever the screen had at the bottom.
+    //
+    // Outside the shell there is no tab, so the pill is the only route to help and it stays.
+    final bool helpIsATab = obstruction > 0;
+
+    // The affordance is a sibling in this Stack, so it is not itself pushed up by the
+    // inset it asks every screen to leave — and it asks for none where it is not drawn,
+    // which is what removed the band of empty page above the navigation bar.
+    final double reserved = helpIsATab ? 0 : SupportScope.reservedGutter;
+
+    return Stack(
+      children: <Widget>[
+        // **The reservation, made once, where the affordance is** (`WN-097`).
+        //
+        // `reservedGutter` used to be consumed only by `QFormLayout`, so the twenty-two
+        // screens that lay themselves out — sign-in and Annex A screen 3 among them — had
+        // their bottom-most control covered by a pill 193pt wide. Every one of them wraps
+        // its content in a `SafeArea`, so adding the gutter to the bottom inset reserves it
+        // in all of them at once, and in any screen written later without its author
+        // needing to know this button exists.
+        //
+        // **`SafeArea(bottom: false)` still opts out**, which is the right discrimination
+        // rather than an oversight: the screens that do it — the welcome backdrop, camera
+        // capture, the video session — are full-bleed by design and FND-4 is meant to float
+        // over them.
+        MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            padding: MediaQuery.paddingOf(
+              context,
+            ).copyWith(bottom: MediaQuery.paddingOf(context).bottom + reserved),
+          ),
+          child: widget.child,
+        ),
+
+        // SF-29: after the same step fails twice, help arrives without being looked for.
+        if (proactive)
+          Positioned(
+            left: AppSpacing.md,
+            right: AppSpacing.md,
+            bottom: AppSpacing.md,
+            child: _ProactiveHelpBanner(
+              onOpen: () => _open('proactive_banner'),
+              onDismiss: () => ref
+                  .read(supportContextControllerProvider.notifier)
+                  .recordSuccess(
+                    ref.read(supportContextControllerProvider).failedStepId ??
+                        '',
+                  ),
+            ),
+          ),
+
+        // The persistent affordance. Bottom-right, above everything, never scrolled away.
+        if (!_isSheetOpen && !helpIsATab)
+          Positioned(
+            right: AppSpacing.md,
+            // **Lifted clear of whatever the route put below it** (`WN-098`). Being mounted
+            // above the Navigator is what lets this float over modals and camera capture,
+            // and it is also why it cannot see NAV-1's navigation bar — a
+            // `Scaffold.bottomNavigationBar` sits outside the body and outside the
+            // `SafeArea` the gutter reservation works through. The shell reports its height
+            // upwards; this is zero on every screen that has no such bar.
+            bottom:
+                (proactive ? AppSpacing.huge * 2 : AppSpacing.md) + obstruction,
+            child: _SupportButton(onPressed: () => _open('persistent_button')),
+          ),
+
+        // The sheet, rendered here rather than pushed as a route — see
+        // `SupportSheet.onDismiss` for why. Last in the stack, so it is above every
+        // route including modals (FR-SUP-01).
+        // Wrapped in QMotion so the sheet's arrival honours Reduce Motion through FND-3's
+        // policy (SF-31) rather than appearing instantly for everyone.
+        Positioned.fill(
+          child: IgnorePointer(
+            ignoring: !_isSheetOpen,
+            child: QMotion(
+              duration: AppMotion.standard,
+              kind: MotionKind.essential,
+              child: !_isSheetOpen
+                  ? const SizedBox.shrink()
+                  : SupportSheet(
+                      isOffline: widget.isOffline,
+                      onDismiss: _close,
+                      // INT-09 unselected (open item #5): the provider answers `null`
+                      // and this stays a deliberate no-op rather than a pretend chat
+                      // window — the hotline card is the working channel and the sheet
+                      // always shows it. AUTH-3 reads the same provider to decide whether
+                      // to offer chat at all, so the two cannot disagree.
+                      onOpenChat:
+                          widget.onOpenChat ??
+                          ref.watch(supportChatOpenerProvider) ??
+                          (SupportContext _) async {},
+                      onDial:
+                          widget.dialler ?? ref.watch(supportDiallerProvider),
+                    ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Opens the sheet and records the invocation.
+  ///
+  /// `help_invoked` is one of the six funnel events NFR-REL-06 names, and it is emitted
+  /// here for the same reason the affordance itself is mounted here: one wrapper above
+  /// every route means one place to instrument, and a screen cannot forget. [surface]
+  /// separates help the user went looking for from help SF-29 pushed at them — a step
+  /// where the proactive banner does the work is a step with a usability defect, and the
+  /// funnel should be able to say so.
+  void _open(String surface) {
+    AnalyticsScope.serviceOf(context).log(
+      AnalyticsEvent.helpInvoked,
+      parameters: <AnalyticsParam, AnalyticsValue>{
+        ...?AnalyticsScope.stepOf(context)?.parameters,
+        AnalyticsParam.surface: AnalyticsValue.token(surface),
+        AnalyticsParam.offline: AnalyticsValue.flag(widget.isOffline),
+      },
+    );
+    setState(() => _isSheetOpen = true);
+  }
+
+  void _close() => setState(() => _isSheetOpen = false);
+}
+
+class _SupportButton extends StatelessWidget {
+  const _SupportButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+
+    return Semantics(
+      button: true,
+      label: context.l10n.supportOpenLabel,
+      excludeSemantics: true,
+      child: QTapTarget(
+        child: Material(
+          color: theme.colorScheme.primary,
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
+          elevation: AppElevation.raised,
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: AppRadius.pillAll,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(
+                    Icons.support_agent,
+                    size: AppSizing.iconMd,
+                    color: theme.colorScheme.onPrimary,
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  // DES-27 and SF-28: the icon is always paired with its label, so the
+                  // affordance is legible rather than a glyph the user must decode.
+                  Text(
+                    context.l10n.supportOpenLabel,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProactiveHelpBanner extends StatelessWidget {
+  const _ProactiveHelpBanner({required this.onOpen, required this.onDismiss});
+
+  final VoidCallback onOpen;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      // Announced on arrival: help that appears silently helps only the people who can
+      // see it appear (SF-30).
+      liveRegion: true,
+      child: QCard(
+        tone: QCardTone.tinted,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              context.l10n.supportProactiveTitle,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            QButton.primary(
+              // Named for OBS-1: this control shares its label with the persistent
+              // affordance, so without a token the funnel could not tell help the user
+              // went looking for from help SF-29 pushed at them (NFR-REL-06).
+              label: context.l10n.supportOpenLabel,
+              onPressed: onOpen,
+              analyticsAction: 'proactive_help',
+            ),
+            const SizedBox(height: AppSizing.minNeighbourSpacing),
+            QButton.tertiary(
+              label: context.l10n.supportProactiveDismiss,
+              onPressed: onDismiss,
+              fullWidth: true,
+              analyticsAction: 'dismiss_proactive_help',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

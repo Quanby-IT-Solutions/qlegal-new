@@ -1,0 +1,371 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import 'package:mobile/core/auth/auth_provider.dart';
+import 'package:mobile/core/a11y/feedback_service.dart';
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/auth/auth.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/theme_provider.dart';
+import 'package:mobile/features/settings/presentation/screens/appearance_screen.dart';
+import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
+import 'package:mobile/features/settings/data/data_rights_client.dart';
+import 'package:mobile/features/settings/data/http_data_rights.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/domain/data_right.dart';
+import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+part 'settings_route.g.dart';
+
+/// The profile transport (WIR-11). Reachable because of BEN-1.
+@Riverpod(keepAlive: true)
+ProfileClient profileClient(Ref ref) =>
+    HttpProfileClient(ref.watch(dioProvider));
+
+/// Who the signed-in user is, for display.
+///
+/// **Its own provider, separate from the session.** A profile that cannot be fetched is a
+/// card with a neutral heading; a session that cannot be read is signed out. Conflating them
+/// would sign a user out because a display name failed to load.
+@Riverpod(keepAlive: true)
+Future<UserProfile?> currentProfile(Ref ref) async {
+  // **A profile belongs to a session, so it is derived from one.**
+  //
+  // This used to fetch once and keep the answer for the life of the process. Two failures
+  // came out of that. A read that happened before the token was in place — the router and
+  // the shell both touch this during sign-in — got a 401, cached `null`, and left Settings
+  // saying "Your account" and Home saying "Welcome back!" with no name until the user
+  // pulled to refresh. And signing out and back in as somebody else served the previous
+  // user's name and e-mail, because nothing told a cached profile that the account had
+  // changed.
+  //
+  // Watching the session fixes both: it flips on sign-in, so the fetch is retried at the
+  // moment there is a token to send, and it flips on sign-out, so nothing survives into
+  // the next session.
+  if (!ref.watch(hasValidSessionProvider)) return null;
+
+  try {
+    return await ref.read(profileClientProvider).me();
+  } on Object {
+    // Null, never a fabricated profile: SET-1's card already draws an honest fallback, and
+    // a placeholder would replace it with a confident wrong answer (`WN-057`).
+    return null;
+  }
+}
+
+/// The data-subject-rights transport (BEN-3). Reachable because of BEN-1.
+@Riverpod(keepAlive: true)
+DataRightsClient dataRightsClient(Ref ref) =>
+    HttpDataRightsClient(ref.watch(dioProvider));
+
+/// The consents on file (BEN-3, SEC-08, FR-SET-04).
+///
+/// **Errors are not swallowed into an empty list.** "You have agreed to nothing" is false,
+/// and is exactly the reassuring lie a privacy screen must not tell — so a failed fetch
+/// stays a failure the screen can report.
+@Riverpod(keepAlive: true)
+Future<List<ConsentRecordSummary>> consentRecords(Ref ref) =>
+    ref.read(dataRightsClientProvider).consents();
+
+/// The notification preferences NOT-1 owns, as a settings-editable value (FR-SET-03).
+@Riverpod(keepAlive: true)
+class NotificationPreferencesController
+    extends _$NotificationPreferencesController {
+  @override
+  Future<NotificationPreferences> build() =>
+      ref.read(notificationStoreProvider).readPreferences();
+
+  /// Applies **and persists** before the state changes.
+  ///
+  /// FR-SET-07's criterion is that a change "applies immediately and persists across
+  /// sessions". Writing first means a crash between the two cannot leave the screen showing
+  /// a setting the store does not hold — the same ordering LOC-1's `setLocale` uses.
+  Future<void> _apply(NotificationPreferences next) async {
+    await ref.read(notificationStoreProvider).savePreferences(next);
+    state = AsyncValue<NotificationPreferences>.data(next);
+  }
+
+  Future<void> setCategory(NotificationCategory category, bool on) async {
+    final NotificationPreferences? current = state.value;
+    if (current == null) return;
+    await _apply(current.toggle(category, on));
+  }
+
+  Future<void> setQuietHours(QuietHours? quietHours) async {
+    final NotificationPreferences? current = state.value;
+    if (current == null) return;
+    await _apply(
+      quietHours == null
+          ? current.copyWith(clearQuietHours: true)
+          : current.copyWith(quietHours: quietHours),
+    );
+  }
+
+  Future<void> setOverride(bool allowed) async {
+    final NotificationPreferences? current = state.value;
+    if (current == null) return;
+    await _apply(current.copyWith(allowTimeCriticalOverride: allowed));
+  }
+}
+
+/// Settings, wired (SET-1).
+class SettingsRoute extends ConsumerWidget {
+  const SettingsRoute({
+    super.key,
+    required this.onAppearance,
+    required this.onLanguage,
+    required this.onNotifications,
+    required this.onPrivacy,
+    required this.onContact,
+    required this.onVerifyIdentity,
+    required this.onBack,
+  });
+
+  final VoidCallback onAppearance;
+  final VoidCallback onLanguage;
+  final VoidCallback onNotifications;
+  final VoidCallback onPrivacy;
+  final VoidCallback onContact;
+  final VoidCallback onVerifyIdentity;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppL10n l10n = context.l10n;
+    final ReleaseTag release = ReleaseTag.current();
+    // **The server's verdict, never our inference** (`WN-130`).
+    //
+    // This read `!DeferredVerification.isOutstanding(furthest)` — "has this user reached the
+    // end of onboarding" — and displayed the answer as "identity verified". They are
+    // different facts about different things, and the first is true of everyone who
+    // registered by email and never photographed anything. `/profile/me` has been answering
+    // `identityStatus` all along; nothing read it.
+    //
+    // False while the profile is loading or if the fetch failed. On a notarisation product
+    // the unknown case must read as "not verified": the cost of that is a user being offered
+    // a check they have already passed, against a user being told they are verified when
+    // they are not.
+    final bool isVerified =
+        ref.watch(currentProfileProvider).value?.identityStatus.isVerified ??
+        false;
+
+    return SettingsScreen(
+      releaseVersion: release.version,
+      releaseBuild: release.build,
+      isVerified: isVerified,
+      onBack: onBack,
+      // WIR-11 — real now. Null while loading or when the fetch failed, which the card
+      // draws as its neutral heading rather than as an error: a name that did not load is
+      // not a reason to interrupt someone changing their text size.
+      accountName: ref.watch(currentProfileProvider).value?.name,
+      accountEmail: ref.watch(currentProfileProvider).value?.email,
+      onAppearance: onAppearance,
+      onLanguage: onLanguage,
+      onNotifications: onNotifications,
+      onPrivacy: onPrivacy,
+      onLegal: () => _showLegalUnavailable(context),
+      onContact: onContact,
+      onVerifyIdentity: onVerifyIdentity,
+      hapticEnabled: ref.watch(hapticEnabledProvider),
+      soundEnabled: ref.watch(soundEnabledProvider),
+      onHapticChanged: (bool on) =>
+          ref.read(hapticEnabledProvider.notifier).set(enabled: on),
+      onSoundChanged: (bool on) =>
+          ref.read(soundEnabledProvider.notifier).set(enabled: on),
+      onSignOut: () async {
+        // SF-24 — signing out clears every local artefact, including notarized documents.
+        // Confirmed, and the consequence says both what goes and what does not.
+        final bool confirmed = await QConfirmationDialog.show(
+          context,
+          title: l10n.setSignOutConfirmTitle,
+          consequence: l10n.setSignOutConfirmBody,
+          confirmLabel: l10n.setSignOut,
+          cancelLabel: l10n.commonCancel,
+        );
+        if (!confirmed) return;
+        // The session is cleared before this can throw (`WN-099`), so a purge that fails
+        // still signs the user out and the router still moves them. What is left is telling
+        // them the truth: something on the device could not be cleared, which on a shared
+        // handset is worth knowing.
+        try {
+          await ref.read(sessionControllerProvider).signOut();
+        } on Object {
+          if (context.mounted) {
+            ScaffoldMessenger.maybeOf(
+              context,
+            )?.showSnackBar(SnackBar(content: Text(l10n.setSignOutPartial)));
+          }
+        }
+        // **Not `onBack`** (`WN-159`). Settings is pushed now, so back means *pop*, and
+        // popping after a sign-out returns the user to the signed-in screen they came from
+        // — briefly, until the redirect notices and sends them to sign-in. `WN-107` records
+        // what that flash costs. Signing out is not a way back; it replaces the stack.
+        if (context.mounted) context.go(AppRoutes.login);
+      },
+    );
+  }
+
+  /// The legal copy is the Client's (Sec. 10.1, out of scope). Rather than an empty page
+  /// or invented terms, the app says the wording is being prepared and names the channel
+  /// that can supply it today.
+  void _showLegalUnavailable(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(l10n.setLegalUnavailable)));
+  }
+}
+
+/// Language selection, wired (FR-SET-02).
+/// Appearance, wired to the controller open item #11 unlocked (`WN-140`).
+class AppearanceRoute extends ConsumerWidget {
+  const AppearanceRoute({super.key, required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => AppearanceScreen(
+    selected: ref.watch(themeControllerProvider),
+    // `setThemeMode` persists and rebuilds the app; nothing else to do here. It asserted
+    // while the appearance was unapproved, which is why this screen did not exist.
+    onSelect: (ThemeMode mode) =>
+        ref.read(themeControllerProvider.notifier).setThemeMode(mode),
+    onBack: onBack,
+  );
+}
+
+class LanguageRoute extends ConsumerWidget {
+  const LanguageRoute({super.key, required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => LanguageScreen(
+    locales: ref.watch(selectableLocalesProvider),
+    selected: ref.watch(localeControllerProvider),
+    nameOf: (Locale locale) => _languageName(context.l10n, locale),
+    onSelect: (Locale locale) =>
+        ref.read(localeControllerProvider.notifier).setLocale(locale),
+    onBack: onBack,
+  );
+}
+
+/// A language's name in its own language.
+///
+/// Falls back to the raw language tag rather than to "English": a locale the catalogue has
+/// no name for is a gap, and showing `fil` makes it visible the moment Annex E open item
+/// #10 adds a language, instead of silently mislabelling it.
+String _languageName(AppL10n l10n, Locale locale) =>
+    switch (AppLocale.tag(locale)) {
+      'en' => l10n.localeNameEnglish,
+      _ => AppLocale.tag(locale),
+    };
+
+/// Notification preferences, wired (FR-SET-03; NOT-1 owns the rules).
+class NotificationPreferencesRoute extends ConsumerWidget {
+  const NotificationPreferencesRoute({super.key, required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref
+      .watch(notificationPreferencesControllerProvider)
+      .when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (Object error, StackTrace stack) => QErrorView(
+          failure: FailureMapper.map(error),
+          onRetry: () =>
+              ref.invalidate(notificationPreferencesControllerProvider),
+          // SF-26: an `alternative` recovery without these asserts, so a preferences load
+          // that failed offline took the app down instead of offering a way out.
+          alternativeLabel: context.l10n.commonBack,
+          onAlternative: onBack,
+        ),
+        data: (NotificationPreferences preferences) =>
+            NotificationPreferencesScreen(
+              preferences: preferences,
+              onBack: onBack,
+              onCategoryChanged: (NotificationCategory category, bool on) => ref
+                  .read(notificationPreferencesControllerProvider.notifier)
+                  .setCategory(category, on),
+              onQuietHoursChanged: (QuietHours? quiet) => ref
+                  .read(notificationPreferencesControllerProvider.notifier)
+                  .setQuietHours(quiet),
+              onOverrideChanged: (bool allowed) => ref
+                  .read(notificationPreferencesControllerProvider.notifier)
+                  .setOverride(allowed),
+            ),
+      );
+}
+
+/// Privacy and data-subject rights, wired (FR-SET-04, FR-SET-06).
+class PrivacyRoute extends ConsumerStatefulWidget {
+  const PrivacyRoute({
+    super.key,
+    required this.onContact,
+    required this.onBack,
+  });
+
+  final VoidCallback onContact;
+  final VoidCallback onBack;
+
+  @override
+  ConsumerState<PrivacyRoute> createState() => _PrivacyRouteState();
+}
+
+class _PrivacyRouteState extends ConsumerState<PrivacyRoute> {
+  DataRightReceipt? _receipt;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    return PrivacyScreen(
+      onBack: widget.onBack,
+      onContact: widget.onContact,
+      receipt: _receipt,
+      // BEN-3 — both real now. Consents are available once the list has loaded; a screen
+      // that offered the control before knowing would offer one that might have nothing
+      // behind it.
+      areRightsAvailable: true,
+      areConsentsAvailable:
+          ref.watch(consentRecordsProvider).value?.isNotEmpty ?? false,
+      onExercise: (DataRight right) async {
+        if (right.isDestructive) {
+          final bool confirmed = await QConfirmationDialog.show(
+            context,
+            title: right.labelOf(l10n),
+            consequence: right.consequenceOf(l10n),
+            confirmLabel: right.labelOf(l10n),
+            cancelLabel: l10n.commonCancel,
+          );
+          if (!confirmed) return;
+        }
+        final DataRightReceipt receipt = await _run(right);
+        if (!mounted) return;
+        setState(() => _receipt = receipt);
+      },
+      // FR-SET-06 — the warning is on the card; the edit itself needs `/profile/me`, which
+      // is cookie-authenticated (`R-01`), so it routes to support rather than opening a
+      // form that cannot save.
+      onEditLegalName: widget.onContact,
+    );
+  }
+
+  Future<DataRightReceipt> _run(DataRight right) async => switch (right) {
+    DataRight.viewConsents || DataRight.withdrawConsent =>
+      ref.read(dataRightsClientProvider).withdraw(right.name),
+    DataRight.requestCopy => ref.read(dataRightsClientProvider).requestCopy(),
+    DataRight.deleteAccount =>
+      ref.read(dataRightsClientProvider).requestDeletion(),
+  };
+}

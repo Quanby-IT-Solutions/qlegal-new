@@ -7,12 +7,16 @@ import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { createFileStorageAdapter, FILE_STORAGE_ADAPTER } from "./file-storage.adapter"
 import { FilesController } from "./files.controller"
 import { FilesService } from "./files.service"
+import { AbandonedUploadsCron } from "./abandoned-uploads.cron"
+import { ResumableUploadsService } from "./resumable-uploads.service"
 
 @Module({
 	controllers: [FilesController],
-	exports: [FilesService],
+	exports: [FilesService, ResumableUploadsService],
 	providers: [
 		FilesService,
+		ResumableUploadsService,
+		AbandonedUploadsCron,
 		FileObjectTenancyGuard,
 		QlegalSessionGuard,
 		{

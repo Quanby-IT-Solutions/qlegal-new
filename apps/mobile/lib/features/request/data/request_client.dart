@@ -1,0 +1,836 @@
+import 'package:dio/dio.dart';
+
+import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/features/request/domain/fee_breakdown.dart';
+import 'package:mobile/features/request/domain/request_draft.dart';
+
+/// One thing this notary will notarise, and what they charge for it.
+///
+/// Transcribed from `EnpDocumentTypeSchema`. **Per-notary, and priced** — the same act
+/// costs different amounts at different ENPs, which is why the list cannot be a constant
+/// and cannot be fetched before the notary is chosen.
+class RequestDocumentType {
+  const RequestDocumentType({
+    required this.id,
+    required this.name,
+    required this.pricePhp,
+  });
+
+  final String id;
+  final String name;
+  final int pricePhp;
+
+  static RequestDocumentType? fromJson(Map<String, Object?> json) {
+    final Object? id = json['id'];
+    final Object? name = json['name'];
+    if (id is! String || id.isEmpty) return null;
+    // Inactive types are the notary's retired price list. Offering one produces a booking
+    // at a price they no longer honour.
+    if (json['isActive'] == false) return null;
+    final Object? price = json['pricePhp'];
+    return RequestDocumentType(
+      id: id,
+      name: name is String && name.trim().isNotEmpty ? name.trim() : id,
+      pricePhp: price is int ? price : (price is num ? price.toInt() : 0),
+    );
+  }
+}
+
+/// The appointment that now exists, as the user needs to see it.
+class SubmittedRequest {
+  const SubmittedRequest({
+    required this.id,
+    this.reference,
+    this.status,
+    this.wasAlreadyCreated = false,
+  });
+
+  final String id;
+
+  /// What the user quotes to support. Falls back to [id] — never blank, because a
+  /// confirmation with nothing to write down is one the user cannot follow up.
+  final String? reference;
+
+  final String? status;
+
+  /// True when this appointment was found rather than created — see
+  /// [HttpRequestClient.submit].
+  final bool wasAlreadyCreated;
+
+  String get displayReference => reference ?? id;
+
+  static SubmittedRequest? fromJson(
+    Map<String, Object?> json, {
+    bool wasAlreadyCreated = false,
+  }) {
+    final Object? id = json['id'];
+    if (id is! String || id.isEmpty) return null;
+    return SubmittedRequest(
+      id: id,
+      reference: json['referenceNumber'] as String?,
+      status: json['status'] as String?,
+      wasAlreadyCreated: wasAlreadyCreated,
+    );
+  }
+}
+
+/// The notary's quote for a booking, itemised.
+///
+/// Transcribed from `MeetingPaymentStatusSchema`, of which this reads the part FR-REQ-06
+/// needs. The rest of that schema is the payment mechanics WIR-15 owns.
+/// Where a quote's payment has got to (`WN-186`).
+class QuotePayment {
+  const QuotePayment({
+    required this.appointmentId,
+    required this.isPaid,
+    required this.totalFeePhp,
+    this.checkoutUrl,
+    this.canSimulate = false,
+  });
+
+  /// The staging appointment the payment belongs to — created by `ensureQuoteAppointment`
+  /// and the id every payment route is keyed on.
+  final String appointmentId;
+  final bool isPaid;
+  final int totalFeePhp;
+
+  /// The provider's hosted checkout. Null when there is nothing to open — already paid, or
+  /// the provider has not issued one.
+  final String? checkoutUrl;
+
+  /// The server offers a development stand-in for the provider (`WN-187`).
+  ///
+  /// **Reported by the server, never decided here.** It is on only when the backend is in
+  /// development with `MEETING_PAYMENT_DEV_SKIP` set, so a release build cannot show it by
+  /// mistake — the app is repeating what it was told, not choosing.
+  final bool canSimulate;
+
+  bool get isReadyToPay => (checkoutUrl ?? '').isNotEmpty;
+}
+
+/// One document in an ENP's per-document quote (`WN-181`).
+class QuotedDocument {
+  const QuotedDocument({required this.label, required this.feePhp});
+
+  /// The instrument the fee is for — the `documentType` the client chose.
+  final String label;
+  final int feePhp;
+}
+
+class BookingQuote {
+  const BookingQuote({
+    required this.appointmentId,
+    required this.isPaymentRequired,
+    required this.totalFeePhp,
+    required this.isPaid,
+    this.notes,
+    this.offeredSlots = const <DateTime>[],
+    this.isVideoMeeting = false,
+    this.documentLines = const <QuotedDocument>[],
+    this.breakdown,
+    this.status,
+  });
+
+  final String appointmentId;
+  final bool isPaymentRequired;
+  final int totalFeePhp;
+  final bool isPaid;
+
+  /// Null when the server sent no itemisation — the total is then shown alone rather than
+  /// beside a breakdown that does not explain it (FR-REQ-05).
+  /// What the notary said alongside the price (`quoteNotes`).
+  final String? notes;
+
+  /// Times the notary offered (`quoteProposedSlots`).
+  ///
+  /// **When this is not empty the user must pick one.** `resolveAcceptedQuoteSlot` refuses
+  /// an acceptance whose `selectedSlot` is not among them, so an accept sent without one is
+  /// a `BAD_REQUEST` the user cannot act on (`WN-180`). The web client refuses it on the
+  /// client for the same reason.
+  final List<DateTime> offeredSlots;
+
+  /// Whether the session happens over video, which decides what happens next.
+  final bool isVideoMeeting;
+
+  /// Whether accepting needs a time chosen first.
+  bool get requiresSlot => offeredSlots.isNotEmpty;
+
+  /// What the ENP priced, document by document (`WN-181`).
+  ///
+  /// **A per-document quote is its own itemisation.** [FeeBreakdown] is the platform's
+  /// four-line shape — notarial, convenience, processing, VAT — and an ENP's quote states
+  /// none of those: it sets a fee per instrument. Building a `FeeBreakdown` from it would
+  /// mean writing "VAT ₱0" and "Processing ₱0" beside a price whose composition nobody
+  /// declared, which is the invented itemisation `FeeBreakdown.isConsistent` exists to
+  /// prevent.
+  final List<QuotedDocument> documentLines;
+
+  final FeeBreakdown? breakdown;
+
+  final String? status;
+
+  /// Whether the fee may be shown broken down.
+  ///
+  /// An itemisation that does not sum to the total is worse than none: it invites the user
+  /// to believe they have seen every charge. [FeeBreakdown.isConsistent] is the same rule
+  /// REQ-1 already applies on review.
+  bool get isItemisable {
+    // **Nothing to pay is nothing to itemise** (`WN-185`). A quote can total zero — the
+    // server returns `quoteTotalPhp: null` when the fees sum to nothing — and that is the
+    // one case `acceptQuote` takes without payment. Requiring an itemisation of a price
+    // that does not exist blocked the only quote this build can accept.
+    if (totalFeePhp == 0) return true;
+    // A per-document quote is itemised when its lines account for the whole price. Checked
+    // the same way and for the same reason as the platform breakdown below: a list that
+    // does not add up explains a price the user is not being asked to agree to.
+    if (documentLines.isNotEmpty) {
+      final int summed = documentLines.fold<int>(
+        0,
+        (int sum, QuotedDocument line) => sum + line.feePhp,
+      );
+      return summed == totalFeePhp;
+    }
+    final FeeBreakdown? parts = breakdown;
+    if (parts == null || !parts.isConsistent) return false;
+    // The itemisation must also agree with the amount actually being charged. A breakdown
+    // that adds up to its own total while the quote asks for a different one explains a
+    // price the user is not being asked to pay.
+    return parts.totalPhp == totalFeePhp;
+  }
+
+  static BookingQuote? fromJson(Map<String, Object?> json) {
+    final Object? id = json['appointmentId'];
+    if (id is! String || id.isEmpty) return null;
+    final Object? breakdown = json['breakdown'];
+    final Object? total = json['totalFeePhp'];
+    return BookingQuote(
+      appointmentId: id,
+      isPaymentRequired: json['required'] == true,
+      totalFeePhp: total is int ? total : (total is num ? total.toInt() : 0),
+      isPaid: json['paid'] == true,
+      breakdown: breakdown is Map<String, Object?>
+          ? FeeBreakdown.fromJson(breakdown)
+          : null,
+      status: json['status'] as String?,
+    );
+  }
+}
+
+/// What cancelling would actually cost, before it is done.
+///
+/// Transcribed from `ClientCancelPreviewSchema`. SF-24's rule is that a consequence is
+/// stated before the action, and a cancellation fee discovered afterwards is exactly the
+/// outcome that rule exists to prevent.
+class CancelPreview {
+  const CancelPreview({
+    required this.appointmentId,
+    required this.isFirstFreeCancellation,
+    required this.cancellationFeePhp,
+    required this.deferFeeToNextQuotePhp,
+    required this.creditToTokenPhp,
+  });
+
+  final String appointmentId;
+  final bool isFirstFreeCancellation;
+  final int cancellationFeePhp;
+
+  /// The fee is **not** charged now — it is added to the next paid quote. Saying "you will
+  /// be charged ₱75" would be wrong about when, which is the part the user plans around.
+  final int deferFeeToNextQuotePhp;
+
+  /// What an already-made payment becomes: wallet credit, not a refund to the card.
+  final int creditToTokenPhp;
+
+  bool get isFree => cancellationFeePhp == 0 && deferFeeToNextQuotePhp == 0;
+
+  static CancelPreview? fromJson(Map<String, Object?> json) {
+    final Object? id = json['appointmentId'];
+    if (id is! String || id.isEmpty) return null;
+    int amount(String key) {
+      final Object? value = json[key];
+      return value is int ? value : (value is num ? value.toInt() : 0);
+    }
+
+    return CancelPreview(
+      appointmentId: id,
+      isFirstFreeCancellation: json['isFirstFreeCancellation'] == true,
+      cancellationFeePhp: amount('cancellationFeePhp'),
+      deferFeeToNextQuotePhp: amount('deferFeeToNextQuotePhp'),
+      creditToTokenPhp: amount('creditToTokenPhp'),
+    );
+  }
+}
+
+/// Asking for a notary, being quoted, and getting out again (WIR-14).
+abstract interface class RequestClient {
+  /// What [enpId] will notarise, and at what price.
+  Future<List<RequestDocumentType>> documentTypes(String enpId);
+
+  /// The instrument names a document may be labelled with (`WN-174`).
+  ///
+  /// `documents[].documentType` is required by the create contract, and this is the list
+  /// the web client builds its options from — `GET /legal-templates/forms`, whose titles
+  /// are the same values `DOCUMENT_INSTRUMENT_OPTIONS` uses. Fetched rather than hardcoded,
+  /// so a template added on the server appears here without a store release.
+  Future<List<String>> instrumentTypes();
+
+  /// Creates the appointment. See [HttpRequestClient.submit] for the duplicate rule.
+  Future<SubmittedRequest> submit(RequestDraft draft);
+
+  /// The fee breakdown for an appointment's quote.
+  Future<BookingQuote> quote(String appointmentId);
+
+  /// The quote an ENP sent on a pooled request (`WN-179`).
+  ///
+  /// **Read from the request itself**, not from a quote endpoint: the quote's fields live
+  /// on `DocumentReviewRequestSchema`, so `GET /document-review-requests/{id}` is the whole
+  /// answer and a second round trip would only be a second thing to fail.
+  Future<BookingQuote?> reviewQuote(String requestId);
+
+  /// Accepts it. Payment is deliberately not part of this (`WN-179`).
+  ///
+  /// [selectedSlot] is required when the quote offered times — see
+  /// [BookingQuote.requiresSlot].
+  Future<void> acceptReviewQuote(
+    String requestId, {
+    DateTime? selectedSlot,
+    bool wasPaidOnline = false,
+  });
+
+  /// Declines it, with the reason the contract requires (1–2000 characters).
+  Future<void> declineReviewQuote(String requestId, {required String reason});
+
+  /// Withdraws a request the user no longer wants (QA-DOC-2 F4).
+  ///
+  /// **The server has no delete, and that is the right shape.** A notarisation request an
+  /// ENP may already have read is not something a client gets to erase; what they get to
+  /// do is take it back. `cancel` is the endpoint built for exactly that — it refuses
+  /// anyone but the request's own client, and refuses a request that has moved past
+  /// `open`, `pending` or `quote_sent`.
+  Future<void> cancelReviewRequest(String requestId);
+
+  /// Opens a checkout for a priced quote (`WN-186`).
+  ///
+  /// Two calls behind one method, because they are one step to the user and neither is
+  /// useful alone: `quote-appointment` creates the staging appointment the payment routes
+  /// are keyed on, and `booking-quote/payment` asks the provider for a checkout.
+  Future<QuotePayment> startQuotePayment(
+    String requestId, {
+    DateTime? selectedSlot,
+  });
+
+  /// Stands in for the provider, where the server offers that (`WN-187`).
+  ///
+  /// Development only, and the server decides: it exists so the flow can be walked without
+  /// a live card, and it is refused outright anywhere it should not be.
+  Future<void> simulateQuotePayment(String appointmentId);
+
+  /// Whether that payment has landed yet.
+  ///
+  /// **Asked, never assumed.** The user pays on the provider's own page, so nothing tells
+  /// the app when they are done — returning from the browser is not evidence of payment,
+  /// only of leaving it.
+  Future<QuotePayment> quotePaymentStatus(String appointmentId);
+
+  /// Accepts the quote. Explicit and separate — never folded into submission.
+  Future<void> acceptQuote(String appointmentId);
+
+  /// What cancelling would cost. Always called before [cancel].
+  Future<CancelPreview> cancelPreview(String appointmentId);
+
+  Future<void> cancel(String appointmentId, {required String reason});
+}
+
+/// The shipped implementation, reachable because of BEN-1.
+class HttpRequestClient implements RequestClient {
+  const HttpRequestClient(this._dio);
+
+  final Dio _dio;
+
+  static String get appointmentsEndpoint =>
+      '${ApiConstants.versionedUrl}/appointments';
+
+  /// The open pool (`WN-174`). Not `/appointments`, which books a named notary.
+  static String get reviewRequestsEndpoint =>
+      '${ApiConstants.versionedUrl}/document-review-requests';
+
+  static String reviewRequestEndpoint(String id) =>
+      '$reviewRequestsEndpoint/$id';
+  static String acceptReviewQuoteEndpoint(String id) =>
+      '${reviewRequestEndpoint(id)}/accept-quote';
+  static String declineReviewQuoteEndpoint(String id) =>
+      '${reviewRequestEndpoint(id)}/decline-quote';
+
+  /// `POST /document-review-requests/{id}/cancel` — the contract's own path.
+  static String cancelReviewRequestEndpoint(String id) =>
+      '${reviewRequestEndpoint(id)}/cancel';
+
+  static String quoteAppointmentEndpoint(String id) =>
+      '${reviewRequestEndpoint(id)}/quote-appointment';
+  static String quotePaymentEndpoint(String appointmentId) =>
+      '$appointmentsEndpoint/$appointmentId/booking-quote/payment';
+
+  static String get legalTemplateFormsEndpoint =>
+      '${ApiConstants.versionedUrl}/legal-templates/forms';
+
+  static String get documentTypesEndpoint =>
+      '${ApiConstants.versionedUrl}/enp-document-types';
+
+  static String quoteEndpoint(String id) =>
+      '$appointmentsEndpoint/$id/booking-quote/payment';
+  static String acceptEndpoint(String id) =>
+      '$appointmentsEndpoint/$id/booking-quote/accept';
+  static String cancelPreviewEndpoint(String id) =>
+      '$appointmentsEndpoint/$id/cancel-preview';
+  static String cancelEndpoint(String id) => '$appointmentsEndpoint/$id/cancel';
+
+  /// The header the key travels in.
+  ///
+  /// **The server does not read it yet** (`WN-075`). It is sent anyway so the day it does,
+  /// no client release is needed; meanwhile [submit] enforces the same property from this
+  /// side by looking before it creates.
+  static const String idempotencyHeader = 'Idempotency-Key';
+
+  @override
+  Future<BookingQuote?> reviewQuote(String requestId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      reviewRequestEndpoint(requestId),
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, Object?>) return null;
+    // Null while the ENP has not answered — not an error. The screen already draws that
+    // state, and calling it a failure would put an error in front of someone whose notary
+    // is simply still reading.
+    if (body['quoteSentAt'] is! String) return null;
+    final Object? total = body['quoteTotalPhp'];
+    final Object? slots = body['quoteProposedSlots'];
+    final Object? mode = body['sessionMode'];
+    return BookingQuote(
+      appointmentId: requestId,
+      // **True, not convenient** (`WN-185`). This was hardcoded false because payment was
+      // out of scope, which is a statement about our build rather than about the quote —
+      // and the server does not care what we scoped: `acceptQuote` refuses any priced quote
+      // that has not been paid, and refuses cash outright on a remote session
+      // (`bookingQuoteCashAllowed` allows it only `in_person`). A quote with a fee needs
+      // paying before it can be accepted, and saying otherwise offered a control that could
+      // not finish.
+      isPaymentRequired: (total is num ? total.toInt() : 0) > 0,
+      totalFeePhp: total is num ? total.toInt() : 0,
+      isPaid: false,
+      status: body['status'] as String?,
+      notes: body['quoteNotes'] as String?,
+      offeredSlots: <DateTime>[
+        if (slots is List)
+          for (final Object? slot in slots)
+            if (slot is String)
+              if (DateTime.tryParse(slot) case final DateTime at) at,
+      ],
+      // `remote` and `hybrid` both meet over video; `in_person` does not. The distinction
+      // decides what the user is told to do next, which is the one thing they need from
+      // this screen after they have agreed to the price.
+      isVideoMeeting: mode == 'remote' || mode == 'hybrid',
+      documentLines: <QuotedDocument>[
+        if (body['files'] case final List<Object?> files)
+          for (final Object? file in files)
+            if (file is Map<String, Object?>)
+              if (file['feePhp'] case final num fee)
+                QuotedDocument(
+                  // The instrument, falling back to the file's own name: a line with no
+                  // words is a number the user cannot check.
+                  label:
+                      (file['documentType'] as String?)?.trim().isNotEmpty ??
+                          false
+                      ? (file['documentType']! as String).trim()
+                      : ((file['displayName'] as String?) ?? '').trim(),
+                  feePhp: fee.toInt(),
+                ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> acceptReviewQuote(
+    String requestId, {
+    DateTime? selectedSlot,
+    bool wasPaidOnline = false,
+  }) async {
+    await _dio.post<Object?>(
+      acceptReviewQuoteEndpoint(requestId),
+      data: <String, Object?>{
+        // The server checks the payment itself; this states which route was taken, and
+        // `cash` is not one of them here — `bookingQuoteCashAllowed` permits it only for
+        // an in-person session (`WN-185`).
+        if (wasPaidOnline) 'paymentMethod': 'online',
+        // Sent only when there is one to send: the server resolves the time itself when no
+        // slots were offered, and an unexpected key is a validation error rather than a
+        // helpful hint.
+        if (selectedSlot != null)
+          'selectedSlot': selectedSlot.toUtc().toIso8601String(),
+      },
+    );
+  }
+
+  @override
+  Future<void> declineReviewQuote(
+    String requestId, {
+    required String reason,
+  }) async {
+    await _dio.post<Object?>(
+      declineReviewQuoteEndpoint(requestId),
+      data: <String, Object?>{'declineReason': reason},
+    );
+  }
+
+  @override
+  Future<void> cancelReviewRequest(String requestId) async {
+    // The id travels in the path, and the contract's input is the id alone — so there is
+    // no body to send.
+    await _dio.post<Object?>(cancelReviewRequestEndpoint(requestId));
+  }
+
+  @override
+  Future<QuotePayment> startQuotePayment(
+    String requestId, {
+    DateTime? selectedSlot,
+  }) async {
+    final Response<Object?> staged = await _dio.post<Object?>(
+      quoteAppointmentEndpoint(requestId),
+      data: <String, Object?>{
+        if (selectedSlot != null)
+          'selectedSlot': selectedSlot.toUtc().toIso8601String(),
+      },
+    );
+    final Object? stagedBody = staged.data;
+    final Object? appointmentId = stagedBody is Map<String, Object?>
+        ? stagedBody['appointmentId']
+        : null;
+    if (appointmentId is! String || appointmentId.isEmpty) {
+      // Without it there is nothing to pay against, and a checkout opened on a guess would
+      // take money for an appointment nobody can find.
+      throw FailureMapper.of(FailureKind.server);
+    }
+
+    // **The status is read before a checkout is asked for** (`WN-187`). When the server is
+    // standing in for the provider it expects no checkout at all — the web client skips
+    // creating one for exactly this case — and asking anyway calls TLPE, which answers with
+    // no payment options and fails the whole attempt.
+    final QuotePayment current = await quotePaymentStatus(appointmentId);
+    if (current.isPaid || current.canSimulate) return current;
+
+    final Response<Object?> created = await _dio.post<Object?>(
+      quotePaymentEndpoint(appointmentId),
+    );
+    return _paymentFrom(created.data, fallbackId: appointmentId);
+  }
+
+  @override
+  Future<void> simulateQuotePayment(String appointmentId) async {
+    await _dio.post<Object?>(
+      '$appointmentsEndpoint/$appointmentId/meeting-payment/simulate',
+    );
+  }
+
+  @override
+  Future<QuotePayment> quotePaymentStatus(String appointmentId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      quotePaymentEndpoint(appointmentId),
+    );
+    return _paymentFrom(response.data, fallbackId: appointmentId);
+  }
+
+  static QuotePayment _paymentFrom(Object? body, {required String fallbackId}) {
+    final Map<String, Object?> json = body is Map<String, Object?>
+        ? body
+        : const <String, Object?>{};
+    final Object? total = json['totalFeePhp'];
+    final Object? url = json['checkoutUrl'];
+    return QuotePayment(
+      appointmentId: (json['appointmentId'] as String?) ?? fallbackId,
+      // Absent reads as unpaid: treating an unreadable answer as settled would let the app
+      // accept a quote nobody has paid for.
+      isPaid: json['paid'] == true,
+      totalFeePhp: total is num ? total.toInt() : 0,
+      checkoutUrl: url is String && url.trim().isNotEmpty ? url.trim() : null,
+      canSimulate: json['devSimulateEnabled'] == true,
+    );
+  }
+
+  @override
+  Future<List<String>> instrumentTypes() async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      legalTemplateFormsEndpoint,
+    );
+    final Object? body = response.data;
+    final Object? rows = body is Map<String, Object?>
+        ? (body['items'] ?? body['data'])
+        : body;
+    if (rows is! List) return const <String>[];
+    return <String>[
+      for (final Map<String, Object?> row
+          in rows.whereType<Map<String, Object?>>())
+        if (row['title'] case final String title)
+          if (title.trim().isNotEmpty) title.trim(),
+    ];
+  }
+
+  @override
+  Future<List<RequestDocumentType>> documentTypes(String enpId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      documentTypesEndpoint,
+      queryParameters: <String, Object?>{'enpId': enpId},
+    );
+    final Object? body = response.data;
+    final Object? rows = body is Map<String, Object?> ? body['data'] : body;
+    if (rows is! List) return const <RequestDocumentType>[];
+    return rows
+        .whereType<Map<String, Object?>>()
+        .map(RequestDocumentType.fromJson)
+        .nonNulls
+        .toList();
+  }
+
+  /// Creates the appointment, **looking before it creates**.
+  ///
+  /// NFR-OFF-07 forbids retrying a non-idempotent request without confirmation, and the
+  /// shell honours that: `POST` is not in the auto-retry allow-list. What it cannot prevent
+  /// is the user pressing Submit again after a request that timed out — at which point
+  /// nobody, client or user, knows whether the first one landed.
+  ///
+  /// The server has no idempotency support of any kind (`WN-075`), so this reconciles
+  /// instead: a draft that has already been submitted once carries its key, and a second
+  /// call lists the user's appointments and returns the matching one rather than creating a
+  /// second booking for the same document, notary and time. Matching on those three is
+  /// what the user would call "the same appointment" — an id cannot be used because the
+  /// failed attempt never learned one.
+  @override
+  Future<SubmittedRequest> submit(RequestDraft draft) async {
+    // **A client does not choose a notary, and this used to make them** (`WN-174`).
+    //
+    // The wizard posted to `POST /appointments` with a required `enpId` and `scheduledAt`,
+    // which is the "book a named notary at a stated time" flow. The product is the other
+    // one: documents go to an open pool, an ENP claims them and answers with a quote.
+    // `CreateDocumentReviewRequestSchema` says so where the field is declared — *"when
+    // omitted, the upload is posted to the open pool for any certified ENP to claim"* — and
+    // the web client's principal upload form draws no notary picker for a marketplace
+    // client, sending `documentTypeIds: []` and `proposedSlots: []` with it.
+    if (draft.bookingDocumentIds.isEmpty) {
+      throw FailureMapper.of(FailureKind.validation);
+    }
+    final String documentType = (draft.documentType ?? '').trim();
+    if (documentType.isEmpty) {
+      // `documents[].documentType` is required, and it is what groups the files into the
+      // instrument the ENP quotes for. Refused here in terms the wizard can explain rather
+      // than as a server validation error the user cannot act on (`WN-076`).
+      throw FailureMapper.of(FailureKind.validation);
+    }
+
+    if (draft.wasSubmitted) {
+      final SubmittedRequest? existing = await _findExisting(draft);
+      if (existing != null) return existing;
+    }
+
+    final String title = (draft.documentTitle ?? draft.documentId ?? '').trim();
+    final Response<Object?> response = await _dio.post<Object?>(
+      reviewRequestsEndpoint,
+      data: <String, Object?>{
+        'title': title.isEmpty ? documentType : title,
+        if ((draft.note ?? '').trim().isNotEmpty) 'note': draft.note!.trim(),
+        if (draft.act != null) 'notarizationType': draft.act!.wireName,
+        if (draft.mode != null) 'sessionMode': draft.mode!.wireName,
+        'appointmentPurpose': 'notarization',
+        // Empty deliberately: the comment on the field calls it legacy and says the ENP
+        // sets services at quote time. The web client sends it empty for the same reason.
+        'documentTypeIds': const <String>[],
+        'documents': <Map<String, Object?>>[
+          for (final String id in draft.bookingDocumentIds)
+            <String, Object?>{
+              'fileObjectId': id,
+              if (title.isNotEmpty) 'displayName': title,
+              'documentType': documentType,
+            },
+        ],
+        // The client suggests no times. Scheduling is the ENP's, at quote time.
+        'proposedSlots': const <String>[],
+        // **Sent only when an invitation named one.** A booking invite carries an ENP, and
+        // the contract's `enpId` is optional precisely for that case — so the one route
+        // that legitimately knows a notary keeps working, while the wizard never asks.
+        if (draft.notaryId != null &&
+            draft.notaryId != RequestDraft.autoAssignedNotary)
+          'enpId': draft.notaryId,
+      },
+      options: Options(
+        headers: <String, Object?>{idempotencyHeader: draft.idempotencyKey},
+      ),
+    );
+
+    final Object? body = response.data;
+    final SubmittedRequest? created = body is Map<String, Object?>
+        ? SubmittedRequest.fromJson(body)
+        : null;
+    if (created == null) {
+      // A 2xx with no id means a request the user can never open again. Reporting success
+      // would leave them believing a notary has it.
+      throw FailureMapper.of(FailureKind.server);
+    }
+    return created;
+  }
+
+  /// The appointment this draft already created, if it did.
+  ///
+  /// Failing to *look* is not failing to submit: if the list cannot be read, this returns
+  /// null and the caller creates. A duplicate booking the user can cancel is a better
+  /// outcome than a booking that never happened because a reconciliation read timed out.
+  Future<SubmittedRequest?> _findExisting(RequestDraft draft) async {
+    try {
+      final Response<Object?> response = await _dio.get<Object?>(
+        reviewRequestsEndpoint,
+      );
+      final Object? body = response.data;
+      final Object? rows = body is Map<String, Object?>
+          ? (body['items'] ?? body['data'])
+          : body;
+      if (rows is! List) return null;
+      for (final Map<String, Object?> row
+          in rows.whereType<Map<String, Object?>>()) {
+        if (!_isSameRequest(row, draft)) {
+          continue;
+        }
+        return SubmittedRequest.fromJson(row, wasAlreadyCreated: true);
+      }
+      return null;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Whether this row is the request this draft already created (`WN-174`).
+  ///
+  /// **Matched on the uploaded file, not on a notary and a time.** The old comparison used
+  /// `enpId` and `scheduledAt`, and in the open pool a fresh request has neither: no ENP
+  /// has claimed it and no time has been agreed. A `fileObjectId` is issued once by the
+  /// server for one upload, so it identifies the request exactly — where a title would
+  /// match two documents a user happened to name the same.
+  static bool _isSameRequest(Map<String, Object?> row, RequestDraft draft) {
+    final Object? files = row['files'];
+    if (files is! List) return false;
+    final Set<String> ids = <String>{
+      for (final Map<String, Object?> file
+          in files.whereType<Map<String, Object?>>())
+        if (file['fileObjectId'] case final String id) id,
+    };
+    return draft.bookingDocumentIds.any(ids.contains);
+  }
+
+  @override
+  Future<BookingQuote> quote(String appointmentId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      quoteEndpoint(appointmentId),
+    );
+    final Object? body = response.data;
+    final BookingQuote? quote = body is Map<String, Object?>
+        ? BookingQuote.fromJson(body)
+        : null;
+    // A price the app cannot read is not a price it may guess at.
+    if (quote == null) throw FailureMapper.of(FailureKind.server);
+    return quote;
+  }
+
+  @override
+  Future<void> acceptQuote(String appointmentId) async {
+    await _dio.post<Object?>(acceptEndpoint(appointmentId));
+  }
+
+  @override
+  Future<CancelPreview> cancelPreview(String appointmentId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      cancelPreviewEndpoint(appointmentId),
+    );
+    final Object? body = response.data;
+    final CancelPreview? preview = body is Map<String, Object?>
+        ? CancelPreview.fromJson(body)
+        : null;
+    // Refuses rather than defaulting to "free". A cancellation whose cost is discovered
+    // afterwards is the failure SF-24 exists to prevent, and an unreadable preview is not
+    // evidence that there is nothing to disclose.
+    if (preview == null) throw FailureMapper.of(FailureKind.server);
+    return preview;
+  }
+
+  @override
+  Future<void> cancel(String appointmentId, {required String reason}) async {
+    await _dio.post<Object?>(
+      cancelEndpoint(appointmentId),
+      data: <String, Object?>{'reason': reason},
+    );
+  }
+}
+
+/// Used where a request must not be sent. Refuses, in every direction.
+class UnavailableRequestClient implements RequestClient {
+  const UnavailableRequestClient();
+
+  @override
+  Future<List<RequestDocumentType>> documentTypes(String enpId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> cancelReviewRequest(String requestId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<List<String>> instrumentTypes() async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<BookingQuote?> reviewQuote(String requestId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> acceptReviewQuote(
+    String requestId, {
+    DateTime? selectedSlot,
+    bool wasPaidOnline = false,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> declineReviewQuote(
+    String requestId, {
+    required String reason,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<QuotePayment> startQuotePayment(
+    String requestId, {
+    DateTime? selectedSlot,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<QuotePayment> quotePaymentStatus(String appointmentId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> simulateQuotePayment(String appointmentId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<SubmittedRequest> submit(RequestDraft draft) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<BookingQuote> quote(String appointmentId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> acceptQuote(String appointmentId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<CancelPreview> cancelPreview(String appointmentId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> cancel(String appointmentId, {required String reason}) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+}

@@ -77,7 +77,10 @@ export class EmailVerifiedGuard implements CanActivate {
 				.where(eq(sessions.id, sessionId))
 				.limit(1)
 			if (srow?.mfaRequiredAt && !srow.mfaVerifiedAt) {
-				throw new ForbiddenException("MFA required")
+				// A machine-readable reason alongside the prose. The exception filter lifts
+				// `error.code` into `details.code` and keeps that key in production, so a client
+				// can branch on it without matching an English sentence (WN-038).
+				throw new ForbiddenException({ message: "MFA required", error: { code: "MFA_REQUIRED" } })
 			}
 		}
 

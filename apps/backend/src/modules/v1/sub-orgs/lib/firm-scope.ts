@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne } from "drizzle-orm"
+import { and, eq, inArray, isNull, ne } from "drizzle-orm"
 
 import {
 	clientProfiles,
@@ -67,6 +67,57 @@ export async function firmSubOrgIdForClientUser(clientUserId: string): Promise<s
 		.limit(1)
 	if (!row?.firmSubOrgId || row.kind !== "firm" || row.deletedAt) return null
 	return row.firmSubOrgId
+}
+
+/**
+ * The firm each of [clientUserIds] belongs to, or `null` for an independent client.
+ *
+ * One query for a list of requests rather than one per row: the open pool is filtered by
+ * this on every ENP's list, and a per-row lookup would make that list cost a round trip
+ * per upload waiting to be claimed.
+ */
+export async function firmSubOrgIdsForClientUsers(
+	clientUserIds: readonly string[]
+): Promise<Map<string, string | null>> {
+	const ids = [...new Set(clientUserIds.map(id => id.trim()).filter(Boolean))]
+	const byUser = new Map<string, string | null>(ids.map(id => [id, null]))
+	if (ids.length === 0) return byUser
+
+	const rows = await db
+		.select({
+			userId: clientProfiles.userId,
+			firmSubOrgId: clientProfiles.firmSubOrgId,
+			kind: subOrgs.kind,
+			deletedAt: subOrgs.deletedAt,
+		})
+		.from(clientProfiles)
+		.leftJoin(subOrgs, eq(clientProfiles.firmSubOrgId, subOrgs.id))
+		.where(inArray(clientProfiles.userId, ids))
+
+	for (const row of rows) {
+		if (!row.firmSubOrgId || row.kind !== "firm" || row.deletedAt) continue
+		byUser.set(row.userId, row.firmSubOrgId)
+	}
+	return byUser
+}
+
+/**
+ * Whether an ENP may see, open and claim an unclaimed upload from [clientUserId].
+ *
+ * **The open pool is not one pool.** An independent client's upload is the marketplace, and
+ * any independent notary may take it; a firm client's upload belongs to that firm, and only
+ * that firm's notaries may. Both sides are read fresh, because a client who joins a firm
+ * between uploading and being claimed has changed which of the two their document is in.
+ */
+export async function enpMayTakeOpenUpload(
+	clientUserId: string,
+	enpUserId: string
+): Promise<boolean> {
+	const [clientFirmId, enpFirmId] = await Promise.all([
+		firmSubOrgIdForClientUser(clientUserId),
+		firmSubOrgIdForEnpUser(enpUserId),
+	])
+	return evaluateFirmPairing(clientFirmId, enpFirmId) === "ok"
 }
 
 export async function firmSubOrgIdForOwner(userId: string): Promise<string | null> {

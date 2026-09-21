@@ -1,0 +1,12 @@
+{
+	"$comment": [
+		"LOC-1 / NFR-LOC-01 hard-coded-string baseline — see scripts/mobile/string-lint.mjs.",
+		"",
+		"Every entry is a Turbo Template screen that NAV-1 removes (risk R-12). Keys are FILE.",
+		"The list may shrink freely (`--update`); it may not grow without deleting an entry first.",
+		"",
+		"The shared spine — lib/core/l10n, lib/core/theme, lib/shared/widgets — may never appear",
+		"here. A component that defaults a display string is what LOC-1 exists to prevent."
+	],
+	"entries": {}
+}

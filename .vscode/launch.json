@@ -1,0 +1,38 @@
+{
+	// Pressing Run must not produce a differently-configured app from `pnpm dev:mobile`.
+	//
+	// A bare `flutter run` compiles AppConfig's built-in defaults: no Google client, and the
+	// template API host. That is correct behaviour — TS-08 forbids bundling a config file into
+	// the shipped archive, so configuration is compiled in per environment — but it is silent,
+	// and "the Google button is missing" was the result. `WN-167` added a startup line that
+	// says which configuration a build actually carries; these entries stop the question
+	// arising in the editor at all.
+	"version": "0.2.0",
+	"configurations": [
+		{
+			"name": "mobile — development",
+			"request": "launch",
+			"type": "dart",
+			"cwd": "apps/mobile",
+			"program": "lib/main.dart",
+			"toolArgs": ["--dart-define-from-file=config/dev.json"]
+		},
+		{
+			"name": "mobile — staging",
+			"request": "launch",
+			"type": "dart",
+			"cwd": "apps/mobile",
+			"program": "lib/main.dart",
+			"toolArgs": ["--dart-define-from-file=config/staging.json"]
+		},
+		{
+			"name": "mobile — development (profile)",
+			"request": "launch",
+			"type": "dart",
+			"cwd": "apps/mobile",
+			"flutterMode": "profile",
+			"program": "lib/main.dart",
+			"toolArgs": ["--dart-define-from-file=config/dev.json"]
+		}
+	]
+}

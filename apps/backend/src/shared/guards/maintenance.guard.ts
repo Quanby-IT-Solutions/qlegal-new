@@ -42,9 +42,23 @@ function isBypassPath(url: string): boolean {
 	return false
 }
 
-function isMissingMaintenanceModeTable(error: unknown): boolean {
+/**
+ * Schema ahead of the database, in either of the two ways Postgres reports it.
+ *
+ * `42P01` is an absent table and `42703` an absent column. This checked the first only, so
+ * a pending `ALTER TABLE ... ADD COLUMN` — exactly what four unapplied migrations left on
+ * staging — threw out of `readMode` and took **every request in the API** down with a 500,
+ * because this guard runs on all of them. A guard written to survive a schema gap survived
+ * one of the two shapes a schema gap has (`WN-197`).
+ *
+ * Degrading to "maintenance off" is the right answer for both: the kill switch defaults to
+ * off, and refusing all traffic because we cannot read whether to refuse traffic is the
+ * worst reading of an unreadable flag.
+ */
+function isSchemaAheadOfDatabase(error: unknown): boolean {
 	const cause = error instanceof Error && "cause" in error ? error.cause : error
-	return typeof cause === "object" && cause !== null && "code" in cause && cause.code === "42P01"
+	if (typeof cause !== "object" || cause === null || !("code" in cause)) return false
+	return cause.code === "42P01" || cause.code === "42703"
 }
 
 async function readMode(): Promise<{ enabled: boolean; message: string | null }> {
@@ -63,8 +77,8 @@ async function readMode(): Promise<{ enabled: boolean; message: string | null }>
 		cache = { ...value, at: now }
 		return value
 	} catch (error) {
-		// Schema ahead of DB (e.g. local dev before migrate/push) — treat as off.
-		if (isMissingMaintenanceModeTable(error)) {
+		// Schema ahead of DB (e.g. before migrate/push) — treat as off.
+		if (isSchemaAheadOfDatabase(error)) {
 			const value = { enabled: false, message: null }
 			cache = { ...value, at: now }
 			return value

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -5,6 +7,7 @@ import {
 	authCookieNamesForSignOut,
 	clearAuthLifecycleHandlers,
 	collectPresentAuthCookieNames,
+	diagnoseGoogleOAuth,
 	notifyPasswordResetEmail,
 	resolveAuthCookieCleanupTargets,
 	resolveSignOutCookieDomains,
@@ -21,7 +24,7 @@ describe("resolveAuthCookieCleanupTargets", () => {
 			origins: [
 				"https://stg-qlegal.quanbyai.com",
 				"https://causal-clapping-urgent.ngrok-free.dev",
-				"http://localhost:3001",
+				"http://localhost:3201",
 			],
 		})
 
@@ -213,7 +216,7 @@ describe("assertProductionOAuthConfig (ATH-5)", () => {
 		expect(() =>
 			assertProductionOAuthConfig({
 				nodeEnv: "development",
-				betterAuthUrl: "http://localhost:3001",
+				betterAuthUrl: "http://localhost:3201",
 			})
 		).not.toThrow()
 
@@ -249,14 +252,14 @@ describe("resolveUseSecureCookies (ATH-5)", () => {
 		expect(
 			resolveUseSecureCookies({
 				nodeEnv: "development",
-				baseURL: "http://localhost:3001",
+				baseURL: "http://localhost:3201",
 			})
 		).toBe(false)
 
 		expect(
 			resolveUseSecureCookies({
 				nodeEnv: undefined,
-				baseURL: "http://localhost:3001",
+				baseURL: "http://localhost:3201",
 			})
 		).toBe(false)
 	})
@@ -298,5 +301,94 @@ describe("notifyPasswordResetEmail", () => {
 				url: "https://app.example.test/reset",
 			})
 		).resolves.toBeUndefined()
+	})
+})
+
+describe("BEN-6 passwordless onboarding configuration", () => {
+	const source = readFileSync(new URL("./config.ts", import.meta.url), "utf8")
+
+	it("registers emailOTP, without which onboarding cannot create an account", () => {
+		// The gap this closed: no route in the system accepted a bare email, so Annex A
+		// screen 5 refused every address and no user reached screen 6 (`WN-088`).
+		expect(source).toContain("emailOTP({")
+	})
+
+	it("stores one-time codes hashed, never in clear text", () => {
+		// **The plugin default is `"plain"`.** Inheriting it would put a live credential in
+		// the database readable by anyone with a copy of it — the exact posture the existing
+		// EmailVerificationService avoids by peppering its own OTPs.
+		expect(source).toMatch(/storeOTP:\s*"hashed"/)
+		expect(source).not.toMatch(/storeOTP:\s*"plain"/)
+	})
+
+	it("allows sign-up, which is the entire point of registering it", () => {
+		// With `true` the plugin signs existing users in and leaves onboarding exactly as
+		// broken as it was — a change that would pass every other test here.
+		expect(source).toMatch(/disableSignUp:\s*false/)
+	})
+
+	it("bounds guessing of a six-digit code", () => {
+		expect(source).toMatch(/allowedAttempts:\s*3/)
+	})
+
+	it("rate-limits the two anonymous routes that send mail and create accounts", () => {
+		// Enabled explicitly: Better Auth's default limiter is on in production and off
+		// everywhere else, so the limit that matters most would be absent from every
+		// environment it could be tested in.
+		expect(source).toMatch(/rateLimit:\s*\{\s*\n\s*enabled:\s*true/)
+		expect(source).toContain('"/email-otp/send-verification-otp": { window: 60, max: 5 }')
+		expect(source).toContain('"/sign-in/email-otp": { window: 60, max: 10 }')
+	})
+
+	it("delegates sending rather than reaching for the backend's mail adapter", () => {
+		expect(source).toContain("await notifySignInOtpEmail({ email, otp, type })")
+	})
+})
+
+describe("diagnoseGoogleOAuth", () => {
+	const valid = {
+		clientId: "1234567890-abcdef.apps.googleusercontent.com",
+		clientSecret: "GOCSPX-realsecret",
+	}
+
+	it("reports nothing wrong when both are properly set", () => {
+		expect(diagnoseGoogleOAuth(valid)).toBeNull()
+	})
+
+	it("tells 'unset' apart from 'set, but wrong'", () => {
+		// The distinction the silent version could not make: running deliberately without
+		// Google and shipping a typo produced identical behaviour and no log line.
+		expect(
+			diagnoseGoogleOAuth({ clientId: undefined, clientSecret: undefined })
+		).toBe("absent")
+		expect(diagnoseGoogleOAuth({ clientId: valid.clientId, clientSecret: undefined })).toBe(
+			"partial"
+		)
+		expect(diagnoseGoogleOAuth({ clientId: undefined, clientSecret: valid.clientSecret })).toBe(
+			"partial"
+		)
+	})
+
+	it("catches a value copied from .env.example and never replaced", () => {
+		expect(
+			diagnoseGoogleOAuth({ clientId: "your-google-client-id", clientSecret: "your-secret" })
+		).toBe("placeholder")
+	})
+
+	it("catches a secret pasted into the client id's place", () => {
+		// The commonest way to get this wrong, and previously indistinguishable from "off".
+		expect(
+			diagnoseGoogleOAuth({ clientId: "GOCSPX-realsecret", clientSecret: valid.clientSecret })
+		).toBe("malformed-client-id")
+	})
+
+	it("ignores surrounding whitespace rather than reading it as a value", () => {
+		expect(
+			diagnoseGoogleOAuth({
+				clientId: `  ${valid.clientId}  `,
+				clientSecret: `  ${valid.clientSecret}  `,
+			})
+		).toBeNull()
+		expect(diagnoseGoogleOAuth({ clientId: "   ", clientSecret: "   " })).toBe("absent")
 	})
 })

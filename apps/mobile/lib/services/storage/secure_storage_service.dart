@@ -3,13 +3,32 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'secure_storage_service.g.dart';
 
+/// The one configured keychain every store in the app shares (`WN-196`).
+///
+/// **Eight files each constructed their own `FlutterSecureStorage()`**, so the keychain
+/// policy was written eight times and could be changed in one. It had to be changed in all
+/// eight, which is how this was found: setting the option in one place fixed nothing,
+/// because the seven callers that actually run at startup were still using the default.
+///
+/// **`usesDataProtectionKeychain: false` on macOS.** That keychain requires an entitlement
+/// macOS will not grant without a signing identity, and this project has no Apple Team ID
+/// yet. Every read failed with `errSecMissingEntitlement` (-34018), and because the router
+/// reads the session token inside a redirect, the app died before painting a screen. The
+/// file-based keychain needs no entitlement.
+///
+/// **iOS and Android are untouched.** `mOptions` applies to macOS alone; the shipped
+/// platforms keep the stronger keychain.
+const FlutterSecureStorage qSecureStorage = FlutterSecureStorage(
+  mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+);
+
 /// Wrapper around [FlutterSecureStorage] for secure key-value storage.
 ///
 /// Used for storing authentication tokens, sensitive user data, and session
 /// cookies that must not be accessible to other apps.
 class SecureStorageService {
   SecureStorageService([FlutterSecureStorage? storage])
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? qSecureStorage;
 
   final FlutterSecureStorage _storage;
 

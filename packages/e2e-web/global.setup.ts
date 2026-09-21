@@ -11,10 +11,10 @@ const TEST_PASSWORD = process.env.E2E_TEST_PASSWORD ?? "Password123"
 const TEST_NAME = process.env.E2E_TEST_NAME ?? "E2E Test User"
 
 // Backend auth API — trailing slash is required for correct URL resolution with relative paths
-const AUTH_API = process.env.E2E_AUTH_API_URL ?? "http://localhost:3000/api/v1/auth/"
+const AUTH_API = process.env.E2E_AUTH_API_URL ?? "http://localhost:3200/api/v1/auth/"
 
 // Web app origin — must be in BETTER_AUTH_TRUSTED_ORIGINS
-const WEB_ORIGIN = process.env.BASE_URL ?? "http://localhost:3001"
+const WEB_ORIGIN = process.env.BASE_URL ?? "http://localhost:3201"
 
 setup("authenticate", async ({ page }) => {
 	if (process.env.CI || process.env.E2E_AUTH_API_URL) {

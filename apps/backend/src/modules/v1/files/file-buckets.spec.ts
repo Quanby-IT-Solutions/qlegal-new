@@ -2,6 +2,7 @@ import { BadRequestException, PayloadTooLargeException } from "@nestjs/common"
 
 import {
 	assertFileSizeForBucket,
+	assertFileSizeForPurpose,
 	assertMimeAllowedForBucket,
 	assertMimeAllowedForPurpose,
 	assertPurposeForBucket,
@@ -16,6 +17,29 @@ describe("file-buckets", () => {
 
 	it("assertMimeAllowedForBucket allows pdf on kyc", () => {
 		expect(() => assertMimeAllowedForBucket("qlegal-kyc", "application/pdf")).not.toThrow()
+	})
+
+	it("refuses a signable document the signing provider would reject", () => {
+		// The whole defect: the bucket allowed 50MB and DocuSign refuses over 25MB, so the
+		// platform accepted documents it could never notarise — and said so only at
+		// `createEnvelope`, mid-session, as a bare 413.
+		expect(() => assertFileSizeForPurpose("qs_original", 30 * 1024 * 1024)).toThrow(
+			/30\.0 MB.*25\.0 MB.*Compress/s
+		)
+		expect(() => assertFileSizeForPurpose("appointment_attachment", 30 * 1024 * 1024)).toThrow(
+			PayloadTooLargeException
+		)
+	})
+
+	it("leaves a signable document under the limit alone", () => {
+		expect(() => assertFileSizeForPurpose("qs_original", 24 * 1024 * 1024)).not.toThrow()
+	})
+
+	it("does not shrink purposes that never reach a signing provider", () => {
+		// Capping the bucket to fix signing would have taken 25MB off uploads that have
+		// nothing to do with it.
+		expect(() => assertFileSizeForPurpose("compliance_export", 40 * 1024 * 1024)).not.toThrow()
+		expect(() => assertFileSizeForPurpose("session_recording", 40 * 1024 * 1024)).not.toThrow()
 	})
 
 	it("assertFileSizeForBucket rejects oversize for kyc", () => {

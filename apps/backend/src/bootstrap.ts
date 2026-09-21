@@ -43,6 +43,29 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 				)
 			}
 		},
+		/**
+		 * BEN-6 — the passwordless onboarding code.
+		 *
+		 * Reuses the `email_verification_otp` template because it is the same message to
+		 * the same person for the same purpose: prove you own this inbox. A second
+		 * near-identical template is a second thing to keep in step with the copy deck.
+		 */
+		onSignInOtpEmail: async ({ email: address, otp, type }) => {
+			try {
+				await email.sendTransactional(address, "email_verification_otp", {
+					otp,
+					expiresMinutes: "5",
+					name: "",
+				})
+			} catch (error) {
+				// The address is deliberately the only identifier logged: at this point in
+				// onboarding there may be no user row yet, and the code itself must never
+				// reach a log.
+				logger.error(
+					`Sign-in OTP email failed for ${address} (type=${type}): ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		},
 		onPasswordResetEmail: async ({ user, url }) => {
 			try {
 				await email.sendTransactional(user.email, "password_reset", {

@@ -90,4 +90,48 @@ describe("HttpExceptionFilter", () => {
 			message: "Bad input",
 		})
 	})
+
+	it("carries the notarized-PDF diagnosis to the client in production", () => {
+		// The shape `streamQuicksignNotarizedPdf` throws. `reason` and `vendor` sit at the top
+		// level deliberately: this filter reads its response from the exception body's own keys
+		// and lifts only `error.code` out of a nested error, so the same fields under
+		// `error.details` are dropped before the wire. They were, and the diagnosis existed on
+		// the server for days without once reaching a browser.
+		mockEnv.NODE_ENV = "production"
+
+		const { body } = runFilter(
+			new HttpException(
+				{
+					message: "DocOnChain has not published the sealed notarized PDF yet.",
+					reason: "the vault returned a PDF that failed our seal check",
+					vendor: "DocOnChain",
+					error: {
+						code: "NOTARIZED_PDF_NOT_READY",
+						message: "DocOnChain has not published the sealed notarized PDF yet.",
+					},
+				},
+				425
+			)
+		)
+
+		expect(body.error.details?.reason).toBe("the vault returned a PDF that failed our seal check")
+		expect(body.error.details?.vendor).toBe("DocOnChain")
+		// The stable code still travels beside them — `FailureMapper` on mobile branches on it.
+		expect(body.error.details?.code).toBe("NOTARIZED_PDF_NOT_READY")
+	})
+
+	it("still strips details it was never meant to publish", () => {
+		mockEnv.NODE_ENV = "production"
+
+		const { body } = runFilter(
+			new HttpException(
+				{ message: "nope", reason: "safe", signerEmail: "someone@example.com", token: "secret" },
+				425
+			)
+		)
+
+		expect(body.error.details?.reason).toBe("safe")
+		expect(body.error.details?.signerEmail).toBeUndefined()
+		expect(body.error.details?.token).toBeUndefined()
+	})
 })

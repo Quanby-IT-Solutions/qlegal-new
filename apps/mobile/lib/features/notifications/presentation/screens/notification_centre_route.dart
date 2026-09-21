@@ -1,0 +1,419 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import 'package:mobile/services/storage/secure_storage_service.dart';
+import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/notifications/data/device_notification_permission.dart';
+import 'package:mobile/features/notifications/data/device_notification_presenter.dart';
+import 'package:mobile/features/notifications/data/notification_presenter.dart';
+import 'package:mobile/features/notifications/domain/push_payload.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
+import 'package:mobile/features/notifications/data/message_alerts.dart';
+import 'package:mobile/core/auth/auth_provider.dart';
+import 'package:mobile/features/notifications/data/notification_permission.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/help/presentation/screens/help_route.dart';
+import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
+import 'package:mobile/features/notifications/data/http_push_devices.dart';
+import 'package:mobile/features/notifications/data/notification_store.dart';
+import 'package:mobile/features/notifications/data/push_gateway.dart';
+import 'package:mobile/features/notifications/data/push_registrar.dart';
+import 'package:mobile/features/notifications/domain/app_notification.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_screen.dart';
+
+part 'notification_centre_route.g.dart';
+
+/// The vault the notification drawer sits in (SEC-05).
+///
+/// Its own provider, on the `documents_`/`onboarding_` precedent, so tests can substitute
+/// an in-memory vault and so the namespace separation from AUTH-1's `auth_` keys stays
+/// visible (D-02).
+@Riverpod(keepAlive: true)
+SecureKeyValueStore notificationStorage(Ref ref) =>
+    const FlutterSecureKeyValueStore(qSecureStorage);
+
+@Riverpod(keepAlive: true)
+NotificationStore notificationStore(Ref ref) =>
+    NotificationStore(ref.watch(notificationStorageProvider));
+
+/// The push transport (INT-08). Refuses, until `FCM_*`/`APNS_*` exist — see R-24.
+@Riverpod(keepAlive: true)
+PushRegistrar pushRegistrar(Ref ref) => HttpPushRegistrar(
+  dio: ref.watch(dioProvider),
+  // BEN-2 delivered the association; the token itself still needs INT-08's plugin and
+  // credentials, so this half refuses and `register()` therefore still fails. Two seams
+  // rather than one, so it is visible *which* half is missing.
+  source: const UnavailablePushTokenSource(),
+  identity: DeviceIdentity(
+    PreferencesKeyValueStore(ref.watch(sharedPreferencesProvider)),
+  ),
+);
+
+/// The OS permission seam (SEC-10) — **real since `WN-141`**.
+///
+/// The refusing implementation stays in the tree and stays tested: it is what a build with
+/// no plugin must do, and `WN-026` is the reason that case has a name. What changed is that
+/// this build has one.
+///
+/// Backed by preferences rather than the Keychain: "have we shown the OS prompt" is not a
+/// secret, and putting it behind the vault would make a notification question wait on a
+/// biometric one.
+@Riverpod(keepAlive: true)
+NotificationPermission notificationPermission(Ref ref) =>
+    DeviceNotificationPermission(
+      PreferencesKeyValueStore(ref.watch(sharedPreferencesProvider)),
+    );
+
+@Riverpod(keepAlive: true)
+PushGateway pushGateway(Ref ref) =>
+    PushGateway(ref.watch(notificationStoreProvider));
+
+/// Raises the OS notification (NOT-1, `WN-149`).
+@Riverpod(keepAlive: true)
+NotificationPresenter notificationPresenter(Ref ref) {
+  final DeviceNotificationPresenter presenter = DeviceNotificationPresenter(
+    permission: ref.watch(notificationPermissionProvider),
+  );
+  ref.onDispose(presenter.dispose);
+  return presenter;
+}
+
+/// **The join `PushGateway` never had** (`WN-149`).
+///
+/// The gateway could rule on a message and nothing acted on the ruling — it has had no
+/// caller since it was written. This pairs the decision with the display, so a suppressed
+/// notification is suppressed in one place rather than in each caller's discretion.
+/// Tells the user a message arrived, wherever they are (`WN-150`).
+///
+/// Started and stopped by the session, in `main.dart`: a channel opened before sign-in has
+/// no token to open with, and one left open after sign-out keeps telling a signed-out
+/// device things.
+@Riverpod(keepAlive: true)
+MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
+  delivery: ref.watch(pushDeliveryProvider),
+  readToken: () async => (await createTokenStore().read())?.accessToken,
+  // **Resolved without a `BuildContext`, deliberately.** This fires while the user is
+  // anywhere — another tab, the background, no screen at all — so there is no widget to
+  // read the catalogue from. `lookupAppL10n` is the generated synchronous lookup, and
+  // watching the locale controller means a language change rebuilds this provider rather
+  // than leaving the notifications in the old language.
+  redactedPreview: () {
+    final AppL10n l10n = lookupAppL10n(ref.watch(localeControllerProvider));
+    return LockScreenPreview(
+      title: l10n.notLockScreenTitle,
+      body: l10n.notLockScreenBody,
+    );
+  },
+  buildPayload: (String conversationId, DateTime at) {
+    final AppL10n l10n = lookupAppL10n(ref.read(localeControllerProvider));
+    return PushPayload(
+      id: 'dm:$conversationId',
+      category: NotificationCategory.message,
+      title: l10n.notMessageArrivedTitle,
+      body: l10n.notMessageArrivedBody,
+      sentAt: at,
+    );
+  },
+);
+
+@Riverpod(keepAlive: true)
+PushDelivery pushDelivery(Ref ref) => PushDelivery(
+  gateway: ref.watch(pushGatewayProvider),
+  presenter: ref.watch(notificationPresenterProvider),
+);
+
+/// The deep link a terminated-state launch arrived with (FR-NOT-03).
+///
+/// `keepAlive` and app-wide: the tap happens before any screen exists, so the holder must
+/// outlive every screen that could claim it.
+@Riverpod(keepAlive: true)
+PendingDeepLink pendingDeepLink(Ref ref) => PendingDeepLink();
+
+/// Turns a tapped notification into a pending destination (FR-NOT-03, `AC-F-05`).
+///
+/// **The writer `PendingDeepLink` never had.** The holder, its one-shot `take`, and the
+/// router's own gating were all built; nothing put anything in. This listens for taps the
+/// OS delivers while the app is running, and asks once for the tap that launched it from
+/// terminated.
+///
+/// It only *parks* the destination. Claiming it is the router's, because only the redirect
+/// knows whether the target's gate is satisfied yet — a link into a session route tapped
+/// while signed out has to wait for sign-in rather than be spent on a bounce to the login
+/// screen.
+@Riverpod(keepAlive: true)
+class NotificationTapRouter extends _$NotificationTapRouter {
+  @override
+  Future<void> build() async {
+    final NotificationPresenter presenter = ref.watch(
+      notificationPresenterProvider,
+    );
+    final PendingDeepLink pending = ref.watch(pendingDeepLinkProvider);
+
+    final StreamSubscription<String> subscription = presenter.taps.listen((
+      String raw,
+    ) {
+      _park(pending, raw, PushDeliveryState.foreground);
+    });
+    ref.onDispose(subscription.cancel);
+
+    // Asked for once, at the first moment the app has somewhere to send the answer.
+    final String? launch = await presenter.takeLaunchTap();
+    if (launch != null) {
+      _park(pending, launch, PushDeliveryState.terminated);
+    }
+  }
+
+  void _park(PendingDeepLink pending, String raw, PushDeliveryState state) {
+    final ({String id, String? path}) tap = PushPayload.readTapPayload(raw);
+    final String? path = tap.path;
+    if (path == null) {
+      // An unnamed or unrecognised route is not a dead end: the centre lists what
+      // happened, which is what the user tapped the banner to find out.
+      pending.offer(
+        DeepLinkIntent(path: AppRoutes.notifications, state: state),
+      );
+    } else {
+      pending.offer(DeepLinkIntent(path: path, state: state));
+    }
+    ref.read(notificationTapSignalProvider).value++;
+  }
+}
+
+/// Bumped whenever a destination is parked, so the router re-runs its redirect.
+///
+/// The tap arrives from the OS, outside any navigation, so nothing would otherwise ask
+/// the redirect to look again.
+@Riverpod(keepAlive: true)
+ValueNotifier<int> notificationTapSignal(Ref ref) {
+  final ValueNotifier<int> notifier = ValueNotifier<int>(0);
+  ref.onDispose(notifier.dispose);
+  return notifier;
+}
+
+/// Registers the device and retires the registration on sign-out (FR-NOT-01).
+///
+/// **De-registration is a purge step, not a courtesy.** Signing out on a shared handset
+/// while the device still holds a live push token means the next person receives the last
+/// person's "Your notarized document is ready". `SignOutPurge` runs every step even when
+/// one throws, so a registrar that cannot reach the server still leaves the local token
+/// deleted rather than aborting the purge — see `SignOutPurge.run`.
+@Riverpod(keepAlive: true)
+class PushRegistration extends _$PushRegistration {
+  @override
+  Future<String?> build() async =>
+      ref.read(notificationStoreProvider).readToken();
+
+  /// Called after sign-in (FR-NOT-01).
+  Future<void> register() async {
+    final PushRegistrar registrar = ref.read(pushRegistrarProvider);
+    state = const AsyncValue<String?>.loading();
+    state = await AsyncValue.guard(() async {
+      final String token = await registrar.register();
+      await ref.read(notificationStoreProvider).saveToken(token);
+      return token;
+    });
+  }
+
+  /// Called by the sign-out purge (FR-NOT-01, FR-AU-05).
+  Future<void> deregister() async {
+    final NotificationStore store = ref.read(notificationStoreProvider);
+    final String? token = await store.readToken();
+    try {
+      if (token != null) {
+        await ref.read(pushRegistrarProvider).deregister(token);
+      }
+    } on Object {
+      // **Swallowed here, and only here.** Retiring the token with the server is
+      // best-effort: if it fails, the local drawer is still cleared and the user is still
+      // signed out. `SignOutPurge.run` rethrows the first error it collected, so letting
+      // this escape would report a *failed sign-out* to someone whose session is in fact
+      // gone — the worst of both answers. Every other purge step still reports its own
+      // failures; this is the one whose failure the user cannot act on and does not need
+      // to hear about. That a stale token may survive server-side is R-03's problem, and
+      // is recorded there rather than converted into a scary dialog.
+    } finally {
+      // The local drawer goes whether or not the server could be told. Leaving the token
+      // behind because the network was down would be the wrong half to skip.
+      await store.clear();
+      state = const AsyncValue<String?>.data(null);
+    }
+  }
+}
+
+/// The notification centre's contents (FR-NOT-04).
+@Riverpod(keepAlive: true)
+class NotificationCentre extends _$NotificationCentre {
+  @override
+  Future<NotificationInbox> build() async {
+    final NotificationInbox stored = await ref
+        .read(notificationStoreProvider)
+        .readInbox();
+    // WIR-19 — an unread support reply belongs in the one place the user already looks
+    // (FR-SUP-02). Merged rather than stored, so a reply the user reads in the thread
+    // stops appearing here on the next read without a second write to keep in step.
+    return stored.merge(await _supportReplies());
+  }
+
+  /// Unread support conversations, as inbox entries.
+  ///
+  /// Failing to ask is not an empty inbox: the stored notifications are returned either
+  /// way, because a chat outage must not blank the list of everything else.
+  Future<List<AppNotification>> _supportReplies() async {
+    try {
+      final List<SupportConversation> unread = await ref
+          .read(supportMessagesProvider)
+          .unread();
+      return <AppNotification>[
+        for (final SupportConversation conversation in unread)
+          supportReplyNotification(
+            conversation,
+            title: supportReplyTitle ?? '',
+          ),
+      ];
+    } on Object {
+      return const <AppNotification>[];
+    }
+  }
+
+  /// The localised title, set by the screen that has an `AppL10n`. Null before then — a
+  /// data layer that reached for a `BuildContext` would be the wrong shape (`WN-020`).
+  static String? supportReplyTitle;
+
+  Future<void> markRead(String id) async {
+    final NotificationInbox? current = state.value;
+    if (current == null) return;
+    final NotificationInbox next = current.markRead(id);
+    state = AsyncValue<NotificationInbox>.data(next);
+    await ref.read(notificationStoreProvider).saveInbox(next);
+  }
+
+  /// FR-NOT-04's "Mark all as read". Idempotent — running it on an already-read list
+  /// writes the same list back rather than failing or double-counting.
+  Future<void> markAllRead() async {
+    final NotificationInbox? current = state.value;
+    if (current == null) return;
+    final NotificationInbox next = current.markAllRead();
+    state = AsyncValue<NotificationInbox>.data(next);
+    await ref.read(notificationStoreProvider).saveInbox(next);
+  }
+}
+
+/// Whether the pre-prompt may be shown, and what happens to the answer (FR-NOT-02).
+@Riverpod(keepAlive: true)
+class NotificationPrePromptState extends _$NotificationPrePromptState {
+  @override
+  Future<NotificationPermissionPolicy> build() async =>
+      NotificationPermissionPolicy(
+        authorization: await ref.read(notificationPermissionProvider).status(),
+        hasDeclinedPrePrompt: await ref
+            .read(notificationStoreProvider)
+            .hasDeclinedPrePrompt(),
+      );
+
+  /// The user said yes to **our** prompt; only now may the OS one appear.
+  Future<void> allow() async {
+    final NotificationPermissionPolicy? policy = state.value;
+    if (policy == null) return;
+    if (!policy.mayRequestSystemDialog(userAcceptedPrePrompt: true)) return;
+    final NotificationAuthorization result = await ref
+        .read(notificationPermissionProvider)
+        .request();
+    state = AsyncValue<NotificationPermissionPolicy>.data(
+      NotificationPermissionPolicy(
+        authorization: result,
+        hasDeclinedPrePrompt: policy.hasDeclinedPrePrompt,
+      ),
+    );
+    if (result == NotificationAuthorization.granted) {
+      await ref.read(pushRegistrationProvider.notifier).register();
+    }
+  }
+
+  /// "Not now". Remembered, so the same moment does not ask again on the next visit.
+  Future<void> decline() async {
+    final NotificationPermissionPolicy? policy = state.value;
+    if (policy == null) return;
+    await ref.read(notificationStoreProvider).declinePrePrompt();
+    state = AsyncValue<NotificationPermissionPolicy>.data(
+      NotificationPermissionPolicy(
+        authorization: policy.authorization,
+        hasDeclinedPrePrompt: true,
+      ),
+    );
+  }
+}
+
+/// Annex A-2 screen 11, wired (NOT-1).
+class NotificationCentreRoute extends ConsumerWidget {
+  const NotificationCentreRoute({super.key, required this.onFollowDeepLink});
+
+  /// Navigation is the caller's, not this screen's — the router owns where a path leads.
+  final void Function(String path) onFollowDeepLink;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // WIR-19 — the one localised string the merge needs, handed down from the screen that
+    // has an `AppL10n`. A data layer reaching for a `BuildContext` would be the wrong
+    // shape, and a hard-coded English title would be a Copy Deck string in Dart (`WN-020`).
+    NotificationCentre.supportReplyTitle = context.l10n.notSupportReplyTitle;
+
+    final AsyncValue<NotificationInbox> inbox = ref.watch(
+      notificationCentreProvider,
+    );
+    final AsyncValue<NotificationPermissionPolicy> policy = ref.watch(
+      notificationPrePromptStateProvider,
+    );
+
+    return inbox.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (Object error, StackTrace stack) => QErrorView(
+        failure: FailureMapper.map(error),
+        onRetry: () => ref.invalidate(notificationCentreProvider),
+        // SF-26, and **not** "Back" here: this is a bottom-tab root, so there is nothing
+        // to go back to. Home is the honest destination, and `navHome` is already the
+        // approved word for it rather than copy invented for a ticket that is not ours.
+        alternativeLabel: context.l10n.navHome,
+        onAlternative: () => context.go(AppRoutes.home),
+      ),
+      data: (NotificationInbox value) => NotificationCentreScreen(
+        // The refetch the tabs used to get by accident (`WN-183`).
+        onRefresh: () async => ref.invalidate(notificationCentreProvider),
+        inbox: value,
+        now: DateTime.now(),
+        // FR-NOT-02 / SEC-10 — the user opened this screen looking for notifications, so
+        // it is a moment at which asking is not an interruption. First launch is not a
+        // `PermissionMoment` at all, so no code path can ask there.
+        prePromptMoment:
+            policy.value?.mayPrompt(
+                  PermissionMoment.notificationCentreOpened,
+                ) ==
+                true
+            ? PermissionMoment.notificationCentreOpened
+            : null,
+        onAllowNotifications: () =>
+            ref.read(notificationPrePromptStateProvider.notifier).allow(),
+        onDeclineNotifications: () =>
+            ref.read(notificationPrePromptStateProvider.notifier).decline(),
+        isPushUnavailable:
+            policy.value?.authorization == NotificationAuthorization.unknown,
+        onMarkAllRead: () =>
+            ref.read(notificationCentreProvider.notifier).markAllRead(),
+        onOpen: (AppNotification notification) {
+          ref
+              .read(notificationCentreProvider.notifier)
+              .markRead(notification.id);
+          final String? path = notification.deepLink;
+          if (path != null) onFollowDeepLink(path);
+        },
+      ),
+    );
+  }
+}

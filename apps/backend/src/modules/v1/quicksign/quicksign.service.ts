@@ -59,6 +59,7 @@ import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
 } from "@/services/docusign/docusign-esign.service"
+import { isDocusignEnvelopeAlreadySent } from "@/services/docusign/lib/envelope-status"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildIenSigningTurnInviteEmail } from "@/services/email/ien-signing-turn-invite-email"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
@@ -2045,14 +2046,9 @@ export class QuicksignService {
 			try {
 				const returnUrl = docusignEmbeddedReturnUrl({ kind: "plot", projectId: row.id })
 				const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
-				const alreadySent =
-					envelopeStatus.status === "sent" ||
-					envelopeStatus.status === "delivered" ||
-					envelopeStatus.status === "completed" ||
-					envelopeStatus.status === "signed"
 				// DocuSign Sender View "Send" already shipped the envelope; open our return
 				// page so the QuickSign tab can mark plot complete without re-tagging.
-				if (alreadySent) {
+				if (isDocusignEnvelopeAlreadySent(envelopeStatus.status)) {
 					return { plotLink: returnUrl, projectUuid }
 				}
 

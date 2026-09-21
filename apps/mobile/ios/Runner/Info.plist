@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  HRD-1 / SEC-01 — App Transport Security, stated rather than inherited.
+
+	  ATS already defaults to TLS 1.2 and no arbitrary loads, so this changes nothing
+	  today. It is written down because the default is what a plugin's own plist merge, or
+	  a future "just for testing" edit, silently relaxes — and a relaxation nobody declared
+	  is one nobody reviews. `NSAllowsLocalNetworking` is the one exception: it permits the
+	  loopback backend a developer runs, and is scoped to local addresses by iOS itself
+	  rather than by a domain list we would have to keep correct.
+
+	  Pinning is enforced in Dart (lib/core/security/certificate_pinning.dart) rather than
+	  through NSPinnedDomains, so one pin set and one rotation procedure serve both
+	  platforms. See docs/security/hrd-1-tls-pinning.md.
+	-->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<false/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>quanbyit.com</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionMinimumTLSVersion</key>
+				<string>TLSv1.2</string>
+				<key>NSExceptionRequiresForwardSecrecy</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Mobile</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>mobile</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneConfigurationName</key>
+					<string>flutter</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<!-- INT-03 / FR-ON-08. Shown verbatim in the iOS permission prompt, so it says what
+	     the camera is for rather than that one is wanted: App Review rejects a bare
+	     "needs camera access", and so should a user. -->
+	<!-- VID-1 / FR-VID-01 — the notarial session is a video call, and the lobby checks
+	     the microphone before the user is in front of a notary. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>QLegal uses the microphone so you can speak with your notary during a notarization session.</string>
+	<!-- FR-AU-06 — optional biometric unlock. Shown verbatim in the Face ID prompt. -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>QLegal uses Face ID to unlock the app, so you do not have to type your password each time.</string>
+	<!-- WN-192 — a notarial session must survive the user glancing at another app.
+	     Without this the WebRTC connection is torn down on backgrounding and the notary
+	     sees the client drop out mid-act. `voip` is deliberately absent: this is not a
+	     PushKit app, and claiming it would fail review. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>QLegal uses the camera to photograph your government ID and your face, so a notary can confirm who you are.</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<!-- WIR-26 / BEN-7 — where Google's sign-in sheet comes back to.
+
+	     The reversed iOS OAuth client id, which is what the browser redirects to when the
+	     user finishes. Without it the sheet opens, the user signs in, and nothing returns:
+	     a hang rather than an error.
+
+	     Hardcoded rather than a dart-define because Info.plist is read by the platform
+	     before any Dart runs, so `GOOGLE_IOS_CLIENT_ID` being set is necessary and not
+	     sufficient — the two have to be changed together. A second environment with its own
+	     iOS client needs its scheme added to this array, not a replacement.
+
+	     Project 530689628523 (`WN-165`). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.530689628523-14m0hu2cen8k1kndo4k6r8h9oahdiqor</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

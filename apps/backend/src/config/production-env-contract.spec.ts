@@ -30,7 +30,7 @@ const VALID_PRODUCTION_ENV: Record<string, string> = {
 function bootEnvConfig(env: Record<string, string | undefined>): { ok: boolean; stderr: string } {
 	const result = spawnSync(process.execPath, [TSX_CLI, LOAD_ENV_CONFIG_SCRIPT], {
 		cwd: BACKEND_ROOT,
-		env: env as NodeJS.ProcessEnv,
+		env: { ...env, NODE_OPTIONS: "--disable-warning=DEP0205" } as NodeJS.ProcessEnv,
 		encoding: "utf8",
 	})
 	return { ok: result.status === 0, stderr: result.stderr ?? "" }

@@ -276,6 +276,16 @@ export class OnboardingService {
 		})
 	}
 
+	/**
+	 * Whether identity verification can run at all on this deployment.
+	 *
+	 * Deliberately not derived from `startHypervergeAttempt`: that mints a transaction, and
+	 * a client asking only in order to decide what to render would file one per screen view.
+	 */
+	hypervergeCapabilities(): { configured: boolean } {
+		return { configured: this.hypervergeClient.isConfigured() }
+	}
+
 	async startHypervergeAttempt(
 		userId: string,
 		workflow: HypervergeWorkflowKind = "onboarding"

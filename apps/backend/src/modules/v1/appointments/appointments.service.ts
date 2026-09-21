@@ -1,6 +1,8 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
+
+import { describeSigningSetupFailure } from "./lib/describe-signing-setup-failure"
 import {
 	and,
 	asc,
@@ -101,7 +103,6 @@ import {
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
 import {
-	tlpeBookingQuotePaymentCallbackUrl,
 	tlpeMeetingPaymentCallbackUrl,
 } from "@/services/tlpe/tlpe-callback-url"
 import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
@@ -166,7 +167,7 @@ import {
 } from "./lib/aggregate-document-type-overview"
 import {
 	bookingQuoteCashAllowed,
-	bookingQuoteRequiresOnlinePayment,
+	bookingQuoteRequiresWalletPayment,
 } from "./lib/booking-quote-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
@@ -224,6 +225,10 @@ const getSessionsService = () =>
 const getMeetingEnbSigningService = () =>
 	require("../sessions/meeting-enb-signing.service")
 		.MeetingEnbSigningService as typeof import("../sessions/meeting-enb-signing.service").MeetingEnbSigningService
+
+const getMeetingSignersService = () =>
+	require("../sessions/meeting-signers.service")
+		.MeetingSignersService as typeof import("../sessions/meeting-signers.service").MeetingSignersService
 
 const getRegistryService = () =>
 	require("../registry/registry.service")
@@ -343,6 +348,8 @@ export class AppointmentsService {
 		private readonly meetingEnbSigning: InstanceType<
 			ReturnType<typeof getMeetingEnbSigningService>
 		>,
+		@Inject(forwardRef(() => getMeetingSignersService()))
+		private readonly meetingSigners: InstanceType<ReturnType<typeof getMeetingSignersService>>,
 		private readonly messages: MessagesService,
 		private readonly ienAttestation: IenAttestationService,
 		private readonly googleCalendar: GoogleCalendarService
@@ -387,6 +394,40 @@ export class AppointmentsService {
 					)
 				)
 		}
+	}
+
+	/**
+	 * Pull each party's ink signature into the notarial book when a session ends.
+	 *
+	 * The parties already signed the document, and the provider holds the signature
+	 * image, so the notarial book can be filled from that rather than asking anyone
+	 * to sign a second time. `autoRecordDoconchainEnbSignaturesIfDocumentComplete`
+	 * does exactly that and accepts remote and hybrid sessions — but nothing invoked
+	 * it when a session simply ended, so remote acts landed in the registry with
+	 * "No electronic signatures recorded for this entry yet".
+	 *
+	 * Retried once like the registry populate below: the provider can take a few
+	 * seconds after the last signature before the image is fetchable.
+	 */
+	private recordEnbSignaturesOnMeetingEnd(appointmentId: string): void {
+		const run = async (label: string) => {
+			try {
+				await this.meetingEnbSigning.autoRecordDoconchainEnbSignaturesIfDocumentComplete(
+					appointmentId
+				)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`ENB signature capture (${label}) after meeting ${appointmentId}: ${msg.slice(0, 400)}`
+				)
+			}
+		}
+
+		void run("immediate")
+		void (async () => {
+			await new Promise(resolve => setTimeout(resolve, 15_000))
+			await run("+15s")
+		})()
 	}
 
 	/** Populate notarial registry from DocOnChain project details (end session only). */
@@ -504,8 +545,16 @@ export class AppointmentsService {
 		if (!updated) return false
 
 		await this.sessions.endRoomForAppointment(appointmentId)
+		// Pull the provider's latest signature state before deciding what completed.
+		// Nothing pushes signatures to us (F-10), so without this an ENP who ends the
+		// session promptly after the last party signs can beat the meeting screen's
+		// poll — leaving the project unfinished and no registry act written.
+		await this.meetingSigners.refreshMeetingSignaturesFromProvider(appointmentId, enpUserId)
 		await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
 		this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
+		// Fill the notarial book from the signatures the parties already gave, rather
+		// than asking them to sign again after the session has ended.
+		this.recordEnbSignaturesOnMeetingEnd(appointmentId)
 		await this.tokens.chargeEnpTokensForCompletedSession(appointmentId)
 
 		const payload = { appointmentId, status: "ended" as const }
@@ -3604,22 +3653,22 @@ export class AppointmentsService {
 		if (paymentMethod === "cash") {
 			if (!bookingQuoteCashAllowed(row.sessionMode)) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Remote appointments must be paid online before confirmation",
+					message: "Remote appointments must be paid from your wallet before confirmation",
 				})
 			}
 			return this.finalizeBookingQuoteAcceptance(row, "cash")
 		}
 
-		if (bookingQuoteRequiresOnlinePayment(row.sessionMode) && paymentMethod !== "online") {
+		if (bookingQuoteRequiresWalletPayment(row.sessionMode) && paymentMethod !== "online") {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Complete online payment before accepting this quote",
+				message: "Pay this quote from your wallet before accepting",
 			})
 		}
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (!succeeded) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Complete online payment before accepting this quote",
+				message: "Pay this quote from your wallet before accepting",
 			})
 		}
 
@@ -3774,7 +3823,7 @@ export class AppointmentsService {
 		const succeeded = await this.findSucceededMeetingPaymentIntent(input.id)
 
 		if (succeeded) {
-			await this.tokens.creditFromCancelledMeeting({
+			await this.wallet.creditFromCancelledMeeting({
 				userId: row.clientUserId,
 				appointmentId: row.id,
 				intent: succeeded,
@@ -3783,7 +3832,7 @@ export class AppointmentsService {
 			})
 		}
 
-		await this.tokens.restoreQuoteCreditOnCancel({
+		await this.wallet.restoreQuoteApplyOnCancel({
 			userId: row.clientUserId,
 			appointmentId: row.id,
 			cancelledBy: "client",
@@ -3868,7 +3917,7 @@ export class AppointmentsService {
 			input.reason?.trim() || "Secretary cancelled the appointment without reassignment"
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointment.id)
 		if (succeeded) {
-			await this.tokens.creditFromCancelledMeeting({
+			await this.wallet.creditFromCancelledMeeting({
 				userId: appointment.clientUserId,
 				appointmentId: appointment.id,
 				intent: succeeded,
@@ -3876,7 +3925,7 @@ export class AppointmentsService {
 				cancelledBy: "enp",
 			})
 		}
-		await this.tokens.restoreQuoteCreditOnCancel({
+		await this.wallet.restoreQuoteApplyOnCancel({
 			userId: appointment.clientUserId,
 			appointmentId: appointment.id,
 			cancelledBy: "enp",
@@ -4275,7 +4324,7 @@ export class AppointmentsService {
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
 		if (succeeded) {
-			await this.tokens.creditFromCancelledMeeting({
+			await this.wallet.creditFromCancelledMeeting({
 				userId: row.clientUserId,
 				appointmentId: row.id,
 				intent: succeeded,
@@ -4283,7 +4332,7 @@ export class AppointmentsService {
 				cancelledBy: "enp",
 			})
 		}
-		await this.tokens.restoreQuoteCreditOnCancel({
+		await this.wallet.restoreQuoteApplyOnCancel({
 			userId: row.clientUserId,
 			appointmentId: row.id,
 			cancelledBy: "enp",
@@ -4333,16 +4382,14 @@ export class AppointmentsService {
 	}
 
 	private async loadSavedPaymentCreditFromWallet(userId: string) {
-		const reusableCredit = await this.tokens.getReusableQuoteCredit(userId)
-		if (reusableCredit.availableTokens <= 0) return null
-		const fromCancel = reusableCredit.fromCancellationTokens
-		const fromCancelPhp = fromCancel * TOKEN_PHP_PER_TOKEN
+		const amountPhp = await this.wallet.loadAvailableBalancePhp(userId)
+		if (amountPhp <= 0) return null
 		return {
-			amountTokens: fromCancel,
-			totalAmountTokens: fromCancel,
-			amountPhp: fromCancelPhp,
-			totalAmountPhp: fromCancelPhp,
-			availableTokens: reusableCredit.availableTokens,
+			amountTokens: 0,
+			totalAmountTokens: 0,
+			amountPhp,
+			totalAmountPhp: amountPhp,
+			availableTokens: 0,
 			status: "on_hold" as const,
 			settlementStatus: "pending" as const,
 			settlementDueAt: null,
@@ -4360,7 +4407,7 @@ export class AppointmentsService {
 		if (!opts?.skipWalletCredit) {
 			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
 			if (succeeded) {
-				await this.tokens.creditFromCancelledMeeting({
+				await this.wallet.creditFromCancelledMeeting({
 					userId: row.clientUserId,
 					appointmentId: row.id,
 					intent: succeeded,
@@ -4372,7 +4419,7 @@ export class AppointmentsService {
 
 		/** Always reclaim wallet applied to the quote (ENP cancel must never keep those funds stuck). */
 		if (!opts?.skipQuoteApplyRestore) {
-			await this.tokens.restoreQuoteCreditOnCancel({
+			await this.wallet.restoreQuoteApplyOnCancel({
 				userId: row.clientUserId,
 				appointmentId: row.id,
 				cancelledBy,
@@ -4580,7 +4627,7 @@ export class AppointmentsService {
 
 		/** Full held payment → client wallet; fee is deferred to the next paid quote. */
 		if (succeeded) {
-			await this.tokens.creditFromCancelledMeeting({
+			await this.wallet.creditFromCancelledMeeting({
 				userId: row.clientUserId,
 				appointmentId,
 				intent: succeeded,
@@ -5205,14 +5252,13 @@ export class AppointmentsService {
 
 			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 			const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-			const [tokenCreditAppliedPhp, tokenCreditAppliedTokens, reusableCredit, outstanding] =
-				await Promise.all([
-					this.tokens.quoteCreditAppliedPhpForAppointment(appointmentId),
-					this.tokens.quoteCreditAppliedTokensForAppointment(appointmentId),
-					this.tokens.getReusableQuoteCredit(row.clientUserId),
-					this.outstandingCancellationFeesForClient(row.clientUserId),
-				])
-			/** Quote-stage token pay (and unpaid online sessions) use the no-MDR tokens fee path. */
+			const [tokenCreditAppliedPhp, reusableBalancePhp, outstanding] = await Promise.all([
+				this.wallet.walletAppliedPhpForAppointment(appointmentId),
+				this.wallet.loadAvailableBalancePhp(row.clientUserId),
+				this.outstandingCancellationFeesForClient(row.clientUserId),
+			])
+			const tokenCreditAppliedTokens = 0
+			/** Quote-stage wallet pay (and unpaid online sessions) use the no-MDR tokens fee path. */
 			const useTokensFees =
 				row.bookingPaymentMethod !== "cash" && (tokenCreditAppliedPhp > 0 || !succeeded)
 			const previewBrand = useTokensFees ? null : paymentOptionCode?.trim() || null
@@ -5228,8 +5274,8 @@ export class AppointmentsService {
 					tokenCreditAppliedTokens,
 					outstanding
 				),
-				reusableTokenCreditPhp: reusableCredit.availablePhp,
-				reusableTokenCreditTokens: reusableCredit.availableTokens,
+				reusableTokenCreditPhp: reusableBalancePhp,
+				reusableTokenCreditTokens: 0,
 			}
 			const { breakdown } = await this.resolveMeetingPaymentFees(
 				appointmentId,
@@ -5259,8 +5305,8 @@ export class AppointmentsService {
 							tokenCreditAppliedTokens,
 							outstandingAfter
 						),
-						reusableTokenCreditPhp: reusableCredit.availablePhp,
-						reusableTokenCreditTokens: reusableCredit.availableTokens,
+						reusableTokenCreditPhp: reusableBalancePhp,
+						reusableTokenCreditTokens: 0,
 					})
 				)
 			}
@@ -5291,8 +5337,8 @@ export class AppointmentsService {
 								tokenCreditAppliedTokens,
 								outstandingAfter
 							),
-							reusableTokenCreditPhp: reusableCredit.availablePhp,
-							reusableTokenCreditTokens: reusableCredit.availableTokens,
+							reusableTokenCreditPhp: reusableBalancePhp,
+							reusableTokenCreditTokens: 0,
 						})
 					)
 				}
@@ -5409,64 +5455,22 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
 	): Promise<MeetingPaymentBrands> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select({
-				clientUserId: appointments.clientUserId,
-				status: appointments.status,
-				sessionMode: appointments.sessionMode,
-				bookingPaymentMethod: appointments.bookingPaymentMethod,
-			})
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the client for this appointment can view payment brands",
-			})
-		}
-		if (row.status !== "quote_sent") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Payment brands are only available while a quote is open",
-			})
-		}
-
-		if (renMeetingSessionDevSimulateEnabled(row.sessionMode) && !row.bookingPaymentMethod) {
-			return { integrationProcess: "easy_payment_link", brands: [] }
-		}
-
-		const provider = getMeetingPaymentProvider()
-		if (provider !== "tlpe" || !this.tlpe.isConfigured()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "AltPayNet TLPE is not configured on this server",
-			})
-		}
-
-		try {
-			const tlpeBrands = await this.tlpe.listPaymentBrands()
-			return {
-				...tlpeBrands,
-				brands: this.visaSrc.appendClickToPayBrand(tlpeBrands.brands),
-			}
-		} catch (e) {
-			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
-			throw new ORPCError("BAD_GATEWAY", { message })
-		}
+		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+		throw new ORPCError("BAD_REQUEST", {
+			message:
+				"Booking quotes are paid from your QLegal Wallet. Top up your wallet if you need more balance.",
+		})
 	}
 
 	async createBookingQuotePayment(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		paymentOptionCode?: string
+		_paymentOptionCode?: string
 	): Promise<CreateBookingQuotePaymentResult> {
-		return this.createSessionFeePayment(ctx, appointmentId, paymentOptionCode, {
-			allowedStatuses: ["quote_sent"],
-			callbackUrl: tlpeBookingQuotePaymentCallbackUrl(appointmentId),
-			statusErrorMessage: "Payment is only available while a quote is open",
+		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+		throw new ORPCError("BAD_REQUEST", {
+			message:
+				"Booking quotes are paid from your QLegal Wallet. Top up your wallet if you need more balance.",
 		})
 	}
 
@@ -5854,13 +5858,12 @@ export class AppointmentsService {
 		const feeMode = opts?.feeMode ?? "card"
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		const [reusableCredit, tokenCreditAppliedPhp, tokenCreditAppliedTokens, outstanding] =
-			await Promise.all([
-				this.tokens.getReusableQuoteCredit(row.clientUserId),
-				this.tokens.quoteCreditAppliedPhpForAppointment(appointmentId),
-				this.tokens.quoteCreditAppliedTokensForAppointment(appointmentId),
+		const [reusableBalancePhp, tokenCreditAppliedPhp, outstanding] = await Promise.all([
+				this.wallet.loadAvailableBalancePhp(row.clientUserId),
+				this.wallet.walletAppliedPhpForAppointment(appointmentId),
 				this.outstandingCancellationFeesForClient(row.clientUserId),
 			])
+		const tokenCreditAppliedTokens = 0
 		const previewBrand = feeMode === "tokens" ? null : paymentOptionCode?.trim() || null
 		const intentBrand =
 			feeMode !== "tokens" && (active ?? succeeded)
@@ -5875,8 +5878,8 @@ export class AppointmentsService {
 				tokenCreditAppliedTokens,
 				outstanding
 			),
-			reusableTokenCreditPhp: reusableCredit.availablePhp,
-			reusableTokenCreditTokens: reusableCredit.availableTokens,
+			reusableTokenCreditPhp: reusableBalancePhp,
+			reusableTokenCreditTokens: 0,
 		}
 		const { breakdown } = await this.resolveMeetingPaymentFees(
 			appointmentId,
@@ -5908,8 +5911,8 @@ export class AppointmentsService {
 					tokenCreditAppliedTokens,
 					outstandingAfter
 				),
-				reusableTokenCreditPhp: reusableCredit.availablePhp,
-				reusableTokenCreditTokens: reusableCredit.availableTokens,
+				reusableTokenCreditPhp: reusableBalancePhp,
+				reusableTokenCreditTokens: 0,
 			}
 			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, healedCtx)
 		}
@@ -5938,8 +5941,8 @@ export class AppointmentsService {
 						tokenCreditAppliedTokens,
 						outstandingAfter
 					),
-					reusableTokenCreditPhp: reusableCredit.availablePhp,
-					reusableTokenCreditTokens: reusableCredit.availableTokens,
+					reusableTokenCreditPhp: reusableBalancePhp,
+					reusableTokenCreditTokens: 0,
 				}
 				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, shapeCtx)
 			}
@@ -6014,10 +6017,9 @@ export class AppointmentsService {
 		}
 
 		const tokenCreditAppliedPhp =
-			await this.tokens.quoteCreditAppliedPhpForAppointment(appointmentId)
-		const tokenCreditAppliedTokens =
-			await this.tokens.quoteCreditAppliedTokensForAppointment(appointmentId)
-		const reusableCredit = await this.tokens.getReusableQuoteCredit(row.clientUserId)
+			await this.wallet.walletAppliedPhpForAppointment(appointmentId)
+		const tokenCreditAppliedTokens = 0
+		const reusableBalancePhp = await this.wallet.loadAvailableBalancePhp(row.clientUserId)
 		const paymentCtx = {
 			...this.meetingPaymentShapeContext(
 				row,
@@ -6025,8 +6027,8 @@ export class AppointmentsService {
 				tokenCreditAppliedTokens,
 				outstanding
 			),
-			reusableTokenCreditPhp: reusableCredit.availablePhp,
-			reusableTokenCreditTokens: reusableCredit.availableTokens,
+			reusableTokenCreditPhp: reusableBalancePhp,
+			reusableTokenCreditTokens: 0,
 		}
 
 		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
@@ -6040,11 +6042,10 @@ export class AppointmentsService {
 			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
 		}
 
-		/** Cancelled-booking token credit is opt-in via tokens.applyToQuote — never auto-apply. */
+		/** Cancelled-booking wallet credit is opt-in via wallet.applyToQuote — never auto-apply. */
 		const walletAppliedAfterCredit =
-			await this.tokens.quoteCreditAppliedPhpForAppointment(appointmentId)
-		const tokenCreditAppliedTokensAfterCredit =
-			await this.tokens.quoteCreditAppliedTokensForAppointment(appointmentId)
+			await this.wallet.walletAppliedPhpForAppointment(appointmentId)
+		const tokenCreditAppliedTokensAfterCredit = 0
 		const paymentCtxAfterCredit = {
 			...this.meetingPaymentShapeContext(
 				row,
@@ -6052,8 +6053,8 @@ export class AppointmentsService {
 				tokenCreditAppliedTokensAfterCredit,
 				outstanding
 			),
-			reusableTokenCreditPhp: reusableCredit.availablePhp,
-			reusableTokenCreditTokens: reusableCredit.availableTokens,
+			reusableTokenCreditPhp: reusableBalancePhp,
+			reusableTokenCreditTokens: 0,
 		}
 		const chargePhp = Math.max(
 			0,
@@ -6070,7 +6071,7 @@ export class AppointmentsService {
 					reusableTokenCreditPhp: 0,
 					reusableTokenCreditTokens: 0,
 				}),
-				paymentIntentId: `tokens:${appointmentId}`,
+				paymentIntentId: `wallet:${appointmentId}`,
 				status: "succeeded",
 			}
 		}
@@ -6152,7 +6153,7 @@ export class AppointmentsService {
 				status: "pending",
 				description:
 					walletAppliedAfterCredit > 0
-						? `Meeting session fees · ${row.title} (₱${walletAppliedAfterCredit} from token credit)`
+						? `Meeting session fees · ${row.title} (₱${walletAppliedAfterCredit} from wallet credit)`
 						: `Meeting session fees · ${row.title}`,
 				purpose: "meeting_session",
 				provider,
@@ -6460,7 +6461,7 @@ export class AppointmentsService {
 		const totalDuePhp = breakdown.totalPhp + outstandingPhp
 		if (notarialFeePhp <= 0 && outstandingPhp <= 0) return
 
-		const tokenCreditApplied = await this.tokens.quoteCreditAppliedPhpForAppointment(appointmentId)
+		const tokenCreditApplied = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
 		if (tokenCreditApplied >= totalDuePhp) return
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
@@ -6671,9 +6672,9 @@ export class AppointmentsService {
 						// Cash bookings are settled in person; no online intent required.
 					} else if (
 						row.bookingPaymentMethod === "online" ||
-						bookingQuoteRequiresOnlinePayment(row.sessionMode)
+						bookingQuoteRequiresWalletPayment(row.sessionMode)
 					) {
-						const walletApplied = await this.tokens.quoteCreditAppliedPhpForAppointment(id)
+						const walletApplied = await this.wallet.walletAppliedPhpForAppointment(id)
 						const succeeded = await this.findSucceededMeetingPaymentIntent(id)
 						const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
 						const tokensDuePhp = tokensBreakdown.totalPhp + outstandingPhp
@@ -7383,10 +7384,10 @@ export class AppointmentsService {
 			})
 			return fileObjectId
 		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.error(`meeting DocOnChain project failed file=${fileObjectId}: ${msg}`)
+			const msg = describeSigningSetupFailure(e)
+			this.log.error(`meeting signing project failed file=${fileObjectId}: ${msg}`)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
+				message: `Could not create the signing project: ${msg.slice(0, 280)}`,
 			})
 		}
 	}

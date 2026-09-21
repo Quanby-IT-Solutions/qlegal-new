@@ -350,7 +350,10 @@ export class IenAttestationService {
 		await this.assertCanViewAppointmentAttestations(ctx, apt, documentFileId)
 
 		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
-		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
+		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt, {
+			userId: ctx.userId,
+			documentFileId,
+		})
 	}
 
 	async recordAppointmentAttestation(
@@ -973,10 +976,81 @@ export class IenAttestationService {
 		})
 	}
 
+	/**
+	 * What the calling user owes on this document, and the exact words they would file.
+	 *
+	 * **Resolved through {@link resolveAttestationText}, which is the same call the
+	 * recorder makes.** That is the whole point: the text is chosen server-side at the
+	 * moment of recording — an ENP's custom template beats the system default — so a
+	 * client rendering its own copy of the default shows one sentence and files another.
+	 * A notarial acknowledgement that differs from what the signer read is the defect
+	 * this exists to close, and it closes it for every client at once.
+	 *
+	 * Returns nulls rather than throwing on every failure path. This is a read on a hot
+	 * screen; a session with no configured text for a role is a real state the notary has
+	 * to fix, and turning that into a 400 on a list call would take the roster down with
+	 * it. `recordIenAttestation` still refuses, with the sentence that names the cause.
+	 */
+	private async resolveViewerAttestation(
+		project: typeof quicksignProjects.$inferSelect,
+		rows: (typeof ienNotarialAttestations.$inferSelect)[],
+		apt: AppointmentRow | null,
+		viewer: { userId: string; documentFileId: string }
+	): Promise<{
+		viewerRole: IenAttestationRole | null
+		viewerAcknowledgmentText: string | null
+		viewerAcknowledged: boolean
+	}> {
+		const none = {
+			viewerRole: null,
+			viewerAcknowledgmentText: null,
+			viewerAcknowledged: false,
+		}
+		if (!apt || !this.isAttestationRequired(apt)) return none
+
+		const role = await this.resolveUserAttestationRole(
+			apt,
+			viewer.documentFileId,
+			viewer.userId
+		)
+		if (!role) return none
+
+		// A recorded snapshot always wins: it is what was actually filed, and re-resolving
+		// could show a signer different words than the ones under their own name.
+		const recorded = rows.find(r => r.userId === viewer.userId && r.role === role)
+		if (recorded) {
+			return {
+				viewerRole: role,
+				viewerAcknowledgmentText: recorded.acknowledgmentText?.trim() || null,
+				viewerAcknowledged: true,
+			}
+		}
+
+		try {
+			return {
+				viewerRole: role,
+				viewerAcknowledgmentText: await this.resolveAttestationText({
+					enpUserId: apt.enpUserId,
+					notarizationType: apt.notarizationType,
+					sessionMode: apt.sessionMode,
+					role,
+					signingMode: project.signingMode,
+				}),
+				viewerAcknowledged: false,
+			}
+		} catch {
+			// No text configured for this role. The role is still worth returning — the
+			// client can say the statement is missing, which is more use than an empty
+			// screen, and it is exactly what `vidSignAcknowledgeMissing` was written for.
+			return { viewerRole: role, viewerAcknowledgmentText: null, viewerAcknowledged: false }
+		}
+	}
+
 	private async buildListResponse(
 		project: typeof quicksignProjects.$inferSelect,
 		rows: (typeof ienNotarialAttestations.$inferSelect)[],
-		apt: AppointmentRow | null
+		apt: AppointmentRow | null,
+		viewer?: { userId: string; documentFileId: string }
 	): Promise<ListIenAttestationsResponse> {
 		const signers = await db
 			.select()
@@ -1002,7 +1076,14 @@ export class IenAttestationService {
 
 		const attestationRequired = apt ? this.isAttestationRequired(apt) : true
 
+		// Only the appointment routes pass a viewer; the QuickSign ones list a project for
+		// its owner and have no per-caller answer to give.
+		const viewerAttestation = viewer
+			? await this.resolveViewerAttestation(project, rows, apt, viewer)
+			: { viewerRole: null, viewerAcknowledgmentText: null, viewerAcknowledged: false }
+
 		return {
+			...viewerAttestation,
 			attestations: rows.map(r => ({
 				role: r.role,
 				userId: r.userId,

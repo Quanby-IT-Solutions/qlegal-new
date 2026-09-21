@@ -1,0 +1,239 @@
+import 'package:flutter/widgets.dart';
+
+/// The documented spacing grid (DES-23).
+///
+/// DES-23 requires spacing to follow "a documented base grid (recommended 8 pt/dp), with
+/// generous vertical rhythm between interactive elements per SF-11".
+///
+/// **The documented grid:** the base unit is 4; every step used for rhythm *between*
+/// elements is a multiple of 8. [lg] (20) is the single half-step, and it is used only as
+/// a padding inset **inside** a card — never as the gap between two controls, where SF-11
+/// governs. Stating the exception is the point of "documented": an undocumented 20 is
+/// drift, a documented one is a decision.
+///
+/// Screen code uses these names; raw numbers in `EdgeInsets`, `SizedBox` and
+/// `BorderRadius` are rejected by `scripts/mobile/design-token-gate.mjs`.
+class AppSpacing {
+  const AppSpacing._();
+
+  /// 4 — hairline separation inside a single control.
+  static const double xxs = 4;
+
+  /// 8 — the SF-11 minimum between adjacent interactive elements.
+  static const double xs = 8;
+
+  /// 12 — tight internal padding.
+  static const double sm = 12;
+
+  /// 16 — default gutter and card padding.
+  static const double md = 16;
+
+  /// 20 — comfortable card padding. The one half-step; inset use only, see the class note.
+  static const double lg = 20;
+
+  /// 24 — page gutter; separation between content groups.
+  static const double xl = 24;
+
+  /// 32 — separation between sections.
+  static const double xxl = 32;
+
+  /// 40 — space above a screen's primary action.
+  static const double xxxl = 40;
+
+  /// 48 — top-of-screen breathing room.
+  static const double huge = 48;
+}
+
+/// Corner radii (DES-21 — "friendly, rounded and card-based").
+class AppRadius {
+  const AppRadius._();
+
+  /// 8 — chips, badges, small tiles.
+  static const double sm = 8;
+
+  /// 12 — inputs and inner tiles.
+  static const double md = 12;
+
+  /// 16 — cards.
+  static const double lg = 16;
+
+  /// 20 — hero surfaces and sheets.
+  static const double xl = 20;
+
+  /// 28 — buttons, which read as fully rounded at their token height.
+  static const double pill = 28;
+
+  static const BorderRadius smAll = BorderRadius.all(Radius.circular(sm));
+  static const BorderRadius mdAll = BorderRadius.all(Radius.circular(md));
+  static const BorderRadius lgAll = BorderRadius.all(Radius.circular(lg));
+  static const BorderRadius xlAll = BorderRadius.all(Radius.circular(xl));
+  static const BorderRadius pillAll = BorderRadius.all(Radius.circular(pill));
+}
+
+/// Sizing rules the component library enforces centrally (FR-GEN-11).
+///
+/// FR-GEN-11 makes FND-1 the single owner of these numbers, "verified by automated
+/// measurement, not by inspection alone". The measurement lives in
+/// `test/support/target_measurement.dart` and reads its thresholds from here, so the
+/// rule and the check can never drift apart.
+class AppSizing {
+  const AppSizing._();
+
+  /// SF-10: ≥ 44 × 44 pt (iOS) / 48 × 48 dp (Android).
+  ///
+  /// A single number satisfies both, and 48 is the larger — so 48 is the rule. Shipping
+  /// 44 would meet iOS and fail Android; shipping 48 meets both, on a product whose
+  /// primary cohort is senior users.
+  static const double minTouchTarget = 48;
+
+  /// SF-11: ≥ 8 dp/pt of non-interactive space between adjacent interactive elements.
+  static const double minNeighbourSpacing = AppSpacing.xs;
+
+  /// SF-11: ≥ 16 dp/pt around a destructive action, so it is not mis-tapped from a
+  /// neighbouring control.
+  static const double destructiveNeighbourSpacing = AppSpacing.md;
+
+  /// Standard control height. Above [minTouchTarget] because the annex buttons are
+  /// visibly generous and because the height must still hold two lines of label at
+  /// 200% font scale without the control itself capping the text.
+  static const double controlHeight = 56;
+
+  /// Icon paired with body text.
+  static const double iconSm = 20;
+
+  /// The brand lockup, where a screen leads with the app's identity rather than a title
+  /// alone — the sign-in screen (`WN-133`). Tall enough to read the wordmark at 1x.
+  static const double brandLockupHeight = 48;
+
+  /// Icon in a list row or nav bar.
+  static const double iconMd = 24;
+
+  /// Icon carrying a step or status on its own.
+  static const double iconLg = 32;
+
+  /// Illustration beside guidance copy — an empty state, a hint card.
+  ///
+  /// **Sized well above [iconLg] on purpose.** These are pictures rather than glyphs, and
+  /// an illustration shrunk to icon size reads as a badly-drawn icon: the detail that makes
+  /// it legible is the first thing lost.
+  static const double illustrationSm = 72;
+
+  /// Illustration leading a screen, above the title.
+  static const double illustrationMd = 112;
+
+  /// Illustration that is the subject of the screen rather than decoration on it — the
+  /// framing guide on the ID capture step, where the picture is the instruction.
+  static const double illustrationLg = 180;
+
+  /// Height of the gradient progress bar (DES-24).
+  static const double progressBarHeight = 6;
+
+  /// Minimum height of the signature-capture area (FR-VID-06 / FR-SGN-04: "large").
+  static const double signaturePadMinHeight = 200;
+
+  /// Stroke width of a captured signature.
+  static const double signatureStrokeWidth = 3;
+
+  /// Border on a resting control — an input outline, an unselected option.
+  static const double borderWidth = 1;
+
+  /// Border on a selected or focused control. Thicker as well as differently coloured,
+  /// so selection survives a greyscale render (SF-07).
+  static const double borderWidthSelected = 2;
+
+  /// The unread marker on a notification row (NOT-1, Annex A-2 screen 11).
+  ///
+  /// Deliberately small: it is a second channel beside the row's tint and its spoken
+  /// "Unread", not a control. Anything tappable at this size would fail SF-05's target
+  /// minimum, which is why the whole row is the tap target and the dot is decorative.
+  static const double unreadDot = 10;
+}
+
+/// Elevation and shadow (DES-21 — "soft shadows … elevation treatment").
+class AppElevation {
+  const AppElevation._();
+
+  /// Cards resting on the page background.
+  static const double card = 1;
+
+  /// Sheets, dialogs and the navigation bar.
+  static const double raised = 3;
+
+  static const double none = 0;
+}
+
+/// The approved shadow treatment (DES-21 — "soft shadows").
+///
+/// Shadows are functions of the shadow colour rather than constants because the shadow
+/// tint comes from the colour scheme, and a hard-coded black shadow over a lavender page
+/// reads as grey dirt rather than depth.
+class AppShadow {
+  const AppShadow._();
+
+  /// Card resting on the page background.
+  static List<BoxShadow> card(Color shadowColor) => <BoxShadow>[
+    BoxShadow(
+      offset: const Offset(0, 2),
+      blurRadius: 16,
+      color: shadowColor.withValues(alpha: 0.06),
+    ),
+  ];
+
+  /// Sheets, dialogs and the navigation bar.
+  static List<BoxShadow> raised(Color shadowColor) => <BoxShadow>[
+    BoxShadow(
+      offset: const Offset(0, 4),
+      blurRadius: 24,
+      color: shadowColor.withValues(alpha: 0.12),
+    ),
+  ];
+}
+
+/// Motion (DES-29).
+///
+/// DES-29 fixes motion as "purposeful and brief (recommended 150–300 ms)" that "MUST NOT
+/// delay the user" and "MUST honour Reduce Motion (SF-31)".
+///
+/// FND-1 owns the *durations*; **FND-3 owns the Reduce Motion policy**. Components here
+/// take their durations from these tokens and must route the honour-Reduce-Motion
+/// decision through FND-3's policy once it lands rather than each querying
+/// `MediaQuery.disableAnimations` themselves.
+class AppMotion {
+  const AppMotion._();
+
+  /// 150 ms — state changes within a control.
+  static const Duration fast = Duration(milliseconds: 150);
+
+  /// 200 ms — the default.
+  static const Duration standard = Duration(milliseconds: 200);
+
+  /// 300 ms — the DES-29 ceiling, for surfaces entering or leaving.
+  static const Duration slow = Duration(milliseconds: 300);
+
+  static const Curve enter = Curves.easeOutCubic;
+  static const Curve exit = Curves.easeInCubic;
+  static const Curve standardCurve = Curves.easeInOut;
+}
+
+/// Layout rules (DES-22).
+///
+/// DES-22: "Layouts MUST be single-column throughout. Multi-column arrangements of
+/// interactive content are prohibited (SF-12)."
+class AppLayout {
+  const AppLayout._();
+
+  /// Horizontal page gutter.
+  static const double pageGutter = AppSpacing.xl;
+
+  /// The single column never grows past this, so the app stays one readable column on a
+  /// tablet instead of becoming a wide, hard-to-scan line (DES-22, SF-05).
+  static const double maxContentWidth = 560;
+
+  static const EdgeInsets pagePadding = EdgeInsets.symmetric(
+    horizontal: pageGutter,
+    vertical: AppSpacing.xl,
+  );
+
+  /// Padding inside a card (DES-21 — "card padding").
+  static const EdgeInsets cardPadding = EdgeInsets.all(AppSpacing.lg);
+}

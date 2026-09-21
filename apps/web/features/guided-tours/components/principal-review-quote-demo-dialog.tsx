@@ -7,7 +7,6 @@ import { createPortal } from "react-dom"
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
-import { cn } from "@/core/lib/utils"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import { QuoteLineSessionDetails } from "@/features/document-review/components/quote-line-session-details"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
@@ -134,8 +133,7 @@ export function PrincipalPayQuoteDemoDialog() {
 	const { currentTour, currentStep, isNextStepVisible } = useNextStep()
 	const open = shouldShowPrincipalPaymentDialog(currentTour, currentStep, isNextStepVisible)
 	const [mounted, setMounted] = React.useState(false)
-	const [paymentMethod, setPaymentMethod] = React.useState<"online" | "cash">("online")
-	const [selectedBrand, setSelectedBrand] = React.useState("Card")
+	const [paymentMethod, setPaymentMethod] = React.useState<"wallet" | "cash">("wallet")
 
 	React.useEffect(() => {
 		setMounted(true)
@@ -144,7 +142,8 @@ export function PrincipalPayQuoteDemoDialog() {
 	if (!isPrincipalDemoActive() || !mounted || !open) return null
 
 	const breakdown = ienLiveDemo.quote.paymentBreakdown
-	const showOnlineFlow = paymentMethod === "online"
+	const showWalletFlow = paymentMethod === "wallet"
+	const duePhp = breakdown.totalPhp
 
 	return createPortal(
 		<>
@@ -162,8 +161,8 @@ export function PrincipalPayQuoteDemoDialog() {
 							Pay session fees
 						</h2>
 						<p className="text-muted-foreground leading-relaxed">
-							{showOnlineFlow
-								? "Pay online to confirm your appointment. Your notary can start once payment succeeds."
+							{showWalletFlow
+								? "Pay from your QLegal Wallet to confirm your appointment."
 								: "Choose how you will pay, then confirm your appointment."}
 						</p>
 					</div>
@@ -173,13 +172,13 @@ export function PrincipalPayQuoteDemoDialog() {
 							<Label className="text-xs">Payment method</Label>
 							<RadioGroup
 								value={paymentMethod}
-								onValueChange={value => setPaymentMethod(value as "online" | "cash")}
+								onValueChange={value => setPaymentMethod(value as "wallet" | "cash")}
 								className="grid gap-2"
 							>
 								<div className="flex items-center gap-2 rounded-lg border p-3">
-									<RadioGroupItem value="online" id="ien-demo-quote-pay-online" />
-									<Label htmlFor="ien-demo-quote-pay-online" className="cursor-pointer font-normal">
-										Pay online (AltPayNet)
+									<RadioGroupItem value="wallet" id="ien-demo-quote-pay-wallet" />
+									<Label htmlFor="ien-demo-quote-pay-wallet" className="cursor-pointer font-normal">
+										Pay with wallet
 									</Label>
 								</div>
 								<div className="flex items-center gap-2 rounded-lg border p-3">
@@ -191,49 +190,28 @@ export function PrincipalPayQuoteDemoDialog() {
 							</RadioGroup>
 						</div>
 
-						{showOnlineFlow ? (
+						{showWalletFlow ? (
 							<div className="space-y-4">
 								<div className="bg-muted/30 space-y-3 rounded-lg border p-4">
 									<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
 									<MeetingFeeBreakdownView breakdown={breakdown} />
 								</div>
-
-								<div className="space-y-2">
-									<Label className="text-xs">Payment method</Label>
-									<div className="grid gap-2">
-										{["Card", "GCash", "Maya"].map(brand => (
-											<button
-												key={brand}
-												type="button"
-												onClick={() => setSelectedBrand(brand)}
-												className={cn(
-													"flex items-center gap-2 rounded-lg border p-3 text-left text-sm transition-colors",
-													selectedBrand === brand &&
-														"border-primary bg-primary/5 ring-primary/30 ring-1"
-												)}
-											>
-												<span
-													className={cn(
-														"flex size-4 shrink-0 items-center justify-center rounded-full border",
-														selectedBrand === brand
-															? "border-primary bg-primary"
-															: "border-muted-foreground/40"
-													)}
-												>
-													{selectedBrand === brand ? (
-														<span className="bg-primary-foreground size-1.5 rounded-full" />
-													) : null}
-												</span>
-												{brand}
-											</button>
-										))}
-									</div>
+								<div className="border-primary/30 bg-primary/10 rounded-xl border px-3 py-2.5">
+									<p className="text-sm font-medium">
+										Total due: ₱{duePhp.toLocaleString("en-PH")}
+									</p>
+									<p className="text-muted-foreground mt-0.5 text-xs">
+										Wallet available ₱{(duePhp + 500).toLocaleString("en-PH")}
+									</p>
 								</div>
+								<Button type="button" className="w-full" tabIndex={-1}>
+									Pay with wallet · ₱{duePhp.toLocaleString("en-PH")}
+								</Button>
 							</div>
 						) : (
 							<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
 								<p className="text-muted-foreground text-xs">
-									You will pay your notary in cash at the in-person session. No online payment is
+									You will pay your notary in cash at the in-person session. No wallet payment is
 									required now.
 								</p>
 								<p className="font-semibold">
@@ -251,13 +229,13 @@ export function PrincipalPayQuoteDemoDialog() {
 					<Button type="button" variant="outline" tabIndex={-1}>
 						Back
 					</Button>
-					{showOnlineFlow ? (
+					{showWalletFlow ? (
 						<p className="text-muted-foreground text-xs sm:mr-auto">
-							Complete checkout above to confirm
+							Pay from your wallet above to confirm
 						</p>
 					) : null}
 					<Button type="button" tabIndex={-1}>
-						{showOnlineFlow ? "Complete demo payment" : "Confirm (pay cash)"}
+						{showWalletFlow ? "Complete demo payment" : "Confirm (pay cash)"}
 					</Button>
 				</div>
 			</div>

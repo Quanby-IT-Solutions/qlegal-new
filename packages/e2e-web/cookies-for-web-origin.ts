@@ -1,8 +1,8 @@
 import type { Cookie } from "@playwright/test"
 
 /**
- * Auth sign-in hits the Nest API (often `127.0.0.1:3080` in CI) while Playwright
- * browses the Next app (`localhost:3001`). Those hosts do not share cookies, so
+ * Auth sign-in hits the Nest API (often `127.0.0.1:3200` in CI) while Playwright
+ * browses the Next app (`localhost:3201`). Those hosts do not share cookies, so
  * remap Set-Cookie domains onto the web origin before `addCookies`.
  */
 export function cookiesForWebOrigin(cookies: Cookie[], webOrigin: string): Cookie[] {

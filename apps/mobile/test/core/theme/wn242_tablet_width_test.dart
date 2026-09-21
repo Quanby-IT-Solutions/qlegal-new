@@ -1,0 +1,172 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// `WN-242` — DES-22's single column is capped on a tablet, in fact and not only in a token.
+///
+/// **The number existed and nothing read it.** `AppLayout.maxContentWidth` is 560 and the
+/// DES-22 test asserted it was greater than zero — which it was, while every screen still
+/// stretched the full width of an iPad. A form field 1366 points wide is not a readable
+/// column, and a primary button that wide is a target the thumb cannot reach either end of.
+///
+/// These pump at real iPad sizes rather than asserting on the constant, because the
+/// constant was never the part that was wrong.
+void main() {
+  /// iPad Pro 13" — the widest thing the app is offered on, in both orientations.
+  const Size landscape = Size(1366, 1024);
+  const Size portrait = Size(1024, 1366);
+
+  Widget layout() => MaterialApp(
+    theme: AppTheme.light(),
+    locale: AppLocale.english,
+    localizationsDelegates: AppL10n.localizationsDelegates,
+    supportedLocales: AppLocale.supported,
+    home: Scaffold(
+      body: QFormLayout(
+        primaryAction: QButton.primary(
+          key: const ValueKey<String>('primary'),
+          label: 'Continue',
+          onPressed: () {},
+        ),
+        children: <Widget>[
+          const Text('A heading', key: ValueKey<String>('heading')),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> pumpAt(WidgetTester tester, Size size) async {
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(layout());
+    await tester.pumpAndSettle();
+  }
+
+  for (final (String name, Size size) in <(String, Size)>[
+    ('landscape', landscape),
+    ('portrait', portrait),
+  ]) {
+    testWidgets('the primary action stays a readable width in $name', (
+      WidgetTester tester,
+    ) async {
+      await pumpAt(tester, size);
+
+      final double width = tester
+          .getSize(find.byKey(const ValueKey<String>('primary')))
+          .width;
+      expect(
+        width,
+        lessThanOrEqualTo(AppLayout.maxContentWidth),
+        reason:
+            'a $width-point button spans the tablet; DES-22 caps content at '
+            '${AppLayout.maxContentWidth}',
+      );
+    });
+
+    testWidgets('and the column is centred rather than left-hugging in $name', (
+      WidgetTester tester,
+    ) async {
+      // Capped but flush left is its own defect: the eye starts at one edge and the
+      // action sits under the other hand.
+      await pumpAt(tester, size);
+
+      final Rect box = tester.getRect(
+        find.byKey(const ValueKey<String>('primary')),
+      );
+      final double leftGap = box.left;
+      final double rightGap = size.width - box.right;
+      expect(
+        (leftGap - rightGap).abs(),
+        lessThan(2),
+        reason: 'left $leftGap vs right $rightGap',
+      );
+    });
+  }
+
+  testWidgets('a phone is untouched — it was never the problem', (
+    WidgetTester tester,
+  ) async {
+    // iPhone 15 Pro. The cap must not become padding on a screen narrower than it.
+    await pumpAt(tester, const Size(393, 852));
+
+    final double width = tester
+        .getSize(find.byKey(const ValueKey<String>('primary')))
+        .width;
+    expect(
+      width,
+      greaterThan(300),
+      reason: 'still full-bleed within the gutters',
+    );
+  });
+
+  test('no screen escapes the column cap', () {
+    // **The sweep, not another example.** The cap went into `QFormLayout` first and the
+    // sign-in screen does not use it, so its email field still ran the width of the glass
+    // — reported from an iPad as "the field is so long". A list of screens is the only
+    // thing that catches the next one; a widget test of one screen would not have.
+    //
+    // A screen qualifies by holding a text field, and satisfies this by sitting inside
+    // either `QFormLayout` (which caps its own content) or `QReadableWidth`.
+    final Directory features = Directory('lib/features');
+    final List<String> uncapped = <String>[];
+
+    for (final FileSystemEntity entity in features.listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final String source = entity.readAsStringSync();
+      // **Not just fields.** The first pass capped forms and left buttons and cards
+      // running the full width of the glass on every other screen. Anything a user reads
+      // or reaches for belongs in the column.
+      final bool hasContent =
+          source.contains('QTextField') ||
+          source.contains('TextField(') ||
+          source.contains('QOtpField') ||
+          source.contains('QButton.') ||
+          source.contains('QCard(') ||
+          source.contains('QOptionTile(') ||
+          source.contains('SettingsGroup(');
+      if (!hasContent) continue;
+      final bool capped =
+          source.contains('QFormLayout') || source.contains('QReadableWidth');
+      if (!capped) uncapped.add(entity.path);
+    }
+    uncapped.sort();
+
+    expect(
+      uncapped,
+      // Two known exceptions, both deliberate:
+      //
+      //   * the session chat panel is a side panel inside a video surface, already
+      //     narrow, and capping it again would waste the room it has;
+      //   * the request wizard route holds a dialog's field, and a dialog is sized by
+      //     `AlertDialog` rather than by the page.
+      <String>[
+        // A camera preview is the content; a column would letterbox the thing being
+        // photographed.
+        'lib/features/onboarding/presentation/screens/id_capture_screen.dart',
+        // A route wrapper, not a surface — its child screens carry their own column.
+        'lib/features/onboarding/presentation/screens/identity_route.dart',
+        // A gate that renders somebody else's screen.
+        'lib/features/ops/presentation/screens/feature_gate.dart',
+        // A banner across the top of a screen that is capped itself.
+        'lib/features/ops/presentation/screens/maintenance_notice_banner.dart',
+        // A dialog's field. `AlertDialog` sizes it, not the page.
+        'lib/features/request/presentation/screens/request_wizard_route.dart',
+        // Sheets and cards that render inside a parent already inside the column.
+        'lib/features/documents/presentation/widgets/upload_progress_card.dart',
+        'lib/features/home/presentation/widgets/verification_required_sheet.dart',
+        'lib/features/notifications/presentation/widgets/notification_pre_prompt.dart',
+        'lib/features/session/presentation/widgets/enb_book_signing_sheet.dart',
+        'lib/features/session/presentation/widgets/session_chat_panel.dart',
+        'lib/features/session/presentation/widgets/signing_attestation_sheet.dart',
+      ]..sort(),
+      reason:
+          'a field on one of these runs the full width of an iPad; wrap its content in '
+          'QReadableWidth, or add it here with the reason it is exempt',
+    );
+  });
+}

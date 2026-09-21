@@ -1,10 +1,12 @@
 import {
 	BadRequestException,
+	Body,
 	Controller,
 	Delete,
 	Get,
 	HttpCode,
 	Param,
+	Patch,
 	Post,
 	Req,
 	Res,
@@ -32,6 +34,7 @@ import { TenancyGuard } from "@/shared/guards/tenancy.guard"
 
 import { SESSION_RECORDING_MAX_BYTES } from "./file-buckets"
 import { FilesService } from "./files.service"
+import { ResumableUploadsService } from "./resumable-uploads.service"
 
 const uploadLimitsBytes = SESSION_RECORDING_MAX_BYTES
 
@@ -53,6 +56,7 @@ const multerOptions = {
 export class FilesController {
 	constructor(
 		private readonly filesService: FilesService,
+		private readonly resumable: ResumableUploadsService,
 		private readonly rateLimit: SlidingWindowRateLimitService
 	) {}
 
@@ -174,7 +178,7 @@ export class FilesController {
 	async uploadForOpenPool(
 		@UploadedFile() file: Express.Multer.File | undefined,
 		@Req() req: Request
-	): Promise<{ fileObjectId: string }> {
+	): Promise<{ fileObjectId: string; mimeType: string }> {
 		if (!file) {
 			throw new BadRequestException("Multipart field `file` is required")
 		}
@@ -308,6 +312,90 @@ export class FilesController {
 			subOrgId,
 			file,
 		})
+	}
+
+	/**
+	 * BEN-5 — resumable uploads (FR-DOC-03, NFR-OFF-02).
+	 *
+	 * Declared **before** `@Get(":id")`, or `uploads` would be read as a file object id and
+	 * the tenancy guard would reject a route that has nothing to do with a file object yet.
+	 */
+	@Post("uploads")
+	@UseInterceptors(SessionContextInterceptor)
+	async beginUpload(
+		@Body() body: Record<string, unknown>,
+		@Req() req: Request
+	): Promise<{ uploadId: string; receivedBytes: number }> {
+		const q = req.qlegalSessionContext
+		if (!q) throw new BadRequestException("Missing session")
+		const filename = typeof body["filename"] === "string" ? body["filename"] : ""
+		const mime = typeof body["mimeType"] === "string" ? body["mimeType"] : ""
+		const totalBytes = Number(body["totalBytes"])
+		if (!filename || !mime) {
+			throw new BadRequestException("`filename` and `mimeType` are required")
+		}
+		if (totalBytes > uploadLimitsBytes) {
+			// The same ceiling every other route applies, checked before a single byte is
+			// accepted rather than after a user has spent their data allowance on it.
+			throw new BadRequestException("File exceeds the maximum upload size")
+		}
+		return this.resumable.begin({ userId: q.userId, filename, mime, totalBytes })
+	}
+
+	/** How much has arrived — the offset a resuming client continues from. */
+	@Get("uploads/:id")
+	@UseInterceptors(SessionContextInterceptor)
+	async uploadStatus(
+		@Param("id") id: string,
+		@Req() req: Request
+	): Promise<{ uploadId: string; receivedBytes: number; totalBytes: number }> {
+		const q = req.qlegalSessionContext
+		if (!q) throw new BadRequestException("Missing session")
+		return this.resumable.status(q.userId, id)
+	}
+
+	/**
+	 * Appends the next chunk. The raw body is the bytes; `Upload-Offset` says where they go.
+	 *
+	 * The offset is checked against what the server holds rather than trusted, because a
+	 * client that could assert its own offset could assert one past a gap.
+	 */
+	@Patch("uploads/:id")
+	@UseInterceptors(SessionContextInterceptor)
+	async appendChunk(
+		@Param("id") id: string,
+		@Req() req: Request
+	): Promise<{ receivedBytes: number }> {
+		const q = req.qlegalSessionContext
+		if (!q) throw new BadRequestException("Missing session")
+		const rawOffset = req.headers["upload-offset"]
+		const offset = Number(typeof rawOffset === "string" ? rawOffset : NaN)
+		if (!Number.isInteger(offset) || offset < 0) {
+			throw new BadRequestException("`Upload-Offset` header is required")
+		}
+		const chunk = req.body
+		if (!Buffer.isBuffer(chunk)) {
+			throw new BadRequestException("Chunk body must be raw bytes")
+		}
+		return this.resumable.append(q.userId, id, offset, chunk)
+	}
+
+	/**
+	 * Assembles the fragment into a file object, through the single-shot upload path.
+	 *
+	 * Answers with the **stored** mime type as well as the id (`WN-222`), because a Word
+	 * document is converted to PDF on the way in and the client otherwise has no way to know
+	 * which of the two it ended up with.
+	 */
+	@Post("uploads/:id/complete")
+	@UseInterceptors(SessionContextInterceptor)
+	async completeUpload(
+		@Param("id") id: string,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string; mimeType: string }> {
+		const q = req.qlegalSessionContext
+		if (!q) throw new BadRequestException("Missing session")
+		return this.resumable.complete(q.userId, id)
 	}
 
 	@Get(":id")

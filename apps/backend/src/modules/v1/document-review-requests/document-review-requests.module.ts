@@ -9,10 +9,10 @@ import { GoogleCalendarModule } from "../google-calendar/google-calendar.module"
 import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
 import { QuicksignModule } from "../quicksign/quicksign.module"
 import { TokensModule } from "../tokens/tokens.module"
+import { WalletModule } from "../wallet/wallet.module"
 import { DocumentReviewRequestsController } from "./document-review-requests.controller"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 import { DocumentUploadLimitPaymentService } from "./document-upload-limit-payment.service"
-import { TlpeModule } from "@/services/tlpe/tlpe.module"
 
 @Module({
 	imports: [
@@ -23,7 +23,7 @@ import { TlpeModule } from "@/services/tlpe/tlpe.module"
 		forwardRef(() => IenAttestationModule),
 		QuicksignModule,
 		TokensModule,
-		TlpeModule,
+		WalletModule,
 	],
 	controllers: [DocumentReviewRequestsController],
 	providers: [

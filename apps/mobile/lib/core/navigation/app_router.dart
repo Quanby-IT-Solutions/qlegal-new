@@ -1,12 +1,53 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile/core/auth/auth.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/support/support.dart';
 import 'package:go_router/go_router.dart';
+
+import 'package:mobile/core/navigation/step_back.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
-import 'package:mobile/features/auth/presentation/screens/register_screen.dart';
-import 'package:mobile/features/home/presentation/screens/home_screen.dart';
+import 'package:mobile/features/auth/presentation/screens/sign_in_code_route.dart';
+import 'package:mobile/features/ops/domain/operational_state.dart';
+import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
+import 'package:mobile/features/help/presentation/screens/help_route.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+import 'package:mobile/features/delivery/domain/notarized_document.dart';
+import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
+import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/features/notifications/data/push_gateway.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
-import 'package:mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
+import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
+import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
+import 'package:mobile/core/navigation/app_shell.dart';
+import 'package:mobile/features/auth/presentation/screens/otp_route.dart';
+import 'package:mobile/features/documents/data/document_intake.dart';
+import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
+import 'package:mobile/features/home/presentation/screens/home_route.dart';
+import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
+import 'package:mobile/features/invitation/presentation/screens/invitation_route.dart';
+import 'package:mobile/features/payment/presentation/screens/payment_route.dart';
+import 'package:mobile/features/session/data/lobby_probes.dart';
+import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
+import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
+import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
+import 'package:mobile/features/request/presentation/screens/booking_invite_route.dart';
+import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
+import 'package:mobile/core/navigation/route_decision.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
+import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
+import 'package:mobile/features/onboarding/presentation/screens/identity_route.dart';
+import 'package:mobile/features/onboarding/presentation/screens/success_route.dart';
+import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
+import 'package:mobile/features/onboarding/presentation/screens/verify_email_route.dart';
+import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
+import 'package:mobile/features/onboarding/presentation/screens/your_name_route.dart';
+import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.dart';
 
 part 'app_router.g.dart';
 
@@ -14,10 +55,179 @@ part 'app_router.g.dart';
 class AppRoutes {
   AppRoutes._();
 
-  static const onboarding = '/onboarding';
+  /// ONB-1 — Annex A screen 1. The first screen a user without a session sees.
+  static const welcome = '/onboarding/welcome';
+
+  /// ONB-2 — Annex A screen 2.
+  static const howItWorks = '/onboarding/how-it-works';
+
+  /// ONB-3 — Annex A screen 3.
+  static const chooseOption = '/onboarding/choose-option';
+
+  /// ONB-4 — Annex A screen 4.
+  static const yourName = '/onboarding/your-name';
+
+  /// ONB-5 — Annex A screen 5.
+  static const yourEmail = '/onboarding/your-email';
+
+  /// ONB-6 — Annex A screen 6.
+  static const verifyEmail = '/onboarding/verify-email';
+
+  /// ONB-7 — Annex A screen 7. Registered by ONB-11 so a resume can land on it; the
+  /// screen and its held provider belong to ONB-7 (`R-04`).
+  static const identityIntro = '/onboarding/identity';
+
+  /// ONB-8 — Annex A screen 8.
+  static const idCapture = '/onboarding/id-capture';
+
+  /// ONB-9 — Annex A screen 9.
+  static const liveness = '/onboarding/liveness';
+
+  /// ONB-10 — Annex A screen 10. Reached with `?outcome=pending` when a human still has
+  /// to look; the query carries it so a resumed launch lands in the right state rather
+  /// than congratulating someone whose review is still open (ONB-11).
+  static const onboardingSuccess = '/onboarding/success';
+
+  /// The value of `outcome` that selects the pending-review state.
+  static const pendingReviewOutcome = 'pending';
+
+  /// REQ-1 — the notarisation request wizard. Matches `IntentDestination.notarizeRoute`,
+  /// which ONB-3 reserved and ONB-10 has been routing to.
+  static const requestWizard = '/request/new';
+
+  /// DOC-1's add-document flow, opened from the wizard's first step (`WN-170`).
+  ///
+  /// A child of the wizard's path rather than a sibling: it is a step *inside* making a
+  /// request, and a user who deep-links straight here should arrive with the wizard beneath
+  /// them to go back to.
+  static const addDocument = '/request/new/document';
+
+  /// VID-1 — the pre-join lobby for a notarial session.
+  static const sessionLobby = '/session/lobby';
+
+  /// The lobby for one appointment (`WN-190`).
+  ///
+  /// **A query parameter rather than a path segment**, because the lobby is reachable
+  /// without an appointment — the route, its registry entry and its gate all predate this
+  /// and stay as they are. `SessionLobbyRoute` has always taken an `appointmentId`; the
+  /// router simply never passed one, so its location and readiness checks were skipped for
+  /// every user who arrived.
+  static String sessionLobbyFor(String appointmentId) =>
+      '$sessionLobby?appointmentId=$appointmentId';
+
+  /// VID-2 — the live notarial session.
+  static const sessionLive = '/session/live';
+
+  /// INV-1 — an invitation opened from a link. The token is a path parameter, so a
+  /// universal link maps to a route without a query string a mail client might strip.
+  static const invitation = '/invitation';
+
+  /// INV-1 — the resolved form, with the token.
+  static const invitationWithToken = '/invitation/:token';
+
+  /// SGN-1 — onboarding intent (b). Matches `IntentDestination.signRoute`, which ONB-3
+  /// reserved so the mapping could be proven before the flow existed.
+  static const signing = '/sign';
+
+  /// REQ-2 — payment for a notarisation request.
+  static const requestPayment = '/request/payment';
+
+  /// WIR-14 — the notary's quote for one appointment, and the two ways out of it.
+  static const requestQuote = '/request/quote/:id';
+
+  static String requestQuoteFor(String appointmentId) =>
+      '/request/quote/$appointmentId';
+
+  /// WIR-5 — a notary's booking link. **Not INV-1's signer invitation**: this is a link a
+  /// notary shares so clients can book with them, which is the opposite direction (`WN-048`).
+  static const bookingInvite = '/book/:token';
+
+  /// SET-1 — Settings, and the three screens it leads to.
+  static const settings = '/settings';
+  static const settingsAppearance = '/settings/appearance';
+  static const settingsLanguage = '/settings/language';
+  static const settingsNotifications = '/settings/notifications';
+  static const settingsPrivacy = '/settings/privacy';
+
+  /// DEL-1 — Annex A-2 screen 9, the completion screen.
+  static const deliveryCompleted = '/document/completed';
+
+  /// DEL-1 — the notarized document with its notarial details and verification reference.
+  /// Also NOT-1's deep-link target for "your document is ready".
+  static const notarizedDocument = '/document/notarized';
+
+  /// AUTH-3 — the "Can't get in?" chooser (FR-AU-07).
+  static const recovery = '/login/recovery';
+
+  /// AUTH-3 — reset by email.
+  static const recoveryEmail = '/login/recovery/email';
+
+  /// AUTH-2 — the OTP challenge. Its own route rather than a dialog over sign-in: AC 1
+  /// requires the screen to be single-purpose, and a modal keeps the form behind it in the
+  /// semantics tree for a screen reader to wander back into.
+  static const mfaOtp = '/login/verify';
+
   static const login = '/login';
-  static const register = '/register';
+
+  /// Signing in with an emailed one-time code (`WN-089`).
+  ///
+  /// Nested under `/login` because it is a way *into* the same door, not a separate one —
+  /// and because `RouteRules` already treats everything under `/login` as an auth route.
+  static const loginCode = '/login/code';
+
+  /// NAV-1 — Annex A-2 screen 1. Where intent (d) lands, and the shell's first tab.
   static const home = '/';
+
+  /// NAV-1 — the Documents tab. DOC-2 owns the list; NAV-1 owns the destination.
+  static const documents = '/documents';
+
+  /// NAV-1 — the Notifications tab. NOT-1 owns the content.
+  static const notifications = '/notifications';
+
+  /// NAV-1 — the Help tab. SUP-1 owns the content.
+  static const help = '/help';
+}
+
+/// Remembers a guarded location so FR-AU-04 can return the user to it.
+///
+/// Skips the ways in and Annex A: sign-in is not somewhere to come back to, and onboarding
+/// resumes by step through ONB-11 rather than by path.
+void _recordReturnPath(Ref ref, String location) {
+  if (!ref.read(hasValidSessionProvider)) return;
+  if (RouteRules.isAuthRoute(location)) return;
+  if (RouteRules.isOnboardingScreen(location) ||
+      RouteRules.isSuccess(location)) {
+    return;
+  }
+  ref
+      .read(sessionControllerProvider)
+      .markLocation(ReturnPath(route: RouteRules.path(location)));
+}
+
+/// Claims a tapped notification's destination, if this pass can honour it (FR-NOT-03).
+///
+/// **Only when the gate is already satisfied.** `RouteRules` would answer a link into a
+/// session route, tapped while signed out, by sending the user to sign-in — and the link
+/// would be spent on that bounce, so signing in would land them on Home having lost what
+/// they tapped. Left parked instead, it is claimed by the pass that runs after sign-in,
+/// which is AC4's "redirects through sign-in and resumes the target".
+///
+/// The gate is read, not re-decided: anything past `open` waits for a session and the
+/// router's own rules handle the rest, including the browse-only user who needs the
+/// verification explanation rather than a bounce.
+String? _claimNotificationTap(Ref ref, String location) {
+  final PendingDeepLink holder = ref.read(pendingDeepLinkProvider);
+  final DeepLinkIntent? intent = holder.peek();
+  if (intent == null) return null;
+
+  final ({bool claim, String? redirect}) outcome = deepLinkClaim(
+    intent: intent,
+    isOpenRoute: RouteRegistry.byPath(intent.path)?.gate == RouteGate.open,
+    hasSession: ref.read(hasValidSessionProvider),
+    location: location,
+  );
+  if (outcome.claim) holder.take();
+  return outcome.redirect;
 }
 
 /// Provides the [GoRouter] instance configured with redirect logic
@@ -32,70 +242,649 @@ GoRouter appRouter(Ref ref) {
   // telling GoRouter to re-run its redirect callback.
   final refreshNotifier = ValueNotifier<int>(0);
 
-  ref.listen(authStateProvider, (_, _) {
-    refreshNotifier.value++;
-  });
+  // A tap arrives from the OS, outside any navigation, so nothing else would ask the
+  // redirect to look again.
+  final ValueNotifier<int> tapSignal = ref.read(notificationTapSignalProvider);
+  void onTapSignal() => refreshNotifier.value++;
+  tapSignal.addListener(onTapSignal);
+  ref.onDispose(() => tapSignal.removeListener(onTapSignal));
+
+  // Starts the listener that parks tapped notifications. Read rather than watched: this
+  // provider is app-lived and must not rebuild the router when it resolves.
+  ref.read(notificationTapRouterProvider);
+
   ref.listen(hasCompletedOnboardingProvider, (_, _) {
     refreshNotifier.value++;
   });
+  // AUTH-1: expiry, sign-out and session issuance all re-run the redirect, so a session
+  // ending mid-task moves the user without a screen having to notice.
+  ref.listen(hasValidSessionProvider, (_, _) {
+    refreshNotifier.value++;
+  });
+
+  // ONB-11: the resume point is resolved asynchronously — the vault read is a platform
+  // channel and the server call is a network hop. Re-running the redirect when it lands is
+  // what turns "screen 1 for a moment, then screen 6" into landing on screen 6.
+  ref.listen(onboardingResumeControllerProvider, (_, _) {
+    refreshNotifier.value++;
+  });
+  // WIR-7 — a ChangeNotifier rather than Riverpod state, so it is listened to directly.
+  // Both providers are kept alive, so neither side outlives the other.
+  ref.read(mfaChallengeProvider).addListener(() {
+    refreshNotifier.value++;
+  });
+
+  // ONB-11 — the resume redirect fires **once**, when the resolved point arrives.
+  //
+  // Without this the redirect would be self-defeating: the first pass (before the vault
+  // read and the server call return) has no resume point, so it parks the user on screen
+  // 1 — and screen 1 is an Annex A route, which the "leave them where they are" branch
+  // then protects from every later pass. The user would be pinned to the screen they were
+  // parked on while the answer sat unused.
+  bool resumeApplied = false;
 
   final router = GoRouter(
     initialLocation: AppRoutes.home,
     debugLogDiagnostics: true,
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
-      final isOnboardingDone = ref.read(hasCompletedOnboardingProvider);
-      final authState = ref.read(authStateProvider);
-      final isAuthenticated =
-          !authState.isLoading && authState.value != null;
-      final isOnOnboarding = state.matchedLocation == AppRoutes.onboarding;
-      final isOnLogin = state.matchedLocation == AppRoutes.login;
-      final isOnRegister = state.matchedLocation == AppRoutes.register;
-      final isOnAuthRoute = isOnLogin || isOnRegister;
+      // ONB-11 / FR-ON-RES-01 — every arrival at an Annex A screen is recorded as the
+      // furthest point reached. Done here rather than per screen for the reason FND-4
+      // gives for the support context: a screen that forgets is a user who loses their
+      // place, and the forgetting is invisible until someone's battery dies.
+      _recordOnboardingStep(ref, state.matchedLocation);
 
-      // 1. Not done with onboarding → force onboarding
-      if (!isOnboardingDone) {
-        return isOnOnboarding ? null : AppRoutes.onboarding;
+      // FR-AU-04 — where to come back to if the session ends mid-task (`WN-120`).
+      //
+      // Recorded here for the reason `SessionController.markLocation` gives: "a screen that
+      // forgets is a user who signs back in and lands on the home page having lost their
+      // place". Its own doc said the route shell would call it and nothing did, so the
+      // whole return path was dead.
+      //
+      // Only guarded routes, and only while signed in. A way-in screen is not a place to
+      // return to — recording `/login` would send the user back to sign-in after signing
+      // in — and Annex A has its own resume (ONB-11) which knows about steps rather than
+      // paths.
+      _recordReturnPath(ref, state.matchedLocation);
+
+      // FR-NOT-03 / AC-F-05 — the user tapped a notification. Ahead of the ordinary rules
+      // because it is an explicit destination the user chose, where those rules answer
+      // the question "where should someone who has not chosen end up".
+      final String? tapped = _claimNotificationTap(ref, state.matchedLocation);
+      if (tapped != null) return tapped;
+
+      // The rules themselves live in `RouteRules.resolve`, a pure function (`WN-083`).
+      // This closure keeps only what it must: reading the providers, and latching the
+      // one-shot resume jump. Everything that *decides* is testable without an app.
+      // Peeked rather than taken: `resolve` is a pure function and may decide not to use
+      // it, and a value consumed by a decision that did not happen is a return the user
+      // never got.
+      final String? returnTo = ref
+          .read(sessionControllerProvider)
+          .returnPath
+          ?.route;
+
+      final RouteDecision decision = RouteRules.resolve(
+        location: state.matchedLocation,
+        isOnboardingDone: ref.read(hasCompletedOnboardingProvider),
+        // AUTH-1's session layer, and the only thing the rules consult (D-02, `WN-107`).
+        hasSession: ref.read(hasValidSessionProvider),
+        returnTo: returnTo,
+        resume: ref.read(onboardingResumeControllerProvider).value,
+        resumeApplied: resumeApplied,
+        mfaPending: ref.read(mfaChallengeProvider).isPending,
+      );
+      if (decision.applyResume) resumeApplied = true;
+      // Spent only when it is actually used, so one interruption buys exactly one return.
+      if (returnTo != null && decision.redirect == returnTo) {
+        ref.read(sessionControllerProvider).takeReturnPath();
       }
-
-      // 2. Done with onboarding but still on onboarding page → go to login
-      if (isOnOnboarding) {
-        return isAuthenticated ? AppRoutes.home : AppRoutes.login;
-      }
-
-      // 3. Not authenticated → force login (except register)
-      if (!isAuthenticated) {
-        return isOnAuthRoute ? null : AppRoutes.login;
-      }
-
-      // 4. Authenticated but on auth route → go home
-      if (isOnAuthRoute) {
-        return AppRoutes.home;
-      }
-
-      return null;
+      return decision.redirect;
     },
     routes: [
       GoRoute(
-        path: AppRoutes.onboarding,
-        builder: (context, state) => const OnboardingScreen(),
+        path: AppRoutes.welcome,
+        name: AppRoutes.welcome,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: WelcomeScreen(
+            // Pushed, not `go` — see `stepBack`. A forward step that replaces the stack throws
+            // away whatever entered the flow, and every back button after it has to guess.
+            onGetStarted: () => context.push(AppRoutes.howItWorks),
+            // AUTH-1 owns the sign-in flow; ONB-1 owns only the entry to it.
+            onSignIn: () => context.go(AppRoutes.login),
+            // **Always shown, and the condition it replaced was unsatisfiable.**
+            //
+            // AC 4 scopes this entry to "a returning user without a session", and it was
+            // gated on `hasCompletedOnboardingProvider` to express that. But on a fresh
+            // install the app **cannot tell** a returning user from a new one — the flag is
+            // a local preference, so a reinstall or a new handset reads false for someone
+            // who has had an account for a year. Worse, the flag being true is exactly the
+            // state in which rule 2 above redirects Welcome to `/login` before this builder
+            // runs, so the control appeared only where it could never be seen and was hidden
+            // wherever the user was actually stuck (`WN-082`).
+            //
+            // The costs are not symmetric. A first-time user ignores a subordinate link; a
+            // returning user without one walks five screens or — as ONB-1's own AC 4 note
+            // warns — "makes a second account".
+            showSignIn: true,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.howItWorks,
+        name: AppRoutes.howItWorks,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: HowItWorksScreen(
+            onContinue: () => context.push(AppRoutes.chooseOption),
+            // SF-21: back returns to screen 1 with nothing lost — this screen collects no
+            // input, so "nothing lost" is a property of the screen rather than of a guard.
+            onBack: () => stepBack(context, AppRoutes.welcome),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.chooseOption,
+        name: AppRoutes.chooseOption,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: Consumer(
+            builder: (context, ref, _) => ChooseOptionScreen(
+              selected: ref.watch(onboardingIntentControllerProvider),
+              onChoose: (intent) async {
+                await ref
+                    .read(onboardingIntentControllerProvider.notifier)
+                    .choose(intent);
+                if (context.mounted) context.push(AppRoutes.yourName);
+              },
+              // **Screen 1 is for people opening the app for the first time.** A
+              // user who reached screen 3 by tapping "Sign Up" on the sign-in screen has
+              // already found the app; sending them back to "Let's get started" offers a
+              // tour of a building they are standing in (`WN-112`'s reasoning, applied to
+              // the way out as well as the way in).
+              onBack: () => stepBack(context, AppRoutes.howItWorks),
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.yourName,
+        name: AppRoutes.yourName,
+        pageBuilder: (context, state) =>
+            QPage.hierarchical(context, state, child: const YourNameRoute()),
+      ),
+      GoRoute(
+        path: AppRoutes.yourEmail,
+        name: AppRoutes.yourEmail,
+        pageBuilder: (context, state) =>
+            QPage.hierarchical(context, state, child: const YourEmailRoute()),
+      ),
+      GoRoute(
+        path: AppRoutes.verifyEmail,
+        name: AppRoutes.verifyEmail,
+        pageBuilder: (context, state) =>
+            QPage.hierarchical(context, state, child: const VerifyEmailRoute()),
+      ),
+      // REQ-1 — the destination ONB-3's `notarize` intent has pointed at since ONB-10.
+      // Outside the tabbed shell: the wizard is a task with its own progress indicator,
+      // and a bottom bar mid-way through it invites the user to walk out of what they
+      // are doing (the same rule the registry applies to onboarding).
+      GoRoute(
+        path: AppRoutes.requestWizard,
+        name: AppRoutes.requestWizard,
+        // NFR-REL-05 — `/platform-modules/notarize` pauses new notarizations without a
+        // store release. Anything already in progress is untouched, and the copy says so.
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: FeatureGate(
+            flag: FeatureFlag.notarize,
+            onGetHelp: () => context.go(AppRoutes.help),
+            child: const RequestWizardRoute(),
+          ),
+        ),
+        routes: <RouteBase>[
+          GoRoute(
+            path: 'document',
+            name: AppRoutes.addDocument,
+            pageBuilder: (context, state) => QPage.hierarchical(
+              context,
+              state,
+              child: AddDocumentRoute(
+                onBack: () => _leave(context, AppRoutes.requestWizard),
+                // Popped **with** the result, so the wizard receives it from `push` rather
+                // than reading it out of a provider the flow would have to keep in step.
+                onAdded: (IntakeCompleted added) =>
+                    context.canPop() ? context.pop(added) : null,
+              ),
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: AppRoutes.sessionLive,
+        name: AppRoutes.sessionLive,
+        pageBuilder: (context, state) {
+          // **Read once.** Two expressions that must agree is the shape that let a
+          // disabled button and its stated reason drift apart (`WN-184`); the room name
+          // is derived from the ticket rather than re-extracted beside it.
+          //
+          // Carried as `extra` rather than in the path because a join token is a
+          // capability, and a capability does not belong in a URL that gets logged,
+          // restored and shared (SEC-03).
+          final Object? extra = state.extra;
+          final ({JoinTicket ticket, String appointmentId})? handoff =
+              extra is ({JoinTicket ticket, String appointmentId})
+              ? extra
+              : null;
+          final JoinTicket? ticket = handoff?.ticket;
+          return QPage.hierarchical(
+            context,
+            state,
+            child: FeatureGate(
+              flag: FeatureFlag.sessions,
+              onGetHelp: () => context.go(AppRoutes.help),
+              child: NotarialSessionRoute(
+                ticket: ticket,
+                appointmentId: handoff?.appointmentId,
+              ),
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.sessionLobby,
+        name: AppRoutes.sessionLobby,
+        // The video session's switch is `/platform-modules/appointments` — the nearest
+        // honest one, since no LiveKit flag exists and with bookings off there is no
+        // session to join (`WN-063`).
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: FeatureGate(
+            flag: FeatureFlag.sessions,
+            onGetHelp: () => context.go(AppRoutes.help),
+            child: SessionLobbyRoute(
+              // Null when the lobby is opened on its own, which is the shape it was
+              // written for and still supports.
+              appointmentId: state.uri.queryParameters['appointmentId'],
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.invitationWithToken,
+        name: AppRoutes.invitationWithToken,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: InvitationRoute(token: state.pathParameters['token'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.invitation,
+        name: AppRoutes.invitation,
+        // No token: the user reached the invitation entry without one — usually a
+        // truncated link. Resolved as invalid rather than left blank.
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const InvitationRoute(token: ''),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.signing,
+        name: AppRoutes.signing,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: SigningHoldingScreen(
+            onNotarizeInstead: () => context.go(AppRoutes.requestWizard),
+            onGetHelp: () => context.go(AppRoutes.help),
+            onBack: () => _leave(context, AppRoutes.home),
+          ),
+        ),
+      ),
+      // WIR-14 — behind the same flag as the wizard: a quote whose Accept leads to a
+      // paused payment step would be a dead end (NFR-REL-05).
+      GoRoute(
+        path: AppRoutes.requestQuote,
+        name: AppRoutes.requestQuote,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: FeatureGate(
+            flag: FeatureFlag.notarize,
+            onGetHelp: () => context.go(AppRoutes.help),
+            child: BookingQuoteRoute(
+              appointmentId: state.pathParameters['id'] ?? '',
+              onBack: () => context.go(AppRoutes.documents),
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.requestPayment,
+        name: AppRoutes.requestPayment,
+        // NFR-REL-05 — the payment provider is a risk-bearing feature the platform can
+        // switch off without a store release (`/platform-modules/payments`).
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: FeatureGate(
+            flag: FeatureFlag.payments,
+            onGetHelp: () => context.go(AppRoutes.help),
+            child: const PaymentRoute(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.bookingInvite,
+        name: AppRoutes.bookingInvite,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: BookingInviteRoute(
+            token: state.pathParameters['token'],
+            onFindNotary: () => context.go(AppRoutes.requestWizard),
+            onBack: () => context.go(AppRoutes.home),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settings,
+        name: AppRoutes.settings,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: SettingsRoute(
+            onAppearance: () => context.push(AppRoutes.settingsAppearance),
+            onLanguage: () => context.push(AppRoutes.settingsLanguage),
+            onNotifications: () =>
+                context.push(AppRoutes.settingsNotifications),
+            onPrivacy: () => context.push(AppRoutes.settingsPrivacy),
+            // FND-4's channel, not a second one: SET-1's "Contact us" and the persistent
+            // support affordance must reach the same place, or the hotline changes in one
+            // and not the other.
+            onContact: () => context.go(AppRoutes.help),
+            // **Pushed, so back returns here.** `go` replaces the stack, which left the
+            // identity screen with nowhere to go back to — and its fallback walked the
+            // user into onboarding. Settings is somewhere you come back from.
+            onVerifyIdentity: () => context.push(AppRoutes.identityIntro),
+            onBack: () => context.go(AppRoutes.home),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsAppearance,
+        name: AppRoutes.settingsAppearance,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: AppearanceRoute(
+            onBack: () => _leave(context, AppRoutes.settings),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsLanguage,
+        name: AppRoutes.settingsLanguage,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: LanguageRoute(
+            onBack: () => _leave(context, AppRoutes.settings),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsNotifications,
+        name: AppRoutes.settingsNotifications,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: NotificationPreferencesRoute(
+            onBack: () => _leave(context, AppRoutes.settings),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsPrivacy,
+        name: AppRoutes.settingsPrivacy,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: PrivacyRoute(
+            onContact: () => context.go(AppRoutes.help),
+            onBack: () => _leave(context, AppRoutes.settings),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.deliveryCompleted,
+        name: AppRoutes.deliveryCompleted,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: CompletionRoute(
+            onViewDocument: () => context.go(AppRoutes.notarizedDocument),
+            onBackToHome: () => context.go(AppRoutes.home),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.notarizedDocument,
+        name: AppRoutes.notarizedDocument,
+        // `extra` when the user came from the completion screen; resolved from the
+        // delivered list when a notification deep-linked here across a cold start, where
+        // no object can travel with the route (FR-NOT-03).
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: NotarizedDocumentLanding(
+            document: state.extra is NotarizedDocument
+                ? state.extra! as NotarizedDocument
+                : null,
+            onBack: () => context.go(AppRoutes.documents),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.identityIntro,
+        name: AppRoutes.identityIntro,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const IdentityIntroRoute(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.idCapture,
+        name: AppRoutes.idCapture,
+        pageBuilder: (context, state) =>
+            QPage.hierarchical(context, state, child: const IdCaptureRoute()),
+      ),
+      GoRoute(
+        path: AppRoutes.liveness,
+        name: AppRoutes.liveness,
+        pageBuilder: (context, state) =>
+            QPage.hierarchical(context, state, child: const LivenessRoute()),
+      ),
+      GoRoute(
+        path: AppRoutes.onboardingSuccess,
+        name: AppRoutes.onboardingSuccess,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: SuccessRoute(
+            outcome:
+                state.uri.queryParameters['outcome'] ==
+                    AppRoutes.pendingReviewOutcome
+                ? OnboardingOutcome.pendingReview
+                : OnboardingOutcome.verified,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.recovery,
+        name: AppRoutes.recovery,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const RecoveryRouteScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.recoveryEmail,
+        name: AppRoutes.recoveryEmail,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const RecoveryEmailRoute(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.mfaOtp,
+        name: AppRoutes.mfaOtp,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: OtpRoute(email: state.uri.queryParameters['email']),
+        ),
       ),
       GoRoute(
         path: AppRoutes.login,
-        builder: (context, state) => const LoginScreen(),
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: LoginScreen(
+            initialEmail: state.uri.queryParameters['email'] ?? '',
+          ),
+        ),
       ),
       GoRoute(
-        path: AppRoutes.register,
-        builder: (context, state) => const RegisterScreen(),
+        path: AppRoutes.loginCode,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: SignInCodeRoute(
+            email: state.uri.queryParameters['email'] ?? '',
+          ),
+        ),
       ),
-      GoRoute(
-        path: AppRoutes.home,
-        builder: (context, state) => const HomeScreen(),
+      // NAV-1 — the tabbed app. The bar and FND-4's support affordance are inherited by
+      // construction (FR-NAV-03): a screen added inside this branch cannot forget them,
+      // which is the difference between a rule and a convention.
+      //
+      // **`StatefulShellRoute`, not `ShellRoute`** (`WN-161`). A plain shell puts all four
+      // tabs in one navigator, so switching disposed the screen being left and rebuilt the
+      // one arriving: measured at three builds and two disposals for a Home → Documents →
+      // Home round trip. Every visit re-loaded the dashboard's two Lottie mascots and
+      // re-ran the notification inbox's spinner, so the content arrived *after* the
+      // transition — reported as the page changing before its content caught up. Branches
+      // are built once and kept, so the screen is already there when it slides in.
+      StatefulShellRoute(
+        builder:
+            (
+              BuildContext context,
+              GoRouterState state,
+              StatefulNavigationShell shell,
+            ) => QAppShell(location: state.matchedLocation, child: shell),
+        // The transition lives here rather than on the routes, because switching tabs is no
+        // longer a route change — it is a change of which kept-alive branch is in front.
+        navigatorContainerBuilder:
+            (
+              BuildContext context,
+              StatefulNavigationShell shell,
+              List<Widget> children,
+            ) => QBranchSlider(
+              currentIndex: shell.currentIndex,
+              children: children,
+            ),
+        branches: <StatefulShellBranch>[
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.home,
+                name: AppRoutes.home,
+                pageBuilder: (context, state) =>
+                    QPage.branch(state, child: const HomeRoute()),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.documents,
+                name: AppRoutes.documents,
+                pageBuilder: (context, state) => QPage.branch(
+                  state,
+                  child: DocumentListRoute(
+                    onGetHelp: () => context.go(AppRoutes.help),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.notifications,
+                name: AppRoutes.notifications,
+                pageBuilder: (context, state) => QPage.branch(
+                  state,
+                  child: NotificationCentreRoute(
+                    // FR-NOT-03 — a tapped notification's target is a **registry path**, already
+                    // validated by `PushPayload.destination()`. The router still applies its own
+                    // redirect, so a deep link into a gated screen while signed out resumes
+                    // through sign-in rather than bypassing it (FR-NAV-05).
+                    onFollowDeepLink: (String path) => context.go(path),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.help,
+                name: AppRoutes.help,
+                pageBuilder: (context, state) => QPage.branch(
+                  state,
+                  child: HelpRoute(
+                    // FR-SUP-04 — the screen the user came from, so its help is offered first.
+                    // Read from the query rather than from history: a deep link into Help and a
+                    // tap from a screen must behave the same way.
+                    fromPath: state.uri.queryParameters['from'],
+                    // FR-SUP-05's refresher opens ONB-2's approved screen, not a second copy.
+                    onRefresher: () => context.go(AppRoutes.howItWorks),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+    // Wording and layout unchanged — LOC-1 only moved the string out of the source
+    // (NFR-LOC-01). The shared error surface, its plain-language copy (FR-GEN-05) and
+    // its forward path (SF-26) belong to FND-6; the registry belongs to NAV-1.
+    // FND-4: every navigation reports the route into the support context, so chat opens
+    // knowing where the user is without asking them (FR-SUP-03). Done here rather than
+    // per screen — a screen that forgets is a support conversation that starts with
+    // "which page are you on?".
+    observers: <NavigatorObserver>[
+      _SupportContextObserver(
+        () => ref.read(supportContextControllerProvider.notifier),
       ),
     ],
     errorBuilder: (context, state) => Scaffold(
       body: Center(
-        child: Text('Page not found: ${state.uri}'),
+        child: Text(context.l10n.routeNotFound(state.uri.toString())),
       ),
     ),
   );
@@ -106,4 +895,69 @@ GoRouter appRouter(Ref ref) {
   });
 
   return router;
+}
+
+/// Records an Annex A arrival as onboarding progress (ONB-11, FR-ON-RES-01).
+///
+/// Deferred by a microtask for the reason [_SupportContextObserver] gives: `redirect` runs
+/// during the navigator's build, and a provider mutation inside a build lets two watchers
+/// see different states in the same frame. Nothing depends on this being synchronous —
+/// it is read on the *next* launch.
+void _recordOnboardingStep(Ref ref, String location) {
+  final OnboardingStep? step = OnboardingStep.forRoute(location);
+  if (step == null) return;
+  Future<void>.microtask(
+    () => ref.read(onboardingResumeControllerProvider.notifier).record(step),
+  );
+}
+
+/// Reports each route into the FND-4 support context (FR-SUP-03).
+///
+/// A `NavigatorObserver` rather than a per-screen call: FND-4's rule is that screens
+/// inherit support coverage rather than opting into it, and the same applies to the
+/// context that makes the coverage useful.
+class _SupportContextObserver extends NavigatorObserver {
+  _SupportContextObserver(this._controller);
+
+  final SupportContextController Function() _controller;
+
+  void _report(Route<dynamic>? route) {
+    final String? name = route?.settings.name;
+    if (name == null || name.isEmpty) return;
+    // Deferred by one microtask. `didPush` fires *during* the navigator's build, and
+    // Riverpod refuses a provider mutation inside a build for good reason — two widgets
+    // watching the same provider could otherwise see different states in one frame.
+    // The support context has no reason to be set synchronously with the frame.
+    Future<void>.microtask(() => _controller().enterRoute(name));
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _report(route);
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _report(previousRoute);
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      _report(newRoute);
+}
+
+/// Leaves a pushed screen the way it arrived (`WN-159`).
+///
+/// **Pop when there is something to pop.** These screens are reached by `push`, so the
+/// route beneath is the one the user came from and popping returns them there — the same
+/// thing the back-swipe does, so the control and the gesture agree.
+///
+/// The fallback matters as much: a screen can also be arrived at cold, by a deep link or a
+/// notification tap, and there is then nothing beneath it. `go` to the stated home is what
+/// makes the Back control honest in that case rather than dead — SF-26 again, which
+/// `WN-132` had to fix on this very screen.
+void _leave(BuildContext context, String fallback) {
+  if (context.canPop()) {
+    context.pop();
+    return;
+  }
+  context.go(fallback);
 }

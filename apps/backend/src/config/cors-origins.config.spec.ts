@@ -3,8 +3,8 @@ import { parseCorsOrigins } from "./cors-origins.config"
 describe("parseCorsOrigins", () => {
 	it("trims valid origins without changing their order", () => {
 		expect(
-			parseCorsOrigins(" https://app.example.com , http://localhost:3001 ", "development")
-		).toEqual(["https://app.example.com", "http://localhost:3001"])
+			parseCorsOrigins(" https://app.example.com , http://localhost:3201 ", "development")
+		).toEqual(["https://app.example.com", "http://localhost:3201"])
 	})
 
 	it("rejects empty origin entries from stray commas", () => {
@@ -26,8 +26,8 @@ describe("parseCorsOrigins", () => {
 	})
 
 	it("allows non-https origins outside production for local development", () => {
-		expect(parseCorsOrigins("http://localhost:3001", "development")).toEqual([
-			"http://localhost:3001",
+		expect(parseCorsOrigins("http://localhost:3201", "development")).toEqual([
+			"http://localhost:3201",
 		])
 	})
 })

@@ -1,0 +1,402 @@
+import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
+import 'package:mobile/features/session/data/ien_signing_client.dart';
+import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
+import 'package:mobile/features/documents/data/document_file_reader.dart';
+import 'package:mobile/services/api/api_client.dart';
+import 'package:path_provider/path_provider.dart';
+import 'dart:io';
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import 'package:mobile/services/storage/secure_storage_service.dart';
+import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/documents/data/document_list_cache.dart';
+import 'package:mobile/features/documents/domain/document_status.dart';
+import 'package:mobile/features/documents/data/document_uploader.dart';
+import 'package:mobile/features/documents/data/upload_manager.dart';
+import 'package:mobile/features/documents/data/http_document_source.dart';
+import 'package:mobile/features/documents/data/resumable_uploader.dart';
+import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/documents/domain/document_preview.dart';
+import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
+import 'package:mobile/features/documents/presentation/screens/document_preview_screen.dart';
+
+part 'document_list_route.g.dart';
+
+/// The vault the cached list sits in. Its own provider so tests can substitute one and so
+/// the namespace separation from AUTH-1's `auth_` keys stays visible (SEC-02).
+@Riverpod(keepAlive: true)
+SecureKeyValueStore documentCacheStorage(Ref ref) =>
+    const FlutterSecureKeyValueStore(qSecureStorage);
+
+/// Where documents are read from (WIR-13). The union of appointments and quicksign
+/// projects — neither route alone answers "what have I sent you?".
+@Riverpod(keepAlive: true)
+DocumentSource documentSource(Ref ref) =>
+    HttpDocumentSource(ref.watch(dioProvider));
+
+/// The upload transport (WIR-12, then BEN-5).
+///
+/// **Resumable now.** WIR-12 wired the single-shot route because that was the only one
+/// there was, and DOC-1's manager passed an offset that was ignored (`WN-042`). BEN-5
+/// added the chunked route set, so an interrupted upload continues from what the server
+/// actually holds rather than starting again.
+@Riverpod(keepAlive: true)
+DocumentUploader documentUploader(Ref ref) =>
+    ResumableDocumentUploader(ref.watch(dioProvider));
+
+/// DOC-1's upload manager, finally constructed.
+///
+/// It was built at DOC-1 and never wired, because the uploader it needs refused — the same
+/// shape as WIR-1's notary directory: a screen whose other states had never rendered. One
+/// manager app-wide, so a queued upload survives leaving the screen that started it.
+@Riverpod(keepAlive: true)
+UploadManager uploadManager(Ref ref) {
+  final UploadManager manager = UploadManager(
+    uploader: ref.watch(documentUploaderProvider),
+    connectivity: ref.watch(connectivityMonitorProvider),
+  );
+  ref.onDispose(manager.dispose);
+  return manager;
+}
+
+@Riverpod(keepAlive: true)
+DocumentListCache documentListCache(Ref ref) =>
+    DocumentListCache(ref.watch(documentCacheStorageProvider));
+
+/// The list, from the server when it can be reached and from the cache otherwise
+/// (FR-DOC-09, NFR-OFF-04).
+///
+/// **The cache is read first, always.** Waiting for a network round trip before showing
+/// anything means a spinner on every launch, and on a slow connection that spinner *is*
+/// the offline experience. The cached rows appear immediately, marked stale; the server's
+/// answer replaces them when it arrives.
+@Riverpod(keepAlive: true)
+class DocumentListController extends _$DocumentListController {
+  @override
+  Future<DocumentList> build() async {
+    final DocumentList? cached = await ref
+        .read(documentListCacheProvider)
+        .read();
+
+    // No cache and no transport: an empty list is *not* the answer. "No documents yet"
+    // shown to someone who has simply never been online is a confident lie, so the list
+    // is empty-and-stale, which renders the offline notice rather than the empty state.
+    // WIR-13 — the server's list replaces the cache when it produces something, and is
+    // fetched **after** the cache is returned so the screen never waits on a round trip
+    // (FR-DOC-09). A failed fetch leaves the cached rows exactly as they were.
+    unawaited(refresh());
+
+    return cached ??
+        const DocumentList(documents: <DocumentSummary>[], isStale: true);
+  }
+
+  /// Fetches from the server and replaces the cache.
+  ///
+  /// **A fetch that produced nothing does not replace anything.** Both halves of the source
+  /// fail independently, so an empty result can mean "you have no documents" or "both
+  /// requests failed" — and overwriting a good cache with the second would delete the
+  /// user's list from the screen they are looking at.
+  ///
+  /// **Keeping the rows is not the same as keeping the claim** (QA-DOC-2 F2). Guarding the
+  /// rows was right and stays; what went with them was `isStale`, the one field whose job
+  /// is to say the list may be out of date. `isStale` is set in exactly four places, and
+  /// the only one that can fire while the app is open is `HttpDocumentSource` reporting
+  /// that every source failed — which is precisely the answer this branch discarded. So a
+  /// connection lost with the list on screen left it looking freshly fetched: no "last
+  /// updated" anywhere, on the Documents tab or on Home, which reads the same flag
+  /// (`home_route.dart`, QA-HOME-1 AC3). Watched on a real phone at 14:55, pulling to
+  /// refresh in airplane mode.
+  Future<void> refresh() async {
+    final DocumentList fresh = await ref.read(documentSourceProvider).fetch();
+    if (fresh.documents.isEmpty &&
+        (state.value?.documents.isNotEmpty ?? false)) {
+      // **Only the source gets to say the fetch failed.** An empty result is ambiguous on
+      // the rows alone, which is why `_safely` reports it: `isStale` distinguishes "every
+      // route failed" from "the server says you have none". Marking the list stale on the
+      // second would put a "saved earlier" notice over a list the server had just
+      // confirmed.
+      final DocumentList current = state.value!;
+      if (fresh.isStale && !current.isStale) {
+        state = AsyncData<DocumentList>(
+          DocumentList(
+            documents: current.documents,
+            // The last time the server actually answered, which is what the notice reads
+            // to say how old these rows are. `fresh.retrievedAt` is null here by design.
+            retrievedAt: current.retrievedAt,
+            isStale: true,
+          ),
+        );
+      }
+      return;
+    }
+    state = AsyncValue<DocumentList>.data(fresh);
+    await ref.read(documentListCacheProvider).save(fresh);
+  }
+
+  /// Renames a document, in the list the user is looking at (FR-DOC-08 AC 3).
+  ///
+  /// **The list updates before the server is told.** The criterion says the new title
+  /// appears "immediately", and a round trip on a slow connection is not immediate. The
+  /// cache is rewritten too, so the new name survives a relaunch rather than reverting to
+  /// the old one the next time the app opens — which would look like the rename having
+  /// silently failed.
+  Future<void> rename(String id, String title) async {
+    final DocumentList? current = state.value;
+    if (current == null) return;
+
+    final DocumentList next = DocumentList(
+      documents: <DocumentSummary>[
+        for (final DocumentSummary document in current.documents)
+          if (document.id == id)
+            DocumentSummary(
+              id: document.id,
+              title: title,
+              status: document.status,
+              reference: document.reference,
+              updatedAt: document.updatedAt,
+            )
+          else
+            document,
+      ],
+      retrievedAt: current.retrievedAt,
+      isStale: current.isStale,
+    );
+    state = AsyncData(next);
+    await ref.read(documentListCacheProvider).save(next);
+  }
+
+  /// Removes a document from the list. Called **only** after SF-24's confirmation.
+  Future<void> remove(String id) async {
+    final DocumentList? current = state.value;
+    if (current == null) return;
+
+    final DocumentList next = DocumentList(
+      documents: current.documents
+          .where((DocumentSummary d) => d.id != id)
+          .toList(),
+      retrievedAt: current.retrievedAt,
+      isStale: current.isStale,
+    );
+    state = AsyncData(next);
+    await ref.read(documentListCacheProvider).save(next);
+  }
+
+  /// Records what the server said, and caches it for the next launch.
+  Future<void> accept(List<DocumentSummary> documents) async {
+    final DocumentList list = DocumentList(
+      documents: documents,
+      retrievedAt: DateTime.now(),
+    );
+    await ref.read(documentListCacheProvider).save(list);
+    state = AsyncData(list);
+  }
+}
+
+/// The Documents tab (NAV-1's second destination).
+class DocumentListRoute extends ConsumerWidget {
+  const DocumentListRoute({super.key, required this.onGetHelp});
+
+  final VoidCallback onGetHelp;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<DocumentList> list = ref.watch(
+      documentListControllerProvider,
+    );
+
+    return list.when(
+      // FR-GEN-09 — never an unexplained blank, even for the moment a vault read takes.
+      loading: () => QLoadingView.standard(context),
+      error: (Object _, StackTrace _) => const DocumentListScreen(
+        // A failed cache read is not a failed list: the user has no documents *that we
+        // know of*, which is the stale-empty state rather than an error surface.
+        list: DocumentList(documents: <DocumentSummary>[], isStale: true),
+        onOpen: _ignore,
+        onGetHelp: _ignore,
+      ),
+      data: (DocumentList value) => DocumentListScreen(
+        list: value,
+        // **The refetch the tabs used to get by accident** (`WN-183`). `WN-161` keeps each
+        // tab alive, which removed the rebuild that happened to refetch on every switch;
+        // this is the deliberate replacement.
+        onRefresh: () =>
+            ref.read(documentListControllerProvider.notifier).refresh(),
+        onOpen: (DocumentSummary document) {
+          // **A quote is not a preview** (`WN-179`). Every other row opens DOC-3's viewer;
+          // a quoted row opens the price, because that is the thing the row is telling the
+          // user about and the only reason it asked to be tapped.
+          if (document.status == PlainStatus.quoteReady) {
+            context.push(AppRoutes.requestQuoteFor(document.id));
+            return;
+          }
+          // **The session is running now** (`WN-190`). Opening DOC-3's viewer here shows
+          // the user their own document while the notary sits in an empty room; the lobby
+          // is the only destination that answers what the row is telling them.
+          if (document.status == PlainStatus.sessionLive) {
+            context.push(AppRoutes.sessionLobbyFor(document.id));
+            return;
+          }
+          _openPreview(context, ref, document);
+        },
+        onGetHelp: (DocumentSummary _) => onGetHelp(),
+      ),
+    );
+  }
+
+  /// Fetches the stored file and hands it to the phone (`WN-241`).
+  ///
+  /// **The same shape the session uses**, and for the same reasons: the file route is
+  /// bearer-guarded, so an address given to the operating system arrives without the token
+  /// and is refused — the bytes have to come through the app. And the system sheet is
+  /// already where reading, saving and sharing live, so there is nothing to build beside
+  /// it.
+  ///
+  /// Throws on failure rather than reporting it. The preview screen owns the control that
+  /// started this and is where the sentence belongs; swallowing it here would leave a
+  /// button that had plainly done nothing.
+  static Future<void> _openDocumentFile(
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final AppointmentSigning read = await ref
+        .read(ienSigningReaderProvider)
+        .read(document.id);
+    final String? fileId = read.documentFileId;
+    if (fileId == null || fileId.isEmpty) {
+      // Nothing stored against the appointment yet. Refusing here means the screen says
+      // "not available" rather than showing a failed request the user cannot act on.
+      throw FailureMapper.of(FailureKind.notFound);
+    }
+
+    // **The sealed PDF once it exists, never the file that went in** (`WN-243`). This
+    // always fetched `/files/{id}` — the document as uploaded — so a row reading
+    // "Notarized" opened an instrument with no seal, no stamp and no signatures on it,
+    // which for a notarisation product is showing the user the wrong document. The roster
+    // is the authority on whether the sealed copy exists; while it does not, the original
+    // is the honest thing to show.
+    //
+    // **No silent fallback the other way.** The sealed fetch is gated — a client may owe a
+    // certified-true-copy approval (`WN-232`) — and swapping in the unsealed file under a
+    // refusal would tell them they are looking at the notarized document when they are
+    // not. The refusal carries its own remedy and is allowed to surface.
+    final MeetingDocumentSigners roster = await ref
+        .read(ienSigningClientProvider)
+        .signers(meetingId: document.id, documentId: fileId);
+
+    final bool sealed = roster.notarizedPdfReady;
+    final List<int> bytes = sealed
+        ? await ref
+              .read(ienSigningClientProvider)
+              .notarizedPdf(meetingId: document.id, documentId: fileId)
+        : await DocumentFileReader(ref.read(dioProvider)).bytes(fileId);
+
+    // App-private, never the shared Documents folder: a notarised instrument readable by
+    // every app on the device is the rule `HttpNotarizedDocumentDownloader` keeps.
+    final Directory root = await getApplicationDocumentsDirectory();
+    final Directory folder = Directory('${root.path}/documents');
+    if (!folder.existsSync()) folder.createSync(recursive: true);
+    // Distinct names: a sealed copy arriving after an unsealed view must not be hidden
+    // behind a cached file of the same name.
+    final File file = File(
+      '${folder.path}/$fileId${sealed ? '-notarized' : ''}.pdf',
+    );
+    await file.writeAsBytes(bytes, flush: true);
+
+    await ref
+        .read(shareSheetProvider)
+        .shareFile(file.path, title: document.title);
+  }
+
+  static void _ignore(DocumentSummary _) {}
+
+  /// Withdraws a request, then shows the user what the server now says (QA-DOC-2 F4).
+  ///
+  /// **The list is refreshed rather than edited.** Cancelling does not remove the row, it
+  /// sets its status to `cancelled` — so the honest outcome is the row still there, reading
+  /// "Cancelled", which is what the confirmation now promises. Removing it locally first
+  /// would show the user the old lie for as long as the round trip took, and then put the
+  /// row back.
+  static Future<void> _withdraw(
+    BuildContext context,
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final NavigatorState navigator = Navigator.of(context);
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(context);
+    final String failed = context.l10n.docWithdrawFailed;
+
+    try {
+      await ref.read(requestClientProvider).cancelReviewRequest(document.id);
+    } on Object {
+      // **Says so, and stays put.** The endpoint refuses a request that has already moved
+      // on — an ENP may have claimed it between the list being fetched and the button
+      // being pressed — and popping back to a list that still shows the document with no
+      // explanation is how a user concludes the app ignored them.
+      messenger?.showSnackBar(SnackBar(content: Text(failed)));
+      return;
+    }
+
+    await ref.read(documentListControllerProvider.notifier).refresh();
+    navigator.pop();
+  }
+
+  /// DOC-3's preview, over the list rather than as a tab.
+  ///
+  /// A pushed route, so Back returns to the list with the scroll position and the search
+  /// query intact — a user who opens the wrong document out of twelve should not have to
+  /// find their place again.
+  void _openPreview(
+    BuildContext context,
+    WidgetRef ref,
+    DocumentSummary document,
+  ) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => DocumentPreviewScreen(
+          document: PreviewDocument(
+            id: document.id,
+            title: document.title,
+            // Still none: rendering a PDF's pages in-app is a separate job. The screen no
+            // longer stops there, though — see `onOpen`.
+            pageCount: 1,
+          ),
+          // **Only where the file can be found.** The list is three lists — appointments,
+          // review requests and quicksign projects — and their ids are not
+          // interchangeable. An appointment's document is reachable through its
+          // attachments; the others are not, and are left with the honest panel rather
+          // than a control that would fail (`WN-241`).
+          onOpen: document.kind == DocumentRowKind.appointment
+              ? () => _openDocumentFile(ref, document)
+              : null,
+          onBack: () => Navigator.of(context).pop(),
+          onRename: (String title) => ref
+              .read(documentListControllerProvider.notifier)
+              .rename(document.id, title),
+          // **Told to the server, not only to the list** (QA-DOC-2 F4).
+          //
+          // This removed the row locally and wrote the shortened list to the cache, and
+          // nothing else. The app makes no DELETE request anywhere, so the document stayed
+          // exactly where it was and came back on the next refresh — under a confirmation
+          // that had just said "This cannot be undone". Watched on a real phone: five
+          // rows, withdraw one, four rows, pull, five rows.
+          //
+          // Only a review request can be withdrawn, and only by its own client: `cancel`
+          // refuses anyone else and refuses a request past `open`, `pending` or
+          // `quote_sent`. An appointment or quicksign row gets no control at all.
+          onDelete: document.kind == DocumentRowKind.reviewRequest
+              ? () => _withdraw(context, ref, document)
+              : null,
+          onGetHelp: onGetHelp,
+        ),
+      ),
+    );
+  }
+}

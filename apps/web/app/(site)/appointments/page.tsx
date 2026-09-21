@@ -15,6 +15,7 @@ import { Skeleton } from "@/core/components/ui/skeleton"
 import { AppointmentsUploadsRedirect } from "@/features/appointments/components/appointments-uploads-redirect"
 import { NotarizationHubContent } from "@/features/appointments/components/notarization-hub-content"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
+import { resolveModuleAvailability } from "@/features/dashboard/server/module-availability"
 
 export const metadata: Metadata = {
 	title: "Appointments",
@@ -22,7 +23,9 @@ export const metadata: Metadata = {
 
 export default async function AppointmentsPage() {
 	const initialProfile = await loadSessionBootstrap()
-	const moduleEnabled = initialProfile?.appointmentsModuleEnabled === true
+	const availability = resolveModuleAvailability(initialProfile, "appointmentsModuleEnabled")
+	const moduleEnabled = availability === "enabled"
+	const availabilityUnknown = availability === "unknown"
 
 	return (
 		<div className="w-full space-y-4">
@@ -31,7 +34,9 @@ export default async function AppointmentsPage() {
 				description={
 					moduleEnabled
 						? "Manage your notarization schedule in one place. View upcoming sessions, track appointments, and manage document upload requests with ease."
-						: "Appointments are temporarily paused on this platform."
+						: availabilityUnknown
+							? "We could not load your account just now."
+							: "Appointments are temporarily paused on this platform."
 				}
 				actions={
 					moduleEnabled ? undefined : (
@@ -52,10 +57,11 @@ export default async function AppointmentsPage() {
 			) : (
 				<Card>
 					<CardHeader>
-						<CardTitle>Appointments paused</CardTitle>
+						<CardTitle>{availabilityUnknown ? "We could not load this page" : "Appointments paused"}</CardTitle>
 						<CardDescription>
-							Appointments will resume once Electronic Notaries Public (ENPs) are accredited by the
-							Supreme Court. You can continue using other features in the meantime.
+							{availabilityUnknown
+								? "We could not reach your account just now, so we cannot tell whether this is available. This is usually temporary — please try again."
+								: "Appointments will resume once Electronic Notaries Public (ENPs) are accredited by the Supreme Court. You can continue using other features in the meantime."}
 						</CardDescription>
 					</CardHeader>
 					<CardContent>

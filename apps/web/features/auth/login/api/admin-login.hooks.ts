@@ -38,7 +38,7 @@ export function useAdminLoginMutation() {
 				const message = error instanceof Error ? error.message : String(error)
 				if (/fetch failed|ECONNREFUSED|Failed to fetch|NetworkError|network/i.test(message)) {
 					throw new Error(
-						"Cannot reach the auth server. Make sure the backend is running (port 3080)."
+						"Cannot reach the auth server. Make sure the backend is running (port 3200)."
 					)
 				}
 				throw new Error(message || "Sign-in failed.")
@@ -47,7 +47,7 @@ export function useAdminLoginMutation() {
 				const message = result.error.message ?? ""
 				if (/fetch failed|ECONNREFUSED|Failed to fetch|NetworkError|network/i.test(message)) {
 					throw new Error(
-						"Cannot reach the auth server. Make sure the backend is running (port 3080)."
+						"Cannot reach the auth server. Make sure the backend is running (port 3200)."
 					)
 				}
 				throw new Error(
