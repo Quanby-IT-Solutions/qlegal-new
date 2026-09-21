@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt } from "drizzle-orm"
 
 import type {
 	CreateTokenPurchaseResult,
@@ -24,6 +24,7 @@ import {
 	paymentIntents,
 	sessionRoomGuests,
 	sessionRooms,
+	subOrgs,
 	users,
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
@@ -82,6 +83,7 @@ import {
 	tokensToCreditFromPurchaseAmount,
 	type SessionTokenDebit,
 } from "./lib/token-purchase"
+import { resolveEnpSessionWalletWorkspace } from "./lib/resolve-enp-session-wallet-workspace"
 import { assertAndRecordTokenPurchaseSupplementAcknowledgement } from "./lib/token-purchase-supplement"
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -1263,7 +1265,6 @@ export class TokensService {
 				appointmentPurpose: appointments.appointmentPurpose,
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
-				workspaceSubOrgId: appointments.workspaceSubOrgId,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -1273,9 +1274,10 @@ export class TokensService {
 			return { charged: false, totalTokens: 0, availableTokens: 0, tokenDebt: 0 }
 		}
 
-		const workspaceSubOrgId =
-			row.workspaceSubOrgId?.trim() ||
-			(await this.resolvePersonalWorkspaceSubOrgId(row.enpUserId))
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			appointmentId,
+			row.enpUserId
+		)
 
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
 		if (computed.alreadyCharged) {
@@ -2368,19 +2370,35 @@ export class TokensService {
 		return this.resolvePersonalWorkspaceSubOrgId(ctx.userId)
 	}
 
+	/**
+	 * ENP session wallet for an appointment: firm stamp → firm wallet; otherwise ENP personal.
+	 * Ignores client personal stamps so lobby/charge do not read an empty wallet.
+	 */
 	private async resolveWorkspaceForAppointment(
 		appointmentId: string | null | undefined,
-		userId: string
+		enpUserId: string
 	): Promise<string> {
+		let stampedWorkspaceSubOrgId: string | null = null
+		let stampedKind: string | null = null
 		if (appointmentId) {
 			const [row] = await db
-				.select({ workspaceSubOrgId: appointments.workspaceSubOrgId })
+				.select({
+					workspaceSubOrgId: appointments.workspaceSubOrgId,
+					kind: subOrgs.kind,
+				})
 				.from(appointments)
+				.leftJoin(subOrgs, and(eq(subOrgs.id, appointments.workspaceSubOrgId), isNull(subOrgs.deletedAt)))
 				.where(eq(appointments.id, appointmentId))
 				.limit(1)
-			if (row?.workspaceSubOrgId) return row.workspaceSubOrgId
+			stampedWorkspaceSubOrgId = row?.workspaceSubOrgId?.trim() || null
+			stampedKind = row?.kind ?? null
 		}
-		return this.resolvePersonalWorkspaceSubOrgId(userId)
+		const enpPersonalWorkspaceSubOrgId = await this.resolvePersonalWorkspaceSubOrgId(enpUserId)
+		return resolveEnpSessionWalletWorkspace({
+			stampedWorkspaceSubOrgId,
+			stampedKind,
+			enpPersonalWorkspaceSubOrgId,
+		})
 	}
 
 	private async workspaceFromIntentMetadata(intent: {
