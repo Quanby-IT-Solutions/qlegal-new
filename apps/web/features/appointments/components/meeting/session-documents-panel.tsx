@@ -85,6 +85,7 @@ import {
 	useLinkMeetingDocumentMutation,
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
+	useMeetingClientKycIdQuery,
 	useMeetingEnpKycIdQuery,
 	useMeetingSignerParticipantsQuery,
 	useMeetingSigningUpdatedSync,
@@ -567,17 +568,28 @@ function DocumentInstrumentCard({
 	const [originalPreviewOpen, setOriginalPreviewOpen] = React.useState(false)
 	const [notarizedPreviewOpen, setNotarizedPreviewOpen] = React.useState(false)
 	const useInAppOriginalPreview = sessionMode === "remote" || sessionMode === "hybrid"
-	/** Clients/signers on REN/hybrid: sealed PDF opens in-app with ENP ID (not a new tab). */
-	const useClientNotarizedInAppPreview = useInAppOriginalPreview && !isEnp
+	/** REN/hybrid: sealed PDF opens in-app (client sees ENP ID; ENP sees client ID). */
+	const useInAppNotarizedPreview = useInAppOriginalPreview
 	const documentPreviewOpen = originalPreviewOpen || notarizedPreviewOpen
 	const showEnpKycInPreview = useInAppOriginalPreview && !isEnp
+	const showClientKycInPreview = useInAppOriginalPreview && isEnp
 	const enpKycQ = useMeetingEnpKycIdQuery(meetingId, {
 		enabled: documentPreviewOpen && showEnpKycInPreview,
+	})
+	const clientKycQ = useMeetingClientKycIdQuery(meetingId, {
+		enabled: documentPreviewOpen && showClientKycInPreview,
 	})
 	const enpDisplayName =
 		enpKycQ.data?.enpName?.trim() ||
 		participants.find(p => p.role === "enp")?.displayName?.trim() ||
 		"Notary"
+	const clientDisplayName =
+		clientKycQ.data?.clientName?.trim() ||
+		participants.find(p => p.role === "client")?.displayName?.trim() ||
+		(clientUserId
+			? participants.find(p => p.userId === clientUserId)?.displayName?.trim()
+			: undefined) ||
+		"Client"
 	const enpKycPanel = showEnpKycInPreview
 		? {
 				name: enpDisplayName,
@@ -600,6 +612,37 @@ function DocumentInstrumentCard({
 				errorMessage: "Could not load the notary’s KYC ID for this meeting.",
 			}
 		: null
+	const clientKycPanel = showClientKycInPreview
+		? {
+				name: clientDisplayName,
+				governmentIdType: clientKycQ.data?.governmentIdType?.trim() || null,
+				front: clientKycQ.data?.front
+					? {
+							url: clientKycQ.data.front.url,
+							contentType: clientKycQ.data.front.contentType,
+						}
+					: null,
+				back: clientKycQ.data?.back
+					? {
+							url: clientKycQ.data.back.url,
+							contentType: clientKycQ.data.back.contentType,
+						}
+					: null,
+				loading: clientKycQ.isLoading,
+				error: clientKycQ.isError,
+				emptyMessage: "No KYC ID image is on file for this client yet.",
+				errorMessage: "Could not load the client’s KYC ID for this meeting.",
+			}
+		: null
+	const previewKycPanel = isEnp ? clientKycPanel : enpKycPanel
+	const previewKycDescription = showClientKycInPreview
+		? "Review the document alongside the client’s government ID."
+		: showEnpKycInPreview
+			? "Review the document alongside the notary’s government ID."
+			: "Review the uploaded document."
+	const notarizedPreviewDescription = showClientKycInPreview
+		? "Review the notarized document alongside the client’s government ID."
+		: "Review the notarized document alongside the notary’s government ID."
 	const isCreatingProjectThis =
 		createProject.isPending && createProject.variables?.fileObjectId === attachment.fileObjectId
 	const assignedSignerCount = assignments?.signers.length ?? 0
@@ -683,7 +726,7 @@ function DocumentInstrumentCard({
 	}
 
 	async function handleViewNotarizedPdf() {
-		if (useClientNotarizedInAppPreview) {
+		if (useInAppNotarizedPreview) {
 			setNotarizedPreviewOpen(true)
 			return
 		}
@@ -1191,14 +1234,10 @@ function DocumentInstrumentCard({
 						onOpenChange={setOriginalPreviewOpen}
 						fileObjectId={attachment.fileObjectId}
 						displayName={docName}
-						description={
-							showEnpKycInPreview
-								? "Review the document alongside the notary’s government ID."
-								: "Review the uploaded document."
-						}
-						kyc={enpKycPanel}
+						description={previewKycDescription}
+						kyc={previewKycPanel}
 					/>
-					{useClientNotarizedInAppPreview ? (
+					{useInAppNotarizedPreview ? (
 						<DocumentPreviewWithKycDialog
 							open={notarizedPreviewOpen}
 							onOpenChange={setNotarizedPreviewOpen}
@@ -1206,8 +1245,8 @@ function DocumentInstrumentCard({
 							downloadPdfSourceUrl={notarizedDownloadHref}
 							downloadFilename={notarizedDownloadName}
 							displayName={docName}
-							description="Review the notarized document alongside the notary’s government ID."
-							kyc={enpKycPanel}
+							description={notarizedPreviewDescription}
+							kyc={previewKycPanel}
 						/>
 					) : null}
 				</>

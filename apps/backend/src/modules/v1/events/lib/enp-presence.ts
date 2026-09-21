@@ -14,3 +14,26 @@ export function isEnpOnline(
 	if (!Number.isFinite(ms)) return false
 	return nowMs - ms <= ENP_ONLINE_TTL_MS
 }
+
+/**
+ * Which workspace row to read for directory `isOnline`.
+ * Firm-scoped viewers → firm id; marketplace/personal → ENP personal sub-org.
+ */
+export function directoryPresenceWorkspaceId(
+	viewerFirmId: string | null | undefined,
+	enpPersonalSubOrgId: string
+): string {
+	const firm = viewerFirmId?.trim()
+	return firm || enpPersonalSubOrgId
+}
+
+/** Previous workspace to clear when switching so the other context goes offline immediately. */
+export function workspacePresenceIdToClearOnSwitch(
+	previousActiveSubOrgId: string | null | undefined,
+	nextActiveSubOrgId: string | null | undefined
+): string | null {
+	const prev = previousActiveSubOrgId?.trim() || null
+	const next = nextActiveSubOrgId?.trim() || null
+	if (prev && prev !== next) return prev
+	return null
+}

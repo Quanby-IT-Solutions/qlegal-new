@@ -281,6 +281,8 @@ export async function generateDoconchainPlotLink(
 	args: {
 		projectUuid: string
 		projectOwnerEmail: string
+		/** Prefer session Personal vs Firm for DocOnChain branding. */
+		activeContext?: "personal" | "firm" | null
 	}
 ): Promise<string> {
 	const ownerEmail = args.projectOwnerEmail.trim()
@@ -295,6 +297,7 @@ export async function generateDoconchainPlotLink(
 		const token = await dc.getAccessToken(ownerEmail, {
 			allowOrgFallback: false,
 			preferGenerated: true,
+			activeContext: args.activeContext,
 		})
 		// Do not block on is_api_integration — prelive often reports 0; open like notario.
 		const raw = await dc.getEditDraftProjectLink({

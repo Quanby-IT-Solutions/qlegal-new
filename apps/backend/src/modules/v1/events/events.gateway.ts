@@ -24,6 +24,7 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { resolveUserWorkspace } from "@/common/session/resolve-user-workspace"
 import { parseCorsOrigins } from "@/config/cors-origins.config"
 import { env } from "@/config/env.config"
 
@@ -112,7 +113,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	}
 
 	async handleConnection(client: Socket): Promise<void> {
-		let session: { user?: { id?: string | null } | null } | null = null
+		let session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null =
+			null
 		try {
 			session = await getAuth().api.getSession({
 				headers: fromNodeHeaders(client.handshake.headers),
@@ -131,7 +133,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		client.data.userId = userId
 		await client.join(userRoom(userId))
 		this.metrics.onConnect(userId, client.id)
-		void this.enpPresence.touchHeartbeat(userId)
+		void this.stampPresenceHeartbeat(userId, session)
 	}
 
 	handleDisconnect(client: Socket): void {
@@ -139,10 +141,39 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	}
 
 	@SubscribeMessage("ping")
-	handlePing(client: Socket): void {
+	async handlePing(client: Socket): Promise<void> {
 		const userId = getSocketUserId(client)
-		if (userId) void this.enpPresence.touchHeartbeat(userId)
+		if (userId) {
+			try {
+				const session = await getAuth().api.getSession({
+					headers: fromNodeHeaders(client.handshake.headers),
+				})
+				void this.stampPresenceHeartbeat(userId, session)
+			} catch {
+				void this.stampPresenceHeartbeat(userId, null)
+			}
+		}
 		client.emit("pong", { timestamp: new Date().toISOString() })
+	}
+
+	private async stampPresenceHeartbeat(
+		userId: string,
+		session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null
+	): Promise<void> {
+		const raw = (
+			session as { session?: { activeWorkspace?: string | null } | null } | null
+		)?.session?.activeWorkspace
+		const sessionActive = raw === "personal" || raw === "firm" ? raw : null
+		try {
+			const workspace = await resolveUserWorkspace(userId, sessionActive)
+			if (workspace.activeSubOrgId) {
+				await this.enpPresence.touchHeartbeat(userId, workspace.activeSubOrgId)
+			}
+		} catch (error) {
+			this.logger.warn(
+				`Presence heartbeat resolve failed for ${userId}: ${error instanceof Error ? error.message : String(error)}`
+			)
+		}
 	}
 
 	@SubscribeMessage("join-session")

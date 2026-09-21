@@ -38,10 +38,19 @@ export const users = createTable("users", t => ({
 	 */
 	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(false),
 	/**
-	 * Last WebSocket heartbeat (ENP presence). Null until first connect.
-	 * Online = now - lastSeenAt ≤ 3 minutes.
+	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
+	 * Kept for backfill; no longer written by presence heartbeats.
 	 */
 	lastSeenAt: t.timestamp("last_seen_at"),
+	/**
+	 * Last chosen Personal vs Firm workspace for context switch.
+	 * Session may mirror this; firm only valid when user has firm membership.
+	 */
+	activeWorkspace: t
+		.text("active_workspace")
+		.notNull()
+		.default("personal")
+		.$type<"personal" | "firm">(),
 	deletedAt: t.timestamp("deleted_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -61,6 +70,8 @@ export const sessions = createTable("sessions", t => ({
 	mfaRequiredAt: t.timestamp("mfa_required_at"),
 	/** Set after email OTP MFA succeeds for this session. */
 	mfaVerifiedAt: t.timestamp("mfa_verified_at"),
+	/** Active Personal/Firm workspace for this login (mirrors users.active_workspace on switch). */
+	activeWorkspace: t.text("active_workspace").$type<"personal" | "firm" | null>(),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
@@ -651,6 +662,31 @@ export const subOrgs = createTable(
 		index("sub_orgs_owner_id_idx").on(t.ownerId),
 		index("sub_orgs_kind_idx").on(t.kind),
 		uniqueIndex("sub_orgs_client_join_token_unique").on(t.clientJoinToken),
+	]
+)
+
+/**
+ * Per-workspace WebSocket presence. Online = now - lastSeenAt ≤ 3 minutes
+ * for that (userId, workspaceSubOrgId) only.
+ */
+export const userWorkspacePresence = createTable(
+	"user_workspace_presence",
+	t => ({
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		lastSeenAt: t.timestamp("last_seen_at").notNull(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.userId, t.workspaceSubOrgId] }),
+		index("user_workspace_presence_last_seen_at_idx").on(t.lastSeenAt),
+		index("user_workspace_presence_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 	]
 )
 
@@ -1267,15 +1303,20 @@ export const clientProfiles = createTable(
 	]
 )
 
-export const enpProfiles = createTable("enp_profiles", t => ({
+export const enpProfiles = createTable(
+	"enp_profiles",
+	t => ({
 	userId: t
 		.text("user_id")
 		.primaryKey()
 		.references(() => users.id, { onDelete: "restrict" }),
+	/** Personal practice org (kind=personal after workspace migration). */
 	subOrgId: t
 		.text("sub_org_id")
 		.notNull()
 		.references(() => subOrgs.id, { onDelete: "restrict" }),
+	/** Firm membership when ENP joined a firm; null for independent ENPs. */
+	firmSubOrgId: t.text("firm_sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
 	prefix: t.text("prefix"),
 	firstName: t.text("first_name").notNull(),
 	middleName: t.text("middle_name").notNull().default(""),
@@ -1393,7 +1434,9 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	tokenPurchaseSupplementAcknowledgedAt: t.timestamp("token_purchase_supplement_acknowledged_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}))
+}),
+	t => [index("enp_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId)]
+)
 
 /**
  * Machine credentials for external integrators calling `/api/v1/external/*`.
@@ -1800,16 +1843,28 @@ export const paymentRefundAttempts = createTable(
 	]
 )
 
-/** Per-client QLegal Wallet balance (cancelled meeting payments). */
-export const clientWallets = createTable("client_wallets", t => ({
-	userId: t
-		.text("user_id")
-		.primaryKey()
-		.references(() => users.id, { onDelete: "cascade" }),
-	availableBalancePhp: t.integer("available_balance_php").notNull().default(0),
-	createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}))
+/** Per-client QLegal Wallet balance scoped to Personal or Firm workspace. */
+export const clientWallets = createTable(
+	"client_wallets",
+	t => ({
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Personal or firm sub-org this balance belongs to. */
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		availableBalancePhp: t.integer("available_balance_php").notNull().default(0),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.userId, t.workspaceSubOrgId] }),
+		index("client_wallets_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
+	]
+)
 
 export type ClientWalletLedgerEntryType =
 	| "cancel_credit"
@@ -1835,6 +1890,9 @@ export const clientWalletLedger = createTable(
 			.text("user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "set null" }),
 		/** Signed amount: positive = credit, negative = debit. */
 		amountPhp: t.integer("amount_php").notNull(),
 		balanceAfterPhp: t.integer("balance_after_php").notNull(),
@@ -1860,6 +1918,7 @@ export const clientWalletLedger = createTable(
 	}),
 	t => [
 		index("client_wallet_ledger_user_id_idx").on(t.userId),
+		index("client_wallet_ledger_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("client_wallet_ledger_entry_type_idx").on(t.entryType),
 		index("client_wallet_ledger_payment_intent_idx").on(t.paymentIntentId),
 		index("client_wallet_ledger_appointment_idx").on(t.appointmentId),
@@ -1953,18 +2012,30 @@ export const clientCancellationFeeDebts = createTable(
 	]
 )
 
-/** Per-user token balance (client or ENP; purchased via AltPayNet; ₱50 = 1 token). */
-export const clientTokenWallets = createTable("client_token_wallets", t => ({
-	userId: t
-		.text("user_id")
-		.primaryKey()
-		.references(() => users.id, { onDelete: "cascade" }),
-	availableTokens: t.integer("available_tokens").notNull().default(0),
-	/** Outstanding unpaid session token charges. */
-	tokenDebt: t.integer("token_debt").notNull().default(0),
-	createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}))
+/** Per-user-per-workspace token balance (client or ENP; ₱50 = 1 token). */
+export const clientTokenWallets = createTable(
+	"client_token_wallets",
+	t => ({
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Personal or firm sub-org this Qredit balance belongs to. */
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		availableTokens: t.integer("available_tokens").notNull().default(0),
+		/** Outstanding unpaid session token charges. */
+		tokenDebt: t.integer("token_debt").notNull().default(0),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.userId, t.workspaceSubOrgId] }),
+		index("client_token_wallets_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
+	]
+)
 
 export type ClientTokenLedgerEntryType =
 	| "purchase"
@@ -1999,6 +2070,9 @@ export const clientTokenLedger = createTable(
 			.text("user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "set null" }),
 		/** Signed amount: positive = credit, negative = debit. */
 		amountTokens: t.integer("amount_tokens").notNull(),
 		balanceAfterTokens: t.integer("balance_after_tokens").notNull(),
@@ -2024,6 +2098,7 @@ export const clientTokenLedger = createTable(
 	}),
 	t => [
 		index("client_token_ledger_user_id_idx").on(t.userId),
+		index("client_token_ledger_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("client_token_ledger_entry_type_idx").on(t.entryType),
 		uniqueIndex("client_token_ledger_payment_intent_uidx").on(t.paymentIntentId),
 		uniqueIndex("client_token_ledger_appt_user_type_uidx")
@@ -2409,6 +2484,10 @@ export const appointments = createTable(
 			.text("enp_user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
+		/** Personal or firm workspace this booking belongs to (client active context at create). */
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "set null" }),
 		title: t.text("title").notNull(),
 		description: t.text("description"),
 		status: t
@@ -2506,6 +2585,7 @@ export const appointments = createTable(
 	t => [
 		index("appointments_client_user_id_idx").on(t.clientUserId),
 		index("appointments_enp_user_id_idx").on(t.enpUserId),
+		index("appointments_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("appointments_status_idx").on(t.status),
 		index("appointments_scheduled_at_idx").on(t.scheduledAt),
 		index("appointments_kind_idx").on(t.kind),
@@ -3329,6 +3409,10 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
 		enpUserId: t.text("enp_user_id").references(() => users.id, { onDelete: "restrict" }),
+		/** Personal or firm workspace this upload belongs to (client active context at create). */
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "set null" }),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
 		notarizationType: t
@@ -3426,6 +3510,7 @@ export const documentReviewRequests = createTable(
 	t => [
 		index("document_review_requests_client_user_id_idx").on(t.clientUserId),
 		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
+		index("document_review_requests_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("document_review_requests_status_idx").on(t.status),
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
 	]
@@ -4475,6 +4560,7 @@ export const relations = defineRelations(
 		chatbotOcrUploads,
 		chatbotDocumentUploads,
 		subOrgs,
+		userWorkspacePresence,
 		doconchainSubOrgCredentials,
 		doconchainApiTokens,
 		doconchainSubOrgInvites,
@@ -4627,9 +4713,13 @@ export const relations = defineRelations(
 				from: r.users.id,
 				to: r.enpWallets.userId,
 			}),
-			tokenWallet: r.one.clientTokenWallets({
+			tokenWallets: r.many.clientTokenWallets({
 				from: r.users.id,
 				to: r.clientTokenWallets.userId,
+			}),
+			workspacePresence: r.many.userWorkspacePresence({
+				from: r.users.id,
+				to: r.userWorkspacePresence.userId,
 			}),
 			appointmentsAsClient: r.many.appointments({
 				from: r.users.id,
@@ -4693,6 +4783,16 @@ export const relations = defineRelations(
 			user: r.one.users({
 				from: r.sessions.userId,
 				to: r.users.id,
+			}),
+		},
+		userWorkspacePresence: {
+			user: r.one.users({
+				from: r.userWorkspacePresence.userId,
+				to: r.users.id,
+			}),
+			workspace: r.one.subOrgs({
+				from: r.userWorkspacePresence.workspaceSubOrgId,
+				to: r.subOrgs.id,
 			}),
 		},
 		secretaryEnpAssignments: {
@@ -5093,11 +5193,19 @@ export const relations = defineRelations(
 				from: r.clientTokenWallets.userId,
 				to: r.users.id,
 			}),
+			workspace: r.one.subOrgs({
+				from: r.clientTokenWallets.workspaceSubOrgId,
+				to: r.subOrgs.id,
+			}),
 		},
 		clientTokenLedger: {
 			user: r.one.users({
 				from: r.clientTokenLedger.userId,
 				to: r.users.id,
+			}),
+			workspace: r.one.subOrgs({
+				from: r.clientTokenLedger.workspaceSubOrgId,
+				to: r.subOrgs.id,
 			}),
 			paymentIntent: r.one.paymentIntents({
 				from: r.clientTokenLedger.paymentIntentId,
@@ -5719,6 +5827,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		chatbotOcrUploads,
 		chatbotDocumentUploads,
 		subOrgs,
+		userWorkspacePresence,
 		doconchainSubOrgCredentials,
 		doconchainApiTokens,
 		doconchainSubOrgInvites,

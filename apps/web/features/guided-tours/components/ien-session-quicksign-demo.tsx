@@ -399,7 +399,7 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 							Download
 						</Button>
 						<span className={buttonVariants({ size: "sm", variant: "outline" })}>
-							Open registry
+							Open notarial book
 						</span>
 					</div>
 				</div>

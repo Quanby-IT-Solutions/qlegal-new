@@ -26,6 +26,9 @@ function createRequest(): Request {
 			role: "admin",
 			subOrgIds: ["sub-1"],
 			complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 		},
 	} as unknown as Request
 }

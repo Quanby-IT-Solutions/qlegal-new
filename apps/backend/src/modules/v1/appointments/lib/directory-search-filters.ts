@@ -1,4 +1,4 @@
-import { and, eq, ilike, isNull, lte, sql, type SQL } from "drizzle-orm"
+import { and, eq, ilike, isNull, lte, or, sql, type SQL } from "drizzle-orm"
 
 import type { DirectorySearchInput } from "@repo/contracts"
 import { enpProfiles, subOrgs, users } from "@repo/db/schema"
@@ -16,10 +16,13 @@ export function resolveDirectoryFirmAudience(
 
 export function buildDirectoryFirmScopeClause(audience: DirectoryFirmAudience): SQL {
 	if (audience.mode === "firm") {
+		// Dual membership (firm_sub_org_id) or legacy ENP still sitting on the firm org.
 		return (
 			and(
-				eq(enpProfiles.subOrgId, audience.subOrgId),
-				eq(subOrgs.kind, "firm"),
+				or(
+					eq(enpProfiles.firmSubOrgId, audience.subOrgId),
+					and(eq(enpProfiles.subOrgId, audience.subOrgId), eq(subOrgs.kind, "firm"))
+				),
 				isNull(subOrgs.deletedAt)
 			) ?? sql`true`
 		)

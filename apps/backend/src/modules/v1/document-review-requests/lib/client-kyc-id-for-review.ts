@@ -18,17 +18,18 @@ export type ReviewAccessRow = {
  * Excludes the client principal (unlike general review get access).
  */
 export async function assertEnpCanViewClientKycForReview(
-	ctx: Pick<QlegalSessionContext, "userId">,
-	row: ReviewAccessRow,
+	ctx: Pick<QlegalSessionContext, "userId" | "activeContext">,
+	row: ReviewAccessRow & { workspaceSubOrgId?: string | null },
 	userIsCertifiedEnp: (userId: string) => Promise<boolean>
 ): Promise<void> {
 	if (row.enpUserId && ctx.userId === row.enpUserId) return
 	if (row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))) return
 	if (row.status === "open" && !row.enpUserId && (await userIsCertifiedEnp(ctx.userId))) {
-		if (await firmSubOrgIdForEnpUser(ctx.userId)) {
+		if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId))) {
 			throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
 		}
-		if (await firmSubOrgIdForClientUser(row.clientUserId)) {
+		const firmId = await firmSubOrgIdForClientUser(row.clientUserId)
+		if (firmId && row.workspaceSubOrgId === firmId) {
 			throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
 		}
 		return
