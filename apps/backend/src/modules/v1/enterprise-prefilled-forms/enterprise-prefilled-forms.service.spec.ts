@@ -15,6 +15,9 @@ import { db } from "@/common/database/database.client"
 
 import { EnterprisePrefilledFormsService } from "./enterprise-prefilled-forms.service"
 
+const VALID_SIGNATURE_DATA_URL =
+	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII="
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
@@ -130,11 +133,9 @@ function createSubmissionTransaction(args?: {
 			.mockReturnValueOnce(selectChain([resolved]))
 			.mockReturnValueOnce(selectChain(args?.documents ?? createPreparedDocuments("form-1"))),
 		insert: jest.fn().mockReturnValue({
-			values: jest
-				.fn()
-				.mockReturnValue({
-					returning: jest.fn().mockResolvedValue(args?.application ?? { id: "app-1" }),
-				}),
+			values: jest.fn().mockReturnValue({
+				returning: jest.fn().mockResolvedValue([args?.application ?? { id: "app-1" }]),
+			}),
 		}),
 		update: jest.fn().mockImplementation(() => {
 			const set = jest.fn().mockImplementation(values => {
@@ -156,7 +157,7 @@ function createSubmitInput(formValues: Record<string, unknown> = {}) {
 		token: "customer-token-123",
 		formValues: {
 			signatoryCorporateTitle: "President",
-			signatureDataUrl: "data:image/png;base64,aaaaaaaaaaaaaaaa",
+			signatureDataUrl: VALID_SIGNATURE_DATA_URL,
 			acceptedTerms: true,
 			...formValues,
 		},
@@ -351,6 +352,7 @@ describe("EnterprisePrefilledFormsService", () => {
 				editableFieldKeysJson: [],
 			},
 		])
+		selectRows([{ status: "sent", submittedAt: null }])
 		selectRows([])
 		const values = jest.fn().mockResolvedValue(undefined)
 		;(db.insert as jest.Mock).mockReturnValue({ values })
@@ -375,6 +377,37 @@ describe("EnterprisePrefilledFormsService", () => {
 		)
 	})
 
+	it("rejects document uploads after the prepared form is submitted", async () => {
+		const pdfBase64 = await createValidPdfBase64()
+		const pdfSize = Buffer.from(pdfBase64, "base64").byteLength
+		selectRows([
+			{
+				linkId: "link-1",
+				preparedFormId: "form-1",
+				expiresAt: new Date(Date.now() + 60_000),
+				revokedAt: null,
+				submittedAt: null,
+				formStatus: "sent",
+				valuesJson: {},
+				editableFieldKeysJson: [],
+			},
+		])
+		selectRows([{ status: "submitted", submittedAt: new Date() }])
+
+		await expect(
+			service.uploadDocument({
+				token: "customer-token-123",
+				documentType: "sec_dti_certificate",
+				fileName: "certificate.pdf",
+				mimeType: "application/pdf",
+				sizeBytes: pdfSize,
+				fileBase64: pdfBase64,
+			})
+		).rejects.toBeInstanceOf(GoneException)
+		expect(db.insert).not.toHaveBeenCalled()
+		expect(db.update).not.toHaveBeenCalled()
+	})
+
 	it("rejects marker-wrapped arbitrary bytes uploaded as a PDF", async () => {
 		selectRows([
 			{
@@ -388,6 +421,7 @@ describe("EnterprisePrefilledFormsService", () => {
 				editableFieldKeysJson: [],
 			},
 		])
+		selectRows([{ status: "sent", submittedAt: null }])
 
 		const content = Buffer.from("%PDF-1.4\nnot actually a parseable pdf\n%%EOF")
 		await expect(
@@ -457,7 +491,7 @@ describe("EnterprisePrefilledFormsService", () => {
 				token: "customer-token-123",
 				formValues: {
 					signatoryCorporateTitle: "President",
-					signatureDataUrl: "data:image/png;base64,aaaaaaaaaaaaaaaa",
+					signatureDataUrl: VALID_SIGNATURE_DATA_URL,
 					acceptedTerms: true,
 				},
 			} as never)
@@ -472,6 +506,19 @@ describe("EnterprisePrefilledFormsService", () => {
 		expect(tx.insert.mock.calls[0]?.[0]).toBeDefined()
 		expect(tx.insert.mock.calls[0]?.[0]).not.toBe(salesLeads)
 		expect(tx.update).toHaveBeenCalledTimes(3)
+	})
+
+	it("rejects placeholder image signatures without mutation", async () => {
+		const { tx } = createSubmissionTransaction()
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(
+			service.submit(
+				createSubmitInput({ signatureDataUrl: "data:image/png;base64,aaaaaaaaaaaaaaaa" })
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(tx.insert).not.toHaveBeenCalled()
+		expect(tx.update).not.toHaveBeenCalled()
 	})
 
 	it("rejects a tampered locked business field without mutation", async () => {
@@ -542,5 +589,45 @@ describe("EnterprisePrefilledFormsService", () => {
 			InternalServerErrorException
 		)
 		expect(tx.update).not.toHaveBeenCalled()
+	})
+
+	it("rejects duplicate submissions when the prepared form state changes after application insert", async () => {
+		const { tx } = createSubmissionTransaction()
+		let updateCall = 0
+		tx.update.mockImplementation(() => ({
+			set: jest.fn().mockReturnValue({
+				where: jest.fn().mockImplementation(() => {
+					updateCall += 1
+					return updateCall === 2
+						? { returning: jest.fn().mockResolvedValue([]) }
+						: { returning: jest.fn().mockResolvedValue([{ id: "updated" }]) }
+				}),
+			}),
+		}))
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(service.submit(createSubmitInput())).rejects.toBeInstanceOf(ConflictException)
+		expect(tx.insert).toHaveBeenCalledTimes(1)
+		expect(tx.update).toHaveBeenCalledTimes(2)
+	})
+
+	it("rejects duplicate submissions when the public link state changes before completion", async () => {
+		const { tx } = createSubmissionTransaction()
+		let updateCall = 0
+		tx.update.mockImplementation(() => ({
+			set: jest.fn().mockReturnValue({
+				where: jest.fn().mockImplementation(() => {
+					updateCall += 1
+					return updateCall === 3
+						? { returning: jest.fn().mockResolvedValue([]) }
+						: { returning: jest.fn().mockResolvedValue([{ id: "updated" }]) }
+				}),
+			}),
+		}))
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(service.submit(createSubmitInput())).rejects.toBeInstanceOf(ConflictException)
+		expect(tx.insert).toHaveBeenCalledTimes(1)
+		expect(tx.update).toHaveBeenCalledTimes(3)
 	})
 })

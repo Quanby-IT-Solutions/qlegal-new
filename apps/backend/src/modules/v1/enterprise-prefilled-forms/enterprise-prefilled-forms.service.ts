@@ -37,7 +37,9 @@ import {
 
 const LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
+const MAX_SIGNATURE_BYTES = 512 * 1024
 const INVALID_LINK_MESSAGE = "Prepared form link not found"
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
 export function hashPreparedEnterpriseToken(token: string): string {
 	return createHash("sha256").update(token).digest("hex")
@@ -264,6 +266,17 @@ export class EnterprisePrefilledFormsService {
 		input: PublicDocumentUploadInput
 	): Promise<PublicPreparedEnterpriseDocumentUploadResult> {
 		const resolved = await this.resolveActiveLink(input.token)
+		const [form] = await db
+			.select({
+				status: salesPreparedEnterpriseForms.status,
+				submittedAt: salesPreparedEnterpriseForms.submittedAt,
+			})
+			.from(salesPreparedEnterpriseForms)
+			.where(eq(salesPreparedEnterpriseForms.id, resolved.preparedFormId))
+			.limit(1)
+		if (!form || form.status !== "sent" || form.submittedAt) {
+			throw new GoneException("This prepared form link has already been submitted")
+		}
 		const content = await this.decodePdf(input.fileBase64, input.sizeBytes)
 
 		const [existing] = await db
@@ -290,7 +303,13 @@ export class EnterprisePrefilledFormsService {
 			await db
 				.update(enterpriseApplicationDocuments)
 				.set(values)
-				.where(eq(enterpriseApplicationDocuments.id, existing.id))
+				.where(
+					and(
+						eq(enterpriseApplicationDocuments.id, existing.id),
+						eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId),
+						isNull(enterpriseApplicationDocuments.applicationId)
+					)
+				)
 		} else {
 			await db.insert(enterpriseApplicationDocuments).values({ applicationId: null, ...values })
 		}
@@ -516,6 +535,7 @@ export class EnterprisePrefilledFormsService {
 				throw new BadRequestException("Invalid prepared form submission")
 			}
 		}
+		this.assertValidSignatureDataUrl(signatureDataUrl)
 
 		const storedValues = this.normalizeValues(args.storedValues)
 		const submittedValues = this.normalizeValues(submittedBusinessValues)
@@ -532,6 +552,62 @@ export class EnterprisePrefilledFormsService {
 		})
 		if (!parsed.success) throw new BadRequestException("Invalid prepared form submission")
 		return parsed.data
+	}
+
+	private assertValidSignatureDataUrl(value: unknown): asserts value is string {
+		if (typeof value !== "string") {
+			throw new BadRequestException("Invalid prepared form submission")
+		}
+		const match = /^data:image\/(png|jpe?g|gif);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(value)
+		if (!match) {
+			throw new BadRequestException("Invalid prepared form submission")
+		}
+		const imageType = match[1]
+		const base64 = match[2]
+		if (!imageType) {
+			throw new BadRequestException("Invalid prepared form submission")
+		}
+		if (!base64 || base64.length % 4 !== 0) {
+			throw new BadRequestException("Invalid prepared form submission")
+		}
+		const content = Buffer.from(base64, "base64")
+		if (
+			content.byteLength === 0 ||
+			content.byteLength > MAX_SIGNATURE_BYTES ||
+			!this.hasExpectedImageSignature(imageType.toLowerCase(), content)
+		) {
+			throw new BadRequestException("Invalid prepared form submission")
+		}
+	}
+
+	private hasExpectedImageSignature(imageType: string, content: Buffer): boolean {
+		if (imageType === "png") {
+			return (
+				content.byteLength >= 24 &&
+				content.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE) &&
+				content.readUInt32BE(16) > 0 &&
+				content.readUInt32BE(20) > 0
+			)
+		}
+		if (imageType === "jpg" || imageType === "jpeg") {
+			return (
+				content.byteLength >= 32 &&
+				content[0] === 0xff &&
+				content[1] === 0xd8 &&
+				content[content.byteLength - 2] === 0xff &&
+				content[content.byteLength - 1] === 0xd9
+			)
+		}
+		if (imageType === "gif") {
+			const header = content.subarray(0, 6).toString("ascii")
+			return (
+				content.byteLength >= 10 &&
+				(header === "GIF87a" || header === "GIF89a") &&
+				content.readUInt16LE(6) > 0 &&
+				content.readUInt16LE(8) > 0
+			)
+		}
+		return false
 	}
 
 	private assertPreparedDocuments(
