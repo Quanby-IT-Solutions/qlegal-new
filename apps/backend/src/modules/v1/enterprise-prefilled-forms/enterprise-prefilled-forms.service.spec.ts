@@ -775,12 +775,22 @@ describe("EnterprisePrefilledFormsService", () => {
 		["revoked", { revokedAt: new Date() }, NotFoundException],
 		["already submitted", { submittedAt: new Date() }, GoneException],
 	])("rejects a %s token without creating an application", async (_state, resolved, error) => {
+		const logSpy = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined)
+		const warnSpy = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
 		const { tx } = createSubmissionTransaction({ resolved })
 		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
 
 		await expect(service.submit(createSubmitInput())).rejects.toBeInstanceOf(error)
 		expect(tx.insert).not.toHaveBeenCalled()
 		expect(tx.update).not.toHaveBeenCalled()
+		const logs = logSpy.mock.calls.flat().join("\n")
+		expect(logs).toContain("enterprise_prepared_form.submit_rejected")
+		expect(logs).toContain("form-1")
+		expect(logs).toContain("link-1")
+		expect(logs).toContain("42")
+		expect(logs).not.toContain("customer-token-123")
+		logSpy.mockRestore()
+		warnSpy.mockRestore()
 	})
 
 	it("rolls back lifecycle updates when final application creation fails", async () => {

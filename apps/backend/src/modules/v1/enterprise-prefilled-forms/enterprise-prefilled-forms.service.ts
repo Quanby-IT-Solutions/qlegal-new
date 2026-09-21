@@ -486,21 +486,17 @@ export class EnterprisePrefilledFormsService {
 					.for("update")
 					.limit(1)
 
-				this.assertSubmittableLink(resolved)
-				const now = new Date()
-				let documents: Array<{
-					id: string
-					documentType: string
-					applicationId: string | null
-					preparedFormId: string | null
-					mimeType: string
-					sizeBytes: number
-					contentBase64: string
-					expiresAt: Date | null
-				}>
-				let payload: CreateEnterpriseApplicationInput
+				if (!resolved) this.assertSubmittableLink(resolved)
+
+				const rejectionAudit = {
+					preparedFormId: resolved.preparedFormId,
+					linkId: resolved.linkId,
+					salesLeadId: resolved.salesLeadId,
+				}
 				try {
-					documents = await tx
+					this.assertSubmittableLink(resolved)
+					const now = new Date()
+					const documents = await tx
 						.select({
 							id: enterpriseApplicationDocuments.id,
 							documentType: enterpriseApplicationDocuments.documentType,
@@ -514,7 +510,7 @@ export class EnterprisePrefilledFormsService {
 						.from(enterpriseApplicationDocuments)
 						.where(eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId))
 					this.assertPreparedDocuments(documents, resolved.preparedFormId)
-					payload = this.buildSubmissionPayload({
+					const payload = this.buildSubmissionPayload({
 						storedValues: resolved.valuesJson,
 						editableFieldKeys: resolved.editableFieldKeysJson,
 						formValues: input.formValues,
@@ -523,73 +519,69 @@ export class EnterprisePrefilledFormsService {
 						),
 						signedAt: now,
 					})
-				} catch (error) {
-					throw new PreparedFormSubmitRejection(error, {
+
+					const [application] = await tx
+						.insert(enterpriseApplications)
+						.values(this.toEnterpriseApplicationInsert(payload, resolved.salesLeadId, now))
+						.returning({ id: enterpriseApplications.id })
+					if (!application)
+						throw new InternalServerErrorException("Enterprise application not created")
+
+					await tx
+						.update(enterpriseApplicationDocuments)
+						.set({ applicationId: application.id, preparedFormId: null, expiresAt: null })
+						.where(
+							and(
+								inArray(
+									enterpriseApplicationDocuments.id,
+									documents.map(document => document.id)
+								),
+								isNull(enterpriseApplicationDocuments.applicationId),
+								eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId)
+							)
+						)
+
+					const [updatedForm] = await tx
+						.update(salesPreparedEnterpriseForms)
+						.set({
+							status: "submitted",
+							submittedApplicationId: application.id,
+							submittedAt: now,
+							updatedAt: now,
+						})
+						.where(
+							and(
+								eq(salesPreparedEnterpriseForms.id, resolved.preparedFormId),
+								eq(salesPreparedEnterpriseForms.status, "sent"),
+								isNull(salesPreparedEnterpriseForms.submittedAt)
+							)
+						)
+						.returning({ id: salesPreparedEnterpriseForms.id })
+					if (!updatedForm)
+						throw new ConflictException("This prepared form link has already been submitted")
+
+					const [updatedLink] = await tx
+						.update(salesPreparedEnterpriseLinks)
+						.set({ submittedAt: now, updatedAt: now })
+						.where(
+							and(
+								eq(salesPreparedEnterpriseLinks.id, resolved.linkId),
+								isNull(salesPreparedEnterpriseLinks.revokedAt),
+								isNull(salesPreparedEnterpriseLinks.submittedAt)
+							)
+						)
+						.returning({ id: salesPreparedEnterpriseLinks.id })
+					if (!updatedLink)
+						throw new ConflictException("This prepared form link has already been submitted")
+
+					return {
 						preparedFormId: resolved.preparedFormId,
-						linkId: resolved.linkId,
+						enterpriseApplicationId: application.id,
 						salesLeadId: resolved.salesLeadId,
-					})
-				}
-
-				const [application] = await tx
-					.insert(enterpriseApplications)
-					.values(this.toEnterpriseApplicationInsert(payload, resolved.salesLeadId, now))
-					.returning({ id: enterpriseApplications.id })
-				if (!application)
-					throw new InternalServerErrorException("Enterprise application not created")
-
-				await tx
-					.update(enterpriseApplicationDocuments)
-					.set({ applicationId: application.id, preparedFormId: null, expiresAt: null })
-					.where(
-						and(
-							inArray(
-								enterpriseApplicationDocuments.id,
-								documents.map(document => document.id)
-							),
-							isNull(enterpriseApplicationDocuments.applicationId),
-							eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId)
-						)
-					)
-
-				const [updatedForm] = await tx
-					.update(salesPreparedEnterpriseForms)
-					.set({
-						status: "submitted",
-						submittedApplicationId: application.id,
-						submittedAt: now,
-						updatedAt: now,
-					})
-					.where(
-						and(
-							eq(salesPreparedEnterpriseForms.id, resolved.preparedFormId),
-							eq(salesPreparedEnterpriseForms.status, "sent"),
-							isNull(salesPreparedEnterpriseForms.submittedAt)
-						)
-					)
-					.returning({ id: salesPreparedEnterpriseForms.id })
-				if (!updatedForm)
-					throw new ConflictException("This prepared form link has already been submitted")
-
-				const [updatedLink] = await tx
-					.update(salesPreparedEnterpriseLinks)
-					.set({ submittedAt: now, updatedAt: now })
-					.where(
-						and(
-							eq(salesPreparedEnterpriseLinks.id, resolved.linkId),
-							isNull(salesPreparedEnterpriseLinks.revokedAt),
-							isNull(salesPreparedEnterpriseLinks.submittedAt)
-						)
-					)
-					.returning({ id: salesPreparedEnterpriseLinks.id })
-				if (!updatedLink)
-					throw new ConflictException("This prepared form link has already been submitted")
-
-				return {
-					preparedFormId: resolved.preparedFormId,
-					enterpriseApplicationId: application.id,
-					salesLeadId: resolved.salesLeadId,
-					status: "submitted" as const,
+						status: "submitted" as const,
+					}
+				} catch (error) {
+					throw new PreparedFormSubmitRejection(error, rejectionAudit)
 				}
 			})
 			await this.recordAuditEvent({
