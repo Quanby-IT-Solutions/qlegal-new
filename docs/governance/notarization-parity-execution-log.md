@@ -38,3 +38,33 @@ Ticket execution follows the dependency order in `docs/align-tickets.md`. Each t
 15. Visual QA evidence is under `.omo/evidence/npf-1/visual-qa/`. Two fresh independent passes returned `PASS` with no blocking product or evidence finding.
 16. Production builds pass: Nest compiled 922 backend files with SWC, and the Next.js production build completed successfully with the expected route manifest.
 17. The final cached patch contains 48 NPF-1 files, passes `git diff --cached --check`, adds no unsafe casts or TypeScript suppressions, and stages no protected mobile or screenshot path. The commit is intentionally withheld for the foundational review gate.
+
+## NPF-2 — Define the authoritative web/mobile notarization state and transition contract
+
+- Status: PASS (pending foundational review gate before commit)
+- Dependencies: NPF-1 (complete, commit `3406befc2`)
+- Manifest: `docs/governance/notarization-parity-manifest.json`
+- Generated matrix: `docs/governance/notarization-parity-state-matrix.md` (do not edit by hand)
+- Validator: `scripts/governance/notarization-parity-manifest.mjs` (`pnpm gov:parity`)
+- Generator: `scripts/governance/build-notarization-parity-matrix.mjs` (`pnpm gov:parity:matrix`)
+- Manifest validation: PASS (77 transitions, 42 actions, 22 refresh sources, 3 entry contexts; zero validation issues)
+- Governance tests: PASS (`pnpm gov:test` — 22 suites / 96 tests, including the 16 notarization-parity tests)
+- Governance assertions: PASS (`pnpm gov:check` — 866 assertions, unchanged)
+- Manual/browser QA: not applicable — NPF-2 ships no runtime code. Its out-of-scope line excludes implementing screens and mutations.
+
+### Acceptance criteria evidence
+
+1. **Every status maps to one client-facing state, allowed/blocked actions, refresh trigger, and recovery.** All ten journey domains are inventoried from the shared enums — `DocumentReviewRequestStatusEnum`, `DocumentReviewOfferStatusEnum`, `PaymentIntentStatusEnum`, `AppointmentStatusEnum`, `SessionStatusEnum`, the meeting signer/ENB signing statuses, `RegistryCompletionStatusEnum`, `EnbAccessRequestOutcomeEnum`, and `SignedDocumentVoidRequestStatusEnum` — plus the pre-submission identity, scan, and upload-limit gates. Each row carries `clientState`, `allowedActions`, `blockedActions`, `refreshTriggers`, `resumeTarget`, and `recovery`, and the validator rejects a row missing any of them.
+2. **Marketplace, direct-ENP, and firm-restricted entry differences are explicit.** Three `entryContexts` rows record authorization and payload rule separately; the validator fails if any of the three is absent. The marketplace row states the agreed NPF-1 rule: no `enpId`, and `documents[].documentType` omitted until the ENP sets it at quote time.
+3. **Both clients use the same server predicate.** Every transition and every action names a non-empty `serverPredicate` anchored to a real backend or contract symbol (`computeCanStart`, `sessionUsesVideoMeeting`, `canClientCancelAppointment`, `resolveUploadLimitUpgradePricePhp`, the CTC partial unique index, and so on). The validator rejects an empty predicate on either.
+4. **Notifications/realtime events identify the invalidated state and resume target.** The 22 `refreshSources` rows are transcribed from the events the backend actually emits plus the two client-side triggers; each names `invalidatesDomains` and a `resumeTarget`, and the validator rejects either being empty. Every refresh source is referenced by at least one transition, and every transition's triggers resolve to a defined source.
+5. **An unknown future status shows an honest unavailable/refresh state and never maps to success.** All ten domains carry a `<domain>.unknown` row with `serverStates: ["*"]` and `clientState: "unavailable_refresh"`, each blocking the domain's success-implying actions. The validator fails the build if a domain's fallback is missing or its client state is anything else.
+
+### Running notes
+
+1. The validator, generator, and their 13 tests were already present in the working tree as untracked NPF-2 scaffolding; the manifest they validate did not exist. This ticket authored the manifest and the generated matrix, then added three regression tests that bind the committed artefacts to the validator.
+2. Every `contractOwner`, `serverOwner`, `webOwner`, and `mobileOwner` path in the manifest was verified to exist on this branch. The single exception is deliberate and labelled in place: `POST /appointments/{id}/rating` is marked `(planned — NPR-6)` because no shared rating route exists yet on either branch.
+3. 30 of the 77 transitions are recorded as `gap` with a follow-up ticket: NPR-1 (3), NPR-2 (5), NPR-3 (6), NPR-6 (17). Every gap names its owner file on both clients, so the later tickets extend a named surface rather than inventing one.
+4. NPR-4 and NPR-5 own no gap rows. That matches the audit: mobile already implements session, signing, delivery, and verification, and those tickets are proof-and-verify work rather than missing-capability work.
+5. Ratings are a gap on *both* clients at this baseline. Dev's `client-notary-ratings.ts` is browser-local and was not integrated by NPF-1; the manifest records that web must migrate to the shared mutation before parity is claimed.
+6. `scripts/governance/` and root `docs/` are outside the repo's Prettier gate (`turbo run format` is workspace-scoped, and the existing `build-rtm.mjs` and `D-20-rtm.md` are likewise unformatted). The new files match their siblings' style; the generated matrix is byte-stable and asserted by test.

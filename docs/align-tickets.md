@@ -403,4 +403,6 @@ Every ticket below inherits this standard unless it explicitly adds stricter cri
 
 ## 9. Current status
 
-`NPF-1` is complete locally. `NPF-2`, `NPR-1` through `NPR-6`, and `NPQ-1` remain open. Full parity is not complete until every ticket is verified against the current shared backend and linked through `NPQ-1`.
+`NPF-1` and `NPF-2` are complete locally. `NPR-1` through `NPR-6` and `NPQ-1` remain open.
+
+The authoritative state machine now lives in `docs/governance/notarization-parity-manifest.json`, rendered to `docs/governance/notarization-parity-state-matrix.md` by `pnpm gov:parity:matrix` and validated by `pnpm gov:parity`. Each remaining ticket closes the `gap` rows that name it in `followUpTicket` and flips them to `implemented` as part of its own Definition of Done. Full parity is not complete until every ticket is verified against the current shared backend and linked through `NPQ-1`.
