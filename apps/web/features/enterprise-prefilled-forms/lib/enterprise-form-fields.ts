@@ -101,8 +101,6 @@ export const ENTERPRISE_PREPARED_FORM_FIELDS: readonly EnterprisePreparedFormFie
 		label: "Whitelisted email domains",
 		group: "Company",
 		input: "text",
-		description:
-			"Optional. Separate corporate domains with commas or spaces when whitelisting is needed.",
 		customerEditable: true,
 	},
 	{
@@ -322,6 +320,10 @@ export function isEnterprisePreparedEditableField(
 	key: EnterprisePreparedFieldKey
 ): key is EnterprisePreparedEditableFieldKey {
 	return key !== "signatoryFullName"
+}
+
+export function isEnterprisePreparedFieldRequired(key: EnterprisePreparedFieldKey): boolean {
+	return REQUIRED_PREPARED_FIELD_KEYS.includes(key as (typeof REQUIRED_PREPARED_FIELD_KEYS)[number])
 }
 
 export function missingLockedRequiredPreparedEnterpriseFields(

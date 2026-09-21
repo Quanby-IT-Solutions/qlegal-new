@@ -42,6 +42,7 @@ import {
 	ENTERPRISE_PREPARED_FORM_FIELDS,
 	ENTERPRISE_PREPARED_FORM_GROUPS,
 	isEnterprisePreparedEditableField,
+	isEnterprisePreparedFieldRequired,
 	missingLockedRequiredPreparedEnterpriseFields,
 } from "@/features/enterprise-prefilled-forms/lib/enterprise-form-fields"
 
@@ -458,28 +459,32 @@ export function SalesPrefilledEnterpriseForm({
 
 				{activeStep !== "Customer link" ? (
 					<section className="space-y-4">
-						<div>
-							<h3 className="text-sm font-semibold">{activeStep}</h3>
-							{activeStep === "Authorized signatory" ? (
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									The full name is verified from authorized-signatory documentation and is
-									permanently locked for the customer.
-								</p>
-							) : null}
-						</div>
+						{activeStep === "Authorized signatory" ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								The full name is verified from authorized-signatory documentation and is permanently
+								locked for the customer.
+							</p>
+						) : null}
 						<div className="grid gap-4 md:grid-cols-2">
 							{activeFields.map(field => (
-								<div
+								<fieldset
 									key={field.key}
 									data-testid={`enterprise-field-${field.key}`}
-									className={cn(
-										"space-y-2 rounded-md border p-3",
-										field.input === "textarea" && "md:col-span-2"
-									)}
+									className={cn("space-y-2", field.input === "textarea" && "md:col-span-2")}
 								>
 									<div className="flex flex-wrap items-start justify-between gap-3">
 										<div className="min-w-0 space-y-1">
-											<Label htmlFor={`enterprise-${field.key}`}>{field.label}</Label>
+											<Label
+												htmlFor={`enterprise-${field.key}`}
+												className="inline-flex flex-wrap items-center gap-1.5"
+											>
+												{field.label}
+												{isEnterprisePreparedFieldRequired(field.key) ? null : (
+													<span className="text-muted-foreground text-xs font-normal">
+														Optional
+													</span>
+												)}
+											</Label>
 											{field.description ? (
 												<p className="text-muted-foreground text-xs leading-relaxed">
 													{field.description}
@@ -510,7 +515,7 @@ export function SalesPrefilledEnterpriseForm({
 										value={values[field.key]}
 										onChange={value => setFieldValue(field.key, value)}
 									/>
-								</div>
+								</fieldset>
 							))}
 						</div>
 					</section>
