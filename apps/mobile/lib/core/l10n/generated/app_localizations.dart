@@ -3570,6 +3570,12 @@ abstract class AppL10n {
   /// **'Decline this price'**
   String get reqQuoteCancel;
 
+  /// REQ-2 / FR-REQ-06 — why Accept is blocked when the itemisation does not sum to the total. Says what is wrong and who can fix it, because the screen is terminal: nothing recalculates and the only other exit is Decline. Not REQ-1's reqReviewFeeUnavailable, which promises a later step and belongs to a quote that has not arrived yet.
+  ///
+  /// In en, this message translates to:
+  /// **'These lines don\'t add up to the total, so this price can\'t be accepted. Ask the notary to send it again.'**
+  String get reqQuoteNotItemisable;
+
   /// WIR-14 / SF-24 — the consequence is stated before the action.
   ///
   /// In en, this message translates to:

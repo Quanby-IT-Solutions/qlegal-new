@@ -2072,6 +2072,10 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteCancel => 'Decline this price';
 
   @override
+  String get reqQuoteNotItemisable =>
+      'These lines don\'t add up to the total, so this price can\'t be accepted. Ask the notary to send it again.';
+
+  @override
   String get reqCancelTitle => 'Cancel this request?';
 
   @override
@@ -5738,6 +5742,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuoteCancel => '«Ðéçļîñé ţĥîš přîçé ng ang mga»';
+
+  @override
+  String get reqQuoteNotItemisable =>
+      '«Ţĥéšé ļîñéš ðôñ\'ţ áðð ûp ţô ţĥé ţôţáļ, šô ţĥîš přîçé çáñ\'ţ bé áççépţéð. Ášķ ţĥé ñôţářÿ ţô šéñð îţ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get reqCancelTitle => '«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»';

@@ -81,8 +81,15 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
         ? l10n.reqQuotePaymentNotInApp
         // FR-REQ-06 — a price whose parts do not add up has not been shown in full, so it
         // can be queried but not accepted.
+        //
+        // **The reason says what this is, not what happens next.** It used to borrow
+        // REQ-1's `reqReviewFeeUnavailable` — "We'll show the full price before you pay" —
+        // which is true on the review step, where a quote has simply not arrived yet. Here
+        // the quote HAS arrived and is malformed: the screen is terminal, nothing
+        // recalculates, and the only exit is Decline. So the borrowed sentence promised a
+        // step that does not exist.
         : !value.isItemisable
-        ? l10n.reqReviewFeeUnavailable
+        ? l10n.reqQuoteNotItemisable
         // Refused here rather than by the server: accepting without one of the offered
         // times is a BAD_REQUEST the user cannot act on (`WN-180`).
         : slotMissing
@@ -162,7 +169,44 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
             )
           else ...<Widget>[
             if (value.breakdown case final breakdown?)
-              RequestFeeCard(fee: breakdown),
+              RequestFeeCard(fee: breakdown)
+            else
+              // **The price, as one figure.** `RequestFeeCard` is the only total-bearing
+              // card on this screen and it needs a `FeeBreakdown`, which an ENP quote
+              // deliberately does not carry (`WN-181`). So on the ordinary ENP path the
+              // screen said "Your price" and "Accept this price" without ever printing
+              // one: the user was shown per-document lines and left to add them up. Two
+              // lines are easy to total mentally; ten are not.
+              //
+              // Same words and same shape as `RequestFeeCard`'s own total block, because
+              // a second vocabulary for "total" is how two screens start disagreeing.
+              // **Without its "Everything is included" line**, which is a claim about
+              // composition that `WN-181` is precisely about not making here.
+              QCard(
+                tone: QCardTone.tinted,
+                child: Semantics(
+                  label:
+                      '${l10n.reqReviewTotal}: '
+                      '${PhFormats.currency(value.totalFeePhp)}',
+                  excludeSemantics: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        l10n.reqReviewTotal,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        PhFormats.currency(value.totalFeePhp),
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             // **The ENP's own lines, not a platform breakdown** (`WN-181`). A quote prices
             // each instrument; writing it into `FeeBreakdown` would add "VAT ₱0" and
             // "Processing ₱0" beside a price whose composition nobody declared.
