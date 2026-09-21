@@ -2284,7 +2284,7 @@ function EnpSessionEndedPanel({
 							Back to appointments
 						</Link>
 						<Link href={"/registry" as Route} className={buttonVariants({ size: "lg" })}>
-							Open notarial registry
+							Open notarial book
 						</Link>
 					</div>
 				</div>
