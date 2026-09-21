@@ -41,6 +41,7 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 	}, [open, request])
 
 	if (!request) return null
+	const activeRequest = request
 
 	async function submit() {
 		setError(null)
@@ -50,7 +51,7 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 			return
 		}
 		try {
-			await quoteMutation.mutateAsync({ id: request.id, feePhp: amount })
+			await quoteMutation.mutateAsync({ id: activeRequest.id, feePhp: amount })
 			toast.success(`Quote of ₱${amount.toLocaleString("en-PH")} sent to the client`)
 			onOpenChange(false)
 		} catch (e) {
@@ -67,10 +68,10 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 			<DialogContent className="max-w-md" showCloseButton={!quoteMutation.isPending}>
 				<DialogHeader className="text-left">
 					<DialogTitle>Send CTC fee quote</DialogTitle>
-					<					DialogDescription>
+					<DialogDescription>
 						Set the certified true copy fee for{" "}
 						<span className="text-foreground font-medium">
-							{request.registryActTitle ?? "this document"}
+							{activeRequest.registryActTitle ?? "this document"}
 						</span>
 						. The client pays this amount from their QLegal Wallet before you can grant the
 						request.
