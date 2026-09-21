@@ -57,9 +57,68 @@ import { walletContract } from "./wallet/wallet.contract.js"
 import { warehouseTokensContract } from "./warehouse-tokens/warehouse-tokens.contract.js"
 
 /**
- * V1 contract router (versioned paths: /v1/*)
- * Assembles all v1 feature contracts and applies the /v1 prefix
+ * V1 contract router (versioned paths: /v1/*).
+ * Leaf `typeof` shape + cast avoids TS7056 on declaration emit.
+ * @see https://orpc.dev/docs/advanced/exceeds-the-maximum-length-problem
  */
+export type V1Contract = {
+	health: typeof healthContract
+	googleCalendar: typeof googleCalendarContract
+	home: typeof homeContract
+	example: typeof v1Example
+	ticket: typeof ticketContract
+	salesLead: typeof salesLeadContract
+	enterpriseApplication: typeof enterpriseApplicationContract
+	enterprisePrefilledForms: typeof enterprisePrefilledFormsContract
+	secretary: typeof secretaryContract
+	partnerOrder: typeof partnerOrderContract
+	enpPartnerApplication: typeof enpPartnerApplicationContract
+	onboardingPartners: typeof onboardingPartnersContract
+	maintenance: typeof maintenanceContract
+	privacy: typeof privacyContract
+	push: typeof pushContract
+	platformModules: typeof platformModulesContract
+	authProfile: typeof authProfileContract
+	emailMfa: typeof emailMfaContract
+	emailVerification: typeof emailVerificationContract
+	onboarding: typeof onboardingContract
+	certExam: typeof certExamContract
+	payment: typeof paymentsContract
+	subOrg: typeof subOrgsContract
+	appointment: typeof appointmentsContract
+	ienAttestation: typeof ienAttestationContract
+	session: typeof sessionsContract
+	quicksign: typeof quicksignContract
+	registry: typeof registryContract
+	enbAccess: typeof enbAccessContract
+	signed: typeof signedContract
+	message: typeof messagesContract
+	contractAi: typeof contractAiContract
+	contractCopilot: typeof contractCopilotContract
+	chatbot: typeof chatbotContract
+	admin: typeof adminContract
+	doconchainInvite: typeof doconchainInviteContract
+	subOrgAdminInvite: typeof subOrgAdminInviteContract
+	firmClientInvite: typeof firmClientInviteContract
+	enpClientInvite: typeof enpClientInviteContract
+	enterpriseIntake: typeof enterpriseIntakeContract
+	subOrgTokens: typeof subOrgTokensContract
+	warehouseTokens: typeof warehouseTokensContract
+	contentFilter: typeof contentFilterContract
+	complianceAudit: typeof complianceAuditContract
+	verify: typeof verifyContract
+	documentReviewRequest: typeof documentReviewRequestsContract
+	enpCommissionApplication: typeof enpCommissionApplicationsContract
+	commissionHearing: typeof commissionHearingsContract
+	enpDocumentType: typeof enpDocumentTypesContract
+	integration: typeof integrationContract
+	externalApi: typeof externalApiContract
+	legalTemplates: typeof legalTemplatesContract
+	livekitUsage: typeof livekitUsageContract
+	wallet: typeof walletContract
+	tokens: typeof tokensContract
+}
+
 export const v1Contract = oc.prefix("/v1").router(
 	oc.router({
 		health: healthContract,
@@ -118,6 +177,4 @@ export const v1Contract = oc.prefix("/v1").router(
 		wallet: walletContract,
 		tokens: tokensContract,
 	})
-)
-
-export type V1Contract = typeof v1Contract
+) as V1Contract
