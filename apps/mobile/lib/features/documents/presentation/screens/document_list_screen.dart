@@ -434,7 +434,12 @@ class _DocumentRow extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final PlainStatus status = document.status;
-    final String label = status.labelOf(l10n);
+    // The count is a property of this row, not of the status, so it is passed here and
+    // nowhere else — the filter chips above use the same statuses over many documents.
+    final String label = status.labelOf(
+      l10n,
+      offerCount: document.offerCount,
+    );
     final String? detail = status.detailOf(l10n);
     final String? date = document.updatedAt == null
         ? null
@@ -554,6 +559,8 @@ class _DocumentRow extends StatelessWidget {
     PlainStatus.waitingForNotary => Icons.schedule_outlined,
     // A price to look at, and the second channel SF-07 requires beside the words.
     PlainStatus.quoteReady => Icons.receipt_long_outlined,
+    // Several prices to compare, which is a list rather than a receipt.
+    PlainStatus.offersReady => Icons.checklist_outlined,
     PlainStatus.sessionLive => Icons.videocam_outlined,
     PlainStatus.readyToSign => Icons.edit_outlined,
     PlainStatus.invitedToSign => Icons.mail_outline,

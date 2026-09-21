@@ -1485,6 +1485,24 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteDeclineDone => 'Your notary has been told.';
 
   @override
+  String get docStatusOffersReady => 'Notaries have quoted';
+
+  @override
+  String docStatusOffersReadyCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count notaries have quoted',
+      one: '1 notary has quoted',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get docStatusOffersReadyDetail =>
+      'Compare their prices and times, then choose one. Nothing is charged until you agree a price.';
+
+  @override
   String get docStatusQuoteReady => 'Your quote is ready';
 
   @override
@@ -1990,6 +2008,51 @@ class AppL10nEn extends AppL10n {
   @override
   String get reqSentAlready =>
       'You had already sent this one, so we did not send it twice.';
+
+  @override
+  String get reqOffersTitle => 'Choose your notary';
+
+  @override
+  String reqOffersSubtitle(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count notaries have quoted your request.',
+      one: '1 notary has quoted your request.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get reqOffersChoose => 'Choose this notary';
+
+  @override
+  String reqOffersClosesAt(String date) {
+    return 'Offers close $date.';
+  }
+
+  @override
+  String reqOffersDuration(num minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get reqOffersTimeToBeConfirmed =>
+      'This notary will confirm the time with you.';
+
+  @override
+  String get reqOffersEmptyTitle => 'No offers right now';
+
+  @override
+  String get reqOffersEmptyBody =>
+      'Nobody has a standing offer on this request. We will tell you as soon as one arrives.';
+
+  @override
+  String get reqOffersChooseFailed =>
+      'We could not choose that notary. Their offer may have just been withdrawn — pull to refresh and try again.';
+
+  @override
+  String get reqOffersChoosing => 'Assigning your notary…';
 
   @override
   String get reqQuoteTitle => 'Your price';
@@ -5079,6 +5142,24 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqQuoteDeclineDone => '«Ÿôûř ñôţářÿ ĥáš bééñ ţôļð. ng ang mga»';
 
   @override
+  String get docStatusOffersReady => '«Ñôţářîéš ĥávé qûôţéð ng ang mga»';
+
+  @override
+  String docStatusOffersReadyCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ñôţářîéš ĥávé qûôţéð',
+      one: '1 ñôţářÿ ĥáš qûôţéð',
+    );
+    return '«$_temp0 ng ang mga sa ay at»';
+  }
+
+  @override
+  String get docStatusOffersReadyDetail =>
+      '«Çômpářé ţĥéîř přîçéš áñð ţîméš, ţĥéñ çĥôôšé ôñé. Ñôţĥîñğ îš çĥářğéð ûñţîļ ÿôû áğřéé á přîçé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
   String get docStatusQuoteReady => '«Ÿôûř qûôţé îš řéáðÿ ng ang mga»';
 
   @override
@@ -5595,6 +5676,51 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqSentAlready =>
       '«Ÿôû ĥáð áļřéáðÿ šéñţ ţĥîš ôñé, šô ŵé ðîð ñôţ šéñð îţ ţŵîçé. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqOffersTitle => '«Çĥôôšé ÿôûř ñôţářÿ ng ang mga»';
+
+  @override
+  String reqOffersSubtitle(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ñôţářîéš ĥávé qûôţéð ÿôûř řéqûéšţ.',
+      one: '1 ñôţářÿ ĥáš qûôţéð ÿôûř řéqûéšţ.',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get reqOffersChoose => '«Çĥôôšé ţĥîš ñôţářÿ ng ang mga»';
+
+  @override
+  String reqOffersClosesAt(String date) {
+    return '«Ôfféřš çļôšé $date. ng ang»';
+  }
+
+  @override
+  String reqOffersDuration(num minutes) {
+    return '«$minutes mîñ ng»';
+  }
+
+  @override
+  String get reqOffersTimeToBeConfirmed =>
+      '«Ţĥîš ñôţářÿ ŵîļļ çôñfîřm ţĥé ţîmé ŵîţĥ ÿôû. ng ang mga sa ay at»';
+
+  @override
+  String get reqOffersEmptyTitle => '«Ñô ôfféřš řîğĥţ ñôŵ ng ang mga»';
+
+  @override
+  String get reqOffersEmptyBody =>
+      '«Ñôbôðÿ ĥáš á šţáñðîñğ ôfféř ôñ ţĥîš řéqûéšţ. Ŵé ŵîļļ ţéļļ ÿôû áš šôôñ áš ôñé ářřîvéš. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqOffersChooseFailed =>
+      '«Ŵé çôûļð ñôţ çĥôôšé ţĥáţ ñôţářÿ. Ţĥéîř ôfféř máÿ ĥávé ĵûšţ bééñ ŵîţĥðřáŵñ — pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get reqOffersChoosing => '«Áššîğñîñğ ÿôûř ñôţářÿ… ng ang mga»';
 
   @override
   String get reqQuoteTitle => '«Ÿôûř přîçé ng ang»';

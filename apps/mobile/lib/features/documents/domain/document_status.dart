@@ -99,6 +99,14 @@ enum PlainStatus {
   /// Cleared, and waiting on us.
   waitingForNotary,
 
+  /// Notaries have bid on an open-pool request and the user has to choose one.
+  ///
+  /// **Distinct from [quoteReady], because the user's next act is different.** A quote is
+  /// accepted or declined; offers are *compared*, and the screen behind this row is a list
+  /// rather than a price. The request itself stays `open` the whole time, which is why the
+  /// count has to come from the offers and cannot be read off the status.
+  offersReady,
+
   /// A notary has answered with a price, and the user has to decide (`WN-179`).
   ///
   /// **Its own status, because "waiting for a notary" is the opposite of true.** A quote
@@ -136,11 +144,21 @@ enum PlainStatus {
   /// that is true either way.
   unknown;
 
-  String labelOf(AppL10n l10n) => switch (this) {
+  /// The badge's words.
+  ///
+  /// **[offerCount] is the one status-dependent number on a row**, and it is passed rather
+  /// than stored because the filter chips render the same statuses without one: a chip that
+  /// read "3 notaries have quoted" would be naming one document's offers over a pile of
+  /// them. Defaulting to zero gives every existing call site the plain label, which is what
+  /// they all want. The same shape as `SessionCheck.labelOf(l10n, isActive:)`.
+  String labelOf(AppL10n l10n, {int offerCount = 0}) => switch (this) {
     PlainStatus.beingChecked ||
     PlainStatus.unknown => l10n.docStatusBeingChecked,
     PlainStatus.needsAnotherCopy => l10n.docStatusNeedsAnotherCopy,
     PlainStatus.waitingForNotary => l10n.docStatusWaitingForNotary,
+    PlainStatus.offersReady => offerCount > 0
+        ? l10n.docStatusOffersReadyCount(offerCount)
+        : l10n.docStatusOffersReady,
     PlainStatus.quoteReady => l10n.docStatusQuoteReady,
     PlainStatus.sessionLive => l10n.docStatusSessionLive,
     PlainStatus.readyToSign => l10n.docStatusReadyToSign,
@@ -156,6 +174,7 @@ enum PlainStatus {
     PlainStatus.unknown => l10n.docStatusBeingCheckedDetail,
     PlainStatus.needsAnotherCopy => l10n.docStatusNeedsAnotherCopyDetail,
     PlainStatus.waitingForNotary => l10n.docStatusWaitingForNotaryDetail,
+    PlainStatus.offersReady => l10n.docStatusOffersReadyDetail,
     PlainStatus.quoteReady => l10n.docStatusQuoteReadyDetail,
     PlainStatus.sessionLive => l10n.docStatusSessionLiveDetail,
     _ => null,
@@ -174,6 +193,8 @@ enum PlainStatus {
     // stopped and needs the user, which is the same job it does for a refused file. Nothing
     // has gone wrong — the words and the icon carry that, never the colour alone (SF-07).
     PlainStatus.quoteReady => QStatusTone.warning,
+    // Same job, same tone: offers are in and nothing moves until the user picks one.
+    PlainStatus.offersReady => QStatusTone.warning,
     // Also `warning`, and for the same reason: the document is stopped and needs the user.
     // The words carry the urgency, never the colour alone (SF-07).
     PlainStatus.sessionLive => QStatusTone.warning,

@@ -30,6 +30,7 @@ class DocumentSummary {
     this.reference,
     this.updatedAt,
     this.kind = DocumentRowKind.unknown,
+    this.offerCount = 0,
   });
 
   final String id;
@@ -49,6 +50,14 @@ class DocumentSummary {
 
   /// What [id] identifies. See [DocumentRowKind].
   final DocumentRowKind kind;
+
+  /// How many notaries have a standing offer on this request.
+  ///
+  /// **Zero for every row that is not an open-pool request**, which is most of them. It is
+  /// carried on the row rather than derived at render time because the offers themselves
+  /// are not in the list payload the cache stores, and a row that lost its count on a cold
+  /// start would say "Notaries have quoted" without saying how many.
+  final int offerCount;
 
   /// Built from the server's three vocabularies in one place (`DocumentStatusMapper`).
   factory DocumentSummary.fromWire({
@@ -79,6 +88,7 @@ class DocumentSummary {
     'status': status.name,
     'reference': reference,
     'updatedAt': updatedAt?.toUtc().toIso8601String(),
+    'offerCount': offerCount,
   };
 
   /// Rebuilds a cached row.
@@ -100,6 +110,9 @@ class DocumentSummary {
       ),
       reference: json['reference'] as String?,
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
+      // Absent in anything written before offers existed, which reads as zero and renders
+      // the countless label rather than "0 notaries have quoted".
+      offerCount: json['offerCount'] is int ? json['offerCount']! as int : 0,
     );
   }
 
@@ -109,10 +122,11 @@ class DocumentSummary {
       other.id == id &&
       other.title == title &&
       other.status == status &&
-      other.reference == reference;
+      other.reference == reference &&
+      other.offerCount == offerCount;
 
   @override
-  int get hashCode => Object.hash(id, title, status, reference);
+  int get hashCode => Object.hash(id, title, status, reference, offerCount);
 }
 
 /// The list, and how much to trust it (FR-DOC-09, NFR-OFF-04).
