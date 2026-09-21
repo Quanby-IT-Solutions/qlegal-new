@@ -1,4 +1,9 @@
-import { BadRequestException, GoneException, NotFoundException } from "@nestjs/common"
+import {
+	BadRequestException,
+	ConflictException,
+	GoneException,
+	NotFoundException,
+} from "@nestjs/common"
 import { createHash } from "node:crypto"
 
 import { db } from "@/common/database/database.client"
@@ -30,6 +35,8 @@ function selectRows(rows: unknown[]) {
 	;(db.select as jest.Mock).mockReturnValueOnce({ from })
 }
 
+const minimalPdfBase64 = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF").toString("base64")
+
 describe("EnterprisePrefilledFormsService", () => {
 	const service = new EnterprisePrefilledFormsService()
 
@@ -43,6 +50,20 @@ describe("EnterprisePrefilledFormsService", () => {
 		await expect(
 			service.createDraft({ salesLeadId: 404, values: {}, editableFieldKeys: [] }, "sales-user")
 		).rejects.toBeInstanceOf(NotFoundException)
+	})
+
+	it("maps a database uniqueness race to a duplicate-draft conflict", async () => {
+		selectRows([{ id: 1 }])
+		selectRows([])
+		;(db.insert as jest.Mock).mockReturnValue({
+			values: jest.fn().mockReturnValue({
+				returning: jest.fn().mockRejectedValue({ code: "23505" }),
+			}),
+		})
+
+		await expect(
+			service.createDraft({ salesLeadId: 1, values: {}, editableFieldKeys: [] }, "sales-user")
+		).rejects.toBeInstanceOf(ConflictException)
 	})
 
 	it("never accepts signatoryFullName as customer-editable", async () => {
@@ -76,9 +97,9 @@ describe("EnterprisePrefilledFormsService", () => {
 			set: jest.fn().mockReturnValue({ where: updateWhere }),
 		})
 
-		await expect(service.resolve(token)).resolves.toEqual(
+		const result = await service.resolve(token)
+		expect(result).toEqual(
 			expect.objectContaining({
-				preparedFormId: "form-1",
 				status: "active",
 				values: expect.objectContaining({
 					signatoryFullName: "Ada Signatory",
@@ -90,6 +111,7 @@ describe("EnterprisePrefilledFormsService", () => {
 				]),
 			})
 		)
+		expect(result).not.toHaveProperty("preparedFormId")
 		expect(db.select).toHaveBeenCalled()
 		expect(tokenHash).toHaveLength(64)
 	})
@@ -124,18 +146,20 @@ describe("EnterprisePrefilledFormsService", () => {
 		const tx = {
 			select: jest.fn().mockReturnValue({
 				from: jest.fn().mockReturnValue({
-					where: jest
-						.fn()
-						.mockReturnValue({
-							limit: jest.fn().mockResolvedValue([{ id: "form-1", status: "draft" }]),
-						}),
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([
+							{
+								id: "form-1",
+								status: "draft",
+								valuesJson: { signatoryFullName: "Ada Signatory" },
+							},
+						]),
+					}),
 				}),
 			}),
-			update: jest
-				.fn()
-				.mockReturnValue({
-					set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
-				}),
+			update: jest.fn().mockReturnValue({
+				set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+			}),
 			insert: jest.fn().mockReturnValue({
 				values: jest.fn().mockReturnValue({
 					returning: jest.fn().mockResolvedValue([
@@ -165,6 +189,27 @@ describe("EnterprisePrefilledFormsService", () => {
 		expect(inserted.token).toBeUndefined()
 	})
 
+	it("rejects link activation until the locked signatory identity is present", async () => {
+		const tx = {
+			select: jest.fn().mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest
+							.fn()
+							.mockResolvedValue([
+								{ id: "form-1", status: "draft", valuesJson: { registeredCorporateName: "Acme" } },
+							]),
+					}),
+				}),
+			}),
+		}
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(service.createLink({ id: "form-1" }, "sales-user")).rejects.toBeInstanceOf(
+			BadRequestException
+		)
+	})
+
 	it("binds a token-authorized PDF upload to the resolved prepared form and returns safe metadata", async () => {
 		selectRows([
 			{
@@ -188,17 +233,44 @@ describe("EnterprisePrefilledFormsService", () => {
 				documentType: "sec_dti_certificate",
 				fileName: "certificate.pdf",
 				mimeType: "application/pdf",
-				sizeBytes: 4,
-				fileBase64: Buffer.from("%PDF").toString("base64"),
+				sizeBytes: Buffer.from(minimalPdfBase64, "base64").byteLength,
+				fileBase64: minimalPdfBase64,
 			})
 		).resolves.toEqual({
 			documentType: "sec_dti_certificate",
 			fileName: "certificate.pdf",
 			mimeType: "application/pdf",
-			sizeBytes: 4,
+			sizeBytes: Buffer.from(minimalPdfBase64, "base64").byteLength,
 		})
 		expect(values.mock.calls[0]?.[0]).toEqual(
 			expect.objectContaining({ preparedFormId: "form-1", applicationId: null })
 		)
+	})
+
+	it("rejects arbitrary bytes uploaded as a PDF", async () => {
+		selectRows([
+			{
+				linkId: "link-1",
+				preparedFormId: "form-1",
+				expiresAt: new Date(Date.now() + 60_000),
+				revokedAt: null,
+				submittedAt: null,
+				formStatus: "sent",
+				valuesJson: {},
+				editableFieldKeysJson: [],
+			},
+		])
+
+		const content = Buffer.from("not a pdf")
+		await expect(
+			service.uploadDocument({
+				token: "customer-token-123",
+				documentType: "sec_dti_certificate",
+				fileName: "certificate.pdf",
+				mimeType: "application/pdf",
+				sizeBytes: content.byteLength,
+				fileBase64: content.toString("base64"),
+			})
+		).rejects.toBeInstanceOf(BadRequestException)
 	})
 })

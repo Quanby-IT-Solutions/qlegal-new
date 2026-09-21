@@ -442,7 +442,7 @@ export const salesPreparedEnterpriseForms = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		index("sales_prepared_enterprise_forms_sales_lead_id_idx").on(t.salesLeadId),
+		uniqueIndex("sales_prepared_enterprise_forms_sales_lead_id_uidx").on(t.salesLeadId),
 		index("sales_prepared_enterprise_forms_status_idx").on(t.status),
 		index("sales_prepared_enterprise_forms_submitted_application_id_idx").on(
 			t.submittedApplicationId

@@ -34,6 +34,8 @@ import {
 const LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
 const INVALID_LINK_MESSAGE = "Prepared form link not found"
+const PDF_HEADER = "%PDF-"
+const PDF_EOF_MARKER = "%%EOF"
 
 export function hashPreparedEnterpriseToken(token: string): string {
 	return createHash("sha256").update(token).digest("hex")
@@ -63,6 +65,15 @@ type LinkRow = {
 }
 
 type PreparedEnterpriseFormLink = PreparedEnterpriseFormManagement["links"][number]
+
+function isPostgresUniqueViolation(error: unknown): boolean {
+	return (
+		typeof error === "object" &&
+		error !== null &&
+		"code" in error &&
+		(error as { code?: unknown }).code === "23505"
+	)
+}
 
 @Injectable()
 export class EnterprisePrefilledFormsService {
@@ -99,16 +110,13 @@ export class EnterprisePrefilledFormsService {
 		if (existing)
 			throw new ConflictException("A prepared enterprise form already exists for this sales lead")
 
-		const [form] = await db
-			.insert(salesPreparedEnterpriseForms)
-			.values({
-				salesLeadId,
-				valuesJson: normalized,
-				editableFieldKeysJson: editableFieldKeys,
-				createdByUserId: actorId,
-				updatedByUserId: actorId,
-			})
-			.returning()
+		const [form] = await this.insertDraft({
+			salesLeadId,
+			valuesJson: normalized,
+			editableFieldKeysJson: editableFieldKeys,
+			createdByUserId: actorId,
+			updatedByUserId: actorId,
+		})
 		if (!form) throw new InternalServerErrorException("Prepared enterprise form creation failed")
 		return this.toManagementForm(form, [])
 	}
@@ -162,6 +170,7 @@ export class EnterprisePrefilledFormsService {
 				.select({
 					id: salesPreparedEnterpriseForms.id,
 					status: salesPreparedEnterpriseForms.status,
+					valuesJson: salesPreparedEnterpriseForms.valuesJson,
 				})
 				.from(salesPreparedEnterpriseForms)
 				.where(eq(salesPreparedEnterpriseForms.id, input.id))
@@ -170,6 +179,7 @@ export class EnterprisePrefilledFormsService {
 			if (form.status === "submitted") {
 				throw new ConflictException("Submitted prepared enterprise forms cannot receive a link")
 			}
+			this.assertCanActivateLink(form.valuesJson)
 
 			// Revoke every pending link, including expired rows which still occupy the partial unique index.
 			await tx
@@ -240,7 +250,6 @@ export class EnterprisePrefilledFormsService {
 
 		const documents = await this.documentAvailability(resolved.preparedFormId)
 		return {
-			preparedFormId: resolved.preparedFormId,
 			status: "active" as const,
 			values: this.normalizeValues(resolved.valuesJson),
 			editableFieldKeys: this.validateEditableKeys(resolved.editableFieldKeysJson),
@@ -314,6 +323,27 @@ export class EnterprisePrefilledFormsService {
 			createdAt: form.createdAt,
 			updatedAt: form.updatedAt,
 			links: rows.map(row => this.toLink(row)),
+		}
+	}
+
+	private async insertDraft(values: typeof salesPreparedEnterpriseForms.$inferInsert) {
+		try {
+			return await db.insert(salesPreparedEnterpriseForms).values(values).returning()
+		} catch (error) {
+			if (isPostgresUniqueViolation(error)) {
+				throw new ConflictException("A prepared enterprise form already exists for this sales lead")
+			}
+			throw error
+		}
+	}
+
+	private assertCanActivateLink(values: Record<string, unknown>): void {
+		const normalized = this.normalizeValues(values)
+		const signatoryFullName = normalized.signatoryFullName
+		if (typeof signatoryFullName !== "string" || signatoryFullName.trim().length === 0) {
+			throw new BadRequestException(
+				"Authorized signatory full name is required before creating a customer link"
+			)
 		}
 	}
 
@@ -424,6 +454,11 @@ export class EnterprisePrefilledFormsService {
 		}
 		if (content.byteLength !== declaredSize) {
 			throw new BadRequestException("Document size does not match uploaded content")
+		}
+		const head = content.subarray(0, PDF_HEADER.length).toString("latin1")
+		const tail = content.subarray(Math.max(0, content.byteLength - 2048)).toString("latin1")
+		if (head !== PDF_HEADER || !tail.includes(PDF_EOF_MARKER)) {
+			throw new BadRequestException("Document content must be a valid PDF")
 		}
 		return content
 	}

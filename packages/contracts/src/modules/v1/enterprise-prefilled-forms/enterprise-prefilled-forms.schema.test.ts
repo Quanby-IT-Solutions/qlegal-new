@@ -6,6 +6,7 @@ import {
 	EnterprisePreparedFieldKeySchema,
 	PublicPreparedEnterpriseDocumentUploadResultSchema,
 	PublicPreparedEnterpriseDocumentUploadSchema,
+	PublicPreparedEnterpriseFormResolveSchema,
 	PublicPreparedEnterpriseFormSubmitSchema,
 	PublicPreparedEnterpriseTokenSchema,
 } from "./enterprise-prefilled-forms.schema.js"
@@ -94,6 +95,20 @@ describe("PublicPreparedEnterpriseFormSubmitSchema", () => {
 				},
 			}).success
 		).toBe(true)
+	})
+})
+
+describe("PublicPreparedEnterpriseFormResolveSchema", () => {
+	it("rejects internal prepared form identifiers in the anonymous response", () => {
+		expect(
+			PublicPreparedEnterpriseFormResolveSchema.safeParse({
+				preparedFormId: "internal-form-id",
+				status: "active",
+				values: { signatoryFullName: "Ada Signatory" },
+				editableFieldKeys: [],
+				documents: [],
+			}).success
+		).toBe(false)
 	})
 })
 

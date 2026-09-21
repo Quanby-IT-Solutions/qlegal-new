@@ -169,12 +169,11 @@ export const PublicPreparedEnterpriseTokenInputSchema = z.object({
  * document content, or staging identifiers.
  */
 export const PublicPreparedEnterpriseFormResolveSchema = z.object({
-	preparedFormId: z.string().min(1),
 	status: z.literal("active"),
 	values: PreparedEnterpriseFormValuesSchema,
 	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema,
 	documents: z.array(PreparedEnterpriseDocumentAvailabilitySchema),
-})
+}).strict()
 
 export const PublicPreparedEnterpriseFormValuesSchema = PreparedEnterpriseFormValuesSchema.omit({
 	signatoryFullName: true,
