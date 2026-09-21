@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, inArray } from "drizzle-orm"
+import { and, count, desc, eq, inArray, or } from "drizzle-orm"
 
 import type {
 	CreateSubOrgRestockPurchaseResult,
@@ -57,14 +57,13 @@ import {
 	TOKEN_PHP_PER_TOKEN,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
-	TOKEN_SIGNUP_BONUS,
 	tokensToCreditFromPurchaseAmount,
 } from "@/modules/v1/tokens/lib/token-purchase"
 
 import { EventsService } from "../events/events.service"
 import { atomicDebitPlatformTokenWallet } from "../warehouse-tokens/lib/token-supply-wallets"
 import { shouldCreditSubOrgTokenAllocation } from "./lib/allocation-credit"
-import { isFirmEnpManagedBySubOrgAdmin } from "./lib/firm-enp-token-scope"
+import { managedFirmSubOrgIdForEnp } from "./lib/firm-enp-token-scope"
 import {
 	atomicCreditSubOrgTokenWallet,
 	atomicDebitSubOrgTokenWallet,
@@ -1040,8 +1039,16 @@ export class SubOrgTokensService {
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(enpProfiles.userId, users.id))
-			.leftJoin(clientTokenWallets, eq(clientTokenWallets.userId, users.id))
-			.where(eq(enpProfiles.subOrgId, subOrgId))
+			.leftJoin(
+				clientTokenWallets,
+				and(
+					eq(clientTokenWallets.userId, users.id),
+					eq(clientTokenWallets.workspaceSubOrgId, subOrgId)
+				)
+			)
+			.where(
+				or(eq(enpProfiles.firmSubOrgId, subOrgId), eq(enpProfiles.subOrgId, subOrgId))
+			)
 			.orderBy(users.name)
 		return {
 			items: rows.map(r => ({
@@ -1142,7 +1149,12 @@ export class SubOrgTokensService {
 		const [member] = await db
 			.select({ userId: enpProfiles.userId })
 			.from(enpProfiles)
-			.where(and(eq(enpProfiles.userId, input.enpUserId), eq(enpProfiles.subOrgId, subOrgId)))
+			.where(
+				and(
+					eq(enpProfiles.userId, input.enpUserId),
+					or(eq(enpProfiles.firmSubOrgId, subOrgId), eq(enpProfiles.subOrgId, subOrgId))
+				)
+			)
 			.limit(1)
 		if (!member) {
 			throw new ORPCError("FORBIDDEN", {
@@ -1180,25 +1192,23 @@ export class SubOrgTokensService {
 		input: { requestedTokens: number }
 	): Promise<EnpTokenGrantRequest> {
 		const userId = this.requireUser(ctx)
-		if (!(await isFirmEnpManagedBySubOrgAdmin(userId))) {
+		if (ctx?.activeContext !== "firm") {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Switch to your firm workspace to request Qredits from an admin",
+			})
+		}
+		const firmSubOrgId = await managedFirmSubOrgIdForEnp(userId)
+		if (!firmSubOrgId) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only ENPs in a firm sub-organization can request tokens from an admin",
 			})
-		}
-		const [enp] = await db
-			.select({ subOrgId: enpProfiles.subOrgId })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
-			.limit(1)
-		if (!enp) {
-			throw new ORPCError("FORBIDDEN", { message: "ENP profile not found" })
 		}
 		const requestedTokens = Math.floor(input.requestedTokens)
 		try {
 			const [row] = await db
 				.insert(enpTokenGrantRequests)
 				.values({
-					subOrgId: enp.subOrgId,
+					subOrgId: firmSubOrgId,
 					enpUserId: userId,
 					requestedTokens,
 					status: "pending",
@@ -1256,6 +1266,8 @@ export class SubOrgTokensService {
 		if (tokens <= 0) {
 			throw new ORPCError("BAD_REQUEST", { message: "Token amount must be a positive integer" })
 		}
+		/** Grants always credit the firm workspace wallet (subOrgId is the firm). */
+		const workspaceSubOrgId = input.subOrgId
 		const result = await db.transaction(async tx => {
 			const now = new Date()
 			const pool = await atomicDebitSubOrgTokenWallet(tx, {
@@ -1268,9 +1280,10 @@ export class SubOrgTokensService {
 					message: "Not enough tokens in the sub-organization inventory",
 				})
 			}
-			await this.ensureEnpWalletTx(tx, input.enpUserId)
+			await this.ensureEnpWalletTx(tx, input.enpUserId, workspaceSubOrgId)
 			const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
 				userId: input.enpUserId,
+				workspaceSubOrgId,
 				creditTokens: tokens,
 				now,
 			})
@@ -1286,6 +1299,7 @@ export class SubOrgTokensService {
 			})
 			await tx.insert(clientTokenLedger).values({
 				userId: input.enpUserId,
+				workspaceSubOrgId,
 				amountTokens: tokens,
 				balanceAfterTokens: applied.availableTokens,
 				entryType: "sub_org_grant" satisfies ClientTokenLedgerEntryType,
@@ -1309,26 +1323,23 @@ export class SubOrgTokensService {
 		return result
 	}
 
-	private async ensureEnpWalletTx(tx: DbTx, userId: string): Promise<void> {
-		const inserted = await tx
+	private async ensureEnpWalletTx(
+		tx: DbTx,
+		userId: string,
+		workspaceSubOrgId: string
+	): Promise<void> {
+		const now = new Date()
+		await tx
 			.insert(clientTokenWallets)
 			.values({
 				userId,
-				availableTokens: TOKEN_SIGNUP_BONUS,
+				workspaceSubOrgId,
+				availableTokens: 0,
 				tokenDebt: 0,
-				createdAt: new Date(),
-				updatedAt: new Date(),
+				createdAt: now,
+				updatedAt: now,
 			})
 			.onConflictDoNothing()
-			.returning({ userId: clientTokenWallets.userId })
-		if (inserted.length === 0) return
-		await tx.insert(clientTokenLedger).values({
-			userId,
-			amountTokens: TOKEN_SIGNUP_BONUS,
-			balanceAfterTokens: TOKEN_SIGNUP_BONUS,
-			entryType: "signup_bonus",
-			metadata: { reason: "new_user_welcome", tokens: TOKEN_SIGNUP_BONUS },
-		})
 	}
 
 	private async loadAllocation(id: string): Promise<SubOrgTokenAllocationRequest> {

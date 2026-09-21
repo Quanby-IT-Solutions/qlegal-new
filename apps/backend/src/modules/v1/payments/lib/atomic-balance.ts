@@ -6,6 +6,12 @@ import { applyTokenCreditAgainstDebt } from "@/modules/v1/tokens/lib/token-purch
 
 type TokenWalletState = { availableTokens: number; tokenDebt: number }
 
+function requireWorkspace(workspaceSubOrgId: string): string {
+	const id = workspaceSubOrgId?.trim()
+	if (!id) throw new Error("workspaceSubOrgId is required for token wallet operations")
+	return id
+}
+
 /**
  * PMT-3: atomic token debit — single SQL guarded update.
  * Returns null when balance is insufficient (0 rows updated).
@@ -13,12 +19,13 @@ type TokenWalletState = { availableTokens: number; tokenDebt: number }
 export async function atomicDebitTokenWallet(
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
 	tx: any,
-	input: { userId: string; tokens: number; now?: Date }
+	input: { userId: string; workspaceSubOrgId: string; tokens: number; now?: Date }
 ): Promise<TokenWalletState | null> {
 	const tokens = Math.floor(input.tokens)
 	if (tokens <= 0) {
 		throw new Error("atomicDebitTokenWallet requires a positive token debit")
 	}
+	const workspaceSubOrgId = requireWorkspace(input.workspaceSubOrgId)
 	const now = input.now ?? new Date()
 	const rows = await tx
 		.update(clientTokenWallets)
@@ -29,6 +36,7 @@ export async function atomicDebitTokenWallet(
 		.where(
 			and(
 				eq(clientTokenWallets.userId, input.userId),
+				eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId),
 				sql`${clientTokenWallets.availableTokens} >= ${tokens}`
 			)
 		)
@@ -46,12 +54,13 @@ export async function atomicDebitTokenWallet(
 export async function atomicCreditTokenWalletAgainstDebt(
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
 	tx: any,
-	input: { userId: string; creditTokens: number; now?: Date }
+	input: { userId: string; workspaceSubOrgId: string; creditTokens: number; now?: Date }
 ): Promise<TokenWalletState & { debtRepaid: number; creditedToBalance: number }> {
 	const creditTokens = Math.floor(input.creditTokens)
 	if (creditTokens <= 0) {
 		throw new Error("atomicCreditTokenWalletAgainstDebt requires a positive credit")
 	}
+	const workspaceSubOrgId = requireWorkspace(input.workspaceSubOrgId)
 	const now = input.now ?? new Date()
 	const [before] = await tx
 		.select({
@@ -59,7 +68,12 @@ export async function atomicCreditTokenWalletAgainstDebt(
 			tokenDebt: clientTokenWallets.tokenDebt,
 		})
 		.from(clientTokenWallets)
-		.where(eq(clientTokenWallets.userId, input.userId))
+		.where(
+			and(
+				eq(clientTokenWallets.userId, input.userId),
+				eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+			)
+		)
 		.for("update")
 		.limit(1)
 
@@ -70,14 +84,30 @@ export async function atomicCreditTokenWalletAgainstDebt(
 		creditTokens,
 	})
 
-	await tx
-		.update(clientTokenWallets)
-		.set({
+	if (before) {
+		await tx
+			.update(clientTokenWallets)
+			.set({
+				availableTokens: applied.availableTokens,
+				tokenDebt: applied.tokenDebt,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(clientTokenWallets.userId, input.userId),
+					eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+				)
+			)
+	} else {
+		await tx.insert(clientTokenWallets).values({
+			userId: input.userId,
+			workspaceSubOrgId,
 			availableTokens: applied.availableTokens,
 			tokenDebt: applied.tokenDebt,
+			createdAt: now,
 			updatedAt: now,
 		})
-		.where(eq(clientTokenWallets.userId, input.userId))
+	}
 
 	return applied
 }
@@ -86,11 +116,12 @@ export async function atomicCreditTokenWalletAgainstDebt(
 export async function atomicAdjustClientWalletPhp(
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
 	tx: any,
-	input: { userId: string; deltaPhp: number; now?: Date }
+	input: { userId: string; workspaceSubOrgId: string; deltaPhp: number; now?: Date }
 ): Promise<number | null> {
 	const delta = Math.floor(input.deltaPhp)
 	if (delta === 0) return null
 	const now = input.now ?? new Date()
+	const workspaceSubOrgId = input.workspaceSubOrgId
 
 	if (delta < 0) {
 		const debit = Math.abs(delta)
@@ -103,6 +134,7 @@ export async function atomicAdjustClientWalletPhp(
 			.where(
 				and(
 					eq(clientWallets.userId, input.userId),
+					eq(clientWallets.workspaceSubOrgId, workspaceSubOrgId),
 					sql`${clientWallets.availableBalancePhp} >= ${debit}`
 				)
 			)
@@ -116,12 +148,17 @@ export async function atomicAdjustClientWalletPhp(
 			availableBalancePhp: sql`${clientWallets.availableBalancePhp} + ${delta}`,
 			updatedAt: now,
 		})
-		.where(eq(clientWallets.userId, input.userId))
+		.where(
+			and(
+				eq(clientWallets.userId, input.userId),
+				eq(clientWallets.workspaceSubOrgId, workspaceSubOrgId)
+			)
+		)
 		.returning({ availableBalancePhp: clientWallets.availableBalancePhp })
 	return rows[0]?.availableBalancePhp ?? null
 }
 
-/** PMT-3: lock ENP PHP wallet debit/credit via guarded SQL. */
+/** PMT-3: atomic ENP PHP wallet debit/credit via guarded SQL. */
 export async function atomicAdjustEnpWalletPhp(
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
 	tx: any,
@@ -165,6 +202,7 @@ export async function atomicApplySessionTokenDebit(
 	tx: any,
 	input: {
 		userId: string
+		workspaceSubOrgId: string
 		chargeTokens: number
 		now?: Date
 		apply: (before: TokenWalletState) => TokenWalletState & {
@@ -173,6 +211,7 @@ export async function atomicApplySessionTokenDebit(
 		}
 	}
 ): Promise<TokenWalletState & { debitedFromBalance: number; addedToDebt: number }> {
+	const workspaceSubOrgId = requireWorkspace(input.workspaceSubOrgId)
 	const now = input.now ?? new Date()
 	const [before] = await tx
 		.select({
@@ -180,21 +219,42 @@ export async function atomicApplySessionTokenDebit(
 			tokenDebt: clientTokenWallets.tokenDebt,
 		})
 		.from(clientTokenWallets)
-		.where(eq(clientTokenWallets.userId, input.userId))
+		.where(
+			and(
+				eq(clientTokenWallets.userId, input.userId),
+				eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+			)
+		)
 		.for("update")
 		.limit(1)
 
 	const base = before ?? { availableTokens: 0, tokenDebt: 0 }
 	const applied = input.apply(base)
 
-	await tx
-		.update(clientTokenWallets)
-		.set({
+	if (before) {
+		await tx
+			.update(clientTokenWallets)
+			.set({
+				availableTokens: applied.availableTokens,
+				tokenDebt: applied.tokenDebt,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(clientTokenWallets.userId, input.userId),
+					eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+				)
+			)
+	} else {
+		await tx.insert(clientTokenWallets).values({
+			userId: input.userId,
+			workspaceSubOrgId,
 			availableTokens: applied.availableTokens,
 			tokenDebt: applied.tokenDebt,
+			createdAt: now,
 			updatedAt: now,
 		})
-		.where(eq(clientTokenWallets.userId, input.userId))
+	}
 
 	return applied
 }

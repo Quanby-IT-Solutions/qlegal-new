@@ -13,6 +13,7 @@ import {
 	type MarkMeetingDocumentPlotCompleteResult,
 	type MarkSignedForCurrentUserResult,
 	type MeetingDocumentPlotLinkResult,
+	type MeetingClientKycId,
 	type MeetingEnpKycId,
 	type MeetingSignerParticipant,
 } from "@repo/contracts"
@@ -87,6 +88,7 @@ import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
+import { getMeetingClientKycIdForEnp } from "@/modules/v1/sessions/lib/meeting-client-kyc-id"
 import { getMeetingEnpKycIdForParticipant } from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
 import {
 	isPendingInviteSignerUserId,
@@ -1387,6 +1389,7 @@ export class MeetingSignersService {
 			documentFileObjectId: documentId,
 			appointmentStatus: apt.status,
 			clientUserId: apt.clientUserId,
+			bookingPaymentMethod: apt.bookingPaymentMethod,
 		})
 
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
@@ -1562,6 +1565,7 @@ export class MeetingSignersService {
 			documentFileObjectId: documentId,
 			appointmentStatus: apt.status,
 			clientUserId: apt.clientUserId,
+			bookingPaymentMethod: apt.bookingPaymentMethod,
 		})
 
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
@@ -3102,6 +3106,26 @@ export class MeetingSignersService {
 			meetingId,
 			files: this.files,
 			enpDisplayName,
+		})
+	}
+
+	/**
+	 * Signed client KYC ID images for the ENP in-meeting document preview dialog.
+	 * Authorized for the appointment ENP or their secretary only.
+	 */
+	async getMeetingClientKycId(
+		ctx: QlegalSessionContext | null,
+		meetingId: string
+	): Promise<MeetingClientKycId> {
+		this.assertAuthenticated(ctx)
+		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		const clientDisplayName =
+			(await this.loadDisplayNames([apt.clientUserId])).get(apt.clientUserId) ?? "Client"
+		return getMeetingClientKycIdForEnp({
+			ctx,
+			meetingId,
+			files: this.files,
+			clientDisplayName,
 		})
 	}
 

@@ -1,12 +1,7 @@
 import { Logger } from "@nestjs/common"
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm"
+import { desc, eq, or } from "drizzle-orm"
 
-import {
-	doconchainSubOrgCredentials,
-	doconchainSubOrgInvites,
-	enpProfiles,
-	users,
-} from "@repo/db/schema"
+import { doconchainSubOrgCredentials, doconchainSubOrgInvites } from "@repo/db/schema"
 
 import { decryptEnvelopeString, isEnvelopeEncrypted } from "@/common/security/envelope-encryption"
 import { env } from "@/config/env.config"
@@ -49,13 +44,17 @@ export function decryptStoredDoconchainClientSecret(
 }
 
 /**
- * ENPs who belong to a Quanby firm that is linked to a DocOnChain sub-org mint JWTs with
- * that sub-org's stored `client_key` / `client_secret`. Everyone else (and explicit parent
- * admin calls) uses `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET`.
+ * ENPs in an **active firm workspace** mint JWTs with that firm's DocOnChain sub-org
+ * `client_key` / `client_secret` (firm logo in DOC Sign). Personal workspace and everyone
+ * else use `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` (parent branding).
  */
 export async function resolveDoconchainApiCredentialsForEmail(
 	email: string,
-	options?: { forceParent?: boolean }
+	options?: {
+		forceParent?: boolean
+		/** Prefer session active workspace; otherwise resolved from the user record. */
+		activeContext?: "personal" | "firm" | null
+	}
 ): Promise<DoconchainApiCredentials | null> {
 	const parent = parentDoconchainApiCredentialsFromEnv()
 	if (options?.forceParent) return parent
@@ -64,6 +63,15 @@ export async function resolveDoconchainApiCredentialsForEmail(
 	if (!normalized) return parent
 
 	try {
+		const { resolveDoconchainFirmQlegalSubOrgIdForEmail } = await import(
+			"./resolve-doconchain-workspace-scope"
+		)
+		const firmQlegalSubOrgId = await resolveDoconchainFirmQlegalSubOrgIdForEmail(
+			normalized,
+			options?.activeContext
+		)
+		if (!firmQlegalSubOrgId) return parent
+
 		const { db } = await import("@/common/database/database.client")
 		const [row] = await db
 			.select({
@@ -71,12 +79,7 @@ export async function resolveDoconchainApiCredentialsForEmail(
 				clientSecretEncrypted: doconchainSubOrgCredentials.clientSecretEncrypted,
 				subOrganizationUuid: doconchainSubOrgCredentials.subOrganizationUuid,
 			})
-			.from(users)
-			.innerJoin(enpProfiles, eq(enpProfiles.userId, users.id))
-			.innerJoin(
-				doconchainSubOrgInvites,
-				eq(doconchainSubOrgInvites.qlegalSubOrgId, enpProfiles.subOrgId)
-			)
+			.from(doconchainSubOrgInvites)
 			.innerJoin(
 				doconchainSubOrgCredentials,
 				or(
@@ -98,7 +101,7 @@ export async function resolveDoconchainApiCredentialsForEmail(
 					)
 				)
 			)
-			.where(and(sql`lower(${users.email}) = ${normalized}`, isNull(users.deletedAt)))
+			.where(eq(doconchainSubOrgInvites.qlegalSubOrgId, firmQlegalSubOrgId))
 			.orderBy(desc(doconchainSubOrgInvites.updatedAt))
 			.limit(1)
 

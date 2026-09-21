@@ -384,7 +384,10 @@ export function AdminIntegrationApiKeysContent() {
 			return
 		}
 		try {
-			const result = await createMutation.mutateAsync({ name: trimmed })
+			const result = await createMutation.mutateAsync({
+				name: trimmed,
+				scopes: ["enps:read"],
+			})
 			setCreated(result)
 			setTesterApiKey(result.apiKey)
 			setRevealedById(prev => ({ ...prev, [result.id]: result.apiKey }))

@@ -68,6 +68,37 @@ describe("DocumentPreviewWithKycDialog", () => {
 		)
 	})
 
+	it("shows PDF iframe with client KYC panel for ENP preview", async () => {
+		render(
+			<DocumentPreviewWithKycDialog
+				open
+				onOpenChange={vi.fn()}
+				fileObjectId="file_1"
+				displayName="Affidavit.pdf"
+				description="Review the document alongside the client’s government ID."
+				kyc={{
+					name: "Jane Client",
+					governmentIdType: "Driver's License",
+					front: { url: "https://cdn.example.com/client-front.jpg" },
+					back: null,
+				}}
+			/>
+		)
+
+		expect(window.open).not.toHaveBeenCalled()
+		await waitFor(() => {
+			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toHaveAttribute(
+				"src",
+				"blob:mock-pdf"
+			)
+		})
+		expect(screen.getByText("Jane Client")).toBeVisible()
+		expect(screen.getByAltText("Jane Client government ID front")).toHaveAttribute(
+			"src",
+			"https://cdn.example.com/client-front.jpg"
+		)
+	})
+
 	it("renders PDF-only when kyc is null", async () => {
 		render(
 			<DocumentPreviewWithKycDialog
