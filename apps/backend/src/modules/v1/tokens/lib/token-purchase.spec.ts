@@ -3,11 +3,13 @@ import {
 	applyTokenCreditAgainstDebt,
 	buildSessionTokenDebits,
 	buildSessionTokenDebitsFromParticipantCount,
+	consultationTimeBlockQredits,
 	estimateSessionTokenCharge,
 	expectedMeetingTimeBlocks,
 	isValidTokenPurchaseAmountPhp,
 	meetingEndsAtForTimeBlocks,
 	REN_MEETING_TOKEN_BLOCK_MS,
+	resolveConsultationChargeDurationMinutes,
 	resolveOutstandingTokenDebts,
 	shouldCreditTokenPurchase,
 	summarizeSessionTokenDebits,
@@ -135,7 +137,7 @@ describe("session token charge formula (ENP-only payer)", () => {
 		expect(debits).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 6 }])
 	})
 
-	it("charges 2 Qredits for remote consultation", () => {
+	it("charges 1 Qredit for default 30 min consultation", () => {
 		const debits = buildSessionTokenDebits({
 			enpUserId: "enp-1",
 			clientUserId: "client-1",
@@ -144,10 +146,33 @@ describe("session token charge formula (ENP-only payer)", () => {
 			sessionMode: "remote",
 			appointmentPurpose: "consultation",
 		})
-		expect(debits).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 2 }])
+		expect(debits).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 1 }])
 	})
 
-	it("skips all debits for in-person consultation", () => {
+	it("charges consultation Qredits from durationMinutes (1 per 30 min)", () => {
+		const sixty = buildSessionTokenDebits({
+			enpUserId: "enp-1",
+			clientUserId: "client-1",
+			witnessUserIds: [],
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 60,
+		})
+		const ninety = buildSessionTokenDebits({
+			enpUserId: "enp-1",
+			clientUserId: "client-1",
+			witnessUserIds: [],
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 90,
+		})
+		expect(sixty).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 2 }])
+		expect(ninety).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 3 }])
+	})
+
+	it("skips all debits for defensive in_person consultation rows", () => {
 		const debits = buildSessionTokenDebits({
 			enpUserId: "enp-1",
 			clientUserId: "client-1",
@@ -261,7 +286,7 @@ describe("estimateSessionTokenCharge", () => {
 		])
 	})
 
-	it("returns zero Qredits for in-person consultation", () => {
+	it("returns zero Qredits for defensive in_person consultation rows", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
@@ -274,7 +299,7 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.breakdown).toEqual([])
 	})
 
-	it("charges 2 Qredits for remote consultation", () => {
+	it("charges 1 Qredit for default 30 min consultation", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
@@ -283,10 +308,41 @@ describe("estimateSessionTokenCharge", () => {
 			enpUserId: "enp-1",
 		})
 
-		expect(estimate.totalTokens).toBe(2)
+		expect(estimate.totalTokens).toBe(1)
+		expect(estimate.breakdown).toEqual([{ label: "1 × 30 min × 1 Qredit", tokens: 1 }])
+	})
+
+	it("scales consultation Qredits by durationMinutes", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 90,
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.totalTokens).toBe(3)
+		expect(estimate.breakdown).toEqual([{ label: "3 × 30 min × 1 Qredit", tokens: 3 }])
+	})
+
+	it("adds recording opt-ins on top of consultation time blocks", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 30,
+			clientRecordingRequested: true,
+			enpRecordingRequested: true,
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.totalTokens).toBe(3)
 		expect(estimate.breakdown).toEqual([
-			{ label: "1 Client × 1 Qredit", tokens: 1 },
-			{ label: "ENP × 1 Qredit", tokens: 1 },
+			{ label: "1 × 30 min × 1 Qredit", tokens: 1 },
+			{ label: "Client recording × 1 Qredit", tokens: 1 },
+			{ label: "ENP recording × 1 Qredit", tokens: 1 },
 		])
 	})
 
@@ -499,5 +555,34 @@ describe("REN meeting time token blocks", () => {
 		expect(meetingEndsAtForTimeBlocks(started, 0).toISOString()).toBe(
 			new Date(started + REN_MEETING_TOKEN_BLOCK_MS).toISOString()
 		)
+	})
+})
+
+describe("consultation time-block Qredits", () => {
+	it("bills 1 Qredit per 30 minutes with a minimum of 1", () => {
+		expect(consultationTimeBlockQredits(30)).toBe(1)
+		expect(consultationTimeBlockQredits(60)).toBe(2)
+		expect(consultationTimeBlockQredits(90)).toBe(3)
+		expect(consultationTimeBlockQredits(null)).toBe(1)
+		expect(consultationTimeBlockQredits(undefined)).toBe(1)
+	})
+
+	it("prefers actual room elapsed minutes over scheduled duration", () => {
+		const started = new Date("2026-08-12T10:00:00.000Z")
+		const ended = new Date("2026-08-12T10:45:00.000Z")
+		expect(
+			resolveConsultationChargeDurationMinutes({
+				scheduledDurationMinutes: 60,
+				roomStartedAt: started,
+				roomEndedAt: ended,
+			})
+		).toBe(45)
+		expect(
+			resolveConsultationChargeDurationMinutes({
+				scheduledDurationMinutes: 60,
+				roomStartedAt: null,
+				roomEndedAt: null,
+			})
+		).toBe(60)
 	})
 })
