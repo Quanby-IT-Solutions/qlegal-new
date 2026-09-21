@@ -1,0 +1,18 @@
+import type { Metadata } from "next"
+
+import { CustomerEnterpriseForm } from "@/features/enterprise-prefilled-forms/components/customer-enterprise-form"
+
+export const metadata: Metadata = {
+	title: "Enterprise Application",
+	description: "Review and complete your QLegal enterprise application.",
+}
+
+export default async function CustomerEnterpriseApplicationPage({
+	params,
+}: {
+	params: Promise<{ token: string }>
+}) {
+	const { token } = await params
+
+	return <CustomerEnterpriseForm token={token} />
+}
