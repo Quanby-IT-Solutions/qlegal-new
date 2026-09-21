@@ -5,6 +5,7 @@ import 'package:mobile/features/documents/data/document_file_reader.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -23,6 +24,8 @@ import 'package:mobile/features/documents/data/upload_manager.dart';
 import 'package:mobile/features/documents/data/http_document_source.dart';
 import 'package:mobile/features/documents/data/resumable_uploader.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/documents/domain/session_entry.dart';
+import 'package:mobile/features/session/data/ien_session_entry.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
@@ -41,6 +44,17 @@ SecureKeyValueStore documentCacheStorage(Ref ref) =>
 @Riverpod(keepAlive: true)
 DocumentSource documentSource(Ref ref) =>
     HttpDocumentSource(ref.watch(dioProvider));
+
+/// Opening a pure in-person appointment, which has no meeting (NPR-3).
+///
+/// Composed from the two clients that already exist rather than a third transport: the
+/// reader answers what the appointment is and which document it booked, and the signing
+/// client resolves the signer's link for it.
+@Riverpod(keepAlive: true)
+IenSessionEntry ienSessionEntry(Ref ref) => IenSessionEntry(
+  reader: ref.watch(ienSigningReaderProvider),
+  signing: ref.watch(ienSigningClientProvider),
+);
 
 /// The upload transport (WIR-12, then BEN-5).
 ///
@@ -246,10 +260,16 @@ class DocumentListRoute extends ConsumerWidget {
             return;
           }
           // **The session is running now** (`WN-190`). Opening DOC-3's viewer here shows
-          // the user their own document while the notary sits in an empty room; the lobby
-          // is the only destination that answers what the row is telling them.
+          // the user their own document while the notary sits in an empty room.
+          //
+          // **Which destination is the server's to decide** (NPR-3). This sent every live
+          // row to the LiveKit lobby, including a pure in-person notarisation that has no
+          // room to open — so the client stood in an empty video call while their notary
+          // waited in an office. `AppointmentEntry` applies the contract's own branch:
+          // `sessionUsesVideoMeeting` goes to the lobby, `sessionIsInPersonOnly` goes to
+          // IEN signing, and an unstated mode opens neither.
           if (document.status == PlainStatus.sessionLive) {
-            context.push(AppRoutes.sessionLobbyFor(document.id));
+            _openLiveSession(context, ref, document);
             return;
           }
           _openPreview(context, ref, document);
@@ -257,6 +277,70 @@ class DocumentListRoute extends ConsumerWidget {
         onGetHelp: (DocumentSummary _) => onGetHelp(),
       ),
     );
+  }
+
+  /// Takes a live row to the session it actually belongs to (NPR-3).
+  ///
+  /// **Three destinations, not one.** A video session goes to the lobby, where liveness and
+  /// readiness are checked before a room is joined. A pure in-person session has no room:
+  /// it goes to the authorized IEN signing page, with the document and the signer role the
+  /// server resolved. And a session the app cannot place — an unstated mode, or a split
+  /// multi-signer booking whose parent is a billing shell with no child resolved for this
+  /// client — goes nowhere at all, because joining a record is not joining a meeting.
+  Future<void> _openLiveSession(
+    BuildContext context,
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final AppL10n l10n = context.l10n;
+    final AppointmentEntry entry = document.sessionEntry;
+
+    if (entry.entry == SessionEntry.unknown) {
+      _say(context, l10n.apptEntryUnknown);
+      return;
+    }
+    if (entry.isParentShell) {
+      // The billing/registry parent of a split REN. Never joined as if it were a room.
+      _say(context, l10n.apptEntryChildMissing);
+      return;
+    }
+
+    if (entry.entry == SessionEntry.videoLobby) {
+      // The resolved appointment, which for a split REN is this client's own child
+      // meeting rather than the parent.
+      context.push(AppRoutes.sessionLobbyFor(entry.appointmentId));
+      return;
+    }
+
+    _say(context, l10n.apptEntryOpening);
+    try {
+      final IenEntryResult result = await ref
+          .read(ienSessionEntryProvider)
+          .open(entry.appointmentId);
+      if (!context.mounted) return;
+      switch (result) {
+        case IenEntryReady(:final String signUrl):
+          final bool opened = await launchUrl(
+            Uri.parse(signUrl),
+            mode: LaunchMode.externalApplication,
+          );
+          if (!context.mounted) return;
+          if (!opened) _say(context, l10n.apptEntryCouldNotOpen);
+        case IenEntryNoDocument():
+          _say(context, l10n.apptEntryNoDocument);
+        case IenEntryNeedsAcknowledgement():
+          _say(context, l10n.apptEntryAcknowledgementFirst);
+      }
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      _say(context, FailureCopy.of(l10n, FailureMapper.map(error)).body);
+    }
+  }
+
+  static void _say(BuildContext context, String message) {
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Fetches the stored file and hands it to the phone (`WN-241`).

@@ -1957,6 +1957,33 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t check what cancelling would cost. Please try again.';
 
   @override
+  String get apptEntryUnknown =>
+      'We can\'t tell how this session runs yet. Pull to refresh and try again.';
+
+  @override
+  String get apptEntryChildMissing =>
+      'We\'re still working out which session is yours. Pull to refresh and try again.';
+
+  @override
+  String get apptEntryNoDocument =>
+      'There\'s no document booked for this session yet. Your notary will add it.';
+
+  @override
+  String get apptEntryAcknowledgementFirst =>
+      'Your notary will ask you to confirm a statement before you can sign.';
+
+  @override
+  String get apptEntryOpening => 'Opening your signing page…';
+
+  @override
+  String get apptEntryCouldNotOpen =>
+      'We couldn\'t open your signing page. Please try again.';
+
+  @override
+  String get apptNoShowCancelled =>
+      'This appointment was cancelled because you didn\'t join in time. You can book a new one.';
+
+  @override
   String get reqModeTitle => 'How would you like to meet your notary?';
 
   @override
@@ -5783,6 +5810,33 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get apptCancelPreviewFailed =>
       '«Ŵé çôûļðñ\'ţ çĥéçķ ŵĥáţ çáñçéļļîñğ ŵôûļð çôšţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get apptEntryUnknown =>
+      '«Ŵé çáñ\'ţ ţéļļ ĥôŵ ţĥîš šéššîôñ řûñš ÿéţ. Pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get apptEntryChildMissing =>
+      '«Ŵé\'řé šţîļļ ŵôřķîñğ ôûţ ŵĥîçĥ šéššîôñ îš ÿôûřš. Pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get apptEntryNoDocument =>
+      '«Ţĥéřé\'š ñô ðôçûméñţ bôôķéð fôř ţĥîš šéššîôñ ÿéţ. Ÿôûř ñôţářÿ ŵîļļ áðð îţ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get apptEntryAcknowledgementFirst =>
+      '«Ÿôûř ñôţářÿ ŵîļļ ášķ ÿôû ţô çôñfîřm á šţáţéméñţ béfôřé ÿôû çáñ šîğñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get apptEntryOpening => '«Ôpéñîñğ ÿôûř šîğñîñğ páğé… ng ang mga»';
+
+  @override
+  String get apptEntryCouldNotOpen =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ÿôûř šîğñîñğ páğé. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String get apptNoShowCancelled =>
+      '«Ţĥîš áppôîñţméñţ ŵáš çáñçéļļéð béçáûšé ÿôû ðîðñ\'ţ ĵôîñ îñ ţîmé. Ÿôû çáñ bôôķ á ñéŵ ôñé. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get reqModeTitle =>

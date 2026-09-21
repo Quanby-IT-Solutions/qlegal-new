@@ -237,6 +237,23 @@ abstract interface class IenSigningClient {
     bool awaitProviderSync = false,
   });
 
+  /// The signer's link for a **pure in-person appointment**, which has no meeting (NPR-3).
+  ///
+  /// `GET /appointments/{id}/ien-sign-url`. Every other method here is meeting-scoped,
+  /// which is right for REN and wrong for IEN: an in-person notarisation creates no
+  /// LiveKit room and no meeting id, so a client that could only ask per-meeting had no
+  /// way to reach IEN signing at all — and routed those appointments to the video lobby
+  /// instead.
+  ///
+  /// Returns the whole [SigningStep], not just a URL: the server may answer with no link
+  /// *because the acknowledgement is outstanding*, and that is a different state from
+  /// having no link at all.
+  Future<SigningStep> appointmentSignUrl({
+    required String appointmentId,
+    required String documentFileId,
+    String role = 'principal',
+  });
+
   /// The sealed PDF for this meeting's document, as bytes (`WN-240`).
   ///
   /// **Not the delivered-documents list.** That list is what the client is handed *after*
@@ -288,9 +305,35 @@ class HttpIenSigningClient implements IenSigningClient {
       '/documents/$documentId/signers';
 
   /// `GET /sessions/meetings/{id}/documents/{doc}/notarized-pdf` (`WN-240`).
+  /// The appointment-scoped IEN link (NPR-3). No meeting id, because there is no meeting.
+  static String appointmentSignUrlEndpoint(String appointmentId) =>
+      '${ApiConstants.versionedUrl}/appointments/$appointmentId/ien-sign-url';
+
   static String notarizedPdfEndpoint(String meetingId, String documentId) =>
       '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
       '/documents/$documentId/notarized-pdf';
+
+  @override
+  Future<SigningStep> appointmentSignUrl({
+    required String appointmentId,
+    required String documentFileId,
+    String role = 'principal',
+  }) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      appointmentSignUrlEndpoint(appointmentId),
+      queryParameters: <String, Object?>{
+        'documentFileId': documentFileId,
+        'role': role,
+      },
+    );
+    final Object? body = response.data;
+    // A 2xx that is not an object tells us nothing. `SigningStep.unavailable()` reads as
+    // "acknowledgement outstanding, no link", which is the safe direction: it withholds a
+    // signing page rather than inventing one.
+    return body is Map<String, Object?>
+        ? SigningStep.fromJson(body)
+        : const SigningStep.unavailable();
+  }
 
   @override
   Future<List<int>> notarizedPdf({
@@ -405,6 +448,13 @@ class HttpIenSigningClient implements IenSigningClient {
 /// Used where signing must not be offered.
 class UnavailableIenSigningClient implements IenSigningClient {
   const UnavailableIenSigningClient();
+
+  @override
+  Future<SigningStep> appointmentSignUrl({
+    required String appointmentId,
+    required String documentFileId,
+    String role = 'principal',
+  }) async => throw FailureMapper.of(FailureKind.unknown);
 
   @override
   Future<List<int>> notarizedPdf({

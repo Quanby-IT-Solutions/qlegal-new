@@ -157,3 +157,81 @@ implemented. Closing it here would have claimed a surface that does not exist ye
 3. Three modal-result tests initially failed with a null result. The cause was not async plumbing: on the smallest supported surface the sheet's reason list and confirmation sit below the fold, so the taps were landing on the modal barrier. Fixed with `ensureVisible`, the same way this repo's other below-the-fold taps are handled. Worth recording because the symptom pointed squarely at the wrong thing.
 4. `HttpRequestClient.paymentForTest` exposes the receipt parser under `@visibleForTesting` rather than letting the test rebuild the mapping. A test that restated the field names would assert its own copy, which is exactly how a client starts reading a field the server stopped sending.
 5. The WN-234 controller-lifetime guard flagged in NPR-1 note 1 is **still outstanding**. `_DeclineReasonDialog` remains uncovered; this ticket touched the quote route but not that dialog.
+
+## NPR-3 — Align appointment tracking, liveness, lobby readiness, and join/rejoin
+
+- Status: **PARTIAL** — the routing half ships and is proven; three display rows are blocked on uncommitted work that is not this ticket's to commit. See the blocker below.
+- Dependencies: NPR-2 (commit `1bbc65e43`); existing VID-1 (lobby, liveness, LiveKit — present and green)
+- Manifest: four `gap` rows closed — `appointment.in_session`, `appointment.ren_shared_parent`, `appointment.ren_split_child`, `session.ien_entry`. Three remain, each annotated with the blocker. 24 gaps → 20 (NPR-3 3, NPR-6 17).
+- Mobile: PASS (2,621 tests, up from 2,605; `dart analyze lib test` clean)
+- Mobile gates: PASS — l10n (1,096 messages, 0 untranslated), strings, a11y, design, analytics all exit 0
+- Web / contracts / backend: untouched
+- Browser QA: not applicable — no web code changed
+
+### The defect this ticket was really about
+
+`document_list_route.dart` sent **every** `sessionLive` row to the LiveKit lobby:
+
+```dart
+if (document.status == PlainStatus.sessionLive) {
+  context.push(AppRoutes.sessionLobbyFor(document.id));
+```
+
+There is no room behind a pure in-person notarisation. A client whose notary was waiting in
+an office was put into an empty video call, with no way to reach IEN signing at all — mobile
+had no appointment-scoped IEN client, only meeting-scoped ones, and an IEN appointment has no
+meeting.
+
+`DocumentSummary` also dropped `sessionMode`, the signing plan, and the parent/child
+appointment ids, so the row had nothing to branch on even if the branch had existed.
+
+### What ships
+
+- **`AppointmentEntry.resolve`** — one rule, applied once, mirroring `sessionUsesVideoMeeting` / `sessionIsInPersonOnly` / `shouldSplitRenIntoChildMeetings`. Video → lobby, in-person → IEN signing, unstated → neither. A split REN resolves the client's **own child meeting**; a split parent with no resolved child is marked a shell and is never joined, because joining it joins a billing record rather than a room.
+- **`DocumentList.visible`** — a shared-schedule REN collapses to one parent entry instead of listing the same room once per signer. A split REN keeps every child, because those are genuinely separate meetings. Filtered by parentage, never by title.
+- **`IenSigningClient.appointmentSignUrl`** and **`IenSessionEntry`** — the appointment-scoped IEN path mobile never had. Its result is a sealed type with three outcomes, because "no link" has three causes here and they are not the same thing to say: no booked document, acknowledgement outstanding, or a server refusal.
+- **`DocumentSummary.wasCancelledForNoShow` / `wasCancelledByEnp`** plus the copy for both, so a client-no-show cancellation keeps its own recovery instead of collapsing into a generic "cancelled". The status is the authority — a stale reason code cannot relabel a live row.
+
+### Acceptance criteria evidence
+
+1. **Awaiting-action through cancelled states link to documents, ENP, schedule, quote/payment and actions** — PARTIAL. The fields now reach the row and the derivations are tested; rendering them is the blocked half.
+2. **Realtime refresh without sign-out/relaunch** — unchanged and already working (`documentListControllerProvider.refresh`, the socket triggers in the NPF-2 manifest).
+3. **Video → liveness/lobby/LiveKit; pure in-person → authorized IEN signing** — PASS, and the heart of the ticket. Proven in both directions, including that an unstated mode opens neither.
+4. **Shared-schedule REN exposes one parent entry, duplicates suppressed** — PASS.
+5. **Split REN opens the correct child; the parent shell is never joined** — PASS, including the stale/missing-child branch.
+6. **Liveness incomplete starts/resumes the real flow** — unchanged (VID-1).
+7. **Camera/mic/network/location readiness** — unchanged (VID-1), including camera-less entry.
+8. **Join blocked before ENP start says it is waiting for the notary** — unchanged (`computeCanStart`, PAL-17 F2 already on this branch).
+9. **One authenticated token and correct identifiers reach the live route** — PASS: the resolved child id is what reaches the lobby, not the parent.
+10. **Ended/cancelled/unauthorized/expired refuse with distinct next steps** — unchanged in the lobby; the row-level presentation is the blocked half.
+11. **Client-no-show preserves the server reason and its specific recovery** — PARTIAL. Reason code and derivation ship and are tested; the copy exists; the row rendering is blocked.
+12. **Same fixture resolves REN/Hybrid versus IEN identically on both clients** — PASS at the resolution layer.
+
+### BLOCKED — what, why, and the exact next action
+
+**What:** three manifest rows — `appointment.confirmed`, `appointment.cancelled`,
+`appointment.cancelled_client_no_show`. All three are *reads* of the appointment-tracking
+row: the schedule in the server's time zone, who cancelled and why, and the no-show recovery.
+
+**Why:** that row is rendered by
+`apps/mobile/lib/features/documents/presentation/screens/document_list_screen.dart`, which
+carries roughly 550 lines of uncommitted NotarioPH rebrand work in the working tree. Editing
+it would either commit someone else's unfinished redesign inside a parity ticket, or require
+authoring changes against the committed version while running and testing a different one.
+Neither is acceptable, so the rendering was left alone. Every other NPR-3 path avoids that
+file entirely.
+
+**What is missing:** only the row rendering. The server fields are parsed, the derivations
+exist and are tested, and the copy is in the catalogue (`apptNoShowCancelled`,
+`apptEntryUnknown`, `apptEntryChildMissing`).
+
+**Exact next action:** land or revert the rebrand work in `document_list_screen.dart` and
+`document_list_route.dart`, then render on the appointment row: the scheduled instant through
+`PhFormats.dateTime`, `wasCancelledForNoShow` → `apptNoShowCancelled`, and the cancelled-by
+attribution. That is a single screen edit against a settled file.
+
+### Running notes
+
+1. `document_list_route.dart` was edited despite also carrying rebrand work, because its rebrand delta is two callback lines plus a formatter reflow — small enough to separate and verify. `document_list_screen.dart` is not.
+2. The IEN entry returns a sealed result rather than a nullable URL. "No link" from `resolveIenSignUrl` most often means the acknowledgement has not been recorded, which is the flow working; reporting it as a failure would tell a client something is broken about a step that has not happened yet.
+3. The WN-234 controller-lifetime guard (NPR-1 note 1, NPR-2 note 5) is **still outstanding**.

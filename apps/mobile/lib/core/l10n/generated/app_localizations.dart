@@ -3378,6 +3378,48 @@ abstract class AppL10n {
   /// **'We couldn\'t check what cancelling would cost. Please try again.'**
   String get apptCancelPreviewFailed;
 
+  /// NPR-3 — the server sent no sessionMode, so neither the video lobby nor in-person signing may be opened. Honest refusal rather than a guess that lands the client in a room that was never created.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t tell how this session runs yet. Pull to refresh and try again.'**
+  String get apptEntryUnknown;
+
+  /// NPR-3 — a split multi-signer REN whose parent is a billing shell with no resolved child meeting. Joining the parent would join a record, not a room.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re still working out which session is yours. Pull to refresh and try again.'**
+  String get apptEntryChildMissing;
+
+  /// NPR-3 — in-person signing needs the booked document; an appointment carrying none is a session with nothing to sign rather than an error.
+  ///
+  /// In en, this message translates to:
+  /// **'There\'s no document booked for this session yet. Your notary will add it.'**
+  String get apptEntryNoDocument;
+
+  /// NPR-3 — the IEN sign URL is withheld until the acknowledgement is recorded. Says why there is no link rather than reporting a failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary will ask you to confirm a statement before you can sign.'**
+  String get apptEntryAcknowledgementFirst;
+
+  /// NPR-3 / SF-30 — a busy control announces what it is doing while the IEN link is resolved.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening your signing page…'**
+  String get apptEntryOpening;
+
+  /// NPR-3 — the IEN link resolved but the phone refused to open it.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open your signing page. Please try again.'**
+  String get apptEntryCouldNotOpen;
+
+  /// NPR-3 — the client-no-show cancellation keeps its own recovery. A generic "cancelled" loses the one thing that tells the client what to do next.
+  ///
+  /// In en, this message translates to:
+  /// **'This appointment was cancelled because you didn\'t join in time. You can book a new one.'**
+  String get apptNoShowCancelled;
+
   /// REQ-1 / FR-REQ-01 — the session-mode step.
   ///
   /// In en, this message translates to:
