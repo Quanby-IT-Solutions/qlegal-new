@@ -89,6 +89,14 @@ export class PublicEnterprisePrefilledFormsController {
 		)
 	}
 
+	@AllowAnonymous()
+	@Implement(v1.enterprisePrefilledForms.submit)
+	async submit(@Req() req: Request) {
+		return implement(v1.enterprisePrefilledForms.submit).handler(({ input }) =>
+			this.withPublicRateLimit(input.token, req, () => this.service.submit(input))
+		)
+	}
+
 	private async withPublicRateLimit<T>(token: string, req: Request, action: () => Promise<T>) {
 		const ip = getClientIp(req)
 		await this.rateLimit.check(`enterprise-prepared:${hashPreparedEnterpriseToken(token)}:${ip}`, {

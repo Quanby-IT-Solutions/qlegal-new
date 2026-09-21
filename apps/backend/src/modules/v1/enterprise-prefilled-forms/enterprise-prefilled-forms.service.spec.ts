@@ -2,10 +2,14 @@ import {
 	BadRequestException,
 	ConflictException,
 	GoneException,
+	InternalServerErrorException,
 	NotFoundException,
 } from "@nestjs/common"
 import { createHash } from "node:crypto"
 import { PDFDocument } from "pdf-lib"
+
+import { ENTERPRISE_APPLICATION_DOCUMENT_TYPES } from "@repo/contracts"
+import { salesLeads } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -41,6 +45,122 @@ async function createValidPdfBase64(): Promise<string> {
 	pdf.addPage([10, 10])
 	const bytes = await pdf.save()
 	return Buffer.from(bytes).toString("base64")
+}
+
+function createCompletePreparedValues() {
+	return {
+		registeredCorporateName: "Example Corporation",
+		tradeDbaName: "Example",
+		secDtiRegistrationNumber: "SEC-123",
+		tin: "123-456-789-000",
+		taxRegistrationType: "vat" as const,
+		registeredHeadOfficeAddress: "1 Example Street, Manila",
+		primaryCorporateWebsite: "https://example.test",
+		whitelistedEmailDomains: "example.test",
+		signatoryFullName: "Ada Signatory",
+		signatoryCorporateTitle: "Chief Executive Officer",
+		signatoryEmail: "ada@example.test",
+		signatoryPhone: "+639171234567",
+		signatoryIdTypeAndNumber: "Passport P1234567",
+		adminFullName: "Ben Administrator",
+		adminCorporateTitle: "Operations Manager",
+		adminEmail: "ben@example.test",
+		adminPhone: "+639181234567",
+		primaryObjective: "Legal workflow transformation",
+		estimatedMonthlyVolume: "100",
+		deploymentMethods: ["web_platform_only"],
+		inHouseLegalTeamStatus: "yes_in_house_enps" as const,
+		trainingScheduleOption: "standard" as const,
+		standardSlotTuesday: true,
+		standardSlotThursday: false,
+		standardSlotSaturday: false,
+		customSchedule1: "",
+		customSchedule2: "",
+		customSchedule3: "",
+		approximateAttendees: "10",
+	}
+}
+
+function createPreparedDocuments(formId: string) {
+	return ENTERPRISE_APPLICATION_DOCUMENT_TYPES.map((documentType, index) => ({
+		id: `document-${index + 1}`,
+		preparedFormId: formId,
+		applicationId: null,
+		documentType,
+		mimeType: "application/pdf",
+		sizeBytes: 128,
+		contentBase64: "cGRm",
+		expiresAt: null,
+	}))
+}
+
+function createSubmissionTransaction(args?: {
+	resolved?: Partial<Record<string, unknown>>
+	documents?: ReturnType<typeof createPreparedDocuments>
+	application?: { id: string } | undefined
+}) {
+	const now = new Date()
+	const resolved = {
+		linkId: "link-1",
+		preparedFormId: "form-1",
+		salesLeadId: 42,
+		expiresAt: new Date(now.getTime() + 60_000),
+		revokedAt: null,
+		submittedAt: null,
+		formStatus: "sent",
+		formSubmittedAt: null,
+		valuesJson: createCompletePreparedValues(),
+		editableFieldKeysJson: ["signatoryCorporateTitle"],
+		...args?.resolved,
+	}
+	const selectChain = (rows: unknown[]) => ({
+		from: jest.fn().mockReturnValue({
+			innerJoin: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({
+					for: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue(rows) }),
+				}),
+			}),
+			where: jest.fn().mockResolvedValue(rows),
+		}),
+	})
+	const updateSets: Record<string, unknown>[] = []
+	const tx = {
+		select: jest
+			.fn()
+			.mockReturnValueOnce(selectChain([resolved]))
+			.mockReturnValueOnce(selectChain(args?.documents ?? createPreparedDocuments("form-1"))),
+		insert: jest.fn().mockReturnValue({
+			values: jest
+				.fn()
+				.mockReturnValue({
+					returning: jest.fn().mockResolvedValue(args?.application ?? { id: "app-1" }),
+				}),
+		}),
+		update: jest.fn().mockImplementation(() => {
+			const set = jest.fn().mockImplementation(values => {
+				updateSets.push(values)
+				return {
+					where: jest.fn().mockReturnValue({
+						returning: jest.fn().mockResolvedValue([{ id: "updated" }]),
+					}),
+				}
+			})
+			return { set }
+		}),
+	}
+	return { tx, updateSets }
+}
+
+function createSubmitInput(formValues: Record<string, unknown> = {}) {
+	return {
+		token: "customer-token-123",
+		formValues: {
+			signatoryCorporateTitle: "President",
+			signatureDataUrl: "data:image/png;base64,aaaaaaaaaaaaaaaa",
+			acceptedTerms: true,
+			...formValues,
+		},
+	} as never
 }
 
 describe("EnterprisePrefilledFormsService", () => {
@@ -280,5 +400,147 @@ describe("EnterprisePrefilledFormsService", () => {
 				fileBase64: content.toString("base64"),
 			})
 		).rejects.toBeInstanceOf(BadRequestException)
+	})
+
+	it("converts a valid prepared submission without creating another sales lead", async () => {
+		const now = new Date("2026-09-21T12:00:00.000Z")
+		const valuesJson = createCompletePreparedValues()
+		const tx = {
+			select: jest.fn(),
+			insert: jest.fn(),
+			update: jest.fn(),
+		}
+		const selectChain = (rows: unknown[]) => ({
+			from: jest.fn().mockReturnValue({
+				innerJoin: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						for: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue(rows) }),
+					}),
+				}),
+				where: jest.fn().mockResolvedValue(rows),
+			}),
+		})
+		tx.select
+			.mockReturnValueOnce(
+				selectChain([
+					{
+						linkId: "link-1",
+						preparedFormId: "form-1",
+						salesLeadId: 42,
+						expiresAt: new Date(now.getTime() + 60_000),
+						revokedAt: null,
+						submittedAt: null,
+						formStatus: "sent",
+						formSubmittedAt: null,
+						valuesJson,
+						editableFieldKeysJson: ["signatoryCorporateTitle"],
+					},
+				])
+			)
+			.mockReturnValueOnce(selectChain(createPreparedDocuments("form-1")))
+		tx.insert.mockReturnValue({
+			values: jest
+				.fn()
+				.mockReturnValue({ returning: jest.fn().mockResolvedValue([{ id: "app-1" }]) }),
+		})
+		tx.update.mockReturnValue({
+			set: jest.fn().mockReturnValue({
+				where: jest
+					.fn()
+					.mockReturnValue({ returning: jest.fn().mockResolvedValue([{ id: "updated" }]) }),
+			}),
+		})
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(
+			service.submit({
+				token: "customer-token-123",
+				formValues: {
+					signatoryCorporateTitle: "President",
+					signatureDataUrl: "data:image/png;base64,aaaaaaaaaaaaaaaa",
+					acceptedTerms: true,
+				},
+			} as never)
+		).resolves.toEqual({
+			preparedFormId: "form-1",
+			enterpriseApplicationId: "app-1",
+			salesLeadId: 42,
+			status: "submitted",
+		})
+
+		expect(tx.insert).toHaveBeenCalledTimes(1)
+		expect(tx.insert.mock.calls[0]?.[0]).toBeDefined()
+		expect(tx.insert.mock.calls[0]?.[0]).not.toBe(salesLeads)
+		expect(tx.update).toHaveBeenCalledTimes(3)
+	})
+
+	it("rejects a tampered locked business field without mutation", async () => {
+		const { tx } = createSubmissionTransaction()
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(
+			service.submit(createSubmitInput({ signatoryFullName: "Mallory Impostor" }))
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(tx.insert).not.toHaveBeenCalled()
+		expect(tx.update).not.toHaveBeenCalled()
+	})
+
+	it("rejects unknown customer fields without mutation", async () => {
+		const { tx } = createSubmissionTransaction()
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(
+			service.submit(createSubmitInput({ unexpected: "tampered" }))
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(tx.insert).not.toHaveBeenCalled()
+		expect(tx.update).not.toHaveBeenCalled()
+	})
+
+	it("rejects an incomplete final application without mutation", async () => {
+		const values = createCompletePreparedValues()
+		delete (values as Partial<typeof values>).adminFullName
+		const { tx } = createSubmissionTransaction({ resolved: { valuesJson: values } })
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(service.submit(createSubmitInput())).rejects.toBeInstanceOf(BadRequestException)
+		expect(tx.insert).not.toHaveBeenCalled()
+		expect(tx.update).not.toHaveBeenCalled()
+	})
+
+	it("rejects conversion when a required prepared-form document is missing", async () => {
+		const { tx } = createSubmissionTransaction({
+			documents: createPreparedDocuments("form-1").slice(1),
+		})
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(service.submit(createSubmitInput())).rejects.toBeInstanceOf(BadRequestException)
+		expect(tx.insert).not.toHaveBeenCalled()
+		expect(tx.update).not.toHaveBeenCalled()
+	})
+
+	it.each([
+		["expired", { expiresAt: new Date(Date.now() - 1) }, GoneException],
+		["revoked", { revokedAt: new Date() }, NotFoundException],
+		["already submitted", { submittedAt: new Date() }, GoneException],
+	])("rejects a %s token without creating an application", async (_state, resolved, error) => {
+		const { tx } = createSubmissionTransaction({ resolved })
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(service.submit(createSubmitInput())).rejects.toBeInstanceOf(error)
+		expect(tx.insert).not.toHaveBeenCalled()
+		expect(tx.update).not.toHaveBeenCalled()
+	})
+
+	it("rolls back lifecycle updates when final application creation fails", async () => {
+		const { tx } = createSubmissionTransaction({ application: undefined })
+		tx.insert.mockReturnValue({
+			values: jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue([]) }),
+		})
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(service.submit(createSubmitInput())).rejects.toBeInstanceOf(
+			InternalServerErrorException
+		)
+		expect(tx.update).not.toHaveBeenCalled()
 	})
 })

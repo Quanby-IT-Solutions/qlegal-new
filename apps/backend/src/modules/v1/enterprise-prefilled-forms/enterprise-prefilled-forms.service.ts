@@ -7,16 +7,19 @@ import {
 	NotFoundException,
 } from "@nestjs/common"
 import { createHash, randomBytes } from "node:crypto"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, inArray, isNull } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
 
 import {
+	CreateEnterpriseApplicationSchema,
 	ENTERPRISE_APPLICATION_DOCUMENT_TYPES,
 	EnterprisePreparedEditableFieldKeysSchema,
 	PreparedEnterpriseFormValuesSchema,
+	type CreateEnterpriseApplicationInput,
 } from "@repo/contracts"
 import {
 	enterpriseApplicationDocuments,
+	enterpriseApplications,
 	salesLeads,
 	salesPreparedEnterpriseForms,
 	salesPreparedEnterpriseLinks,
@@ -43,6 +46,7 @@ export function hashPreparedEnterpriseToken(token: string): string {
 type CreateDraftInput = V1Inputs["enterprisePrefilledForms"]["createDraft"]
 type UpdateDraftInput = V1Inputs["enterprisePrefilledForms"]["updateDraft"]
 type PublicDocumentUploadInput = V1Inputs["enterprisePrefilledForms"]["uploadDocument"]
+type PublicSubmitInput = V1Inputs["enterprisePrefilledForms"]["submit"]
 type PreparedEnterpriseFormManagement = NonNullable<
 	V1Outputs["enterprisePrefilledForms"]["getBySalesLead"]
 >
@@ -299,6 +303,123 @@ export class EnterprisePrefilledFormsService {
 		}
 	}
 
+	async submit(input: PublicSubmitInput): Promise<{
+		preparedFormId: string
+		enterpriseApplicationId: string
+		salesLeadId: number
+		status: "submitted"
+	}> {
+		return db.transaction(async tx => {
+			const [resolved] = await tx
+				.select({
+					linkId: salesPreparedEnterpriseLinks.id,
+					preparedFormId: salesPreparedEnterpriseLinks.preparedFormId,
+					expiresAt: salesPreparedEnterpriseLinks.expiresAt,
+					revokedAt: salesPreparedEnterpriseLinks.revokedAt,
+					submittedAt: salesPreparedEnterpriseLinks.submittedAt,
+					formStatus: salesPreparedEnterpriseForms.status,
+					formSubmittedAt: salesPreparedEnterpriseForms.submittedAt,
+					salesLeadId: salesPreparedEnterpriseForms.salesLeadId,
+					valuesJson: salesPreparedEnterpriseForms.valuesJson,
+					editableFieldKeysJson: salesPreparedEnterpriseForms.editableFieldKeysJson,
+				})
+				.from(salesPreparedEnterpriseLinks)
+				.innerJoin(
+					salesPreparedEnterpriseForms,
+					eq(salesPreparedEnterpriseLinks.preparedFormId, salesPreparedEnterpriseForms.id)
+				)
+				.where(eq(salesPreparedEnterpriseLinks.tokenHash, this.hashToken(input.token)))
+				.for("update")
+				.limit(1)
+
+			this.assertSubmittableLink(resolved)
+			const now = new Date()
+			const documents = await tx
+				.select({
+					id: enterpriseApplicationDocuments.id,
+					documentType: enterpriseApplicationDocuments.documentType,
+					applicationId: enterpriseApplicationDocuments.applicationId,
+					preparedFormId: enterpriseApplicationDocuments.preparedFormId,
+					mimeType: enterpriseApplicationDocuments.mimeType,
+					sizeBytes: enterpriseApplicationDocuments.sizeBytes,
+					contentBase64: enterpriseApplicationDocuments.contentBase64,
+					expiresAt: enterpriseApplicationDocuments.expiresAt,
+				})
+				.from(enterpriseApplicationDocuments)
+				.where(eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId))
+			this.assertPreparedDocuments(documents, resolved.preparedFormId)
+			const payload = this.buildSubmissionPayload({
+				storedValues: resolved.valuesJson,
+				editableFieldKeys: resolved.editableFieldKeysJson,
+				formValues: input.formValues,
+				documentStagingIds: Object.fromEntries(
+					documents.map(document => [document.documentType, document.id])
+				),
+				signedAt: now,
+			})
+
+			const [application] = await tx
+				.insert(enterpriseApplications)
+				.values(this.toEnterpriseApplicationInsert(payload, resolved.salesLeadId, now))
+				.returning({ id: enterpriseApplications.id })
+			if (!application) throw new InternalServerErrorException("Enterprise application not created")
+
+			await tx
+				.update(enterpriseApplicationDocuments)
+				.set({ applicationId: application.id, preparedFormId: null, expiresAt: null })
+				.where(
+					and(
+						inArray(
+							enterpriseApplicationDocuments.id,
+							documents.map(document => document.id)
+						),
+						isNull(enterpriseApplicationDocuments.applicationId),
+						eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId)
+					)
+				)
+
+			const [updatedForm] = await tx
+				.update(salesPreparedEnterpriseForms)
+				.set({
+					status: "submitted",
+					submittedApplicationId: application.id,
+					submittedAt: now,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(salesPreparedEnterpriseForms.id, resolved.preparedFormId),
+						eq(salesPreparedEnterpriseForms.status, "sent"),
+						isNull(salesPreparedEnterpriseForms.submittedAt)
+					)
+				)
+				.returning({ id: salesPreparedEnterpriseForms.id })
+			if (!updatedForm)
+				throw new ConflictException("This prepared form link has already been submitted")
+
+			const [updatedLink] = await tx
+				.update(salesPreparedEnterpriseLinks)
+				.set({ submittedAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(salesPreparedEnterpriseLinks.id, resolved.linkId),
+						isNull(salesPreparedEnterpriseLinks.revokedAt),
+						isNull(salesPreparedEnterpriseLinks.submittedAt)
+					)
+				)
+				.returning({ id: salesPreparedEnterpriseLinks.id })
+			if (!updatedLink)
+				throw new ConflictException("This prepared form link has already been submitted")
+
+			return {
+				preparedFormId: resolved.preparedFormId,
+				enterpriseApplicationId: application.id,
+				salesLeadId: resolved.salesLeadId,
+				status: "submitted" as const,
+			}
+		})
+	}
+
 	private async toManagementForm(
 		form: typeof salesPreparedEnterpriseForms.$inferSelect,
 		links?: LinkRow[]
@@ -343,6 +464,152 @@ export class EnterprisePrefilledFormsService {
 			throw new BadRequestException(
 				"Authorized signatory full name is required before creating a customer link"
 			)
+		}
+	}
+
+	private assertSubmittableLink(
+		resolved:
+			| {
+					linkId: string
+					preparedFormId: string
+					expiresAt: Date
+					revokedAt: Date | null
+					submittedAt: Date | null
+					formStatus: string
+					formSubmittedAt: Date | null
+			  }
+			| undefined
+	): asserts resolved is NonNullable<typeof resolved> {
+		if (!resolved) {
+			throw new NotFoundException(INVALID_LINK_MESSAGE)
+		}
+		if (resolved.submittedAt || resolved.formSubmittedAt) {
+			throw new GoneException("This prepared form link has already been submitted")
+		}
+		if (resolved.revokedAt || resolved.formStatus !== "sent") {
+			throw new NotFoundException(INVALID_LINK_MESSAGE)
+		}
+		if (resolved.expiresAt.getTime() <= Date.now()) {
+			throw new GoneException("This prepared form link has expired")
+		}
+	}
+
+	private buildSubmissionPayload(args: {
+		storedValues: Record<string, unknown>
+		editableFieldKeys: readonly string[]
+		formValues: Record<string, unknown>
+		documentStagingIds: Record<string, string>
+		signedAt: Date
+	}): CreateEnterpriseApplicationInput {
+		if (
+			typeof args.formValues !== "object" ||
+			args.formValues === null ||
+			Array.isArray(args.formValues)
+		) {
+			throw new BadRequestException("Invalid prepared form submission")
+		}
+
+		const { signatureDataUrl, acceptedTerms, ...submittedBusinessValues } = args.formValues
+		const editableFieldKeys = this.validateEditableKeys(args.editableFieldKeys)
+		for (const key of Object.keys(submittedBusinessValues)) {
+			if (!editableFieldKeys.includes(key as (typeof editableFieldKeys)[number])) {
+				throw new BadRequestException("Invalid prepared form submission")
+			}
+		}
+
+		const storedValues = this.normalizeValues(args.storedValues)
+		const submittedValues = this.normalizeValues(submittedBusinessValues)
+		const parsed = CreateEnterpriseApplicationSchema.safeParse({
+			...storedValues,
+			...submittedValues,
+			signatureDataUrl,
+			acceptedTerms,
+			signatoryPrintedName: storedValues.signatoryFullName,
+			designatedCorporateTitle:
+				submittedValues.signatoryCorporateTitle ?? storedValues.signatoryCorporateTitle,
+			signedAtDate: args.signedAt.toISOString().slice(0, 10),
+			documentStagingIds: args.documentStagingIds,
+		})
+		if (!parsed.success) throw new BadRequestException("Invalid prepared form submission")
+		return parsed.data
+	}
+
+	private assertPreparedDocuments(
+		documents: Array<{
+			id: string
+			documentType: string
+			applicationId: string | null
+			preparedFormId: string | null
+			mimeType: string
+			sizeBytes: number
+			contentBase64: string
+			expiresAt: Date | null
+		}>,
+		preparedFormId: string
+	): void {
+		if (documents.length !== ENTERPRISE_APPLICATION_DOCUMENT_TYPES.length) {
+			throw new BadRequestException("All required prepared-form documents must be attached")
+		}
+		const documentTypes = new Set(documents.map(document => document.documentType))
+		if (
+			documentTypes.size !== ENTERPRISE_APPLICATION_DOCUMENT_TYPES.length ||
+			ENTERPRISE_APPLICATION_DOCUMENT_TYPES.some(type => !documentTypes.has(type)) ||
+			documents.some(
+				document =>
+					document.applicationId !== null ||
+					document.preparedFormId !== preparedFormId ||
+					document.mimeType !== "application/pdf" ||
+					document.sizeBytes <= 0 ||
+					document.sizeBytes > MAX_DOCUMENT_BYTES ||
+					document.contentBase64.length === 0 ||
+					(document.expiresAt !== null && document.expiresAt.getTime() <= Date.now())
+			)
+		) {
+			throw new BadRequestException("All required prepared-form documents must be valid")
+		}
+	}
+
+	private toEnterpriseApplicationInsert(
+		payload: CreateEnterpriseApplicationInput,
+		salesLeadId: number,
+		now: Date
+	): typeof enterpriseApplications.$inferInsert {
+		return {
+			salesLeadId,
+			registeredCorporateName: payload.registeredCorporateName.trim(),
+			tradeDbaName: payload.tradeDbaName?.trim() || null,
+			secDtiRegistrationNumber: payload.secDtiRegistrationNumber.trim(),
+			tin: payload.tin.trim(),
+			taxRegistrationType: payload.taxRegistrationType,
+			registeredHeadOfficeAddress: payload.registeredHeadOfficeAddress.trim(),
+			primaryCorporateWebsite: payload.primaryCorporateWebsite?.trim() || "",
+			whitelistedEmailDomains: payload.whitelistedEmailDomains.trim(),
+			signatoryFullName: payload.signatoryFullName.trim(),
+			signatoryCorporateTitle: payload.signatoryCorporateTitle.trim(),
+			signatoryEmail: payload.signatoryEmail.trim().toLowerCase(),
+			signatoryPhone: payload.signatoryPhone.trim(),
+			signatoryIdTypeAndNumber: payload.signatoryIdTypeAndNumber.trim(),
+			adminFullName: payload.adminFullName.trim(),
+			adminCorporateTitle: payload.adminCorporateTitle.trim(),
+			adminEmail: payload.adminEmail.trim().toLowerCase(),
+			adminPhone: payload.adminPhone.trim(),
+			primaryObjective: payload.primaryObjective.trim(),
+			estimatedMonthlyVolume: payload.estimatedMonthlyVolume.trim(),
+			deploymentMethodsJson: payload.deploymentMethods,
+			inHouseLegalTeamStatus: payload.inHouseLegalTeamStatus,
+			trainingScheduleOption: payload.trainingScheduleOption,
+			standardSlotTuesday: payload.standardSlotTuesday,
+			standardSlotThursday: payload.standardSlotThursday,
+			standardSlotSaturday: payload.standardSlotSaturday,
+			customSchedule1: payload.customSchedule1?.trim() || null,
+			customSchedule2: payload.customSchedule2?.trim() || null,
+			customSchedule3: payload.customSchedule3?.trim() || null,
+			approximateAttendees: payload.approximateAttendees.trim(),
+			signatureDataUrl: payload.signatureDataUrl,
+			signatoryPrintedName: payload.signatoryPrintedName.trim(),
+			designatedCorporateTitle: payload.designatedCorporateTitle.trim(),
+			signedAtDate: payload.signedAtDate.trim(),
+			acceptedTermsAt: now,
 		}
 	}
 
