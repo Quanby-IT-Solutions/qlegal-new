@@ -78,6 +78,8 @@ export function UploadModeSection({
 	onClientRecordingRequestedChange,
 	recordingHighlighted = false,
 	recordingCheckboxRef,
+	/** Find a Notary consultation booking — purpose/mode are fixed. */
+	lockedToConsultationRen = false,
 }: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode | null
@@ -87,11 +89,36 @@ export function UploadModeSection({
 	onClientRecordingRequestedChange?: (value: boolean) => void
 	recordingHighlighted?: boolean
 	recordingCheckboxRef?: Ref<HTMLDivElement>
+	lockedToConsultationRen?: boolean
 }) {
 	const sessionModeOptions = reviewSessionModesForPurpose(appointmentPurpose)
 	const showRecordingCheckbox =
 		(sessionMode === "remote" || sessionMode === "hybrid") &&
 		typeof onClientRecordingRequestedChange === "function"
+
+	if (lockedToConsultationRen) {
+		return (
+			<section id={tourAnchors.notarizationMode} className="space-y-3">
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Mode</p>
+				<div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border px-4 py-3">
+					<p className="text-sm font-semibold tracking-tight">Consultation · Remote (REN)</p>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						Find a Notary bookings are consultation-only video sessions. In-person (IEN) is not
+						available for consultations.
+					</p>
+				</div>
+				{showRecordingCheckbox ? (
+					<RenRecordingPreferenceCheckbox
+						id="upload-client-recording"
+						checked={Boolean(clientRecordingRequested)}
+						onCheckedChange={onClientRecordingRequestedChange}
+						highlighted={recordingHighlighted}
+						containerRef={recordingCheckboxRef}
+					/>
+				) : null}
+			</section>
+		)
+	}
 
 	return (
 		<section id={tourAnchors.notarizationMode} className="space-y-4">
@@ -106,7 +133,7 @@ export function UploadModeSection({
 							description={
 								option.value === "notarization"
 									? "Electronic notarization with an available notary."
-									: "Document review and legal consultation."
+									: "Document review and legal consultation (remote / REN only)."
 							}
 							onClick={() => onAppointmentPurposeChange(option.value)}
 						/>

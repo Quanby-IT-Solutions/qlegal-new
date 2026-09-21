@@ -34,30 +34,31 @@ export function FindNotaryCard({ notary, layout, onViewProfile, onBook }: FindNo
 			<Badge
 				variant="secondary"
 				className={cn(
-					"absolute top-3 right-3 z-10 gap-1.5 border-0 bg-emerald-50 text-[0.65rem] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+					"absolute top-3 right-3 z-10 gap-1.5 border-0 text-[0.65rem] font-medium",
+					notary.isOnline
+						? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+						: "bg-muted text-muted-foreground",
 					isList && "sm:top-4 sm:right-4"
 				)}
 			>
-				<span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
+				<span
+					className={cn("size-1.5 rounded-full", notary.isOnline ? "bg-emerald-500" : "bg-muted-foreground/50")}
+					aria-hidden
+				/>
 				{notary.availabilityLabel}
 			</Badge>
 
-			<div
-				className={cn(
-					"flex min-w-0 gap-4",
-					isList ? "flex-1 sm:pr-4" : "flex-col"
-				)}
-			>
+			<div className={cn("flex min-w-0 gap-4", isList ? "flex-1 sm:pr-4" : "flex-col")}>
 				<Avatar
 					className={cn("shrink-0 after:hidden", isList ? "size-16 sm:size-[4.5rem]" : "size-20")}
 				>
-					<AvatarImage src={notary.avatarUrl} alt="" />
+					{notary.avatarUrl ? <AvatarImage src={notary.avatarUrl} alt="" /> : null}
 					<AvatarFallback className="bg-primary/10 text-primary text-base font-semibold">
 						{notary.initials}
 					</AvatarFallback>
 				</Avatar>
 
-					<div className={cn("min-w-0 flex-1 space-y-3", !isList && "pr-0")}>
+				<div className={cn("min-w-0 flex-1 space-y-3", !isList && "pr-0")}>
 					<div className="space-y-1 pr-24">
 						<h3 className="text-foreground text-base font-semibold tracking-tight">
 							{notary.displayName}
@@ -83,7 +84,13 @@ export function FindNotaryCard({ notary, layout, onViewProfile, onBook }: FindNo
 						</p>
 					</div>
 
-					<div className={cn("text-sm", isList && "max-w-sm")}>
+					<div className={cn("space-y-0.5 text-sm", isList && "max-w-sm")}>
+						<p className="text-muted-foreground flex flex-wrap justify-between gap-x-3 gap-y-0.5">
+							<span>Notarization Rate</span>
+							<span className="text-foreground font-medium tabular-nums">
+								{formatPhpRate(notary.notarizationRate)} / document
+							</span>
+						</p>
 						<p className="text-muted-foreground flex flex-wrap justify-between gap-x-3 gap-y-0.5">
 							<span>Consultation Rate</span>
 							<span className="text-foreground font-medium tabular-nums">

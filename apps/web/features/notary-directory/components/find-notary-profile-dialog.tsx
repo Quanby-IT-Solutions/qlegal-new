@@ -16,7 +16,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { Separator } from "@/core/components/ui/separator"
 import { cn } from "@/core/lib/utils"
-import { formatFullDateLabel, formatTimeAmPm } from "@/features/profile/lib/enp-sample-schedule"
+import { formatFullDateLabel } from "@/features/profile/lib/enp-sample-schedule"
 
 import {
 	formatPhpRate,
@@ -32,6 +32,7 @@ export interface FindNotarySelectedSlot {
 	dateKey: string
 	time: string
 	date: Date
+	scheduledAtIso: string
 }
 
 interface FindNotaryProfileDialogProps {
@@ -129,8 +130,8 @@ export function FindNotaryProfileDialog({
 								<DialogHeader className="gap-1 text-left">
 									<DialogTitle className="text-lg">Book with {notary.displayName}</DialogTitle>
 									<DialogDescription>
-										Choose an available green time slot · {formatPhpRate(notary.consultationRate)}{" "}
-										/ 30 minutes
+										Choose a time for a remote consultation (REN) ·{" "}
+										{formatPhpRate(notary.consultationRate)} / 30 minutes
 									</DialogDescription>
 								</DialogHeader>
 							</div>
@@ -149,8 +150,7 @@ export function FindNotaryProfileDialog({
 									<p className="text-muted-foreground text-center text-[0.7rem]">
 										Ready to book{" "}
 										<span className="text-foreground font-medium">
-											{formatFullDateLabel(selectedSlot.date)} ·{" "}
-											{formatTimeAmPm(selectedSlot.time)}
+											{formatFullDateLabel(selectedSlot.date)} · {selectedSlot.time}
 										</span>
 									</p>
 								) : (
@@ -188,7 +188,9 @@ export function FindNotaryProfileDialog({
 									<div className="space-y-4 px-5 pt-6 pb-4 pr-12 md:pr-5">
 										<div className="flex items-start gap-3">
 											<Avatar className="size-16 shrink-0 after:hidden sm:size-20">
-												<AvatarImage src={notary.avatarUrl} alt="" />
+												{notary.avatarUrl ? (
+													<AvatarImage src={notary.avatarUrl} alt="" />
+												) : null}
 												<AvatarFallback className="bg-primary/10 text-primary text-lg font-semibold">
 													{notary.initials}
 												</AvatarFallback>
@@ -216,14 +218,20 @@ export function FindNotaryProfileDialog({
 
 										<p className="text-muted-foreground text-sm leading-relaxed">{notary.bio}</p>
 
-										<div className="text-muted-foreground text-sm">
+										<div className="text-muted-foreground space-y-1.5 text-sm">
+											<p className="flex justify-between gap-3">
+												<span>Notarization Rate</span>
+												<span className="text-foreground font-medium tabular-nums">
+													{formatPhpRate(notary.notarizationRate)} / document
+												</span>
+											</p>
 											<p className="flex justify-between gap-3">
 												<span>Consultation Rate</span>
 												<span className="text-foreground font-medium tabular-nums">
 													{formatPhpRate(notary.consultationRate)} / 30 minutes
 												</span>
 											</p>
-											<p className="mt-1.5 flex justify-between gap-3">
+											<p className="flex justify-between gap-3">
 												<span>Availability</span>
 												<span className="text-foreground font-medium">
 													{notary.availabilityLabel}

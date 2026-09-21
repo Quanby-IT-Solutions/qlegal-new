@@ -809,6 +809,8 @@ export const NotaryDirectoryEntrySchema = z.object({
 	reviewCount: z.number().int().nonnegative(),
 	/** Live presence from WebSocket heartbeat (within 3 minutes). */
 	isOnline: z.boolean(),
+	/** Profile photo from the user account when set. */
+	avatarUrl: z.string().nullable(),
 })
 
 /** Firm client: list bookable open slots for an offline firm ENP. */
@@ -825,8 +827,6 @@ export const ListEnpOpenSlotsResultSchema = z.object({
 	timeZone: z.string(),
 	slotDurationMinutes: z.number().int().positive(),
 	slots: z.array(z.string().datetime({ offset: true })),
-	/** Profile photo from the user account when set. */
-	avatarUrl: z.string().nullable(),
 })
 
 export const ResolveBookingInviteInputSchema = z.object({

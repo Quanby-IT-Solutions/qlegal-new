@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import { UserMultiple02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -10,7 +11,8 @@ import { useIsMobile } from "@/core/hooks/use-mobile"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { DocumentReviewLayoutToggle } from "@/features/document-review/components/document-review-layout-toggle"
 import type { DocumentReviewLayout } from "@/features/document-review/lib/document-review-layout"
-import { formatFullDateLabel, formatTimeAmPm } from "@/features/profile/lib/enp-sample-schedule"
+import { writeEnpClientInviteTarget } from "@/features/enp-client-invite/lib/enp-client-invite-target"
+import { formatFullDateLabel } from "@/features/profile/lib/enp-sample-schedule"
 
 import {
 	mapDirectoryEntryToFindNotary,
@@ -27,6 +29,7 @@ import {
 } from "./find-notary-profile-dialog"
 
 export function FindNotaryContent() {
+	const router = useRouter()
 	const isMobile = useIsMobile()
 	const [layout, setLayout] = React.useState<FindNotaryLayout>("grid")
 	const [dialogNotary, setDialogNotary] = React.useState<FindNotarySample | null>(null)
@@ -61,14 +64,30 @@ export function FindNotaryContent() {
 	}
 
 	function confirmBook(notary: FindNotarySample, slot: FindNotarySelectedSlot | null) {
-		if (!slot) {
+		if (!slot?.scheduledAtIso) {
 			toast.error("Select an available time slot to book.")
 			return
 		}
 
-		toast.success(`Booked with ${notary.displayName}`, {
-			description: `${formatFullDateLabel(slot.date)} · ${formatTimeAmPm(slot.time)} · sample scheduling only — not connected to appointments yet.`,
+		const target = {
+			enpId: notary.id,
+			enpDisplayName: notary.displayName,
+		}
+		writeEnpClientInviteTarget(target)
+
+		const params = new URLSearchParams({
+			enpId: target.enpId,
+			enpName: target.enpDisplayName,
+			upload: "1",
+			scheduledAt: slot.scheduledAtIso,
+			/** Find a Notary → consultation + REN only. */
+			purpose: "consultation",
+			mode: "remote",
 		})
+		toast.success(`Continuing with ${notary.displayName}`, {
+			description: `${formatFullDateLabel(slot.date)} · ${slot.time} — remote consultation (REN).`,
+		})
+		router.push(`/book-appointments?${params.toString()}`)
 	}
 
 	return (
