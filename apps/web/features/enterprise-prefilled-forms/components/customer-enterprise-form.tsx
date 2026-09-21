@@ -31,7 +31,6 @@ import {
 import { Separator } from "@/core/components/ui/separator"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Textarea } from "@/core/components/ui/textarea"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import {
 	EnbSignaturePad,
@@ -151,26 +150,7 @@ function fileToBase64(file: File): Promise<string> {
 	})
 }
 
-function publicResolveMessage(error: unknown): { title: string; body: string } {
-	const message = getOrpcMutationErrorMessage(error, "").toLowerCase()
-	if (message.includes("expired")) {
-		return {
-			title: "This link has expired",
-			body: "Please contact your QLegal sales representative for a fresh application link.",
-		}
-	}
-	if (message.includes("revoked")) {
-		return {
-			title: "This link is no longer active",
-			body: "Please contact your QLegal sales representative for the latest application link.",
-		}
-	}
-	if (message.includes("submitted") || message.includes("already")) {
-		return {
-			title: "This application was already submitted",
-			body: "The customer link can only be submitted once.",
-		}
-	}
+function publicResolveMessage(): { title: string; body: string } {
 	return {
 		title: "This link is invalid or unavailable",
 		body: "Please check that you opened the latest link from QLegal sales.",
@@ -407,7 +387,7 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 	}
 
 	if (resolveQuery.isError || !resolveQuery.data) {
-		const message = publicResolveMessage(resolveQuery.error)
+		const message = publicResolveMessage()
 		return (
 			<main className="mx-auto w-full max-w-2xl px-4 py-10">
 				<Alert variant="destructive">
@@ -429,10 +409,6 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 						<p className="text-muted-foreground leading-relaxed">
 							QLegal received your enterprise application. Sales will follow up through your
 							existing communication channel.
-						</p>
-						<p>
-							<span className="font-medium">Application ID:</span>{" "}
-							{submitted.enterpriseApplicationId}
 						</p>
 					</CardContent>
 				</Card>

@@ -168,12 +168,14 @@ export const PublicPreparedEnterpriseTokenInputSchema = z.object({
  * safe document-presence information—never a token hash, actors, lead data,
  * document content, or staging identifiers.
  */
-export const PublicPreparedEnterpriseFormResolveSchema = z.object({
-	status: z.literal("active"),
-	values: PreparedEnterpriseFormValuesSchema,
-	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema,
-	documents: z.array(PreparedEnterpriseDocumentAvailabilitySchema),
-}).strict()
+export const PublicPreparedEnterpriseFormResolveSchema = z
+	.object({
+		status: z.literal("active"),
+		values: PreparedEnterpriseFormValuesSchema,
+		editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema,
+		documents: z.array(PreparedEnterpriseDocumentAvailabilitySchema),
+	})
+	.strict()
 
 export const PublicPreparedEnterpriseFormValuesSchema = PreparedEnterpriseFormValuesSchema.omit({
 	signatoryFullName: true,
@@ -225,9 +227,6 @@ export const PublicPreparedEnterpriseDocumentUploadResultSchema = z
 
 /** Final submission has no pending sales approval state. */
 export const PublicPreparedEnterpriseFormSubmitResultSchema = z.object({
-	preparedFormId: z.string().min(1),
-	enterpriseApplicationId: z.string().min(1),
-	salesLeadId: z.number().int().positive(),
 	status: z.literal("submitted"),
 })
 

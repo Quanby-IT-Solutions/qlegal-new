@@ -203,6 +203,22 @@ export class EnterprisePrefilledFormsService {
 		if (existing.status === "submitted") {
 			throw new ConflictException("Submitted prepared enterprise forms cannot be edited")
 		}
+		const [pendingLink] = await db
+			.select({ id: salesPreparedEnterpriseLinks.id })
+			.from(salesPreparedEnterpriseLinks)
+			.where(
+				and(
+					eq(salesPreparedEnterpriseLinks.preparedFormId, input.id),
+					isNull(salesPreparedEnterpriseLinks.revokedAt),
+					isNull(salesPreparedEnterpriseLinks.submittedAt)
+				)
+			)
+			.limit(1)
+		if (pendingLink) {
+			throw new ConflictException(
+				"Revoke the active customer link before editing this prepared form"
+			)
+		}
 
 		const [form] = await db
 			.update(salesPreparedEnterpriseForms)
@@ -384,8 +400,6 @@ export class EnterprisePrefilledFormsService {
 	async uploadDocument(
 		input: PublicDocumentUploadInput
 	): Promise<PublicPreparedEnterpriseDocumentUploadResult> {
-		const content = await this.decodePdf(input.fileBase64, input.sizeBytes)
-
 		return db.transaction(async tx => {
 			const [resolved] = await tx
 				.select({
@@ -407,6 +421,7 @@ export class EnterprisePrefilledFormsService {
 				.limit(1)
 
 			this.assertSubmittableLink(resolved)
+			const content = await this.decodePdf(input.fileBase64, input.sizeBytes)
 
 			const [existing] = await tx
 				.select({ id: enterpriseApplicationDocuments.id })
@@ -457,9 +472,6 @@ export class EnterprisePrefilledFormsService {
 	}
 
 	async submit(input: PublicSubmitInput): Promise<{
-		preparedFormId: string
-		enterpriseApplicationId: string
-		salesLeadId: number
 		status: "submitted"
 	}> {
 		try {
@@ -592,7 +604,7 @@ export class EnterprisePrefilledFormsService {
 				salesLeadId: result.salesLeadId,
 				status: result.status,
 			})
-			return result
+			return { status: result.status }
 		} catch (error) {
 			const rejection =
 				error instanceof PreparedFormSubmitRejection

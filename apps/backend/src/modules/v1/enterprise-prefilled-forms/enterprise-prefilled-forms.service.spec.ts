@@ -247,6 +247,28 @@ describe("EnterprisePrefilledFormsService", () => {
 		).rejects.toBeInstanceOf(BadRequestException)
 	})
 
+	it("rejects editing a sent prepared form while a customer link is still pending", async () => {
+		const now = new Date()
+		selectRows([
+			{
+				id: "form-1",
+				status: "sent",
+				salesLeadId: 42,
+				valuesJson: createCompletePreparedValues(),
+				editableFieldKeysJson: [],
+			},
+		])
+		selectRows([{ id: "link-1", expiresAt: new Date(now.getTime() + 60_000) }])
+
+		await expect(
+			service.updateDraft(
+				{ id: "form-1", values: { primaryObjective: "Changed after link" } },
+				"sales-user"
+			)
+		).rejects.toBeInstanceOf(ConflictException)
+		expect(db.update).not.toHaveBeenCalled()
+	})
+
 	it("looks up public links by the SHA-256 token hash and returns no internal link data", async () => {
 		const logSpy = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined)
 		const warnSpy = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
@@ -553,6 +575,9 @@ describe("EnterprisePrefilledFormsService", () => {
 
 	it("rejects marker-wrapped arbitrary bytes uploaded as a PDF", async () => {
 		const content = Buffer.from("%PDF-1.4\nnot actually a parseable pdf\n%%EOF")
+		const { tx } = createUploadTransaction()
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
 		await expect(
 			service.uploadDocument({
 				token: "customer-token-123",
@@ -563,7 +588,8 @@ describe("EnterprisePrefilledFormsService", () => {
 				fileBase64: content.toString("base64"),
 			})
 		).rejects.toBeInstanceOf(BadRequestException)
-		expect(db.transaction).not.toHaveBeenCalled()
+		expect(tx.insert).not.toHaveBeenCalled()
+		expect(tx.update).not.toHaveBeenCalled()
 	})
 
 	it("converts a valid prepared submission without creating another sales lead", async () => {
@@ -626,9 +652,6 @@ describe("EnterprisePrefilledFormsService", () => {
 				},
 			} as never)
 		).resolves.toEqual({
-			preparedFormId: "form-1",
-			enterpriseApplicationId: "app-1",
-			salesLeadId: 42,
 			status: "submitted",
 		})
 

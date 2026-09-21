@@ -5,6 +5,10 @@ import { CustomerEnterpriseForm } from "@/features/enterprise-prefilled-forms/co
 export const metadata: Metadata = {
 	title: "Enterprise Application",
 	description: "Review and complete your QLegal enterprise application.",
+	robots: {
+		index: false,
+		follow: false,
+	},
 }
 
 export default async function CustomerEnterpriseApplicationPage({

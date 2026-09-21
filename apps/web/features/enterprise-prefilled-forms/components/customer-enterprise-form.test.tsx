@@ -98,9 +98,6 @@ function arrange({
 	resolveError = null,
 	submit = mutation({
 		mutateAsync: vi.fn().mockResolvedValue({
-			preparedFormId: "prepared_123",
-			enterpriseApplicationId: "enterprise_456",
-			salesLeadId: 42,
 			status: "submitted",
 		}),
 	}),
@@ -224,7 +221,7 @@ describe("CustomerEnterpriseForm", () => {
 		await userEvent.click(screen.getByRole("button", { name: /submit application/i }))
 
 		expect(await screen.findByText(/application received/i)).toBeInTheDocument()
-		expect(screen.getByText(/enterprise_456/i)).toBeInTheDocument()
+		expect(screen.queryByText(/enterprise_456/i)).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /submit application/i })).not.toBeInTheDocument()
 	})
 
@@ -234,6 +231,16 @@ describe("CustomerEnterpriseForm", () => {
 		expect(screen.getByRole("alert")).toHaveTextContent(/link is invalid or unavailable/i)
 		expect(screen.queryByText(/raw-token-123/i)).not.toBeInTheDocument()
 	})
+
+	it.each(["expired", "revoked", "already submitted"])(
+		"uses generic public messaging for %s link errors",
+		message => {
+			arrange({ resolveError: new Error(message) })
+
+			expect(screen.getByRole("alert")).toHaveTextContent(/link is invalid or unavailable/i)
+			expect(screen.getByRole("alert")).not.toHaveTextContent(/expired|revoked|already submitted/i)
+		}
+	)
 
 	it("sanitizes upload errors that include the raw token", async () => {
 		const upload = mutation({
@@ -283,9 +290,6 @@ describe("CustomerEnterpriseForm", () => {
 						setTimeout(
 							() =>
 								resolve({
-									preparedFormId: "prepared_123",
-									enterpriseApplicationId: "enterprise_456",
-									salesLeadId: 42,
 									status: "submitted",
 								}),
 							50
