@@ -293,6 +293,15 @@ export class SessionsController {
 		})
 	}
 
+	@Implement(v1.session.getMeetingClientKycId)
+	async getMeetingClientKycId(@Session() session: UserSession) {
+		return implement(v1.session.getMeetingClientKycId).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.meetingSigners.getMeetingClientKycId(qlegal, input.meetingId)
+		})
+	}
+
 	@Implement(v1.session.listMeetingDocumentSignerAssignments)
 	async listMeetingDocumentSignerAssignments(@Session() session: UserSession) {
 		return implement(v1.session.listMeetingDocumentSignerAssignments).handler(
