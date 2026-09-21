@@ -100,9 +100,9 @@ export const ENTERPRISE_PREPARED_FORM_FIELDS: readonly EnterprisePreparedFormFie
 		key: "whitelistedEmailDomains",
 		label: "Whitelisted email domains",
 		group: "Company",
-		input: "textarea",
+		input: "text",
 		description:
-			"Optional. Separate corporate domains with commas, spaces, or new lines when whitelisting is needed.",
+			"Optional. Separate corporate domains with commas or spaces when whitelisting is needed.",
 		customerEditable: true,
 	},
 	{
