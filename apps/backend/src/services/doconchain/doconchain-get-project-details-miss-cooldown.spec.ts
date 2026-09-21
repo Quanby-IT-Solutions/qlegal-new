@@ -8,6 +8,8 @@ jest.mock("@/config/env.config", () => ({
 		DOCONCHAIN_CLIENT_KEY: "parent-key",
 		DOCONCHAIN_CLIENT_SECRET: "parent-secret",
 		DOCONCHAIN_LOG_SENSITIVE: "false" as string | undefined,
+		/** Required by `dcFetch` — without it `AbortSignal.timeout(undefined)` throws before fetch. */
+		DOCONCHAIN_TIMEOUT_MS: 8_000,
 		NODE_ENV: "test",
 	},
 	doconchainDevMockOnFailure: () => false,

@@ -78,14 +78,14 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 	})
 
-	it("gates marketplace claim on active firm context, not mere firm membership", () => {
-		const claimFn = source.slice(source.indexOf("async claim("), source.indexOf("async claim(") + 2500)
-		expect(claimFn).toContain(
-			'if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId)))'
-		)
-		expect(claimFn).not.toMatch(
-			/if \(await firmSubOrgIdForEnpUser\(ctx\.userId\)\) \{\s*throw new ORPCError\("FORBIDDEN", \{\s*message: "Firm notaries cannot claim marketplace uploads"/
-		)
+	it("gates marketplace claim via firm pairing, not a blanket firm-membership refusal", () => {
+		// `WN-223`: claim uses client↔ENP pairing (`enpMayTakeOpenUpload`) so a firm notary
+		// can take that firm's open upload. The old blanket "Firm notaries cannot claim…"
+		// refusal must stay gone.
+		const claimFn = source.slice(source.indexOf("async claim("), source.indexOf("async cancel("))
+		expect(claimFn).toContain("enpMayTakeOpenUpload")
+		expect(claimFn).toContain("This upload is limited to the client's law firm")
+		expect(claimFn).not.toContain("Firm notaries cannot claim marketplace uploads")
 	})
 
 	it("applies marketplace offers with ENP personal workspace, not the client's activeSubOrgId", () => {
