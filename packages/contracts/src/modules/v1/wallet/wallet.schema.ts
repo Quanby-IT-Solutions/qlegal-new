@@ -16,6 +16,7 @@ export const WalletLedgerEntryTypeEnum = z.enum([
 	"migration",
 	"top_up",
 	"upload_limit_purchase",
+	"ctc_fee",
 ])
 
 export const WalletLedgerEntrySchema = z.object({

@@ -1,4 +1,5 @@
 import { createORPCClient } from "@orpc/client"
+import type { ContractRouterClient } from "@orpc/contract"
 import { OpenAPILink } from "@orpc/openapi-client/fetch"
 import { createTanstackQueryUtils } from "@orpc/tanstack-query"
 
@@ -25,15 +26,17 @@ export function createOrpcLink(options?: {
 	})
 }
 
-const globalThisRef = globalThis as typeof globalThis & {
-	$orpc?: ReturnType<typeof createORPCClient>
-}
-
 const link = createOrpcLink()
+type OrpcClient = ContractRouterClient<typeof v1Contract>
+const freshOrpcClient: OrpcClient = createORPCClient(link)
+
+const globalThisRef = globalThis as typeof globalThis & {
+	$orpc?: OrpcClient
+}
 
 /** In dev, always rebuild the client so new @repo/contracts routes are picked up after package rebuild. */
 const reuseOrpcClient = env.NODE_ENV === "production" && globalThisRef.$orpc
-const baseOrpc = reuseOrpcClient ? globalThisRef.$orpc! : createORPCClient(link)
+const baseOrpc: OrpcClient = reuseOrpcClient ? globalThisRef.$orpc! : freshOrpcClient
 
 if (env.NODE_ENV === "production") {
 	globalThisRef.$orpc = baseOrpc

@@ -15,6 +15,7 @@ import {
 	RefreshRegistryNotarizedDocumentResultSchema,
 	RegistryActIdSchema,
 	RegistryActSchema,
+	SendCtcQuoteSchema,
 	SubmitMonthlyNotarialBookResultSchema,
 	SubmitMonthlyNotarialBookSchema,
 	UpsertProtestProceedingsSchema,
@@ -118,6 +119,16 @@ export const registryContract = {
 			tags: ["Registry"],
 		})
 		.input(DecideEnbAccessRequestSchema)
+		.output(EnbAccessRequestSchema),
+
+	sendCtcQuote: oc
+		.route({
+			method: "POST",
+			path: "/registry/enb-access-requests/ctc-quote",
+			summary: "Send a fee quote for a certified true copy request",
+			tags: ["Registry"],
+		})
+		.input(SendCtcQuoteSchema)
 		.output(EnbAccessRequestSchema),
 
 	upsertProtestProceedings: oc

@@ -2041,6 +2041,11 @@ export const paymentIntents = createTable(
 		uniqueIndex("payment_intents_external_id_uidx")
 			.on(t.externalId)
 			.where(sql`${t.externalId} is not null and ${t.status} = 'succeeded'`),
+		uniqueIndex("payment_intents_ctc_succeeded_request_uidx")
+			.on(t.enbAccessRequestId)
+			.where(
+				sql`${t.enbAccessRequestId} is not null and ${t.purpose} = 'ctc_request' and ${t.status} = 'succeeded'`
+			),
 	]
 )
 
@@ -2161,6 +2166,7 @@ export type ClientWalletLedgerEntryType =
 	| "migration"
 	| "top_up"
 	| "upload_limit_purchase"
+	| "ctc_fee"
 
 /** Append-only ledger for QLegal Wallet movements. */
 export const clientWalletLedger = createTable(
@@ -3573,6 +3579,8 @@ export const enbAccessRequests = createTable(
 		} | null>(),
 		/** Client-selected payment method when requesting a certified true copy. */
 		requesterPaymentMethod: t.text("requester_payment_method").$type<"cash" | "online" | null>(),
+		quotedFeePhp: t.integer("quoted_fee_php"),
+		quoteSentAt: t.timestamp("quote_sent_at"),
 		paymentIntentId: t
 			.text("payment_intent_id")
 			.references(() => paymentIntents.id, { onDelete: "set null" }),

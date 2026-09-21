@@ -194,6 +194,11 @@ export const DecideEnbAccessRequestSchema = z
 		path: ["enpSignatureImageData"],
 	})
 
+export const SendCtcQuoteSchema = z.object({
+	id: z.string().min(1),
+	feePhp: z.number().int().positive().max(1_000_000),
+})
+
 export const EnbAccessRequestSchema = z.object({
 	id: z.string(),
 	enpUserId: z.string(),
@@ -214,6 +219,8 @@ export const EnbAccessRequestSchema = z.object({
 	/** ENB access compliance form fields at request time. */
 	enbComplianceForm: CtcComplianceFormSchema.nullable().optional(),
 	requesterPaymentMethod: CtcPaymentMethodEnum.nullable().optional(),
+	quotedFeePhp: z.number().int().positive().nullable().optional(),
+	quoteSentAt: z.string().nullable().optional(),
 	paymentIntentId: z.string().nullable().optional(),
 	ctcPaymentStatus: PaymentIntentStatusEnum.nullable().optional(),
 	outcome: EnbAccessRequestOutcomeEnum,
@@ -255,6 +262,7 @@ export type RecordIncompleteAct = z.infer<typeof RecordIncompleteActSchema>
 export type CreateEnbAccessRequest = z.infer<typeof CreateEnbAccessRequestSchema>
 export type CtcComplianceForm = z.infer<typeof CtcComplianceFormSchema>
 export type DecideEnbAccessRequest = z.infer<typeof DecideEnbAccessRequestSchema>
+export type SendCtcQuote = z.infer<typeof SendCtcQuoteSchema>
 export type EnbAccessRequest = z.infer<typeof EnbAccessRequestSchema>
 export type LookupEnbEntryForAccess = z.infer<typeof LookupEnbEntryForAccessSchema>
 export type EnbEntryLookupResult = z.infer<typeof EnbEntryLookupResultSchema>

@@ -22,6 +22,8 @@ export const SignedDocumentCtcRequestSchema = z.object({
 	requestedAt: z.string(),
 	decidedAt: z.string().nullable(),
 	requesterPaymentMethod: CtcPaymentMethodEnum.nullable().optional(),
+	quotedFeePhp: z.number().int().positive().nullable().optional(),
+	quoteSentAt: z.string().nullable().optional(),
 	/** True when client chose online payment and AltPayNet checkout is required. */
 	paymentRequired: z.boolean().optional(),
 	/** True when online payment has been confirmed. */
@@ -88,14 +90,17 @@ export const CtcRequestIdSchema = z.object({
 export const CtcPaymentStatusSchema = z.object({
 	requestId: z.string(),
 	required: z.boolean(),
+	quotePending: z.boolean().optional(),
+	quotedFeePhp: z.number().int().positive().nullable().optional(),
 	totalFeePhp: z.number().int().nonnegative(),
+	walletBalancePhp: z.number().int().nonnegative().optional(),
 	breakdown: MeetingFeeBreakdownSchema,
 	paid: z.boolean(),
 	paymentIntentId: z.string().nullable(),
 	status: PaymentIntentStatusEnum.nullable(),
 	qrCode: z.string().nullable(),
 	checkoutUrl: z.string().nullable(),
-	paymentProvider: z.literal("tlpe").optional(),
+	paymentProvider: z.enum(["tlpe", "wallet"]).optional(),
 	tlpeTestMode: z.boolean().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
 	...PaymentSettlementFieldsSchema.shape,
@@ -110,6 +115,12 @@ export const CreateCtcPaymentInputSchema = CtcRequestIdSchema.extend({
 	paymentOptionCode: z.string().min(1).optional(),
 })
 
+export const PayCtcFromWalletResultSchema = CtcPaymentStatusSchema.extend({
+	paymentIntentId: z.string(),
+	status: z.literal("succeeded"),
+	availableBalancePhp: z.number().int().nonnegative(),
+})
+
 export type SignedDocument = z.infer<typeof SignedDocumentSchema>
 export type SignedDocumentCtcRequest = z.infer<typeof SignedDocumentCtcRequestSchema>
 export type SignedDocumentVoidRequest = z.infer<typeof SignedDocumentVoidRequestSchema>
@@ -117,3 +128,4 @@ export type RequestCertifiedTrueCopy = z.infer<typeof RequestCertifiedTrueCopySc
 export type RequestVoidDocument = z.infer<typeof RequestVoidDocumentSchema>
 export type CtcPaymentStatus = z.infer<typeof CtcPaymentStatusSchema>
 export type CreateCtcPaymentResult = z.infer<typeof CreateCtcPaymentResultSchema>
+export type PayCtcFromWalletResult = z.infer<typeof PayCtcFromWalletResultSchema>

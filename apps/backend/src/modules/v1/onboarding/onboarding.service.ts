@@ -23,7 +23,6 @@ import type { V1Outputs } from "@/config/contract-types"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
-import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
@@ -63,7 +62,7 @@ const FLOW_ENP = [
 
 function progressFlow(
 	enp: typeof enpProfiles.$inferSelect | undefined,
-	client: typeof clientProfiles.$inferSelect | undefined
+	_client: typeof clientProfiles.$inferSelect | undefined
 ): readonly OnboardingStepKey[] {
 	if (!enp) return ["complete"] as const
 	return FLOW_ENP
@@ -86,7 +85,6 @@ export class OnboardingService {
 		private readonly hypervergeClient: HypervergeClient,
 		private readonly integration: IntegrationService,
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
-		private readonly tokens: TokensService,
 		private readonly lmsSync: LmsSyncService,
 		private readonly files: FilesService
 	) {}
@@ -101,17 +99,13 @@ export class OnboardingService {
 		)
 	}
 
-	/** Respond to the Web SDK immediately; HyperVerge OCR + token charge can take several seconds. */
+	/** Respond to the Web SDK immediately because HyperVerge OCR sync can take several seconds. */
 	private scheduleKycSuccessSideEffects(
 		txn: { id: string; userId: string },
 		hvTransactionId: string
 	): void {
 		void (async () => {
 			try {
-				await this.tokens.chargeKycToken({
-					userId: txn.userId,
-					hypervergeTransactionId: txn.id,
-				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, hvTransactionId)
 				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, hvTransactionId)
 				this.scheduleKycArtifactSync(txn, hvTransactionId)
@@ -295,12 +289,6 @@ export class OnboardingService {
 			throw new ORPCError("FORBIDDEN", {
 				message: "No workspace profile found for identity verification.",
 			})
-		}
-
-		/** Gate start so ENPs with 0 tokens cannot begin identity KYC; charge happens on success.
-		 * Clients do not pay for Profile KYC. */
-		if (workflow === "onboarding" && enp) {
-			await this.tokens.assertMinimumAvailableTokens(userId, 1)
 		}
 
 		const attempt = await this.hypervergeClient.startAttempt(userId, workflow)

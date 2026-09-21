@@ -43,9 +43,9 @@ function resolveQlegalAuth(
 		role: "none",
 		subOrgIds: [],
 		complianceAuditAccess: false,
-	activeContext: "personal" as const,
-	activeSubOrgId: null,
-	availableContexts: { personal: true, firm: null },
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 	}
 }
 
@@ -98,6 +98,14 @@ export class SignedController {
 		return implement(v1.signed.createCtcPayment).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
 			return this.service.createCtcPayment(ctx, input.requestId, input.paymentOptionCode)
+		})
+	}
+
+	@Implement(v1.signed.payCtcFromWallet)
+	async payCtcFromWallet(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.signed.payCtcFromWallet).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.payCtcFromWallet(ctx, input.requestId)
 		})
 	}
 

@@ -128,6 +128,21 @@ export function useCreateEnbAccessRequestMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
 			await queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() })
+			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
+		},
+	})
+}
+
+export function useSendCtcQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: { id: string; feePhp: number }) => orpcClient.registry.sendCtcQuote(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() }),
+				queryClient.invalidateQueries({ queryKey: api.registry.list.key() }),
+				queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() }),
+			])
 		},
 	})
 }

@@ -89,7 +89,7 @@ export type DocumentReviewApprovalPath = z.infer<typeof DocumentReviewApprovalPa
 export const DocumentReviewRequestFileSchema = z.object({
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
-	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
+	/** ENP-supplied instrument name after quote materialization; equal values form one group. */
 	documentType: z.string().nullable(),
 	mimeType: z.string(),
 	sizeBytes: z.number().int().nonnegative(),

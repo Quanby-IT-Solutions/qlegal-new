@@ -37,6 +37,26 @@ interface SignedDocumentActionsProps {
 
 export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 	if (ctc.outcome === "pending") {
+		if (!ctc.quoteSentAt) {
+			return (
+				<Badge
+					variant="outline"
+					className="border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-200"
+				>
+					CTC · awaiting quote
+				</Badge>
+			)
+		}
+		if (!ctc.paymentPaid) {
+			return (
+				<Badge
+					variant="outline"
+					className="border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-200"
+				>
+					CTC · payment due
+				</Badge>
+			)
+		}
 		return (
 			<Badge
 				variant="outline"
@@ -70,7 +90,11 @@ export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 	)
 }
 
-export function VoidRequestStatusBadge({ voidRequest }: { voidRequest: SignedDocumentVoidRequest }) {
+export function VoidRequestStatusBadge({
+	voidRequest,
+}: {
+	voidRequest: SignedDocumentVoidRequest
+}) {
 	if (voidRequest.status === "pending") {
 		return (
 			<Badge
@@ -123,7 +147,9 @@ export function SignedDocumentActions({
 	const [payOpen, setPayOpen] = React.useState(false)
 	const ctcPending = ctcRequest?.outcome === "pending"
 	const ctcGranted = ctcRequest?.outcome === "granted"
-	const paymentDue = Boolean(ctcRequest?.paymentRequired && !ctcRequest?.paymentPaid)
+	const quoteReady = Boolean(ctcRequest?.quoteSentAt)
+	const paymentDue = Boolean(quoteReady && !ctcRequest?.paymentPaid)
+	const awaitingQuote = Boolean(ctcPending && !quoteReady)
 	const canRequestCtc = !ctcPending && !ctcGranted
 	const canViewNotarizedPdf = ctcGranted && !paymentDue
 	const isVoided = voidRequest?.status === "voided"
@@ -187,8 +213,11 @@ export function SignedDocumentActions({
 	if (ctcRequest?.outcome === "pending") {
 		statusNotes.push(
 			<StatusNote key="ctc-pending">
-				Certified true copy request pending notary approval
-				{ctcRequest.paymentRequired ? " and online payment" : ""}.
+				{awaitingQuote
+					? "Certified true copy request sent. Waiting for your notary to send a fee quote."
+					: paymentDue
+						? "Your notary sent a fee quote. Pay from your QLegal Wallet so they can grant the certified true copy."
+						: "Payment received. Waiting for your notary to grant the certified true copy."}
 			</StatusNote>
 		)
 	}
@@ -224,7 +253,7 @@ export function SignedDocumentActions({
 				) : null}
 				{paymentDue && ctcRequest ? (
 					<Button type="button" size="sm" onClick={() => setPayOpen(true)}>
-						Pay CTC fee
+						Pay from wallet
 					</Button>
 				) : null}
 				{canRequestCtc && !isVoided ? (
@@ -273,7 +302,7 @@ export function SignedDocumentActions({
 						<DialogHeader className="text-left">
 							<DialogTitle className="text-sm">Pay certified true copy fee</DialogTitle>
 							<DialogDescription className="text-xs">
-								Complete payment through AltPayNet for {documentTitle}.
+								Quote for {documentTitle}. Review the amount and available balance below.
 							</DialogDescription>
 						</DialogHeader>
 						<CtcPaymentPanel requestId={ctcRequest.id} onPaid={() => setPayOpen(false)} />

@@ -296,6 +296,19 @@ export class RegistryController {
 		})
 	}
 
+	@Implement(v1.registry.sendCtcQuote)
+	@AuditEvent({
+		eventType: "registry.ctc_quote_sent",
+		targetTable: "enb_access_requests",
+	})
+	async sendCtcQuote(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.sendCtcQuote).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "CTC Quote")
+			return runOrpcHandler(() => this.service.sendCtcQuote(enpUserId, input))
+		})
+	}
+
 	@Implement(v1.registry.getProtestProceedings)
 	async getProtestProceedings(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.getProtestProceedings).handler(async ({ input, context }) => {

@@ -48,6 +48,7 @@ import {
 import { BulkSyncDialog } from "./bulk-sync-dialog"
 import { MonthlyBookNavigator } from "./monthly-book-navigator"
 import { RecordIncompleteActDialog } from "./record-incomplete-act-dialog"
+import { RegistryCtcRequestsSection } from "./registry-ctc-requests-section"
 import { RegistryFiltersToolbar } from "./registry-filters-toolbar"
 import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
@@ -291,13 +292,31 @@ export function RegistryContent({
 				<div className="bg-primary/10 border-primary/30 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
 					<p>
 						<strong className="font-medium">{pendingCtcCount}</strong> principal certified true copy
-						request{pendingCtcCount === 1 ? "" : "s"} need your review.
+						request{pendingCtcCount === 1 ? "" : "s"} need your review below.
 					</p>
-					<Button size="sm" variant="secondary" onClick={() => router.push("/enb-access")}>
-						Review requests
+					<Button
+						size="sm"
+						variant="secondary"
+						onClick={() => {
+							document.getElementById("registry-ctc-requests")?.scrollIntoView({
+								behavior: "smooth",
+								block: "start",
+							})
+						}}
+					>
+						Review CTC requests
 					</Button>
 				</div>
 			) : null}
+
+			<div id="registry-ctc-requests">
+				<RegistryCtcRequestsSection
+					requests={enbRequests}
+					isLoading={enbRequestsQ.isLoading}
+					isError={enbRequestsQ.isError}
+					onRetry={() => void enbRequestsQ.refetch()}
+				/>
+			</div>
 
 			{storageExpiredCount > 0 || storageExpiringCount > 0 ? (
 				<div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
@@ -465,7 +484,7 @@ function RegistryContentSkeleton() {
 			</div>
 
 			<div className="min-w-0 overflow-hidden rounded-lg border">
-				<div className="relative max-w-full min-w-0 overflow-x-auto">
+				<div className="relative min-w-0 max-w-full overflow-x-auto">
 					<table className="w-full min-w-[80rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm">
 						<TableHeader>
 							<TableRow>

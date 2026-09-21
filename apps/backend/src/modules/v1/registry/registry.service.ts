@@ -1,7 +1,6 @@
 import {
 	BadRequestException,
 	ForbiddenException,
-	HttpException,
 	Injectable,
 	Logger,
 	NotFoundException,
@@ -46,6 +45,7 @@ import {
 	type RecordIncompleteAct,
 	type RegistryAct,
 	type RequestCertifiedTrueCopy,
+	type SendCtcQuote,
 	type SubmitMonthlyNotarialBook,
 	type SubmitMonthlyNotarialBookResult,
 	type SubmitVirtualEnbAccessRequest,
@@ -82,8 +82,6 @@ import {
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DocumentSigningRegistry } from "@/services/document-signing/document-signing.registry"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
-
-import { registryStorageExpiresAt } from "./lib/registry-storage-expiry"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
@@ -1290,7 +1288,6 @@ export class RegistryService {
 						title: candidate.titleBase,
 						parties: candidate.parties,
 						executedAt: candidate.executedAt,
-						storageExpiresAt: registryStorageExpiresAt(candidate.executedAt),
 						documentUrl: null,
 						bookNo,
 						pageNo,
@@ -2306,9 +2303,8 @@ export class RegistryService {
 			const now = new Date()
 			const nextExpiry = extendStorageExpiresAt(row.storageExpiresAt, now)
 
-			const { ensureClientPersonalSubOrgId } = await import(
-				"@/common/session/resolve-user-workspace"
-			)
+			const { ensureClientPersonalSubOrgId } =
+				await import("@/common/session/resolve-user-workspace")
 			const workspaceSubOrgId = await ensureClientPersonalSubOrgId(enpUserId)
 
 			await tx
@@ -2548,7 +2544,6 @@ export class RegistryService {
 				title: data.title,
 				parties: data.parties,
 				executedAt,
-				storageExpiresAt: registryStorageExpiresAt(executedAt),
 				documentUrl: data.documentUrl ?? null,
 				bookNo,
 				pageNo,
@@ -2617,7 +2612,6 @@ export class RegistryService {
 				title: input.draft.documentTitle,
 				parties,
 				executedAt: now,
-				storageExpiresAt: registryStorageExpiresAt(now),
 				documentUrl: null,
 				bookNo,
 				pageNo,
@@ -3060,7 +3054,6 @@ export class RegistryService {
 				title: input.title.trim(),
 				parties: input.parties,
 				executedAt,
-				storageExpiresAt: registryStorageExpiresAt(executedAt),
 				documentUrl: null,
 				bookNo,
 				pageNo,
@@ -3084,11 +3077,7 @@ export class RegistryService {
 		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
-	async voidAct(
-		enpUserId: string,
-		actId: string,
-		reason: string
-	): Promise<RegistryAct> {
+	async voidAct(enpUserId: string, actId: string, reason: string): Promise<RegistryAct> {
 		const loaded = await this.loadActRowForEnp(enpUserId, actId)
 		await this.assertActVisibleInNotarialBookAsync(loaded.row)
 
@@ -3196,9 +3185,7 @@ export class RegistryService {
 		}
 
 		if (act.voidRequestReason?.trim() && act.voidRequestedAt) {
-			throw new BadRequestException(
-				"You already have a pending void request for this document"
-			)
+			throw new BadRequestException("You already have a pending void request for this document")
 		}
 
 		const now = new Date()
@@ -3316,7 +3303,6 @@ export class RegistryService {
 				title: args.documentTitle?.trim() || "Document pending notarization",
 				parties: [{ name: "Pending", role: "principal" }],
 				executedAt,
-				storageExpiresAt: registryStorageExpiresAt(executedAt),
 				documentUrl: null,
 				bookNo,
 				pageNo,
@@ -4011,6 +3997,7 @@ export class RegistryService {
 			id: string
 			paymentIntentId: string | null
 			requesterPaymentMethod: "cash" | "online" | null
+			quotedFeePhp?: number | null
 			joinedStatus: (typeof paymentIntents.$inferSelect)["status"] | null
 		}>
 	): Promise<Map<string, (typeof paymentIntents.$inferSelect)["status"] | null>> {
@@ -4024,7 +4011,9 @@ export class RegistryService {
 
 		const needsSucceededLookup = rows.filter(
 			row =>
-				row.requesterPaymentMethod === "online" && statusByRequestId.get(row.id) !== "succeeded"
+				statusByRequestId.get(row.id) !== "succeeded" &&
+				(row.requesterPaymentMethod === "online" ||
+					(typeof row.quotedFeePhp === "number" && row.quotedFeePhp > 0))
 		)
 		if (needsSucceededLookup.length === 0) return statusByRequestId
 
@@ -4035,7 +4024,7 @@ export class RegistryService {
 			.where(
 				and(
 					inArray(paymentIntents.enbAccessRequestId, requestIds),
-					eq(paymentIntents.provider, "tlpe"),
+					eq(paymentIntents.purpose, "ctc_request"),
 					eq(paymentIntents.status, "succeeded")
 				)
 			)
@@ -4076,6 +4065,7 @@ export class RegistryService {
 				id: request.id,
 				paymentIntentId: request.paymentIntentId,
 				requesterPaymentMethod: request.requesterPaymentMethod,
+				quotedFeePhp: request.quotedFeePhp,
 				joinedStatus: paymentStatus ?? null,
 			}))
 		)
@@ -4608,6 +4598,7 @@ export class RegistryService {
 				id: request.id,
 				paymentIntentId: request.paymentIntentId,
 				requesterPaymentMethod: request.requesterPaymentMethod,
+				quotedFeePhp: request.quotedFeePhp,
 				joinedStatus: paymentStatus ?? null,
 			}))
 		)
@@ -4852,8 +4843,40 @@ export class RegistryService {
 			throw new BadRequestException("Refusal reason is required when denying a request")
 		}
 
-		// When requester chose online payment, require a successful payment intent before granting.
-		if (input.outcome === "granted" && existing.requesterPaymentMethod === "online") {
+		if (
+			input.outcome === "granted" &&
+			existing.certifiedTrueCopy &&
+			(existing.quotedFeePhp === null || existing.quotedFeePhp <= 0)
+		) {
+			throw new BadRequestException(
+				"Send a certified true copy fee quote before granting this request"
+			)
+		}
+
+		if (input.outcome === "granted" && existing.certifiedTrueCopy) {
+			const [paid] = await db
+				.select({ id: paymentIntents.id })
+				.from(paymentIntents)
+				.where(
+					and(
+						eq(paymentIntents.enbAccessRequestId, existing.id),
+						eq(paymentIntents.purpose, "ctc_request"),
+						eq(paymentIntents.status, "succeeded")
+					)
+				)
+				.limit(1)
+			if (!paid) {
+				throw new BadRequestException(
+					"Client must pay the quoted fee before you can grant this certified true copy"
+				)
+			}
+		}
+
+		if (
+			input.outcome === "granted" &&
+			!existing.certifiedTrueCopy &&
+			existing.requesterPaymentMethod === "online"
+		) {
 			const [paid] = await db
 				.select({ id: paymentIntents.id })
 				.from(paymentIntents)
@@ -4919,6 +4942,61 @@ export class RegistryService {
 			.where(eq(enbAccessRequests.id, input.id))
 			.returning()
 		if (!row) throw new NotFoundException("ENB access request not found")
+
+		let actTitle: string | null = null
+		let entryNumber: string | null = null
+		if (row.registryActId) {
+			const act = await this.loadActRowForEnp(enpUserId, row.registryActId)
+			actTitle = act.row.title
+			entryNumber = entryNumberForRow(act.row)
+		}
+		return this.mapEnbAccessRequestRow(row, actTitle, entryNumber)
+	}
+
+	async sendCtcQuote(enpUserId: string, input: SendCtcQuote): Promise<EnbAccessRequest> {
+		const [existing] = await db
+			.select()
+			.from(enbAccessRequests)
+			.where(eq(enbAccessRequests.id, input.id))
+			.limit(1)
+		if (!existing) throw new NotFoundException("Certified true copy request not found")
+		await this.assertEnbAccessRequestOwnedByEnp(enpUserId, existing)
+		if (!existing.certifiedTrueCopy) {
+			throw new BadRequestException("Quotes apply only to certified true copy requests")
+		}
+		if (existing.outcome !== "pending") {
+			throw new BadRequestException("This request has already been decided")
+		}
+		const [paid] = await db
+			.select({ id: paymentIntents.id })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.enbAccessRequestId, existing.id),
+					eq(paymentIntents.purpose, "ctc_request"),
+					eq(paymentIntents.status, "succeeded")
+				)
+			)
+			.limit(1)
+		if (paid) {
+			throw new BadRequestException("Cannot change the quote after payment has succeeded")
+		}
+
+		const feePhp = Math.floor(input.feePhp)
+		const now = new Date()
+		const [row] = await db
+			.update(enbAccessRequests)
+			.set({ quotedFeePhp: feePhp, quoteSentAt: now, updatedAt: now })
+			.where(eq(enbAccessRequests.id, input.id))
+			.returning()
+		if (!row) throw new NotFoundException("Certified true copy request not found")
+
+		if (row.requesterUserId) {
+			this.events.emitToUser(row.requesterUserId, "signed:ctc-payment-updated", {
+				requestId: row.id,
+				status: "quote_sent" as const,
+			})
+		}
 
 		let actTitle: string | null = null
 		let entryNumber: string | null = null
@@ -5034,6 +5112,8 @@ export class RegistryService {
 					}
 				: null,
 			requesterPaymentMethod: row.requesterPaymentMethod ?? null,
+			quotedFeePhp: row.quotedFeePhp ?? null,
+			quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
 			paymentIntentId: row.paymentIntentId ?? null,
 			ctcPaymentStatus,
 			outcome: row.outcome,

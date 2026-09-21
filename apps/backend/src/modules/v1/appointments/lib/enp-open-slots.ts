@@ -14,12 +14,22 @@ export type BusyPeriod = { start: string; end: string }
 
 const WEEKDAY_SHORT = new Set(["Mon", "Tue", "Wed", "Thu", "Fri"])
 
+export function resolveEnpOpenSlotsTimeZone(timeZone?: string | null): string {
+	const candidate = timeZone?.trim() || ENP_OPEN_SLOTS_DEFAULT_TIME_ZONE
+	try {
+		new Intl.DateTimeFormat("en-US", { timeZone: candidate }).format(0)
+		return candidate
+	} catch {
+		return ENP_OPEN_SLOTS_DEFAULT_TIME_ZONE
+	}
+}
+
 function zonedParts(
 	instantMs: number,
 	timeZone: string
 ): { weekday: string; hour: number; minute: number } {
 	const parts = new Intl.DateTimeFormat("en-US", {
-		timeZone,
+		timeZone: resolveEnpOpenSlotsTimeZone(timeZone),
 		weekday: "short",
 		hour: "2-digit",
 		minute: "2-digit",
@@ -58,7 +68,7 @@ export function generateEnpOpenSlots(input: {
 	bookedStarts?: string[]
 }): string[] {
 	const nowMs = input.nowMs ?? Date.now()
-	const timeZone = input.timeZone?.trim() || ENP_OPEN_SLOTS_DEFAULT_TIME_ZONE
+	const timeZone = resolveEnpOpenSlotsTimeZone(input.timeZone)
 	const durationMs = (input.slotDurationMinutes ?? ENP_OPEN_SLOT_DURATION_MINUTES) * 60_000
 	const busy = input.busy ?? []
 	const bookedStarts = new Set(

@@ -1,8 +1,6 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-
-import { describeSigningSetupFailure } from "./lib/describe-signing-setup-failure"
 import {
 	and,
 	asc,
@@ -93,8 +91,8 @@ import {
 	secretarySubOrgMemberships,
 	sessionRooms,
 	subOrgs,
-	userWorkspacePresence,
 	users,
+	userWorkspacePresence,
 } from "@repo/db/schema"
 
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
@@ -178,6 +176,7 @@ import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-c
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
+import { describeSigningSetupFailure } from "./lib/describe-signing-setup-failure"
 import {
 	buildDirectoryFirmScopeClause,
 	buildDirectorySearchWhereClause,
@@ -186,6 +185,7 @@ import {
 import {
 	ENP_OPEN_SLOT_DURATION_MINUTES,
 	generateEnpOpenSlots,
+	resolveEnpOpenSlotsTimeZone,
 	resolveOpenSlotsWindow,
 } from "./lib/enp-open-slots"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
@@ -719,7 +719,9 @@ export class AppointmentsService {
 		input: DirectorySearchInput,
 		ctx?: QlegalSessionContext | null
 	): Promise<NotaryDirectoryEntry[]> {
-		const viewerFirmId = ctx?.userId ? await firmSubOrgIdForDirectoryViewer(ctx.userId, ctx.activeContext) : null
+		const viewerFirmId = ctx?.userId
+			? await firmSubOrgIdForDirectoryViewer(ctx.userId, ctx.activeContext)
+			: null
 		const firmScope = buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(viewerFirmId))
 
 		const rows = await db
@@ -791,34 +793,49 @@ export class AppointmentsService {
 		const fromIso = new Date(fromMs).toISOString()
 		const toIso = new Date(toMs).toISOString()
 
-		const [{ timeZone, busy }, bookedRows] = await Promise.all([
-			this.googleCalendar.getBusyPeriodsForUser(enpId, fromIso, toIso),
-			db
-				.select({ scheduledAt: appointments.scheduledAt })
-				.from(appointments)
-				.where(
-					and(
-						eq(appointments.enpUserId, enpId),
-						gte(appointments.scheduledAt, new Date(fromMs)),
-						lt(appointments.scheduledAt, new Date(toMs)),
-						notInArray(appointments.status, ["cancelled", "declined"])
-					)
-				),
-		])
+		try {
+			const [{ timeZone, busy }, bookedRows] = await Promise.all([
+				this.googleCalendar.getBusyPeriodsForUser(enpId, fromIso, toIso),
+				db
+					.select({ scheduledAt: appointments.scheduledAt })
+					.from(appointments)
+					.where(
+						and(
+							eq(appointments.enpUserId, enpId),
+							gte(appointments.scheduledAt, new Date(fromMs)),
+							lt(appointments.scheduledAt, new Date(toMs)),
+							notInArray(appointments.status, ["cancelled", "declined"])
+						)
+					),
+			])
 
-		const slots = generateEnpOpenSlots({
-			fromMs,
-			toMs,
-			timeZone,
-			busy,
-			bookedStarts: bookedRows.map(r => r.scheduledAt.toISOString()),
-		})
+			const resolvedTimeZone = resolveEnpOpenSlotsTimeZone(timeZone)
+			const slots = generateEnpOpenSlots({
+				fromMs,
+				toMs,
+				timeZone: resolvedTimeZone,
+				busy,
+				bookedStarts: bookedRows.map(r => r.scheduledAt.toISOString()),
+			})
 
-		return {
-			enpId,
-			timeZone,
-			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
-			slots,
+			return {
+				enpId,
+				timeZone: resolvedTimeZone,
+				slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
+				slots,
+			}
+		} catch (error) {
+			if (error instanceof ORPCError) throw error
+			this.log.warn(
+				`listEnpOpenSlots failed for enp=${enpId}: ${error instanceof Error ? error.message : String(error)}`
+			)
+			const timeZone = resolveEnpOpenSlotsTimeZone(null)
+			return {
+				enpId,
+				timeZone,
+				slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
+				slots: generateEnpOpenSlots({ fromMs, toMs, timeZone, busy: [], bookedStarts: [] }),
+			}
 		}
 	}
 
@@ -856,7 +873,9 @@ export class AppointmentsService {
 			if (!ctx?.userId) {
 				throw new ORPCError("FORBIDDEN", { message: FIRM_PAIRING_MESSAGE })
 			}
-			await assertSameFirmOrIndependent(ctx.userId, row.userId, { clientActiveContext: ctx.activeContext })
+			await assertSameFirmOrIndependent(ctx.userId, row.userId, {
+				clientActiveContext: ctx.activeContext,
+			})
 		}
 
 		const [city, province = ""] = splitCityProvince(row.cityProvince)
@@ -3530,7 +3549,9 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
 
-		await assertSameFirmOrIndependent(ctx.userId, input.enpId, { clientActiveContext: ctx.activeContext })
+		await assertSameFirmOrIndependent(ctx.userId, input.enpId, {
+			clientActiveContext: ctx.activeContext,
+		})
 
 		const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
 			enpId: input.enpId,
@@ -4743,9 +4764,9 @@ export class AppointmentsService {
 			role: "enp",
 			subOrgIds: [],
 			complianceAuditAccess: false,
-		activeContext: "personal" as const,
-		activeSubOrgId: null,
-		availableContexts: { personal: true, firm: null },
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		}
 
 		/** Full held payment → client wallet; fee is deferred to the next paid quote. */
@@ -5375,8 +5396,7 @@ export class AppointmentsService {
 
 			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 			const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-			const workspaceSubOrgId =
-				row.workspaceSubOrgId?.trim() || ctx.activeSubOrgId?.trim() || ""
+			const workspaceSubOrgId = row.workspaceSubOrgId?.trim() || ctx.activeSubOrgId?.trim() || ""
 			const [tokenCreditAppliedPhp, reusableBalancePhp, outstanding] = await Promise.all([
 				this.wallet.walletAppliedPhpForAppointment(appointmentId),
 				workspaceSubOrgId
@@ -6148,8 +6168,7 @@ export class AppointmentsService {
 
 		const tokenCreditAppliedPhp = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
 		const tokenCreditAppliedTokens = 0
-		const workspaceSubOrgId =
-			row.workspaceSubOrgId?.trim() || ctx.activeSubOrgId?.trim() || ""
+		const workspaceSubOrgId = row.workspaceSubOrgId?.trim() || ctx.activeSubOrgId?.trim() || ""
 		const reusableBalancePhp = workspaceSubOrgId
 			? await this.wallet.loadAvailableBalancePhp(row.clientUserId, workspaceSubOrgId)
 			: 0

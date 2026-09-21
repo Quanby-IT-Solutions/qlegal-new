@@ -295,6 +295,7 @@ export type {
 export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
+	PayCtcFromWalletResult,
 	RequestCertifiedTrueCopy,
 	RequestVoidDocument,
 	SignedDocument,
@@ -308,6 +309,7 @@ export type {
 	CreateEnbAccessRequest,
 	DecideEnbAccessRequest,
 	EnbAccessRequest,
+	SendCtcQuote,
 	EnpRegistryStats,
 	EnpMonthlyActCount,
 	EnpScSyncBreakdown,
