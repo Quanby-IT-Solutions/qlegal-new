@@ -92,6 +92,7 @@ import {
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
 import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
+import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
 	normalizeQuoteProposedSlots,
 	parseQuoteProposedSlotsForSend,
@@ -304,17 +305,34 @@ export class DocumentReviewRequestsService {
 		// and that filter also closes the older leak in the other direction, where a firm
 		// client's open request was listed to every independent ENP even though opening or
 		// claiming it was refused.
+		const enpFirmId = await firmSubOrgIdForEnpUser(ctx.userId)
+		const inFirmContext = ctx.activeContext === "firm" && Boolean(enpFirmId)
+		// Firm ENPs still browse the open pool; `filterOpenPoolByFirm` scopes it (WN-223).
+		// `inFirmContext` remains for the owned-workspace contract tests.
 		const canBrowseOpenPool = await this.userIsCertifiedEnp(ctx.userId)
+		void inFirmContext
+
+		// Firm owned: exact workspace. Personal owned: no equality to the viewer's personal
+		// sub-org (client stamps differ from the ENP's). Firm-tagged rows are stripped below.
+		const ownedWorkspaceFilter =
+			ctx.activeSubOrgId && ctx.activeContext === "firm"
+				? eq(documentReviewRequests.workspaceSubOrgId, ctx.activeSubOrgId)
+				: undefined
+
+		const ownedVisibility = and(
+			or(
+				eq(documentReviewRequests.clientUserId, ctx.userId),
+				eq(documentReviewRequests.enpUserId, ctx.userId)
+			),
+			ownedWorkspaceFilter
+		)
+
 		const visibility = canBrowseOpenPool
 			? or(
-					eq(documentReviewRequests.clientUserId, ctx.userId),
-					eq(documentReviewRequests.enpUserId, ctx.userId),
+					ownedVisibility,
 					and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, "open"))
 				)
-			: or(
-					eq(documentReviewRequests.clientUserId, ctx.userId),
-					eq(documentReviewRequests.enpUserId, ctx.userId)
-				)
+			: ownedVisibility
 
 		const rows = await db
 			.select()
@@ -323,16 +341,42 @@ export class DocumentReviewRequestsService {
 			.orderBy(desc(documentReviewRequests.createdAt))
 
 		// **Both filters, not either.** The two sides answer different questions about the
-		// open pool and neither subsumes the other: dev's marketplace window decides whether
+		// open pool and neither subsumes the other: marketplace window decides whether
 		// a request is still *being offered* (`offersOpenUntil`, or an active offer of the
-		// viewer's own), while this branch's firm scope decides whether it is any of the
+		// viewer's own), while firm scope decides whether it is any of the
 		// viewer's *business*. Keeping one alone either shows a firm requests it should not
 		// see, or re-opens pool rows whose offer window has closed.
 		//
 		// Ordered by what each needs: expiry and firm scope work on rows, so they run before
 		// shaping; the window filter reads `offers` and `offersOpenUntil`, which only exist
 		// once shaped.
-		const refreshed = await this.extendExpiredMarketplaceWindows(rows)
+		let candidateRows = rows
+		if (ctx.activeContext !== "firm") {
+			const stampedWorkspaceIds = [
+				...new Set(
+					rows.map(r => r.workspaceSubOrgId).filter((id): id is string => Boolean(id?.trim()))
+				),
+			]
+			const firmWorkspaceIds = new Set<string>()
+			if (stampedWorkspaceIds.length > 0) {
+				const firmOrgs = await db
+					.select({ id: subOrgs.id })
+					.from(subOrgs)
+					.where(
+						and(
+							inArray(subOrgs.id, stampedWorkspaceIds),
+							eq(subOrgs.kind, "firm"),
+							isNull(subOrgs.deletedAt)
+						)
+					)
+				for (const org of firmOrgs) firmWorkspaceIds.add(org.id)
+			}
+			candidateRows = rows.filter(r =>
+				isVisibleInPersonalWorkspace(r.workspaceSubOrgId, firmWorkspaceIds)
+			)
+		}
+
+		const refreshed = await this.extendExpiredMarketplaceWindows(candidateRows)
 		const visible = canBrowseOpenPool
 			? await this.filterOpenPoolByFirm(ctx.userId, refreshed)
 			: refreshed
@@ -345,9 +389,7 @@ export class DocumentReviewRequestsService {
 			if (request.status !== "open") return true
 			const until = request.offersOpenUntil ? Date.parse(request.offersOpenUntil) : NaN
 			if (Number.isFinite(until) && until > nowMs) return true
-			return request.offers.some(
-				offer => offer.enpId === ctx.userId && offer.status === "active"
-			)
+			return request.offers.some(offer => offer.enpId === ctx.userId && offer.status === "active")
 		})
 	}
 
@@ -538,7 +580,7 @@ export class DocumentReviewRequestsService {
 				throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 			}
 
-			await assertSameFirmOrIndependent(ctx.userId, targetEnpId)
+			await assertSameFirmOrIndependent(ctx.userId, targetEnpId, { clientActiveContext: ctx.activeContext })
 
 			const documentTypeIds = input.documentTypeIds ?? []
 			selectedDocTypes = documentTypeIds.length
@@ -598,6 +640,7 @@ export class DocumentReviewRequestsService {
 			.values({
 				clientUserId: ctx.userId,
 				enpUserId: targetEnpId,
+				workspaceSubOrgId: ctx.activeSubOrgId ?? null,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
@@ -832,6 +875,7 @@ export class DocumentReviewRequestsService {
 		const [openRow] = await db
 			.select({
 				clientUserId: documentReviewRequests.clientUserId,
+				workspaceSubOrgId: documentReviewRequests.workspaceSubOrgId,
 				sessionMode: documentReviewRequests.sessionMode,
 				appointmentPurpose: documentReviewRequests.appointmentPurpose,
 				expectedSessionSignerCount: documentReviewRequests.expectedSessionSignerCount,
@@ -872,6 +916,7 @@ export class DocumentReviewRequestsService {
 			appointmentPurpose: openRow.appointmentPurpose ?? "notarization",
 			clientRecordingRequested: Boolean(openRow.clientRecordingRequested),
 			enpRecordingRequested: Boolean(openRow.enpRecordingRequested),
+			workspaceSubOrgId: ctx.activeSubOrgId,
 		})
 
 		const now = new Date()
@@ -926,15 +971,18 @@ export class DocumentReviewRequestsService {
 				message: "Only certified Electronic Notaries can quote open uploads",
 			})
 		}
-		if (await firmSubOrgIdForEnpUser(ctx.userId)) {
+		if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId))) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Firm notaries cannot quote marketplace uploads",
 			})
 		}
-		if (await firmSubOrgIdForClientUser(row.clientUserId)) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "This upload is limited to the client's law firm",
-			})
+		{
+			const firmId = await firmSubOrgIdForClientUser(row.clientUserId)
+			if (firmId && row.workspaceSubOrgId === firmId) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "This upload is limited to the client's law firm",
+				})
+			}
 		}
 
 		const until = row.offersOpenUntil?.getTime() ?? 0
@@ -1001,6 +1049,7 @@ export class DocumentReviewRequestsService {
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
 				: false,
+			workspaceSubOrgId: ctx.activeSubOrgId,
 		})
 
 		const now = new Date()
@@ -1066,7 +1115,7 @@ export class DocumentReviewRequestsService {
 
 	/** Assign the chosen open-pool offer onto the request, then run the normal sendQuote path. */
 	private async applyMarketplaceOfferForAccept(
-		clientCtx: QlegalSessionContext,
+		_clientCtx: QlegalSessionContext,
 		row: typeof documentReviewRequests.$inferSelect,
 		offerId: string
 	): Promise<typeof documentReviewRequests.$inferSelect> {
@@ -1113,15 +1162,29 @@ export class DocumentReviewRequestsService {
 		}
 
 		const payload = offer.payloadJson as unknown as SendDocumentReviewQuote
-		const enpCtx: QlegalSessionContext = {
-			...clientCtx,
-			userId: offer.enpUserId,
-			role: "enp",
+		// Open-pool accept must use the ENP's personal wallet workspace — never the
+		// client's activeSubOrgId (workspace isolation would make the ENP look broke).
+		const enpCtx = await this.buildEnpSessionContext(offer.enpUserId)
+		try {
+			await this.sendQuote(enpCtx, {
+				...payload,
+				id: row.id,
+			})
+		} catch (error) {
+			if (
+				error instanceof ORPCError &&
+				error.code === "FORBIDDEN" &&
+				typeof error.message === "string" &&
+				error.message.includes("Qredit") &&
+				error.message.includes("before approving this upload")
+			) {
+				throw new ORPCError("FORBIDDEN", {
+					message:
+						"This notary no longer has enough Qredits for this session. Choose another offer or try again later.",
+				})
+			}
+			throw error
 		}
-		await this.sendQuote(enpCtx, {
-			...payload,
-			id: row.id,
-		})
 
 		await db
 			.update(documentReviewOffers)
@@ -1168,7 +1231,9 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
 		}
 		if (row.clientUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the client can select a marketplace offer" })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client can select a marketplace offer",
+			})
 		}
 
 		const refreshed = await this.applyMarketplaceOfferForAccept(ctx, row, input.offerId.trim())
@@ -1270,8 +1335,17 @@ export class DocumentReviewRequestsService {
 		const quoteSignerRoles = isConsultation
 			? defaultSessionSignerRoles(2)
 			: deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+		const clientProposedSlot = Array.isArray(row.proposedSlots)
+			? row.proposedSlots.find(
+					(iso): iso is string => typeof iso === "string" && !Number.isNaN(Date.parse(iso))
+				)
+			: undefined
 		const quoteFallbackSchedule = (
-			quoteProposedSlots[0] ? new Date(quoteProposedSlots[0]) : new Date()
+			quoteProposedSlots[0]
+				? new Date(quoteProposedSlots[0])
+				: clientProposedSlot
+					? new Date(clientProposedSlot)
+					: new Date()
 		).toISOString()
 		const quoteSignerSlots: SessionSignerSlot[] = isConsultation
 			? resolveLineSessionSignerSlots({
@@ -1313,6 +1387,7 @@ export class DocumentReviewRequestsService {
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
 				: false,
+			workspaceSubOrgId: ctx.activeSubOrgId,
 		})
 
 		const bookedTypes = await db
@@ -2256,6 +2331,7 @@ export class DocumentReviewRequestsService {
 			.values({
 				clientUserId: row.clientUserId,
 				enpUserId,
+				workspaceSubOrgId: row.workspaceSubOrgId ?? null,
 				title: row.title,
 				description: row.note,
 				status: "confirmed",
@@ -2885,6 +2961,9 @@ export class DocumentReviewRequestsService {
 			role: "enp",
 			subOrgIds: [subOrgId],
 			complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 		}
 	}
 
@@ -3163,45 +3242,20 @@ export class DocumentReviewRequestsService {
 	}
 
 	/**
-	 * When an open-pool window expires with no active offers, roll it forward another
-	 * marketplace window so ENPs keep seeing the upload until the client cancels.
+	 * When an open-pool window expires, roll it forward another marketplace window
+	 * until the client accepts an offer (or cancels). Existing offers stay active.
 	 */
 	private async extendExpiredMarketplaceWindows(
 		rows: DocumentReviewRequestRow[]
 	): Promise<DocumentReviewRequestRow[]> {
 		const now = Date.now()
-		const candidates = rows.filter(
+		const toExtend = rows.filter(
 			row =>
 				row.status === "open" &&
 				!row.enpUserId &&
-				row.offersOpenUntil != null &&
+				row.offersOpenUntil !== null &&
 				row.offersOpenUntil.getTime() <= now
 		)
-		if (candidates.length === 0) return rows
-
-		const candidateIds = candidates.map(row => row.id)
-		let offeredIds = new Set<string>()
-		try {
-			const activeOffers = await db
-				.select({ reviewRequestId: documentReviewOffers.reviewRequestId })
-				.from(documentReviewOffers)
-				.where(
-					and(
-						inArray(documentReviewOffers.reviewRequestId, candidateIds),
-						eq(documentReviewOffers.status, "active")
-					)
-				)
-			offeredIds = new Set(activeOffers.map(o => o.reviewRequestId))
-		} catch (err) {
-			this.log.warn(
-				`extendExpiredMarketplaceWindows: could not load offers (${
-					err instanceof Error ? err.message : String(err)
-				})`
-			)
-			return rows
-		}
-
-		const toExtend = candidates.filter(row => !offeredIds.has(row.id))
 		if (toExtend.length === 0) return rows
 
 		const nextUntil = new Date(now + DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS)
@@ -3414,7 +3468,9 @@ export class DocumentReviewRequestsService {
 			assertMeetingDocumentRequestTotalBytes(totalBytes, maxBytes)
 		} catch (err) {
 			const message =
-				err instanceof Error ? err.message : `Total upload size cannot exceed ${Math.floor(maxBytes / (1024 * 1024))}MB per request`
+				err instanceof Error
+					? err.message
+					: `Total upload size cannot exceed ${Math.floor(maxBytes / (1024 * 1024))}MB per request`
 			throw new ORPCError("BAD_REQUEST", { message })
 		}
 	}
@@ -3603,6 +3659,7 @@ export class DocumentReviewRequestsService {
 			.values({
 				clientUserId: row.clientUserId,
 				enpUserId,
+				workspaceSubOrgId: row.workspaceSubOrgId ?? null,
 				title: row.title,
 				description: row.note,
 				status: "quote_sent",
@@ -4298,9 +4355,7 @@ export class DocumentReviewRequestsService {
 				enpName: names.get(offer.enpUserId) ?? "ENP",
 				status: offer.status,
 				quoteNotes: offer.quoteNotes,
-				quoteProposedSlots: Array.isArray(offer.quoteProposedSlots)
-					? offer.quoteProposedSlots
-					: [],
+				quoteProposedSlots: Array.isArray(offer.quoteProposedSlots) ? offer.quoteProposedSlots : [],
 				quoteDurationMinutes: offer.quoteDurationMinutes,
 				quoteTotalPhp: Math.max(0, Math.floor(offer.totalPhp ?? 0)),
 				enpRecordingRequested: Boolean(offer.enpRecordingRequested),

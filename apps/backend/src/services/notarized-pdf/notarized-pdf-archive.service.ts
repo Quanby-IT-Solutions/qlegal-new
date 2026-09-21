@@ -25,7 +25,6 @@ import {
 import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import {
 	isAcceptableSealedNotarizedPdf,
-	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
 	pdfHasBlankNotarialTemplateLines,
 	pdfHasDoconchainSealedExportEvidence,
 	pdfHasQlegalFooterWithoutDoconchainSeal,
@@ -50,6 +49,12 @@ export const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000,
  * the full ladder out to three minutes, where waiting costs nobody anything.
  */
 export const VIEW_RESOLVE_RETRY_DELAYS_MS = ARCHIVE_RETRY_DELAYS_MS.slice(0, 3)
+
+/**
+ * Notarial book / registry — documents are already sealed; avoid multi-minute nested waits that
+ * leave the UI stuck on "Loading PDF…". One vault pass + two short retries is enough.
+ */
+const REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS = [0, 2_000, 5_000] as const
 
 /**
  * What the resolve actually found, so a 425 can say why instead of only that.
@@ -134,14 +139,10 @@ export class NotarizedPdfArchiveService {
 			.limit(1)
 		if (existing?.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(existing.notarizedFileObjectId)
-			if (
-				this.isValidPdfBuffer(stored) &&
-				this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal: true })
-			) {
+			if (this.isValidPdfBuffer(stored) && !this.isUnusableStoredNotarizedPdf(stored)) {
 				return
-			} else {
-				await this.clearInvalidStoredNotarizedPdf(projectId)
 			}
+			await this.clearInvalidStoredNotarizedPdf(projectId)
 		}
 
 		if (!opts?.force) {
@@ -186,6 +187,7 @@ export class NotarizedPdfArchiveService {
 				id: quicksignProjects.id,
 				enpUserId: quicksignProjects.enpUserId,
 				title: quicksignProjects.title,
+				status: quicksignProjects.status,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 				signingMode: quicksignProjects.signingMode,
@@ -195,17 +197,31 @@ export class NotarizedPdfArchiveService {
 			.limit(1)
 
 		if (!row?.doconchainProjectUuid?.trim()) return null
+		const requireReadableSeal = this.shouldRequireReadableSeal(row)
+		const trustPublished = row.status === "completed"
 		if (row.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
 			if (
 				this.isValidPdfBuffer(stored) &&
-				this.isCompletedNotarizedPdfBytes(stored, {
-					requireReadableSeal: !usesDocusignForLiveSigning(row.signingMode),
-				})
+				this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal })
 			) {
 				return row.notarizedFileObjectId
 			}
-			await this.clearInvalidStoredNotarizedPdf(projectId)
+			if (
+				trustPublished &&
+				this.isValidPdfBuffer(stored) &&
+				!this.isUnusableStoredNotarizedPdf(stored)
+			) {
+				return row.notarizedFileObjectId
+			}
+			if (this.isUnusableStoredNotarizedPdf(stored)) {
+				await this.clearInvalidStoredNotarizedPdf(projectId)
+			} else if (this.isValidPdfBuffer(stored)) {
+				// Keep non-interim archives even when seal text is not latin1-scannable.
+				return row.notarizedFileObjectId
+			} else {
+				await this.clearInvalidStoredNotarizedPdf(projectId)
+			}
 		}
 
 		const [enp] = await db
@@ -240,6 +256,7 @@ export class NotarizedPdfArchiveService {
 							token,
 							projectUuid: row.doconchainProjectUuid.trim(),
 							tryVault: true,
+							trustPublished,
 						})) ?? undefined
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
@@ -255,11 +272,11 @@ export class NotarizedPdfArchiveService {
 		// must clear DocOnChain's seal rules, not DocuSign's bare validity check.
 		if (this.readsFromDocusign(row.signingMode, row.doconchainProjectUuid)) {
 			if (!this.isValidPdfBuffer(bytes)) return null
+		} else if (this.isUnusableStoredNotarizedPdf(bytes)) {
+			return null
 		} else if (
-			pdfLooksLikeDoconchainCertificateOfCompletion(bytes) ||
-			looksLikePdfStrictlyMissingDoconchainNotarialSeal(bytes) ||
-			pdfHasQlegalFooterWithoutDoconchainSeal(bytes) ||
-			!pdfHasDoconchainSealedExportEvidence(bytes)
+			!pdfHasDoconchainSealedExportEvidence(bytes) &&
+			!(trustPublished && isAcceptableSealedNotarizedPdf(bytes, true))
 		) {
 			return null
 		}
@@ -324,6 +341,7 @@ export class NotarizedPdfArchiveService {
 				id: quicksignProjects.id,
 				enpUserId: quicksignProjects.enpUserId,
 				title: quicksignProjects.title,
+				status: quicksignProjects.status,
 				signingMode: quicksignProjects.signingMode,
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
@@ -380,9 +398,15 @@ export class NotarizedPdfArchiveService {
 	 */
 	async awaitResolvedNotarizedPdfBytes(
 		quicksignProjectId: string,
-		opts?: { beforeAttempt?: () => Promise<void>; diag?: NotarizedResolveDiag }
+		opts?: {
+			beforeAttempt?: () => Promise<void>
+			diag?: NotarizedResolveDiag
+			/** Override retry delays (registry uses a shorter list). */
+			retryDelaysMs?: readonly number[]
+		}
 	): Promise<Buffer | null> {
-		for (const delay of VIEW_RESOLVE_RETRY_DELAYS_MS) {
+		const delays = opts?.retryDelaysMs ?? VIEW_RESOLVE_RETRY_DELAYS_MS
+		for (const delay of delays) {
 			if (delay > 0) await sleep(delay)
 			await opts?.beforeAttempt?.()
 
@@ -398,14 +422,23 @@ export class NotarizedPdfArchiveService {
 			const projectUuid = row.doconchainProjectUuid?.trim()
 			if (!projectUuid) continue
 
-			const requireReadableSeal =
-				!this.servesPreSignedOriginalPdf(row) && !usesDocusignForLiveSigning(row.signingMode)
+			const requireReadableSeal = this.shouldRequireReadableSeal(row)
+			const trustPublished = row.status === "completed"
 
 			if (row.notarizedFileObjectId) {
 				try {
 					const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
 					if (this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal })) return stored
-					if (this.isValidPdfBuffer(stored)) {
+					// Keep archived bytes for completed acts even when seal text is compressed —
+					// clearing them causes notarial-book View to hang retrying DocOnChain forever.
+					if (
+						trustPublished &&
+						this.isValidPdfBuffer(stored) &&
+						!this.isUnusableStoredNotarizedPdf(stored)
+					) {
+						return stored
+					}
+					if (this.isUnusableStoredNotarizedPdf(stored)) {
 						await this.clearInvalidStoredNotarizedPdf(quicksignProjectId)
 					}
 				} catch {
@@ -416,6 +449,7 @@ export class NotarizedPdfArchiveService {
 			const fromDc = await this.resolveNotarizedPdfBytes(row, projectUuid, {
 				requireReadableSeal,
 				diag: opts?.diag,
+				trustPublished,
 			})
 			if (fromDc?.length) return fromDc
 
@@ -424,6 +458,13 @@ export class NotarizedPdfArchiveService {
 				if (archivedId) {
 					const stored = await this.files.readStoredFileBuffer(archivedId)
 					if (this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal })) return stored
+					if (
+						trustPublished &&
+						this.isValidPdfBuffer(stored) &&
+						!this.isUnusableStoredNotarizedPdf(stored)
+					) {
+						return stored
+					}
 				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
@@ -442,9 +483,13 @@ export class NotarizedPdfArchiveService {
 	 */
 	private async fetchSealedNotarizedPdfFromDoconchain(
 		quicksignProjectId: string,
-		opts?: { beforeAttempt?: () => Promise<void> }
+		opts?: {
+			beforeAttempt?: () => Promise<void>
+			retryDelaysMs?: readonly number[]
+		}
 	): Promise<Buffer | null> {
-		for (const delay of VIEW_RESOLVE_RETRY_DELAYS_MS) {
+		const delays = opts?.retryDelaysMs ?? VIEW_RESOLVE_RETRY_DELAYS_MS
+		for (const delay of delays) {
 			if (delay > 0) await sleep(delay)
 			await opts?.beforeAttempt?.()
 
@@ -460,12 +505,13 @@ export class NotarizedPdfArchiveService {
 			const projectUuid = row.doconchainProjectUuid?.trim()
 			if (!projectUuid) continue
 
-			const requireReadableSeal =
-				!this.servesPreSignedOriginalPdf(row) && !usesDocusignForLiveSigning(row.signingMode)
+			const requireReadableSeal = this.shouldRequireReadableSeal(row)
+			const trustPublished = row.status === "completed"
 
 			const fromDc = await this.resolveNotarizedPdfBytes(row, projectUuid, {
 				skipStoredCopy: true,
 				requireReadableSeal,
+				trustPublished,
 			})
 			if (fromDc?.length) return fromDc
 		}
@@ -605,6 +651,8 @@ export class NotarizedPdfArchiveService {
 			beforeResolveAttempt?: () => Promise<void>
 			/** Skip S3 cache and stream the sealed PDF fetched from DocOnChain (registry Download). */
 			fetchFromDoconchain?: boolean
+			/** Shorter resolve loop for notarial-book View/Download. */
+			registryResolve?: boolean
 		}
 	): Promise<void> {
 		const row = await this.loadQuicksignPdfContext(quicksignProjectId)
@@ -624,6 +672,7 @@ export class NotarizedPdfArchiveService {
 			asAttachment: opts?.download === true,
 			filename: "notarized-document.pdf",
 		}
+		const retryDelaysMs = opts?.registryResolve ? REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS : undefined
 
 		if (this.servesPreSignedOriginalPdf(row)) {
 			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
@@ -656,6 +705,7 @@ export class NotarizedPdfArchiveService {
 		if (opts?.fetchFromDoconchain) {
 			const fromDc = await this.fetchSealedNotarizedPdfFromDoconchain(quicksignProjectId, {
 				beforeAttempt: opts.beforeResolveAttempt,
+				retryDelaysMs,
 			})
 			if (fromDc?.length) {
 				// Do not stamp ENB footer on DocOnChain download — keeps the vaulted signature intact for DOC Verify.
@@ -682,6 +732,7 @@ export class NotarizedPdfArchiveService {
 		const pdfBytes = await this.awaitResolvedNotarizedPdfBytes(quicksignProjectId, {
 			beforeAttempt: opts?.beforeResolveAttempt,
 			diag,
+			retryDelaysMs,
 		})
 
 		if (pdfBytes?.length) {
@@ -777,7 +828,7 @@ export class NotarizedPdfArchiveService {
 		const projectUuid = row.doconchainProjectUuid?.trim()
 		if (!projectUuid) return false
 
-		const requireReadableSeal = !usesDocusignForLiveSigning(row.signingMode)
+		const requireReadableSeal = this.shouldRequireReadableSeal(row)
 
 		if (row.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
@@ -785,7 +836,15 @@ export class NotarizedPdfArchiveService {
 				this.notarizedProbeCache.delete(projectId)
 				return true
 			}
-			if (this.isValidPdfBuffer(stored)) {
+			if (
+				row.status === "completed" &&
+				this.isValidPdfBuffer(stored) &&
+				!this.isUnusableStoredNotarizedPdf(stored)
+			) {
+				this.notarizedProbeCache.delete(projectId)
+				return true
+			}
+			if (this.isUnusableStoredNotarizedPdf(stored)) {
 				await this.clearInvalidStoredNotarizedPdf(projectId)
 			}
 		}
@@ -869,16 +928,30 @@ export class NotarizedPdfArchiveService {
 			enpUserId: string
 			notarizedFileObjectId: string | null
 			signingMode?: string | null
+			status?: string | null
 		},
 		projectUuid: string,
-		opts?: { skipStoredCopy?: boolean; requireReadableSeal?: boolean; diag?: NotarizedResolveDiag }
+		opts?: {
+			skipStoredCopy?: boolean
+			requireReadableSeal?: boolean
+			diag?: NotarizedResolveDiag
+			trustPublished?: boolean
+		}
 	): Promise<Buffer | null> {
 		const sealOpts = { requireReadableSeal: opts?.requireReadableSeal }
+		const trustPublished = opts?.trustPublished === true || row.status === "completed"
 
 		if (!opts?.skipStoredCopy && row.notarizedFileObjectId) {
 			try {
 				const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
 				if (this.isCompletedNotarizedPdfBytes(stored, sealOpts)) return stored
+				if (
+					trustPublished &&
+					this.isValidPdfBuffer(stored) &&
+					!this.isUnusableStoredNotarizedPdf(stored)
+				) {
+					return stored
+				}
 				if (this.isValidPdfBuffer(stored) && opts?.diag) opts.diag.storedRefused = true
 				// **Not accepted is not the same as not worth keeping.** Dropping the reference here
 				// made a read path do a write: a copy that is merely unfinished — an acknowledgment
@@ -889,6 +962,9 @@ export class NotarizedPdfArchiveService {
 				// The rejection already did its job: these bytes are not served. `archiveQuicksignProjectPdf`
 				// re-validates before it trusts the reference, so leaving it costs one S3 read and
 				// saves the scan once a sealed copy does land.
+				if (this.isUnusableStoredNotarizedPdf(stored)) {
+					await this.clearInvalidStoredNotarizedPdf(row.id)
+				}
 			} catch {
 				// Unreadable is different — the reference points at nothing, so it is genuinely stale.
 				await this.clearInvalidStoredNotarizedPdf(row.id).catch(() => undefined)
@@ -953,6 +1029,7 @@ export class NotarizedPdfArchiveService {
 					projectUuid,
 					tryVault: true,
 					forceVaultScan: true,
+					trustPublished,
 				})
 				// Read before the type guards below narrow `fromDc` out of existence.
 				const vaultByteCount = fromDc?.length ?? 0
@@ -982,6 +1059,13 @@ export class NotarizedPdfArchiveService {
 					)
 					return fromDc
 				}
+				if (
+					trustPublished &&
+					this.isValidPdfBuffer(fromDc) &&
+					!this.isUnusableStoredNotarizedPdf(fromDc)
+				) {
+					return fromDc
+				}
 
 				// Bytes arrived and we turned them down. Recorded rather than inferred, because from
 				// the outside this is indistinguishable from DocOnChain having sealed nothing — and
@@ -1005,6 +1089,25 @@ export class NotarizedPdfArchiveService {
 		return null
 	}
 
+	/** Strict seal text only while DocOnChain may still be mid-seal; completed acts trust published bytes. */
+	private shouldRequireReadableSeal(row: {
+		signingMode?: string | null
+		status?: string | null
+	}): boolean {
+		if (usesDocusignForLiveSigning(row.signingMode)) return false
+		if (row.status === "completed") return false
+		return true
+	}
+
+	/** Only clear archives that are clearly the wrong file (CoC / blank template / legacy footer). */
+	private isUnusableStoredNotarizedPdf(bytes: Buffer | null | undefined): boolean {
+		if (!this.isValidPdfBuffer(bytes)) return true
+		if (pdfLooksLikeDoconchainCertificateOfCompletion(bytes)) return true
+		if (pdfHasBlankNotarialTemplateLines(bytes)) return true
+		if (pdfHasQlegalFooterWithoutDoconchainSeal(bytes)) return true
+		return false
+	}
+
 	/** DocOnChain `Document Completed` — not audit certificate or sign-only interim copy. */
 	private isCompletedNotarizedPdfBytes(
 		bytes: Buffer | null | undefined,
@@ -1018,7 +1121,7 @@ export class NotarizedPdfArchiveService {
 		// multi-page sign-only interim PDFs have signatures but no seal/certificate/password.
 		if (pdfHasDoconchainSealedExportEvidence(bytes)) return true
 		if (opts?.requireReadableSeal) return false
-		// DocuSign / non-strict path: allow trusted completed source without latin1 seal text.
+		// DocuSign / completed-project path: allow trusted published source without latin1 seal text.
 		return isAcceptableSealedNotarizedPdf(bytes, true)
 	}
 }

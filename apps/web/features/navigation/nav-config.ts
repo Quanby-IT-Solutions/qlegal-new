@@ -27,11 +27,11 @@ export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Templates", href: "/legal-templates" as Route },
 	{
-		label: "Notarize",
+		label: "Upload",
 		href: "/book-appointments" as Route,
 	},
 	{ label: "Recordings", href: "/recordings" as Route },
-	{ label: "Registry", href: "/signed" as Route },
+	{ label: "Notarized", href: "/signed" as Route },
 	// ENB Access lives under admin (ENA) — not principal/client nav.
 	{ label: "QChat", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
@@ -115,6 +115,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "Integration API keys",
+		shortLabel: "API keys",
+		href: "/admin/integration-api-keys" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Compliance",
 		href: "/admin/sc-sync-monitor" as Route,
 		roles: ["admin", "super_admin"],
@@ -167,8 +173,8 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
-		label: "Sub-org tokens",
-		shortLabel: "Tokens",
+		label: "Sub-org Qredits",
+		shortLabel: "Qredits",
 		href: "/admin/tokens" as Route,
 		roles: ["sub_org_admin"],
 	},

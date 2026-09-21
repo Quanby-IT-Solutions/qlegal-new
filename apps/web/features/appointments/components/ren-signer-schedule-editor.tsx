@@ -14,8 +14,8 @@ import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
-import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import { useRescheduleRenSignerSlotsMutation } from "@/features/appointments/api/appointments.hooks"
 import {
 	clampScheduleToNotPast,
@@ -179,7 +179,7 @@ export function RenSignerScheduleEditor({
 
 	return (
 		<div
-			className={cn("min-w-0 w-full max-w-full space-y-3 sm:col-span-2", className)}
+			className={cn("w-full max-w-full min-w-0 space-y-3 sm:col-span-2", className)}
 			data-testid="ren-signer-schedule-editor"
 		>
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
@@ -187,7 +187,7 @@ export function RenSignerScheduleEditor({
 			</p>
 			{showLiveFeeNotice && appointment.status === "in_session" ? (
 				<p
-					className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100 min-w-0 rounded-lg border px-3 py-2 text-xs leading-relaxed break-words"
+					className="min-w-0 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed break-words text-amber-950 dark:text-amber-100"
 					data-testid="ren-schedule-live-fee-notice"
 				>
 					Updating schedules while in session ends the live meeting, returns this appointment to

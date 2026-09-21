@@ -21,7 +21,6 @@ import {
 	meetingSignatureRequests,
 	quicksignProjects,
 	registryActs,
-	sessionRoomGuests,
 	sessionRooms,
 	users,
 } from "@repo/db/schema"
@@ -37,6 +36,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { isUsableImageDataUrl } from "@/common/media/image-data-url"
 import { publicAppUrl } from "@/config/env.config"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
+import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
@@ -2016,27 +2016,7 @@ export class MeetingEnbSigningService {
 		ctx: QlegalSessionContext,
 		apt: typeof appointments.$inferSelect
 	) {
-		if (ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId) return
-
-		const [room] = await db
-			.select({ id: sessionRooms.id })
-			.from(sessionRooms)
-			.where(eq(sessionRooms.appointmentId, apt.id))
-			.limit(1)
-		if (!room?.id) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
-		}
-
-		const [guest] = await db
-			.select({ userId: sessionRoomGuests.userId })
-			.from(sessionRoomGuests)
-			.where(
-				and(eq(sessionRoomGuests.sessionRoomId, room.id), eq(sessionRoomGuests.userId, ctx.userId))
-			)
-			.limit(1)
-		if (!guest) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
-		}
+		await assertMeetingParticipantAccess(ctx, apt)
 	}
 
 	private isIenQuicksignAppointment(apt: typeof appointments.$inferSelect): boolean {

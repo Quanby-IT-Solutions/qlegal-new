@@ -111,9 +111,7 @@ describe("session token charge formula (ENP-only payer)", () => {
 			payerCount: 1,
 		})
 		expect(debits.every(d => d.userId === "enp-1")).toBe(true)
-		expect(debits).toEqual([
-			{ userId: "enp-1", entryType: "session_fee", amountTokens: 4 },
-		])
+		expect(debits).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 4 }])
 	})
 
 	it("adds recording opt-in Qredits to the session_fee debit", () => {
@@ -134,9 +132,7 @@ describe("session token charge formula (ENP-only payer)", () => {
 			totalTokens: 6,
 			payerCount: 1,
 		})
-		expect(debits).toEqual([
-			{ userId: "enp-1", entryType: "session_fee", amountTokens: 6 },
-		])
+		expect(debits).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 6 }])
 	})
 
 	it("charges 2 Qredits for remote consultation", () => {

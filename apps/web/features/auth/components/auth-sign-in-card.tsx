@@ -117,9 +117,7 @@ export function AuthSignInCard({
 			</>
 		)
 	} else if (accountType === "enterprise") {
-		formContent = (
-			<EnterpriseRegisterWizard onBack={() => onChangeAccountType?.(null)} />
-		)
+		formContent = <EnterpriseRegisterWizard onBack={() => onChangeAccountType?.(null)} />
 	} else {
 		formContent = (
 			<>
@@ -175,7 +173,9 @@ export function AuthSignInCard({
 						? "pt-1"
 						: "border-border/60 border-t pt-3 dark:border-white/10"
 				)}
-			>				{isRegister ? (
+			>
+				{" "}
+				{isRegister ? (
 					<>
 						Already have an account?{" "}
 						<button

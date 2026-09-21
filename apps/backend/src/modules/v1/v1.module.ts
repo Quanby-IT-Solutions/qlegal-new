@@ -30,6 +30,7 @@ import { GoogleCalendarModule } from "./google-calendar/google-calendar.module"
 import { HealthModule } from "./health/health.module"
 import { HomeModule } from "./home/home.module"
 import { IntegrationModule } from "./integration/integration.module"
+import { ExternalApiModule } from "./external-api/external-api.module"
 import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
 import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
 import { MaintenanceModule } from "./maintenance/maintenance.module"
@@ -62,6 +63,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		GoogleCalendarModule,
 		HomeModule,
 		IntegrationModule,
+		ExternalApiModule,
 		TicketsModule,
 		SalesLeadsModule,
 		EnterpriseApplicationsModule,

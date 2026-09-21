@@ -139,7 +139,7 @@ function UploadDocumentDialogShell({
 											? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
 											: isFirmClient
 												? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see this upload."
-												: "Send your PDF for review. Certified notaries can send competing quotes for two minutes — you pick which offer to accept."}
+												: "Send your PDF for review. Certified notaries can send competing quotes for five minutes at a time — you pick which offer to accept."}
 								</DialogDescription>
 							</div>
 						</div>

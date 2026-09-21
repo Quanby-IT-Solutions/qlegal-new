@@ -25,12 +25,10 @@ export function RenRescheduleDialog({
 	onOpenChange: (open: boolean) => void
 	appointment: Appointment | null
 }) {
-	const targetId = appointment
-		? renRescheduleTargetAppointmentId(appointment)
-		: undefined
+	const targetId = appointment ? renRescheduleTargetAppointmentId(appointment) : undefined
 	const needsParentFetch = Boolean(
 		appointment?.parentAppointmentId?.trim() &&
-			appointment.parentAppointmentId.trim() !== appointment.id
+		appointment.parentAppointmentId.trim() !== appointment.id
 	)
 	const parentQ = useAppointmentQuery(needsParentFetch && open ? targetId : undefined)
 	const editableAppointment: Appointment | null = needsParentFetch
@@ -44,7 +42,7 @@ export function RenRescheduleDialog({
 			<DialogContent className="flex w-full max-w-[calc(100%-2rem)] flex-col overflow-x-hidden sm:max-w-lg">
 				<DialogHeader className="min-w-0 pr-8">
 					<DialogTitle>Reschedule meeting</DialogTitle>
-					<DialogDescription className="break-words [overflow-wrap:anywhere]">
+					<DialogDescription className="[overflow-wrap:anywhere] break-words">
 						Update signer meeting times
 						{editableAppointment?.title ? ` for ${editableAppointment.title}` : ""}.
 					</DialogDescription>
@@ -59,10 +57,10 @@ export function RenRescheduleDialog({
 						Could not load the parent appointment for rescheduling.
 					</p>
 				) : editableAppointment ? (
-					<div className="min-w-0 w-full max-w-full space-y-3">
+					<div className="w-full max-w-full min-w-0 space-y-3">
 						{isLive ? (
 							<div
-								className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100 min-w-0 rounded-lg border px-3 py-2 text-sm break-words"
+								className="min-w-0 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm break-words text-amber-950 dark:text-amber-100"
 								data-testid="ren-reschedule-live-fee-notice"
 							>
 								This meeting is in session. Saving a new schedule ends the live room, returns the

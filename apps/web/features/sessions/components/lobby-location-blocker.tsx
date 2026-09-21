@@ -38,6 +38,11 @@ import { LocationErrorDialog } from "@/features/sessions/components/dialogs/loca
 import { VpnDetectedDialog } from "@/features/sessions/components/dialogs/vpn-detected-dialog"
 import { formatDistance } from "@/features/sessions/lib/location-reverification-copy"
 import {
+	buildProgressiveGeolocationOptions,
+	locationStatusFromGeoErrorCode,
+	shouldSilentRetryGeolocationError,
+} from "@/features/sessions/lib/progressive-geolocation"
+import {
 	isQuickVpnCheckPassed,
 	shouldTreatAsVpnBlock,
 	vpnInfoFromCheckResult,
@@ -144,7 +149,7 @@ export function LobbyLocationBlocker({
 	description,
 	awaitingLivenessMessage = "Complete identity liveness above first. Location access will be requested after that step succeeds.",
 	permissionPromptMessage = "Your browser may show a permission prompt — please allow location access.",
-	geolocationTimeoutMs = 30_000,
+	geolocationTimeoutMs = 45_000,
 }: LobbyLocationBlockerProps) {
 	const { verifyLocation } = useLocationVerification()
 	const {
@@ -165,9 +170,13 @@ export function LobbyLocationBlocker({
 	const [hasAttemptedVerification, setHasAttemptedVerification] = React.useState(false)
 	const [isRetryingLocation, setIsRetryingLocation] = React.useState(false)
 	const [isRetryingVpn, setIsRetryingVpn] = React.useState(false)
+	/** Progressive stage: 0 = high-accuracy fresh, 1 = network/cached fallback. */
 	const [geoAttempt, setGeoAttempt] = React.useState(0)
+	/** Bumped on manual retry so the geolocation effect remounts even when stage resets to 0. */
+	const [geoCycle, setGeoCycle] = React.useState(0)
 	const quickVpnCheckedForAppointmentId = React.useRef<string | null>(null)
 	const livenessWasVerifiedRef = React.useRef(false)
+	const handledGeoErrorRef = React.useRef<GeolocationPositionError | null>(null)
 
 	const pipelineActive = livenessVerified
 
@@ -176,8 +185,8 @@ export function LobbyLocationBlocker({
 	const maxGpsAccuracyMeters = env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M
 
 	const geolocationOptions = React.useMemo<PositionOptions>(
-		() => ({ enableHighAccuracy: true, timeout: geolocationTimeoutMs, maximumAge: 0 }),
-		[geoAttempt, geolocationTimeoutMs]
+		() => buildProgressiveGeolocationOptions(geoAttempt, geolocationTimeoutMs),
+		[geoAttempt, geoCycle, geolocationTimeoutMs]
 	)
 
 	const quickVpnPassed = isQuickVpnCheckPassed(vpnCheckResult)
@@ -220,6 +229,8 @@ export function LobbyLocationBlocker({
 		setExpectedIp(reset.expectedIp)
 		setIsClientValidationPending(reset.isClientValidationPending)
 		setHasAttemptedVerification(reset.hasAttemptedVerification)
+		setGeoAttempt(0)
+		handledGeoErrorRef.current = null
 		quickVpnCheckedForAppointmentId.current = null
 	}, [livenessVerified])
 
@@ -250,21 +261,30 @@ export function LobbyLocationBlocker({
 		setLocationStatus(prev => (prev === "checking_vpn" ? "checking_location" : prev))
 	}, [vpnCheckResult, isDebug, pipelineActive])
 
-	// Step 2 error handler — map browser geolocation errors to dialog states.
+	// Step 2 error handler — silent progressive retry for unavailable/timeout before dialog.
 	React.useEffect(() => {
 		if (!pipelineActive) return
 		if (!geoError || hasAttemptedVerification) return
-		// eslint-disable-next-line no-console
-		if (isDebug) console.log("[Location Verification Debug] Geolocation error", geoError)
+		if (handledGeoErrorRef.current === geoError) return
+		handledGeoErrorRef.current = geoError
 
-		if (geoError.code === 1) {
-			setLocationStatus("permission_denied")
-		} else if (geoError.code === 2) {
-			setLocationStatus("unavailable")
-		} else if (geoError.code === 3) {
-			setLocationStatus("timeout")
-		} else {
-			setLocationStatus("error")
+		// eslint-disable-next-line no-console
+		if (isDebug) {
+			console.log("[Location Verification Debug] Geolocation error", {
+				code: geoError.code,
+				message: geoError.message,
+				geoAttempt,
+			})
+		}
+
+		if (shouldSilentRetryGeolocationError(geoError.code, geoAttempt)) {
+			setGeoAttempt(attempt => attempt + 1)
+			return
+		}
+
+		const status = locationStatusFromGeoErrorCode(geoError.code)
+		setLocationStatus(status)
+		if (status === "error") {
 			setVerificationResult({
 				allowed: false,
 				reason: "geolocation_error",
@@ -280,7 +300,7 @@ export function LobbyLocationBlocker({
 			})
 		}
 		setHasAttemptedVerification(true)
-	}, [geoError, hasAttemptedVerification, isDebug, pipelineActive])
+	}, [geoError, geoAttempt, hasAttemptedVerification, isDebug, pipelineActive])
 
 	// Step 3: server reverse-geocode + PH-only decision (only after VPN pre-check passed).
 	React.useEffect(() => {
@@ -446,7 +466,9 @@ export function LobbyLocationBlocker({
 		setVpnInfo(null)
 		setExpectedIp(null)
 		setIsClientValidationPending(false)
-		setGeoAttempt(attempt => attempt + 1)
+		handledGeoErrorRef.current = null
+		setGeoAttempt(0)
+		setGeoCycle(cycle => cycle + 1)
 		setIsRetryingLocation(false)
 	}, [isRetryingLocation])
 

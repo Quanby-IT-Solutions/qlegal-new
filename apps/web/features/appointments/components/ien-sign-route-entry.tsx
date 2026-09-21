@@ -48,6 +48,7 @@ import {
 	IEN_ATTESTATION_ROLE_LABELS,
 	IEN_ATTESTATION_TEXTS,
 } from "@/features/appointments/lib/ien-attestation-texts"
+import { principalsHaveCompletedSigning } from "@/features/appointments/lib/ien-witness-principal-gate"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 function parseRole(value: string | null): IenAttestationRole {
@@ -236,9 +237,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	const principalHasSigned = React.useMemo(() => {
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
-		const principal = signers?.find(s => s.role === "principal")
-		return principal?.status === "signed"
+		return principalsHaveCompletedSigning(signers)
 	}, [meetingSignersQ.data])
+	const meetingSignersLoadFailed = Boolean(
+		role === "witness" && meetingSignersQ.isError && !meetingSignersQ.isLoading
+	)
 
 	// In-person QuickSign: all signers (principal, witness, ENP) verify liveness + location at signing time.
 	const isInPersonQuickSign = apt?.sessionMode === "in_person" && apt?.kind === "quicksign"
@@ -442,6 +445,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		}
 		if (role === "witness") {
 			if (meetingSignersQ.isLoading) return
+			if (meetingSignersQ.isError) {
+				setWaitingForPrincipal(false)
+				return
+			}
 			if (!principalHasSigned) {
 				setWaitingForPrincipal(true)
 				return
@@ -462,6 +469,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		error,
 		enpPresenceSatisfied,
 		isInPersonQuickSign,
+		meetingSignersQ.isError,
 		meetingSignersQ.isLoading,
 		principalHasSigned,
 		recordThenRedirect,
@@ -618,6 +626,39 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
 					>
 						Back to session
+					</Button>
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (meetingSignersLoadFailed) {
+		const detail = getOrpcMutationErrorMessage(
+			meetingSignersQ.error,
+			"We could not check whether the principal has finished signing."
+		)
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">Could not load signing status</CardTitle>
+					<CardDescription>
+						Confirm you are signed in with the email from your witness invite, then try again.
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="flex flex-col gap-2">
+					<p className="text-destructive text-sm">{detail}</p>
+					<Button
+						onClick={() => {
+							void meetingSignersQ.refetch()
+						}}
+					>
+						Retry
+					</Button>
+					<Button
+						variant="outline"
+						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					>
+						Back to meeting
 					</Button>
 				</CardContent>
 			</Card>

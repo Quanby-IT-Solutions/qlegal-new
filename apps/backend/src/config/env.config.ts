@@ -147,10 +147,17 @@ export const env = createEnv({
 		/** Selfie-only liveness workflow for session lobby (e.g. workflow_liveness). */
 		HYPERVERGE_LIVENESS_WORKFLOW_ID: z.string().optional(),
 		HYPERVERGE_WEB_SDK_VERSION: z.string().optional(),
-		/** HMAC secret matching HyperVerge Cloud Results webhook. Required for POST /api/v1/onboarding/hyperverge/webhook. */
+		/** HMAC secret matching HyperVerge Cloud Results webhook (`updateSecret` / `fetchsecret`). Required for POST /api/v1/onboarding/hyperverge/webhook. */
 		HYPERVERGE_WEBHOOK_SECRET: z.string().optional(),
-		/** HTTP header carrying hex HMAC-SHA256(rawBody) using HYPERVERGE_WEBHOOK_SECRET */
+		/** Legacy header for raw-body HMAC; official HyperVerge header `x-hv-signature` is always accepted. */
 		HYPERVERGE_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
+		/**
+		 * Max HyperVerge Results-family HTTP calls (`/v1/output` + `link-kyc/results`) per process per minute.
+		 * Default 80 leaves headroom under HV’s ~100 RPM.
+		 */
+		HYPERVERGE_RESULTS_MAX_RPM: z.coerce.number().int().positive().default(80),
+		/** Min ms between Output/Logs enrich attempts for the same liveness transactionId. */
+		HYPERVERGE_LIVENESS_OUTPUT_COOLDOWN_MS: z.coerce.number().int().nonnegative().default(5_000),
 
 		/** ENP identity verification validity window (days), aligned with quanby-legal `KYC_VERIFICATION_VALIDITY_DAYS`. */
 		KYC_VERIFICATION_VALIDITY_DAYS: z.coerce.number().int().positive().default(14),
@@ -558,6 +565,13 @@ export const env = createEnv({
 			.min(60_000)
 			.max(24 * 60 * 60_000)
 			.default(60 * 60_000),
+
+		/**
+		 * Ver 1 "AI Compression Agent" — easy PDF bloat cleanup + image→PDF on upload.
+		 * When applied, the original is stored as `<s3Key>.original` and the optimized
+		 * file becomes the live `file_objects` row (saves storage/compute at scale).
+		 */
+		AI_COMPRESSION_AGENT_ENABLED: z.enum(["true", "false"]).default("true"),
 
 		/** G1: Cancel payment_intents stuck in pending longer than this (cron, minutes). */
 		PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES: z.coerce

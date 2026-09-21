@@ -198,7 +198,7 @@ export function CtcPaymentPanel({
 	return (
 		<div className={cn("space-y-3", compact ? "text-xs" : "text-sm")}>
 			<p className="text-muted-foreground leading-relaxed">
-				Pay the certified true copy fee via AltPayNet before your notary can grant the request.
+				Pay the certified true copy fee via Online Payment before your notary can grant the request.
 			</p>
 
 			{status?.breakdown ? (

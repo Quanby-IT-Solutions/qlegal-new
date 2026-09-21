@@ -6,6 +6,7 @@ export function buildIenSigningTurnInviteEmail(args: {
 	documentTitle: string
 	notarizationTypeLabel: string
 	role: IenSigningTurnRole
+	/** @deprecated IEN has no LiveKit lobby; callers may still pass a lobby URL but it is unused. */
 	joinSessionUrl: string
 	signDocumentUrl: string
 }): { subject: string; html: string; text: string } {
@@ -54,9 +55,6 @@ export function buildIenSigningTurnInviteEmail(args: {
 		`Your role: ${roleLabel}`,
 		"",
 		...turnNoticeText,
-		"Join the session:",
-		args.joinSessionUrl,
-		"",
 		`${signCta}:`,
 		args.signDocumentUrl,
 		"",
@@ -96,13 +94,8 @@ export function buildIenSigningTurnInviteEmail(args: {
             <p style="margin:0;"><span style="color:#8892a4;">Type:</span> ${escapeHtml(args.notarizationTypeLabel)}</p>
             ${turnNoticeHtml}
           </td></tr>
-          <tr><td style="padding:24px 0 12px;text-align:center;">
-            <a href="${args.joinSessionUrl}" style="display:inline-block;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#ffffff;padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:700;font-size:15px;">
-              Join session
-            </a>
-          </td></tr>
-          <tr><td style="padding:0 0 20px;text-align:center;">
-            <a href="${args.signDocumentUrl}" style="display:inline-block;background:#1e293b;color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;border:1px solid #334155;">
+          <tr><td style="padding:24px 0 20px;text-align:center;">
+            <a href="${escapeHtml(args.signDocumentUrl)}" style="display:inline-block;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#ffffff;padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:700;font-size:15px;">
               ${escapeHtml(signCta)}
             </a>
           </td></tr>

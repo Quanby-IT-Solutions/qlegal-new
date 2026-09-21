@@ -807,6 +807,26 @@ export const NotaryDirectoryEntrySchema = z.object({
 	availableModes: z.array(AppointmentSessionModeEnum),
 	rating: z.number(),
 	reviewCount: z.number().int().nonnegative(),
+	/** Live presence from WebSocket heartbeat (within 3 minutes). */
+	isOnline: z.boolean(),
+	/** Profile photo from the user account when set. */
+	avatarUrl: z.string().nullable(),
+})
+
+/** Firm client: list bookable open slots for an offline firm ENP. */
+export const ListEnpOpenSlotsInputSchema = z.object({
+	enpId: z.string().min(1),
+	/** Inclusive window start (ISO). Defaults applied server-side when omitted. */
+	from: z.string().datetime({ offset: true }).optional(),
+	/** Exclusive window end (ISO). Capped to 14 days from `from`. */
+	to: z.string().datetime({ offset: true }).optional(),
+})
+
+export const ListEnpOpenSlotsResultSchema = z.object({
+	enpId: z.string(),
+	timeZone: z.string(),
+	slotDurationMinutes: z.number().int().positive(),
+	slots: z.array(z.string().datetime({ offset: true })),
 })
 
 export const ResolveBookingInviteInputSchema = z.object({
@@ -876,6 +896,8 @@ export type CreateBookingQuotePaymentResult = z.infer<typeof CreateBookingQuoteP
 export type ListAppointmentsInput = z.infer<typeof ListAppointmentsInputSchema>
 export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
 export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>
+export type ListEnpOpenSlotsInput = z.infer<typeof ListEnpOpenSlotsInputSchema>
+export type ListEnpOpenSlotsResult = z.infer<typeof ListEnpOpenSlotsResultSchema>
 export type ResolvedBookingInvite = z.infer<typeof ResolvedBookingInviteSchema>
 export type MeetingFeeBreakdown = z.infer<typeof MeetingFeeBreakdownSchema>
 export type MeetingPaymentStatus = z.infer<typeof MeetingPaymentStatusSchema>

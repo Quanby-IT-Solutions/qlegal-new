@@ -113,8 +113,8 @@ export function AdminSalesLeadsContent({
 				<div>
 					<CardTitle>Sales inquiries</CardTitle>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Review Contact Sales and Enterprise account signup inquiries. For Enterprise firm
-						setup leads, open the inquiry then create the firm on ENP Onboarding.
+						Review Contact Sales and Enterprise account signup inquiries. For Enterprise firm setup
+						leads, open the inquiry then create the firm on ENP Onboarding.
 					</p>
 				</div>
 				<div className="grid grid-cols-1 gap-3 sm:max-w-4xl sm:grid-cols-3">

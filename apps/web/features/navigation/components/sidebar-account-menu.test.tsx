@@ -51,7 +51,25 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 		data: undefined,
 		refetch: vi.fn(),
 	}),
+	useSwitchWorkspaceMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
 }))
+
+vi.mock("@tanstack/react-query", async () => {
+	const actual = await vi.importActual<typeof import("@tanstack/react-query")>(
+		"@tanstack/react-query"
+	)
+	return {
+		...actual,
+		useQueryClient: () => ({
+			invalidateQueries: vi.fn(),
+			setQueryData: vi.fn(),
+			getQueryData: vi.fn(),
+		}),
+	}
+})
 
 vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	useBootstrapRoleMutation: () => ({
@@ -121,6 +139,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		updatedAt: "2026-01-01T00:00:00.000Z",
 		...profileOverrides,
 		firmBranding,
+		activeContext: "personal" as const,
+		availableContexts: { personal: true, firm: null },
 	}
 }
 

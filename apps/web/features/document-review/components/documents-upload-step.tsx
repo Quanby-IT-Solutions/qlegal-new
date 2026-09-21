@@ -4,11 +4,11 @@ import * as React from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 
-import type { DocumentUploadLimitMb } from "@repo/contracts"
 import {
 	bytesForUploadLimitMb,
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
+	type DocumentUploadLimitMb,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -62,10 +62,7 @@ interface DocumentsUploadStepProps {
 	/** Current aggregate limit for this request (15 / 25 / 50). */
 	uploadLimitMb?: DocumentUploadLimitMb
 	/** Notify parent when a paid upgrade succeeds (authenticated flow). */
-	onUploadLimitChange?: (next: {
-		limitMb: DocumentUploadLimitMb
-		paymentIntentId: string
-	}) => void
+	onUploadLimitChange?: (next: { limitMb: DocumentUploadLimitMb; paymentIntentId: string }) => void
 	/** Allow authenticated users to open the TLPE upgrade dialog. */
 	allowUploadLimitUpgrade?: boolean
 }
@@ -244,6 +241,7 @@ export function DocumentsUploadStep({
 				break
 			}
 			const sourceName = file.name
+			const sourceSize = file.size
 			setBusy({ name: sourceName, progress: 5 })
 			try {
 				const pdf = await ensureMeetingDocumentPdf(file, maxBytes)
@@ -294,9 +292,18 @@ export function DocumentsUploadStep({
 				}
 				if (bump) clearInterval(bump)
 				runningTotalBytes += pdf.size
-				toast.success(
-					pdf.name !== sourceName ? `Converted ${sourceName} → PDF and added` : `Added ${pdf.name}`
-				)
+				const savedRatio = sourceSize > 0 ? (sourceSize - pdf.size) / sourceSize : 0
+				if (savedRatio >= 0.05 && pdf.size < sourceSize) {
+					toast.success(
+						`AI Compression Agent optimized ${pdf.name}: ${formatBytes(sourceSize)} → ${formatBytes(pdf.size)}`
+					)
+				} else {
+					toast.success(
+						pdf.name !== sourceName
+							? `Converted ${sourceName} → PDF and added`
+							: `Added ${pdf.name}`
+					)
+				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : "Upload failed"
 				if (!skipTotalUploadLimit && /exceed|limit|MB or smaller/i.test(msg) && canUpgrade) {

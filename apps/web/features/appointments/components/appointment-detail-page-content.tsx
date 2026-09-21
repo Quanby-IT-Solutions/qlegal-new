@@ -24,6 +24,7 @@ import { SplitRenChildMeetingActions } from "@/features/document-review/componen
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
+import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import {
 	NOTARIZATION_TYPE_LABELS,
 	SESSION_MODE_LABELS,
@@ -31,7 +32,6 @@ import {
 	type AppointmentStatus,
 } from "../lib/labels"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
-import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -179,9 +179,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					Review quote
 				</Button>
 			) : null}
-			{isClientForAppointment ? (
-				<ClientCancelAppointmentButton appointment={appointment} />
-			) : null}
+			{isClientForAppointment ? <ClientCancelAppointmentButton appointment={appointment} /> : null}
 			{isEnpForAppointment ? (
 				<EnpCancelAppointmentButton
 					appointment={appointment}
@@ -282,7 +280,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						<AppointmentStatusSummary appointment={appointment} />
 					</CardHeader>
 					<CardContent className="space-y-5">
-						<div className="grid min-w-0 max-w-2xl gap-x-8 gap-y-4 sm:grid-cols-2">
+						<div className="grid max-w-2xl min-w-0 gap-x-8 gap-y-4 sm:grid-cols-2">
 							<DetailItem label="Notary" value={appointment.enpName} />
 							<DetailItem label="Client" value={appointment.clientName} />
 							<DetailItem label="Session" value={SESSION_MODE_LABELS[appointment.sessionMode]} />

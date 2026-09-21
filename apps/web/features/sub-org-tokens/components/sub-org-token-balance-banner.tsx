@@ -11,6 +11,7 @@ import {
 	useSubOrgTokenPoolQuery,
 } from "@/features/sub-org-tokens/api/sub-org-tokens.hooks"
 import { TokenCoinMark } from "@/features/tokens/components/token-coin-mark"
+import { formatTokenCount, QREDITS_PLURAL } from "@/features/tokens/lib/token-display"
 
 /** Compact org inventory preview for sub-org admin overview — full grant UI lives on /admin/tokens. */
 export function SubOrgTokenBalanceBanner({ enabled = true }: { enabled?: boolean }) {
@@ -31,10 +32,10 @@ export function SubOrgTokenBalanceBanner({ enabled = true }: { enabled?: boolean
 				<TokenCoinMark size="md" />
 				<div className="min-w-0">
 					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-						Organization tokens
+						Organization {QREDITS_PLURAL}
 					</p>
 					<p className="font-poppins text-foreground mt-1 text-3xl font-bold tracking-tight tabular-nums">
-						{tokens.toLocaleString("en-PH")}
+						{formatTokenCount(tokens)}
 					</p>
 					{pendingGrants > 0 ? (
 						<p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
@@ -43,7 +44,7 @@ export function SubOrgTokenBalanceBanner({ enabled = true }: { enabled?: boolean
 						</p>
 					) : (
 						<p className="text-muted-foreground mt-1 text-sm">
-							Grant to ENPs · restock via bank transfer (see Manage tokens)
+							Grant to ENPs · restock via Online Payment or bank transfer
 						</p>
 					)}
 				</div>
@@ -52,7 +53,7 @@ export function SubOrgTokenBalanceBanner({ enabled = true }: { enabled?: boolean
 				href={"/admin/tokens" as Route}
 				className={cn(buttonVariants({ size: "sm" }), "shrink-0 self-start sm:self-center")}
 			>
-				Manage tokens
+				Manage {QREDITS_PLURAL}
 			</Link>
 		</section>
 	)

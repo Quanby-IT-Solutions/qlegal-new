@@ -12,7 +12,10 @@ import {
 	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS,
 	sleepMs,
 } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
-import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import {
+	HypervergeTransactionNotFoundError,
+	type HypervergeKycLogsService,
+} from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	extractExpiryDateFromLogs,
 	extractIdTypeFromLogs,
@@ -29,6 +32,7 @@ type ResolvedGovernmentIdFromLogs = {
 	typeLabel: string | null
 	expiryKind: GovernmentIdExpiryKind
 	hadOcr: boolean
+	transactionNotFound?: boolean
 }
 
 async function resolveGovernmentIdFromLogs(
@@ -74,6 +78,18 @@ async function resolveGovernmentIdFromLogs(
 				)
 			}
 		} catch (error) {
+			if (error instanceof HypervergeTransactionNotFoundError) {
+				log.warn(
+					`GOV_ID_EXPIRY_TRANSACTION_NOT_FOUND userId=${userId} transactionId=${hvTransactionId}`
+				)
+				return {
+					expiryYmd: null,
+					typeLabel: null,
+					expiryKind: "unknown",
+					hadOcr: false,
+					transactionNotFound: true,
+				}
+			}
 			log.warn(
 				`GOV_ID_EXPIRY_LOGS_ATTEMPT_FAILED userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}: ${error instanceof Error ? error.message : String(error)}`
 			)
@@ -111,6 +127,14 @@ export async function syncGovernmentIdExpiryFromKyc(
 }> {
 	try {
 		const resolved = await resolveGovernmentIdFromLogs(kycLogs, hvTransactionId, userId)
+		if (resolved.transactionNotFound) {
+			return {
+				saved: false,
+				expiryYmd: null,
+				typeLabel: null,
+				expiryKind: "unknown",
+			}
+		}
 		const now = new Date()
 		const validUntil =
 			resolved.expiryKind === "dated" && resolved.expiryYmd

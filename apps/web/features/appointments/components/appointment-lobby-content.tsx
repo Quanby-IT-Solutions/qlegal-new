@@ -73,7 +73,9 @@ import { storeJoinPayload } from "../lib/livekit-join-storage"
 import {
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
+	isInPersonQuicksignAppointment,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
+	resolveIenSignPathFromLobby,
 	shouldRedirectEndedPrincipalLobby,
 } from "../lib/meeting-access"
 import { AttestationTemplateReadinessCard } from "./attestation-templates/attestation-template-readiness-card"
@@ -311,6 +313,33 @@ export function AppointmentLobbyContent({
 		router.replace("/appointments" as Route)
 	}, [apt, currentUserId, isGuestInvite, router])
 
+	const ienLobbyAttachments = (attachmentsQ.data as { fileObjectId?: string }[] | undefined) ?? []
+	const ienLobbyDocumentFileId = ienLobbyAttachments
+		.find(a => a.fileObjectId?.trim())
+		?.fileObjectId?.trim()
+	const shouldRedirectIenLobby = Boolean(
+		!isGuestInvite &&
+		apt &&
+		isInPersonQuicksignAppointment(apt) &&
+		apt.status !== "cancelled" &&
+		apt.status !== "ended" &&
+		ienLobbyDocumentFileId &&
+		currentUserId
+	)
+
+	React.useEffect(() => {
+		if (!shouldRedirectIenLobby || !apt || !ienLobbyDocumentFileId || !currentUserId) return
+		router.replace(
+			resolveIenSignPathFromLobby({
+				appointmentId,
+				documentFileId: ienLobbyDocumentFileId,
+				currentUserId,
+				enpId: apt.enpId,
+				clientId: apt.clientId,
+			}) as Route
+		)
+	}, [appointmentId, apt, currentUserId, ienLobbyDocumentFileId, router, shouldRedirectIenLobby])
+
 	const enterGuestMeeting = React.useCallback(async () => {
 		if (!guestInviteToken) return
 		try {
@@ -438,6 +467,11 @@ export function AppointmentLobbyContent({
 		return (
 			<div className="space-y-4">
 				<p className="text-destructive text-sm">We could not load this appointment.</p>
+				<p className="text-muted-foreground text-sm">
+					If you were invited as a witness or signer for an in-person notarization, open the{" "}
+					<span className="text-foreground font-medium">Review and sign</span> link from your invite
+					email instead of Join session.
+				</p>
 				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
 					Back
 				</Link>
@@ -447,6 +481,31 @@ export function AppointmentLobbyContent({
 
 	if (!isGuestInvite && apt && shouldRedirectEndedPrincipalLobby(apt, currentUserId)) {
 		return <AppointmentLobbySkeleton />
+	}
+
+	// IEN has no LiveKit lobby — send participants to the sign page for their document.
+	if (
+		!isGuestInvite &&
+		apt &&
+		isInPersonQuicksignAppointment(apt) &&
+		apt.status !== "cancelled" &&
+		apt.status !== "ended"
+	) {
+		if (attachmentsQ.isLoading || shouldRedirectIenLobby) {
+			return <AppointmentLobbySkeleton />
+		}
+		return (
+			<div className="space-y-4">
+				<p className="text-muted-foreground text-sm">
+					This in-person notarization does not use a video lobby. Open the{" "}
+					<span className="text-foreground font-medium">Review and sign</span> link from your invite
+					email to continue.
+				</p>
+				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
+					Back
+				</Link>
+			</div>
+		)
 	}
 
 	if (!isGuestInvite && apt && !canAccessMeetingLobby(apt)) {
@@ -636,11 +695,7 @@ export function AppointmentLobbyContent({
 			}
 			if (!meetingApt) return
 			if (meetingApt.status === "confirmed") {
-				if (
-					!isCommissionHearing &&
-					isEnpForAppointment &&
-					meetingApt.canStart === false
-				) {
+				if (!isCommissionHearing && isEnpForAppointment && meetingApt.canStart === false) {
 					setMeetErr(
 						"This meeting is not open yet. Start activates shortly before the scheduled signing time."
 					)
@@ -673,7 +728,8 @@ export function AppointmentLobbyContent({
 		}
 	}
 
-	const sessionOpen = canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow && !renOutsideStartWindow
+	const sessionOpen =
+		canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow && !renOutsideStartWindow
 
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6">

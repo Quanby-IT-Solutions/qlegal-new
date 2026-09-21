@@ -503,7 +503,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2">
-					{!isEnp && request.status === "open" && (request.offers ?? []).some(o => o.status === "active") ? (
+					{!isEnp &&
+					request.status === "open" &&
+					(request.offers ?? []).some(o => o.status === "active") ? (
 						<Button type="button" onClick={() => setOffersOpen(true)}>
 							Review offers
 						</Button>
@@ -593,11 +595,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			<div className="grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
 				<div className="space-y-4">
 					{showMarketplaceCountdown ? (
-						<MarketplaceOfferCountdown
-							offersOpenUntil={request.offersOpenUntil}
-							isEnp={isEnp}
-							hasActiveOffers={(request.offers ?? []).some(o => o.status === "active")}
-						/>
+						<MarketplaceOfferCountdown offersOpenUntil={request.offersOpenUntil} isEnp={isEnp} />
 					) : null}
 					<Card>
 						<CardHeader>

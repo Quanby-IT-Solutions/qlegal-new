@@ -19,6 +19,13 @@ const DEFAULT_INITIAL_RETRY_DELAY_MS = 1_000
 const DEFAULT_MAX_RETRY_DELAY_MS = 4_000
 const DEFAULT_RETRY_BACKOFF = 1.25
 
+/**
+ * Notarial book / registry — backend already waits; nested client retries made View look stuck
+ * on "Loading PDF…" for many minutes.
+ */
+const REGISTRY_MAX_ATTEMPTS = 2
+const REGISTRY_FETCH_TIMEOUT_MS = 90_000
+
 /** Background prefetch — fewer retries to avoid hammering the API. */
 const PREFETCH_MAX_ATTEMPTS = 6
 const PREFETCH_INITIAL_RETRY_DELAY_MS = 500
@@ -58,6 +65,29 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 			{ once: true }
 		)
 	})
+}
+
+function withTimeoutSignal(
+	timeoutMs: number | undefined,
+	outer?: AbortSignal
+): { signal?: AbortSignal; cancel: () => void } {
+	if (!timeoutMs || timeoutMs <= 0) {
+		return { signal: outer, cancel: () => undefined }
+	}
+	const controller = new AbortController()
+	const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+	const onOuterAbort = () => controller.abort()
+	if (outer) {
+		if (outer.aborted) controller.abort()
+		else outer.addEventListener("abort", onOuterAbort, { once: true })
+	}
+	return {
+		signal: controller.signal,
+		cancel: () => {
+			window.clearTimeout(timer)
+			outer?.removeEventListener("abort", onOuterAbort)
+		},
+	}
 }
 
 function getCachedClientBlob(url: string): Blob | null {
@@ -155,6 +185,8 @@ type FetchNotarizedPdfOptions = {
 	retryBackoff?: number
 	/** User-initiated View/Download — skip a stale in-session blob from before the seal published. */
 	bypassCache?: boolean
+	/** Abort the fetch if it exceeds this many ms (registry uses this so Loading cannot stick forever). */
+	timeoutMs?: number
 }
 
 async function fetchNotarizedPdfBlobFromNetwork(
@@ -221,15 +253,22 @@ export async function fetchNotarizedPdfBlob(
 		if (cached) return cached
 	}
 
+	const { signal, cancel } = withTimeoutSignal(opts?.timeoutMs, opts?.signal)
+	const fetchOpts = signal ? { ...opts, signal } : opts
+
 	const cacheKey = notarizedPdfCacheKey(url)
 	let inFlight = opts?.bypassCache ? undefined : inFlightByUrl.get(cacheKey)
 	if (!inFlight) {
-		inFlight = fetchNotarizedPdfBlobFromNetwork(url, opts).finally(() => {
+		inFlight = fetchNotarizedPdfBlobFromNetwork(url, fetchOpts).finally(() => {
 			inFlightByUrl.delete(cacheKey)
+			cancel()
 		})
 		if (!opts?.bypassCache) {
 			inFlightByUrl.set(cacheKey, inFlight)
 		}
+	} else {
+		// Joined an existing request — drop this caller's unused timeout controller.
+		cancel()
 	}
 
 	try {
@@ -240,8 +279,14 @@ export async function fetchNotarizedPdfBlob(
 		prefetchFailureUntil.delete(url)
 		return blob
 	} catch (e) {
+		cancel()
 		if (opts?.maxAttempts !== undefined && opts.maxAttempts <= PREFETCH_MAX_ATTEMPTS) {
 			prefetchFailureUntil.set(url, Date.now() + PREFETCH_FAILURE_COOLDOWN_MS)
+		}
+		if (e instanceof DOMException && e.name === "AbortError" && opts?.timeoutMs) {
+			throw new Error(
+				"Loading the notarized PDF timed out. Wait a moment and try View or Download again."
+			)
 		}
 		throw e
 	}
@@ -332,6 +377,8 @@ export async function openNotarizedPdfFromApiUrl(
 		cachedBlobUrl?: string | null
 		signal?: AbortSignal
 		bypassCache?: boolean
+		maxAttempts?: number
+		timeoutMs?: number
 		pendingTab?: Window | null
 		suppressPopupBlockedError?: boolean
 	}
@@ -342,6 +389,8 @@ export async function openNotarizedPdfFromApiUrl(
 		const blob = await fetchNotarizedPdfBlob(url, {
 			signal: opts?.signal,
 			bypassCache: opts?.bypassCache,
+			maxAttempts: opts?.maxAttempts,
+			timeoutMs: opts?.timeoutMs,
 		})
 		blobUrl = URL.createObjectURL(blob)
 		ownedBlobUrl = true
@@ -369,7 +418,12 @@ export async function openNotarizedPdfFromApiUrl(
 /** Preferred entry from View buttons — opens a pending tab on click, then fetches and navigates. */
 export async function viewNotarizedPdfFromApiUrl(
 	url: string,
-	opts?: { signal?: AbortSignal; bypassCache?: boolean }
+	opts?: {
+		signal?: AbortSignal
+		bypassCache?: boolean
+		maxAttempts?: number
+		timeoutMs?: number
+	}
 ): Promise<void> {
 	const pendingTab = openNotarizedPdfPendingTab()
 	try {
@@ -387,7 +441,12 @@ export async function viewNotarizedPdfFromApiUrl(
 export async function downloadNotarizedPdfFromApiUrl(
 	url: string,
 	filename: string,
-	opts?: { signal?: AbortSignal; bypassCache?: boolean }
+	opts?: {
+		signal?: AbortSignal
+		bypassCache?: boolean
+		maxAttempts?: number
+		timeoutMs?: number
+	}
 ): Promise<void> {
 	const blob = await fetchNotarizedPdfBlob(url, opts)
 	const blobUrl = URL.createObjectURL(blob)
@@ -399,6 +458,15 @@ export async function downloadNotarizedPdfFromApiUrl(
 	anchor.click()
 	anchor.remove()
 	URL.revokeObjectURL(blobUrl)
+}
+
+/**
+ * Notarial book View/Download — backend already patiently resolves; do not nest 24 client retries.
+ */
+export const registryNotarizedPdfFetchOptions = {
+	bypassCache: true as const,
+	maxAttempts: REGISTRY_MAX_ATTEMPTS,
+	timeoutMs: REGISTRY_FETCH_TIMEOUT_MS,
 }
 
 /**

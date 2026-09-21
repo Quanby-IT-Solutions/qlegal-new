@@ -7,6 +7,23 @@ function isDoconchainUnauthorizedError(message: string): boolean {
 	return message.includes("401") || message.toLowerCase().includes("unauthorized")
 }
 
+/**
+ * DocOnChain edit-draft often returns HTTP 500 with this NPE when the bearer is revoked /
+ * unknown instead of a clean 401 — remint and retry (same recovery as unauthorized).
+ */
+export function isDoconchainPlotLinkServerTokenNpeError(message: string): boolean {
+	const msg = message.toLowerCase()
+	return (
+		msg.includes("cannot read properties of null (reading 'token')") ||
+		msg.includes("cannot read property 'token' of null") ||
+		(msg.includes("failed to generate project link") && msg.includes("token"))
+	)
+}
+
+function shouldRefreshTokenAndRetryPlot(message: string): boolean {
+	return isDoconchainUnauthorizedError(message) || isDoconchainPlotLinkServerTokenNpeError(message)
+}
+
 /** DocOnChain rejects edit-draft/plot links once the envelope has been sent for signing. */
 export function isDoconchainProjectAlreadySentError(message: string): boolean {
 	return /project has already been sent/i.test(message)
@@ -109,7 +126,8 @@ export function isDoconchainPlotLinkRecreateWorthyError(message: string): boolea
 		msg.includes("not api-integrated") ||
 		msg.includes("enterprise_api workspace") ||
 		msg.includes("signer-shell") ||
-		msg.includes("project not found")
+		msg.includes("project not found") ||
+		isDoconchainPlotLinkServerTokenNpeError(message)
 	)
 }
 
@@ -263,6 +281,8 @@ export async function generateDoconchainPlotLink(
 	args: {
 		projectUuid: string
 		projectOwnerEmail: string
+		/** Prefer session Personal vs Firm for DocOnChain branding. */
+		activeContext?: "personal" | "firm" | null
 	}
 ): Promise<string> {
 	const ownerEmail = args.projectOwnerEmail.trim()
@@ -277,6 +297,7 @@ export async function generateDoconchainPlotLink(
 		const token = await dc.getAccessToken(ownerEmail, {
 			allowOrgFallback: false,
 			preferGenerated: true,
+			activeContext: args.activeContext,
 		})
 		// Do not block on is_api_integration — prelive often reports 0; open like notario.
 		const raw = await dc.getEditDraftProjectLink({
@@ -310,7 +331,7 @@ export async function generateDoconchainPlotLink(
 		} catch (e) {
 			lastError = e
 			const msg = e instanceof Error ? e.message : String(e)
-			if (isDoconchainUnauthorizedError(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
+			if (shouldRefreshTokenAndRetryPlot(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
 				continue
 			}
 			throw e instanceof Error ? e : new Error(String(e))
@@ -374,10 +395,10 @@ export async function mintPresignedDoconchainAccessLink(
 					if (isDoconchainProjectAlreadySentError(msg)) {
 						throw e instanceof Error ? e : new Error(String(e))
 					}
-					if (isDoconchainUnauthorizedError(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
+					if (shouldRefreshTokenAndRetryPlot(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
 						continue
 					}
-					if (isDoconchainUnauthorizedError(msg)) {
+					if (shouldRefreshTokenAndRetryPlot(msg)) {
 						await dc.clearTokenCacheForEmail(tokenEmail)
 						break
 					}
