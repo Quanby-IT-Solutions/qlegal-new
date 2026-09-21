@@ -1853,6 +1853,110 @@ class AppL10nEn extends AppL10n {
       'Not recorded — this is an in-person session';
 
   @override
+  String get reqQuoteAcceptCash => 'Pay your notary in person';
+
+  @override
+  String reqQuoteAcceptCashDetail(String amount) {
+    return 'You\'ll settle $amount with your notary at the session. Accepting now books the appointment.';
+  }
+
+  @override
+  String get reqQuoteCashAccepted =>
+      'Booked. Pay your notary in person at the session.';
+
+  @override
+  String get reqQuoteSigningTitle => 'Who signs';
+
+  @override
+  String get reqQuoteSigningModeLive => 'Everyone signs during the session.';
+
+  @override
+  String get reqQuoteSigningModePreSigned =>
+      'The document was signed before the session. Your notary confirms it.';
+
+  @override
+  String reqQuoteSignerCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count people in the session',
+      one: '1 person in the session',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get reqQuoteSignerRoleEnp => 'Your notary';
+
+  @override
+  String get reqQuoteSignerRolePrincipal => 'You';
+
+  @override
+  String get reqQuoteSignerRoleWitness => 'Witness';
+
+  @override
+  String reqQuoteSignerSlot(String role, String when) {
+    return '$role — $when';
+  }
+
+  @override
+  String get reqQuoteSchedulesSplit =>
+      'Each signer has their own time. You\'ll join at yours.';
+
+  @override
+  String get apptCancelTitle => 'Cancel this appointment?';
+
+  @override
+  String get apptCancelFree => 'Cancelling this one costs you nothing.';
+
+  @override
+  String apptCancelFeeDeferred(String amount) {
+    return 'A $amount cancellation fee will be added to your next paid quote. It is not charged today.';
+  }
+
+  @override
+  String apptCancelCredit(String amount) {
+    return '$amount you have already paid becomes wallet credit, not a refund to your card.';
+  }
+
+  @override
+  String get apptCancelReasonPrompt => 'Why are you cancelling?';
+
+  @override
+  String get apptCancelReasonSchedule => 'Schedule conflict';
+
+  @override
+  String get apptCancelReasonChangedMind => 'I changed my mind';
+
+  @override
+  String get apptCancelReasonOtherNotary => 'I found another notary';
+
+  @override
+  String get apptCancelReasonDocuments => 'My documents aren\'t ready';
+
+  @override
+  String get apptCancelReasonEmergency => 'Personal emergency';
+
+  @override
+  String get apptCancelReasonOther => 'Something else';
+
+  @override
+  String get apptCancelConfirm => 'Cancel the appointment';
+
+  @override
+  String get apptCancelKeep => 'Keep it';
+
+  @override
+  String get apptCancelDone => 'Your appointment is cancelled.';
+
+  @override
+  String get apptCancelAction => 'Cancel appointment';
+
+  @override
+  String get apptCancelPreviewFailed =>
+      'We couldn\'t check what cancelling would cost. Please try again.';
+
+  @override
   String get reqModeTitle => 'How would you like to meet your notary?';
 
   @override
@@ -5571,6 +5675,114 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqReviewRecordingNotApplicable =>
       '«Ñôţ řéçôřðéð — ţĥîš îš áñ îñ-péřšôñ šéššîôñ ng ang mga sa ay at»';
+
+  @override
+  String get reqQuoteAcceptCash => '«Páÿ ÿôûř ñôţářÿ îñ péřšôñ ng ang mga»';
+
+  @override
+  String reqQuoteAcceptCashDetail(String amount) {
+    return '«Ÿôû\'ļļ šéţţļé $amount ŵîţĥ ÿôûř ñôţářÿ áţ ţĥé šéššîôñ. Áççépţîñğ ñôŵ bôôķš ţĥé áppôîñţméñţ. ng ang mga sa ay at ito para ng ang»';
+  }
+
+  @override
+  String get reqQuoteCashAccepted =>
+      '«Bôôķéð. Páÿ ÿôûř ñôţářÿ îñ péřšôñ áţ ţĥé šéššîôñ. ng ang mga sa ay at»';
+
+  @override
+  String get reqQuoteSigningTitle => '«Ŵĥô šîğñš ng ang»';
+
+  @override
+  String get reqQuoteSigningModeLive =>
+      '«Évéřÿôñé šîğñš ðûřîñğ ţĥé šéššîôñ. ng ang mga sa»';
+
+  @override
+  String get reqQuoteSigningModePreSigned =>
+      '«Ţĥé ðôçûméñţ ŵáš šîğñéð béfôřé ţĥé šéššîôñ. Ÿôûř ñôţářÿ çôñfîřmš îţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String reqQuoteSignerCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count péôpļé îñ ţĥé šéššîôñ',
+      one: '1 péřšôñ îñ ţĥé šéššîôñ',
+    );
+    return '«$_temp0 ng ang mga sa ay at»';
+  }
+
+  @override
+  String get reqQuoteSignerRoleEnp => '«Ÿôûř ñôţářÿ ng ang»';
+
+  @override
+  String get reqQuoteSignerRolePrincipal => '«Ÿôû ng»';
+
+  @override
+  String get reqQuoteSignerRoleWitness => '«Ŵîţñéšš ng»';
+
+  @override
+  String reqQuoteSignerSlot(String role, String when) {
+    return '«$role — $when ng»';
+  }
+
+  @override
+  String get reqQuoteSchedulesSplit =>
+      '«Éáçĥ šîğñéř ĥáš ţĥéîř ôŵñ ţîmé. Ÿôû\'ļļ ĵôîñ áţ ÿôûřš. ng ang mga sa ay at ito»';
+
+  @override
+  String get apptCancelTitle => '«Çáñçéļ ţĥîš áppôîñţméñţ? ng ang mga»';
+
+  @override
+  String get apptCancelFree =>
+      '«Çáñçéļļîñğ ţĥîš ôñé çôšţš ÿôû ñôţĥîñğ. ng ang mga sa ay»';
+
+  @override
+  String apptCancelFeeDeferred(String amount) {
+    return '«Á $amount çáñçéļļáţîôñ féé ŵîļļ bé áððéð ţô ÿôûř ñéxţ páîð qûôţé. Îţ îš ñôţ çĥářğéð ţôðáÿ. ng ang mga sa ay at ito para ng ang»';
+  }
+
+  @override
+  String apptCancelCredit(String amount) {
+    return '«$amount ÿôû ĥávé áļřéáðÿ páîð béçôméš ŵáļļéţ çřéðîţ, ñôţ á řéfûñð ţô ÿôûř çářð. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get apptCancelReasonPrompt => '«Ŵĥÿ ářé ÿôû çáñçéļļîñğ? ng ang mga»';
+
+  @override
+  String get apptCancelReasonSchedule => '«Šçĥéðûļé çôñfļîçţ ng ang»';
+
+  @override
+  String get apptCancelReasonChangedMind => '«Î çĥáñğéð mÿ mîñð ng ang»';
+
+  @override
+  String get apptCancelReasonOtherNotary =>
+      '«Î fôûñð áñôţĥéř ñôţářÿ ng ang mga»';
+
+  @override
+  String get apptCancelReasonDocuments =>
+      '«Mÿ ðôçûméñţš ářéñ\'ţ řéáðÿ ng ang mga»';
+
+  @override
+  String get apptCancelReasonEmergency => '«Péřšôñáļ éméřğéñçÿ ng ang mga»';
+
+  @override
+  String get apptCancelReasonOther => '«Šôméţĥîñğ éļšé ng ang»';
+
+  @override
+  String get apptCancelConfirm => '«Çáñçéļ ţĥé áppôîñţméñţ ng ang mga»';
+
+  @override
+  String get apptCancelKeep => '«Ķéép îţ ng»';
+
+  @override
+  String get apptCancelDone => '«Ÿôûř áppôîñţméñţ îš çáñçéļļéð. ng ang mga sa»';
+
+  @override
+  String get apptCancelAction => '«Çáñçéļ áppôîñţméñţ ng ang mga»';
+
+  @override
+  String get apptCancelPreviewFailed =>
+      '«Ŵé çôûļðñ\'ţ çĥéçķ ŵĥáţ çáñçéļļîñğ ŵôûļð çôšţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
 
   @override
   String get reqModeTitle =>

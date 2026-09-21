@@ -29,6 +29,7 @@ import 'package:mobile/features/documents/presentation/screens/document_list_rou
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
+import 'package:mobile/features/request/presentation/widgets/appointment_cancel_sheet.dart';
 
 part 'request_wizard_route.g.dart';
 
@@ -545,6 +546,21 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
               : null,
           onCheckPayment: () => unawaited(_checkPayment()),
           onAccept: (DateTime? slot) => _accept(slot),
+          // **Offered only where the quote itself allows it** (NPR-2). The screen already
+          // checks `allowsCashPayment`; passing the handler unconditionally would leave
+          // that the only guard, and a second guard here is how the two start disagreeing.
+          onAcceptCash: (value?.allowsCashPayment ?? false)
+              ? (DateTime? slot) => _accept(slot, payInCash: true)
+              : null,
+          // **Cancelling the booking, once there is one** (NPR-2). `_cancel` below declines
+          // an unanswered *quote*, which costs nothing; this cancels an appointment that
+          // has been agreed and possibly paid for, which is a different act with a real
+          // financial consequence — so it goes through the preview.
+          //
+          // Offered from the moment the quote is accepted, which is the moment the
+          // appointment exists. NPR-3 adds the same action to appointment tracking; both
+          // call one sheet rather than each growing a copy of the rules.
+          onCancelBooking: _isAccepted ? _cancelBooking : null,
           onCancel: _cancel,
           onBack: widget.onBack,
         ),
@@ -555,6 +571,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
   Future<void> _accept(
     DateTime? selectedSlot, {
     bool wasPaidOnline = false,
+    bool payInCash = false,
   }) async {
     final AppL10n l10n = context.l10n;
     setState(() => _isBusy = true);
@@ -565,8 +582,18 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
             widget.appointmentId,
             selectedSlot: selectedSlot,
             wasPaidOnline: wasPaidOnline,
+            payInCash: payInCash,
           );
-      if (mounted) setState(() => _isAccepted = true);
+      if (!mounted) return;
+      setState(() => _isAccepted = true);
+      // **Says when the money changes hands** (NPR-2). A cash acceptance books the
+      // appointment and settles nothing, and a client told only "accepted" has no way to
+      // know they still owe their notary at the session. Web says the same thing.
+      if (payInCash) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(l10n.reqQuoteCashAccepted)));
+      }
     } on Object catch (error) {
       // **A refused acceptance is not a crash** (`WN-185`). This had only a `finally`, so a
       // server refusal travelled out of the handler as an unhandled exception: the app took
@@ -684,6 +711,46 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     ScaffoldMessenger.maybeOf(
       context,
     )?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Cancels the booked appointment, consequence first (NPR-2, SF-24).
+  ///
+  /// **The preview is fetched before the action is offered**, not after it is taken: a
+  /// booked appointment may carry a cancellation fee on the client's next quote and turn
+  /// money already paid into wallet credit, and neither can be stated from here. The sheet
+  /// refuses to proceed when the preview cannot be read.
+  Future<void> _cancelBooking() async {
+    final AppL10n l10n = context.l10n;
+    final AppointmentCancellation? chosen = await AppointmentCancelSheet.show(
+      context,
+      appointmentId: widget.appointmentId,
+      loadPreview: (String id) =>
+          ref.read(requestClientProvider).cancelPreview(id),
+    );
+    if (chosen == null || !mounted) return;
+
+    setState(() => _isBusy = true);
+    try {
+      await ref
+          .read(requestClientProvider)
+          .cancel(
+            widget.appointmentId,
+            reason: chosen.reason,
+            reasonCode: chosen.code,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(l10n.apptCancelDone)));
+      widget.onBack();
+    } on Object catch (error) {
+      // A refused cancellation belongs on this screen, like a refused acceptance — not as
+      // an unhandled exception OBS-1 files as a crash (`WN-185`).
+      if (!mounted) return;
+      _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
   }
 
   /// Declines the quote, **after** stating what that costs (`WN-179`).

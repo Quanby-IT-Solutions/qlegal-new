@@ -720,8 +720,8 @@
 			"refreshTriggers": ["document_review_updated", "manual_refresh"],
 			"resumeTarget": "web /document-reviews · mobile /request/quote/:id",
 			"recovery": "Re-read the quote before acting; a superseded quote is replaced by the server result, never merged client-side.",
-			"implementationStatus": "gap",
-			"followUpTicket": "NPR-2",
+			"implementationStatus": "implemented",
+			"followUpTicket": null,
 			"platformException": null
 		},
 		{
@@ -960,8 +960,8 @@
 			"refreshTriggers": ["appointments_updated", "manual_refresh"],
 			"resumeTarget": "web /appointments/{id} · mobile /documents",
 			"recovery": "Settlement happens in person; the client shows the amount due and never offers an online retry.",
-			"implementationStatus": "gap",
-			"followUpTicket": "NPR-2",
+			"implementationStatus": "implemented",
+			"followUpTicket": null,
 			"platformException": null
 		},
 		{
@@ -1060,8 +1060,8 @@
 			"refreshTriggers": ["appointments_payment_updated", "wallet_topup_updated", "manual_refresh"],
 			"resumeTarget": "web /appointments/{id} · mobile /documents",
 			"recovery": "Refund and saved-credit state is server-reported; neither client computes a balance.",
-			"implementationStatus": "gap",
-			"followUpTicket": "NPR-2",
+			"implementationStatus": "implemented",
+			"followUpTicket": null,
 			"platformException": null
 		},
 		{
@@ -1140,8 +1140,8 @@
 			"refreshTriggers": ["appointments_updated", "document_review_updated", "manual_refresh"],
 			"resumeTarget": "web /appointments/{id} · mobile /request/quote/:id",
 			"recovery": "Accept/decline are single-submit; the server result replaces the displayed quote.",
-			"implementationStatus": "gap",
-			"followUpTicket": "NPR-2",
+			"implementationStatus": "implemented",
+			"followUpTicket": null,
 			"platformException": null
 		},
 		{
@@ -1239,9 +1239,9 @@
 			"mobileOwner": "apps/mobile/lib/features/documents/presentation/screens/document_list_screen.dart",
 			"refreshTriggers": ["appointments_updated", "appointment_reassignment_requested", "manual_refresh"],
 			"resumeTarget": "web /appointments · mobile /documents",
-			"recovery": "Show who cancelled, the reason code, and the real refund or saved-credit consequence.",
+			"recovery": "Show who cancelled, the reason code, and the real refund or saved-credit consequence. NPR-2 shipped the client cancellation action, its server preview and its reasoned confirmation; presenting an already-cancelled appointment belongs to the tracking surface NPR-3 owns.",
 			"implementationStatus": "gap",
-			"followUpTicket": "NPR-2",
+			"followUpTicket": "NPR-3",
 			"platformException": null
 		},
 		{

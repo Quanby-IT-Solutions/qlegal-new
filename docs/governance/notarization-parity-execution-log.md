@@ -117,3 +117,43 @@ now a one-line change in the contract rather than two edits that can disagree.
 4. Three mobile gates report that baselined entries *shrank* and invite tightening. They exit 0 and none of the shrinkage is NPR-1's — it comes from the unrelated mobile rebrand work sitting uncommitted in the tree. Tightening now would bake that unfinished work into the baseline, so it was left alone.
 5. The Chrome extension was not connected, so browser QA ran headlessly through the repository's own Playwright. The two recorded requests — the shell's `auth/get-session` against an absent backend, and the Google Analytics beacon aborting on teardown — are environmental; the component under test issues no requests of its own.
 6. Backend typecheck remains red on `document-upload-limit-payment.service.ts`. This is pre-existing debt recorded under NPF-1 note 9; `git status apps/backend` is empty for this ticket.
+
+## NPR-2 — Align marketplace offers, quote, payment, cancellation, and receipts
+
+- Status: PASS
+- Dependencies: NPR-1 (commit `d60a2c6ae`)
+- Manifest: four `gap` rows closed — `review.quote_sent`, `payment.cash_selected`, `payment.refunded`, `appointment.quote_sent`. `appointment.cancelled` **moves to NPR-3** rather than closing (see below). 27 gaps → 24 (NPR-3 7, NPR-6 17).
+- Mobile: PASS (2,605 tests, up from 2,569; `dart analyze lib test` clean)
+- Mobile gates: PASS — l10n (1,073 messages, 0 untranslated), strings, a11y, design, analytics, readability all exit 0
+- Web / contracts / backend: untouched. `git status` is empty for all three.
+- Browser QA: not applicable — this ticket changes no web code. Web already had cash acceptance, the signer plan, appointment cancellation and receipts; the gap was entirely on mobile, and the mobile side is proven by unit and widget tests. Device evidence is NPQ-1's.
+
+### The honest scope call on `appointment.cancelled`
+
+NPR-2 ships the client cancellation *action*: the server preview, the financial consequence,
+the reasoned confirmation, and the mutation carrying `reasonCode`. **Presenting an
+already-cancelled appointment** — who cancelled it, the reason code, the resulting refund or
+saved credit — is a read of the appointment-tracking surface, which NPR-3 owns and which this
+ticket does not touch. The manifest row therefore moves to NPR-3 rather than being marked
+implemented. Closing it here would have claimed a surface that does not exist yet.
+
+### Acceptance criteria evidence
+
+1. **Offer facts and server order.** Already at parity and left alone: `MarketplaceOffer` carries ENP name, total, notes, duration and proposed slots, and `MarketplaceOfferBoard` carries the request-level expiry from `offersOpenUntil`. Server order is preserved because nothing re-sorts.
+2. **One ENP assigned, quote materialized.** Unchanged `selectOffer`; the quote read afterwards now also carries the signing plan.
+3. **Line items, total, schedule, cancellation terms, next step; mobile computes no total.** `isItemisable` still refuses to itemise a price whose lines do not sum to it, and the total remains the server's `quoteTotalPhp`.
+4. **Signing mode, signer count, roles and each scheduled slot, without inferring or collapsing distinct times.** New `SigningPlan` domain, transcribed from `shared/schemas.ts`. `schedulesAreShared` compares to the minute like `areSignerSchedulesShared`; `hasSplitSchedules` mirrors `shouldSplitRenIntoChildMeetings` and excludes the ENP, whose time the contract mirrors from the latest signer. A split schedule renders every slot at its own time and says so in words. Proven by `npr2_quote_parity_test` and `npr2_quote_screen_test`.
+5. **Accept/decline single-submit with required reasons.** Unchanged and still guarded; `payInCash` and `wasPaidOnline` are mutually exclusive and refused together before any request is sent.
+6. **Eligible in-person quotes may be paid in cash; remote/video never offer it.** `BookingQuote.allowsCashPayment` reads `sessionMode` and matches `bookingQuoteCashAllowed` exactly. The control is **absent**, not disabled, where the server would refuse — and absent for a zero-fee quote, where there is nothing to hand over. Both branches proven by widget tests.
+7. **Payment outcomes are distinct and status is read before another attempt.** Unchanged.
+8. **Cancellation shows a real preview and financial consequence before a reasoned confirmation; refund/credit state is visible.** New `AppointmentCancelSheet`. It fetches `GET /appointments/{id}/cancel-preview` *before* offering the action and **refuses to proceed at all** when the preview cannot be read — offering a retry and a way out instead of a blind cancel. The deferred fee names *when* it is charged; already-paid money is described as wallet credit rather than a refund.
+9. **Receipt: reference, provider, amount, breakdown, settlement status.** `QuotePayment` gains all of them plus `bookingPaymentMethod`, `refundRequestStatus` and the released saved credit. `PaymentSettlement.notApplicable` is treated as a real answer — a cash booking never settles through a provider, and reading that as "pending" would leave a client waiting for a confirmation that never arrives.
+10. **Same fixture, same allowed actions, including zero-fee and eligible in-person cash.** Both zero-fee and cash paths are asserted directly.
+
+### Running notes
+
+1. `BookingQuote` carried only `isVideoMeeting`. That answers what to tell the user next but not whether cash is allowed, and the two stop agreeing the moment a third mode matters — so the quote now carries `sessionMode` and derives the boolean from it.
+2. The cancellation lives in a shared sheet rather than on a screen. The manifest named `document_list_screen.dart` as the mobile owner, but that file carries substantial uncommitted rebrand work that is not this ticket's to commit. The sheet is the reusable half; NPR-3 adds the entry point from appointment tracking, and both call one sheet rather than each growing a copy of the rules. The action is reachable today from the quote screen the moment a booking exists.
+3. Three modal-result tests initially failed with a null result. The cause was not async plumbing: on the smallest supported surface the sheet's reason list and confirmation sit below the fold, so the taps were landing on the modal barrier. Fixed with `ensureVisible`, the same way this repo's other below-the-fold taps are handled. Worth recording because the symptom pointed squarely at the wrong thing.
+4. `HttpRequestClient.paymentForTest` exposes the receipt parser under `@visibleForTesting` rather than letting the test rebuild the mapping. A test that restated the field names would assert its own copy, which is exactly how a client starts reading a field the server stopped sending.
+5. The WN-234 controller-lifetime guard flagged in NPR-1 note 1 is **still outstanding**. `_DeclineReasonDialog` remains uncovered; this ticket touched the quote route but not that dialog.

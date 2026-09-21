@@ -3210,6 +3210,174 @@ abstract class AppL10n {
   /// **'Not recorded — this is an in-person session'**
   String get reqReviewRecordingNotApplicable;
 
+  /// NPR-2 — paymentMethod: cash, offered only where bookingQuoteCashAllowed permits it (in-person sessions). Web's quote dialog offers the same action on the same condition.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay your notary in person'**
+  String get reqQuoteAcceptCash;
+
+  /// NPR-2 / SF-24 — says what accepting commits to and when the money changes hands, before the tap rather than after.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ll settle {amount} with your notary at the session. Accepting now books the appointment.'**
+  String reqQuoteAcceptCashDetail(String amount);
+
+  /// NPR-2 — confirmation after a cash acceptance. Matches web's wording so the two clients describe one outcome the same way.
+  ///
+  /// In en, this message translates to:
+  /// **'Booked. Pay your notary in person at the session.'**
+  String get reqQuoteCashAccepted;
+
+  /// NPR-2 — heading for the ENP's signing plan: signing mode, signer count, roles, and each signer's scheduled time.
+  ///
+  /// In en, this message translates to:
+  /// **'Who signs'**
+  String get reqQuoteSigningTitle;
+
+  /// NPR-2 — signingMode: live.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone signs during the session.'**
+  String get reqQuoteSigningModeLive;
+
+  /// NPR-2 — signingMode: pre_signed. Says what the session is for, because a principal who has already signed needs to know they are not signing again.
+  ///
+  /// In en, this message translates to:
+  /// **'The document was signed before the session. Your notary confirms it.'**
+  String get reqQuoteSigningModePreSigned;
+
+  /// NPR-2 — expectedSessionSignerCount, which counts the notary as well as the signers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 person in the session} other{{count} people in the session}}'**
+  String reqQuoteSignerCount(int count);
+
+  /// NPR-2 — sessionSignerRoles entry 'enp', named the way a client would say it.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary'**
+  String get reqQuoteSignerRoleEnp;
+
+  /// NPR-2 — sessionSignerRoles entry 'principal'. The client reading this screen is the principal.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get reqQuoteSignerRolePrincipal;
+
+  /// NPR-2 — sessionSignerRoles entry 'witness'.
+  ///
+  /// In en, this message translates to:
+  /// **'Witness'**
+  String get reqQuoteSignerRoleWitness;
+
+  /// NPR-2 — one sessionSignerSlots row. Each signer's own time, never collapsed to one.
+  ///
+  /// In en, this message translates to:
+  /// **'{role} — {when}'**
+  String reqQuoteSignerSlot(String role, String when);
+
+  /// NPR-2 — shouldSplitRenIntoChildMeetings. Says plainly that this is not one meeting everybody attends, which is the thing a collapsed schedule hides.
+  ///
+  /// In en, this message translates to:
+  /// **'Each signer has their own time. You\'ll join at yours.'**
+  String get reqQuoteSchedulesSplit;
+
+  /// NPR-2 / SF-24 — the booked-appointment cancellation. Asks, because the consequence is shown before the answer is taken.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this appointment?'**
+  String get apptCancelTitle;
+
+  /// NPR-2 — isFirstFreeCancellation, or a preview with no fee at all. Stated plainly so a free cancellation does not read as a risky one.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling this one costs you nothing.'**
+  String get apptCancelFree;
+
+  /// NPR-2 — deferFeeToNextQuotePhp. Says WHEN, which is the part a client plans around; 'you will be charged' would be wrong about the timing.
+  ///
+  /// In en, this message translates to:
+  /// **'A {amount} cancellation fee will be added to your next paid quote. It is not charged today.'**
+  String apptCancelFeeDeferred(String amount);
+
+  /// NPR-2 — creditToTokenPhp. Names what the money becomes, because 'refunded' would be the wrong word and the wrong expectation.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} you have already paid becomes wallet credit, not a refund to your card.'**
+  String apptCancelCredit(String amount);
+
+  /// NPR-2 — the required reason. CancelAppointmentSchema needs `reason`; `reasonCode` carries the preset for analytics.
+  ///
+  /// In en, this message translates to:
+  /// **'Why are you cancelling?'**
+  String get apptCancelReasonPrompt;
+
+  /// NPR-2 — CLIENT_CANCEL_REASON_OPTIONS code schedule_conflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule conflict'**
+  String get apptCancelReasonSchedule;
+
+  /// NPR-2 — code change_of_plans, in a client's words rather than the console's.
+  ///
+  /// In en, this message translates to:
+  /// **'I changed my mind'**
+  String get apptCancelReasonChangedMind;
+
+  /// NPR-2 — code found_another_notary.
+  ///
+  /// In en, this message translates to:
+  /// **'I found another notary'**
+  String get apptCancelReasonOtherNotary;
+
+  /// NPR-2 — code documents_not_ready.
+  ///
+  /// In en, this message translates to:
+  /// **'My documents aren\'t ready'**
+  String get apptCancelReasonDocuments;
+
+  /// NPR-2 — code personal_emergency.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal emergency'**
+  String get apptCancelReasonEmergency;
+
+  /// NPR-2 — code other, which is also the server's default when no code is sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Something else'**
+  String get apptCancelReasonOther;
+
+  /// NPR-2 / SF-24 — the destructive confirmation, named for what it does rather than 'Yes'.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the appointment'**
+  String get apptCancelConfirm;
+
+  /// NPR-2 / SF-24 — the safe option, offered first.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get apptCancelKeep;
+
+  /// NPR-2 — announced after the action, because a screen changing is not the same as being told what happened.
+  ///
+  /// In en, this message translates to:
+  /// **'Your appointment is cancelled.'**
+  String get apptCancelDone;
+
+  /// NPR-2 — the entry point on a booked appointment. Opens the preview; it does not cancel anything by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel appointment'**
+  String get apptCancelAction;
+
+  /// NPR-2 / SF-24 — a preview that fails to load blocks the action rather than letting someone cancel without seeing the consequence.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t check what cancelling would cost. Please try again.'**
+  String get apptCancelPreviewFailed;
+
   /// REQ-1 / FR-REQ-01 — the session-mode step.
   ///
   /// In en, this message translates to:

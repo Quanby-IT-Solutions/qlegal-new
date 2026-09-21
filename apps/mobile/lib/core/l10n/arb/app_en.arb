@@ -2231,6 +2231,108 @@
   "reqReviewRecordingNotApplicable": "Not recorded — this is an in-person session",
   "@reqReviewRecordingNotApplicable": { "description": "NPR-1 — an in-person session has no video meeting to record, so the row states the fact rather than showing a preference the server will ignore." },
 
+  "reqQuoteAcceptCash": "Pay your notary in person",
+  "@reqQuoteAcceptCash": { "description": "NPR-2 — paymentMethod: cash, offered only where bookingQuoteCashAllowed permits it (in-person sessions). Web's quote dialog offers the same action on the same condition." },
+
+  "reqQuoteAcceptCashDetail": "You'll settle {amount} with your notary at the session. Accepting now books the appointment.",
+  "@reqQuoteAcceptCashDetail": {
+    "description": "NPR-2 / SF-24 — says what accepting commits to and when the money changes hands, before the tap rather than after.",
+    "placeholders": { "amount": { "type": "String", "example": "PHP 500" } }
+  },
+
+  "reqQuoteCashAccepted": "Booked. Pay your notary in person at the session.",
+  "@reqQuoteCashAccepted": { "description": "NPR-2 — confirmation after a cash acceptance. Matches web's wording so the two clients describe one outcome the same way." },
+
+  "reqQuoteSigningTitle": "Who signs",
+  "@reqQuoteSigningTitle": { "description": "NPR-2 — heading for the ENP's signing plan: signing mode, signer count, roles, and each signer's scheduled time." },
+
+  "reqQuoteSigningModeLive": "Everyone signs during the session.",
+  "@reqQuoteSigningModeLive": { "description": "NPR-2 — signingMode: live." },
+
+  "reqQuoteSigningModePreSigned": "The document was signed before the session. Your notary confirms it.",
+  "@reqQuoteSigningModePreSigned": { "description": "NPR-2 — signingMode: pre_signed. Says what the session is for, because a principal who has already signed needs to know they are not signing again." },
+
+  "reqQuoteSignerCount": "{count, plural, =1{1 person in the session} other{{count} people in the session}}",
+  "@reqQuoteSignerCount": {
+    "description": "NPR-2 — expectedSessionSignerCount, which counts the notary as well as the signers.",
+    "placeholders": { "count": { "type": "int", "example": "3" } }
+  },
+
+  "reqQuoteSignerRoleEnp": "Your notary",
+  "@reqQuoteSignerRoleEnp": { "description": "NPR-2 — sessionSignerRoles entry 'enp', named the way a client would say it." },
+
+  "reqQuoteSignerRolePrincipal": "You",
+  "@reqQuoteSignerRolePrincipal": { "description": "NPR-2 — sessionSignerRoles entry 'principal'. The client reading this screen is the principal." },
+
+  "reqQuoteSignerRoleWitness": "Witness",
+  "@reqQuoteSignerRoleWitness": { "description": "NPR-2 — sessionSignerRoles entry 'witness'." },
+
+  "reqQuoteSignerSlot": "{role} — {when}",
+  "@reqQuoteSignerSlot": {
+    "description": "NPR-2 — one sessionSignerSlots row. Each signer's own time, never collapsed to one.",
+    "placeholders": {
+      "role": { "type": "String", "example": "Witness" },
+      "when": { "type": "String", "example": "1 Sept 2026, 2:00 PM" }
+    }
+  },
+
+  "reqQuoteSchedulesSplit": "Each signer has their own time. You'll join at yours.",
+  "@reqQuoteSchedulesSplit": { "description": "NPR-2 — shouldSplitRenIntoChildMeetings. Says plainly that this is not one meeting everybody attends, which is the thing a collapsed schedule hides." },
+
+  "apptCancelTitle": "Cancel this appointment?",
+  "@apptCancelTitle": { "description": "NPR-2 / SF-24 — the booked-appointment cancellation. Asks, because the consequence is shown before the answer is taken." },
+
+  "apptCancelFree": "Cancelling this one costs you nothing.",
+  "@apptCancelFree": { "description": "NPR-2 — isFirstFreeCancellation, or a preview with no fee at all. Stated plainly so a free cancellation does not read as a risky one." },
+
+  "apptCancelFeeDeferred": "A {amount} cancellation fee will be added to your next paid quote. It is not charged today.",
+  "@apptCancelFeeDeferred": {
+    "description": "NPR-2 — deferFeeToNextQuotePhp. Says WHEN, which is the part a client plans around; 'you will be charged' would be wrong about the timing.",
+    "placeholders": { "amount": { "type": "String", "example": "PHP 75" } }
+  },
+
+  "apptCancelCredit": "{amount} you have already paid becomes wallet credit, not a refund to your card.",
+  "@apptCancelCredit": {
+    "description": "NPR-2 — creditToTokenPhp. Names what the money becomes, because 'refunded' would be the wrong word and the wrong expectation.",
+    "placeholders": { "amount": { "type": "String", "example": "PHP 500" } }
+  },
+
+  "apptCancelReasonPrompt": "Why are you cancelling?",
+  "@apptCancelReasonPrompt": { "description": "NPR-2 — the required reason. CancelAppointmentSchema needs `reason`; `reasonCode` carries the preset for analytics." },
+
+  "apptCancelReasonSchedule": "Schedule conflict",
+  "@apptCancelReasonSchedule": { "description": "NPR-2 — CLIENT_CANCEL_REASON_OPTIONS code schedule_conflict." },
+
+  "apptCancelReasonChangedMind": "I changed my mind",
+  "@apptCancelReasonChangedMind": { "description": "NPR-2 — code change_of_plans, in a client's words rather than the console's." },
+
+  "apptCancelReasonOtherNotary": "I found another notary",
+  "@apptCancelReasonOtherNotary": { "description": "NPR-2 — code found_another_notary." },
+
+  "apptCancelReasonDocuments": "My documents aren't ready",
+  "@apptCancelReasonDocuments": { "description": "NPR-2 — code documents_not_ready." },
+
+  "apptCancelReasonEmergency": "Personal emergency",
+  "@apptCancelReasonEmergency": { "description": "NPR-2 — code personal_emergency." },
+
+  "apptCancelReasonOther": "Something else",
+  "@apptCancelReasonOther": { "description": "NPR-2 — code other, which is also the server's default when no code is sent." },
+
+  "apptCancelConfirm": "Cancel the appointment",
+  "@apptCancelConfirm": { "description": "NPR-2 / SF-24 — the destructive confirmation, named for what it does rather than 'Yes'." },
+
+  "apptCancelKeep": "Keep it",
+  "@apptCancelKeep": { "description": "NPR-2 / SF-24 — the safe option, offered first." },
+
+  "apptCancelDone": "Your appointment is cancelled.",
+  "@apptCancelDone": { "description": "NPR-2 — announced after the action, because a screen changing is not the same as being told what happened." },
+
+  "apptCancelAction": "Cancel appointment",
+  "@apptCancelAction": { "description": "NPR-2 — the entry point on a booked appointment. Opens the preview; it does not cancel anything by itself." },
+
+  "apptCancelPreviewFailed": "We couldn't check what cancelling would cost. Please try again.",
+  "@apptCancelPreviewFailed": { "description": "NPR-2 / SF-24 — a preview that fails to load blocks the action rather than letting someone cancel without seeing the consequence." },
+
   "reqModeTitle": "How would you like to meet your notary?",
   "@reqModeTitle": { "description": "REQ-1 / FR-REQ-01 — the session-mode step." },
 

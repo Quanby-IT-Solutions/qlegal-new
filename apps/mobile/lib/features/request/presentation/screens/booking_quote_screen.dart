@@ -4,6 +4,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/data/request_client.dart';
+import 'package:mobile/features/request/domain/signing_plan.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -18,6 +19,8 @@ class BookingQuoteScreen extends StatefulWidget {
     super.key,
     required this.quote,
     required this.onAccept,
+    this.onAcceptCash,
+    this.onCancelBooking,
     required this.onCancel,
     required this.onBack,
     this.isBusy = false,
@@ -32,6 +35,20 @@ class BookingQuoteScreen extends StatefulWidget {
 
   /// Called with the time the user chose, or null when none was offered.
   final void Function(DateTime? selectedSlot) onAccept;
+
+  /// Accepts the quote to be settled in cash at the session (NPR-2).
+  ///
+  /// **Offered only where the server permits it** — `bookingQuoteCashAllowed` is in-person
+  /// only, which is what [BookingQuote.allowsCashPayment] reads. Null where the caller
+  /// cannot provide it, which draws no control rather than one that cannot finish.
+  final void Function(DateTime? selectedSlot)? onAcceptCash;
+
+  /// Cancels the **booked** appointment, through the server's preview (NPR-2).
+  ///
+  /// Distinct from [onCancel], which declines an unanswered quote and costs nothing. Null
+  /// until there is a booking to cancel, which draws no control rather than one that would
+  /// be refused.
+  final VoidCallback? onCancelBooking;
 
   /// Opens the provider's checkout for a priced quote (`WN-186`). Null where payment is
   /// unavailable — the feature flag is off — and the control then says so instead.
@@ -51,6 +68,16 @@ class BookingQuoteScreen extends StatefulWidget {
   @override
   State<BookingQuoteScreen> createState() => _BookingQuoteScreenState();
 }
+
+/// The client's word for a signer role (NPR-2).
+///
+/// "You" rather than "Principal": the person reading this screen is the principal, and the
+/// legal term names them in a vocabulary they did not ask to learn.
+String _roleLabel(AppL10n l10n, SessionSignerRole role) => switch (role) {
+  SessionSignerRole.enp => l10n.reqQuoteSignerRoleEnp,
+  SessionSignerRole.principal => l10n.reqQuoteSignerRolePrincipal,
+  SessionSignerRole.witness => l10n.reqQuoteSignerRoleWitness,
+};
 
 class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
   /// The time the user picked, when the notary offered any.
@@ -207,6 +234,134 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                   ),
                 ),
               ),
+            // **Cancelling the booking** (NPR-2). Appears once the quote is accepted,
+            // which is when an appointment exists to cancel. The preview and its financial
+            // consequence live in the sheet, because the numbers are the server's.
+            if (widget.onCancelBooking != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              QButton.tertiary(
+                label: l10n.apptCancelAction,
+                onPressed: widget.isBusy ? null : widget.onCancelBooking,
+                disabledReason: widget.isBusy ? l10n.shellLoadingBody : null,
+                analyticsAction: 'appointment_cancel_started',
+              ),
+            ],
+
+            // **Cash, where the server allows it** (NPR-2). `bookingQuoteCashAllowed` is
+            // in-person only; a remote or hybrid quote is refused outright by `acceptQuote`,
+            // so the control is absent rather than disabled. Web offers the same action on
+            // the same condition.
+            //
+            // In the body rather than as a second footer action: the footer already carries
+            // Pay and Decline, and a third equally-weighted button there would make the
+            // choice look like three ways out rather than two ways to pay.
+            if (value.allowsCashPayment &&
+                value.isPaymentRequired &&
+                widget.onAcceptCash != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              QCard(
+                tone: QCardTone.tinted,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      l10n.reqQuoteAcceptCashDetail(
+                        PhFormats.currency(value.totalFeePhp),
+                      ),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    QButton.secondary(
+                      label: l10n.reqQuoteAcceptCash,
+                      // Blocked for the same reasons Accept is, minus the payment ones:
+                      // cash is the answer to those. A missing slot still blocks it.
+                      onPressed:
+                          widget.isAccepted || widget.isBusy || slotMissing
+                          ? null
+                          : () => widget.onAcceptCash!(_slot),
+                      disabledReason: widget.isAccepted
+                          ? l10n.reqQuoteAcceptedAlready
+                          : widget.isBusy
+                          ? l10n.shellLoadingBody
+                          : slotMissing
+                          ? l10n.reqQuoteSlotRequired
+                          : null,
+                      analyticsAction: 'request_quote_accepted_cash',
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            // **Who signs, and when** (NPR-2). The ENP sets the signing mode, the signer
+            // count, each role and each signer's own scheduled time when it sends the
+            // quote. A quote that showed only a total and a list of times left a principal
+            // unaware that two other people were expected, or that their own slot was an
+            // hour after everyone else's.
+            if (value.plan.isStated) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                l10n.reqQuoteSigningTitle,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              QCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    if (value.plan.signingMode case final SigningMode mode) ...<Widget>[
+                      Text(
+                        switch (mode) {
+                          SigningMode.live => l10n.reqQuoteSigningModeLive,
+                          SigningMode.preSigned =>
+                            l10n.reqQuoteSigningModePreSigned,
+                        },
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                    ],
+                    if (value.plan.expectedSignerCount case final int count) ...<Widget>[
+                      Text(
+                        l10n.reqQuoteSignerCount(count),
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                    ],
+                    // **Every slot, at its own time** (NPR-2). Collapsing distinct times to
+                    // one is the thing this row exists to prevent.
+                    for (final SessionSignerSlot slot in value.plan.slots)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+                        child: Text(
+                          l10n.reqQuoteSignerSlot(
+                            _roleLabel(l10n, slot.role),
+                            PhFormats.dateTime(slot.scheduledAt),
+                          ),
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ),
+                    // The roles alone, when the ENP stated them without schedules.
+                    if (value.plan.slots.isEmpty)
+                      for (final SessionSignerRole role in value.plan.roles)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+                          child: Text(
+                            _roleLabel(l10n, role),
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ),
+                    if (value.plan.hasSplitSchedules) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        l10n.reqQuoteSchedulesSplit,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+
             // **The ENP's own lines, not a platform breakdown** (`WN-181`). A quote prices
             // each instrument; writing it into `FeeBreakdown` would add "VAT ₱0" and
             // "Processing ₱0" beside a price whose composition nobody declared.
