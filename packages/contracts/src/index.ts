@@ -50,6 +50,26 @@ export type {
 } from "./modules/v1/contract-copilot/contract-copilot.schema.js"
 export type { GoogleCalendarAvailabilityInput } from "./modules/v1/google-calendar/google-calendar.schema.js"
 export {
+	EnterprisePreparedEditableFieldKeySchema,
+	EnterprisePreparedEditableFieldKeysSchema,
+	EnterprisePreparedFieldKeySchema,
+	PreparedEnterpriseFormStatusSchema,
+	PreparedEnterpriseLinkStatusSchema,
+	PreparedEnterpriseFormValuesSchema,
+	PublicPreparedEnterpriseFormResolveSchema,
+	PublicPreparedEnterpriseFormSubmitSchema,
+	PublicPreparedEnterpriseFormSubmitResultSchema,
+} from "./modules/v1/enterprise-prefilled-forms/enterprise-prefilled-forms.schema.js"
+export type {
+	EnterprisePreparedEditableFieldKey,
+	EnterprisePreparedFieldKey,
+	PreparedEnterpriseFormManagement,
+	PreparedEnterpriseFormValues,
+	PublicPreparedEnterpriseFormResolve,
+	PublicPreparedEnterpriseFormSubmit,
+	PublicPreparedEnterpriseFormSubmitResult,
+} from "./modules/v1/enterprise-prefilled-forms/enterprise-prefilled-forms.schema.js"
+export {
 	CHATBOT_SCOPE_SECTIONS,
 	ChatbotSectionSchema,
 	ChatbotHistoryMessageSchema,

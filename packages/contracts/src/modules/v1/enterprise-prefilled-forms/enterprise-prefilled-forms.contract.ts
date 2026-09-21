@@ -1,0 +1,103 @@
+import { oc } from "@orpc/contract"
+
+import {
+	CreatePreparedEnterpriseFormSchema,
+	CreatePreparedEnterpriseLinkResultSchema,
+	CreatePreparedEnterpriseLinkSchema,
+	PreparedEnterpriseFormManagementSchema,
+	PublicPreparedEnterpriseFormResolveSchema,
+	PublicPreparedEnterpriseFormSubmitResultSchema,
+	PublicPreparedEnterpriseFormSubmitSchema,
+	PublicPreparedEnterpriseTokenInputSchema,
+	RevokePreparedEnterpriseLinkResultSchema,
+	RevokePreparedEnterpriseLinkSchema,
+	SalesLeadPreparedEnterpriseFormInputSchema,
+	UpdatePreparedEnterpriseFormSchema,
+} from "./enterprise-prefilled-forms.schema.js"
+
+/**
+ * Sales management routes require the existing `sales` or `super_admin` role
+ * guard in the backend. Anonymous routes are deliberately token-only.
+ */
+export const enterprisePrefilledFormsContract = {
+	getBySalesLead: oc
+		.route({
+			method: "GET",
+			path: "/sales-leads/{salesLeadId}/prepared-enterprise-form",
+			summary: "Get a prepared enterprise form for a sales inquiry",
+			description: "Sales operators and super-admin oversight only.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(SalesLeadPreparedEnterpriseFormInputSchema)
+		.output(PreparedEnterpriseFormManagementSchema.nullable()),
+
+	createDraft: oc
+		.route({
+			method: "POST",
+			path: "/sales-leads/{salesLeadId}/prepared-enterprise-form",
+			summary: "Create a sales-prepared enterprise form draft",
+			description: "Sales operators and super-admin oversight only.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(CreatePreparedEnterpriseFormSchema)
+		.output(PreparedEnterpriseFormManagementSchema),
+
+	updateDraft: oc
+		.route({
+			method: "PATCH",
+			path: "/prepared-enterprise-forms/{id}",
+			summary: "Update a sales-prepared enterprise form draft",
+			description: "Sales operators and super-admin oversight only.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(UpdatePreparedEnterpriseFormSchema)
+		.output(PreparedEnterpriseFormManagementSchema),
+
+	createLink: oc
+		.route({
+			method: "POST",
+			path: "/prepared-enterprise-forms/{id}/links",
+			summary: "Create or replace a customer prepared-form link",
+			description:
+				"Sales operators and super-admin oversight only. The raw URL is returned once and is never available from later reads.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(CreatePreparedEnterpriseLinkSchema)
+		.output(CreatePreparedEnterpriseLinkResultSchema),
+
+	revokeLink: oc
+		.route({
+			method: "POST",
+			path: "/prepared-enterprise-forms/{id}/links/{linkId}/revoke",
+			summary: "Revoke a customer prepared-form link",
+			description: "Sales operators and super-admin oversight only; revocation is idempotent.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(RevokePreparedEnterpriseLinkSchema)
+		.output(RevokePreparedEnterpriseLinkResultSchema),
+
+	resolve: oc
+		.route({
+			method: "GET",
+			path: "/enterprise-prepared-forms/{token}/resolve",
+			summary: "Resolve a customer prepared enterprise form link",
+			description: "Anonymous token-only route returning a sanitized customer form snapshot.",
+			tags: ["Prepared Enterprise Forms"],
+			spec: spec => ({ ...spec, security: [] }),
+		})
+		.input(PublicPreparedEnterpriseTokenInputSchema)
+		.output(PublicPreparedEnterpriseFormResolveSchema),
+
+	submit: oc
+		.route({
+			method: "POST",
+			path: "/enterprise-prepared-forms/{token}/submit",
+			summary: "Submit a prepared enterprise form",
+			description:
+				"Anonymous token-only final submission. A successful result creates the final enterprise application and consumes the link.",
+			tags: ["Prepared Enterprise Forms"],
+			spec: spec => ({ ...spec, security: [] }),
+		})
+		.input(PublicPreparedEnterpriseFormSubmitSchema)
+		.output(PublicPreparedEnterpriseFormSubmitResultSchema),
+}

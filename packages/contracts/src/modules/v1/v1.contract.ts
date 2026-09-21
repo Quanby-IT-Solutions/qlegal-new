@@ -21,6 +21,7 @@ import { enpDocumentTypesContract } from "./enp-document-types/enp-document-type
 import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-partner-applications.contract.js"
 import { enterpriseApplicationContract } from "./enterprise-applications/enterprise-applications.contract.js"
 import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
+import { enterprisePrefilledFormsContract } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { firmClientInviteContract } from "./firm-client-invite/firm-client-invite.contract.js"
 import { googleCalendarContract } from "./google-calendar/google-calendar.contract.js"
@@ -65,6 +66,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		ticket: ticketContract,
 		salesLead: salesLeadContract,
 		enterpriseApplication: enterpriseApplicationContract,
+		enterprisePrefilledForms: enterprisePrefilledFormsContract,
 		secretary: secretaryContract,
 		partnerOrder: partnerOrderContract,
 		enpPartnerApplication: enpPartnerApplicationContract,
