@@ -117,6 +117,9 @@ function createEnpContext(userId: string): QlegalSessionContext {
 		role: "enp",
 		subOrgIds: ["sub-org-id"],
 		complianceAuditAccess: false,
+	activeContext: "personal" as const,
+	activeSubOrgId: null,
+	availableContexts: { personal: true, firm: null },
 	}
 }
 

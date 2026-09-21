@@ -936,6 +936,9 @@ export class LegalTemplatesService {
 					role: "enp",
 					subOrgIds: [args.subOrgId],
 					complianceAuditAccess: false,
+				activeContext: "personal" as const,
+				activeSubOrgId: null,
+				availableContexts: { personal: true, firm: null },
 				}
 			)
 
