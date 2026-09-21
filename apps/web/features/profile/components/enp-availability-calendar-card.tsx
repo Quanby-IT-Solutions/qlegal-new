@@ -1,13 +1,19 @@
 "use client"
 
 import * as React from "react"
-import { ArrowLeft01Icon, ArrowRight01Icon, Calendar03Icon } from "@hugeicons/core-free-icons"
+import { ArrowLeft01Icon, ArrowRight01Icon, Calendar03Icon, MoreHorizontalCircle01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { DayButton } from "react-day-picker"
 
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Calendar } from "@/core/components/ui/calendar"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/core/components/ui/hover-card"
 import { cn } from "@/core/lib/utils"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -23,7 +29,10 @@ import {
 	getSampleAppointmentsForDate,
 	getSampleWeekColumns,
 	getSampleWeekSchedule,
+	isSampleDayFullyUnavailable,
 	isSameLocalDay,
+	restoreSampleDayAvailability,
+	setSampleDayFullyUnavailable,
 	shiftWeekStart,
 	toDateKey,
 	toggleSampleSlotAvailability,
@@ -84,10 +93,12 @@ function ScheduleCalendarDayButton({
 	day,
 	modifiers,
 	appointments,
+	dayUnavailable,
 	className,
 	...props
 }: React.ComponentProps<typeof DayButton> & {
 	appointments: EnpSampleAppointment[]
+	dayUnavailable?: boolean
 }) {
 	const { children: _children, ...buttonProps } = props
 	const hasAppointments = appointments.length > 0
@@ -103,7 +114,13 @@ function ScheduleCalendarDayButton({
 			? "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground"
 			: "bg-transparent text-foreground",
 		modifiers.today && !modifiers.selected && "ring-primary ring-2 ring-inset",
-		modifiers.outside && "text-muted-foreground/40",
+		modifiers.outside &&
+			!modifiers.selected &&
+			"!bg-border/80 text-muted-foreground hover:!bg-border",
+		dayUnavailable &&
+			!modifiers.selected &&
+			"!bg-rose-100/90 text-rose-800 hover:!bg-rose-100 dark:!bg-rose-500/20 dark:text-rose-100",
+		dayUnavailable && modifiers.selected && "ring-rose-300 ring-2 ring-inset",
 		className
 	)
 
@@ -112,13 +129,35 @@ function ScheduleCalendarDayButton({
 			<span
 				className={cn(
 					"self-start text-[0.7rem] font-semibold tabular-nums",
-					modifiers.selected ? "text-primary-foreground" : "text-foreground"
+					modifiers.selected
+						? "text-primary-foreground"
+						: dayUnavailable
+							? "text-rose-700 dark:text-rose-200"
+							: modifiers.outside
+								? "text-muted-foreground"
+								: "text-foreground"
 				)}
 			>
 				{day.date.getDate()}
 			</span>
-			{hasAppointments ? (
-				<div className="mt-0.5 flex min-h-0 w-full flex-col gap-0.5">
+			{dayUnavailable ? (
+				<span
+					className={cn(
+						"mt-1 rounded-sm px-1 py-0.5 text-center text-[0.55rem] font-semibold tracking-wide uppercase",
+						modifiers.selected
+							? "bg-primary-foreground/20 text-primary-foreground"
+							: "bg-rose-200/80 text-rose-800 dark:bg-rose-500/30 dark:text-rose-100"
+					)}
+				>
+					Unavailable
+				</span>
+			) : hasAppointments ? (
+				<div
+					className={cn(
+						"mt-0.5 flex min-h-0 w-full flex-col gap-0.5",
+						modifiers.outside && !modifiers.selected && "opacity-50"
+					)}
+				>
 					{visibleAppointments.map(appointment => (
 						<AppointmentChip
 							key={appointment.id}
@@ -134,7 +173,7 @@ function ScheduleCalendarDayButton({
 		</>
 	)
 
-	if (!hasAppointments) {
+	if (!hasAppointments || dayUnavailable) {
 		return (
 			<button type="button" {...buttonProps} className={buttonClassName}>
 				{dayContent}
@@ -197,6 +236,7 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 
 	const columns = getSampleWeekColumns(schedule, weekStart, 7)
 	const focusedKey = toDateKey(focusedDate)
+	const focusedDayUnavailable = isSampleDayFullyUnavailable(schedule, focusedKey)
 	const focusedAvailableCount = getAvailableSlotsForDate(schedule, focusedKey).filter(
 		slot => !getSampleAppointmentForSlot(appointments, focusedKey, slot.time)
 	).length
@@ -211,6 +251,18 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 			}),
 		[appointments]
 	)
+	const unavailableDates = React.useMemo(() => {
+		const keys = new Set([
+			...Object.keys(schedule),
+			...columns.map(column => column.dateKey),
+		])
+		return [...keys]
+			.filter(key => isSampleDayFullyUnavailable(schedule, key))
+			.map(key => {
+				const [yearPart, monthPart, dayPart] = key.split("-")
+				return new Date(Number(yearPart), Number(monthPart) - 1, Number(dayPart))
+			})
+	}, [schedule, columns])
 	const weekAvailableCount = columns.reduce(
 		(sum, column) =>
 			sum +
@@ -226,6 +278,20 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 
 	function appointmentsForDay(date: Date): EnpSampleAppointment[] {
 		return getSampleAppointmentsForDate(appointments, toDateKey(date))
+	}
+
+	function isDayUnavailable(date: Date): boolean {
+		return isSampleDayFullyUnavailable(schedule, toDateKey(date))
+	}
+
+	function toggleDayUnavailable(dateKey: string) {
+		if (!editing) return
+		setSchedule(current =>
+			isSampleDayFullyUnavailable(current, dateKey)
+				? restoreSampleDayAvailability(current, dateKey)
+				: setSampleDayFullyUnavailable(current, dateKey)
+		)
+		setSelected(null)
 	}
 
 	function goToWeek(nextStart: Date, focus?: Date) {
@@ -321,9 +387,24 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 						{focusedFullLabel}
 					</p>
 					<p className="text-muted-foreground mt-1 text-xs">
-						{focusedAvailableCount} open slot{focusedAvailableCount === 1 ? "" : "s"} · Week{" "}
-						{weekRangeLabel}
+						{focusedDayUnavailable
+							? "Whole day unavailable"
+							: `${focusedAvailableCount} open slot${focusedAvailableCount === 1 ? "" : "s"}`}{" "}
+						· Week {weekRangeLabel}
 					</p>
+					{editing ? (
+						<Button
+							type="button"
+							variant={focusedDayUnavailable ? "outline" : "secondary"}
+							size="sm"
+							className="mt-3"
+							onClick={() => toggleDayUnavailable(focusedKey)}
+						>
+							{focusedDayUnavailable
+								? "Restore day availability"
+								: "Make whole day unavailable"}
+						</Button>
+					) : null}
 				</div>
 
 				<div className="flex flex-col gap-4">
@@ -340,9 +421,12 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 							modifiers={{
 								inWeek: date => columns.some(column => isSameLocalDay(column.date, date)),
 								hasAppointment: appointmentDates,
+								dayUnavailable: unavailableDates,
 							}}
 							modifiersClassNames={{
 								inWeek: "[&_button]:bg-primary/8",
+								outside: "opacity-100",
+								dayUnavailable: "[&_button]:font-semibold",
 							}}
 							components={{
 								DayButton: ({ day, modifiers, ...props }) => (
@@ -350,6 +434,7 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 										day={day}
 										modifiers={modifiers}
 										appointments={appointmentsForDay(day.date)}
+										dayUnavailable={isDayUnavailable(day.date)}
 										{...props}
 									/>
 								),
@@ -370,10 +455,12 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 									"flex-1 text-muted-foreground rounded-(--cell-radius) text-[0.8rem] font-normal select-none",
 								week: "mt-2 flex w-full",
 								day: "group/day relative h-auto min-h-[6.5rem] w-full flex-1 rounded-(--cell-radius) p-0.5 text-center select-none",
+								outside: "bg-border/70 text-muted-foreground",
 							}}
 						/>
 						<div className="text-muted-foreground flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-2 pt-1 pb-2 text-center text-[0.65rem] leading-relaxed">
 							<span>Hover a date with appointment cells to see appointed clients.</span>
+							<span>Rose days are fully unavailable.</span>
 							<span>Highlighted days are in the week below.</span>
 						</div>
 					</div>
@@ -411,45 +498,93 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 							<div className="grid min-w-[40rem] grid-cols-7 gap-2 sm:gap-3">
 								{columns.map(column => {
 									const isFocused = column.dateKey === focusedKey
+									const columnUnavailable = isSampleDayFullyUnavailable(
+										schedule,
+										column.dateKey
+									)
 
 									return (
 										<div
 											key={column.dateKey}
 											className={cn(
 												"min-w-0 space-y-2 rounded-lg p-1 transition-colors",
-												isFocused && "bg-primary/8 ring-primary/25 ring-1"
+												isFocused && "bg-primary/8 ring-primary/25 ring-1",
+												columnUnavailable && !isFocused && "bg-rose-50/80 dark:bg-rose-500/10",
+												columnUnavailable &&
+													isFocused &&
+													"bg-rose-50/90 ring-rose-300/50 dark:bg-rose-500/15"
 											)}
 										>
-											<button
-												type="button"
-												onClick={() => handleFocusColumn(column.date)}
+											<div
 												className={cn(
-													"hover:bg-background/80 w-full rounded-md px-0.5 py-1 text-center transition-colors",
+													"relative rounded-md px-0.5 pt-1 pb-1 text-center transition-colors",
 													isFocused && "bg-background shadow-sm"
 												)}
 											>
-												<p
-													className={cn(
-														"text-[0.65rem] font-semibold tracking-wide uppercase",
-														isFocused ? "text-primary" : "text-muted-foreground"
-													)}
+												{editing ? (
+													<DropdownMenu>
+														<DropdownMenuTrigger
+															className={cn(
+																buttonVariants({ variant: "ghost", size: "icon-sm" }),
+																"absolute top-0 right-0 z-10 size-6 text-muted-foreground hover:text-foreground"
+															)}
+															aria-label={`Day options for ${formatFullDateLabel(column.date)}`}
+															onClick={event => event.stopPropagation()}
+														>
+															<HugeiconsIcon
+																icon={MoreHorizontalCircle01Icon}
+																strokeWidth={2}
+																className="size-3.5"
+															/>
+														</DropdownMenuTrigger>
+														<DropdownMenuContent align="end" className="w-52">
+															<DropdownMenuItem
+																onClick={() => {
+																	handleFocusColumn(column.date)
+																	toggleDayUnavailable(column.dateKey)
+																}}
+															>
+																{columnUnavailable
+																	? "Restore day availability"
+																	: "Make whole day unavailable"}
+															</DropdownMenuItem>
+														</DropdownMenuContent>
+													</DropdownMenu>
+												) : null}
+
+												<button
+													type="button"
+													onClick={() => handleFocusColumn(column.date)}
+													className="hover:bg-background/80 w-full rounded-md px-0.5 py-0.5 text-center transition-colors"
 												>
-													{column.weekdayLabel}
-												</p>
-												<p
-													className={cn(
-														"tabular-nums",
-														isFocused
-															? "text-foreground text-base font-bold"
-															: "text-foreground text-sm font-semibold"
-													)}
-												>
-													{column.dateLabel}
-												</p>
-												<p className="text-muted-foreground text-[0.6rem] tabular-nums">
-													{column.date.getFullYear()}
-												</p>
-											</button>
+													<p
+														className={cn(
+															"text-[0.65rem] font-semibold tracking-wide uppercase",
+															isFocused ? "text-primary" : "text-muted-foreground"
+														)}
+													>
+														{column.weekdayLabel}
+													</p>
+													<p
+														className={cn(
+															"tabular-nums",
+															isFocused
+																? "text-foreground text-base font-bold"
+																: "text-foreground text-sm font-semibold"
+														)}
+													>
+														{column.dateLabel}
+													</p>
+													<p className="text-muted-foreground text-[0.6rem] tabular-nums">
+														{column.date.getFullYear()}
+													</p>
+													{columnUnavailable ? (
+														<p className="text-rose-700 dark:text-rose-300 mt-0.5 text-[0.55rem] font-semibold tracking-wide uppercase">
+															Unavailable
+														</p>
+													) : null}
+												</button>
+											</div>
 
 											<ul
 												className={cn(
@@ -590,13 +725,14 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 
 					{editing ? (
 						<p className="text-muted-foreground max-w-sm text-center text-[0.7rem] leading-relaxed">
-							Green = available, rose = unavailable, amber = booked clients. Changes stay in this
-							browser session only.
+							Green = available, rose = unavailable, amber = booked clients. Use the ··· menu on a
+							day header to mark the whole day unavailable. Changes stay in this browser session
+							only.
 						</p>
 					) : (
 						<p className="text-muted-foreground max-w-sm text-center text-[0.7rem] leading-relaxed">
-							Green slots are open, rose are unavailable, amber are appointed clients. Hover amber
-							for details.
+							Green slots are open, rose are unavailable, amber are appointed clients. Press Edit
+							schedule to change availability.
 						</p>
 					)}
 				</div>

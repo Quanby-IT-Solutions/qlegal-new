@@ -27,7 +27,12 @@ const DAY_SLOTS_SCROLL_MAX_HEIGHT = "max-h-[13.5rem]"
 interface FindNotaryAvailabilityPanelProps {
 	/** Stable id so each notary can get a distinct sample week offset. */
 	notaryId: string
+	/** When false, time slots cannot be booked — dates remain browsable. */
+	interactive?: boolean
 	className?: string
+	onSelectedSlotChange?: (
+		slot: { dateKey: string; time: string; date: Date } | null
+	) => void
 }
 
 function seedOffsetDays(notaryId: string): number {
@@ -40,7 +45,9 @@ function seedOffsetDays(notaryId: string): number {
 
 export function FindNotaryAvailabilityPanel({
 	notaryId,
+	interactive = true,
 	className,
+	onSelectedSlotChange,
 }: FindNotaryAvailabilityPanelProps) {
 	const initialStart = React.useMemo(() => {
 		const start = new Date()
@@ -65,6 +72,10 @@ export function FindNotaryAvailabilityPanel({
 		setSelected(null)
 	}, [initialStart])
 
+	React.useEffect(() => {
+		if (!interactive) setSelected(null)
+	}, [interactive])
+
 	const columns = getSampleWeekColumns(schedule, weekStart, 7)
 	const focusedKey = toDateKey(focusedDate)
 	const focusedAvailableCount = getAvailableSlotsForDate(schedule, focusedKey).length
@@ -75,6 +86,16 @@ export function FindNotaryAvailabilityPanel({
 	const weekRangeLabel = formatWeekRangeLabel(weekStart, 7)
 	const focusedFullLabel = formatFullDateLabel(focusedDate)
 
+	function updateSelected(next: { dateKey: string; time: string; date: Date } | null) {
+		if (!next) {
+			setSelected(null)
+			onSelectedSlotChange?.(null)
+			return
+		}
+		setSelected({ dateKey: next.dateKey, time: next.time })
+		onSelectedSlotChange?.(next)
+	}
+
 	function goToWeek(nextStart: Date, focus?: Date) {
 		const start = new Date(nextStart.getFullYear(), nextStart.getMonth(), nextStart.getDate())
 		const focusDay = focus
@@ -84,7 +105,15 @@ export function FindNotaryAvailabilityPanel({
 		setFocusedDate(focusDay)
 		setCalendarMonth(focusDay)
 		setSchedule(current => ensureSampleDaysInSchedule(current, start, 7))
-		setSelected(null)
+		updateSelected(null)
+	}
+
+	/** Month arrows on the calendar also move the week strip below. */
+	function handleCalendarMonthChange(month: Date) {
+		const maxDay = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
+		const day = Math.min(focusedDate.getDate(), maxDay)
+		const focus = new Date(month.getFullYear(), month.getMonth(), day)
+		goToWeek(focus, focus)
 	}
 
 	function handleCalendarSelect(date: Date | undefined) {
@@ -95,16 +124,15 @@ export function FindNotaryAvailabilityPanel({
 	function handleFocusColumn(date: Date) {
 		setFocusedDate(date)
 		setCalendarMonth(date)
-		setSelected(null)
+		updateSelected(null)
 	}
 
 	function handleSlotClick(dateKey: string, time: string, available: boolean, columnDate: Date) {
 		setFocusedDate(columnDate)
 		setCalendarMonth(columnDate)
-		if (!available) return
-		setSelected(current =>
-			current?.dateKey === dateKey && current.time === time ? null : { dateKey, time }
-		)
+		if (!interactive || !available) return
+		const isSame = selected?.dateKey === dateKey && selected.time === time
+		updateSelected(isSame ? null : { dateKey, time, date: columnDate })
 	}
 
 	return (
@@ -123,12 +151,12 @@ export function FindNotaryAvailabilityPanel({
 
 			<div className="border-border/70 bg-background rounded-xl border p-2 sm:p-3">
 				<p className="text-muted-foreground px-1 pb-2 text-center text-[0.65rem] font-medium tracking-wide uppercase">
-					Pick a date
+					{interactive ? "Pick a date" : "Availability calendar"}
 				</p>
 				<Calendar
 					mode="single"
 					month={calendarMonth}
-					onMonthChange={setCalendarMonth}
+					onMonthChange={handleCalendarMonthChange}
 					selected={focusedDate}
 					onSelect={handleCalendarSelect}
 					modifiers={{
@@ -148,6 +176,8 @@ export function FindNotaryAvailabilityPanel({
 					modifiersClassNames={{
 						inWeek: "[&_button]:bg-primary/8",
 						hasOpenSlots: "[&_button]:font-semibold",
+						outside:
+							"[&_button]:!bg-border/80 [&_button]:text-muted-foreground [&_button]:hover:!bg-border",
 					}}
 					className="w-full bg-transparent [--cell-size:--spacing(9)]"
 					classNames={{
@@ -165,10 +195,13 @@ export function FindNotaryAvailabilityPanel({
 							"flex-1 text-muted-foreground rounded-(--cell-radius) text-[0.7rem] font-normal select-none",
 						week: "mt-1.5 flex w-full",
 						day: "group/day relative aspect-square w-full flex-1 p-0 text-center select-none",
+						outside: "bg-border/70 text-muted-foreground",
 					}}
 				/>
 				<p className="text-muted-foreground px-1 pt-1 pb-0.5 text-center text-[0.65rem]">
-					Highlighted days are in the week below. Sample availability only.
+					{interactive
+						? "Highlighted days are in the week below. Sample availability only."
+						: "Tap a date to preview open times. Press Book Now to select a slot."}
 				</p>
 			</div>
 
@@ -257,7 +290,7 @@ export function FindNotaryAvailabilityPanel({
 												<li key={slot.time}>
 													<button
 														type="button"
-														disabled={!slot.available}
+														disabled={!interactive || !slot.available}
 														onClick={() =>
 															handleSlotClick(
 																column.dateKey,
@@ -266,15 +299,19 @@ export function FindNotaryAvailabilityPanel({
 																column.date
 															)
 														}
-														aria-pressed={isSelected}
+														aria-pressed={interactive ? isSelected : undefined}
 														aria-label={`${formatFullDateLabel(column.date)} at ${formatTimeAmPm(slot.time)}${
 															slot.available ? ", available" : ", unavailable"
 														}`}
 														className={cn(
 															"flex h-7 w-full items-center justify-center rounded-full px-0.5 text-[0.6rem] font-medium tabular-nums transition-colors sm:text-[0.65rem]",
 															slot.available
-																? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200/90 dark:bg-emerald-500/20 dark:text-emerald-100 dark:hover:bg-emerald-500/30"
+																? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-100"
 																: "cursor-default bg-rose-100/90 text-rose-700/90 dark:bg-rose-500/15 dark:text-rose-300/90",
+															interactive &&
+																slot.available &&
+																"hover:bg-emerald-200/90 dark:hover:bg-emerald-500/30",
+															!interactive && "cursor-default",
 															isSelected &&
 																"bg-primary text-primary-foreground hover:bg-primary ring-primary/30 ring-2 ring-offset-1"
 														)}
@@ -291,7 +328,7 @@ export function FindNotaryAvailabilityPanel({
 					</div>
 				</div>
 
-				{selected ? (
+				{interactive && selected ? (
 					<p className="text-muted-foreground text-center text-[0.7rem]">
 						Selected:{" "}
 						<span className="text-foreground font-medium">

@@ -679,6 +679,8 @@ export const NotaryDirectoryEntrySchema = z.object({
 	availableModes: z.array(AppointmentSessionModeEnum),
 	rating: z.number(),
 	reviewCount: z.number().int().nonnegative(),
+	/** Profile photo from the user account when set. */
+	avatarUrl: z.string().nullable(),
 })
 
 export const ResolveBookingInviteInputSchema = z.object({

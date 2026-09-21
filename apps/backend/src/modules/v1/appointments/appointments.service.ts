@@ -616,6 +616,7 @@ export class AppointmentsService {
 				firstName: enpProfiles.firstName,
 				lastName: enpProfiles.lastName,
 				email: users.email,
+				image: users.image,
 				cityProvince: enpProfiles.cityProvince,
 				specializations: enpProfiles.directorySpecializations,
 				baseFee: enpProfiles.directoryBaseFeePhp,
@@ -640,6 +641,7 @@ export class AppointmentsService {
 				availableModes: (r.modes ?? []) as NotaryDirectoryEntry["availableModes"],
 				rating: 4.9,
 				reviewCount: 0,
+				avatarUrl: r.image?.trim() ? r.image : null,
 			}
 		})
 	}

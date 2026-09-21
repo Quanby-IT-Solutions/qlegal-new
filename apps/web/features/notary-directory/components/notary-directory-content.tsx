@@ -42,7 +42,7 @@ function mapDirectoryEntryToNotary(entry: NotaryDirectoryEntry): NotaryProfile {
 		lastName: entry.lastName,
 		email: entry.email,
 		phone: "Hidden until booking",
-		avatarUrl: null,
+		avatarUrl: entry.avatarUrl,
 		npn: "Registered ENP",
 		commissionArea: entry.province || entry.city || "Philippines",
 		city: entry.city,

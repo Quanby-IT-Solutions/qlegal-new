@@ -347,6 +347,44 @@ export function getAvailableSlotsForDate(
 	return mergeDaySlotsWithFullGrid(schedule[dateKey], weekday).filter(slot => slot.available)
 }
 
+function weekdayFromDateKey(dateKey: string): number {
+	const [yearPart, monthPart, dayPart] = dateKey.split("-")
+	return new Date(Number(yearPart), Number(monthPart) - 1, Number(dayPart)).getDay()
+}
+
+/** True when every slot on the day is marked unavailable. */
+export function isSampleDayFullyUnavailable(
+	schedule: EnpSampleWeekSchedule,
+	dateKey: string
+): boolean {
+	const daySlots = mergeDaySlotsWithFullGrid(schedule[dateKey], weekdayFromDateKey(dateKey))
+	return daySlots.length > 0 && daySlots.every(slot => !slot.available)
+}
+
+/** Mark every slot on a day as unavailable (frontend sample only). */
+export function setSampleDayFullyUnavailable(
+	schedule: EnpSampleWeekSchedule,
+	dateKey: string
+): EnpSampleWeekSchedule {
+	const daySlots = mergeDaySlotsWithFullGrid(schedule[dateKey], weekdayFromDateKey(dateKey))
+	return {
+		...schedule,
+		[dateKey]: daySlots.map(slot => ({ ...slot, available: false })),
+	}
+}
+
+/** Restore a day to the sample weekday availability template. */
+export function restoreSampleDayAvailability(
+	schedule: EnpSampleWeekSchedule,
+	dateKey: string
+): EnpSampleWeekSchedule {
+	const weekday = weekdayFromDateKey(dateKey)
+	return {
+		...schedule,
+		[dateKey]: buildDaySlotTemplate(sampleAvailableTimesForWeekday(weekday)),
+	}
+}
+
 export function countAvailableSlots(schedule: EnpSampleWeekSchedule): number {
 	return Object.values(schedule).reduce(
 		(sum, day) => sum + day.filter(slot => slot.available).length,

@@ -75,23 +75,19 @@ export function FindNotaryCard({ notary, layout, onViewProfile, onBook }: FindNo
 							<span>
 								{notary.rating.toFixed(1)}{" "}
 								<span className="text-muted-foreground font-normal">
-									({notary.reviewCount} reviews)
+									{notary.reviewCount > 0
+										? `(${notary.reviewCount} reviews)`
+										: "· Registered ENP"}
 								</span>
 							</span>
 						</p>
 					</div>
 
-					<div className={cn("space-y-1 text-sm", isList && "max-w-sm")}>
-						<p className="text-muted-foreground flex flex-wrap justify-between gap-x-3 gap-y-0.5">
-							<span>Notarization Rate</span>
-							<span className="text-foreground font-medium tabular-nums">
-								{formatPhpRate(notary.notarizationRate)} / document
-							</span>
-						</p>
+					<div className={cn("text-sm", isList && "max-w-sm")}>
 						<p className="text-muted-foreground flex flex-wrap justify-between gap-x-3 gap-y-0.5">
 							<span>Consultation Rate</span>
 							<span className="text-foreground font-medium tabular-nums">
-								{formatPhpRate(notary.consultationRate)} / hour
+								{formatPhpRate(notary.consultationRate)} / 30 minutes
 							</span>
 						</p>
 					</div>

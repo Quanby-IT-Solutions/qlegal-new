@@ -150,11 +150,24 @@ export function getSamplePreviewReviews(
 	return reviews.slice(0, Math.max(0, limit))
 }
 
+export type SampleRatingFilter = "all" | "3_below" | "4_up" | "5_only"
+
 export function filterSampleReviewsByRating(
 	reviews: EnpSampleReview[],
-	minRating: number
+	filter: SampleRatingFilter
 ): EnpSampleReview[] {
-	return reviews.filter(review => review.rating >= minRating)
+	switch (filter) {
+		case "all":
+			return [...reviews]
+		case "3_below":
+			return reviews.filter(review => review.rating <= 3)
+		case "4_up":
+			return reviews.filter(review => review.rating >= 4)
+		case "5_only":
+			return reviews.filter(review => Math.round(review.rating) === 5)
+		default:
+			return [...reviews]
+	}
 }
 
 export function filterSampleReviewsBySessionType(

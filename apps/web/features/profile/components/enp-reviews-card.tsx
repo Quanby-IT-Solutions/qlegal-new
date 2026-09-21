@@ -23,19 +23,17 @@ import {
 	getSampleEnpReviewSummary,
 	getSampleEnpReviews,
 	type EnpSampleReview,
+	type SampleRatingFilter,
 } from "@/features/profile/lib/enp-sample-reviews"
 
 type SessionFilter = EnpSampleReview["sessionType"] | "all"
-type RatingFilter = "0" | "1" | "2" | "3" | "4" | "5"
 
 const RATING_FILTER_OPTIONS = [
-	{ value: "0", label: "All ratings" },
-	{ value: "5", label: "5★ only" },
-	{ value: "4", label: "4★ and up" },
-	{ value: "3", label: "3★ and up" },
-	{ value: "2", label: "2★ and up" },
-	{ value: "1", label: "1★ and up" },
-] as const satisfies ReadonlyArray<{ value: RatingFilter; label: string }>
+	{ value: "all", label: "All ratings" },
+	{ value: "3_below", label: "3★ below" },
+	{ value: "4_up", label: "4★ up" },
+	{ value: "5_only", label: "5★ only" },
+] as const satisfies ReadonlyArray<{ value: SampleRatingFilter; label: string }>
 
 const SESSION_FILTER_OPTIONS = [
 	{ value: "all", label: "All types" },
@@ -44,7 +42,7 @@ const SESSION_FILTER_OPTIONS = [
 	{ value: "Hybrid", label: "Hybrid" },
 ] as const satisfies ReadonlyArray<{ value: SessionFilter; label: string }>
 
-function ratingFilterLabel(value: RatingFilter): string {
+function ratingFilterLabel(value: SampleRatingFilter): string {
 	return RATING_FILTER_OPTIONS.find(option => option.value === value)?.label ?? "All ratings"
 }
 
@@ -77,13 +75,13 @@ function StarRow({ rating, size = "sm" }: { rating: number; size?: "sm" | "md" }
 
 export function EnpReviewsCard({ className }: { className?: string }) {
 	const [allReviews] = React.useState(() => getSampleEnpReviews())
-	const [minRating, setMinRating] = React.useState<RatingFilter>("0")
+	const [ratingFilter, setRatingFilter] = React.useState<SampleRatingFilter>("all")
 	const [sessionFilter, setSessionFilter] = React.useState<SessionFilter>("all")
 
 	const summary = getSampleEnpReviewSummary(allReviews)
 	const distribution = getSampleEnpRatingDistribution(allReviews)
 	const filtered = filterSampleReviewsBySessionType(
-		filterSampleReviewsByRating(allReviews, Number(minRating)),
+		filterSampleReviewsByRating(allReviews, ratingFilter),
 		sessionFilter
 	)
 
@@ -153,22 +151,20 @@ export function EnpReviewsCard({ className }: { className?: string }) {
 
 				<div className="grid grid-cols-2 gap-2">
 					<Select
-						value={minRating}
+						value={ratingFilter}
 						onValueChange={value => {
 							if (
-								value === "0" ||
-								value === "1" ||
-								value === "2" ||
-								value === "3" ||
-								value === "4" ||
-								value === "5"
+								value === "all" ||
+								value === "3_below" ||
+								value === "4_up" ||
+								value === "5_only"
 							) {
-								setMinRating(value)
+								setRatingFilter(value)
 							}
 						}}
 					>
 						<SelectTrigger size="sm" className="w-full" aria-label="Filter by rating">
-							<SelectValue>{ratingFilterLabel(minRating)}</SelectValue>
+							<SelectValue>{ratingFilterLabel(ratingFilter)}</SelectValue>
 						</SelectTrigger>
 						<SelectContent>
 							{RATING_FILTER_OPTIONS.map(option => (
