@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import {
 	adjustQuotedFeePhpForEdstCount,
+	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	defaultSessionSignerRoles,
 	EDST_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
@@ -55,7 +56,7 @@ import {
 	isDocumentInstrumentSelectionValid,
 	resolveDocumentInstrumentTitle,
 } from "@/features/legal-templates/lib/document-instrument-options"
-import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
+import { useDocumentReviewQreditPreview, consultationQreditCountLabel } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
@@ -64,6 +65,12 @@ import {
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
+import {
+	clampConsultationDurationMinutes,
+	CONSULTATION_DURATION_MAX_MINUTES,
+	formatConsultationDurationLabel,
+	stepConsultationDurationMinutes,
+} from "../lib/consultation-duration"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
@@ -112,6 +119,9 @@ export function SendReviewQuoteDialog({
 	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
+	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState(
+		CONSULTATION_DEFAULT_DURATION_MINUTES
+	)
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
@@ -146,6 +156,9 @@ export function SendReviewQuoteDialog({
 			}))
 		)
 		setConsultationFeePhp("")
+		setConsultationDurationMinutes(
+			clampConsultationDurationMinutes(request.quoteDurationMinutes)
+		)
 		setNotes("")
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		setHighlightRecording(false)
@@ -178,6 +191,7 @@ export function SendReviewQuoteDialog({
 		notes?: string
 		lineItems: Array<Record<string, unknown>>
 		consultationFeePhp?: number
+		durationMinutes?: number
 	}) {
 		if (!request || sendQuote.isPending) return
 
@@ -196,6 +210,7 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
+		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		sendQuote.mutate(
 			{
 				id: draft.id,
@@ -207,6 +222,13 @@ export function SendReviewQuoteDialog({
 				lineItems: draft.lineItems as never,
 				...(draft.consultationFeePhp !== undefined
 					? { consultationFeePhp: draft.consultationFeePhp }
+					: {}),
+				...(isConsultation
+					? {
+							durationMinutes: clampConsultationDurationMinutes(
+								draft.durationMinutes ?? consultationDurationMinutes
+							),
+						}
 					: {}),
 			},
 			{
@@ -242,6 +264,7 @@ export function SendReviewQuoteDialog({
 				notes: notes.trim() || undefined,
 				lineItems: [],
 				consultationFeePhp: feePhp,
+				durationMinutes: consultationDurationMinutes,
 			})
 			return
 		}
@@ -307,6 +330,7 @@ export function SendReviewQuoteDialog({
 			quoteProposedSlots: [],
 			notes: notes.trim() || undefined,
 			lineItems,
+			durationMinutes: consultationDurationMinutes,
 		})
 	}
 
@@ -356,11 +380,19 @@ export function SendReviewQuoteDialog({
 						documentCount: lines.length,
 						sessionMode: request.sessionMode,
 						appointmentPurpose: request.appointmentPurpose ?? "notarization",
+						durationMinutes: consultationDurationMinutes,
 						clientRecordingRequested: Boolean(request.clientRecordingRequested),
 						enpRecordingRequested,
 					}
 				: null,
-		[draftSessionSignerCount, draftSessionSignerRoles, lines.length, request, enpRecordingRequested]
+		[
+			draftSessionSignerCount,
+			draftSessionSignerRoles,
+			lines.length,
+			request,
+			enpRecordingRequested,
+			consultationDurationMinutes,
+		]
 	)
 	const qreditPreviewQ = useDocumentReviewQreditPreview(request?.id, qreditLiveDraft, {
 		enabled: open && Boolean(request),
@@ -409,22 +441,67 @@ export function SendReviewQuoteDialog({
 									</div>
 
 									{consultationOnlyQuote ? (
-										<div className="bg-muted/20 space-y-2 rounded-lg border p-4">
+										<div className="bg-muted/20 space-y-4 rounded-lg border p-4">
 											<p className="text-muted-foreground text-sm">
 												This client requested a consultation without attaching documents. Set your
 												fee for the session.
 											</p>
-											<Label htmlFor="rq-consultation-fee">Consultation fee (PHP)</Label>
-											<Input
-												id="rq-consultation-fee"
-												type="number"
-												min={0}
-												step={1}
-												className="w-full"
-												placeholder="e.g. 500"
-												value={consultationFeePhp}
-												onChange={e => setConsultationFeePhp(e.target.value)}
-											/>
+											<div className="space-y-2">
+												<Label htmlFor="rq-consultation-fee">Consultation fee (PHP)</Label>
+												<Input
+													id="rq-consultation-fee"
+													type="number"
+													min={0}
+													step={1}
+													className="w-full"
+													placeholder="e.g. 500"
+													value={consultationFeePhp}
+													onChange={e => setConsultationFeePhp(e.target.value)}
+												/>
+											</div>
+											<div className="space-y-2">
+												<Label>Session length</Label>
+												<div className="flex flex-wrap items-center gap-2">
+													<p className="min-w-0 flex-1 text-sm font-medium tabular-nums">
+														{formatConsultationDurationLabel(consultationDurationMinutes)}
+													</p>
+													<Button
+														type="button"
+														variant="outline"
+														size="sm"
+														disabled={
+															sendQuote.isPending ||
+															consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
+														}
+														onClick={() =>
+															setConsultationDurationMinutes(mins =>
+																stepConsultationDurationMinutes(mins, -1)
+															)
+														}
+													>
+														Remove 30 min
+													</Button>
+													<Button
+														type="button"
+														variant="outline"
+														size="sm"
+														disabled={
+															sendQuote.isPending ||
+															consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
+														}
+														onClick={() =>
+															setConsultationDurationMinutes(mins =>
+																stepConsultationDurationMinutes(mins, 1)
+															)
+														}
+													>
+														Add 30 min
+													</Button>
+												</div>
+												<p className="text-muted-foreground text-xs">
+													1 Qredit per 30 minutes. You can extend up to 3 hours.
+												</p>
+											</div>
 										</div>
 									) : (
 										<div className="space-y-4">
@@ -634,6 +711,52 @@ export function SendReviewQuoteDialog({
 									)}
 								</section>
 
+								{isConsultationQuote && !consultationOnlyQuote ? (
+									<section className="space-y-2">
+										<Label>Session length</Label>
+										<div className="flex flex-wrap items-center gap-2">
+											<p className="min-w-0 flex-1 text-sm font-medium tabular-nums">
+												{formatConsultationDurationLabel(consultationDurationMinutes)}
+											</p>
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												disabled={
+													sendQuote.isPending ||
+													consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
+												}
+												onClick={() =>
+													setConsultationDurationMinutes(mins =>
+														stepConsultationDurationMinutes(mins, -1)
+													)
+												}
+											>
+												Remove 30 min
+											</Button>
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												disabled={
+													sendQuote.isPending ||
+													consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
+												}
+												onClick={() =>
+													setConsultationDurationMinutes(mins =>
+														stepConsultationDurationMinutes(mins, 1)
+													)
+												}
+											>
+												Add 30 min
+											</Button>
+										</div>
+										<p className="text-muted-foreground text-xs">
+											1 Qredit per 30 minutes. You can extend up to 3 hours.
+										</p>
+									</section>
+								) : null}
+
 								<section className="space-y-2">
 									<Label htmlFor="rq-notes">Notes for client (optional)</Label>
 									<Textarea
@@ -674,7 +797,10 @@ export function SendReviewQuoteDialog({
 										isConsultation={isConsultationQuote}
 										signerCountLabel={
 											isConsultationQuote
-												? undefined
+												? consultationQreditCountLabel(
+														qreditPreviewQ.preview?.isEstimate ?? true,
+														consultationDurationMinutes
+													)
 												: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
 										}
 									/>
