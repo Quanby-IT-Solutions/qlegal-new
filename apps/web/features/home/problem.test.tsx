@@ -1,28 +1,19 @@
 import { render, screen } from "@testing-library/react"
+import Link from "next/link"
 import { describe, expect, it, vi } from "vitest"
 
 import { Problem } from "./problem"
 
 vi.mock("@/features/home/components/pillars-enp-verify-qr", () => ({
 	PillarsEnpVerifyQr: () => (
-		<a href="/verify/enp-commission" aria-label="Scan QR code to verify ENP commission status">
-			Verify ENP Commission
-		</a>
+		<Link href="/verify/enp-commission" aria-label="Scan QR code to verify ENP commission status">
+			{"Verify ENP Commission"}
+		</Link>
 	),
 }))
 
 vi.mock("@/features/home/ui/motion-effect", () => ({
-	MotionEffect: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) => {
-		const {
-			inView: _inView,
-			fade: _fade,
-			slide: _slide,
-			delay: _delay,
-			transition: _transition,
-			...htmlProps
-		} = props
-		return <div {...htmlProps}>{children}</div>
-	},
+	MotionEffect: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
 
 describe("Problem", () => {
@@ -55,7 +46,7 @@ describe("Problem", () => {
 		expect(firstCard?.querySelector("p")).toHaveClass("text-justify")
 		expect(screen.getByRole("link", { name: "Explore QLegal for Business" })).toHaveAttribute(
 			"href",
-			"/register?type=enterprise"
+			"/talk-to-sales"
 		)
 		expect(screen.queryByText("Explore Quanby Legal for Business")).not.toBeInTheDocument()
 	})

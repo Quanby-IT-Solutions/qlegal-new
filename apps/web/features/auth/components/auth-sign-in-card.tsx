@@ -1,13 +1,14 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
 import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
-import { EnterpriseRegisterWizard } from "@/features/auth/register/components/enterprise-register-wizard"
 import { RegisterAccountTypeBack } from "@/features/auth/register/components/register-account-type-chooser"
 import type { RegisterAccountType } from "@/features/auth/register/lib/register-account-type"
 
@@ -117,9 +118,7 @@ export function AuthSignInCard({
 			</>
 		)
 	} else if (accountType === "enterprise") {
-		formContent = (
-			<EnterpriseRegisterWizard onBack={() => onChangeAccountType?.(null)} />
-		)
+		formContent = <EnterpriseSalesLedRegistration onBack={() => onChangeAccountType?.(null)} />
 	} else {
 		formContent = (
 			<>
@@ -201,6 +200,30 @@ export function AuthSignInCard({
 					</>
 				)}
 			</p>
+		</div>
+	)
+}
+
+function EnterpriseSalesLedRegistration({ onBack }: { onBack: () => void }) {
+	return (
+		<div className="border-border/70 bg-background/95 flex flex-col gap-4 rounded-2xl border p-5 shadow-sm dark:border-white/10 dark:bg-[#071735]/80">
+			<RegisterAccountTypeBack onBack={onBack} label="Back to account types" />
+			<div className="space-y-2">
+				<h2 className="text-foreground text-xl font-semibold tracking-tight">
+					Sales-led enterprise applications
+				</h2>
+				<p className="text-muted-foreground text-sm leading-relaxed">
+					Sales prepares your enterprise application from your inquiry and supporting documents,
+					then sends your organization a unique secure link to review, complete, sign,
+					and submit.
+				</p>
+			</div>
+			<Link
+				href={"/talk-to-sales" as Route}
+				className={cn(buttonVariants({ size: "lg" }), "w-full")}
+			>
+				Talk to Sales
+			</Link>
 		</div>
 	)
 }
