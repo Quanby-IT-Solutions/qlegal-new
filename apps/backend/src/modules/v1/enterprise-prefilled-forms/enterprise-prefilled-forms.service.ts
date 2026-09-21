@@ -32,6 +32,7 @@ import { publicAppUrl } from "@/config/env.config"
 
 import {
 	EnterpriseFormFieldValidationError,
+	missingLockedRequiredPreparedFields,
 	normalizePreparedValues,
 	validateEditableFieldKeys,
 } from "./lib/enterprise-form-fields"
@@ -199,6 +200,7 @@ export class EnterprisePrefilledFormsService {
 					id: salesPreparedEnterpriseForms.id,
 					status: salesPreparedEnterpriseForms.status,
 					valuesJson: salesPreparedEnterpriseForms.valuesJson,
+					editableFieldKeysJson: salesPreparedEnterpriseForms.editableFieldKeysJson,
 				})
 				.from(salesPreparedEnterpriseForms)
 				.where(eq(salesPreparedEnterpriseForms.id, input.id))
@@ -207,7 +209,7 @@ export class EnterprisePrefilledFormsService {
 			if (form.status === "submitted") {
 				throw new ConflictException("Submitted prepared enterprise forms cannot receive a link")
 			}
-			this.assertCanActivateLink(form.valuesJson)
+			this.assertCanActivateLink(form.valuesJson, form.editableFieldKeysJson)
 
 			// Revoke every pending link, including expired rows which still occupy the partial unique index.
 			await tx
@@ -514,12 +516,16 @@ export class EnterprisePrefilledFormsService {
 		}
 	}
 
-	private assertCanActivateLink(values: Record<string, unknown>): void {
+	private assertCanActivateLink(
+		values: Record<string, unknown>,
+		editableFieldKeys: string[]
+	): void {
 		const normalized = this.normalizeValues(values)
-		const signatoryFullName = normalized.signatoryFullName
-		if (typeof signatoryFullName !== "string" || signatoryFullName.trim().length === 0) {
+		const editable = this.validateEditableKeys(editableFieldKeys)
+		const missingLockedFields = missingLockedRequiredPreparedFields(normalized, editable)
+		if (missingLockedFields.length > 0) {
 			throw new BadRequestException(
-				"Authorized signatory full name is required before creating a customer link"
+				`Fill locked required prepared form fields before creating a customer link: ${missingLockedFields.join(", ")}`
 			)
 		}
 	}

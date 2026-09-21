@@ -52,6 +52,30 @@ export const SERVER_MANAGED_FIELD_KEYS = [
 	"documentStagingIds",
 ] as const
 
+const REQUIRED_PREPARED_FIELD_KEYS = [
+	"registeredCorporateName",
+	"secDtiRegistrationNumber",
+	"tin",
+	"taxRegistrationType",
+	"registeredHeadOfficeAddress",
+	"whitelistedEmailDomains",
+	"signatoryFullName",
+	"signatoryCorporateTitle",
+	"signatoryEmail",
+	"signatoryPhone",
+	"signatoryIdTypeAndNumber",
+	"adminFullName",
+	"adminCorporateTitle",
+	"adminEmail",
+	"adminPhone",
+	"primaryObjective",
+	"estimatedMonthlyVolume",
+	"deploymentMethods",
+	"inHouseLegalTeamStatus",
+	"trainingScheduleOption",
+	"approximateAttendees",
+] as const satisfies readonly EnterpriseFormFieldKey[]
+
 const ENTERPRISE_FORM_FIELD_KEY_SET = new Set<string>(ENTERPRISE_FORM_FIELD_KEYS)
 const LOCKED_CUSTOMER_FIELD_KEY_SET = new Set<string>(LOCKED_CUSTOMER_FIELD_KEYS)
 
@@ -105,4 +129,45 @@ export function validateEditableFieldKeys(
 	}
 
 	return ENTERPRISE_FORM_FIELD_KEYS.filter(key => requested.has(key))
+}
+
+export function missingLockedRequiredPreparedFields(
+	values: Partial<Record<EnterpriseFormFieldKey, unknown>>,
+	editableFieldKeys: readonly EnterpriseFormFieldKey[]
+): EnterpriseFormFieldKey[] {
+	const editable = new Set<EnterpriseFormFieldKey>(editableFieldKeys)
+	const missing = new Set<EnterpriseFormFieldKey>()
+
+	for (const key of REQUIRED_PREPARED_FIELD_KEYS) {
+		if (editable.has(key)) continue
+		if (!hasPreparedValue(values[key])) missing.add(key)
+	}
+
+	if (values.trainingScheduleOption === "standard") {
+		const standardSlotKeys = [
+			"standardSlotTuesday",
+			"standardSlotThursday",
+			"standardSlotSaturday",
+		] as const satisfies readonly EnterpriseFormFieldKey[]
+		const hasLockedSlot = standardSlotKeys.some(key => values[key] === true)
+		const hasEditableSlot = standardSlotKeys.some(key => editable.has(key))
+		if (!hasLockedSlot && !hasEditableSlot) {
+			missing.add("standardSlotTuesday")
+		}
+	}
+
+	if (values.trainingScheduleOption === "custom") {
+		for (const key of ["customSchedule1", "customSchedule2", "customSchedule3"] as const) {
+			if (!editable.has(key) && !hasPreparedValue(values[key])) missing.add(key)
+		}
+	}
+
+	return [...missing]
+}
+
+function hasPreparedValue(value: unknown): boolean {
+	if (Array.isArray(value)) return value.length > 0
+	if (typeof value === "string") return value.trim().length > 0
+	if (typeof value === "boolean") return value
+	return value !== null && value !== undefined
 }

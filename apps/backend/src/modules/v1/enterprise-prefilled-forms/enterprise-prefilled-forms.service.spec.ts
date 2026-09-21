@@ -138,7 +138,7 @@ function createSubmissionTransaction(args?: {
 			}),
 		}),
 		update: jest.fn().mockImplementation(() => {
-			const set = jest.fn().mockImplementation(values => {
+			const set = jest.fn().mockImplementation((values: Record<string, unknown>) => {
 				updateSets.push(values)
 				return {
 					where: jest.fn().mockReturnValue({
@@ -321,7 +321,8 @@ describe("EnterprisePrefilledFormsService", () => {
 							{
 								id: "form-1",
 								status: "draft",
-								valuesJson: { signatoryFullName: "Ada Signatory" },
+								valuesJson: createCompletePreparedValues(),
+								editableFieldKeysJson: [],
 							},
 						]),
 					}),
@@ -359,25 +360,30 @@ describe("EnterprisePrefilledFormsService", () => {
 		expect(inserted.token).toBeUndefined()
 	})
 
-	it("rejects link activation until the locked signatory identity is present", async () => {
+	it("rejects link activation until locked required values are complete or editable", async () => {
 		const tx = {
 			select: jest.fn().mockReturnValue({
 				from: jest.fn().mockReturnValue({
 					where: jest.fn().mockReturnValue({
-						limit: jest
-							.fn()
-							.mockResolvedValue([
-								{ id: "form-1", status: "draft", valuesJson: { registeredCorporateName: "Acme" } },
-							]),
+						limit: jest.fn().mockResolvedValue([
+							{
+								id: "form-1",
+								status: "draft",
+								valuesJson: { signatoryFullName: "Ada Signatory" },
+								editableFieldKeysJson: [],
+							},
+						]),
 					}),
 				}),
 			}),
+			update: jest.fn(),
 		}
 		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
 
 		await expect(service.createLink({ id: "form-1" }, "sales-user")).rejects.toBeInstanceOf(
 			BadRequestException
 		)
+		expect(tx.update).not.toHaveBeenCalled()
 	})
 
 	it("binds a token-authorized PDF upload to the resolved prepared form and returns safe metadata", async () => {
