@@ -114,6 +114,8 @@ export class DoconchainProjectProvisionService {
 		creatorAsViewer?: boolean
 		/** Password for the completed signed PDF (DocOnChain `document_password`). */
 		documentPassword?: string
+		/** Session Personal vs Firm — firm DocOnChain branding only when `"firm"`. */
+		activeContext?: "personal" | "firm" | null
 	}): Promise<DoconchainProjectCreateResult> {
 		const [fileRow] = await db
 			.select({ mime: fileObjects.mime, sizeBytes: fileObjects.sizeBytes })
@@ -201,6 +203,7 @@ export class DoconchainProjectProvisionService {
 			allowOrgFallback: false,
 			preferGenerated: true,
 			allowMock: devMock || !this.dc.isConfigured(),
+			activeContext: args.activeContext,
 		}
 		/** New Initiate Signing / meeting project create — mint once for the session (DB upsert). */
 		const remintForSigningSession =
@@ -217,6 +220,7 @@ export class DoconchainProjectProvisionService {
 				firstName: enp.firstName?.trim() ?? "",
 				lastName: enp.lastName?.trim() ?? "",
 				force,
+				activeContext: args.activeContext,
 			})
 			membershipEnsured = true
 		}

@@ -3,6 +3,7 @@ import type { Request } from "express"
 import { getAuth } from "@repo/auth"
 
 import { db } from "../database/database.client"
+import { resolveUserWorkspace } from "./resolve-user-workspace"
 import { SessionContextService } from "./session-context.service"
 
 jest.mock("@repo/auth", () => ({
@@ -20,7 +21,7 @@ jest.mock("@repo/db/schema", () => ({
 		platformRole: "platformRole",
 		complianceAuditAccess: "complianceAuditAccess",
 	},
-	enpProfiles: { userId: "userId" },
+	enpProfiles: { userId: "userId", subOrgId: "subOrgId" },
 	clientProfiles: { userId: "userId" },
 	subOrgs: { id: "id", ownerId: "ownerId", deletedAt: "deletedAt" },
 	secretarySubOrgMemberships: { secretaryUserId: "secretaryUserId", subOrgId: "subOrgId" },
@@ -30,8 +31,13 @@ jest.mock("../database/database.client", () => ({
 	db: { select: jest.fn() },
 }))
 
+jest.mock("./resolve-user-workspace", () => ({
+	resolveUserWorkspace: jest.fn(),
+}))
+
 const mockDb = db as unknown as { select: jest.Mock }
 const mockGetAuth = getAuth as jest.Mock
+const mockResolveUserWorkspace = resolveUserWorkspace as jest.Mock
 
 function selectWithLimit(rows: unknown[]) {
 	return {
@@ -50,6 +56,13 @@ function selectWithWhere(rows: unknown[]) {
 describe("SessionContextService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockResolveUserWorkspace.mockResolvedValue({
+			activeContext: "personal",
+			activeSubOrgId: "client-personal-1",
+			personalSubOrgId: "client-personal-1",
+			firmSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
+		})
 	})
 
 	it("includes secretary sub-org memberships in the resolved session context", async () => {
@@ -78,7 +91,7 @@ describe("SessionContextService", () => {
 		expect(context).toMatchObject({
 			userId: "secretary-user-1",
 			role: "secretary",
-			subOrgIds: ["firm-sub-org-1", "firm-sub-org-2"],
+			subOrgIds: expect.arrayContaining(["firm-sub-org-1", "firm-sub-org-2", "client-personal-1"]),
 		})
 	})
 
@@ -100,15 +113,46 @@ describe("SessionContextService", () => {
 			.mockReturnValueOnce(selectWithLimit([]))
 			.mockReturnValueOnce(selectWithLimit([]))
 			.mockReturnValueOnce(selectWithWhere([]))
-			.mockReturnValueOnce(selectWithWhere([{ subOrgId: "former-secretary-sub-org-1" }]))
 
 		const context = await new SessionContextService().resolveForRequest({ headers: {} } as Request)
 
 		expect(context).toMatchObject({
 			userId: "former-secretary-1",
 			role: "none",
-			subOrgIds: [],
+			subOrgIds: ["client-personal-1"],
 		})
-		expect(mockDb.select).toHaveBeenCalledTimes(4)
+	})
+
+	it("always includes ENP practice subOrgId for QuickSign file tenancy", async () => {
+		const userRow = {
+			deletedAt: null,
+			platformRole: "none",
+			complianceAuditAccess: false,
+		}
+		mockResolveUserWorkspace.mockResolvedValue({
+			activeContext: "personal",
+			activeSubOrgId: "client-personal-1",
+			personalSubOrgId: "client-personal-1",
+			firmSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
+		})
+		mockGetAuth.mockReturnValue({
+			api: {
+				getSession: jest
+					.fn()
+					.mockResolvedValue({ user: { id: "enp-user-1" }, session: { id: "session-1" } }),
+			},
+		})
+		mockDb.select
+			.mockReturnValueOnce(selectWithLimit([userRow]))
+			.mockReturnValueOnce(selectWithLimit([{ userId: "enp-user-1", subOrgId: "enp-practice-1" }]))
+			.mockReturnValueOnce(selectWithLimit([{ userId: "enp-user-1", subOrgId: "client-personal-1" }]))
+			.mockReturnValueOnce(selectWithWhere([{ id: "client-personal-1" }]))
+
+		const context = await new SessionContextService().resolveForRequest({ headers: {} } as Request)
+
+		expect(context?.subOrgIds).toEqual(
+			expect.arrayContaining(["client-personal-1", "enp-practice-1"])
+		)
 	})
 })

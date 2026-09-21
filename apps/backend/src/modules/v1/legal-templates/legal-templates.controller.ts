@@ -29,6 +29,9 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 		role: "none",
 		subOrgIds: [],
 		complianceAuditAccess: false,
+	activeContext: "personal" as const,
+	activeSubOrgId: null,
+	availableContexts: { personal: true, firm: null },
 	}
 }
 

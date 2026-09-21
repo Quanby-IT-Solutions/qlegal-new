@@ -34,9 +34,11 @@ import {
 import { AttestationTemplateProfileCard } from "./attestation-template-profile-card"
 import { DailyLivenessCard } from "./daily-liveness-card"
 import { EditableCard } from "./editable-card"
+import { EnpAvailabilityCalendarCard } from "./enp-availability-calendar-card"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { EnpProfileHero } from "./enp-profile-hero"
+import { EnpReviewsCard } from "./enp-reviews-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { NotarialCredentialField } from "./notarial-credential-field"
 import { ProfileDatePicker } from "./profile-date-picker"
@@ -931,6 +933,7 @@ export function ProfilePageContent({
 					<div className="min-w-0 space-y-5">
 						{personalInformationCard}
 						{notarialCredentialsCard}
+						<EnpAvailabilityCalendarCard />
 						<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
 							<AttestationTemplateProfileCard />
 						</div>
@@ -944,6 +947,7 @@ export function ProfilePageContent({
 						{profile.dailyLivenessRequired ? (
 							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
 						) : null}
+						<EnpReviewsCard />
 						<div id={tourAnchors.profileDocumentTypes} className="scroll-mt-24">
 							<EnpDocumentTypesCard />
 						</div>

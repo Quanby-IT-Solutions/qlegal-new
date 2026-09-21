@@ -1,6 +1,7 @@
-export type BookAppointmentTab = "uploads" | "appointments" | "ien-signing"
+export type BookAppointmentTab = "uploads" | "find-notary" | "appointments" | "ien-signing"
 
 export function bookAppointmentTabFromParam(value: string | null): BookAppointmentTab {
+	if (value === "find-notary") return "find-notary"
 	if (value === "appointments") return "appointments"
 	if (value === "ien-signing") return "ien-signing"
 	return "uploads"

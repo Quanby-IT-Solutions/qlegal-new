@@ -57,6 +57,10 @@ interface PrincipalUploadDocumentFormProps {
 	onSubmitted?: () => void
 	/** When set (e.g. from an independent ENP invite QR), uploads go only to this notary. */
 	lockedEnp?: { id: string; displayName: string } | null
+	/** Prefill from Find a Notary open-slot selection (ISO datetime). */
+	initialScheduledAtIso?: string | null
+	/** Find a Notary booking — lock to consultation + remote (REN). */
+	lockConsultationRen?: boolean
 }
 
 function SectionHeading({
@@ -87,6 +91,8 @@ export function PrincipalUploadDocumentForm({
 	onCancel,
 	onSubmitted,
 	lockedEnp = null,
+	initialScheduledAtIso = null,
+	lockConsultationRen = false,
 }: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
 	const { currentTour, isNextStepVisible, closeNextStep } = useNextStep()
@@ -95,7 +101,9 @@ export function PrincipalUploadDocumentForm({
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const isFirmClient = Boolean(profile?.firmBranding)
 	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
-	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(null)
+	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(() =>
+		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
+	)
 
 	const targetEnpId = lockedEnp?.id ?? notary?.id ?? null
 	const requiresNotaryPick = isFirmClient && !lockedEnp
@@ -103,8 +111,14 @@ export function PrincipalUploadDocumentForm({
 	const requiresOfflineSchedule = selectedEnpOffline
 
 	React.useEffect(() => {
+		const next = initialScheduledAtIso?.trim() || null
+		setScheduledSlotIso(next)
+	}, [initialScheduledAtIso, lockedEnp?.id])
+
+	React.useEffect(() => {
+		if (lockedEnp) return
 		setScheduledSlotIso(null)
-	}, [notary?.id, notary?.isOnline])
+	}, [notary?.id, notary?.isOnline, lockedEnp])
 
 	/** Keep selected notary presence in sync with directory polls. */
 	const directoryQ = useNotaryDirectoryQuery({})
@@ -127,8 +141,25 @@ export function PrincipalUploadDocumentForm({
 	}, [closeNextStep, currentTour, isNextStepVisible, kycVerified, profile])
 
 	const [appointmentPurpose, setAppointmentPurpose] =
-		React.useState<WizardAppointmentPurpose>("notarization")
-	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
+		React.useState<WizardAppointmentPurpose>(
+			lockConsultationRen ? "consultation" : "notarization"
+		)
+	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(
+		lockConsultationRen ? "remote" : null
+	)
+
+	React.useEffect(() => {
+		if (!lockConsultationRen) return
+		setAppointmentPurpose("consultation")
+		setSessionMode("remote")
+	}, [lockConsultationRen])
+
+	/** Consultation is REN-only — keep session mode in sync when purpose changes. */
+	React.useEffect(() => {
+		if (appointmentPurpose !== "consultation") return
+		if (sessionMode !== "remote") setSessionMode("remote")
+	}, [appointmentPurpose, sessionMode])
+
 	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
 	const [highlightRecording, setHighlightRecording] = React.useState(false)
 	const recordingNudgeShownRef = React.useRef(false)
@@ -230,7 +261,7 @@ export function PrincipalUploadDocumentForm({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
 				})),
-				proposedSlots: requiresOfflineSchedule && scheduledSlotIso ? [scheduledSlotIso] : [],
+				proposedSlots: scheduledSlotIso ? [scheduledSlotIso] : [],
 				...(uploadLimitPaymentIntentId ? { uploadLimitPaymentIntentId } : {}),
 			})
 			// Close immediately after create resolves — do not wait on navigation compile.
@@ -303,13 +334,18 @@ export function PrincipalUploadDocumentForm({
 				<UploadModeSection
 					appointmentPurpose={appointmentPurpose}
 					sessionMode={sessionMode}
+					lockedToConsultationRen={lockConsultationRen}
 					onAppointmentPurposeChange={purpose => {
+						if (lockConsultationRen) return
 						setAppointmentPurpose(purpose)
+						setSessionMode(purpose === "consultation" ? "remote" : null)
 						setClientRecordingRequested(false)
 						setHighlightRecording(false)
 						recordingNudgeShownRef.current = false
 					}}
 					onSessionModeChange={mode => {
+						if (lockConsultationRen) return
+						if (appointmentPurpose === "consultation" && mode !== "remote") return
 						setSessionMode(mode)
 						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
 						setHighlightRecording(false)

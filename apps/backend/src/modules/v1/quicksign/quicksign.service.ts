@@ -183,13 +183,16 @@ export class QuicksignService {
 	) {}
 
 	private async resolveSubOrgIds(ctx: QlegalSessionContext): Promise<string[]> {
-		if (ctx.subOrgIds?.length) return ctx.subOrgIds
 		const [enp] = await db
 			.select({ subOrgId: enpProfiles.subOrgId })
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, ctx.userId))
 			.limit(1)
-		return enp ? [enp.subOrgId] : []
+		const practiceId = enp?.subOrgId?.trim() || null
+		const fromCtx = (ctx.subOrgIds ?? []).map(id => id.trim()).filter(Boolean)
+		if (!fromCtx.length) return practiceId ? [practiceId] : []
+		if (practiceId && !fromCtx.includes(practiceId)) return [...fromCtx, practiceId]
+		return fromCtx
 	}
 
 	private async assertEnp(ctx: QlegalSessionContext | null): Promise<QlegalSessionContext> {
@@ -1085,6 +1088,7 @@ export class QuicksignService {
 					stampLayout: (input.signingMode ?? "live") === "pre_signed" ? "presigned" : "live",
 					signingMode: input.signingMode ?? "live",
 					documentPassword: input.documentPassword,
+					activeContext: ctx.activeContext,
 				}
 			)
 			const signingMode = input.signingMode ?? "live"
@@ -1260,6 +1264,7 @@ export class QuicksignService {
 						stampLayout: "live",
 						signingMode: "live",
 						appointmentId: linkedAppointmentId,
+						activeContext: ctx.activeContext,
 					}
 				)
 				uuid = created.uuid
@@ -1344,6 +1349,7 @@ export class QuicksignService {
 					signingMode: row.signingMode,
 					appointmentId: row.appointmentId,
 					documentPassword: row.documentPassword ?? undefined,
+					activeContext: ctx.activeContext,
 				}
 			)
 			const [updated] = await db
@@ -1410,6 +1416,7 @@ export class QuicksignService {
 						appointmentId: row.appointmentId,
 						creatorAsViewer: false,
 						documentPassword: row.documentPassword ?? undefined,
+						activeContext: ctx.activeContext,
 					}
 				)
 				projectUuid = created.uuid
@@ -1987,7 +1994,11 @@ export class QuicksignService {
 				ctx.userId,
 				subOrgIds,
 				"quicksign.initiateSigningProject",
-				{ sessionMode: "in_person", preSignedEnpOnly: isPreSigned }
+				{
+					sessionMode: "in_person",
+					preSignedEnpOnly: isPreSigned,
+					activeContext: ctx.activeContext,
+				}
 			)
 			const [updated] = await db
 				.select()
@@ -2097,6 +2108,7 @@ export class QuicksignService {
 			generateDoconchainPlotLink(this.dc, {
 				projectUuid: uuid,
 				projectOwnerEmail: enp.email,
+				activeContext: ctx.activeContext,
 			})
 
 		try {
@@ -2135,6 +2147,7 @@ export class QuicksignService {
 						{
 							sessionMode: row.appointmentId ? undefined : "in_person",
 							preSignedEnpOnly: isPreSigned,
+							activeContext: ctx.activeContext,
 						}
 					)
 				}
@@ -2162,6 +2175,7 @@ export class QuicksignService {
 						{
 							sessionMode: row.appointmentId ? undefined : "in_person",
 							preSignedEnpOnly: isPreSigned,
+							activeContext: ctx.activeContext,
 						}
 					)
 				}
@@ -2205,7 +2219,11 @@ export class QuicksignService {
 		enpUserId: string,
 		subOrgIds: string[],
 		logContext: "quicksign.initiateSigningProject" | "quicksign.recreateForPlot",
-		opts?: { sessionMode?: AppointmentSessionMode; preSignedEnpOnly?: boolean }
+		opts?: {
+			sessionMode?: AppointmentSessionMode
+			preSignedEnpOnly?: boolean
+			activeContext?: "personal" | "firm" | null
+		}
 	): Promise<string> {
 		const { uuid, documentPassword } = await createDoconchainProjectWithEnbStamp(
 			this.registry,
@@ -2223,6 +2241,7 @@ export class QuicksignService {
 				// Match REN meeting: ENP is a Signer on the project (not Viewer/creator-only).
 				creatorAsViewer: false,
 				documentPassword: row.documentPassword ?? undefined,
+				activeContext: opts?.activeContext,
 			}
 		)
 

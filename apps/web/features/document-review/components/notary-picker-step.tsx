@@ -5,7 +5,7 @@ import * as React from "react"
 import type { NotaryDirectoryEntry } from "@repo/contracts"
 
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
-import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Card } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
@@ -104,6 +104,7 @@ export function NotaryPickerStep({
 							>
 								<div className="flex items-start gap-3">
 									<Avatar className="size-9 shrink-0">
+										{n.avatarUrl ? <AvatarImage src={n.avatarUrl} alt="" /> : null}
 										<AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
 											{getInitials(n.firstName, n.lastName)}
 										</AvatarFallback>

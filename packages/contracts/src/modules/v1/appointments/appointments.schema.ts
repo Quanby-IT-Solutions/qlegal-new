@@ -809,6 +809,8 @@ export const NotaryDirectoryEntrySchema = z.object({
 	reviewCount: z.number().int().nonnegative(),
 	/** Live presence from WebSocket heartbeat (within 3 minutes). */
 	isOnline: z.boolean(),
+	/** Profile photo from the user account when set. */
+	avatarUrl: z.string().nullable(),
 })
 
 /** Firm client: list bookable open slots for an offline firm ENP. */

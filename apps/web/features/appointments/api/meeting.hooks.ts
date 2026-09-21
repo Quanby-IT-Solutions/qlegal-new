@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/rea
 import type {
 	AppointmentAttachment,
 	CreateMeetingPaymentResult,
+	MeetingClientKycId,
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
 	MeetingEnpKycId,
@@ -525,6 +526,20 @@ export function useMeetingEnpKycIdQuery(
 ) {
 	return useQuery<MeetingEnpKycId>({
 		...api.session.getMeetingEnpKycId.queryOptions({
+			input: { meetingId: meetingId ?? "__skip__" },
+		}),
+		enabled: Boolean(meetingId) && (options?.enabled ?? true),
+		staleTime: 60_000,
+	})
+}
+
+/** Client government ID images for ENP in-meeting document preview (ENP/secretary only). */
+export function useMeetingClientKycIdQuery(
+	meetingId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery<MeetingClientKycId>({
+		...api.session.getMeetingClientKycId.queryOptions({
 			input: { meetingId: meetingId ?? "__skip__" },
 		}),
 		enabled: Boolean(meetingId) && (options?.enabled ?? true),

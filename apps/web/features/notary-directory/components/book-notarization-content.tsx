@@ -23,6 +23,7 @@ import {
 } from "@/features/notary-directory/lib/book-appointment-tabs"
 
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
+import { FindNotaryContent } from "./find-notary-content"
 
 export function BookNotarizationContent() {
 	const router = useRouter()
@@ -65,8 +66,9 @@ export function BookNotarizationContent() {
 				className="w-full space-y-4"
 			>
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-					<TabsList className="h-auto w-full max-w-lg flex-wrap justify-start sm:w-auto">
+					<TabsList className="h-auto w-full max-w-2xl flex-wrap justify-start sm:w-auto">
 						<TabsTrigger value="uploads">Uploads</TabsTrigger>
+						<TabsTrigger value="find-notary">Find a Notary</TabsTrigger>
 						<TabsTrigger id={tourAnchors.sidebarAppointments} value="appointments">
 							Appointments
 						</TabsTrigger>
@@ -83,6 +85,10 @@ export function BookNotarizationContent() {
 
 				<TabsContent value="uploads" className="mt-0">
 					<DocumentReviewsContent showBookNotarizationActions />
+				</TabsContent>
+
+				<TabsContent value="find-notary" className="mt-0">
+					<FindNotaryContent />
 				</TabsContent>
 
 				<TabsContent value="appointments" className="mt-0">

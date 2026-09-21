@@ -649,3 +649,21 @@ export const MeetingEnpKycIdSchema = z.object({
 
 export type MeetingEnpKycImage = z.infer<typeof MeetingEnpKycImageSchema>
 export type MeetingEnpKycId = z.infer<typeof MeetingEnpKycIdSchema>
+
+/** Short-lived signed download for a client KYC ID scan (ENP meeting document preview). */
+export const MeetingClientKycImageSchema = z.object({
+	fileObjectId: z.string(),
+	contentType: z.string(),
+	url: z.string().min(1),
+	expiresInSeconds: z.number().int().positive(),
+})
+
+export const MeetingClientKycIdSchema = z.object({
+	clientName: z.string(),
+	governmentIdType: z.string().nullable(),
+	front: MeetingClientKycImageSchema.nullable(),
+	back: MeetingClientKycImageSchema.nullable(),
+})
+
+export type MeetingClientKycImage = z.infer<typeof MeetingClientKycImageSchema>
+export type MeetingClientKycId = z.infer<typeof MeetingClientKycIdSchema>

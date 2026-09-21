@@ -40,6 +40,14 @@ const PURPOSE = "wallet_topup" as const
 
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
 
+function requireActiveWorkspaceSubOrgId(ctx: QlegalSessionContext): string {
+	const id = ctx.activeSubOrgId?.trim()
+	if (!id) {
+		throw new ORPCError("BAD_REQUEST", { message: "No active workspace" })
+	}
+	return id
+}
+
 function isValidTopUpAmountPhp(amountPhp: number): boolean {
 	const n = Math.floor(Number(amountPhp) || 0)
 	if (n < WALLET_TOPUP_MIN_PHP || n > WALLET_TOPUP_MAX_PHP) return false
@@ -135,6 +143,7 @@ export class WalletTopUpService {
 						simulatedDev: true,
 						paymentOptionCode: "DEV_SKIP",
 						paymentBrandLabel: "Dev simulate (no charge)",
+						workspaceSubOrgId: requireActiveWorkspaceSubOrgId(ctx),
 					},
 					createdAt: now,
 					updatedAt: now,
@@ -194,6 +203,8 @@ export class WalletTopUpService {
 				)
 			)
 
+		const workspaceSubOrgId = requireActiveWorkspaceSubOrgId(ctx)
+
 		const [intent] = await db
 			.insert(paymentIntents)
 			.values({
@@ -204,6 +215,7 @@ export class WalletTopUpService {
 				description: `QLegal Wallet top-up · ₱${amountPhp}`,
 				purpose: PURPOSE,
 				provider: "tlpe",
+				metadata: { workspaceSubOrgId },
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -235,6 +247,7 @@ export class WalletTopUpService {
 					...(tlpeExternalId ? { externalId: tlpeExternalId } : {}),
 					status: "processing",
 					metadata: {
+						workspaceSubOrgId,
 						checkoutUrl: tlpeResult.link,
 						merchantReferenceId: intent.id,
 						...(tlpeGatewayId ? { tlpeTransactionId: tlpeGatewayId } : {}),
@@ -308,7 +321,10 @@ export class WalletTopUpService {
 		}
 
 		const meta = paymentMetadata(intent)
-		const availableBalancePhp = await this.wallet.loadAvailableBalancePhp(ctx.userId)
+		const availableBalancePhp = await this.wallet.loadAvailableBalancePhp(
+			ctx.userId,
+			ctx.activeSubOrgId
+		)
 		return {
 			paymentIntentId: intent.id,
 			status: intent.status,

@@ -36,6 +36,8 @@ export function TourCard({
 		const frame = window.requestAnimationFrame(runClamp)
 		// NextStep uses a spring (~450ms) before the card settles.
 		const settleTimer = window.setTimeout(runClamp, 480)
+		// Tall spotlight targets can settle later after smooth scroll.
+		const lateClampTimer = window.setTimeout(runClamp, 750)
 		window.addEventListener("resize", runClamp)
 		window.addEventListener("orientationchange", runClamp)
 
@@ -46,6 +48,7 @@ export function TourCard({
 		return () => {
 			window.cancelAnimationFrame(frame)
 			window.clearTimeout(settleTimer)
+			window.clearTimeout(lateClampTimer)
 			window.removeEventListener("resize", runClamp)
 			window.removeEventListener("orientationchange", runClamp)
 			observer?.disconnect()

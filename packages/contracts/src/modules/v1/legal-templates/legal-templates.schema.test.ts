@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest"
 
 import { BOUNDED_JSON_RECORD_MAX_KEYS } from "../shared/schemas.js"
 import {
+	allowedDefaultTemplateIds,
+	BASIC_DEFAULT_TEMPLATE_IDS,
+	BASIC_DEFAULT_TEMPLATE_LIMIT,
 	BuiltInTemplateIdSchema,
+	defaultTemplateLimit,
+	FIRM_DEFAULT_TEMPLATE_IDS,
+	FIRM_DEFAULT_TEMPLATE_LIMIT,
 	LegalTemplateFieldSchema,
 	LegalTemplateFieldsUpsertRequestSchema,
 	LegalTemplateFieldUpsertSchema,
@@ -45,6 +51,22 @@ describe("TemplateIdSchema", () => {
 			expect(TemplateIdSchema.parse(templateId)).toBe(templateId)
 			expect(BuiltInTemplateIdSchema.parse(templateId)).toBe(templateId)
 		}
+	})
+})
+
+describe("default template entitlements", () => {
+	it("exposes 3 basic and 10 firm default template ids", () => {
+		expect(BASIC_DEFAULT_TEMPLATE_IDS).toHaveLength(BASIC_DEFAULT_TEMPLATE_LIMIT)
+		expect(FIRM_DEFAULT_TEMPLATE_IDS).toHaveLength(FIRM_DEFAULT_TEMPLATE_LIMIT)
+		expect(BASIC_DEFAULT_TEMPLATE_LIMIT).toBe(3)
+		expect(FIRM_DEFAULT_TEMPLATE_LIMIT).toBe(10)
+		expect(defaultTemplateLimit(false)).toBe(3)
+		expect(defaultTemplateLimit(true)).toBe(10)
+		expect(allowedDefaultTemplateIds(false)).toEqual([...BASIC_DEFAULT_TEMPLATE_IDS])
+		expect(allowedDefaultTemplateIds(true)).toEqual([...FIRM_DEFAULT_TEMPLATE_IDS])
+		expect(BASIC_DEFAULT_TEMPLATE_IDS.every(id => FIRM_DEFAULT_TEMPLATE_IDS.includes(id))).toBe(
+			true
+		)
 	})
 })
 

@@ -99,6 +99,9 @@ function adminCtx(subOrgId: string, userId = "admin-1"): QlegalSessionContext {
 		role: "sub_org_admin",
 		subOrgIds: [subOrgId],
 		complianceAuditAccess: false,
+	activeContext: "personal" as const,
+	activeSubOrgId: null,
+	availableContexts: { personal: true, firm: null },
 	}
 }
 
@@ -480,7 +483,11 @@ describe("SubOrgTokensService", () => {
 			)
 			expect(creditEnp).toHaveBeenCalledWith(
 				expect.anything(),
-				expect.objectContaining({ userId: "enp-1", creditTokens: 10 })
+				expect.objectContaining({
+					userId: "enp-1",
+					workspaceSubOrgId: "org-a",
+					creditTokens: 10,
+				})
 			)
 			expect(result).toEqual({
 				ok: true,

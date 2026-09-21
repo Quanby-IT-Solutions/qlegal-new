@@ -16,6 +16,7 @@ import { qlegalRoleFromProfiles } from "@/modules/v1/auth-profile/lib/effective-
 
 import { db } from "../database/database.client"
 import type { QlegalRole, QlegalSessionContext } from "./qlegal-session.types"
+import { resolveUserWorkspace } from "./resolve-user-workspace"
 
 const requestContextCache = new WeakMap<Request, QlegalSessionContext | null | undefined>()
 
@@ -56,6 +57,9 @@ export class SessionContextService {
 		}
 		const userId = session?.user?.id
 		const sessionId = (session as { session?: { id?: string } } | null)?.session?.id
+		const sessionActiveWorkspace = (
+			session as { session?: { activeWorkspace?: string | null } } | null
+		)?.session?.activeWorkspace
 		if (!userId || !sessionId) {
 			return null
 		}
@@ -120,36 +124,39 @@ export class SessionContextService {
 				role: "none",
 				subOrgIds: [],
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
+				activeContext: "personal" as const,
+				activeSubOrgId: null,
+				availableContexts: { personal: true, firm: null },
 			}
 		}
 		const enpRow = enpRows[0]
 		const clientRow = clientRows[0]
 
-		const subOrgIdSet = new Set<string>()
-		for (const r of ownedRows) {
-			subOrgIdSet.add(r.id)
-		}
-		for (const r of secretaryMembershipRows) {
-			subOrgIdSet.add(r.subOrgId)
-		}
-		if (enpRow?.subOrgId) {
-			subOrgIdSet.add(enpRow.subOrgId)
-		}
-		if (clientRow?.subOrgId) {
-			subOrgIdSet.add(clientRow.subOrgId)
-		}
-		if (clientRow?.firmSubOrgId) {
-			subOrgIdSet.add(clientRow.firmSubOrgId)
-		}
-
 		const role: QlegalRole = qlegalRoleFromProfiles(userRow.platformRole, enpRow, clientRow)
+
+		const workspace = await resolveUserWorkspace(
+			userId,
+			sessionActiveWorkspace === "personal" || sessionActiveWorkspace === "firm"
+				? sessionActiveWorkspace
+				: null
+		)
+
+		// Active workspace + owned/secretary orgs, plus ENP practice org for qs_original tenancy.
+		const scopedSubOrgIds = new Set<string>()
+		for (const r of ownedRows) scopedSubOrgIds.add(r.id)
+		for (const r of secretaryMembershipRows) scopedSubOrgIds.add(r.subOrgId)
+		if (workspace.activeSubOrgId) scopedSubOrgIds.add(workspace.activeSubOrgId)
+		if (enpRow?.subOrgId) scopedSubOrgIds.add(enpRow.subOrgId)
 
 		return {
 			userId,
 			sessionId,
 			role,
-			subOrgIds: [...subOrgIdSet],
+			subOrgIds: [...scopedSubOrgIds],
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
+			activeContext: workspace.activeContext,
+			activeSubOrgId: workspace.activeSubOrgId,
+			availableContexts: workspace.availableContexts,
 		}
 	}
 }

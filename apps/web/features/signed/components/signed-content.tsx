@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { ArrowDown01Icon, File01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -14,6 +16,7 @@ import {
 	CollapsibleTrigger,
 } from "@/core/components/ui/collapsible"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
@@ -23,11 +26,17 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import {
 	useRequestCertifiedTrueCopyMutation,
+	useRequestVoidDocumentMutation,
 	useSignedCtcPaymentReturnFromAltPayNet,
 	useSignedDocumentsQuery,
 } from "../api/signed.hooks"
 import { defaultRequesterAddress, defaultRequesterName, RequestCtcModal } from "./request-ctc-modal"
-import { CtcStatusBadge, SignedDocumentActions } from "./signed-document-actions"
+import { RequestVoidDialog } from "./request-void-dialog"
+import {
+	CtcStatusBadge,
+	SignedDocumentActions,
+	VoidRequestStatusBadge,
+} from "./signed-document-actions"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const signedApi = orpc as any
@@ -90,7 +99,9 @@ export function SignedContent() {
 	useSignedCtcPaymentReturnFromAltPayNet()
 	const listQ = useSignedDocumentsQuery(Boolean(isClient && !profileQ.isPending))
 	const requestCtc = useRequestCertifiedTrueCopyMutation()
+	const requestVoid = useRequestVoidDocumentMutation()
 	const [ctcTarget, setCtcTarget] = React.useState<SignedDocument | null>(null)
+	const [voidTarget, setVoidTarget] = React.useState<SignedDocument | null>(null)
 
 	React.useEffect(() => {
 		if (!isClient) return
@@ -143,6 +154,21 @@ export function SignedContent() {
 		}
 	}
 
+	async function submitVoidRequest(reason: string) {
+		if (!voidTarget) return
+		try {
+			await requestVoid.mutateAsync({
+				appointmentId: voidTarget.appointmentId,
+				documentFileId: voidTarget.documentFileId,
+				reason,
+			})
+			toast.success("Void request sent to your notary.")
+			setVoidTarget(null)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not submit your void request."))
+		}
+	}
+
 	if (profileQ.isPending) {
 		return (
 			<Card>
@@ -192,9 +218,9 @@ export function SignedContent() {
 	}
 
 	return (
-		<div className="space-y-3">
-			<div className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
-				<p className="text-muted-foreground">
+		<div className="space-y-4">
+			<div className="bg-muted/30 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
+				<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
 					Request a certified true copy for each document you need. View and download unlock after
 					your notary approves. Online payments are collected on this page before access is granted.
 				</p>
@@ -202,62 +228,12 @@ export function SignedContent() {
 			</div>
 
 			{grouped.map(group => (
-				<Collapsible key={group.appointmentId} defaultOpen>
-					<Card>
-						<CollapsibleTrigger className="hover:bg-muted/40 flex w-full items-start justify-between gap-3 rounded-t-xl px-4 py-4 text-left transition-colors">
-							<div className="min-w-0 space-y-1">
-								<p className="text-sm font-medium">
-									{NOTARIZATION_TYPE_LABELS[group.notarizationType] ?? group.notarizationType}
-								</p>
-								<p className="text-muted-foreground text-xs">
-									ENP: {group.enpName} · {formatCompletedAt(group.completedAt)}
-								</p>
-							</div>
-							<div className="flex shrink-0 flex-col items-end gap-2">
-								<Badge variant="secondary" className="text-[10px]">
-									{group.documents.length} document
-									{group.documents.length === 1 ? "" : "s"}
-								</Badge>
-								{group.appointmentKind === "quicksign" ? (
-									<Badge variant="outline" className="text-[10px]">
-										QuickSign
-									</Badge>
-								) : null}
-							</div>
-						</CollapsibleTrigger>
-						<CollapsibleContent>
-							<CardContent className="border-t pt-0 pb-4">
-								<ul className="divide-border divide-y">
-									{group.documents.map(doc => (
-										<li
-											key={doc.id}
-											className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between"
-										>
-											<div className="min-w-0 flex-1 space-y-1">
-												{doc.ctcRequest ? <CtcStatusBadge ctc={doc.ctcRequest} /> : null}
-												<p className="text-sm leading-snug font-medium break-words">
-													{doc.documentTitle}
-												</p>
-												{doc.documentType ? (
-													<p className="text-muted-foreground text-xs">{doc.documentType}</p>
-												) : null}
-											</div>
-											<div className="shrink-0 sm:max-w-[min(100%,20rem)]">
-												<SignedDocumentActions
-													appointmentId={doc.appointmentId}
-													documentFileId={doc.documentFileId}
-													documentTitle={doc.documentTitle}
-													ctcRequest={doc.ctcRequest}
-													onRequestCertifiedTrueCopy={() => setCtcTarget(doc)}
-												/>
-											</div>
-										</li>
-									))}
-								</ul>
-							</CardContent>
-						</CollapsibleContent>
-					</Card>
-				</Collapsible>
+				<SignedSessionCard
+					key={group.appointmentId}
+					group={group}
+					onRequestCtc={doc => setCtcTarget(doc)}
+					onRequestVoid={doc => setVoidTarget(doc)}
+				/>
 			))}
 
 			<RequestCtcModal
@@ -273,6 +249,117 @@ export function SignedContent() {
 				isSubmitting={requestCtc.isPending}
 				onSubmit={submitCtcRequest}
 			/>
+
+			<RequestVoidDialog
+				open={Boolean(voidTarget)}
+				onOpenChange={open => !open && setVoidTarget(null)}
+				documentTitle={voidTarget?.documentTitle ?? ""}
+				enpName={voidTarget?.enpName ?? "your notary"}
+				isSubmitting={requestVoid.isPending}
+				onSubmit={reason => void submitVoidRequest(reason)}
+			/>
 		</div>
+	)
+}
+
+function SignedSessionCard({
+	group,
+	onRequestCtc,
+	onRequestVoid,
+}: {
+	group: GroupedSigned
+	onRequestCtc: (doc: SignedDocument) => void
+	onRequestVoid: (doc: SignedDocument) => void
+}) {
+	const [open, setOpen] = React.useState(true)
+	const typeLabel = NOTARIZATION_TYPE_LABELS[group.notarizationType] ?? group.notarizationType
+
+	return (
+		<Collapsible open={open} onOpenChange={setOpen}>
+			<Card className="overflow-hidden shadow-none">
+				<CollapsibleTrigger className="hover:bg-muted/30 flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors sm:px-5">
+					<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
+						<HugeiconsIcon icon={File01Icon} className="size-4" strokeWidth={2} aria-hidden />
+					</div>
+					<div className="min-w-0 flex-1 space-y-1">
+						<div className="flex flex-wrap items-center gap-2">
+							<p className="text-sm font-semibold tracking-tight">{typeLabel}</p>
+							{group.appointmentKind === "quicksign" ? (
+								<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-medium">
+									QuickSign
+								</Badge>
+							) : null}
+							<Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">
+								{group.documents.length}{" "}
+								{group.documents.length === 1 ? "document" : "documents"}
+							</Badge>
+						</div>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							<span className="text-foreground/80 font-medium">{group.enpName}</span>
+							<span className="mx-1.5 opacity-40">·</span>
+							{formatCompletedAt(group.completedAt)}
+						</p>
+					</div>
+					<HugeiconsIcon
+						icon={ArrowDown01Icon}
+						className={cn(
+							"text-muted-foreground size-4 shrink-0 transition-transform duration-200",
+							open && "rotate-180"
+						)}
+						strokeWidth={2}
+						aria-hidden
+					/>
+				</CollapsibleTrigger>
+
+				<CollapsibleContent>
+					<CardContent className="bg-muted/20 space-y-2.5 border-t px-3 pt-3 pb-3 sm:px-4 sm:pb-4">
+						{group.documents.map(doc => (
+							<div
+								key={doc.id}
+								className="bg-background space-y-3 rounded-xl border px-3.5 py-3.5 sm:px-4"
+							>
+								<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+									<div className="min-w-0 flex-1 space-y-2">
+										{(doc.ctcRequest || doc.voidRequest) && (
+											<div className="flex flex-wrap gap-1.5">
+												{doc.ctcRequest ? <CtcStatusBadge ctc={doc.ctcRequest} /> : null}
+												{doc.voidRequest ? (
+													<VoidRequestStatusBadge voidRequest={doc.voidRequest} />
+												) : null}
+											</div>
+										)}
+										<div className="min-w-0 space-y-0.5">
+											<p className="text-sm leading-snug font-medium break-words">
+												{doc.documentTitle}
+											</p>
+											{doc.documentType ? (
+												<p className="text-muted-foreground text-xs">{doc.documentType}</p>
+											) : null}
+											{doc.registryEntryHint ? (
+												<p className="text-muted-foreground font-mono text-[11px]">
+													{doc.registryEntryHint}
+												</p>
+											) : null}
+										</div>
+									</div>
+									<div className="shrink-0 lg:pt-0.5">
+										<SignedDocumentActions
+											appointmentId={doc.appointmentId}
+											documentFileId={doc.documentFileId}
+											documentTitle={doc.documentTitle}
+											ctcRequest={doc.ctcRequest}
+											voidRequest={doc.voidRequest}
+											canRequestVoid={Boolean(doc.registryActId)}
+											onRequestCertifiedTrueCopy={() => onRequestCtc(doc)}
+											onRequestVoid={() => onRequestVoid(doc)}
+										/>
+									</div>
+								</div>
+							</div>
+						))}
+					</CardContent>
+				</CollapsibleContent>
+			</Card>
+		</Collapsible>
 	)
 }
