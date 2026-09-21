@@ -3,6 +3,7 @@ import { z } from "zod"
 import {
 	EnterpriseApplicationCompanyStepSchema,
 	EnterpriseApplicationComplianceStepSchema,
+	EnterpriseApplicationDocumentTypeSchema,
 	EnterpriseApplicationRepresentativesStepSchema,
 	EnterpriseApplicationScopeStepSchema,
 	EnterpriseApplicationTrainingStepSchema,
@@ -175,16 +176,53 @@ export const PublicPreparedEnterpriseFormResolveSchema = z.object({
 	documents: z.array(PreparedEnterpriseDocumentAvailabilitySchema),
 })
 
-export const PublicPreparedEnterpriseFormValuesSchema = PreparedEnterpriseFormValuesSchema.extend({
-	signatureDataUrl: EnterpriseApplicationComplianceStepSchema.shape.signatureDataUrl,
-	acceptedTerms: z.literal(true),
-}).strict()
+export const PublicPreparedEnterpriseFormValuesSchema = PreparedEnterpriseFormValuesSchema.omit({
+	signatoryFullName: true,
+})
+	.extend({
+		signatureDataUrl: EnterpriseApplicationComplianceStepSchema.shape.signatureDataUrl,
+		acceptedTerms: z.literal(true),
+	})
+	.strict()
 
 /** The service authoritatively rejects altered locked or non-editable values. */
 export const PublicPreparedEnterpriseFormSubmitSchema = z.object({
 	token: PublicPreparedEnterpriseTokenSchema,
 	formValues: PublicPreparedEnterpriseFormValuesSchema,
 })
+
+/**
+ * The opaque token is the only form identity accepted from an anonymous
+ * uploader. The service resolves it and binds the PDF to the prepared form.
+ */
+export const PublicPreparedEnterpriseDocumentUploadSchema = z
+	.object({
+		token: PublicPreparedEnterpriseTokenSchema,
+		documentType: EnterpriseApplicationDocumentTypeSchema,
+		fileName: z.string().min(1).max(255),
+		mimeType: z.literal("application/pdf"),
+		sizeBytes: z
+			.number()
+			.int()
+			.min(1)
+			.max(8 * 1024 * 1024),
+		fileBase64: z.string().min(1).max(11_184_812),
+	})
+	.strict()
+
+/** Metadata-only anonymous upload result; never returns document content or IDs. */
+export const PublicPreparedEnterpriseDocumentUploadResultSchema = z
+	.object({
+		documentType: EnterpriseApplicationDocumentTypeSchema,
+		fileName: z.string().min(1).max(255),
+		mimeType: z.literal("application/pdf"),
+		sizeBytes: z
+			.number()
+			.int()
+			.min(1)
+			.max(8 * 1024 * 1024),
+	})
+	.strict()
 
 /** Final submission has no pending sales approval state. */
 export const PublicPreparedEnterpriseFormSubmitResultSchema = z.object({
@@ -207,6 +245,12 @@ export type PublicPreparedEnterpriseFormResolve = z.infer<
 >
 export type PublicPreparedEnterpriseFormSubmit = z.infer<
 	typeof PublicPreparedEnterpriseFormSubmitSchema
+>
+export type PublicPreparedEnterpriseDocumentUpload = z.infer<
+	typeof PublicPreparedEnterpriseDocumentUploadSchema
+>
+export type PublicPreparedEnterpriseDocumentUploadResult = z.infer<
+	typeof PublicPreparedEnterpriseDocumentUploadResultSchema
 >
 export type PublicPreparedEnterpriseFormSubmitResult = z.infer<
 	typeof PublicPreparedEnterpriseFormSubmitResultSchema

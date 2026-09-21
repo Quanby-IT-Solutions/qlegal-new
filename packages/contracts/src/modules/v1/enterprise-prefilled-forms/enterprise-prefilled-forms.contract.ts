@@ -5,6 +5,8 @@ import {
 	CreatePreparedEnterpriseLinkResultSchema,
 	CreatePreparedEnterpriseLinkSchema,
 	PreparedEnterpriseFormManagementSchema,
+	PublicPreparedEnterpriseDocumentUploadResultSchema,
+	PublicPreparedEnterpriseDocumentUploadSchema,
 	PublicPreparedEnterpriseFormResolveSchema,
 	PublicPreparedEnterpriseFormSubmitResultSchema,
 	PublicPreparedEnterpriseFormSubmitSchema,
@@ -87,6 +89,19 @@ export const enterprisePrefilledFormsContract = {
 		})
 		.input(PublicPreparedEnterpriseTokenInputSchema)
 		.output(PublicPreparedEnterpriseFormResolveSchema),
+
+	uploadDocument: oc
+		.route({
+			method: "POST",
+			path: "/enterprise-prepared-forms/{token}/documents",
+			summary: "Upload a missing prepared enterprise form document",
+			description:
+				"Anonymous token-only PDF upload. The server resolves the token and binds the document to its prepared form and declared document type.",
+			tags: ["Prepared Enterprise Forms"],
+			spec: spec => ({ ...spec, security: [] }),
+		})
+		.input(PublicPreparedEnterpriseDocumentUploadSchema)
+		.output(PublicPreparedEnterpriseDocumentUploadResultSchema),
 
 	submit: oc
 		.route({

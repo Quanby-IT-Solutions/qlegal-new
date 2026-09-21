@@ -4,6 +4,8 @@ import {
 	CreatePreparedEnterpriseFormSchema,
 	EnterprisePreparedEditableFieldKeysSchema,
 	EnterprisePreparedFieldKeySchema,
+	PublicPreparedEnterpriseDocumentUploadResultSchema,
+	PublicPreparedEnterpriseDocumentUploadSchema,
 	PublicPreparedEnterpriseFormSubmitSchema,
 	PublicPreparedEnterpriseTokenSchema,
 } from "./enterprise-prefilled-forms.schema.js"
@@ -64,6 +66,85 @@ describe("PublicPreparedEnterpriseFormSubmitSchema", () => {
 					signatureDataUrl: `data:image/png;base64,${"a".repeat(40)}`,
 					acceptedTerms: false,
 				},
+			}).success
+		).toBe(false)
+	})
+
+	it("rejects a caller-supplied replacement signatory name", () => {
+		expect(
+			PublicPreparedEnterpriseFormSubmitSchema.safeParse({
+				token: "a".repeat(32),
+				formValues: {
+					signatoryFullName: "Changed Name",
+					signatureDataUrl: `data:image/png;base64,${"a".repeat(40)}`,
+					acceptedTerms: true,
+				},
+			}).success
+		).toBe(false)
+	})
+
+	it("accepts customer-editable values with signature and terms", () => {
+		expect(
+			PublicPreparedEnterpriseFormSubmitSchema.safeParse({
+				token: "a".repeat(32),
+				formValues: {
+					signatoryCorporateTitle: "Chief Executive Officer",
+					signatureDataUrl: `data:image/png;base64,${"a".repeat(40)}`,
+					acceptedTerms: true,
+				},
+			}).success
+		).toBe(true)
+	})
+})
+
+describe("PublicPreparedEnterpriseDocumentUploadSchema", () => {
+	const validUpload = {
+		token: "a".repeat(32),
+		documentType: "sec_dti_certificate",
+		fileName: "certificate.pdf",
+		mimeType: "application/pdf",
+		sizeBytes: 1024,
+		fileBase64: "JVBERi0xLjQ=",
+	}
+
+	it("accepts a token-bound upload for a required document type", () => {
+		expect(PublicPreparedEnterpriseDocumentUploadSchema.safeParse(validUpload).success).toBe(true)
+	})
+
+	it("rejects unsupported document types", () => {
+		expect(
+			PublicPreparedEnterpriseDocumentUploadSchema.safeParse({
+				...validUpload,
+				documentType: "unrelated_document",
+			}).success
+		).toBe(false)
+	})
+
+	it("rejects caller-supplied internal identifiers", () => {
+		for (const unsafeIdentifier of [
+			"preparedFormId",
+			"stagingId",
+			"tokenHash",
+			"createdByUserId",
+			"salesLeadId",
+		]) {
+			expect(
+				PublicPreparedEnterpriseDocumentUploadSchema.safeParse({
+					...validUpload,
+					[unsafeIdentifier]: "internal-id",
+				}).success
+			).toBe(false)
+		}
+	})
+
+	it("returns only safe document metadata", () => {
+		expect(
+			PublicPreparedEnterpriseDocumentUploadResultSchema.safeParse({
+				documentType: "sec_dti_certificate",
+				fileName: "certificate.pdf",
+				mimeType: "application/pdf",
+				sizeBytes: 1024,
+				contentBase64: "JVBERi0xLjQ=",
 			}).success
 		).toBe(false)
 	})

@@ -56,6 +56,8 @@ export {
 	PreparedEnterpriseFormStatusSchema,
 	PreparedEnterpriseLinkStatusSchema,
 	PreparedEnterpriseFormValuesSchema,
+	PublicPreparedEnterpriseDocumentUploadResultSchema,
+	PublicPreparedEnterpriseDocumentUploadSchema,
 	PublicPreparedEnterpriseFormResolveSchema,
 	PublicPreparedEnterpriseFormSubmitSchema,
 	PublicPreparedEnterpriseFormSubmitResultSchema,
@@ -66,6 +68,8 @@ export type {
 	PreparedEnterpriseFormManagement,
 	PreparedEnterpriseFormValues,
 	PublicPreparedEnterpriseFormResolve,
+	PublicPreparedEnterpriseDocumentUpload,
+	PublicPreparedEnterpriseDocumentUploadResult,
 	PublicPreparedEnterpriseFormSubmit,
 	PublicPreparedEnterpriseFormSubmitResult,
 } from "./modules/v1/enterprise-prefilled-forms/enterprise-prefilled-forms.schema.js"
