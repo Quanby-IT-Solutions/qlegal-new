@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common"
 import { createHash, randomBytes } from "node:crypto"
 import { and, eq, isNull } from "drizzle-orm"
+import { PDFDocument } from "pdf-lib"
 
 import {
 	ENTERPRISE_APPLICATION_DOCUMENT_TYPES,
@@ -34,8 +35,6 @@ import {
 const LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
 const INVALID_LINK_MESSAGE = "Prepared form link not found"
-const PDF_HEADER = "%PDF-"
-const PDF_EOF_MARKER = "%%EOF"
 
 export function hashPreparedEnterpriseToken(token: string): string {
 	return createHash("sha256").update(token).digest("hex")
@@ -261,7 +260,7 @@ export class EnterprisePrefilledFormsService {
 		input: PublicDocumentUploadInput
 	): Promise<PublicPreparedEnterpriseDocumentUploadResult> {
 		const resolved = await this.resolveActiveLink(input.token)
-		const content = this.decodePdf(input.fileBase64, input.sizeBytes)
+		const content = await this.decodePdf(input.fileBase64, input.sizeBytes)
 
 		const [existing] = await db
 			.select({ id: enterpriseApplicationDocuments.id })
@@ -444,7 +443,7 @@ export class EnterprisePrefilledFormsService {
 		}
 	}
 
-	private decodePdf(fileBase64: string, declaredSize: number): Buffer {
+	private async decodePdf(fileBase64: string, declaredSize: number): Promise<Buffer> {
 		if (!/^[A-Za-z0-9+/]+={0,2}$/.test(fileBase64)) {
 			throw new BadRequestException("Document content must be valid base64")
 		}
@@ -455,9 +454,12 @@ export class EnterprisePrefilledFormsService {
 		if (content.byteLength !== declaredSize) {
 			throw new BadRequestException("Document size does not match uploaded content")
 		}
-		const head = content.subarray(0, PDF_HEADER.length).toString("latin1")
-		const tail = content.subarray(Math.max(0, content.byteLength - 2048)).toString("latin1")
-		if (head !== PDF_HEADER || !tail.includes(PDF_EOF_MARKER)) {
+		try {
+			const pdf = await PDFDocument.load(content, { ignoreEncryption: true })
+			if (pdf.getPageCount() < 1) {
+				throw new Error("PDF has no pages")
+			}
+		} catch {
 			throw new BadRequestException("Document content must be a valid PDF")
 		}
 		return content

@@ -5,6 +5,7 @@ import {
 	NotFoundException,
 } from "@nestjs/common"
 import { createHash } from "node:crypto"
+import { PDFDocument } from "pdf-lib"
 
 import { db } from "@/common/database/database.client"
 
@@ -35,7 +36,12 @@ function selectRows(rows: unknown[]) {
 	;(db.select as jest.Mock).mockReturnValueOnce({ from })
 }
 
-const minimalPdfBase64 = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF").toString("base64")
+async function createValidPdfBase64(): Promise<string> {
+	const pdf = await PDFDocument.create()
+	pdf.addPage([10, 10])
+	const bytes = await pdf.save()
+	return Buffer.from(bytes).toString("base64")
+}
 
 describe("EnterprisePrefilledFormsService", () => {
 	const service = new EnterprisePrefilledFormsService()
@@ -211,6 +217,8 @@ describe("EnterprisePrefilledFormsService", () => {
 	})
 
 	it("binds a token-authorized PDF upload to the resolved prepared form and returns safe metadata", async () => {
+		const pdfBase64 = await createValidPdfBase64()
+		const pdfSize = Buffer.from(pdfBase64, "base64").byteLength
 		selectRows([
 			{
 				linkId: "link-1",
@@ -233,21 +241,21 @@ describe("EnterprisePrefilledFormsService", () => {
 				documentType: "sec_dti_certificate",
 				fileName: "certificate.pdf",
 				mimeType: "application/pdf",
-				sizeBytes: Buffer.from(minimalPdfBase64, "base64").byteLength,
-				fileBase64: minimalPdfBase64,
+				sizeBytes: pdfSize,
+				fileBase64: pdfBase64,
 			})
 		).resolves.toEqual({
 			documentType: "sec_dti_certificate",
 			fileName: "certificate.pdf",
 			mimeType: "application/pdf",
-			sizeBytes: Buffer.from(minimalPdfBase64, "base64").byteLength,
+			sizeBytes: pdfSize,
 		})
 		expect(values.mock.calls[0]?.[0]).toEqual(
 			expect.objectContaining({ preparedFormId: "form-1", applicationId: null })
 		)
 	})
 
-	it("rejects arbitrary bytes uploaded as a PDF", async () => {
+	it("rejects marker-wrapped arbitrary bytes uploaded as a PDF", async () => {
 		selectRows([
 			{
 				linkId: "link-1",
@@ -261,7 +269,7 @@ describe("EnterprisePrefilledFormsService", () => {
 			},
 		])
 
-		const content = Buffer.from("not a pdf")
+		const content = Buffer.from("%PDF-1.4\nnot actually a parseable pdf\n%%EOF")
 		await expect(
 			service.uploadDocument({
 				token: "customer-token-123",
