@@ -7,6 +7,7 @@ import { SalesPrefilledEnterpriseForm } from "./sales-prefilled-enterprise-form"
 const hooks = vi.hoisted(() => ({
 	useCreateEnterprisePrefilledFormDraftMutation: vi.fn(),
 	useCreateEnterprisePrefilledFormLinkMutation: vi.fn(),
+	useEnterprisePrefilledFormByConversationQuery: vi.fn(),
 	useEnterprisePrefilledFormBySalesLeadQuery: vi.fn(),
 	useRevokeEnterprisePrefilledFormLinkMutation: vi.fn(),
 	useUpdateEnterprisePrefilledFormDraftMutation: vi.fn(),
@@ -47,6 +48,8 @@ function preparedForm(overrides: Record<string, unknown> = {}) {
 	return {
 		id: "prepared_123",
 		salesLeadId: 42,
+		conversationId: null,
+		customerUserId: null,
 		values: completePreparedValues(),
 		editableFieldKeys: [],
 		status: "draft",
@@ -90,6 +93,12 @@ function arrange({
 		isError: false,
 		error: null,
 	})
+	hooks.useEnterprisePrefilledFormByConversationQuery.mockReturnValue({
+		data: null,
+		isPending: false,
+		isError: false,
+		error: null,
+	})
 	hooks.useCreateEnterprisePrefilledFormDraftMutation.mockReturnValue(createDraft)
 	hooks.useUpdateEnterprisePrefilledFormDraftMutation.mockReturnValue(updateDraft)
 	hooks.useCreateEnterprisePrefilledFormLinkMutation.mockReturnValue(createLink)
@@ -103,8 +112,10 @@ describe("SalesPrefilledEnterpriseForm", () => {
 		vi.clearAllMocks()
 	})
 
-	it("does not allow the locked signatory full name to be toggled customer-editable", () => {
+	it("does not allow the locked signatory full name to be toggled customer-editable", async () => {
 		arrange()
+
+		await userEvent.click(screen.getByRole("button", { name: "Authorized signatory" }))
 
 		const signatoryField = screen.getByTestId("enterprise-field-signatoryFullName")
 
@@ -133,6 +144,7 @@ describe("SalesPrefilledEnterpriseForm", () => {
 
 		expect(screen.queryByDisplayValue(/token-123/)).not.toBeInTheDocument()
 
+		await userEvent.click(screen.getByRole("button", { name: "Customer link" }))
 		await userEvent.click(screen.getByRole("button", { name: /generate link/i }))
 
 		expect(createLink.mutateAsync).toHaveBeenCalledWith({ id: "prepared_123" })
@@ -151,6 +163,7 @@ describe("SalesPrefilledEnterpriseForm", () => {
 			}),
 		})
 
+		await userEvent.click(screen.getByRole("button", { name: "Customer link" }))
 		await userEvent.click(screen.getByRole("button", { name: /generate link/i }))
 
 		expect(createLink.mutateAsync).not.toHaveBeenCalled()
@@ -160,7 +173,7 @@ describe("SalesPrefilledEnterpriseForm", () => {
 		expect(screen.getByRole("alert")).toHaveTextContent(/registered corporate name/i)
 	})
 
-	it("disables revoke when the latest link is not active", () => {
+	it("disables revoke when the latest link is not active", async () => {
 		arrange({
 			form: preparedForm({
 				status: "sent",
@@ -179,6 +192,8 @@ describe("SalesPrefilledEnterpriseForm", () => {
 				],
 			}),
 		})
+
+		await userEvent.click(screen.getByRole("button", { name: "Customer link" }))
 
 		expect(screen.getByRole("button", { name: /revoke link/i })).toBeDisabled()
 		expect(screen.getByText(/revoked/i)).toBeInTheDocument()

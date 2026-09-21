@@ -288,6 +288,55 @@ describe("EnterprisePrefilledFormsService", () => {
 		)
 	})
 
+	it("creates a standalone draft without lead or QChat context", async () => {
+		const values = jest.fn().mockReturnValue({
+			returning: jest.fn().mockResolvedValue([
+				{
+					id: "form-standalone",
+					salesLeadId: null,
+					conversationId: null,
+					customerUserId: null,
+					valuesJson: { registeredCorporateName: "Acme, Inc." },
+					editableFieldKeysJson: [],
+					status: "draft",
+					submittedApplicationId: null,
+					createdByUserId: "sales-user",
+					updatedByUserId: "sales-user",
+					submittedAt: null,
+					createdAt: new Date("2026-09-21T00:00:00.000Z"),
+					updatedAt: new Date("2026-09-21T00:00:00.000Z"),
+				},
+			]),
+		})
+		;(db.insert as jest.Mock).mockReturnValue({ values })
+
+		const result = await service.createDraft(
+			{
+				values: { registeredCorporateName: "Acme, Inc." },
+				editableFieldKeys: [],
+			},
+			"sales-user"
+		)
+
+		expect(values).toHaveBeenCalledWith(
+			expect.objectContaining({
+				salesLeadId: null,
+				conversationId: null,
+				customerUserId: null,
+				createdByUserId: "sales-user",
+				updatedByUserId: "sales-user",
+			})
+		)
+		expect(result).toEqual(
+			expect.objectContaining({
+				salesLeadId: null,
+				conversationId: null,
+				customerUserId: null,
+				status: "draft",
+			})
+		)
+	})
+
 	it("never accepts signatoryFullName as customer-editable", async () => {
 		await expect(
 			service.updateDraft(

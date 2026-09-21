@@ -144,6 +144,11 @@ export const CreateConversationPreparedEnterpriseFormSchema = z.object({
 	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema.default([]),
 })
 
+export const CreateStandalonePreparedEnterpriseFormSchema = z.object({
+	values: PreparedEnterpriseFormValuesSchema.default({}),
+	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema.default([]),
+})
+
 export const UpdatePreparedEnterpriseFormSchema = PreparedEnterpriseFormIdSchema.extend({
 	values: PreparedEnterpriseFormValuesSchema.optional(),
 	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema.optional(),

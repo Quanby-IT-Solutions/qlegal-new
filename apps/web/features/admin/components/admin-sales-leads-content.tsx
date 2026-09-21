@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
+import { Link04Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { AdminSalesLead } from "@repo/contracts"
 
@@ -16,6 +18,14 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+	SheetTrigger,
+} from "@/core/components/ui/sheet"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Table,
@@ -26,6 +36,7 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { useAdminSalesLeadsQuery } from "@/features/admin/api/admin.hooks"
+import { SalesPrefilledEnterpriseForm } from "@/features/enterprise-prefilled-forms/components/sales-prefilled-enterprise-form"
 
 const PAGE_SIZE = 20
 
@@ -82,6 +93,7 @@ export function AdminSalesLeadsContent({
 	const [query, setQuery] = React.useState("")
 	const [status, setStatus] = React.useState<StatusFilter>("all")
 	const [helpTopic, setHelpTopic] = React.useState<HelpTopicFilter>("all")
+	const [enterpriseFormOpen, setEnterpriseFormOpen] = React.useState(false)
 
 	React.useEffect(() => {
 		const timer = window.setTimeout(() => {
@@ -110,12 +122,32 @@ export function AdminSalesLeadsContent({
 	return (
 		<Card>
 			<CardHeader className="gap-4">
-				<div>
-					<CardTitle>Sales inquiries</CardTitle>
-					<p className="text-muted-foreground mt-1 text-sm">
-						Review Contact Sales and Enterprise account signup inquiries. For Enterprise firm
-						setup leads, open the inquiry then create the firm on ENP Onboarding.
-					</p>
+				<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+					<div>
+						<CardTitle>Sales inquiries</CardTitle>
+						<p className="text-muted-foreground mt-1 text-sm">
+							Review Contact Sales and Enterprise account signup inquiries, then prepare a secure
+							enterprise application link for qualified customers.
+						</p>
+					</div>
+					<Sheet open={enterpriseFormOpen} onOpenChange={setEnterpriseFormOpen}>
+						<SheetTrigger nativeButton render={<Button type="button" className="shrink-0" />}>
+							<HugeiconsIcon icon={Link04Icon} className="size-4" strokeWidth={2} />
+							Create enterprise form
+						</SheetTrigger>
+						<SheetContent side="right" className="w-full overflow-y-auto sm:max-w-4xl">
+							<SheetHeader>
+								<SheetTitle>Create enterprise form</SheetTitle>
+								<SheetDescription>
+									Prefill the enterprise application, choose customer-editable fields, then generate
+									a secure link to send through sales communication.
+								</SheetDescription>
+							</SheetHeader>
+							<div className="px-4 pb-6">
+								<SalesPrefilledEnterpriseForm />
+							</div>
+						</SheetContent>
+					</Sheet>
 				</div>
 				<div className="grid grid-cols-1 gap-3 sm:max-w-4xl sm:grid-cols-3">
 					<Input

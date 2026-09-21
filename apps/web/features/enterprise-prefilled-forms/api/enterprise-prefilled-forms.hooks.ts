@@ -58,6 +58,9 @@ interface EnterprisePrefilledFormsClient {
 		createDraftForConversation: (
 			input: CreatePreparedEnterpriseFormInput
 		) => Promise<PreparedEnterpriseFormManagement>
+		createStandaloneDraft: (
+			input: CreatePreparedEnterpriseFormInput
+		) => Promise<PreparedEnterpriseFormManagement>
 		updateDraft: (
 			input: UpdatePreparedEnterpriseFormInput
 		) => Promise<PreparedEnterpriseFormManagement>
@@ -138,7 +141,9 @@ export function useCreateEnterprisePrefilledFormDraftMutation() {
 		mutationFn: async (input: CreatePreparedEnterpriseFormInput) =>
 			input.conversationId
 				? enterprisePreparedFormsClient().enterprisePrefilledForms.createDraftForConversation(input)
-				: enterprisePreparedFormsClient().enterprisePrefilledForms.createDraft(input),
+				: input.salesLeadId
+					? enterprisePreparedFormsClient().enterprisePrefilledForms.createDraft(input)
+					: enterprisePreparedFormsClient().enterprisePrefilledForms.createStandaloneDraft(input),
 		onSuccess: form => {
 			invalidatePreparedFormQueries(queryClient, {
 				salesLeadId: form.salesLeadId,

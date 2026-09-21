@@ -26,7 +26,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import { Separator } from "@/core/components/ui/separator"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
@@ -48,6 +47,12 @@ import {
 
 type DraftValues = Partial<Record<EnterprisePreparedFieldKey, unknown>>
 type PreparedLink = PreparedEnterpriseFormManagement["links"][number]
+type PreparedFormStep = (typeof ENTERPRISE_PREPARED_FORM_GROUPS)[number] | "Customer link"
+
+const PREPARED_FORM_STEPS = [
+	...ENTERPRISE_PREPARED_FORM_GROUPS,
+	"Customer link",
+] as const satisfies readonly PreparedFormStep[]
 
 interface SalesPrefilledEnterpriseFormProps {
 	salesLeadId?: number
@@ -143,10 +148,95 @@ function linkStatusVariant(
 	}
 }
 
+function PreparedFormStepper({
+	currentIndex,
+	onStepClick,
+}: {
+	currentIndex: number
+	onStepClick: (index: number) => void
+}) {
+	return (
+		<nav aria-label="Prepared enterprise form progress" className="w-full">
+			<ol className="flex w-full items-start">
+				{PREPARED_FORM_STEPS.map((step, index) => {
+					const isComplete = index < currentIndex
+					const isCurrent = index === currentIndex
+					return (
+						<li key={step} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+							<div className="flex w-full items-center">
+								<div
+									className={cn(
+										"h-px flex-1",
+										index === 0
+											? "bg-transparent"
+											: isComplete || isCurrent
+												? "bg-primary/50"
+												: "bg-border"
+									)}
+								/>
+								<button
+									type="button"
+									aria-label={step}
+									aria-current={isCurrent ? "step" : undefined}
+									onClick={() => onStepClick(index)}
+									className={cn(
+										"flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
+										isComplete || isCurrent
+											? "bg-primary text-primary-foreground"
+											: "bg-muted text-muted-foreground"
+									)}
+								>
+									{isComplete ? (
+										<svg
+											className="size-3.5"
+											fill="none"
+											viewBox="0 0 24 24"
+											strokeWidth={2.5}
+											stroke="currentColor"
+											aria-hidden
+										>
+											<path
+												strokeLinecap="round"
+												strokeLinejoin="round"
+												d="M4.5 12.75l6 6 9-13.5"
+											/>
+										</svg>
+									) : (
+										index + 1
+									)}
+								</button>
+								<div
+									className={cn(
+										"h-px flex-1",
+										index === PREPARED_FORM_STEPS.length - 1
+											? "bg-transparent"
+											: isComplete
+												? "bg-primary/50"
+												: "bg-border"
+									)}
+								/>
+							</div>
+							<span
+								className={cn(
+									"max-w-full truncate px-0.5 text-center text-[11px] font-medium",
+									isCurrent ? "text-foreground" : "text-muted-foreground"
+								)}
+							>
+								{step}
+							</span>
+						</li>
+					)
+				})}
+			</ol>
+		</nav>
+	)
+}
+
 export function SalesPrefilledEnterpriseForm({
 	salesLeadId,
 	conversationId,
 }: SalesPrefilledEnterpriseFormProps) {
+	const hasFormContext = Boolean(salesLeadId || conversationId)
 	const leadFormQuery = useEnterprisePrefilledFormBySalesLeadQuery(salesLeadId ?? null)
 	const conversationFormQuery = useEnterprisePrefilledFormByConversationQuery(
 		conversationId ?? null
@@ -163,12 +253,15 @@ export function SalesPrefilledEnterpriseForm({
 	>(defaultEditablePreparedEnterpriseFields)
 	const [generatedUrl, setGeneratedUrl] = React.useState<string | null>(null)
 	const [localError, setLocalError] = React.useState<string | null>(null)
+	const [stepIndex, setStepIndex] = React.useState(0)
+	const [localForm, setLocalForm] = React.useState<PreparedEnterpriseFormManagement | null>(null)
 	const hydratedFormId = React.useRef<string | null>(null)
 
 	React.useEffect(() => {
 		const form = formQuery.data
 		if (!form || hydratedFormId.current === form.id) return
 		hydratedFormId.current = form.id
+		setLocalForm(null)
 		setValues(form.values as DraftValues)
 		setSavedValues(form.values as DraftValues)
 		setEditableFieldKeys(form.editableFieldKeys)
@@ -176,10 +269,15 @@ export function SalesPrefilledEnterpriseForm({
 		setLocalError(null)
 	}, [formQuery.data])
 
-	const form = formQuery.data ?? null
+	const form = localForm ?? formQuery.data ?? null
 	const link = form ? latestLink(form.links) : null
 	const lockedChanges = changedLockedFields(values, savedValues, editableFieldKeys)
 	const dirty = isDraftDirty(values, savedValues, editableFieldKeys, form)
+	const activeStep = PREPARED_FORM_STEPS[stepIndex] ?? PREPARED_FORM_STEPS[0]
+	const activeFields =
+		activeStep === "Customer link"
+			? []
+			: ENTERPRISE_PREPARED_FORM_FIELDS.filter(field => field.group === activeStep)
 	const isBusy =
 		createDraft.isPending || updateDraft.isPending || createLink.isPending || revokeLink.isPending
 
@@ -214,11 +312,12 @@ export function SalesPrefilledEnterpriseForm({
 						editableFieldKeys,
 					})
 				: await createDraft.mutateAsync({
-						...(conversationId ? { conversationId } : { salesLeadId }),
+						...(conversationId ? { conversationId } : salesLeadId ? { salesLeadId } : {}),
 						values: inputValues,
 						editableFieldKeys,
 					})
 			hydratedFormId.current = saved.id
+			setLocalForm(saved)
 			setSavedValues(saved.values as DraftValues)
 			setValues(saved.values as DraftValues)
 			setEditableFieldKeys(saved.editableFieldKeys)
@@ -283,7 +382,15 @@ export function SalesPrefilledEnterpriseForm({
 		toast.success("Link copied")
 	}
 
-	if (formQuery.isPending) {
+	function goPreviousStep() {
+		setStepIndex(current => Math.max(0, current - 1))
+	}
+
+	function goNextStep() {
+		setStepIndex(current => Math.min(PREPARED_FORM_STEPS.length - 1, current + 1))
+	}
+
+	if (hasFormContext && formQuery.isPending) {
 		return (
 			<Card>
 				<CardHeader>
@@ -296,7 +403,7 @@ export function SalesPrefilledEnterpriseForm({
 		)
 	}
 
-	if (formQuery.isError) {
+	if (hasFormContext && formQuery.isError) {
 		return (
 			<Alert variant="destructive">
 				<AlertDescription>
@@ -347,80 +454,136 @@ export function SalesPrefilledEnterpriseForm({
 					</Alert>
 				) : null}
 
-				{ENTERPRISE_PREPARED_FORM_GROUPS.map(group => {
-					const fields = ENTERPRISE_PREPARED_FORM_FIELDS.filter(field => field.group === group)
-					return (
-						<section key={group} className="space-y-4">
-							<div>
-								<h3 className="text-sm font-semibold">{group}</h3>
-								{group === "Authorized signatory" ? (
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										The full name is verified from authorized-signatory documentation and is
-										permanently locked for the customer.
-									</p>
-								) : null}
-							</div>
-							<div className="grid gap-4 md:grid-cols-2">
-								{fields.map(field => (
-									<div
-										key={field.key}
-										data-testid={`enterprise-field-${field.key}`}
-										className={cn(
-											"space-y-2 rounded-md border p-3",
-											field.input === "textarea" && "md:col-span-2"
-										)}
-									>
-										<div className="flex flex-wrap items-start justify-between gap-3">
-											<div className="min-w-0 space-y-1">
-												<Label htmlFor={`enterprise-${field.key}`}>{field.label}</Label>
-												{field.description ? (
-													<p className="text-muted-foreground text-xs leading-relaxed">
-														{field.description}
-													</p>
-												) : null}
-											</div>
-											{field.permanentlyLocked ? (
-												<Badge variant="secondary" className="shrink-0">
-													Permanently locked
-												</Badge>
-											) : (
-												<label className="flex shrink-0 items-center gap-2 text-xs">
-													<Checkbox
-														checked={editableFieldKeys.includes(
-															field.key as EnterprisePreparedEditableFieldKey
-														)}
-														onCheckedChange={checked =>
-															toggleCustomerEditable(field.key, checked === true)
-														}
-													/>
-													Customer can edit
-												</label>
-											)}
-										</div>
-										<FieldControl
-											id={`enterprise-${field.key}`}
-											field={field}
-											value={values[field.key]}
-											onChange={value => setFieldValue(field.key, value)}
-										/>
-									</div>
-								))}
-							</div>
-							<Separator />
-						</section>
-					)
-				})}
+				<PreparedFormStepper currentIndex={stepIndex} onStepClick={setStepIndex} />
 
-				<div className="space-y-3 rounded-md border p-3">
-					<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+				{activeStep !== "Customer link" ? (
+					<section className="space-y-4">
 						<div>
-							<p className="text-sm font-semibold">Customer link</p>
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								Generating a replacement revokes the prior active link. No email is sent
-								automatically.
-							</p>
+							<h3 className="text-sm font-semibold">{activeStep}</h3>
+							{activeStep === "Authorized signatory" ? (
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									The full name is verified from authorized-signatory documentation and is
+									permanently locked for the customer.
+								</p>
+							) : null}
 						</div>
-						<div className="flex flex-wrap gap-2">
+						<div className="grid gap-4 md:grid-cols-2">
+							{activeFields.map(field => (
+								<div
+									key={field.key}
+									data-testid={`enterprise-field-${field.key}`}
+									className={cn(
+										"space-y-2 rounded-md border p-3",
+										field.input === "textarea" && "md:col-span-2"
+									)}
+								>
+									<div className="flex flex-wrap items-start justify-between gap-3">
+										<div className="min-w-0 space-y-1">
+											<Label htmlFor={`enterprise-${field.key}`}>{field.label}</Label>
+											{field.description ? (
+												<p className="text-muted-foreground text-xs leading-relaxed">
+													{field.description}
+												</p>
+											) : null}
+										</div>
+										{field.permanentlyLocked ? (
+											<Badge variant="secondary" className="shrink-0">
+												Permanently locked
+											</Badge>
+										) : (
+											<label className="flex shrink-0 items-center gap-2 text-xs">
+												<Checkbox
+													checked={editableFieldKeys.includes(
+														field.key as EnterprisePreparedEditableFieldKey
+													)}
+													onCheckedChange={checked =>
+														toggleCustomerEditable(field.key, checked === true)
+													}
+												/>
+												Customer can edit
+											</label>
+										)}
+									</div>
+									<FieldControl
+										id={`enterprise-${field.key}`}
+										field={field}
+										value={values[field.key]}
+										onChange={value => setFieldValue(field.key, value)}
+									/>
+								</div>
+							))}
+						</div>
+					</section>
+				) : (
+					<div className="space-y-3 rounded-md border p-3">
+						<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+							<div>
+								<p className="text-sm font-semibold">Customer link</p>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									Generating a replacement revokes the prior active link. No email is sent
+									automatically.
+								</p>
+							</div>
+							<div className="flex flex-wrap gap-2">
+								<Button
+									type="button"
+									variant="outline"
+									disabled={isBusy}
+									onClick={() => void handleSave()}
+								>
+									Save draft
+								</Button>
+								<Button
+									type="button"
+									disabled={isBusy || form?.status === "submitted"}
+									onClick={() => void handleCreateLink()}
+								>
+									<HugeiconsIcon
+										icon={link ? RefreshIcon : Link04Icon}
+										className="size-4"
+										strokeWidth={2}
+									/>
+									{link ? "Generate replacement link" : "Generate link"}
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									disabled={!link || link.status !== "active" || isBusy}
+									onClick={() => void handleRevokeLink()}
+								>
+									<HugeiconsIcon icon={Unlink01Icon} className="size-4" strokeWidth={2} />
+									Revoke link
+								</Button>
+							</div>
+						</div>
+						{generatedUrl ? (
+							<div className="flex flex-col gap-2 sm:flex-row">
+								<Input readOnly value={generatedUrl} aria-label="Generated customer link" />
+								<Button type="button" variant="outline" onClick={() => void handleCopyLink()}>
+									<HugeiconsIcon icon={Copy01Icon} className="size-4" strokeWidth={2} />
+									Copy link
+								</Button>
+							</div>
+						) : link ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								For security, the raw customer URL is only shown immediately after generation.
+								Generate a replacement link if sales needs a fresh copy.
+							</p>
+						) : null}
+					</div>
+				)}
+
+				<div className="flex flex-wrap justify-between gap-2 border-t pt-4">
+					<Button
+						type="button"
+						variant="outline"
+						disabled={stepIndex === 0 || isBusy}
+						onClick={goPreviousStep}
+					>
+						Previous
+					</Button>
+					<div className="flex flex-wrap gap-2">
+						{activeStep !== "Customer link" ? (
 							<Button
 								type="button"
 								variant="outline"
@@ -429,43 +592,15 @@ export function SalesPrefilledEnterpriseForm({
 							>
 								Save draft
 							</Button>
-							<Button
-								type="button"
-								disabled={isBusy || form?.status === "submitted"}
-								onClick={() => void handleCreateLink()}
-							>
-								<HugeiconsIcon
-									icon={link ? RefreshIcon : Link04Icon}
-									className="size-4"
-									strokeWidth={2}
-								/>
-								{link ? "Generate replacement link" : "Generate link"}
-							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								disabled={!link || link.status !== "active" || isBusy}
-								onClick={() => void handleRevokeLink()}
-							>
-								<HugeiconsIcon icon={Unlink01Icon} className="size-4" strokeWidth={2} />
-								Revoke link
-							</Button>
-						</div>
+						) : null}
+						<Button
+							type="button"
+							disabled={stepIndex === PREPARED_FORM_STEPS.length - 1 || isBusy}
+							onClick={goNextStep}
+						>
+							Next
+						</Button>
 					</div>
-					{generatedUrl ? (
-						<div className="flex flex-col gap-2 sm:flex-row">
-							<Input readOnly value={generatedUrl} aria-label="Generated customer link" />
-							<Button type="button" variant="outline" onClick={() => void handleCopyLink()}>
-								<HugeiconsIcon icon={Copy01Icon} className="size-4" strokeWidth={2} />
-								Copy link
-							</Button>
-						</div>
-					) : link ? (
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							For security, the raw customer URL is only shown immediately after generation.
-							Generate a replacement link if sales needs a fresh copy.
-						</p>
-					) : null}
 				</div>
 			</CardContent>
 		</Card>

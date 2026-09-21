@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	CreateConversationPreparedEnterpriseFormSchema,
 	CreatePreparedEnterpriseFormSchema,
+	CreateStandalonePreparedEnterpriseFormSchema,
 	EnterprisePreparedEditableFieldKeysSchema,
 	EnterprisePreparedFieldKeySchema,
 	PublicPreparedEnterpriseDocumentUploadResultSchema,
@@ -61,6 +62,22 @@ describe("CreateConversationPreparedEnterpriseFormSchema", () => {
 				values: { registeredCorporateName: "Acme, Inc." },
 			}).success
 		).toBe(true)
+	})
+})
+
+describe("CreateStandalonePreparedEnterpriseFormSchema", () => {
+	it("allows sales to start a prepared form without a lead or QChat conversation", () => {
+		const result = CreateStandalonePreparedEnterpriseFormSchema.safeParse({
+			values: { registeredCorporateName: "Acme, Inc." },
+		})
+
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.values).toEqual(
+				expect.objectContaining({ registeredCorporateName: "Acme, Inc." })
+			)
+			expect(result.data.editableFieldKeys).toEqual([])
+		}
 	})
 })
 

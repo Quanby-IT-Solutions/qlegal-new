@@ -6,6 +6,7 @@ import {
 	CreatePreparedEnterpriseFormSchema,
 	CreatePreparedEnterpriseLinkResultSchema,
 	CreatePreparedEnterpriseLinkSchema,
+	CreateStandalonePreparedEnterpriseFormSchema,
 	PreparedEnterpriseFormManagementSchema,
 	PublicPreparedEnterpriseDocumentUploadResultSchema,
 	PublicPreparedEnterpriseDocumentUploadSchema,
@@ -66,6 +67,17 @@ export const enterprisePrefilledFormsContract = {
 			tags: ["Sales Prepared Enterprise Forms"],
 		})
 		.input(CreateConversationPreparedEnterpriseFormSchema)
+		.output(PreparedEnterpriseFormManagementSchema),
+
+	createStandaloneDraft: oc
+		.route({
+			method: "POST",
+			path: "/prepared-enterprise-forms",
+			summary: "Create a standalone sales-prepared enterprise form draft",
+			description: "Sales operators and super-admin oversight only.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(CreateStandalonePreparedEnterpriseFormSchema)
 		.output(PreparedEnterpriseFormManagementSchema),
 
 	updateDraft: oc

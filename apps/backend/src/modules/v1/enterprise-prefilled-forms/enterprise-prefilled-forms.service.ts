@@ -55,6 +55,7 @@ export function hashPreparedEnterpriseToken(token: string): string {
 type CreateDraftInput =
 	| V1Inputs["enterprisePrefilledForms"]["createDraft"]
 	| V1Inputs["enterprisePrefilledForms"]["createDraftForConversation"]
+	| V1Inputs["enterprisePrefilledForms"]["createStandaloneDraft"]
 type UpdateDraftInput = V1Inputs["enterprisePrefilledForms"]["updateDraft"]
 type PublicDocumentUploadInput = V1Inputs["enterprisePrefilledForms"]["uploadDocument"]
 type PublicSubmitInput = V1Inputs["enterprisePrefilledForms"]["submit"]
@@ -169,7 +170,9 @@ export class EnterprisePrefilledFormsService {
 		const context =
 			"conversationId" in input
 				? await this.resolveConversationContext(input.conversationId, actorId)
-				: await this.resolveSalesLeadContext(Number(input.salesLeadId))
+				: "salesLeadId" in input
+					? await this.resolveSalesLeadContext(Number(input.salesLeadId))
+					: this.resolveStandaloneContext()
 
 		const [form] = await this.insertDraft({
 			salesLeadId: context.salesLeadId,
@@ -779,6 +782,14 @@ export class EnterprisePrefilledFormsService {
 			customerUserId:
 				conversation.lowUserId === actorId ? conversation.highUserId : conversation.lowUserId,
 		}
+	}
+
+	private resolveStandaloneContext(): {
+		salesLeadId: null
+		conversationId: null
+		customerUserId: null
+	} {
+		return { salesLeadId: null, conversationId: null, customerUserId: null }
 	}
 
 	private async resolveAuthorizedConversation(
