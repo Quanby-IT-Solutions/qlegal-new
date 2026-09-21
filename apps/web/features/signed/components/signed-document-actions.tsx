@@ -257,9 +257,9 @@ export function SignedDocumentActions({
 						type="button"
 						size="sm"
 						onClick={onRequestCertifiedTrueCopy}
-						title="Request a certified true copy from your notary"
+						title="Request a copy of this document from your notary"
 					>
-						Request certified true copy
+						Copy request
 					</Button>
 				) : null}
 				<VerifyDocumentLink variant="outline" size="sm">
