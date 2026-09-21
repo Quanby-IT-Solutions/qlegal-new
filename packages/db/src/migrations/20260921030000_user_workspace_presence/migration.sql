@@ -18,7 +18,7 @@ CREATE INDEX IF NOT EXISTS "user_workspace_presence_workspace_sub_org_id_idx"
 INSERT INTO "user_workspace_presence" ("user_id", "workspace_sub_org_id", "last_seen_at", "updated_at")
 SELECT
 	u."id",
-	COALESCE(ep_personal."sub_org_id", cp."sub_org_id"),
+	COALESCE(ep_personal."id", cp."sub_org_id"),
 	u."last_seen_at",
 	COALESCE(u."updated_at", now())
 FROM "users" u
@@ -28,5 +28,5 @@ LEFT JOIN "sub_orgs" ep_personal ON ep_personal."id" = ep."sub_org_id"
 	AND ep_personal."deleted_at" IS NULL
 LEFT JOIN "client_profiles" cp ON cp."user_id" = u."id"
 WHERE u."last_seen_at" IS NOT NULL
-	AND COALESCE(ep_personal."sub_org_id", cp."sub_org_id") IS NOT NULL
+	AND COALESCE(ep_personal."id", cp."sub_org_id") IS NOT NULL
 ON CONFLICT ("user_id", "workspace_sub_org_id") DO NOTHING;

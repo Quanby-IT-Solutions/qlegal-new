@@ -66,12 +66,16 @@ describe("Token wallet workspace isolation wiring", () => {
 		)
 	})
 
-	it("session charge resolves appointment workspace before debit", () => {
+	it("session charge resolves ENP wallet via resolveWorkspaceForAppointment", () => {
 		expect(tokensSource).toMatch(
-			/chargeSessionTokensForCompletedSession[\s\S]*workspaceSubOrgId: appointments\.workspaceSubOrgId/
+			/chargeSessionTokensForCompletedSession[\s\S]*resolveWorkspaceForAppointment\(\s*appointmentId,\s*row\.enpUserId\s*\)/
 		)
 		expect(tokensSource).toMatch(
 			/atomicApplySessionTokenDebit\(tx,\s*\{[\s\S]*workspaceSubOrgId/
+		)
+		expect(tokensSource).toContain("resolveEnpSessionWalletWorkspace")
+		expect(tokensSource).toMatch(
+			/resolveWorkspaceForAppointment[\s\S]*stampedKind === "firm"|resolveEnpSessionWalletWorkspace/
 		)
 	})
 
