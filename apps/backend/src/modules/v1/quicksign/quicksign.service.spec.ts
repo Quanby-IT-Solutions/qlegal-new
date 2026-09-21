@@ -281,6 +281,9 @@ const ctx = {
 	role: "enp" as const,
 	subOrgIds: ["sub-1"],
 	complianceAuditAccess: false,
+activeContext: "personal" as const,
+activeSubOrgId: null,
+availableContexts: { personal: true, firm: null },
 }
 
 const baseProject = {
@@ -891,5 +894,21 @@ describe("QuicksignService", () => {
 
 			expect(mockDb.update).not.toHaveBeenCalled()
 		})
+	})
+})
+
+describe("QuicksignService resolveSubOrgIds source contract", () => {
+	const { readFileSync } = jest.requireActual("node:fs") as typeof import("node:fs")
+	const { join } = jest.requireActual("node:path") as typeof import("node:path")
+	const source = readFileSync(join(__dirname, "quicksign.service.ts"), "utf8")
+
+	it("unions enpProfiles.subOrgId into tenant ids even when ctx.subOrgIds is set", () => {
+		const resolveFn = source.slice(
+			source.indexOf("private async resolveSubOrgIds"),
+			source.indexOf("private async assertEnp")
+		)
+		expect(resolveFn).toContain("enpProfiles.subOrgId")
+		expect(resolveFn).toContain("practiceId")
+		expect(resolveFn).toMatch(/if \(practiceId && !fromCtx\.includes\(practiceId\)\)/)
 	})
 })

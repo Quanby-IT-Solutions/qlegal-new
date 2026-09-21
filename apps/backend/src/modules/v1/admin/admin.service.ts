@@ -39,13 +39,19 @@ import {
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
+	type AdminCreateIntegrationApiKeyInput,
+	type AdminCreateIntegrationApiKeyResult,
 	type AdminCreateSecretaryInput,
 	type AdminCreateSecretaryResult,
 	type AdminDoconchainParentOrgSyncResult,
 	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
+	type AdminIntegrationApiKey,
+	type AdminRevealIntegrationApiKeyResult,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
+	type AdminListCtcRequestsInput,
+	type AdminListCtcRequestsResult,
 	type AdminListEnpPartnerApplicationsInput,
 	type AdminListPartnerOrdersInput,
 	type AdminListSalesLeadsInput,
@@ -84,14 +90,16 @@ import {
 	clientTokenLedger,
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInvites,
+	enbAccessRequests,
 	enpPartnerApplications,
 	enpProfiles,
+	enterpriseApplications,
 	fileObjects,
 	hypervergeTransactions,
+	integrationApiKeys,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
-	enterpriseApplications,
 	salesLeads,
 	secretarySubOrgMemberships,
 	subOrgAdminInvites,
@@ -114,6 +122,11 @@ import {
 } from "@/common/security/envelope-encryption"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
+import {
+	generateIntegrationApiKeyPlaintext,
+	hashIntegrationApiKey,
+	integrationApiKeyPrefix,
+} from "@/modules/v1/external-api/lib/integration-api-key"
 import {
 	canonicalizeCreatedDoconchainOrg,
 	credentialNeedsIdentityRepair,
@@ -1235,7 +1248,7 @@ export class AdminService {
 			.where(inArray(enpProfiles.subOrgId, subOrgIds))
 		const [clientTotal] = await db
 			.select({ n: count() })
-				.from(clientProfiles)
+			.from(clientProfiles)
 			.where(inArray(clientProfiles.firmSubOrgId, subOrgIds))
 		const [hvPending] =
 			tenantUserIds.length === 0
@@ -1473,42 +1486,42 @@ export class AdminService {
 		subOrgName: string | null
 	}): AdminUser {
 		const { user: u, enp, client } = row
-			const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
+		const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
 		const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
 
 		let identityStatus: AdminUser["identityStatus"] = "unverified"
 		let certificateStatus: AdminUser["certificateStatus"] = "none"
-			if (enp) {
-				if (enp.identityStatus === "pending") identityStatus = "pending"
-				else if (enp.identityStatus === "verified") identityStatus = "verified"
-				else if (enp.identityStatus === "failed") identityStatus = "rejected"
+		if (enp) {
+			if (enp.identityStatus === "pending") identityStatus = "pending"
+			else if (enp.identityStatus === "verified") identityStatus = "verified"
+			else if (enp.identityStatus === "failed") identityStatus = "rejected"
 
-				if (enp.certificateStatus === "none") certificateStatus = "none"
-				else if (enp.certificateStatus === "certified") certificateStatus = "active"
-				else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
-			}
+			if (enp.certificateStatus === "none") certificateStatus = "none"
+			else if (enp.certificateStatus === "certified") certificateStatus = "active"
+			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
+		}
 
 		return {
-				id: u.id,
-				email: u.email,
-				name: u.name,
+			id: u.id,
+			email: u.email,
+			name: u.name,
 			phone,
-				role,
-				complianceAuditAccess: u.complianceAuditAccess ?? false,
-				identityStatus,
-				certificateStatus,
-				...(enp
-					? {
-							certificateId: enp.certificateId,
+			role,
+			complianceAuditAccess: u.complianceAuditAccess ?? false,
+			identityStatus,
+			certificateStatus,
+			...(enp
+				? {
+						certificateId: enp.certificateId,
 						hasQlearnCertificate: isQlearnCertificateNumber(enp.certificateId),
-							certificateFileObjectId: enp.certificateFileObjectId,
+						certificateFileObjectId: enp.certificateFileObjectId,
 						courseCompletedAt: enp.courseCompletedAt?.toISOString() ?? null,
-							scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
-							scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
-						}
-					: {}),
-				isActive: u.deletedAt === null,
-				createdAt: u.createdAt.toISOString(),
+						scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
+						scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
+					}
+				: {}),
+			isActive: u.deletedAt === null,
+			createdAt: u.createdAt.toISOString(),
 			subOrgName: enp ? row.subOrgName : null,
 		}
 	}
@@ -4336,6 +4349,127 @@ export class AdminService {
 		return out.sort((a, b) => b.totalActs - a.totalActs)
 	}
 
+	async listCtcRequests(input: AdminListCtcRequestsInput): Promise<AdminListCtcRequestsResult> {
+		const filters: SQL[] = [eq(enbAccessRequests.certifiedTrueCopy, true)]
+		if (input.outcome) {
+			filters.push(eq(enbAccessRequests.outcome, input.outcome))
+		}
+		const where = and(...filters)
+
+		const [totalRow, rows] = await Promise.all([
+			db.select({ n: count() }).from(enbAccessRequests).where(where),
+			db
+				.select({
+					id: enbAccessRequests.id,
+					enpUserId: enbAccessRequests.enpUserId,
+					requesterUserId: enbAccessRequests.requesterUserId,
+					requesterName: enbAccessRequests.requesterName,
+					registryActId: enbAccessRequests.registryActId,
+					bookNo: enbAccessRequests.bookNo,
+					appointmentId: enbAccessRequests.appointmentId,
+					requestType: enbAccessRequests.requestType,
+					lawfulPurpose: enbAccessRequests.lawfulPurpose,
+					requesterPaymentMethod: enbAccessRequests.requesterPaymentMethod,
+					paymentIntentId: enbAccessRequests.paymentIntentId,
+					outcome: enbAccessRequests.outcome,
+					refusalReason: enbAccessRequests.refusalReason,
+					requestedAt: enbAccessRequests.requestedAt,
+					decidedAt: enbAccessRequests.decidedAt,
+					registryActTitle: registryActs.title,
+					entryNumber: registryActs.entryNumber,
+					actNumber: registryActs.actNumber,
+					paymentStatus: paymentIntents.status,
+				})
+				.from(enbAccessRequests)
+				.leftJoin(registryActs, eq(enbAccessRequests.registryActId, registryActs.id))
+				.leftJoin(paymentIntents, eq(enbAccessRequests.paymentIntentId, paymentIntents.id))
+				.where(where)
+				.orderBy(desc(enbAccessRequests.requestedAt))
+				.limit(input.limit)
+				.offset(input.offset),
+		])
+
+		const enpIds = [...new Set(rows.map(row => row.enpUserId))]
+		const enpNameById = new Map<string, string>()
+		if (enpIds.length > 0) {
+			const [enpRows, userRows] = await Promise.all([
+				db
+					.select({
+						userId: enpProfiles.userId,
+						prefix: enpProfiles.prefix,
+						firstName: enpProfiles.firstName,
+						lastName: enpProfiles.lastName,
+						suffix: enpProfiles.suffix,
+					})
+					.from(enpProfiles)
+					.where(inArray(enpProfiles.userId, enpIds)),
+				db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, enpIds)),
+			])
+			for (const u of userRows) {
+				enpNameById.set(u.id, u.name)
+			}
+			for (const e of enpRows) {
+				const formatted = [e.prefix, e.firstName, e.lastName, e.suffix]
+					.filter(Boolean)
+					.join(" ")
+					.trim()
+				if (formatted) enpNameById.set(e.userId, formatted)
+			}
+		}
+
+		const needsSucceededLookup = rows.filter(
+			row =>
+				row.requesterPaymentMethod === "online" &&
+				row.paymentStatus !== "succeeded" &&
+				Boolean(row.id)
+		)
+		const succeededByRequestId = new Set<string>()
+		if (needsSucceededLookup.length > 0) {
+			const requestIds = needsSucceededLookup.map(row => row.id)
+			const succeededRows = await db
+				.select({ enbAccessRequestId: paymentIntents.enbAccessRequestId })
+				.from(paymentIntents)
+				.where(
+					and(
+						inArray(paymentIntents.enbAccessRequestId, requestIds),
+						eq(paymentIntents.provider, "tlpe"),
+						eq(paymentIntents.status, "succeeded")
+					)
+				)
+			for (const row of succeededRows) {
+				if (row.enbAccessRequestId) succeededByRequestId.add(row.enbAccessRequestId)
+			}
+		}
+
+		return {
+			items: rows.map(row => ({
+				id: row.id,
+				enpUserId: row.enpUserId,
+				enpName: enpNameById.get(row.enpUserId) ?? "ENP",
+				requesterUserId: row.requesterUserId,
+				requesterName: row.requesterName,
+				registryActId: row.registryActId,
+				registryActTitle: row.registryActTitle ?? null,
+				entryNumber: row.entryNumber ?? row.actNumber ?? null,
+				bookNo: row.bookNo,
+				appointmentId: row.appointmentId,
+				requestType: row.requestType,
+				lawfulPurpose: row.lawfulPurpose,
+				requesterPaymentMethod: row.requesterPaymentMethod ?? null,
+				ctcPaymentStatus: succeededByRequestId.has(row.id)
+					? "succeeded"
+					: (row.paymentStatus ?? null),
+				outcome: row.outcome,
+				refusalReason: row.refusalReason,
+				requestedAt: row.requestedAt.toISOString(),
+				decidedAt: row.decidedAt?.toISOString() ?? null,
+			})),
+			total: totalRow[0]?.n ?? 0,
+			limit: input.limit,
+			offset: input.offset,
+		}
+	}
+
 	async cancellationAnalytics(
 		input: AdminCancellationAnalyticsInput
 	): Promise<AdminCancellationAnalytics> {
@@ -5000,5 +5134,156 @@ export class AdminService {
 			String(id),
 			{}
 		)
+	}
+
+	async listIntegrationApiKeys(): Promise<{ items: AdminIntegrationApiKey[] }> {
+		const rows = await db
+			.select()
+			.from(integrationApiKeys)
+			.orderBy(desc(integrationApiKeys.createdAt))
+		return { items: rows.map(row => this.toIntegrationApiKey(row)) }
+	}
+
+	async createIntegrationApiKey(
+		input: AdminCreateIntegrationApiKeyInput,
+		actorUserId: string
+	): Promise<AdminCreateIntegrationApiKeyResult> {
+		const name = input.name.trim()
+		if (!name) throw new BadRequestException("API key name is required")
+
+		const plaintext = generateIntegrationApiKeyPlaintext()
+		const now = new Date()
+		const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null
+		if (expiresAt && Number.isNaN(expiresAt.getTime())) {
+			throw new BadRequestException("Invalid expiresAt")
+		}
+		if (expiresAt && expiresAt.getTime() <= now.getTime()) {
+			throw new BadRequestException("expiresAt must be in the future")
+		}
+
+		const [created] = await db
+			.insert(integrationApiKeys)
+			.values({
+				name,
+				keyPrefix: integrationApiKeyPrefix(plaintext),
+				keyHash: hashIntegrationApiKey(plaintext),
+				keyEncrypted: encryptEnvelopeString(plaintext, env.DATA_ENCRYPTION_KEY),
+				scopes: input.scopes ?? ["enps:read"],
+				createdByUserId: actorUserId,
+				expiresAt,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+
+		if (!created) {
+			throw new BadRequestException("Failed to create integration API key")
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_api_key_created",
+			"integration_api_keys",
+			created.id,
+			{ name: created.name, keyPrefix: created.keyPrefix, scopes: created.scopes }
+		)
+
+		return {
+			...this.toIntegrationApiKey(created),
+			apiKey: plaintext,
+		}
+	}
+
+	async revealIntegrationApiKey(
+		id: string,
+		actorUserId: string
+	): Promise<AdminRevealIntegrationApiKeyResult> {
+		const [row] = await db
+			.select()
+			.from(integrationApiKeys)
+			.where(eq(integrationApiKeys.id, id))
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException(`Integration API key ${id} not found`)
+		}
+		if (row.revokedAt) {
+			throw new BadRequestException("Cannot reveal a revoked API key")
+		}
+		if (!row.keyEncrypted?.trim()) {
+			throw new BadRequestException(
+				"This key was created before reveal support. Revoke it and create a new key."
+			)
+		}
+
+		const apiKey = decryptEnvelopeString(row.keyEncrypted, env.DATA_ENCRYPTION_KEY)
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_api_key_revealed",
+			"integration_api_keys",
+			id,
+			{ name: row.name, keyPrefix: row.keyPrefix }
+		)
+
+		return {
+			id: row.id,
+			name: row.name,
+			apiKey,
+		}
+	}
+
+	async revokeIntegrationApiKey(
+		id: string,
+		actorUserId: string
+	): Promise<AdminIntegrationApiKey> {
+		const [existing] = await db
+			.select()
+			.from(integrationApiKeys)
+			.where(eq(integrationApiKeys.id, id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Integration API key ${id} not found`)
+		}
+		if (existing.revokedAt) {
+			return this.toIntegrationApiKey(existing)
+		}
+
+		const now = new Date()
+		const [updated] = await db
+			.update(integrationApiKeys)
+			.set({ revokedAt: now, updatedAt: now })
+			.where(eq(integrationApiKeys.id, id))
+			.returning()
+
+		if (!updated) {
+			throw new NotFoundException(`Integration API key ${id} not found`)
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_api_key_revoked",
+			"integration_api_keys",
+			id,
+			{ name: updated.name, keyPrefix: updated.keyPrefix }
+		)
+
+		return this.toIntegrationApiKey(updated)
+	}
+
+	private toIntegrationApiKey(
+		row: typeof integrationApiKeys.$inferSelect
+	): AdminIntegrationApiKey {
+		return {
+			id: row.id,
+			name: row.name,
+			keyPrefix: row.keyPrefix,
+			scopes: row.scopes as AdminIntegrationApiKey["scopes"],
+			hasRevealableKey: Boolean(row.keyEncrypted?.trim()),
+			createdByUserId: row.createdByUserId,
+			lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,
+			expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+			revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
 	}
 }

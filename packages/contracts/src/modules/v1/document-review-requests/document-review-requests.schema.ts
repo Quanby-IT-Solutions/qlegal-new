@@ -50,6 +50,28 @@ export {
 } from "./document-upload-limit.js"
 export type { DocumentUploadLimitMb, DocumentUploadLimitTargetMb } from "./document-upload-limit.js"
 
+/** Open-pool competing-quote window (5 minutes). Server rolls it forward until the client accepts. */
+export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = 300_000
+
+export const DocumentReviewOfferStatusEnum = z.enum(["active", "accepted", "withdrawn"])
+
+export const DocumentReviewOfferSchema = z.object({
+	id: z.string(),
+	reviewRequestId: z.string(),
+	enpId: z.string(),
+	enpName: z.string(),
+	status: DocumentReviewOfferStatusEnum,
+	quoteNotes: z.string().nullable(),
+	quoteProposedSlots: z.array(z.string()).default([]),
+	quoteDurationMinutes: z.number().int().positive().nullable(),
+	quoteTotalPhp: z.number().int().nonnegative(),
+	enpRecordingRequested: z.boolean().default(false),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
+export type DocumentReviewOffer = z.infer<typeof DocumentReviewOfferSchema>
+
 export const DocumentReviewRequestStatusEnum = z.enum([
 	"open",
 	"pending",
@@ -150,6 +172,14 @@ export const DocumentReviewRequestSchema = z.object({
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	/** Aggregate upload cap for this request (15 free; 25/50 after paid upgrade). */
 	uploadLimitMb: DocumentUploadLimitMbSchema.default(DOCUMENT_UPLOAD_LIMIT_BASE_MB),
+	/**
+	 * Open-pool marketplace window end (ISO). Null for directed ENP uploads.
+	 * While in the future, certified ENPs may View Details and send competing quotes.
+	 * When the window ends, the server extends it by another window until the client accepts an offer.
+	 */
+	offersOpenUntil: z.string().nullable().default(null),
+	/** Competing ENP quotes for open-pool uploads (empty for directed pending reviews). */
+	offers: z.array(DocumentReviewOfferSchema).default([]),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -268,9 +298,16 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 })
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+	/** Required when accepting one of several open-pool marketplace offers. */
+	offerId: z.string().min(1).optional(),
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
 	paymentMethod: z.enum(["cash", "online"]).optional(),
+})
+
+/** Client picks one marketplace offer → assigns ENP and materializes quote_sent for pay/accept. */
+export const SelectDocumentReviewOfferSchema = DocumentReviewRequestIdSchema.extend({
+	offerId: z.string().min(1),
 })
 
 export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
@@ -337,6 +374,7 @@ export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewR
 export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewRequestSchema>
 export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
+export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
@@ -362,6 +400,10 @@ export const CreateUploadLimitPaymentInputSchema = z.object({
 	paymentOptionCode: z.string().min(1).optional(),
 })
 
+export const PayUploadLimitWithWalletInputSchema = z.object({
+	targetLimitMb: DocumentUploadLimitTargetMbSchema,
+})
+
 export const GetUploadLimitPaymentStatusInputSchema = z
 	.object({
 		paymentOptionCode: z.string().min(1).optional(),
@@ -385,10 +427,11 @@ export const UploadLimitPaymentStatusSchema = z.object({
 	status: PaymentIntentStatusEnum.nullable(),
 	qrCode: z.string().nullable(),
 	checkoutUrl: z.string().nullable(),
-	paymentProvider: z.literal("tlpe").optional(),
+	paymentProvider: z.enum(["tlpe", "wallet"]).optional(),
 	tlpeTestMode: z.boolean().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
 	upgradeOptions: z.array(UploadLimitUpgradeOptionSchema),
+	availableBalancePhp: z.number().int().nonnegative().optional(),
 	...PaymentSettlementFieldsSchema.shape,
 })
 
@@ -398,6 +441,7 @@ export const CreateUploadLimitPaymentResultSchema = UploadLimitPaymentStatusSche
 })
 
 export type CreateUploadLimitPaymentInput = z.infer<typeof CreateUploadLimitPaymentInputSchema>
+export type PayUploadLimitWithWalletInput = z.infer<typeof PayUploadLimitWithWalletInputSchema>
 export type UploadLimitPaymentStatus = z.infer<typeof UploadLimitPaymentStatusSchema>
 export type CreateUploadLimitPaymentResult = z.infer<typeof CreateUploadLimitPaymentResultSchema>
 

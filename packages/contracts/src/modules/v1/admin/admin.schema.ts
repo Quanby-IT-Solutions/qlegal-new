@@ -22,6 +22,7 @@ import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
 	IdentityStatusEnum,
+	PaymentIntentStatusEnum,
 	ScCommissionStatusEnum,
 	ScStatusEnum,
 	UserRoleEnum,
@@ -550,6 +551,47 @@ export const AdminRegistryOversightEntrySchema = z.object({
 })
 
 export type AdminRegistryOversightEntry = z.infer<typeof AdminRegistryOversightEntrySchema>
+
+/** System-wide certified true copy requests (client ↔ ENP) for Electronic Notarial Admin oversight. */
+export const AdminCtcRequestOutcomeEnum = z.enum(["pending", "granted", "refused"])
+
+export const AdminListCtcRequestsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(100).default(50),
+	offset: z.coerce.number().int().min(0).default(0),
+	outcome: AdminCtcRequestOutcomeEnum.optional(),
+})
+
+export const AdminCtcRequestSchema = z.object({
+	id: z.string(),
+	enpUserId: z.string(),
+	enpName: z.string(),
+	requesterUserId: z.string().nullable(),
+	requesterName: z.string(),
+	registryActId: z.string().nullable(),
+	registryActTitle: z.string().nullable(),
+	entryNumber: z.string().nullable(),
+	bookNo: z.string().nullable(),
+	appointmentId: z.string().nullable(),
+	requestType: z.enum(["inspect", "copy", "disposal"]),
+	lawfulPurpose: z.string(),
+	requesterPaymentMethod: z.enum(["cash", "online"]).nullable(),
+	ctcPaymentStatus: PaymentIntentStatusEnum.nullable(),
+	outcome: AdminCtcRequestOutcomeEnum,
+	refusalReason: z.string().nullable(),
+	requestedAt: z.string(),
+	decidedAt: z.string().nullable(),
+})
+
+export const AdminListCtcRequestsResultSchema = z.object({
+	items: z.array(AdminCtcRequestSchema),
+	total: z.number().int().nonnegative(),
+	limit: z.number().int().positive().max(100),
+	offset: z.number().int().nonnegative(),
+})
+
+export type AdminListCtcRequestsInput = z.infer<typeof AdminListCtcRequestsInputSchema>
+export type AdminCtcRequest = z.infer<typeof AdminCtcRequestSchema>
+export type AdminListCtcRequestsResult = z.infer<typeof AdminListCtcRequestsResultSchema>
 
 export const ChatbotKnowledgeKindSchema = z.enum(["chunk", "quick_answer"])
 export const ChatbotKnowledgeSourceSchema = z.enum(["manual", "ocr"])
@@ -1176,3 +1218,72 @@ export type AdminChatbotDocumentExtractInput = z.infer<typeof AdminChatbotDocume
 export type AdminApproveChatbotDocumentUploadInput = z.infer<
 	typeof AdminApproveChatbotDocumentUploadSchema
 >
+
+/** Integration API key scopes for external `/external/*` routes. */
+export const IntegrationApiKeyScopeEnum = z.enum(["enps:read"])
+
+export const AdminIntegrationApiKeySchema = z.object({
+	id: z.string().min(1),
+	name: z.string().min(1).max(120),
+	keyPrefix: z.string().min(1),
+	scopes: z.array(IntegrationApiKeyScopeEnum).min(1),
+	/** True when encrypted plaintext is stored and can be revealed. */
+	hasRevealableKey: z.boolean(),
+	createdByUserId: z.string().nullable(),
+	lastUsedAt: z.string().datetime({ offset: true }).nullable(),
+	expiresAt: z.string().datetime({ offset: true }).nullable(),
+	revokedAt: z.string().datetime({ offset: true }).nullable(),
+	createdAt: z.string().datetime({ offset: true }),
+	updatedAt: z.string().datetime({ offset: true }),
+})
+
+export const AdminCreateIntegrationApiKeyInputSchema = z.object({
+	name: z.string().trim().min(1).max(120),
+	scopes: z.array(IntegrationApiKeyScopeEnum).min(1).optional().default(["enps:read"]),
+	/** Optional ISO expiry; omit for non-expiring keys. */
+	expiresAt: z.string().datetime({ offset: true }).optional(),
+})
+
+export const AdminCreateIntegrationApiKeyResultSchema = AdminIntegrationApiKeySchema.extend({
+	/** Plaintext key — also returned on create for convenience. */
+	apiKey: z.string().min(16),
+})
+
+export const AdminListIntegrationApiKeysResultSchema = z.object({
+	items: z.array(AdminIntegrationApiKeySchema),
+})
+
+export const AdminRevokeIntegrationApiKeyInputSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminRevealIntegrationApiKeyInputSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminRevealIntegrationApiKeyResultSchema = z.object({
+	id: z.string().min(1),
+	name: z.string().min(1),
+	apiKey: z.string().min(16),
+})
+
+export type AdminIntegrationApiKey = z.infer<typeof AdminIntegrationApiKeySchema>
+export type AdminCreateIntegrationApiKeyInput = z.infer<
+	typeof AdminCreateIntegrationApiKeyInputSchema
+>
+export type AdminCreateIntegrationApiKeyResult = z.infer<
+	typeof AdminCreateIntegrationApiKeyResultSchema
+>
+export type AdminListIntegrationApiKeysResult = z.infer<
+	typeof AdminListIntegrationApiKeysResultSchema
+>
+export type AdminRevokeIntegrationApiKeyInput = z.infer<
+	typeof AdminRevokeIntegrationApiKeyInputSchema
+>
+export type AdminRevealIntegrationApiKeyInput = z.infer<
+	typeof AdminRevealIntegrationApiKeyInputSchema
+>
+export type AdminRevealIntegrationApiKeyResult = z.infer<
+	typeof AdminRevealIntegrationApiKeyResultSchema
+>
+

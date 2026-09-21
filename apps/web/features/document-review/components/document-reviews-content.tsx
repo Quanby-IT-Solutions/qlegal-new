@@ -48,7 +48,6 @@ import { BookNotarizationPageActions } from "@/features/notary-directory/compone
 
 import {
 	useCancelDocumentReviewRequestMutation,
-	useClaimDocumentReviewRequestMutation,
 	useDocumentReviewRequestsQuery,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
@@ -66,6 +65,7 @@ import { subscribePrincipalReviewAttention } from "../lib/principal-review-appro
 import { DocumentReviewCard } from "./document-review-card"
 import { DocumentReviewDateFilterBar } from "./document-review-date-filter"
 import { DocumentReviewLayoutToggle } from "./document-review-layout-toggle"
+import { DocumentReviewOffersDialog } from "./document-review-offers-dialog"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
@@ -178,13 +178,13 @@ export function DocumentReviewsContent({
 	const requests = React.useMemo(() => listQuery.data ?? [], [listQuery.data])
 
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
-	const claimMutation = useClaimDocumentReviewRequestMutation()
 
 	const [activeTab, setActiveTab] = React.useState<StatusTab>("all")
 	const [quoteTarget, setQuoteTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [reviewQuoteTarget, setReviewQuoteTarget] = React.useState<DocumentReviewRequest | null>(
 		null
 	)
+	const [offersTarget, setOffersTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [reviewQuoteOpenPayment, setReviewQuoteOpenPayment] = React.useState(false)
 	const [rejectTarget, setRejectTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [messageTarget, setMessageTarget] = React.useState<DocumentReviewRequest | null>(null)
@@ -267,14 +267,12 @@ export function DocumentReviewsContent({
 		}
 	}, [queryClient])
 
-	// Principal-only: when list data flips to quote_sent / approved (WS or poll), toast + glow.
-	// This does not run for ENP — isEnp short-circuits.
+	// Principal: when list data flips to quote_sent / approved (WS or poll), toast + glow.
+	// ENP: when a client accepts our quote, leave Available/Quoted for Approved.
 	const priorStatusByIdRef = React.useRef<Map<string, DocumentReviewRequest["status"]>>(new Map())
 	const statusBaselineReadyRef = React.useRef(false)
 
 	React.useEffect(() => {
-		if (isEnp) return
-
 		const prior = priorStatusByIdRef.current
 
 		if (!statusBaselineReadyRef.current) {
@@ -291,20 +289,41 @@ export function DocumentReviewsContent({
 			prior.set(request.id, request.status)
 
 			if (!previous || previous === request.status) continue
-			if (request.status !== "quote_sent" && request.status !== "approved") continue
-			// Only notary-driven transitions (waiting → quote/approved). Skip self-accept.
-			if (previous !== "open" && previous !== "pending") continue
 
-			notifyPrincipalReviewAttention({
-				reviewRequestId: request.id,
-				status: request.status,
-				docTitle: request.title,
-				onOpen: () => {
-					setActiveTab(request.status === "quote_sent" ? "quote_sent" : "approved")
-				},
-			})
+			if (!isEnp) {
+				if (request.status !== "quote_sent" && request.status !== "approved") continue
+				// Only notary-driven transitions (waiting → quote/approved). Skip self-accept.
+				if (previous !== "open" && previous !== "pending") continue
+
+				notifyPrincipalReviewAttention({
+					reviewRequestId: request.id,
+					status: request.status,
+					docTitle: request.title,
+					onOpen: () => {
+						setActiveTab(request.status === "quote_sent" ? "quote_sent" : "approved")
+					},
+				})
+				continue
+			}
+
+			// ENP: client accepted our marketplace or directed quote.
+			if (request.status !== "approved") continue
+			if (previous !== "open" && previous !== "pending" && previous !== "quote_sent") continue
+			if (!request.enpId || !profile?.id || request.enpId !== profile.id) continue
+
+			const title = request.title.trim()
+			toast.success(
+				title ? `Client accepted your quote for “${title}”` : "Client accepted your quote",
+				{
+					action: {
+						label: "View",
+						onClick: () => setActiveTab("approved"),
+					},
+				}
+			)
+			setActiveTab("approved")
 		}
-	}, [isEnp, listQuery.isLoading, requests])
+	}, [isEnp, listQuery.isLoading, profile?.id, requests])
 
 	React.useEffect(() => {
 		if (isEnp) return
@@ -350,16 +369,6 @@ export function DocumentReviewsContent({
 		() => dateScopedRequests.filter(r => matchesReviewStatusTab(r, activeTab)),
 		[dateScopedRequests, activeTab]
 	)
-
-	async function claimRequest(id: string) {
-		try {
-			await claimMutation.mutateAsync(id)
-			toast.success("Upload claimed. Use Messages on the card to coordinate with the client.")
-			setActiveTab("pending")
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not claim this upload")
-		}
-	}
 
 	async function cancelRequest(id: string) {
 		try {
@@ -445,11 +454,13 @@ export function DocumentReviewsContent({
 						<div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
 							{isEnp && dateFilter !== "all"
 								? "No uploads match this date range."
-								: `No ${
-										activeTab === "all"
-											? ""
-											: `${TAB_ORDER.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `
-									}review requests yet.`}
+								: activeTab === "open"
+									? "No marketplace uploads waiting for quotes right now. Accepted quotes appear under Approved."
+									: `No ${
+											activeTab === "all"
+												? ""
+												: `${TAB_ORDER.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `
+										}review requests yet.`}
 						</div>
 					) : (
 						<div
@@ -467,9 +478,8 @@ export function DocumentReviewsContent({
 									layout={renderLayout}
 									onCancel={id => void cancelRequest(id)}
 									cancelPending={cancelMutation.isPending && cancelMutation.variables === r.id}
-									onClaim={id => void claimRequest(id)}
-									claimPending={claimMutation.isPending && claimMutation.variables === r.id}
 									onReviewQuote={setReviewQuoteTarget}
+									onReviewOffers={setOffersTarget}
 									onSendQuote={setQuoteTarget}
 									onReject={setRejectTarget}
 									onMessageClient={setMessageTarget}
@@ -484,7 +494,33 @@ export function DocumentReviewsContent({
 				request={quoteTarget}
 				open={quoteTarget !== null}
 				onOpenChange={open => !open && setQuoteTarget(null)}
-				onSent={() => setActiveTab("quote_sent")}
+				onSent={() => {
+					// Marketplace quotes stay `open` until the client picks an offer —
+					// keep Available so the ENP can watch the window. Directed quotes
+					// move to Quoted.
+					if (quoteTarget?.status === "open") {
+						setActiveTab("open")
+						toast.message("Quote sent — waiting for the client to choose an offer", {
+							description: "When they accept, we’ll move you to Approved.",
+						})
+						return
+					}
+					setActiveTab("quote_sent")
+				}}
+			/>
+			<DocumentReviewOffersDialog
+				request={offersTarget}
+				open={offersTarget !== null}
+				onOpenChange={open => !open && setOffersTarget(null)}
+				onOfferSelected={updated => {
+					setOffersTarget(null)
+					setReviewQuoteTarget(updated)
+					setActiveTab("quote_sent")
+				}}
+				onAccepted={() => {
+					setOffersTarget(null)
+					setActiveTab("approved")
+				}}
 			/>
 			<DocumentReviewQuoteDialog
 				request={reviewQuoteTarget}

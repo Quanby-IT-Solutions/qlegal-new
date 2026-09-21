@@ -100,8 +100,7 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 			},
 			{
 				label: "Special Contracted Rates",
-				detail:
-					"₱250 – ₱500 for basic notarial acts, discounted for commercial contracts.",
+				detail: "₱250 – ₱500 for basic notarial acts, discounted for commercial contracts.",
 			},
 			{
 				label: "In-House ENP Access",
@@ -124,7 +123,9 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 	},
 } as const
 
-export function parseRegisterAccountType(raw: string | null | undefined): RegisterAccountType | null {
+export function parseRegisterAccountType(
+	raw: string | null | undefined
+): RegisterAccountType | null {
 	if (raw === "basic" || raw === "enterprise") return raw
 	return null
 }

@@ -112,7 +112,7 @@ export function NotarizationHubContent() {
 			className="w-full space-y-4"
 		>
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-				<div className="min-w-0 max-w-full overflow-x-auto pb-0.5">
+				<div className="max-w-full min-w-0 overflow-x-auto pb-0.5">
 					<TabsList className="h-auto! min-h-8 w-max max-w-none group-data-horizontal/tabs:h-auto!">
 						<TabsTrigger value="sessions" className="h-auto min-h-7 flex-none px-2.5 py-1.5">
 							Sessions
@@ -124,7 +124,10 @@ export function NotarizationHubContent() {
 						>
 							Document reviews
 						</TabsTrigger>
-						<TabsTrigger value="quicksign" className="h-auto min-h-7 flex-none gap-1.5 px-2.5 py-1.5">
+						<TabsTrigger
+							value="quicksign"
+							className="h-auto min-h-7 flex-none gap-1.5 px-2.5 py-1.5"
+						>
 							In-Person Session
 							{resumableQuicksignCount > 0 ? (
 								<Badge variant="secondary" className="px-1.5 text-[10px]">

@@ -18,6 +18,7 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
+import { ClientWalletBanner } from "@/features/appointments/components/client-wallet-banner"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
@@ -33,9 +34,11 @@ import {
 import { AttestationTemplateProfileCard } from "./attestation-template-profile-card"
 import { DailyLivenessCard } from "./daily-liveness-card"
 import { EditableCard } from "./editable-card"
+import { EnpAvailabilityCalendarCard } from "./enp-availability-calendar-card"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { EnpProfileHero } from "./enp-profile-hero"
+import { EnpReviewsCard } from "./enp-reviews-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { NotarialCredentialField } from "./notarial-credential-field"
 import { ProfileDatePicker } from "./profile-date-picker"
@@ -279,7 +282,8 @@ export function ProfilePageContent({
 			focus !== "liveness" &&
 			focus !== "notarial" &&
 			focus !== "tokens" &&
-			focus !== "attestation"
+			focus !== "attestation" &&
+			focus !== "wallet"
 		) {
 			return
 		}
@@ -292,7 +296,9 @@ export function ProfilePageContent({
 						? "profile-notarial-credentials"
 						: focus === "attestation"
 							? "profile-attestation-text"
-							: "profile-tokens"
+							: focus === "wallet"
+								? "profile-wallet"
+								: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -927,6 +933,7 @@ export function ProfilePageContent({
 					<div className="min-w-0 space-y-5">
 						{personalInformationCard}
 						{notarialCredentialsCard}
+						<EnpAvailabilityCalendarCard />
 						<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
 							<AttestationTemplateProfileCard />
 						</div>
@@ -940,6 +947,7 @@ export function ProfilePageContent({
 						{profile.dailyLivenessRequired ? (
 							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
 						) : null}
+						<EnpReviewsCard />
 						<div id={tourAnchors.profileDocumentTypes} className="scroll-mt-24">
 							<EnpDocumentTypesCard />
 						</div>
@@ -958,6 +966,11 @@ export function ProfilePageContent({
 	return (
 		<div className="space-y-6">
 			{accountTypeCard}
+			{profile.role === "client" ? (
+				<div id="profile-wallet" className="scroll-mt-24">
+					<ClientWalletBanner />
+				</div>
+			) : null}
 			{profile.role === "client" || isEnpLike ? (
 				<>
 					<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />

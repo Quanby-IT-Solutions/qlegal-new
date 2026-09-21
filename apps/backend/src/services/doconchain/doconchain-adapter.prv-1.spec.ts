@@ -339,7 +339,7 @@ describe("DoconchainAdapterService sub-org member join", () => {
 			.spyOn(service as never, "addMemberToDoconchainSubOrganizationWithToken" as never)
 			.mockRejectedValue(
 				new Error(
-					'DC add sub-org member failed (400): {"message":"You cannot add an email that already exist in another organization."}'
+					'DC add sub-org member failed (400): {"message":"You cannot add an email that already exist in your or another organization."}'
 				) as never
 			)
 		jest
@@ -380,5 +380,142 @@ describe("DoconchainAdapterService sub-org member join", () => {
 			"07106127@dwc-legazpi.edu",
 			expect.objectContaining({ preferGenerated: true })
 		)
+	})
+
+	it("resolves movable member id via member token when parent roster cannot list another-org email", async () => {
+		const service = new DoconchainAdapterService()
+		jest.spyOn(service as never, "resolveLiveSubOrganization" as never).mockResolvedValue({
+			id: "173",
+			uuid: "sub-org-uuid",
+			name: "Testing 1",
+			type: "Department",
+		} as never)
+		jest.spyOn(service, "fetchSubOrganizationMembers").mockResolvedValue([])
+		jest
+			.spyOn(
+				service as unknown as {
+					withSubOrgAuthRetry: (
+						subOrganizationUuid: string,
+						doconchainOrganizationId: string,
+						operation: (token: string) => Promise<unknown>
+					) => Promise<unknown>
+				},
+				"withSubOrgAuthRetry"
+			)
+			.mockImplementation(
+				async (
+					_subOrganizationUuid: string,
+					_doconchainOrganizationId: string,
+					operation: (token: string) => Promise<unknown>
+				) => operation("target-sub-org-token")
+			)
+		jest
+			.spyOn(
+				service as unknown as {
+					withParentOrgAuthRetry: (
+						operation: (token: string) => Promise<unknown>
+					) => Promise<unknown>
+				},
+				"withParentOrgAuthRetry"
+			)
+			.mockImplementation(async (operation: (token: string) => Promise<unknown>) =>
+				operation("parent-token")
+			)
+		jest
+			.spyOn(service as never, "addMemberToDoconchainSubOrganizationWithToken" as never)
+			.mockRejectedValue(
+				new Error(
+					'DC add sub-org member failed (400): {"message":"You cannot add an email that already exist in your or another organization."}'
+				) as never
+			)
+		jest
+			.spyOn(service as never, "findOrganizationMemberRowByEmailWithRetry" as never)
+			.mockResolvedValue(null as never)
+		jest.spyOn(service, "getAccessToken").mockResolvedValue("member-token")
+		jest
+			.spyOn(service as never, "fetchOrganizationMemberRowsWithToken" as never)
+			.mockResolvedValue([
+				{
+					id: 512,
+					email: "vega.clarence.09@gmail.com",
+					organization_id: 99,
+				},
+			] as never)
+		const move = jest
+			.spyOn(service as never, "moveOrganizationMemberWithToken" as never)
+			.mockResolvedValue({
+				id: "512",
+				organizationId: "173",
+				role: "Member",
+				email: "vega.clarence.09@gmail.com",
+				name: null,
+				status: null,
+			} as never)
+
+		await service.joinMemberToDoconchainSubOrganization({
+			email: "vega.clarence.09@gmail.com",
+			firstName: "Clarence",
+			lastName: "Vega",
+			role: "Member",
+			doconchainOrganizationId: "173",
+			subOrganizationUuid: "sub-org-uuid",
+		})
+
+		expect(move).toHaveBeenCalledWith("parent-token", {
+			memberId: "512",
+			organizationId: "173",
+			role: "Member",
+		})
+	})
+
+	it("moves a known parent auto-join member id into the target sub-org without POST add", async () => {
+		const service = new DoconchainAdapterService()
+		jest.spyOn(service as never, "resolveLiveSubOrganization" as never).mockResolvedValue({
+			id: "193",
+			uuid: "ce5bfeab-10d7-48a7-947a-a4ea61049431",
+			name: "Clarence Vega",
+			type: "Department",
+		} as never)
+		jest.spyOn(service, "fetchSubOrganizationMembers").mockResolvedValue([])
+		jest
+			.spyOn(
+				service as unknown as {
+					withParentOrgAuthRetry: (
+						operation: (token: string) => Promise<unknown>
+					) => Promise<unknown>
+				},
+				"withParentOrgAuthRetry"
+			)
+			.mockImplementation(async (operation: (token: string) => Promise<unknown>) =>
+				operation("parent-token")
+			)
+		const add = jest.spyOn(service as never, "addMemberToDoconchainSubOrganizationWithToken" as never)
+		const move = jest
+			.spyOn(service as never, "moveOrganizationMemberWithToken" as never)
+			.mockResolvedValue({
+				id: "881",
+				organizationId: "193",
+				role: "Member",
+				email: "vega.clarence.09@gmail.com",
+				name: null,
+				status: null,
+			} as never)
+
+		await service.joinMemberToDoconchainSubOrganization({
+			email: "vega.clarence.09@gmail.com",
+			firstName: "Clarence",
+			lastName: "Vega",
+			role: "Member",
+			doconchainOrganizationId: "193",
+			subOrganizationUuid: "ce5bfeab-10d7-48a7-947a-a4ea61049431",
+			knownMemberId: "881",
+		})
+
+		expect(move).toHaveBeenCalledWith("parent-token", {
+			memberId: "881",
+			organizationId: "193",
+			role: "Member",
+		})
+		expect(add).not.toHaveBeenCalled()
 	})
 })

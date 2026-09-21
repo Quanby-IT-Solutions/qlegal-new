@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt } from "drizzle-orm"
 
 import type {
 	CreateTokenPurchaseResult,
@@ -24,6 +24,7 @@ import {
 	paymentIntents,
 	sessionRoomGuests,
 	sessionRooms,
+	subOrgs,
 	users,
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
@@ -82,6 +83,7 @@ import {
 	tokensToCreditFromPurchaseAmount,
 	type SessionTokenDebit,
 } from "./lib/token-purchase"
+import { resolveEnpSessionWalletWorkspace } from "./lib/resolve-enp-session-wallet-workspace"
 import { assertAndRecordTokenPurchaseSupplementAcknowledgement } from "./lib/token-purchase-supplement"
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -208,10 +210,13 @@ export class TokensService {
 			const message = err instanceof Error ? err.message : String(err)
 			this.log.warn(`Background token purchase sync failed: ${message}`)
 		})
+		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
 		await db.transaction(async tx => {
-			await this.ensureWalletTx(tx, ctx.userId)
+			await this.ensureWalletTx(tx, ctx.userId, workspaceSubOrgId, {
+				withSignupBonus: ctx.activeContext === "personal",
+			})
 		})
-		return this.loadBalance(ctx.userId)
+		return this.loadBalance(ctx.userId, workspaceSubOrgId)
 	}
 
 	async syncPendingPurchasesForUser(userId: string): Promise<void> {
@@ -254,24 +259,35 @@ export class TokensService {
 		input: { limit?: number }
 	): Promise<{ items: TokenLedgerEntry[] }> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
 		const limit = input.limit ?? 50
 		const rows = await db
 			.select()
 			.from(clientTokenLedger)
-			.where(eq(clientTokenLedger.userId, ctx.userId))
+			.where(
+				and(
+					eq(clientTokenLedger.userId, ctx.userId),
+					eq(clientTokenLedger.workspaceSubOrgId, workspaceSubOrgId)
+				)
+			)
 			.orderBy(desc(clientTokenLedger.createdAt))
 			.limit(limit)
 		return { items: rows.map(shapeLedger) }
 	}
 
-	async getReusableQuoteCredit(userId: string): Promise<{
+	async getReusableQuoteCredit(
+		userId: string,
+		workspaceSubOrgId?: string | null
+	): Promise<{
 		availablePhp: number
 		availableTokens: number
 		fromCancellationTokens: number
 	}> {
-		const wallet = await this.loadWalletState(userId)
+		const ws = workspaceSubOrgId?.trim() || (await this.resolvePersonalWorkspaceSubOrgId(userId))
+		const wallet = await this.loadWalletState(userId, ws)
 		const fromCancellationTokens = await this.loadFromCancellationTokens(
 			userId,
+			ws,
 			wallet.availableTokens
 		)
 		return {
@@ -322,7 +338,9 @@ export class TokensService {
 	): Promise<CreateTokenPurchaseResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		await assertFirmEnpCannotSelfPurchase(ctx.userId)
+		await assertFirmEnpCannotSelfPurchase(ctx.userId, ctx.activeContext)
+
+		const purchaseWorkspaceSubOrgId = await this.workspaceFromCtx(ctx)
 
 		await assertTokenPurchaseModuleEnabled()
 
@@ -371,6 +389,7 @@ export class TokensService {
 					provider: "tlpe",
 					metadata: {
 						tokensToCredit,
+						workspaceSubOrgId: purchaseWorkspaceSubOrgId,
 						simulatedDev: true,
 						paymentOptionCode: "DEV_SKIP",
 						paymentBrandLabel: "Dev simulate (no charge)",
@@ -387,7 +406,7 @@ export class TokensService {
 			}
 
 			await this.creditFromSucceededPurchase(intent)
-			const wallet = await this.loadWalletState(ctx.userId)
+			const wallet = await this.loadWalletState(ctx.userId, purchaseWorkspaceSubOrgId)
 			this.emitBalance(ctx.userId, wallet.availableTokens, wallet.tokenDebt, {
 				paymentIntentId: intent.id,
 			})
@@ -480,6 +499,7 @@ export class TokensService {
 					status: "processing",
 					metadata: {
 						tokensToCredit,
+						workspaceSubOrgId: purchaseWorkspaceSubOrgId,
 						checkoutUrl: tlpeResult.link,
 						merchantReferenceId: intent.id,
 						...(tlpeGatewayId ? { tlpeTransactionId: tlpeGatewayId } : {}),
@@ -554,7 +574,10 @@ export class TokensService {
 		const meta = paymentMetadata(row)
 		const amountPhp = Math.max(0, Math.floor(Number(row.amount) || 0))
 		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp)
-		const balance = row.status === "succeeded" ? await this.loadBalance(ctx.userId) : null
+		const balance =
+			row.status === "succeeded"
+				? await this.loadBalance(ctx.userId, await this.workspaceFromCtx(ctx))
+				: null
 
 		return {
 			paymentIntentId: row.id,
@@ -573,6 +596,7 @@ export class TokensService {
 	async creditFromSucceededPurchase(
 		intent: PaymentIntentRow
 	): Promise<{ credited: boolean; availableTokens: number; tokenDebt: number }> {
+		const workspaceSubOrgId = await this.workspaceFromIntentMetadata(intent)
 		const tokensToCredit = tokensToCreditFromPurchaseAmount(Number(intent.amount))
 		const precheck = shouldCreditTokenPurchase({
 			purpose: intent.purpose,
@@ -581,7 +605,7 @@ export class TokensService {
 			existingLedgerForIntent: false,
 		})
 		if (!precheck.credit && precheck.reason !== "already_credited") {
-			const wallet = await this.loadWalletState(intent.userId)
+			const wallet = await this.loadWalletState(intent.userId, workspaceSubOrgId)
 			return { credited: false, ...wallet }
 		}
 
@@ -599,14 +623,15 @@ export class TokensService {
 					existingLedgerForIntent: Boolean(existing),
 				})
 				if (!gate.credit) {
-					const wallet = await this.loadWalletStateTx(tx, intent.userId)
+					const wallet = await this.loadWalletStateTx(tx, intent.userId, workspaceSubOrgId)
 					return { credited: false, ...wallet }
 				}
 
-				await this.ensureWalletTx(tx, intent.userId)
+				await this.ensureWalletTx(tx, intent.userId, workspaceSubOrgId)
 				const now = new Date()
 				const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
 					userId: intent.userId,
+					workspaceSubOrgId,
 					creditTokens: tokensToCredit,
 					now,
 				})
@@ -614,6 +639,7 @@ export class TokensService {
 				try {
 					await tx.insert(clientTokenLedger).values({
 						userId: intent.userId,
+						workspaceSubOrgId,
 						amountTokens: tokensToCredit,
 						balanceAfterTokens: applied.availableTokens,
 						entryType: "purchase" satisfies ClientTokenLedgerEntryType,
@@ -631,6 +657,7 @@ export class TokensService {
 					if (applied.debtRepaid > 0) {
 						await tx.insert(clientTokenLedger).values({
 							userId: intent.userId,
+							workspaceSubOrgId,
 							amountTokens: 0,
 							balanceAfterTokens: applied.availableTokens,
 							entryType: "debt_repay" satisfies ClientTokenLedgerEntryType,
@@ -660,7 +687,7 @@ export class TokensService {
 			.catch(async e => {
 				const msg = e instanceof Error ? e.message : String(e)
 				if (msg.includes("TOKEN_PURCHASE_ALREADY_CREDITED") || msg.includes("unique")) {
-					return { credited: false, ...(await this.loadWalletState(intent.userId)) }
+					return { credited: false, ...(await this.loadWalletState(intent.userId, workspaceSubOrgId)) }
 				}
 				throw e
 			})
@@ -675,7 +702,8 @@ export class TokensService {
 	}
 
 	async assertMinimumAvailableTokens(userId: string, minimum: number): Promise<void> {
-		const wallet = await this.loadWalletState(userId)
+		const workspaceSubOrgId = await this.resolvePersonalWorkspaceSubOrgId(userId)
+		const wallet = await this.loadWalletState(userId, workspaceSubOrgId)
 		if (wallet.availableTokens < minimum) {
 			throw new ORPCError("FORBIDDEN", {
 				message:
@@ -696,9 +724,13 @@ export class TokensService {
 		appointmentPurpose?: "notarization" | "consultation"
 		clientRecordingRequested?: boolean
 		enpRecordingRequested?: boolean
+		workspaceSubOrgId?: string | null
 	}): Promise<void> {
 		const enpUserId = input.enpUserId.trim()
 		if (!enpUserId) return
+		const workspaceSubOrgId =
+			input.workspaceSubOrgId?.trim() ||
+			(await this.resolvePersonalWorkspaceSubOrgId(enpUserId))
 
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
@@ -710,7 +742,7 @@ export class TokensService {
 			enpRecordingRequested: Boolean(input.enpRecordingRequested),
 			enpUserId,
 		})
-		const wallet = await this.loadWalletState(enpUserId)
+		const wallet = await this.loadWalletState(enpUserId, workspaceSubOrgId)
 		if (wallet.availableTokens >= estimate.totalTokens) return
 
 		const shortfall = estimate.totalTokens - wallet.availableTokens
@@ -735,6 +767,7 @@ export class TokensService {
 		userId: string
 		hypervergeTransactionId: string
 	}): Promise<{ charged: boolean; availableTokens: number; tokenDebt: number }> {
+		const workspaceSubOrgId = await this.resolvePersonalWorkspaceSubOrgId(input.userId)
 		const hypervergeTransactionId = input.hypervergeTransactionId.trim()
 		if (!hypervergeTransactionId) {
 			throw new ORPCError("BAD_REQUEST", { message: "HyperVerge transaction id required" })
@@ -746,11 +779,11 @@ export class TokensService {
 			.where(eq(enpProfiles.userId, input.userId))
 			.limit(1)
 		if (!enp) {
-			const wallet = await this.loadWalletState(input.userId)
+			const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
 			return { charged: false, ...wallet }
 		}
 
-		const wallet = await this.loadWalletState(input.userId)
+		const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
 		if (wallet.availableTokens < 1) {
 			throw new ORPCError("FORBIDDEN", {
 				message: `Buy at least 1 token (₱${TOKEN_PHP_PER_TOKEN}) to complete identity verification.`,
@@ -765,12 +798,12 @@ export class TokensService {
 					.where(eq(clientTokenLedger.hypervergeTransactionId, hypervergeTransactionId))
 					.limit(1)
 				if (existing) {
-					const current = await this.loadWalletStateTx(tx, input.userId)
+					const current = await this.loadWalletStateTx(tx, input.userId, workspaceSubOrgId)
 					return { charged: false, ...current }
 				}
 
-				await this.ensureWalletTx(tx, input.userId)
-				const before = await this.loadWalletStateTx(tx, input.userId)
+				await this.ensureWalletTx(tx, input.userId, workspaceSubOrgId)
+				const before = await this.loadWalletStateTx(tx, input.userId, workspaceSubOrgId)
 				if (before.availableTokens < 1) {
 					throw new ORPCError("FORBIDDEN", {
 						message: `Buy at least 1 token (₱${TOKEN_PHP_PER_TOKEN}) to complete identity verification.`,
@@ -780,6 +813,7 @@ export class TokensService {
 				const now = new Date()
 				const debited = await atomicDebitTokenWallet(tx, {
 					userId: input.userId,
+					workspaceSubOrgId,
 					tokens: 1,
 					now,
 				})
@@ -792,6 +826,7 @@ export class TokensService {
 
 				await tx.insert(clientTokenLedger).values({
 					userId: input.userId,
+					workspaceSubOrgId,
 					amountTokens: -1,
 					balanceAfterTokens: availableTokens,
 					entryType: "kyc" satisfies ClientTokenLedgerEntryType,
@@ -817,7 +852,7 @@ export class TokensService {
 			if (e instanceof ORPCError) throw e
 			const msg = e instanceof Error ? e.message : String(e)
 			if (msg.includes("client_token_ledger_hyperverge_txn_uidx") || msg.includes("unique")) {
-				return { charged: false, ...(await this.loadWalletState(input.userId)) }
+				return { charged: false, ...(await this.loadWalletState(input.userId, workspaceSubOrgId)) }
 			}
 			throw e
 		}
@@ -832,13 +867,14 @@ export class TokensService {
 		userId: string
 		hypervergeTransactionId: string | null | undefined
 	}): Promise<{ charged: boolean; availableTokens: number; tokenDebt: number }> {
+		const workspaceSubOrgId = await this.resolvePersonalWorkspaceSubOrgId(input.userId)
 		const [enp] = await db
 			.select({ userId: enpProfiles.userId })
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, input.userId))
 			.limit(1)
 		if (!enp) {
-			const wallet = await this.loadWalletState(input.userId)
+			const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
 			return { charged: false, ...wallet }
 		}
 
@@ -854,7 +890,7 @@ export class TokensService {
 					)
 					.limit(1)
 				if (priorKyc) {
-					const current = await this.loadWalletStateTx(tx, input.userId)
+					const current = await this.loadWalletStateTx(tx, input.userId, workspaceSubOrgId)
 					return { charged: false, ...current }
 				}
 
@@ -865,13 +901,13 @@ export class TokensService {
 						.where(eq(clientTokenLedger.hypervergeTransactionId, hvId))
 						.limit(1)
 					if (existingHv) {
-						const current = await this.loadWalletStateTx(tx, input.userId)
+						const current = await this.loadWalletStateTx(tx, input.userId, workspaceSubOrgId)
 						return { charged: false, ...current }
 					}
 				}
 
-				await this.ensureWalletTx(tx, input.userId)
-				const before = await this.loadWalletStateTx(tx, input.userId)
+				await this.ensureWalletTx(tx, input.userId, workspaceSubOrgId)
+				const before = await this.loadWalletStateTx(tx, input.userId, workspaceSubOrgId)
 				const applied = applySessionTokenDebit({
 					availableTokens: before.availableTokens,
 					tokenDebt: before.tokenDebt,
@@ -886,10 +922,11 @@ export class TokensService {
 						tokenDebt: applied.tokenDebt,
 						updatedAt: now,
 					})
-					.where(eq(clientTokenWallets.userId, input.userId))
+					.where(and(eq(clientTokenWallets.userId, input.userId), eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)))
 
 				await tx.insert(clientTokenLedger).values({
 					userId: input.userId,
+					workspaceSubOrgId,
 					amountTokens: -1,
 					balanceAfterTokens: applied.availableTokens,
 					entryType: "kyc" satisfies ClientTokenLedgerEntryType,
@@ -921,7 +958,7 @@ export class TokensService {
 			if (e instanceof ORPCError) throw e
 			const msg = e instanceof Error ? e.message : String(e)
 			if (msg.includes("client_token_ledger_hyperverge_txn_uidx") || msg.includes("unique")) {
-				return { charged: false, ...(await this.loadWalletState(input.userId)) }
+				return { charged: false, ...(await this.loadWalletState(input.userId, workspaceSubOrgId)) }
 			}
 			throw e
 		}
@@ -939,11 +976,15 @@ export class TokensService {
 		if (!appointmentId) {
 			throw new ORPCError("BAD_REQUEST", { message: "Appointment is required" })
 		}
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			appointmentId,
+			input.userId
+		)
 
 		try {
 			const result = await db.transaction(async tx => {
-				await this.ensureWalletTx(tx, input.userId)
-				const before = await this.loadWalletStateTx(tx, input.userId)
+				await this.ensureWalletTx(tx, input.userId, workspaceSubOrgId)
+				const before = await this.loadWalletStateTx(tx, input.userId, workspaceSubOrgId)
 				if (before.availableTokens < 1) {
 					throw new ORPCError("BAD_REQUEST", {
 						message:
@@ -971,10 +1012,11 @@ export class TokensService {
 						tokenDebt: applied.tokenDebt,
 						updatedAt: now,
 					})
-					.where(eq(clientTokenWallets.userId, input.userId))
+					.where(and(eq(clientTokenWallets.userId, input.userId), eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)))
 
 				await tx.insert(clientTokenLedger).values({
 					userId: input.userId,
+					workspaceSubOrgId,
 					amountTokens: -1,
 					balanceAfterTokens: applied.availableTokens,
 					entryType: "ren_reschedule" satisfies ClientTokenLedgerEntryType,
@@ -1006,8 +1048,10 @@ export class TokensService {
 		}
 	}
 
-	async assertNoTokenDebt(enpUserId: string): Promise<void> {
-		const wallet = await this.loadWalletState(enpUserId)
+	async assertNoTokenDebt(enpUserId: string, workspaceSubOrgId?: string | null): Promise<void> {
+		const ws =
+			workspaceSubOrgId?.trim() || (await this.resolvePersonalWorkspaceSubOrgId(enpUserId))
+		const wallet = await this.loadWalletState(enpUserId, ws)
 		if (wallet.tokenDebt > 0) {
 			throw new ORPCError("FORBIDDEN", {
 				message: `Clear your token debt (${wallet.tokenDebt} token${wallet.tokenDebt === 1 ? "" : "s"}) by purchasing tokens before starting another session.`,
@@ -1065,7 +1109,11 @@ export class TokensService {
 			enpUserId: row.enpUserId,
 		})
 		const walletUserId = row.enpUserId === ctx.userId ? ctx.userId : row.enpUserId
-		const wallet = await this.loadWalletState(walletUserId)
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			appointmentId,
+			walletUserId
+		)
+		const wallet = await this.loadWalletState(walletUserId, workspaceSubOrgId)
 
 		return {
 			appointmentId,
@@ -1140,7 +1188,7 @@ export class TokensService {
 				? Math.max(...quotedSignerCounts)
 				: quotedSessionSignerCountForFile({
 						expectedSessionSignerCount: row.expectedSessionSignerCount,
-						signingMode: row.signingMode,
+						signingMode: fileRows[0]?.signingMode,
 					})
 		const declaredRoles =
 			quotedFiles.length > 0
@@ -1157,7 +1205,8 @@ export class TokensService {
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			enpUserId,
 		})
-		const wallet = await this.loadWalletState(enpUserId)
+		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+		const wallet = await this.loadWalletState(enpUserId, workspaceSubOrgId)
 
 		return {
 			reviewRequestId,
@@ -1225,13 +1274,22 @@ export class TokensService {
 			return { charged: false, totalTokens: 0, availableTokens: 0, tokenDebt: 0 }
 		}
 
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			appointmentId,
+			row.enpUserId
+		)
+
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
 		if (computed.alreadyCharged) {
-			const wallet = await this.loadWalletState(row.enpUserId)
+			const wallet = await this.loadWalletState(row.enpUserId, workspaceSubOrgId)
 			return { charged: false, totalTokens: 0, ...wallet }
 		}
 		if (computed.debits.length === 0) {
-			return { charged: false, totalTokens: 0, ...(await this.loadWalletState(row.enpUserId)) }
+			return {
+				charged: false,
+				totalTokens: 0,
+				...(await this.loadWalletState(row.enpUserId, workspaceSubOrgId)),
+			}
 		}
 
 		const balanceUpdates = new Map<string, { availableTokens: number; tokenDebt: number }>()
@@ -1257,9 +1315,10 @@ export class TokensService {
 						.limit(1)
 					if (dup) continue
 
-					await this.ensureWalletTx(tx, debit.userId)
+					await this.ensureWalletTx(tx, debit.userId, workspaceSubOrgId)
 					const applied = await atomicApplySessionTokenDebit(tx, {
 						userId: debit.userId,
+						workspaceSubOrgId,
 						chargeTokens: debit.amountTokens,
 						now,
 						apply: before =>
@@ -1272,6 +1331,7 @@ export class TokensService {
 
 					await tx.insert(clientTokenLedger).values({
 						userId: debit.userId,
+						workspaceSubOrgId,
 						amountTokens: -debit.amountTokens,
 						balanceAfterTokens: applied.availableTokens,
 						entryType: debit.entryType satisfies ClientTokenLedgerEntryType,
@@ -1300,7 +1360,7 @@ export class TokensService {
 				return {
 					charged: false,
 					totalTokens: computed.summary.totalTokens,
-					...(await this.loadWalletState(row.enpUserId)),
+					...(await this.loadWalletState(row.enpUserId, await this.resolveWorkspaceForAppointment(appointmentId, row.enpUserId))),
 				}
 			}
 			throw e
@@ -1311,7 +1371,7 @@ export class TokensService {
 		}
 
 		const enpWallet =
-			balanceUpdates.get(row.enpUserId) ?? (await this.loadWalletState(row.enpUserId))
+			balanceUpdates.get(row.enpUserId) ?? (await this.loadWalletState(row.enpUserId, await this.resolveWorkspaceForAppointment(appointmentId, row.enpUserId)))
 		return {
 			charged: chargedAny,
 			totalTokens: chargedTokens,
@@ -1349,7 +1409,7 @@ export class TokensService {
 			.limit(1)
 
 		const wallet = row?.enpUserId
-			? await this.loadWalletState(row.enpUserId)
+			? await this.loadWalletState(row.enpUserId, await this.resolveWorkspaceForAppointment(appointmentId, row.enpUserId))
 			: { availableTokens: 0, tokenDebt: 0 }
 
 		return {
@@ -1377,12 +1437,17 @@ export class TokensService {
 		availableTokens: number
 		fromCancellationTokens: number
 	}> {
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			input.appointmentId,
+			input.userId
+		)
 		const amountPhp = Math.max(0, Math.floor(Number(input.intent.amount) || 0))
 		const creditTokens = creditPhpToTokens(amountPhp)
 		if (creditTokens <= 0) {
-			const wallet = await this.loadWalletState(input.userId)
+			const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
 			const fromCancellationTokens = await this.loadFromCancellationTokens(
 				input.userId,
+				workspaceSubOrgId,
 				wallet.availableTokens
 			)
 			return {
@@ -1407,12 +1472,13 @@ export class TokensService {
 				)
 				.limit(1)
 			if (existing) {
-				const wallet = await this.loadWalletStateTx(tx, input.userId)
+				const wallet = await this.loadWalletStateTx(tx, input.userId, workspaceSubOrgId)
 				const fromCancellationTokens = await this.loadFromCancellationTokensTx(
-					tx,
-					input.userId,
-					wallet.availableTokens
-				)
+				tx,
+				input.userId,
+				workspaceSubOrgId,
+				wallet.availableTokens
+			)
 				return {
 					creditedPhp: 0,
 					creditedTokens: 0,
@@ -1422,9 +1488,10 @@ export class TokensService {
 			}
 
 			const now = new Date()
-			await this.ensureWalletTx(tx, input.userId)
+			await this.ensureWalletTx(tx, input.userId, workspaceSubOrgId)
 			const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
 				userId: input.userId,
+				workspaceSubOrgId,
 				creditTokens,
 				now,
 			})
@@ -1454,6 +1521,7 @@ export class TokensService {
 
 			await tx.insert(clientTokenLedger).values({
 				userId: input.userId,
+				workspaceSubOrgId,
 				amountTokens: creditTokens,
 				balanceAfterTokens: applied.availableTokens,
 				entryType: "cancel_credit" satisfies ClientTokenLedgerEntryType,
@@ -1476,6 +1544,7 @@ export class TokensService {
 			if (applied.debtRepaid > 0) {
 				await tx.insert(clientTokenLedger).values({
 					userId: input.userId,
+					workspaceSubOrgId,
 					amountTokens: 0,
 					balanceAfterTokens: applied.availableTokens,
 					entryType: "debt_repay" satisfies ClientTokenLedgerEntryType,
@@ -1492,6 +1561,7 @@ export class TokensService {
 			const fromCancellationTokens = await this.loadFromCancellationTokensTx(
 				tx,
 				input.userId,
+				workspaceSubOrgId,
 				applied.availableTokens
 			)
 			return {
@@ -1502,7 +1572,7 @@ export class TokensService {
 			}
 		})
 
-		const walletState = await this.loadWalletState(input.userId)
+		const walletState = await this.loadWalletState(input.userId, workspaceSubOrgId)
 		this.emitBalance(input.userId, result.availableTokens, walletState.tokenDebt, {
 			fromCancellationTokens: result.fromCancellationTokens,
 			appointmentId: input.appointmentId,
@@ -1568,6 +1638,10 @@ export class TokensService {
 		appointmentId: string
 		cancelledBy: "client" | "enp"
 	}): Promise<{ restoredPhp: number; restoredTokens: number }> {
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			input.appointmentId,
+			input.userId
+		)
 		return db.transaction(async tx => {
 			const applies = await tx
 				.select()
@@ -1630,16 +1704,18 @@ export class TokensService {
 					}
 				}
 
-				await this.ensureWalletTx(tx, input.userId)
+				await this.ensureWalletTx(tx, input.userId, workspaceSubOrgId)
 				const now = new Date()
 				const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
 					userId: input.userId,
+					workspaceSubOrgId,
 					creditTokens: restoreTokens,
 					now,
 				})
 
 				await tx.insert(clientTokenLedger).values({
 					userId: input.userId,
+					workspaceSubOrgId,
 					amountTokens: restoreTokens,
 					balanceAfterTokens: applied.availableTokens,
 					entryType: "quote_apply_reversal" satisfies ClientTokenLedgerEntryType,
@@ -1727,9 +1803,11 @@ export class TokensService {
 			)
 
 		const quoteTotal = await this.resolveQuoteTotalPhp(row.id)
-		const wallet = await this.loadWalletState(ctx.userId)
+		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+		const wallet = await this.loadWalletState(ctx.userId, workspaceSubOrgId)
 		const fromCancellationTokens = await this.loadFromCancellationTokens(
 			ctx.userId,
+			workspaceSubOrgId,
 			wallet.availableTokens
 		)
 
@@ -1937,6 +2015,7 @@ export class TokensService {
 
 	private async loadFromCancellationTokens(
 		userId: string,
+		workspaceSubOrgId: string,
 		availableTokens: number
 	): Promise<number> {
 		const rows = await db
@@ -1945,6 +2024,7 @@ export class TokensService {
 			.where(
 				and(
 					eq(clientTokenLedger.userId, userId),
+					eq(clientTokenLedger.workspaceSubOrgId, workspaceSubOrgId),
 					inArray(clientTokenLedger.entryType, ["cancel_credit", "cancel_credit_migration"]),
 					isNotNull(clientTokenLedger.remainingValuePhp),
 					gt(clientTokenLedger.remainingValuePhp, 0)
@@ -1957,6 +2037,7 @@ export class TokensService {
 	private async loadFromCancellationTokensTx(
 		tx: DbTx,
 		userId: string,
+		workspaceSubOrgId: string,
 		availableTokens: number
 	): Promise<number> {
 		const rows = await tx
@@ -1965,6 +2046,7 @@ export class TokensService {
 			.where(
 				and(
 					eq(clientTokenLedger.userId, userId),
+					eq(clientTokenLedger.workspaceSubOrgId, workspaceSubOrgId),
 					inArray(clientTokenLedger.entryType, ["cancel_credit", "cancel_credit_migration"]),
 					isNotNull(clientTokenLedger.remainingValuePhp),
 					gt(clientTokenLedger.remainingValuePhp, 0)
@@ -2016,22 +2098,25 @@ export class TokensService {
 		tx: DbTx,
 		input: {
 			userId: string
+			workspaceSubOrgId: string
 			tokens: number
 			amountPhp: number
 			appointmentId: string
 			metadata?: Record<string, unknown>
 		}
 	): Promise<void> {
+		const workspaceSubOrgId = input.workspaceSubOrgId
 		const tokens = Math.max(0, Math.floor(input.tokens))
 		const amountPhp = Math.max(0, Math.floor(input.amountPhp))
 		if (tokens <= 0 || amountPhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", { message: "Nothing to apply to this quote" })
 		}
 
-		await this.ensureWalletTx(tx, input.userId)
+		await this.ensureWalletTx(tx, input.userId, workspaceSubOrgId)
 		const now = new Date()
 		const debited = await atomicDebitTokenWallet(tx, {
 			userId: input.userId,
+			workspaceSubOrgId,
 			tokens,
 			now,
 		})
@@ -2046,6 +2131,7 @@ export class TokensService {
 			.where(
 				and(
 					eq(clientTokenLedger.userId, input.userId),
+					eq(clientTokenLedger.workspaceSubOrgId, workspaceSubOrgId),
 					inArray(clientTokenLedger.entryType, ["cancel_credit", "cancel_credit_migration"]),
 					isNotNull(clientTokenLedger.remainingValuePhp),
 					gt(clientTokenLedger.remainingValuePhp, 0)
@@ -2071,6 +2157,7 @@ export class TokensService {
 
 			await tx.insert(clientTokenLedger).values({
 				userId: input.userId,
+				workspaceSubOrgId,
 				amountTokens: -takeTokens,
 				balanceAfterTokens: availableTokens,
 				entryType: "quote_apply" satisfies ClientTokenLedgerEntryType,
@@ -2093,6 +2180,7 @@ export class TokensService {
 			const appliedPhp = Math.min(remainingPhp, tokensToPhp(remainingTokens))
 			await tx.insert(clientTokenLedger).values({
 				userId: input.userId,
+				workspaceSubOrgId,
 				amountTokens: -remainingTokens,
 				balanceAfterTokens: availableTokens,
 				entryType: "quote_apply" satisfies ClientTokenLedgerEntryType,
@@ -2109,16 +2197,22 @@ export class TokensService {
 		}
 	}
 
-	private async loadBalance(userId: string): Promise<TokenBalance> {
-		const wallet = await this.loadWalletState(userId)
+	private async loadBalance(userId: string, workspaceSubOrgId: string): Promise<TokenBalance> {
+		const wallet = await this.loadWalletState(userId, workspaceSubOrgId)
 		const fromCancellationTokens = await this.loadFromCancellationTokens(
 			userId,
+			workspaceSubOrgId,
 			wallet.availableTokens
 		)
 		const ledgerRows = await db
 			.select()
 			.from(clientTokenLedger)
-			.where(eq(clientTokenLedger.userId, userId))
+			.where(
+				and(
+					eq(clientTokenLedger.userId, userId),
+					eq(clientTokenLedger.workspaceSubOrgId, workspaceSubOrgId)
+				)
+			)
 			.orderBy(desc(clientTokenLedger.createdAt))
 			.limit(500)
 		const recent = ledgerRows.slice(0, 20)
@@ -2166,7 +2260,12 @@ export class TokensService {
 		const [walletRow] = await db
 			.select({ updatedAt: clientTokenWallets.updatedAt })
 			.from(clientTokenWallets)
-			.where(eq(clientTokenWallets.userId, userId))
+			.where(
+				and(
+					eq(clientTokenWallets.userId, userId),
+					eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+				)
+			)
 			.limit(1)
 		return {
 			availableTokens: wallet.availableTokens,
@@ -2179,7 +2278,8 @@ export class TokensService {
 	}
 
 	private async loadWalletState(
-		userId: string
+		userId: string,
+		workspaceSubOrgId: string
 	): Promise<{ availableTokens: number; tokenDebt: number }> {
 		const [row] = await db
 			.select({
@@ -2187,7 +2287,12 @@ export class TokensService {
 				tokenDebt: clientTokenWallets.tokenDebt,
 			})
 			.from(clientTokenWallets)
-			.where(eq(clientTokenWallets.userId, userId))
+			.where(
+				and(
+					eq(clientTokenWallets.userId, userId),
+					eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+				)
+			)
 			.limit(1)
 		return {
 			availableTokens: row?.availableTokens ?? 0,
@@ -2197,7 +2302,8 @@ export class TokensService {
 
 	private async loadWalletStateTx(
 		tx: DbTx,
-		userId: string
+		userId: string,
+		workspaceSubOrgId: string
 	): Promise<{ availableTokens: number; tokenDebt: number }> {
 		const [row] = await tx
 			.select({
@@ -2205,7 +2311,12 @@ export class TokensService {
 				tokenDebt: clientTokenWallets.tokenDebt,
 			})
 			.from(clientTokenWallets)
-			.where(eq(clientTokenWallets.userId, userId))
+			.where(
+				and(
+					eq(clientTokenWallets.userId, userId),
+					eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+				)
+			)
 			.limit(1)
 		return {
 			availableTokens: row?.availableTokens ?? 0,
@@ -2213,27 +2324,94 @@ export class TokensService {
 		}
 	}
 
-	private async ensureWalletTx(tx: DbTx, userId: string): Promise<void> {
+	private async ensureWalletTx(
+		tx: DbTx,
+		userId: string,
+		workspaceSubOrgId: string,
+		opts?: { withSignupBonus?: boolean }
+	): Promise<void> {
+		const withBonus = opts?.withSignupBonus === true
+		const now = new Date()
 		const inserted = await tx
 			.insert(clientTokenWallets)
 			.values({
 				userId,
-				availableTokens: TOKEN_SIGNUP_BONUS,
+				workspaceSubOrgId,
+				availableTokens: withBonus ? TOKEN_SIGNUP_BONUS : 0,
 				tokenDebt: 0,
-				createdAt: new Date(),
-				updatedAt: new Date(),
+				createdAt: now,
+				updatedAt: now,
 			})
 			.onConflictDoNothing()
 			.returning({ userId: clientTokenWallets.userId })
 
 		if (inserted.length === 0) return
+		if (!withBonus) return
 
 		await tx.insert(clientTokenLedger).values({
 			userId,
+			workspaceSubOrgId,
 			amountTokens: TOKEN_SIGNUP_BONUS,
 			balanceAfterTokens: TOKEN_SIGNUP_BONUS,
 			entryType: "signup_bonus",
 			metadata: { reason: "new_user_welcome", tokens: TOKEN_SIGNUP_BONUS },
 		})
+	}
+
+	private async resolvePersonalWorkspaceSubOrgId(userId: string): Promise<string> {
+		const { ensureClientPersonalSubOrgId } = await import(
+			"@/common/session/resolve-user-workspace"
+		)
+		return ensureClientPersonalSubOrgId(userId)
+	}
+
+	private async workspaceFromCtx(ctx: QlegalSessionContext): Promise<string> {
+		if (ctx.activeSubOrgId?.trim()) return ctx.activeSubOrgId.trim()
+		return this.resolvePersonalWorkspaceSubOrgId(ctx.userId)
+	}
+
+	/**
+	 * ENP session wallet for an appointment: firm stamp → firm wallet; otherwise ENP personal.
+	 * Ignores client personal stamps so lobby/charge do not read an empty wallet.
+	 */
+	private async resolveWorkspaceForAppointment(
+		appointmentId: string | null | undefined,
+		enpUserId: string
+	): Promise<string> {
+		let stampedWorkspaceSubOrgId: string | null = null
+		let stampedKind: string | null = null
+		if (appointmentId) {
+			const [row] = await db
+				.select({
+					workspaceSubOrgId: appointments.workspaceSubOrgId,
+					kind: subOrgs.kind,
+				})
+				.from(appointments)
+				.leftJoin(subOrgs, and(eq(subOrgs.id, appointments.workspaceSubOrgId), isNull(subOrgs.deletedAt)))
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			stampedWorkspaceSubOrgId = row?.workspaceSubOrgId?.trim() || null
+			stampedKind = row?.kind ?? null
+		}
+		const enpPersonalWorkspaceSubOrgId = await this.resolvePersonalWorkspaceSubOrgId(enpUserId)
+		return resolveEnpSessionWalletWorkspace({
+			stampedWorkspaceSubOrgId,
+			stampedKind,
+			enpPersonalWorkspaceSubOrgId,
+		})
+	}
+
+	private async workspaceFromIntentMetadata(intent: {
+		userId: string
+		metadata?: unknown
+	}): Promise<string> {
+		const meta =
+			intent.metadata && typeof intent.metadata === "object"
+				? (intent.metadata as Record<string, unknown>)
+				: null
+		const fromMeta =
+			typeof meta?.workspaceSubOrgId === "string" ? meta.workspaceSubOrgId.trim() : ""
+		if (fromMeta) return fromMeta
+		return this.resolvePersonalWorkspaceSubOrgId(intent.userId)
 	}
 }

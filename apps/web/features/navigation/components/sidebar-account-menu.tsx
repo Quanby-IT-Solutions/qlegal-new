@@ -12,6 +12,7 @@ import {
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
@@ -30,7 +31,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/to
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
-import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	useSessionBootstrapQuery,
+	useSwitchWorkspaceMutation,
+} from "@/features/dashboard/api/dashboard.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
@@ -52,6 +56,11 @@ function roleLabel(role: SidebarAccountMenuProps["role"]) {
 	return role === "client" ? "Client" : "ENP"
 }
 
+function homePathForRole(role: SidebarAccountMenuProps["role"]): Route {
+	if (role === "client") return "/document-reviews" as Route
+	return "/appointments" as Route
+}
+
 const accountMenuItemClass =
 	"hover:!bg-primary hover:!text-primary-foreground focus:!bg-primary focus:!text-primary-foreground data-highlighted:!bg-primary data-highlighted:!text-primary-foreground hover:[&_svg]:!text-primary-foreground focus:[&_svg]:!text-primary-foreground data-highlighted:[&_svg]:!text-primary-foreground dark:hover:!bg-accent dark:hover:!text-accent-foreground dark:focus:!bg-accent dark:focus:!text-accent-foreground dark:data-highlighted:!bg-accent dark:data-highlighted:!text-accent-foreground dark:hover:[&_svg]:!text-accent-foreground dark:focus:[&_svg]:!text-accent-foreground dark:data-highlighted:[&_svg]:!text-accent-foreground"
 
@@ -62,7 +71,9 @@ export function SidebarAccountMenu({
 }: SidebarAccountMenuProps) {
 	const signOut = useSignOutMutation()
 	const router = useRouter()
+	const queryClient = useQueryClient()
 	const bootstrap = useBootstrapRoleMutation()
+	const switchWorkspace = useSwitchWorkspaceMutation()
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const profileQ = useSessionBootstrapQuery(initialProfile ?? undefined)
 	const profile = profileQ.data ?? initialProfile ?? null
@@ -71,6 +82,9 @@ export function SidebarAccountMenu({
 	const accountImage = profile?.avatarUrl ?? user.image ?? null
 	const isKycVerified = profile?.identityStatus === "verified"
 	const isEnp = role === "enp" || role === "attorney_enp"
+	const activeContext = profile?.activeContext ?? "personal"
+	const availableFirm = profile?.availableContexts?.firm ?? null
+	const showWorkspaceSwitcher = Boolean(availableFirm)
 
 	const enpSetupInProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
 
@@ -97,6 +111,29 @@ export function SidebarAccountMenu({
 			return
 		}
 		continueEnpOnboarding()
+	}
+
+	const onSwitchWorkspace = (context: "personal" | "firm") => {
+		if (context === activeContext || switchWorkspace.isPending) return
+		void switchWorkspace
+			.mutateAsync({ context })
+			.then(async () => {
+				await queryClient.invalidateQueries()
+				router.push(homePathForRole(role))
+				router.refresh()
+				toast.success(
+					context === "firm"
+						? `Switched to ${availableFirm?.name ?? "firm"} workspace`
+						: "Switched to Personal workspace"
+				)
+			})
+			.catch(e => {
+				const msg =
+					e && typeof e === "object" && "message" in e && typeof e.message === "string"
+						? e.message
+						: "Could not switch workspace"
+				toast.error(msg)
+			})
 	}
 
 	const accountLinks = [
@@ -225,10 +262,48 @@ export function SidebarAccountMenu({
 										>
 											{isKycVerified ? "KYC verified" : "KYC not verified"}
 										</Badge>
+										{showWorkspaceSwitcher ? (
+											<Badge
+												variant="outline"
+												className="text-muted-foreground text-[10px] font-semibold"
+											>
+												{activeContext === "firm"
+													? (availableFirm?.name ?? "Firm")
+													: "Personal"}
+											</Badge>
+										) : null}
 									</div>
 								</div>
 							</div>
 						</div>
+						{showWorkspaceSwitcher ? (
+							<>
+								<DropdownMenuSeparator />
+								<div className="text-muted-foreground px-2 py-1.5 text-[10px] font-semibold tracking-wide uppercase">
+									Workspace
+								</div>
+								<DropdownMenuItem
+									className={accountMenuItemClass}
+									disabled={switchWorkspace.isPending || activeContext === "personal"}
+									onClick={() => onSwitchWorkspace("personal")}
+								>
+									Personal
+									{activeContext === "personal" ? (
+										<span className="text-muted-foreground ml-auto text-[10px]">Active</span>
+									) : null}
+								</DropdownMenuItem>
+								<DropdownMenuItem
+									className={accountMenuItemClass}
+									disabled={switchWorkspace.isPending || activeContext === "firm"}
+									onClick={() => onSwitchWorkspace("firm")}
+								>
+									<span className="truncate">{availableFirm?.name ?? "Firm"}</span>
+									{activeContext === "firm" ? (
+										<span className="text-muted-foreground ml-auto text-[10px]">Active</span>
+									) : null}
+								</DropdownMenuItem>
+							</>
+						) : null}
 						<DropdownMenuSeparator />
 						{accountLinks.map(item => (
 							<DropdownMenuItem

@@ -96,7 +96,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import { atomicDebitTokenWallet } from "@/modules/v1/payments/lib/atomic-balance"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
-import { TOKEN_PHP_PER_TOKEN, TOKEN_SIGNUP_BONUS } from "@/modules/v1/tokens/lib/token-purchase"
+import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import {
@@ -398,6 +398,10 @@ function rowToAct(
 		completionStatus: row.completionStatus ?? "completed",
 		incompleteReason: row.incompleteReason ?? null,
 		incompleteCircumstances: row.incompleteCircumstances ?? null,
+		voidRequestReason: row.voidRequestReason ?? null,
+		voidRequestedAt: toIso(row.voidRequestedAt),
+		voidRequestedByUserId: row.voidRequestedByUserId ?? null,
+		voidReason: row.voidReason ?? null,
 		actType: row.actType,
 		title: row.title,
 		parties,
@@ -2225,6 +2229,7 @@ export class RegistryService {
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
 			fetchFromDoconchain: opts?.download === true,
+			registryResolve: true,
 		})
 	}
 
@@ -2289,31 +2294,26 @@ export class RegistryService {
 			const now = new Date()
 			const nextExpiry = extendStorageExpiresAt(row.storageExpiresAt, now)
 
-			const insertedWallet = await tx
+			const { ensureClientPersonalSubOrgId } = await import(
+				"@/common/session/resolve-user-workspace"
+			)
+			const workspaceSubOrgId = await ensureClientPersonalSubOrgId(enpUserId)
+
+			await tx
 				.insert(clientTokenWallets)
 				.values({
 					userId: enpUserId,
-					availableTokens: TOKEN_SIGNUP_BONUS,
+					workspaceSubOrgId,
+					availableTokens: 0,
 					tokenDebt: 0,
 					createdAt: now,
 					updatedAt: now,
 				})
 				.onConflictDoNothing()
-				.returning({ userId: clientTokenWallets.userId })
-
-			if (insertedWallet.length > 0) {
-				await tx.insert(clientTokenLedger).values({
-					userId: enpUserId,
-					amountTokens: TOKEN_SIGNUP_BONUS,
-					balanceAfterTokens: TOKEN_SIGNUP_BONUS,
-					entryType: "signup_bonus" satisfies ClientTokenLedgerEntryType,
-					metadata: { reason: "new_user_welcome", tokens: TOKEN_SIGNUP_BONUS },
-					createdAt: now,
-				})
-			}
 
 			const debited = await atomicDebitTokenWallet(tx, {
 				userId: enpUserId,
+				workspaceSubOrgId,
 				tokens: STORAGE_UPGRADE_TOKENS,
 				now,
 			})
@@ -2323,6 +2323,7 @@ export class RegistryService {
 
 			await tx.insert(clientTokenLedger).values({
 				userId: enpUserId,
+				workspaceSubOrgId,
 				amountTokens: -STORAGE_UPGRADE_TOKENS,
 				balanceAfterTokens: debited.availableTokens,
 				entryType: "storage_upgrade" satisfies ClientTokenLedgerEntryType,
@@ -2771,15 +2772,15 @@ export class RegistryService {
 
 	private async loadPdfBytesForRegistryAct(
 		enpUserId: string,
-		row: typeof registryActs.$inferSelect,
-		opts?: { forScSync?: boolean }
+		row: typeof registryActs.$inferSelect
 	): Promise<{ bytes: Buffer; fileName: string } | null> {
 		const { documentFileObjectId } = parseRegistryActDescription(row.description)
 		const title = row.title.trim() || "notarized_document.pdf"
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
 
 		let url = row.documentUrl?.trim()
-		if (!opts?.forScSync && !url?.startsWith("http") && documentFileObjectId) {
+		// Resolve notarized PDF when we only have a file object id (common on Sync button).
+		if (!url?.startsWith("http") && documentFileObjectId) {
 			url =
 				(await this.resolveNotarizedPdfUrlForRegistryAct(
 					enpUserId,
@@ -2918,7 +2919,7 @@ export class RegistryService {
 						return { actId, success: true, error: null } as const
 					}
 
-					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row, { forScSync: true })
+					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row)
 					const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 					const meetingDocumentType = await this.loadMeetingDocumentTypeForAct(
 						row.appointmentId,
@@ -3068,11 +3069,35 @@ export class RegistryService {
 		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
-	async voidAct(enpUserId: string, actId: string): Promise<RegistryAct> {
+	async voidAct(
+		enpUserId: string,
+		actId: string,
+		reason: string
+	): Promise<RegistryAct> {
 		const loaded = await this.loadActRowForEnp(enpUserId, actId)
 		await this.assertActVisibleInNotarialBookAsync(loaded.row)
 
+		const voidReason = reason.trim()
+		if (!voidReason) {
+			throw new BadRequestException("Void reason is required")
+		}
+
 		if (loaded.row.completionStatus === "void") {
+			if (!loaded.row.voidReason?.trim()) {
+				const now = new Date()
+				const [row] = await db
+					.update(registryActs)
+					.set({
+						voidReason,
+						updatedAt: now,
+					})
+					.where(and(eq(registryActs.id, actId), eq(registryActs.enpUserId, enpUserId)))
+					.returning()
+				if (row) {
+					this.scheduleEnbBackup(row.id)
+					return rowToAct(row, loaded.sessionMode, loaded.appointmentPurpose)
+				}
+			}
 			return rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
 		}
 
@@ -3081,6 +3106,7 @@ export class RegistryService {
 			.update(registryActs)
 			.set({
 				completionStatus: "void",
+				voidReason,
 				updatedAt: now,
 			})
 			.where(and(eq(registryActs.id, actId), eq(registryActs.enpUserId, enpUserId)))
@@ -3089,6 +3115,94 @@ export class RegistryService {
 
 		this.scheduleEnbBackup(row.id)
 		return rowToAct(row, loaded.sessionMode, loaded.appointmentPurpose)
+	}
+
+	/**
+	 * Client asks the ENP to void a completed notarial book entry for a signed document.
+	 */
+	async requestVoidForClientDocument(
+		clientUserId: string,
+		input: { appointmentId: string; documentFileId: string; reason: string }
+	): Promise<RegistryAct> {
+		const reason = input.reason.trim()
+		if (!reason) {
+			throw new BadRequestException("Please provide a reason for the void request")
+		}
+
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				status: appointments.status,
+			})
+			.from(appointments)
+			.where(
+				and(eq(appointments.id, input.appointmentId), eq(appointments.clientUserId, clientUserId))
+			)
+			.limit(1)
+		if (!apt) {
+			throw new NotFoundException(
+				"Appointment not found or you are not the client for this session"
+			)
+		}
+		if (apt.status !== "ended") {
+			throw new BadRequestException(
+				"Void requests are available after the notarization session has ended"
+			)
+		}
+
+		const [docLink] = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, input.appointmentId),
+					eq(appointmentDocuments.fileObjectId, input.documentFileId)
+				)
+			)
+			.limit(1)
+		if (!docLink) {
+			throw new NotFoundException("Document not found for this appointment")
+		}
+
+		const act = await this.findRegistryActForAppointmentDocument(
+			input.appointmentId,
+			input.documentFileId
+		)
+		if (!act) {
+			throw new BadRequestException(
+				"The notarial registry entry is not available yet. Contact your notary if this persists."
+			)
+		}
+
+		if (act.completionStatus === "void") {
+			throw new BadRequestException("This notarial book entry is already void")
+		}
+
+		if (act.voidRequestReason?.trim() && act.voidRequestedAt) {
+			throw new BadRequestException(
+				"You already have a pending void request for this document"
+			)
+		}
+
+		const now = new Date()
+		const [row] = await db
+			.update(registryActs)
+			.set({
+				voidRequestReason: reason,
+				voidRequestedAt: now,
+				voidRequestedByUserId: clientUserId,
+				updatedAt: now,
+			})
+			.where(eq(registryActs.id, act.id))
+			.returning()
+		if (!row) throw new NotFoundException(`Registry act ${act.id} not found`)
+
+		this.scheduleEnbBackup(row.id)
+		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
+		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
 	/**
@@ -3778,6 +3892,99 @@ export class RegistryService {
 				entryNumber: entryNumberForRow(act),
 			})
 			if (label) out.set(key, label)
+		}
+
+		return out
+	}
+
+	/**
+	 * Map `{appointmentId}:{documentFileId}` → registry act id + void-request state for client Registry.
+	 */
+	async resolveRegistryActMetaForAppointmentDocuments(
+		pairs: Array<{ appointmentId: string; documentFileId: string }>
+	): Promise<
+		Map<
+			string,
+			{
+				registryActId: string
+				voidRequest: {
+					status: "pending" | "voided"
+					reason: string
+					requestedAt: string
+					voidReason: string | null
+				} | null
+			}
+		>
+	> {
+		const out = new Map<
+			string,
+			{
+				registryActId: string
+				voidRequest: {
+					status: "pending" | "voided"
+					reason: string
+					requestedAt: string
+					voidReason: string | null
+				} | null
+			}
+		>()
+		if (pairs.length === 0) return out
+
+		const appointmentIds = [...new Set(pairs.map(p => p.appointmentId).filter(Boolean))]
+		if (appointmentIds.length === 0) return out
+
+		const actRows = await db
+			.select()
+			.from(registryActs)
+			.where(inArray(registryActs.appointmentId, appointmentIds))
+
+		const actsByAppointment = new Map<string, (typeof registryActs.$inferSelect)[]>()
+		for (const row of actRows) {
+			if (!row.appointmentId) continue
+			const list = actsByAppointment.get(row.appointmentId) ?? []
+			list.push(row)
+			actsByAppointment.set(row.appointmentId, list)
+		}
+
+		for (const pair of pairs) {
+			const key = `${pair.appointmentId}:${pair.documentFileId}`
+			if (out.has(key)) continue
+
+			const actRowsForApt = actsByAppointment.get(pair.appointmentId) ?? []
+			if (actRowsForApt.length === 0) continue
+
+			const act = selectRegistryActRowForMeetingDocument(actRowsForApt, pair.documentFileId) ?? null
+			if (!act) continue
+
+			const requestReason = act.voidRequestReason?.trim() || ""
+			const requestedAtIso = toIso(act.voidRequestedAt)
+			let voidRequest: {
+				status: "pending" | "voided"
+				reason: string
+				requestedAt: string
+				voidReason: string | null
+			} | null = null
+
+			if (act.completionStatus === "void") {
+				voidRequest = {
+					status: "voided",
+					reason: requestReason || act.voidReason?.trim() || "Voided",
+					requestedAt: requestedAtIso ?? toIso(act.updatedAt) ?? new Date().toISOString(),
+					voidReason: act.voidReason?.trim() || null,
+				}
+			} else if (requestReason && requestedAtIso) {
+				voidRequest = {
+					status: "pending",
+					reason: requestReason,
+					requestedAt: requestedAtIso,
+					voidReason: null,
+				}
+			}
+
+			out.set(key, {
+				registryActId: act.id,
+				voidRequest,
+			})
 		}
 
 		return out
