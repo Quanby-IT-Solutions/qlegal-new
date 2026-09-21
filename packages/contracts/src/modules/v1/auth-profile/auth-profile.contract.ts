@@ -11,6 +11,7 @@ import {
 	SessionBootstrapSchema,
 	SnoozeCommissionExpiryWarningSchema,
 	SnoozeGovernmentIdExpiryWarningSchema,
+	SwitchWorkspaceSchema,
 	UpdateProfileSchema,
 	UserProfileSchema,
 } from "./auth-profile.schema.js"
@@ -158,4 +159,14 @@ export const authProfileContract = {
 			tags: ["Auth Profile"],
 		})
 		.output(z.object({ acceptedAt: z.string().datetime() })),
+
+	switchWorkspace: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/switch-workspace",
+			summary: "Switch active Personal vs Firm workspace for the current session",
+			tags: ["Auth Profile"],
+		})
+		.input(SwitchWorkspaceSchema)
+		.output(UserProfileSchema),
 }

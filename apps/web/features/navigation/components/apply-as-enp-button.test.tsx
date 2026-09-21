@@ -121,6 +121,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		updatedAt: "2026-01-01T00:00:00.000Z",
 		...profileOverrides,
 		firmBranding,
+		activeContext: "personal" as const,
+		availableContexts: { personal: true, firm: null },
 	}
 }
 

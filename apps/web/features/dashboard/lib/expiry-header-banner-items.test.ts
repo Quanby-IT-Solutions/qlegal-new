@@ -66,6 +66,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		tokenPurchaseModuleEnabled: false,
 		updatedAt: "2026-01-01T00:00:00.000Z",
 		firmBranding: null,
+		activeContext: "personal",
+		availableContexts: { personal: true, firm: null },
 		...overrides,
 	}
 }
