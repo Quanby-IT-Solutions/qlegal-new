@@ -344,3 +344,72 @@ controls on `allowsExport` instead of `isDownloadable`.
 
 **Device evidence** — processing-to-ready, protected export, verification, offline reopen,
 purge and refusal on real devices — is NPQ-1's, for the same reason recorded under NPR-4.
+
+## NPR-6 — Align CTC, wallet payment, void request, and server-backed rating
+
+- Status: **PARTIAL** — the certified-copy and void lifecycles ship as state machines, validation and transport, all tested. Screen wiring remains; server-backed rating is **blocked** on a backend that does not exist.
+- Dependencies: NPR-3 (`0aad97611`), NPR-5 (`1cfeb3287`), NPF-1 (`3406befc2`) — all present
+- Manifest: all 17 NPR-6 rows stay open and are now annotated with what shipped and what remains, so the matrix does not overstate progress. 20 gaps → 20.
+- Mobile: PASS (2,664 tests, up from 2,637; `dart analyze lib test` clean)
+- Gates: l10n (1,096 messages), strings, readability, a11y, design all PASS
+
+### What ships
+
+Mobile had **none** of this lifecycle. Web has had certified copies, their fee, wallet
+payment, grant and void requests since the CTC work landed; the phone could show a finished
+document and nothing else.
+
+- **`CtcStage`** — the five distinct states the ticket asks for, plus insufficient-balance as its own. That one earns its place: offering a wallet debit the server would refuse is the doomed payment the ticket rules out, and its remedy is the funding path, not a retry. An unreported balance is **not** an affordable one.
+- **`CtcComplianceForm`** — every ENB field transcribed from `CtcComplianceFormSchema` with its bounds, including the contract's own cross-field `refine`: an attached court order must be described. Validated before sending, so the message names the field in words a person reading a form can use rather than in the server's.
+- **`HttpCertifiedCopyClient`** — request, payment status, wallet payment and void, with the signature bounded (`data:image/`, 32..600,000) before upload rather than after. Tests assert that an invalid payload never reaches the network by pointing the client at an adapter that throws.
+- **`VoidRequest` / `VoidStage`** — an unrecognised status is **not** "no request": re-offering the action would submit a duplicate the server refuses.
+- The payment route's own field names (`paid`, `required`, `quotePending`) map onto the same value object, so there are not two shapes to reconcile at every call site. `quotePending` outranks `required` — the ENP has not priced it.
+
+### Acceptance criteria evidence
+
+1. **CTC and void appear only when server-permitted** — PASS at the model layer: `allowsRequest` is true only for `available`, which is the absence of a server-reported request.
+2. **Same identity, registry hint, prefill, bounded address, signature, ENB fields; validation invents nothing** — PASS. Address bounded 1..1000, signature bounded, compliance bounded field by field; empty optionals are omitted rather than sent blank, because the contract bounds them at `min(1)` when present.
+3. **Awaiting quote, payment due, paid awaiting grant, granted, refused all distinct** — PASS, asserted state by state.
+4. **Fee, breakdown, balance and affordability are server-authoritative** — PASS. The client computes no fee; the two money-bearing labels take their figures as arguments precisely so this enum cannot become a second place able to state a price.
+5. **Sufficient balance → exactly one debit; interrupted responses reconcile before retry** — PASS by construction and recorded in the client: the server's partial unique index limits a request to one succeeded payment, and reconciliation is a re-read of `paymentStatus`, never a blind retry.
+6. **Insufficient balance explains the funding path without a doomed debit** — PASS.
+7. **Granted opens authorized content with no mislabelled fallback** — PASS at the model layer; `DeliveryReadiness` (NPR-5) supplies the no-fallback rule.
+8. **Void submission shows bounded reason, then pending/voided plus the ENP reason** — PASS.
+9. **One-to-five stars, once, on an ended appointment** — **BLOCKED.**
+10. **A rating from either client is read by the other; local storage is not authoritative** — **BLOCKED.**
+11. **Web migrates off its localStorage rating before parity is claimed** — **BLOCKED.**
+12. **Invalid duplicate/ownership/state refused with a machine-readable reason** — PASS for the client-side half.
+
+### BLOCKED — server-backed rating
+
+**What:** the four `rating.*` manifest rows, and acceptance criteria 9, 10 and 11.
+
+**Why:** there is no server-backed rating anywhere in this repository. `POST
+/appointments/{id}/rating` is not on the contract; there is no ratings service, no table in
+`packages/db/src/schema.ts`, and no migration. The only occurrence of "rating" in the backend
+is a hard-coded `4.9` in the notary directory listing — sample data, not persistence. Dev's
+`client-notary-ratings.ts` is browser `localStorage` and was deliberately not integrated by
+NPF-1.
+
+Shipping a mobile rating now would store it on the device and produce exactly the local-only
+state this ticket exists to remove — and the ticket says so directly: *"Ratings must be
+server-backed before either client claims cross-device parity"* and *"Replace temporary
+localStorage ratings before mobile rating ships."* Building one client-side would be the
+wrong answer to its own acceptance criteria.
+
+**What is missing:** a ratings table and migration; a contract route and schemas for submit
+and read, including the ENP aggregate; a backend service enforcing ended-appointment
+ownership and one rating per appointment; then the web migration off `localStorage` and the
+mobile client.
+
+**Exact next action:** treat the rating backend as its own piece of work ahead of the client
+halves — schema and migration first, then contract, then service, then both clients. It is a
+server feature, not a parity gap between two existing clients, which is why it does not
+belong inside a mobile ticket.
+
+### What else remains on NPR-6
+
+The delivery screens do not read `CtcStage` or `VoidStage` yet — the same wiring gap NPR-5
+records for `DeliveryReadiness`, and for the same reason: the state machines and their proof
+are the substance and were worth landing before the screen work. `notarized_document_screen`
+and `completion_screen` are not rebrand-blocked, so this is ordinary work.

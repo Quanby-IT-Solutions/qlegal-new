@@ -2375,6 +2375,51 @@
   "delStateUnknown": "We can't tell whether this document is ready yet. Pull to refresh and try again.",
   "@delStateUnknown": { "description": "NPR-5 — an unrecognised delivery state. Never resolved to ready: showing a document as notarised on a state this build does not understand is the worst outcome here." },
 
+  "ctcStageAvailable": "You can ask your notary for a certified true copy.",
+  "@ctcStageAvailable": { "description": "NPR-6 — no CTC request exists and the server permits one. Offered only where it does." },
+
+  "ctcStageAwaitingQuote": "Your notary is working out the fee for your certified copy.",
+  "@ctcStageAwaitingQuote": { "description": "NPR-6 — submitted, not yet priced. Distinct from payment due: nothing is owed yet and the client can do nothing." },
+
+  "ctcStagePaymentDue": "Your certified copy costs {amount}. Pay from your wallet to continue.",
+  "@ctcStagePaymentDue": {
+    "description": "NPR-6 — priced and unpaid, with the wallet covering it. The figure is the server's quotedFeePhp; nothing is computed here.",
+    "placeholders": { "amount": { "type": "String", "example": "PHP 250" } }
+  },
+
+  "ctcStageInsufficientBalance": "Your certified copy costs {amount} and your wallet has {balance}. Top up to continue.",
+  "@ctcStageInsufficientBalance": {
+    "description": "NPR-6 — its own state because its remedy is its own: the funding path, never a debit the server would refuse.",
+    "placeholders": {
+      "amount": { "type": "String", "example": "PHP 250" },
+      "balance": { "type": "String", "example": "PHP 100" }
+    }
+  },
+
+  "ctcStagePaidAwaitingGrant": "Paid. Your notary is preparing the certified copy.",
+  "@ctcStagePaidAwaitingGrant": { "description": "NPR-6 — paid is not granted. A second payment is refused by the server's partial unique index and is not offered." },
+
+  "ctcStageGranted": "Your certified copy is ready.",
+  "@ctcStageGranted": { "description": "NPR-6 — granted; the authorised certified content is available with no mislabelled fallback." },
+
+  "ctcStageRefused": "Your notary couldn't issue a certified copy.",
+  "@ctcStageRefused": { "description": "NPR-6 — refused. The ENP's own reason is shown beside this, verbatim rather than paraphrased." },
+
+  "ctcStageUnknown": "We can't tell where your certified copy request has got to. Pull to refresh.",
+  "@ctcStageUnknown": { "description": "NPR-6 — an unrecognised outcome. Never treated as granted or paid." },
+
+  "voidStageAvailable": "You can ask your notary to void this entry.",
+  "@voidStageAvailable": { "description": "NPR-6 — no void request exists and the server permits one." },
+
+  "voidStagePending": "Your notary is reviewing your request to void this entry.",
+  "@voidStagePending": { "description": "NPR-6 — SignedDocumentVoidRequestStatusEnum pending. The action is not offered again; a duplicate is refused." },
+
+  "voidStageVoided": "This entry has been voided.",
+  "@voidStageVoided": { "description": "NPR-6 — voided, shown beside the ENP's recorded reason." },
+
+  "voidStageUnknown": "We can't tell where your void request has got to. Pull to refresh.",
+  "@voidStageUnknown": { "description": "NPR-6 — an unrecognised status is not \"no request\": re-offering the action would submit a duplicate." },
+
   "reqModeTitle": "How would you like to meet your notary?",
   "@reqModeTitle": { "description": "REQ-1 / FR-REQ-01 — the session-mode step." },
 

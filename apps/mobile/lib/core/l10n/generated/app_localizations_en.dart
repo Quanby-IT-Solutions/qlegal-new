@@ -2011,6 +2011,53 @@ class AppL10nEn extends AppL10n {
       'We can\'t tell whether this document is ready yet. Pull to refresh and try again.';
 
   @override
+  String get ctcStageAvailable =>
+      'You can ask your notary for a certified true copy.';
+
+  @override
+  String get ctcStageAwaitingQuote =>
+      'Your notary is working out the fee for your certified copy.';
+
+  @override
+  String ctcStagePaymentDue(String amount) {
+    return 'Your certified copy costs $amount. Pay from your wallet to continue.';
+  }
+
+  @override
+  String ctcStageInsufficientBalance(String amount, String balance) {
+    return 'Your certified copy costs $amount and your wallet has $balance. Top up to continue.';
+  }
+
+  @override
+  String get ctcStagePaidAwaitingGrant =>
+      'Paid. Your notary is preparing the certified copy.';
+
+  @override
+  String get ctcStageGranted => 'Your certified copy is ready.';
+
+  @override
+  String get ctcStageRefused => 'Your notary couldn\'t issue a certified copy.';
+
+  @override
+  String get ctcStageUnknown =>
+      'We can\'t tell where your certified copy request has got to. Pull to refresh.';
+
+  @override
+  String get voidStageAvailable =>
+      'You can ask your notary to void this entry.';
+
+  @override
+  String get voidStagePending =>
+      'Your notary is reviewing your request to void this entry.';
+
+  @override
+  String get voidStageVoided => 'This entry has been voided.';
+
+  @override
+  String get voidStageUnknown =>
+      'We can\'t tell where your void request has got to. Pull to refresh.';
+
+  @override
   String get reqModeTitle => 'How would you like to meet your notary?';
 
   @override
@@ -5892,6 +5939,54 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get delStateUnknown =>
       '«Ŵé çáñ\'ţ ţéļļ ŵĥéţĥéř ţĥîš ðôçûméñţ îš řéáðÿ ÿéţ. Pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get ctcStageAvailable =>
+      '«Ÿôû çáñ ášķ ÿôûř ñôţářÿ fôř á çéřţîfîéð ţřûé çôpÿ. ng ang mga sa ay at»';
+
+  @override
+  String get ctcStageAwaitingQuote =>
+      '«Ÿôûř ñôţářÿ îš ŵôřķîñğ ôûţ ţĥé féé fôř ÿôûř çéřţîfîéð çôpÿ. ng ang mga sa ay at ito»';
+
+  @override
+  String ctcStagePaymentDue(String amount) {
+    return '«Ÿôûř çéřţîfîéð çôpÿ çôšţš $amount. Páÿ fřôm ÿôûř ŵáļļéţ ţô çôñţîñûé. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String ctcStageInsufficientBalance(String amount, String balance) {
+    return '«Ÿôûř çéřţîfîéð çôpÿ çôšţš $amount áñð ÿôûř ŵáļļéţ ĥáš $balance. Ţôp ûp ţô çôñţîñûé. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get ctcStagePaidAwaitingGrant =>
+      '«Páîð. Ÿôûř ñôţářÿ îš přépářîñğ ţĥé çéřţîfîéð çôpÿ. ng ang mga sa ay at»';
+
+  @override
+  String get ctcStageGranted => '«Ÿôûř çéřţîfîéð çôpÿ îš řéáðÿ. ng ang mga sa»';
+
+  @override
+  String get ctcStageRefused =>
+      '«Ÿôûř ñôţářÿ çôûļðñ\'ţ îššûé á çéřţîfîéð çôpÿ. ng ang mga sa ay at»';
+
+  @override
+  String get ctcStageUnknown =>
+      '«Ŵé çáñ\'ţ ţéļļ ŵĥéřé ÿôûř çéřţîfîéð çôpÿ řéqûéšţ ĥáš ğôţ ţô. Pûļļ ţô řéfřéšĥ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get voidStageAvailable =>
+      '«Ÿôû çáñ ášķ ÿôûř ñôţářÿ ţô vôîð ţĥîš éñţřÿ. ng ang mga sa ay at»';
+
+  @override
+  String get voidStagePending =>
+      '«Ÿôûř ñôţářÿ îš řévîéŵîñğ ÿôûř řéqûéšţ ţô vôîð ţĥîš éñţřÿ. ng ang mga sa ay at ito»';
+
+  @override
+  String get voidStageVoided => '«Ţĥîš éñţřÿ ĥáš bééñ vôîðéð. ng ang mga»';
+
+  @override
+  String get voidStageUnknown =>
+      '«Ŵé çáñ\'ţ ţéļļ ŵĥéřé ÿôûř vôîð řéqûéšţ ĥáš ğôţ ţô. Pûļļ ţô řéfřéšĥ. ng ang mga sa ay at ito para»';
 
   @override
   String get reqModeTitle =>

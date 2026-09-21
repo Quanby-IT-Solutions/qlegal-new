@@ -1759,7 +1759,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart",
 			"refreshTriggers": ["manual_refresh", "foreground_resume"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "Show the ENP's void reason; a voided record is never offered for export or certification.",
+			"recovery": "Show the ENP's void reason; a voided record is never offered for export or certification. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -1819,7 +1819,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart",
 			"refreshTriggers": ["manual_refresh", "foreground_resume"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "Prefill requester identity and address from the server, keep the address editable and bounded, and require the signature image and the ENB compliance fields. Validation never invents or drops legal data.",
+			"recovery": "Prefill requester identity and address from the server, keep the address editable and bounded, and require the signature image and the ENB compliance fields. Validation never invents or drops legal data. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -1839,7 +1839,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart",
 			"refreshTriggers": ["signed_ctc_payment_updated", "enb_access_payment_updated", "manual_refresh"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "Distinct from payment due. The client never displays a fee the server has not quoted.",
+			"recovery": "Distinct from payment due. The client never displays a fee the server has not quoted. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -1859,7 +1859,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart",
 			"refreshTriggers": ["signed_ctc_payment_updated", "wallet_topup_updated", "manual_refresh"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "Exactly one debit or intent per confirmation; an interrupted response reconciles status before any retry.",
+			"recovery": "Exactly one debit or intent per confirmation; an interrupted response reconciles status before any retry. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -1879,7 +1879,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart",
 			"refreshTriggers": ["wallet_topup_updated", "signed_ctc_payment_updated", "manual_refresh"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "Explain the supported funding path or the limitation; never start a doomed debit.",
+			"recovery": "Explain the supported funding path or the limitation; never start a doomed debit. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -1899,7 +1899,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart",
 			"refreshTriggers": ["signed_ctc_payment_updated", "enb_access_payment_updated", "manual_refresh"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "Paid is not granted. A second payment is refused by the partial unique index and must not be offered.",
+			"recovery": "Paid is not granted. A second payment is refused by the partial unique index and must not be offered. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -1919,7 +1919,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart",
 			"refreshTriggers": ["signed_ctc_payment_updated", "manual_refresh"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "Serve the authorized certified content with no mislabeled fallback to the original.",
+			"recovery": "Serve the authorized certified content with no mislabeled fallback to the original. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -1939,7 +1939,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart",
 			"refreshTriggers": ["signed_ctc_payment_updated", "manual_refresh"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "Show the refusal reason. A fresh request is permitted only where the server allows one.",
+			"recovery": "Show the refusal reason. A fresh request is permitted only where the server allows one. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -1959,7 +1959,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart",
 			"refreshTriggers": ["manual_refresh", "foreground_resume"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "Never claim paid or granted. Show an honest unavailable/refresh state and re-read before any payment attempt.",
+			"recovery": "Never claim paid or granted. Show an honest unavailable/refresh state and re-read before any payment attempt. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -1979,7 +1979,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart",
 			"refreshTriggers": ["manual_refresh", "foreground_resume"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "A bounded reason (1..2000 characters) is required, and the confirmation is explicit because the consequence is destructive.",
+			"recovery": "A bounded reason (1..2000 characters) is required, and the confirmation is explicit because the consequence is destructive. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -1999,7 +1999,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart",
 			"refreshTriggers": ["manual_refresh", "foreground_resume"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "Duplicate submission is refused by the server with a machine-readable safe reason; the client does not re-offer the action.",
+			"recovery": "Duplicate submission is refused by the server with a machine-readable safe reason; the client does not re-offer the action. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -2019,7 +2019,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/notarized_document_screen.dart",
 			"refreshTriggers": ["manual_refresh", "foreground_resume"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "Show the ENP void reason and stop offering certification or export for the voided record.",
+			"recovery": "Show the ENP void reason and stop offering certification or export for the voided record. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -2039,7 +2039,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/domain/notarized_document.dart",
 			"refreshTriggers": ["manual_refresh", "foreground_resume"],
 			"resumeTarget": "web /signed · mobile /document/notarized",
-			"recovery": "Show an honest unavailable/refresh state; never treat an unknown void status as granted or as absent.",
+			"recovery": "Show an honest unavailable/refresh state; never treat an unknown void status as granted or as absent. NPR-6 shipped the state machine, its validation and its transport (CertifiedCopyRequest / CtcStage / VoidRequest / HttpCertifiedCopyClient), all tested. Outstanding: the delivery screens do not read them yet.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -2059,7 +2059,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/completion_screen.dart",
 			"refreshTriggers": ["appointments_updated", "manual_refresh"],
 			"resumeTarget": "web /appointments · mobile /document/completed",
-			"recovery": "One to five stars with an optional bounded comment, offered once. Dev's localStorage rating helper must migrate to the shared mutation before parity is claimed.",
+			"recovery": "One to five stars with an optional bounded comment, offered once. Dev's localStorage rating helper must migrate to the shared mutation before parity is claimed. BLOCKED at NPR-6: no server-backed rating exists anywhere — no route on the contract, no service, no table, no migration. The only 'rating' in the backend is a hard-coded 4.9 in the directory listing. Shipping a mobile rating against no server would create exactly the local-only state this ticket forbids.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -2079,7 +2079,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/completion_screen.dart",
 			"refreshTriggers": ["appointments_updated", "manual_refresh", "foreground_resume"],
 			"resumeTarget": "web /appointments · mobile /document/completed",
-			"recovery": "A rating from either client is visible on the other after refresh; local storage is never the source of truth.",
+			"recovery": "A rating from either client is visible on the other after refresh; local storage is never the source of truth. BLOCKED at NPR-6: no server-backed rating exists anywhere — no route on the contract, no service, no table, no migration. The only 'rating' in the backend is a hard-coded 4.9 in the directory listing. Shipping a mobile rating against no server would create exactly the local-only state this ticket forbids.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -2099,7 +2099,7 @@
 			"mobileOwner": "apps/mobile/lib/features/documents/presentation/screens/document_list_screen.dart",
 			"refreshTriggers": ["appointments_updated", "manual_refresh"],
 			"resumeTarget": "web /appointments · mobile /documents",
-			"recovery": "Do not offer the control. An attempted mutation is refused with a safe reason rather than silently ignored.",
+			"recovery": "Do not offer the control. An attempted mutation is refused with a safe reason rather than silently ignored. BLOCKED at NPR-6: no server-backed rating exists anywhere — no route on the contract, no service, no table, no migration. The only 'rating' in the backend is a hard-coded 4.9 in the directory listing. Shipping a mobile rating against no server would create exactly the local-only state this ticket forbids.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null
@@ -2119,7 +2119,7 @@
 			"mobileOwner": "apps/mobile/lib/features/delivery/presentation/screens/completion_screen.dart",
 			"refreshTriggers": ["manual_refresh", "foreground_resume"],
 			"resumeTarget": "web /appointments · mobile /document/completed",
-			"recovery": "Show an honest unavailable/refresh state; never present an unknown rating state as already submitted.",
+			"recovery": "Show an honest unavailable/refresh state; never present an unknown rating state as already submitted. BLOCKED at NPR-6: no server-backed rating exists anywhere — no route on the contract, no service, no table, no migration. The only 'rating' in the backend is a hard-coded 4.9 in the directory listing. Shipping a mobile rating against no server would create exactly the local-only state this ticket forbids.",
 			"implementationStatus": "gap",
 			"followUpTicket": "NPR-6",
 			"platformException": null

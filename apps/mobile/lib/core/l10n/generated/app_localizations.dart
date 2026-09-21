@@ -3462,6 +3462,78 @@ abstract class AppL10n {
   /// **'We can\'t tell whether this document is ready yet. Pull to refresh and try again.'**
   String get delStateUnknown;
 
+  /// NPR-6 — no CTC request exists and the server permits one. Offered only where it does.
+  ///
+  /// In en, this message translates to:
+  /// **'You can ask your notary for a certified true copy.'**
+  String get ctcStageAvailable;
+
+  /// NPR-6 — submitted, not yet priced. Distinct from payment due: nothing is owed yet and the client can do nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary is working out the fee for your certified copy.'**
+  String get ctcStageAwaitingQuote;
+
+  /// NPR-6 — priced and unpaid, with the wallet covering it. The figure is the server's quotedFeePhp; nothing is computed here.
+  ///
+  /// In en, this message translates to:
+  /// **'Your certified copy costs {amount}. Pay from your wallet to continue.'**
+  String ctcStagePaymentDue(String amount);
+
+  /// NPR-6 — its own state because its remedy is its own: the funding path, never a debit the server would refuse.
+  ///
+  /// In en, this message translates to:
+  /// **'Your certified copy costs {amount} and your wallet has {balance}. Top up to continue.'**
+  String ctcStageInsufficientBalance(String amount, String balance);
+
+  /// NPR-6 — paid is not granted. A second payment is refused by the server's partial unique index and is not offered.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid. Your notary is preparing the certified copy.'**
+  String get ctcStagePaidAwaitingGrant;
+
+  /// NPR-6 — granted; the authorised certified content is available with no mislabelled fallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Your certified copy is ready.'**
+  String get ctcStageGranted;
+
+  /// NPR-6 — refused. The ENP's own reason is shown beside this, verbatim rather than paraphrased.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary couldn\'t issue a certified copy.'**
+  String get ctcStageRefused;
+
+  /// NPR-6 — an unrecognised outcome. Never treated as granted or paid.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t tell where your certified copy request has got to. Pull to refresh.'**
+  String get ctcStageUnknown;
+
+  /// NPR-6 — no void request exists and the server permits one.
+  ///
+  /// In en, this message translates to:
+  /// **'You can ask your notary to void this entry.'**
+  String get voidStageAvailable;
+
+  /// NPR-6 — SignedDocumentVoidRequestStatusEnum pending. The action is not offered again; a duplicate is refused.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary is reviewing your request to void this entry.'**
+  String get voidStagePending;
+
+  /// NPR-6 — voided, shown beside the ENP's recorded reason.
+  ///
+  /// In en, this message translates to:
+  /// **'This entry has been voided.'**
+  String get voidStageVoided;
+
+  /// NPR-6 — an unrecognised status is not "no request": re-offering the action would submit a duplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t tell where your void request has got to. Pull to refresh.'**
+  String get voidStageUnknown;
+
   /// REQ-1 / FR-REQ-01 — the session-mode step.
   ///
   /// In en, this message translates to:
