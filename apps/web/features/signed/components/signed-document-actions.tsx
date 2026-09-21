@@ -79,7 +79,7 @@ export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 		}
 		return (
 			<Badge className="text-[10px] font-medium" title="Certified true copy request approved">
-				CTC approved
+				Request approved
 			</Badge>
 		)
 	}
