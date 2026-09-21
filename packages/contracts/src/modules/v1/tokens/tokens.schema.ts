@@ -31,6 +31,7 @@ export const TokenLedgerEntryTypeEnum = z.enum([
 	"hearing_apply",
 	"sub_org_grant",
 	"storage_upgrade",
+	"ren_reschedule",
 ])
 
 export const TokenLedgerEntrySchema = z.object({

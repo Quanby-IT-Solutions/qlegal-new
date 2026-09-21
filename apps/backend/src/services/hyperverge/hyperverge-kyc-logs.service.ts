@@ -26,11 +26,25 @@ export class HypervergeTransactionNotFoundError extends Error {
 	}
 }
 
+/** HyperVerge Logs API returned HTTP 429 — callers should abort the batch. */
+export class HypervergeRateLimitError extends Error {
+	readonly status = 429
+
+	constructor(body: string) {
+		super(`HyperVerge Logs API error: 429 - ${body.slice(0, 400)}`)
+		this.name = "HypervergeRateLimitError"
+	}
+}
+
 /** Link KYC results 422 this for Web SDK workflow IDs; those live on `/v1/output`. */
 export function isHypervergeTransactionNotFound(status: number, body: string): boolean {
 	if (status === 404) return true
 	if (!TRANSACTION_NOT_FOUND_RE.test(body)) return false
 	return status === 200 || status === 400 || status === 422
+}
+
+export function isHypervergeRateLimitStatus(status: number): boolean {
+	return status === 429
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -106,6 +120,9 @@ async function postIdvJson(params: {
 }
 
 function parseLogsResponse(res: IdvJsonResult): HyperVergeLogsApiResponse | null {
+	if (isHypervergeRateLimitStatus(res.status)) {
+		throw new HypervergeRateLimitError(res.text)
+	}
 	if (isHypervergeTransactionNotFound(res.status, res.text)) return null
 	if (!res.ok) {
 		throw new Error(`HyperVerge Logs API error: ${res.status} - ${res.text.slice(0, 400)}`)
@@ -183,6 +200,12 @@ export class HypervergeKycLogsService {
 		if (fromOutput) return fromOutput
 
 		if (isHypervergeTransactionNotFound(output.status, output.text)) {
+			throw new HypervergeTransactionNotFoundError(transactionId, output.status, output.text)
+		}
+
+		// Link KYC often 422s for Web SDK IDs that only exist on /v1/output. If output also
+		// has no usable payload after a missing Link KYC response, treat as permanently gone.
+		if (linkMissing && !fromOutput && (output.status === 404 || !output.text.trim())) {
 			throw new HypervergeTransactionNotFoundError(transactionId, output.status, output.text)
 		}
 

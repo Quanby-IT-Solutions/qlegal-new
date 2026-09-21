@@ -515,18 +515,12 @@ export function TokensContent({
 												.
 											</li>
 											<li>
-												When a session ends, you are charged session Qredits for every registered
-												participant (client, you, and witnesses):{" "}
-												<span className="text-foreground font-medium">1 liveness</span> and{" "}
-												<span className="text-foreground font-medium">1 LiveKit</span> each, plus{" "}
+												When a notarization session ends, you are charged{" "}
 												<span className="text-foreground font-medium">
-													1 Qredit per notarized document
-												</span>
-												, and{" "}
-												<span className="text-foreground font-medium">
-													1 KYC Qredit per completed appointment
-												</span>
-												.
+													1 Qredit per registered signer
+												</span>{" "}
+												(client, you, and witnesses). Recording and session length do not add extra
+												Qredits.
 											</li>
 											<li>
 												Shortfall becomes <span className="text-foreground font-medium">debt</span>{" "}

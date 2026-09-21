@@ -37,6 +37,11 @@ export const users = createTable("users", t => ({
 	 * Toggleable from Settings → Security. Defaults to off for new users.
 	 */
 	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(false),
+	/**
+	 * Last WebSocket heartbeat (ENP presence). Null until first connect.
+	 * Online = now - lastSeenAt ≤ 3 minutes.
+	 */
+	lastSeenAt: t.timestamp("last_seen_at"),
 	deletedAt: t.timestamp("deleted_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -204,26 +209,57 @@ export const todos = createTable("todos", t => ({
 // TICKETS
 // ============================================================================
 
-export const tickets = createTable("tickets", t => ({
-	id: t.serial("id").primaryKey(),
-	name: t.text("name").notNull(),
-	email: t.text("email").notNull(),
-	subject: t.text("subject").notNull(),
-	priority: t
-		.text("priority")
-		.notNull()
-		.default("medium")
-		.$type<"low" | "medium" | "high" | "urgent">(),
-	concern: t.text("concern").notNull(),
-	status: t
-		.text("status")
-		.notNull()
-		.default("received")
-		.$type<"received" | "in_progress" | "resolved" | "closed">(),
-	authorId: t.text("author_id").references(() => users.id, { onDelete: "set null" }),
-	createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}))
+export const tickets = createTable(
+	"tickets",
+	t => ({
+		id: t.serial("id").primaryKey(),
+		name: t.text("name").notNull(),
+		email: t.text("email").notNull(),
+		subject: t.text("subject").notNull(),
+		priority: t
+			.text("priority")
+			.notNull()
+			.default("medium")
+			.$type<"low" | "medium" | "high" | "urgent">(),
+		concern: t.text("concern").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("received")
+			.$type<"received" | "in_progress" | "resolved" | "closed">(),
+		category: t
+			.text("category")
+			.notNull()
+			.default("other")
+			.$type<
+				| "auth"
+				| "appointment"
+				| "document"
+				| "payment"
+				| "kyc"
+				| "technical"
+				| "account"
+				| "messaging"
+				| "legal"
+				| "other"
+			>(),
+		authorId: t.text("author_id").references(() => users.id, { onDelete: "set null" }),
+		firstViewedAt: t.timestamp("first_viewed_at"),
+		firstViewedByUserId: t
+			.text("first_viewed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("tickets_author_created_at_idx").on(t.authorId, t.createdAt),
+		index("tickets_authenticated_created_at_idx")
+			.on(t.createdAt)
+			.where(sql`${t.authorId} IS NOT NULL`),
+		index("tickets_status_created_at_idx").on(t.status, t.createdAt),
+		index("tickets_first_viewed_at_idx").on(t.firstViewedAt),
+	]
+)
 
 // ============================================================================
 // SALES LEADS (Talk to Sales)
@@ -250,6 +286,110 @@ export const salesLeads = createTable("sales_leads", t => ({
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
+
+// ============================================================================
+// ENTERPRISE APPLICATIONS (trial signup wizard)
+// ============================================================================
+
+export const enterpriseApplications = createTable(
+	"enterprise_applications",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		salesLeadId: t
+			.integer("sales_lead_id")
+			.references(() => salesLeads.id, { onDelete: "set null" }),
+		status: t
+			.text("status")
+			.notNull()
+			.default("new")
+			.$type<"new" | "contacted" | "qualified" | "closed">(),
+		registeredCorporateName: t.text("registered_corporate_name").notNull(),
+		tradeDbaName: t.text("trade_dba_name"),
+		secDtiRegistrationNumber: t.text("sec_dti_registration_number").notNull(),
+		tin: t.text("tin").notNull(),
+		taxRegistrationType: t.text("tax_registration_type").notNull().$type<"vat" | "non_vat">(),
+		registeredHeadOfficeAddress: t.text("registered_head_office_address").notNull(),
+		primaryCorporateWebsite: t.text("primary_corporate_website").notNull(),
+		whitelistedEmailDomains: t.text("whitelisted_email_domains").notNull(),
+		signatoryFullName: t.text("signatory_full_name").notNull(),
+		signatoryCorporateTitle: t.text("signatory_corporate_title").notNull(),
+		signatoryEmail: t.text("signatory_email").notNull(),
+		signatoryPhone: t.text("signatory_phone").notNull(),
+		signatoryIdTypeAndNumber: t.text("signatory_id_type_and_number").notNull(),
+		adminFullName: t.text("admin_full_name").notNull(),
+		adminCorporateTitle: t.text("admin_corporate_title").notNull(),
+		adminEmail: t.text("admin_email").notNull(),
+		adminPhone: t.text("admin_phone").notNull(),
+		primaryObjective: t.text("primary_objective").notNull(),
+		estimatedMonthlyVolume: t.text("estimated_monthly_volume").notNull(),
+		deploymentMethodsJson: t.jsonb("deployment_methods_json").$type<string[]>().notNull(),
+		inHouseLegalTeamStatus: t
+			.text("in_house_legal_team_status")
+			.notNull()
+			.$type<"yes_in_house_enps" | "no_ondemand_network" | "hybrid_fallback_ondemand">(),
+		trainingScheduleOption: t
+			.text("training_schedule_option")
+			.notNull()
+			.$type<"standard" | "custom">(),
+		standardSlotTuesday: t.boolean("standard_slot_tuesday").notNull().default(false),
+		standardSlotThursday: t.boolean("standard_slot_thursday").notNull().default(false),
+		standardSlotSaturday: t.boolean("standard_slot_saturday").notNull().default(false),
+		customSchedule1: t.text("custom_schedule_1"),
+		customSchedule2: t.text("custom_schedule_2"),
+		customSchedule3: t.text("custom_schedule_3"),
+		approximateAttendees: t.text("approximate_attendees").notNull(),
+		signatureDataUrl: t.text("signature_data_url").notNull(),
+		signatoryPrintedName: t.text("signatory_printed_name").notNull(),
+		designatedCorporateTitle: t.text("designated_corporate_title").notNull(),
+		signedAtDate: t.text("signed_at_date").notNull(),
+		acceptedTermsAt: t.timestamp("accepted_terms_at").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("enterprise_applications_sales_lead_id_idx").on(t.salesLeadId),
+		index("enterprise_applications_status_idx").on(t.status),
+		index("enterprise_applications_created_at_idx").on(t.createdAt),
+	]
+)
+
+export const enterpriseApplicationDocuments = createTable(
+	"enterprise_application_documents",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		applicationId: t
+			.text("application_id")
+			.references(() => enterpriseApplications.id, { onDelete: "cascade" }),
+		documentType: t
+			.text("document_type")
+			.notNull()
+			.$type<
+				| "sec_dti_certificate"
+				| "articles_of_incorporation"
+				| "mayors_business_permit"
+				| "bir_2303"
+				| "secretary_certificate"
+				| "signatory_government_id"
+			>(),
+		fileName: t.text("file_name").notNull(),
+		mimeType: t.text("mime_type").notNull(),
+		sizeBytes: t.integer("size_bytes").notNull(),
+		/** Base64 payload for staging/submitted docs (low-volume sales intake). */
+		contentBase64: t.text("content_base64").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		expiresAt: t.timestamp("expires_at"),
+	}),
+	t => [
+		index("enterprise_application_documents_application_id_idx").on(t.applicationId),
+		index("enterprise_application_documents_expires_at_idx").on(t.expiresAt),
+	]
+)
 
 // ============================================================================
 // PARTNER ORDERS (Order Form)
@@ -528,6 +668,31 @@ export const doconchainSubOrgCredentials = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [index("doconchain_sub_org_credentials_name_idx").on(t.name)]
+)
+
+/**
+ * Persisted DocOnChain `POST /api/v2/generate/token` bearers.
+ * Reminting for the same api_client+email revokes the prior token (kills open plot/sign tabs).
+ * Tokens are valid ~6 months on DocOnChain — reuse across process restarts / workers.
+ */
+export const doconchainApiTokens = createTable(
+	"doconchain_api_tokens",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		email: t.text("email").notNull(),
+		clientKeyFingerprint: t.text("client_key_fingerprint").notNull(),
+		tokenEncrypted: t.text("token_encrypted").notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("doconchain_api_tokens_email_client_fp_uidx").on(t.email, t.clientKeyFingerprint),
+		index("doconchain_api_tokens_expires_at_idx").on(t.expiresAt),
+	]
 )
 
 /**
@@ -892,6 +1057,123 @@ export const fileScanJobs = createTable(
 	t => [index("file_scan_jobs_claim_idx").on(t.status, t.availableAt)]
 )
 
+/** Per-user Google Calendar authorization and selected destination calendar. */
+export const googleCalendarConnections = createTable(
+	"google_calendar_connections",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.unique()
+			.references(() => users.id, { onDelete: "cascade" }),
+		googleAccountId: t.text("google_account_id"),
+		googleEmail: t.text("google_email"),
+		refreshTokenEncrypted: t.text("refresh_token_encrypted").notNull(),
+		scopes: t
+			.jsonb("scopes")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		selectedCalendarId: t.text("selected_calendar_id"),
+		selectedCalendarName: t.text("selected_calendar_name"),
+		selectedCalendarTimeZone: t.text("selected_calendar_time_zone"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("connected")
+			.$type<"connected" | "reauthorize_required" | "disconnected">(),
+		lastValidatedAt: t.timestamp("last_validated_at"),
+		lastError: t.text("last_error"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("google_calendar_connections_status_idx").on(t.status)]
+)
+
+/** One-time, hashed OAuth state records. The raw state is never persisted. */
+export const googleCalendarOAuthStates = createTable(
+	"google_calendar_oauth_states",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		stateHash: t.text("state_hash").notNull().unique(),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		returnPath: t.text("return_path").notNull().default("/settings"),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		consumedAt: t.timestamp("consumed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [index("google_calendar_oauth_states_expiry_idx").on(t.expiresAt)]
+)
+
+/** Idempotent link between a QLegal appointment and its Google event. */
+export const googleCalendarEventLinks = createTable(
+	"google_calendar_event_links",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.unique()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		connectionId: t
+			.text("connection_id")
+			.notNull()
+			.references(() => googleCalendarConnections.id, { onDelete: "cascade" }),
+		calendarId: t.text("calendar_id").notNull(),
+		eventId: t.text("event_id").notNull(),
+		eventEtag: t.text("event_etag"),
+		status: t.text("status").notNull().default("active").$type<"active" | "deleted" | "failed">(),
+		lastSyncedAt: t.timestamp("last_synced_at"),
+		lastError: t.text("last_error"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("google_calendar_event_links_connection_idx").on(t.connectionId),
+		index("google_calendar_event_links_event_idx").on(t.calendarId, t.eventId),
+	]
+)
+
+/** Durable at-least-once outbound Calendar queue. */
+export const googleCalendarJobs = createTable(
+	"google_calendar_jobs",
+	t => ({
+		id: t.serial("id").primaryKey(),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		operation: t.text("operation").notNull().$type<"upsert" | "delete">(),
+		idempotencyKey: t.text("idempotency_key").notNull().unique(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("queued")
+			.$type<"queued" | "processing" | "retry" | "complete" | "failed">(),
+		attempts: t.integer("attempts").notNull().default(0),
+		availableAt: t.timestamp("available_at").notNull().defaultNow(),
+		lockedAt: t.timestamp("locked_at"),
+		lastError: t.text("last_error"),
+		completedAt: t.timestamp("completed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("google_calendar_jobs_claim_idx").on(t.status, t.availableAt)]
+)
+
 export const hypervergeTransactions = createTable(
 	"hyperverge_transactions",
 	t => ({
@@ -1086,7 +1368,11 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.array()
 		.notNull()
 		.default(sql`ARRAY['remote'::text, 'in_person'::text, 'hybrid'::text]`),
-	/** Reusable client-join QR for this firm ENP. Distinct from the firm-wide legacy token. */
+	/**
+	 * Reusable client invite QR token (plaintext so the ENP can display the URL).
+	 * Firm ENPs use `/join/firm/{token}`; independent ENPs use `/join/enp/{token}`.
+	 * Distinct from the firm-wide legacy token on `sub_orgs`.
+	 */
 	clientJoinToken: t.text("client_join_token").unique(),
 	/** SHA-256 hex of the active booking invite token (nullable = no invite) */
 	bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
@@ -1097,6 +1383,8 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.references(() => onboardingPartners.id, { onDelete: "set null" }),
 	/** When true, partner was set via promo QR and must not be changed by the ENP. */
 	onboardingPartnerLocked: t.boolean("onboarding_partner_locked").notNull().default(false),
+	/** Current sub-organization membership start for secretary-scoped reporting. */
+	subOrgJoinedAt: t.timestamp("sub_org_joined_at").notNull().defaultNow(),
 	/** Set when ENP explicitly skips KYC during onboarding (can verify later). */
 	kycSkippedAt: t.timestamp("kyc_skipped_at"),
 	/** ENP certification course (read-through modules) marked complete. */
@@ -1106,6 +1394,44 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
+
+/**
+ * Machine credentials for external integrators calling `/api/v1/external/*`.
+ * Auth uses SHA-256 `keyHash`; plaintext is also stored encrypted for admin reveal.
+ */
+export const integrationApiKeys = createTable(
+	"integration_api_keys",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		name: t.text("name").notNull(),
+		/** Public hint, e.g. `qleg_live_ab12`. */
+		keyPrefix: t.text("key_prefix").notNull(),
+		/** SHA-256 hex of the full plaintext API key. */
+		keyHash: t.text("key_hash").notNull().unique(),
+		/** Envelope-encrypted plaintext for admin reveal/copy (`DATA_ENCRYPTION_KEY`). */
+		keyEncrypted: t.text("key_encrypted"),
+		scopes: t
+			.text("scopes")
+			.array()
+			.notNull()
+			.default(sql`ARRAY['enps:read']::text[]`),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		lastUsedAt: t.timestamp("last_used_at"),
+		expiresAt: t.timestamp("expires_at"),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("integration_api_keys_key_prefix_idx").on(t.keyPrefix),
+		index("integration_api_keys_revoked_at_idx").on(t.revokedAt),
+	]
+)
 
 export const auditEvents = createTable(
 	"audit_events",
@@ -1126,6 +1452,11 @@ export const auditEvents = createTable(
 		index("audit_events_actor_user_id_idx").on(t.actorUserId),
 		index("audit_events_sub_org_id_idx").on(t.subOrgId),
 		index("audit_events_event_type_idx").on(t.eventType),
+		index("audit_events_target_table_target_id_occurred_at_idx").on(
+			t.targetTable,
+			t.targetId,
+			t.occurredAt
+		),
 	]
 )
 
@@ -1335,13 +1666,15 @@ export const paymentIntents = createTable(
 				| "cancellation_fee"
 				| "token_purchase"
 				| "sub_org_token_allocation"
+				| "document_upload_limit"
+				| "wallet_topup"
 				| "other"
 			>(),
 		provider: t
 			.text("provider")
 			.notNull()
 			.default("stub")
-			.$type<"stub" | "paymongo" | "hitpay" | "tlpe" | "visa_src">(),
+			.$type<"stub" | "paymongo" | "hitpay" | "tlpe" | "visa_src" | "wallet">(),
 		appointmentId: t
 			.text("appointment_id")
 			.references(() => appointments.id, { onDelete: "set null" }),
@@ -1487,6 +1820,8 @@ export type ClientWalletLedgerEntryType =
 	| "refund_completed"
 	| "refund_rejected"
 	| "migration"
+	| "top_up"
+	| "upload_limit_purchase"
 
 /** Append-only ledger for QLegal Wallet movements. */
 export const clientWalletLedger = createTable(
@@ -1650,6 +1985,7 @@ export type ClientTokenLedgerEntryType =
 	| "hearing_apply"
 	| "sub_org_grant"
 	| "storage_upgrade"
+	| "ren_reschedule"
 
 /** Append-only ledger for user token movements (client or ENP). */
 export const clientTokenLedger = createTable(
@@ -2109,6 +2445,10 @@ export const appointments = createTable(
 			.notNull()
 			.default("notarization")
 			.$type<"notarization" | "consultation">(),
+		/** Client opted into LiveKit room recording (requires their tab/screen share in REN). */
+		clientRecordingRequested: t.boolean("client_recording_requested").notNull().default(false),
+		/** ENP opted into LiveKit room recording (requires their tab/screen share in REN). */
+		enpRecordingRequested: t.boolean("enp_recording_requested").notNull().default(false),
 		declineReason: t.text("decline_reason"),
 		/** Who cancelled the appointment when status is cancelled. */
 		cancelledBy: t.text("cancelled_by").$type<"client" | "enp" | null>(),
@@ -2117,6 +2457,8 @@ export const appointments = createTable(
 		 * Human-readable text stays in decline_reason.
 		 */
 		cancelReasonCode: t.text("cancel_reason_code"),
+		/** Set when a secretary closes an ENP cancellation without requesting reassignment. */
+		reassignmentClosedAt: t.timestamp("reassignment_closed_at"),
 		/** When the ENP sent a per-document booking quote to the client. */
 		quoteSentAt: t.timestamp("quote_sent_at"),
 		quoteNotes: t.text("quote_notes"),
@@ -2143,6 +2485,21 @@ export const appointments = createTable(
 			.notNull()
 			.default(sql`'["enp","principal"]'::jsonb`)
 			.$type<("enp" | "principal" | "witness")[]>(),
+		/**
+		 * Per-signer role + schedule for when they sign.
+		 * Empty until a quote sets slots; otherwise derived from sessionSignerRoles + scheduledAt.
+		 */
+		sessionSignerSlots: t
+			.jsonb("session_signer_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
+		/**
+		 * When REN signer schedules differ, child meetings point at the parent booking/quote appointment.
+		 */
+		parentAppointmentId: t
+			.text("parent_appointment_id")
+			.references((): AnyPgColumn => appointments.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2154,6 +2511,67 @@ export const appointments = createTable(
 		index("appointments_kind_idx").on(t.kind),
 		index("appointments_cancel_reason_code_idx").on(t.cancelReasonCode),
 		index("appointments_status_cancelled_by_idx").on(t.status, t.cancelledBy),
+		index("appointments_parent_appointment_id_idx").on(t.parentAppointmentId),
+	]
+)
+
+export type AppointmentReassignmentProposalStatus =
+	| "pending"
+	| "accepted"
+	| "denied"
+	| "withdrawn"
+	| "expired"
+
+export const appointmentReassignmentProposals = createTable(
+	"appointment_reassignment_proposals",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		originalEnpUserId: t
+			.text("original_enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		proposedEnpUserId: t
+			.text("proposed_enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending")
+			.$type<AppointmentReassignmentProposalStatus>(),
+		secretaryNote: t.text("secretary_note"),
+		clientDecisionReason: t.text("client_decision_reason"),
+		acceptedReplacementAppointmentId: t
+			.text("accepted_replacement_appointment_id")
+			.references((): AnyPgColumn => appointments.id, { onDelete: "set null" }),
+		decidedByUserId: t.text("decided_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		decidedAt: t.timestamp("decided_at"),
+		expiresAt: t.timestamp("expires_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("appointment_reassignment_proposals_appointment_idx").on(t.appointmentId),
+		index("appointment_reassignment_proposals_original_enp_idx").on(t.originalEnpUserId),
+		index("appointment_reassignment_proposals_proposed_enp_idx").on(t.proposedEnpUserId),
+		index("appointment_reassignment_proposals_requested_by_idx").on(t.requestedByUserId),
+		index("appointment_reassignment_proposals_status_idx").on(t.status),
+		uniqueIndex("appointment_reassignment_proposals_pending_appointment_uidx")
+			.on(t.appointmentId)
+			.where(sql`${t.status} = 'pending'`),
 	]
 )
 
@@ -2186,6 +2604,38 @@ export const livenessValidations = createTable(
 		index("liveness_validations_user_id_idx").on(t.userId),
 		index("liveness_validations_appointment_id_idx").on(t.appointmentId),
 		index("liveness_validations_user_appointment_idx").on(t.userId, t.appointmentId),
+	]
+)
+
+/**
+ * Once-per-calendar-day HyperVerge liveness for ENP / client profiles (Asia/Manila date).
+ * Guests continue to use appointment-scoped `liveness_validations`.
+ */
+export const dailyLivenessValidations = createTable(
+	"daily_liveness_validations",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Calendar day in Asia/Manila (`YYYY-MM-DD`) this pass covers. */
+		validForDate: t.text("valid_for_date").notNull(),
+		transactionId: t.text("transaction_id").notNull().unique(),
+		attemptNumber: t.integer("attempt_number").notNull().default(1),
+		status: t.text("status").notNull().$type<"pending" | "pass" | "fail">(),
+		errorMessage: t.text("error_message"),
+		decisionJson: t.jsonb("decision_json"),
+		rawResultJson: t.jsonb("raw_result_json"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("daily_liveness_validations_user_id_idx").on(t.userId),
+		index("daily_liveness_validations_user_date_idx").on(t.userId, t.validForDate),
 	]
 )
 
@@ -2488,6 +2938,8 @@ export const meetingSignatureRequests = createTable(
 		signingOrder: t.integer("signing_order").notNull().default(1),
 		status: t.text("status").notNull().default("pending").$type<"pending" | "signed">(),
 		signedAt: t.timestamp("signed_at"),
+		/** When this signer is allowed to open their signing link (IEN schedule gate). */
+		scheduledAt: t.timestamp("scheduled_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2604,10 +3056,18 @@ export const registryActs = createTable(
 			.text("completion_status")
 			.notNull()
 			.default("completed")
-			.$type<"completed" | "incomplete">(),
+			.$type<"completed" | "incomplete" | "void">(),
 		/** Rule 24-10-14-SC (b): reasons when act was not completed. */
 		incompleteReason: t.text("incomplete_reason"),
 		incompleteCircumstances: t.text("incomplete_circumstances"),
+		/** Client-requested void: reason provided when asking the ENP to void this entry. */
+		voidRequestReason: t.text("void_request_reason"),
+		voidRequestedAt: t.timestamp("void_requested_at"),
+		voidRequestedByUserId: t
+			.text("void_requested_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** Reason recorded by the ENP when marking the entry void. */
+		voidReason: t.text("void_reason"),
 		/**
 		 * Free ENB document storage ends at this time (default: executed_at + 90 days).
 		 * ENP may extend by 1 year per token via storage_upgrade.
@@ -2623,6 +3083,7 @@ export const registryActs = createTable(
 		index("registry_acts_entry_number_idx").on(t.entryNumber),
 		index("registry_acts_completion_status_idx").on(t.completionStatus),
 		index("registry_acts_enp_storage_expires_idx").on(t.enpUserId, t.storageExpiresAt),
+		index("registry_acts_void_requested_at_idx").on(t.voidRequestedAt),
 	]
 )
 
@@ -2834,6 +3295,11 @@ export const appointmentDocuments = createTable(
 			.notNull()
 			.default(sql`'["enp","principal"]'::jsonb`)
 			.$type<("enp" | "principal" | "witness")[]>(),
+		sessionSignerSlots: t
+			.jsonb("session_signer_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -2886,6 +3352,10 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("notarization")
 			.$type<"notarization" | "consultation">(),
+		/** Client opted into LiveKit room recording for the eventual REN meeting. */
+		clientRecordingRequested: t.boolean("client_recording_requested").notNull().default(false),
+		/** ENP opted into LiveKit room recording when sending the quote. */
+		enpRecordingRequested: t.boolean("enp_recording_requested").notNull().default(false),
 		status: t
 			.text("status")
 			.notNull()
@@ -2914,6 +3384,8 @@ export const documentReviewRequests = createTable(
 			.default(sql`'[]'::jsonb`)
 			.$type<string[]>(),
 		quoteDurationMinutes: t.integer("quote_duration_minutes"),
+		/** Consultation (and fee-only) quotes when no review files carry feePhp. */
+		quoteFeePhp: t.integer("quote_fee_php"),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")
@@ -2935,6 +3407,18 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default(sql`'["enp","principal"]'::jsonb`)
 			.$type<("enp" | "principal" | "witness")[]>(),
+		sessionSignerSlots: t
+			.jsonb("session_signer_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
+		/** Aggregate client upload cap for this request (15 free; 25/50 after paid upgrade). */
+		uploadLimitMb: t.integer("upload_limit_mb").notNull().default(15),
+		/**
+		 * Open-pool marketplace: ENPs may send competing quotes until this time
+		 * (Asia/Manila wall clock is irrelevant — absolute UTC expiry from create).
+		 */
+		offersOpenUntil: t.timestamp("offers_open_until"),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -2943,6 +3427,55 @@ export const documentReviewRequests = createTable(
 		index("document_review_requests_client_user_id_idx").on(t.clientUserId),
 		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_requests_status_idx").on(t.status),
+		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
+	]
+)
+
+/**
+ * Competing ENP quotes on an open-pool upload (5-minute marketplace window, auto-renewed).
+ * Fees live on the offer until the client accepts one; then they copy onto the request files.
+ */
+export const documentReviewOffers = createTable(
+	"document_review_offers",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		reviewRequestId: t
+			.text("review_request_id")
+			.notNull()
+			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		status: t
+			.text("status")
+			.notNull()
+			.default("active")
+			.$type<"active" | "accepted" | "withdrawn">(),
+		quoteNotes: t.text("quote_notes"),
+		quoteProposedSlots: t
+			.jsonb("quote_proposed_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		quoteDurationMinutes: t.integer("quote_duration_minutes"),
+		quoteFeePhp: t.integer("quote_fee_php"),
+		enpRecordingRequested: t.boolean("enp_recording_requested").notNull().default(false),
+		totalPhp: t.integer("total_php").notNull().default(0),
+		/** Validated SendDocumentReviewQuote payload (line items + signing fields). */
+		payloadJson: t.jsonb("payload_json").notNull().$type<Record<string, unknown>>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("document_review_offers_review_request_id_idx").on(t.reviewRequestId),
+		index("document_review_offers_enp_user_id_idx").on(t.enpUserId),
+		uniqueIndex("document_review_offers_review_enp_active_uidx")
+			.on(t.reviewRequestId, t.enpUserId)
+			.where(sql`${t.status} = 'active'`),
 	]
 )
 
@@ -2982,6 +3515,11 @@ export const documentReviewRequestFiles = createTable(
 			.notNull()
 			.default(sql`'["enp","principal"]'::jsonb`)
 			.$type<("enp" | "principal" | "witness")[]>(),
+		sessionSignerSlots: t
+			.jsonb("session_signer_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
 		enpDocumentTypeId: t
 			.text("enp_document_type_id")
 			.references(() => enpDocumentTypes.id, { onDelete: "set null" }),
@@ -3496,9 +4034,13 @@ export const dmMessages = createTable(
 			.$type<"text" | "file" | "system" | "notification">(),
 		content: t.text("content").notNull(),
 		fileUrl: t.text("file_url"),
+		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt)]
+	t => [
+		index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt),
+		index("dm_messages_ticket_id_created_at_idx").on(t.ticketId, t.createdAt),
+	]
 )
 
 export const messageFilterTerms = createTable(
@@ -3922,6 +4464,8 @@ export const relations = defineRelations(
 		todos,
 		tickets,
 		salesLeads,
+		enterpriseApplications,
+		enterpriseApplicationDocuments,
 		partnerOrders,
 		onboardingPartners,
 		enpPartnerApplications,
@@ -3932,6 +4476,7 @@ export const relations = defineRelations(
 		chatbotDocumentUploads,
 		subOrgs,
 		doconchainSubOrgCredentials,
+		doconchainApiTokens,
 		doconchainSubOrgInvites,
 		doconchainSubOrgInviteClaims,
 		subOrgAdminInvites,
@@ -3941,9 +4486,14 @@ export const relations = defineRelations(
 		enterpriseIntakeSubmissions,
 		fileObjects,
 		fileScanJobs,
+		googleCalendarConnections,
+		googleCalendarOAuthStates,
+		googleCalendarEventLinks,
+		googleCalendarJobs,
 		hypervergeTransactions,
 		clientProfiles,
 		enpProfiles,
+		integrationApiKeys,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,
@@ -3976,11 +4526,14 @@ export const relations = defineRelations(
 		examAttempts,
 		examAttemptAnswers,
 		appointments,
+		appointmentReassignmentProposals,
 		livenessValidations,
+		dailyLivenessValidations,
 		sessionPresenceCaptures,
 		sessionPresenceAnchors,
 		appointmentDocuments,
 		documentReviewRequests,
+		documentReviewOffers,
 		documentReviewRequestFiles,
 		enpCommissionApplications,
 		enpCommissionApplicationDocuments,
@@ -4021,6 +4574,14 @@ export const relations = defineRelations(
 		users: {
 			sessions: r.many.sessions(),
 			accounts: r.many.accounts(),
+			googleCalendarConnection: r.one.googleCalendarConnections({
+				from: r.users.id,
+				to: r.googleCalendarConnections.userId,
+			}),
+			googleCalendarOAuthStates: r.many.googleCalendarOAuthStates({
+				from: r.users.id,
+				to: r.googleCalendarOAuthStates.userId,
+			}),
 			ownedSubOrgs: r.many.subOrgs(),
 			registryActsAsEnp: r.many.registryActs({
 				from: r.users.id,
@@ -4077,6 +4638,14 @@ export const relations = defineRelations(
 			appointmentsAsEnp: r.many.appointments({
 				from: r.users.id,
 				to: r.appointments.enpUserId,
+			}),
+			appointmentReassignmentProposalsRequested: r.many.appointmentReassignmentProposals({
+				from: r.users.id,
+				to: r.appointmentReassignmentProposals.requestedByUserId,
+			}),
+			appointmentReassignmentProposalsDecided: r.many.appointmentReassignmentProposals({
+				from: r.users.id,
+				to: r.appointmentReassignmentProposals.decidedByUserId,
 			}),
 			quicksignProjectsAsEnp: r.many.quicksignProjects({
 				from: r.users.id,
@@ -4181,6 +4750,7 @@ export const relations = defineRelations(
 				from: r.tickets.authorId,
 				to: r.users.id,
 			}),
+			messages: r.many.dmMessages(),
 		},
 		subOrgs: {
 			owner: r.one.users({
@@ -4291,6 +4861,35 @@ export const relations = defineRelations(
 			fileObject: r.one.fileObjects({
 				from: r.fileScanJobs.fileObjectId,
 				to: r.fileObjects.id,
+			}),
+		},
+		googleCalendarConnections: {
+			user: r.one.users({
+				from: r.googleCalendarConnections.userId,
+				to: r.users.id,
+			}),
+			eventLinks: r.many.googleCalendarEventLinks(),
+		},
+		googleCalendarOAuthStates: {
+			user: r.one.users({
+				from: r.googleCalendarOAuthStates.userId,
+				to: r.users.id,
+			}),
+		},
+		googleCalendarEventLinks: {
+			appointment: r.one.appointments({
+				from: r.googleCalendarEventLinks.appointmentId,
+				to: r.appointments.id,
+			}),
+			connection: r.one.googleCalendarConnections({
+				from: r.googleCalendarEventLinks.connectionId,
+				to: r.googleCalendarConnections.id,
+			}),
+		},
+		googleCalendarJobs: {
+			appointment: r.one.appointments({
+				from: r.googleCalendarJobs.appointmentId,
+				to: r.appointments.id,
 			}),
 		},
 		hypervergeTransactions: {
@@ -4647,6 +5246,45 @@ export const relations = defineRelations(
 				from: r.appointments.id,
 				to: r.paymentIntents.appointmentId,
 			}),
+			reassignmentProposals: r.many.appointmentReassignmentProposals({
+				from: r.appointments.id,
+				to: r.appointmentReassignmentProposals.appointmentId,
+			}),
+			acceptedReassignmentProposals: r.many.appointmentReassignmentProposals({
+				from: r.appointments.id,
+				to: r.appointmentReassignmentProposals.acceptedReplacementAppointmentId,
+			}),
+			googleCalendarEventLink: r.one.googleCalendarEventLinks({
+				from: r.appointments.id,
+				to: r.googleCalendarEventLinks.appointmentId,
+			}),
+			googleCalendarJobs: r.many.googleCalendarJobs(),
+		},
+		appointmentReassignmentProposals: {
+			appointment: r.one.appointments({
+				from: r.appointmentReassignmentProposals.appointmentId,
+				to: r.appointments.id,
+			}),
+			acceptedReplacementAppointment: r.one.appointments({
+				from: r.appointmentReassignmentProposals.acceptedReplacementAppointmentId,
+				to: r.appointments.id,
+			}),
+			originalEnp: r.one.users({
+				from: r.appointmentReassignmentProposals.originalEnpUserId,
+				to: r.users.id,
+			}),
+			proposedEnp: r.one.users({
+				from: r.appointmentReassignmentProposals.proposedEnpUserId,
+				to: r.users.id,
+			}),
+			requestedBy: r.one.users({
+				from: r.appointmentReassignmentProposals.requestedByUserId,
+				to: r.users.id,
+			}),
+			decidedBy: r.one.users({
+				from: r.appointmentReassignmentProposals.decidedByUserId,
+				to: r.users.id,
+			}),
 		},
 		quicksignProjects: {
 			enp: r.one.users({
@@ -4742,6 +5380,17 @@ export const relations = defineRelations(
 				to: r.appointments.id,
 			}),
 			files: r.many.documentReviewRequestFiles(),
+			offers: r.many.documentReviewOffers(),
+		},
+		documentReviewOffers: {
+			reviewRequest: r.one.documentReviewRequests({
+				from: r.documentReviewOffers.reviewRequestId,
+				to: r.documentReviewRequests.id,
+			}),
+			enp: r.one.users({
+				from: r.documentReviewOffers.enpUserId,
+				to: r.users.id,
+			}),
 		},
 		documentReviewRequestFiles: {
 			reviewRequest: r.one.documentReviewRequests({
@@ -4977,6 +5626,10 @@ export const relations = defineRelations(
 				from: r.dmMessages.senderUserId,
 				to: r.users.id,
 			}),
+			ticket: r.one.tickets({
+				from: r.dmMessages.ticketId,
+				to: r.tickets.id,
+			}),
 		},
 		legalTemplateForms: {
 			enp: r.one.users({
@@ -5055,6 +5708,8 @@ export const schema: Record<string, unknown> = Object.assign(
 		todos,
 		tickets,
 		salesLeads,
+		enterpriseApplications,
+		enterpriseApplicationDocuments,
 		partnerOrders,
 		onboardingPartners,
 		enpPartnerApplications,
@@ -5065,6 +5720,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		chatbotDocumentUploads,
 		subOrgs,
 		doconchainSubOrgCredentials,
+		doconchainApiTokens,
 		doconchainSubOrgInvites,
 		doconchainSubOrgInviteClaims,
 		subOrgAdminInvites,
@@ -5077,6 +5733,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		hypervergeTransactions,
 		clientProfiles,
 		enpProfiles,
+		integrationApiKeys,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,
@@ -5109,11 +5766,14 @@ export const schema: Record<string, unknown> = Object.assign(
 		examAttempts,
 		examAttemptAnswers,
 		appointments,
+		appointmentReassignmentProposals,
 		livenessValidations,
+		dailyLivenessValidations,
 		sessionPresenceCaptures,
 		sessionPresenceAnchors,
 		appointmentDocuments,
 		documentReviewRequests,
+		documentReviewOffers,
 		documentReviewRequestFiles,
 		enpCommissionApplications,
 		enpCommissionApplicationDocuments,

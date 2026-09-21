@@ -18,6 +18,37 @@ export function canAccessMeetingLobby(apt: Appointment): boolean {
 	return apt.status === "confirmed" || (apt.status === "in_session" && apt.canRejoin)
 }
 
+/** In-person QuickSign (IEN) — signing uses `/ien-sign`, not a LiveKit lobby. */
+export function isInPersonQuicksignAppointment(
+	apt: Pick<Appointment, "kind" | "sessionMode">
+): boolean {
+	return apt.kind === "quicksign" && apt.sessionMode === "in_person"
+}
+
+/**
+ * Resolve the IEN sign path when someone opens the lobby URL for an in-person QuickSign appointment.
+ * Role: ENP → enp, appointment client → principal, otherwise witness (invite guests).
+ */
+export function resolveIenSignPathFromLobby(args: {
+	appointmentId: string
+	documentFileId: string
+	currentUserId: string | undefined
+	enpId: string
+	clientId: string
+}): string {
+	const role =
+		args.currentUserId && args.currentUserId === args.enpId
+			? "enp"
+			: args.currentUserId && args.currentUserId === args.clientId
+				? "principal"
+				: "witness"
+	const params = new URLSearchParams({
+		documentFileId: args.documentFileId,
+		role,
+	})
+	return `/appointments/${args.appointmentId}/ien-sign?${params.toString()}`
+}
+
 /** True when a principal hits a lobby URL after the ENP has ended the session. */
 export function shouldRedirectEndedPrincipalLobby(
 	apt: Appointment,
@@ -43,10 +74,14 @@ export function isClientNoShowCancellation(apt: Appointment): boolean {
 	)
 }
 
-/** True when session fees were paid and no further meeting documents may be uploaded. */
+/** True when session fees were paid and no further meeting documents may be uploaded.
+ * Consultation meetings keep uploads open after payment (mutual mid-session sharing).
+ */
 export function isMeetingDocumentUploadLocked(
-	paymentStatus?: MeetingPaymentStatus | null
+	paymentStatus?: MeetingPaymentStatus | null,
+	options?: { isConsultation?: boolean }
 ): boolean {
+	if (options?.isConsultation) return false
 	if (!paymentStatus?.required) return false
 	return paymentStatus.paid === true && paymentStatus.status === "succeeded"
 }

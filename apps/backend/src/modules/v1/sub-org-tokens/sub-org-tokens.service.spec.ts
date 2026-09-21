@@ -52,6 +52,34 @@ jest.mock("@/modules/v1/warehouse-tokens/lib/token-supply-wallets", () => ({
 	atomicDebitPlatformTokenWallet: jest.fn(),
 }))
 
+jest.mock("@/modules/v1/appointments/lib/meeting-payment-provider", () => ({
+	meetingPaymentDevSkipConfigured: jest.fn(() => false),
+}))
+
+jest.mock("@/services/tlpe/tlpe.client", () => ({
+	tlpeConfigured: jest.fn(() => true),
+}))
+
+jest.mock("@/services/tlpe/tlpe-options", () => ({
+	resolveTlpePaymentOption: jest.fn(async () => ({ code: "GCASH", value: "GCash" })),
+}))
+
+jest.mock("@/services/tlpe/tlpe-brand-availability", () => ({
+	isTlpeBrandUnavailableOnTestApi: jest.fn(() => false),
+	tlpeBrandUnavailableMessage: jest.fn((code: string) => `${code} unavailable`),
+}))
+
+jest.mock("@/services/tlpe/tlpe-callback-url", () => ({
+	tlpeSubOrgTokenAllocationCallbackUrl: jest.fn(
+		(id: string) => `https://app.test/admin/tokens?payment=return&paymentIntentId=${id}`
+	),
+}))
+
+jest.mock("@/services/tlpe/tlpe-sync-transaction-ids", () => ({
+	extractTlpeTransactionIdFromCheckoutUrl: jest.fn(() => "gw-1"),
+	resolveTlpeCheckoutExternalId: jest.fn((gw: string | null, intentId: string) => gw ?? intentId),
+}))
+
 const dbMock = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock
@@ -128,7 +156,13 @@ function succeededAllocationIntent() {
 describe("SubOrgTokensService", () => {
 	const events = { emitToUser: jest.fn() }
 	const email = { sendTransactional: jest.fn().mockResolvedValue(undefined) }
-	const service = new SubOrgTokensService(events as never, email as never)
+	const tlpe = {
+		isConfigured: jest.fn().mockReturnValue(false),
+		isTestMode: jest.fn().mockReturnValue(true),
+		listPaymentBrands: jest.fn(),
+		createEasyPaymentLink: jest.fn(),
+	}
+	const service = new SubOrgTokensService(events as never, email as never, tlpe as never)
 
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -136,7 +170,7 @@ describe("SubOrgTokensService", () => {
 	})
 
 	describe("approveAllocation", () => {
-		it("does not credit the sub-org when NotarioPH inventory is short", async () => {
+		it("does not credit the sub-org when QLegal warehouse inventory is short", async () => {
 			debitPlatform.mockResolvedValue(null)
 			creditPool.mockResolvedValue({ availableTokens: 100 })
 			dbMock.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => {
@@ -165,7 +199,7 @@ describe("SubOrgTokensService", () => {
 			).rejects.toMatchObject({
 				code: "BAD_REQUEST",
 				message:
-					"NotarioPH does not have enough warehouse-supplied tokens to fulfill this request. Request more tokens from the warehouse first.",
+					"QLegal does not have enough Qredits in the warehouse to fulfill this request. Ask Quanby ops to restock the Qredit Warehouse first.",
 			})
 			expect(creditPool).not.toHaveBeenCalled()
 		})
@@ -177,24 +211,157 @@ describe("SubOrgTokensService", () => {
 				service.createAllocation(adminCtx("org-a"), { requestedTokens: 100 })
 			).rejects.toMatchObject({
 				code: "BAD_REQUEST",
-				message: expect.stringContaining("bank account"),
+				message: expect.stringMatching(/bank account|bank transfer|AltPayNet/i),
 			})
 		})
 	})
 
+	describe("createRestockPurchase", () => {
+		it("creates a TLPE restock checkout for the firm admin", async () => {
+			const updateBuilder: {
+				set: jest.Mock
+				where: jest.Mock
+				returning: jest.Mock
+				then: (
+					resolve: (value: unknown) => unknown,
+					reject?: (reason: unknown) => unknown
+				) => Promise<unknown>
+			} = {
+				set: jest.fn(),
+				where: jest.fn(),
+				returning: jest.fn().mockResolvedValue([
+					{
+						id: "pi-restock-1",
+						status: "processing",
+						amount: 500,
+						metadata: {
+							checkoutUrl: "https://pay.test/checkout",
+							tokensToCredit: 10,
+							subOrgId: "org-a",
+							paymentBrandLabel: "GCash",
+						},
+					},
+				]),
+				then: (resolve, reject) => Promise.resolve(undefined).then(resolve, reject),
+			}
+			updateBuilder.set.mockReturnValue(updateBuilder)
+			updateBuilder.where.mockReturnValue(updateBuilder)
+			dbMock.update.mockReturnValue(updateBuilder)
+
+			mockSelectLimit([{ email: "admin@acme.test", name: "Admin" }])
+			dbMock.insert.mockReturnValue(
+				thenableInsert([
+					{
+						id: "pi-restock-1",
+						userId: "admin-1",
+						amount: 500,
+						status: "pending",
+						purpose: "sub_org_token_allocation",
+					},
+				])
+			)
+			tlpe.createEasyPaymentLink.mockResolvedValue({
+				link: "https://pay.test/checkout",
+				tlpeTransactionId: "gw-1",
+			})
+
+			const result = await service.createRestockPurchase(adminCtx("org-a"), {
+				amountPhp: 500,
+				paymentOptionCode: "GCASH",
+			})
+
+			expect(result).toMatchObject({
+				paymentIntentId: "pi-restock-1",
+				checkoutUrl: "https://pay.test/checkout",
+				tokensToCredit: 10,
+				amountPhp: 500,
+				status: "processing",
+			})
+			expect(tlpe.createEasyPaymentLink).toHaveBeenCalledWith(
+				expect.objectContaining({
+					amountPhp: 500,
+					transactionId: "pi-restock-1",
+				})
+			)
+		})
+	})
+
 	describe("creditFromSucceededAllocation", () => {
-		it("does not credit from TLPE allocation intents", async () => {
+		it("credits firm inventory from a succeeded TLPE restock intent", async () => {
+			debitPlatform.mockResolvedValue({ availableTokens: 900 })
+			creditPool.mockResolvedValue({ availableTokens: 200 })
+			mockSelectLimit([{ id: "org-a", name: "Acme Firm", ownerId: "owner-1" }])
+			mockSelectLimit([{ email: "owner@acme.test", name: "Owner" }])
+			dbMock.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => {
+				const tx = {
+					select: jest.fn().mockReturnValue({
+						from: jest.fn().mockReturnValue({
+							where: jest.fn().mockReturnValue({
+								limit: jest.fn().mockResolvedValue([]),
+							}),
+						}),
+					}),
+					insert: jest.fn(() => thenableInsert()),
+				}
+				return cb(tx)
+			})
+
 			const result = await service.creditFromSucceededAllocation(
 				succeededAllocationIntent() as never
 			)
-			expect(result).toEqual({ credited: false, availableTokens: 0 })
-			expect(creditPool).not.toHaveBeenCalled()
+
+			expect(result).toEqual({ credited: true, availableTokens: 200 })
+			expect(debitPlatform).toHaveBeenCalledWith(expect.anything(), {
+				tokens: 100,
+				now: expect.any(Date),
+			})
+			expect(creditPool).toHaveBeenCalledWith(expect.anything(), {
+				subOrgId: "org-a",
+				tokens: 100,
+				now: expect.any(Date),
+			})
+			expect(events.emitToUser).toHaveBeenCalledWith(
+				"admin-1",
+				"sub-org-tokens:pool-updated",
+				expect.objectContaining({
+					subOrgId: "org-a",
+					availableTokens: 200,
+					paymentIntentId: "pi-alloc-1",
+				})
+			)
+		})
+
+		it("does not double-credit when ledger already has the payment intent", async () => {
+			mockSelectLimit([{ id: "org-a", name: "Acme Firm", ownerId: "owner-1" }])
+			dbMock.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => {
+				const tx = {
+					select: jest.fn().mockReturnValue({
+						from: jest.fn().mockReturnValue({
+							where: jest.fn().mockReturnValue({
+								limit: jest
+									.fn()
+									.mockResolvedValueOnce([{ id: "ledger-1" }])
+									.mockResolvedValueOnce([{ availableTokens: 200 }]),
+							}),
+						}),
+					}),
+					insert: jest.fn(() => thenableInsert()),
+				}
+				return cb(tx)
+			})
+
+			const result = await service.creditFromSucceededAllocation(
+				succeededAllocationIntent() as never
+			)
+
+			expect(result).toEqual({ credited: false, availableTokens: 200 })
 			expect(debitPlatform).not.toHaveBeenCalled()
+			expect(creditPool).not.toHaveBeenCalled()
 		})
 	})
 
 	describe("creditSubOrgTokens", () => {
-		it("credits the firm from the NotarioPH pool after bank transfer", async () => {
+		it("credits the firm from the QLegal warehouse pool after bank transfer", async () => {
 			debitPlatform.mockResolvedValue({ availableTokens: 900 })
 			creditPool.mockResolvedValue({ availableTokens: 150 })
 			mockSelectLimit([{ id: "org-a", name: "Acme Firm", ownerId: "owner-1" }])
@@ -227,7 +394,7 @@ describe("SubOrgTokensService", () => {
 			})
 		})
 
-		it("does not credit when NotarioPH inventory is short", async () => {
+		it("does not credit when QLegal warehouse inventory is short", async () => {
 			debitPlatform.mockResolvedValue(null)
 			mockSelectLimit([{ id: "org-a", name: "Acme Firm", ownerId: "owner-1" }])
 			dbMock.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => {
@@ -239,7 +406,7 @@ describe("SubOrgTokensService", () => {
 				service.creditSubOrgTokens({ subOrgId: "org-a", tokens: 50 }, "sa-1")
 			).rejects.toMatchObject({
 				code: "BAD_REQUEST",
-				message: expect.stringContaining("NotarioPH does not have enough"),
+				message: expect.stringContaining("QLegal does not have enough Qredits"),
 			})
 			expect(creditPool).not.toHaveBeenCalled()
 		})

@@ -45,11 +45,13 @@ import {
 	useSubOrgTokenMembersQuery,
 	useSubOrgTokenPoolQuery,
 } from "@/features/sub-org-tokens/api/sub-org-tokens.hooks"
+import { SubOrgRestockApnCard } from "@/features/sub-org-tokens/components/sub-org-restock-apn-card"
 import { TokenCoinMark } from "@/features/tokens/components/token-coin-mark"
-
-function formatTokens(n: number): string {
-	return n.toLocaleString("en-PH")
-}
+import {
+	formatQreditsLabel,
+	formatTokenCount,
+	QREDITS_PLURAL,
+} from "@/features/tokens/lib/token-display"
 
 function formatPhp(n: number): string {
 	return `₱${n.toLocaleString("en-PH")}`
@@ -68,7 +70,7 @@ export function AdminSubOrgTokensContent() {
 	const [directGrantOpen, setDirectGrantOpen] = React.useState(false)
 
 	if (poolQ.isPending) {
-		return <p className="text-muted-foreground text-sm">Loading token inventory…</p>
+		return <p className="text-muted-foreground text-sm">Loading {QREDITS_PLURAL} inventory…</p>
 	}
 	if (poolQ.isError) {
 		return (
@@ -92,10 +94,13 @@ export function AdminSubOrgTokensContent() {
 		<div className="space-y-6">
 			<Card>
 				<CardHeader>
-					<CardTitle>{pool?.subOrgName ?? "Sub-organization"} tokens</CardTitle>
+					<CardTitle>
+						{pool?.subOrgName ?? "Sub-organization"} {QREDITS_PLURAL}
+					</CardTitle>
 					<CardDescription>
-						Tokens in this inventory can be granted to ENPs in your sub-organization. Restock by
-						bank transfer to Quanby; a superadmin credits your inventory after payment is confirmed.
+						{QREDITS_PLURAL} in this inventory can be granted to ENPs in your sub-organization.
+						Restock with AltPayNet for instant credit, or bank transfer (a superadmin credits your
+						inventory after the deposit is confirmed).
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
@@ -103,20 +108,22 @@ export function AdminSubOrgTokensContent() {
 						<TokenCoinMark size="md" />
 						<div className="min-w-0">
 							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-								Available tokens
+								Available {QREDITS_PLURAL}
 							</p>
 							<p className="font-poppins text-foreground mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
-								{formatTokens(pool?.availableTokens ?? 0)}
+								{formatTokenCount(pool?.availableTokens ?? 0)}
 							</p>
 						</div>
 					</div>
+
+					<SubOrgRestockApnCard />
 
 					<div className="space-y-3 rounded-lg border p-4">
 						<div>
 							<p className="text-sm font-semibold">Restock via bank transfer</p>
 							<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
 								Transfer payment to Quanby&apos;s account below. Use your firm name as the transfer
-								reference. Tokens appear here after ops confirms the deposit.
+								reference. {QREDITS_PLURAL} appear here after ops confirms the deposit.
 							</p>
 						</div>
 						{hasBankDetails ? (
@@ -145,6 +152,12 @@ export function AdminSubOrgTokensContent() {
 										<dd className="text-muted-foreground">{bank.notes}</dd>
 									</div>
 								) : null}
+								{bank?.phpPerToken ? (
+									<div>
+										<dt className="text-muted-foreground text-xs">Reference rate</dt>
+										<dd className="font-medium">{formatPhp(bank.phpPerToken)} per Qredit</dd>
+									</div>
+								) : null}
 							</dl>
 						) : (
 							<p className="text-muted-foreground text-sm">
@@ -159,7 +172,9 @@ export function AdminSubOrgTokensContent() {
 			<Card>
 				<CardHeader>
 					<CardTitle>ENP requests</CardTitle>
-					<CardDescription>Approve or reject token requests from your ENPs.</CardDescription>
+					<CardDescription>
+						Approve or reject {QREDITS_PLURAL} requests from your ENPs.
+					</CardDescription>
 				</CardHeader>
 				<CardContent>
 					{grants.length === 0 ? (
@@ -169,7 +184,7 @@ export function AdminSubOrgTokensContent() {
 							<TableHeader>
 								<TableRow>
 									<TableHead>ENP</TableHead>
-									<TableHead className="text-right">Tokens</TableHead>
+									<TableHead className="text-right">{QREDITS_PLURAL}</TableHead>
 									<TableHead className="text-right">Actions</TableHead>
 								</TableRow>
 							</TableHeader>
@@ -181,7 +196,7 @@ export function AdminSubOrgTokensContent() {
 											<div className="text-muted-foreground text-xs">{row.enpEmail}</div>
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{formatTokens(row.requestedTokens)}
+											{formatQreditsLabel(row.requestedTokens)}
 										</TableCell>
 										<TableCell className="space-x-2 text-right">
 											<Button
@@ -191,7 +206,7 @@ export function AdminSubOrgTokensContent() {
 													approveM.mutate(
 														{ requestId: row.id },
 														{
-															onSuccess: () => toast.success("Tokens granted"),
+															onSuccess: () => toast.success(`${QREDITS_PLURAL} granted`),
 															onError: err => toast.error(getOrpcMutationErrorMessage(err)),
 														}
 													)
@@ -228,7 +243,7 @@ export function AdminSubOrgTokensContent() {
 				<CardHeader>
 					<CardTitle>Grant to a member</CardTitle>
 					<CardDescription>
-						Send tokens from inventory without waiting for a request.
+						Send {QREDITS_PLURAL} from inventory without waiting for a request.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -267,14 +282,14 @@ export function AdminSubOrgTokensContent() {
 								return
 							}
 							if (!directTokensValid) {
-								toast.error("Enter a positive token amount")
+								toast.error("Enter a positive Qredit amount")
 								return
 							}
 							directM.mutate(
 								{ enpUserId: directEnpId, tokens: parsedDirectTokens },
 								{
 									onSuccess: () => {
-										toast.success("Tokens granted")
+										toast.success(`${QREDITS_PLURAL} granted`)
 										setDirectEnpId("")
 										setDirectTokens("10")
 										setDirectGrantOpen(false)
@@ -287,7 +302,7 @@ export function AdminSubOrgTokensContent() {
 						<DialogHeader>
 							<DialogTitle>Grant to a member</DialogTitle>
 							<DialogDescription>
-								Send tokens from inventory without waiting for a request.
+								Send {QREDITS_PLURAL} from inventory without waiting for a request.
 							</DialogDescription>
 						</DialogHeader>
 						<div className="space-y-2">
@@ -306,14 +321,14 @@ export function AdminSubOrgTokensContent() {
 								<SelectContent>
 									{members.map(m => (
 										<SelectItem key={m.userId} value={m.userId}>
-											{m.name} ({formatTokens(m.availableTokens)})
+											{m.name} ({formatQreditsLabel(m.availableTokens)})
 										</SelectItem>
 									))}
 								</SelectContent>
 							</Select>
 						</div>
 						<div className="space-y-2">
-							<Label htmlFor="direct-tokens">Tokens</Label>
+							<Label htmlFor="direct-tokens">{QREDITS_PLURAL}</Label>
 							<Input
 								id="direct-tokens"
 								inputMode="numeric"

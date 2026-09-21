@@ -16,12 +16,18 @@ import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
+import { GoogleCalendarService } from "@/modules/v1/google-calendar/google-calendar.service"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
+import { SubOrgTokensService } from "@/modules/v1/sub-org-tokens/sub-org-tokens.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import { EventsService } from "../events/events.service"
+
+const getDocumentReviewRequestsService = () =>
+	require("../document-review-requests/document-review-requests.service")
+		.DocumentReviewRequestsService as typeof import("../document-review-requests/document-review-requests.service").DocumentReviewRequestsService
 
 @Injectable()
 export class PaymentTlpeWebhookService {
@@ -33,8 +39,25 @@ export class PaymentTlpeWebhookService {
 		@Inject(forwardRef(() => WalletService))
 		private readonly wallet: WalletService,
 		@Inject(forwardRef(() => TokensService))
-		private readonly tokens: TokensService
+		private readonly tokens: TokensService,
+		@Inject(forwardRef(() => SubOrgTokensService))
+		private readonly subOrgTokens: SubOrgTokensService,
+		@Inject(forwardRef(() => getDocumentReviewRequestsService()))
+		private readonly documentReviewRequests: InstanceType<
+			ReturnType<typeof getDocumentReviewRequestsService>
+		>,
+		private readonly googleCalendar: GoogleCalendarService
 	) {}
+
+	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
+		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId).catch(error => {
+			this.log.warn(
+				`Google Calendar enqueue failed for paid appointment ${appointmentId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		})
+	}
 
 	async handleRawWebhook(headers: Record<string, unknown>, rawBody: Buffer): Promise<void> {
 		if (!validateTlpeNotifyAuthorization(headers, tlpeAuthorizationHeader())) {
@@ -162,10 +185,38 @@ export class PaymentTlpeWebhookService {
 			return
 		}
 
+		if (intent.purpose === "wallet_topup") {
+			const succeededIntent = alreadySucceeded
+				? intent
+				: {
+						...intent,
+						status: "succeeded" as const,
+					}
+			await this.wallet.creditFromSucceededTopUp(succeededIntent)
+			this.events.emitToUser(intent.userId, "wallet:topup-updated", {
+				paymentIntentId: intent.id,
+				status: "succeeded" as const,
+			})
+			return
+		}
+
+		if (intent.purpose === "document_upload_limit") {
+			if (alreadySucceeded) return
+			this.events.emitToUser(intent.userId, "document-review:upload-limit-payment-updated", {
+				paymentIntentId: intent.id,
+				status: "succeeded" as const,
+			})
+			return
+		}
+
 		if (intent.purpose === "sub_org_token_allocation") {
-			this.log.warn(
-				`Ignoring TLPE intent ${intent.id} with purpose sub_org_token_allocation; firm restock is offline bank transfer only`
-			)
+			const succeededIntent = alreadySucceeded
+				? intent
+				: {
+						...intent,
+						status: "succeeded" as const,
+					}
+			await this.subOrgTokens.creditFromSucceededAllocation(succeededIntent)
 			return
 		}
 
@@ -193,20 +244,31 @@ export class PaymentTlpeWebhookService {
 		}
 
 		// Always confirm/finalize — capture may have succeeded while these were skipped.
-		await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
-			const confirmedPayload = { appointmentId, status: "confirmed" as const }
-			this.events.emitToUser(clientId, "appointments:updated", confirmedPayload)
-			if (enpId !== clientId) {
-				this.events.emitToUser(enpId, "appointments:updated", confirmedPayload)
-			}
-		})
+		await tryConfirmAppointmentAfterOnlineBookingPayment(
+			appointmentId,
+			(clientId, enpId) => {
+				const confirmedPayload = { appointmentId, status: "confirmed" as const }
+				this.events.emitToUser(clientId, "appointments:updated", confirmedPayload)
+				if (enpId !== clientId) {
+					this.events.emitToUser(enpId, "appointments:updated", confirmedPayload)
+				}
+			},
+			confirmedAppointmentId => this.enqueueIndependentEnpCalendarSync(confirmedAppointmentId)
+		)
 
-		await tryFinalizeDocumentReviewAfterQuotePayment(appointmentId, (clientId, enpId, payload) => {
-			this.events.emitToUser(clientId, "document-review:updated", payload)
-			if (enpId && enpId !== clientId) {
-				this.events.emitToUser(enpId, "document-review:updated", payload)
+		await tryFinalizeDocumentReviewAfterQuotePayment(
+			appointmentId,
+			(clientId, enpId, payload) => {
+				this.events.emitToUser(clientId, "document-review:updated", payload)
+				if (enpId && enpId !== clientId) {
+					this.events.emitToUser(enpId, "document-review:updated", payload)
+				}
+			},
+			{
+				bootstrapQuicksignMeetings: args =>
+					this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
 			}
-		})
+		)
 
 		/** Quote checkout may include deferred cancellation fees — mark them collected now. */
 		await this.wallet.collectPendingCancellationFeeDebts({

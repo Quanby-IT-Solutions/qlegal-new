@@ -15,12 +15,16 @@ import { documentReviewRequestsContract } from "./document-review-requests/docum
 import { emailMfaContract } from "./email-mfa/email-mfa.contract.js"
 import { emailVerificationContract } from "./email-verification/email-verification.contract.js"
 import { enbAccessContract } from "./enb-access/enb-access.contract.js"
+import { enpClientInviteContract } from "./enp-client-invite/enp-client-invite.contract.js"
 import { enpCommissionApplicationsContract } from "./enp-commission-applications/enp-commission-applications.contract.js"
 import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
 import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-partner-applications.contract.js"
+import { enterpriseApplicationContract } from "./enterprise-applications/enterprise-applications.contract.js"
 import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
 import { v1Example } from "./examples/v1.example.js"
+import { externalApiContract } from "./external-api/external-api.contract.js"
 import { firmClientInviteContract } from "./firm-client-invite/firm-client-invite.contract.js"
+import { googleCalendarContract } from "./google-calendar/google-calendar.contract.js"
 import { healthContract } from "./health/health.contract.js"
 import { homeContract } from "./home/home.contract.js"
 import { ienAttestationContract } from "./ien-attestation/ien-attestation.contract.js"
@@ -56,10 +60,12 @@ import { warehouseTokensContract } from "./warehouse-tokens/warehouse-tokens.con
 export const v1Contract = oc.prefix("/v1").router(
 	oc.router({
 		health: healthContract,
+		googleCalendar: googleCalendarContract,
 		home: homeContract,
 		example: v1Example,
 		ticket: ticketContract,
 		salesLead: salesLeadContract,
+		enterpriseApplication: enterpriseApplicationContract,
 		secretary: secretaryContract,
 		partnerOrder: partnerOrderContract,
 		enpPartnerApplication: enpPartnerApplicationContract,
@@ -88,6 +94,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		doconchainInvite: doconchainInviteContract,
 		subOrgAdminInvite: subOrgAdminInviteContract,
 		firmClientInvite: firmClientInviteContract,
+		enpClientInvite: enpClientInviteContract,
 		enterpriseIntake: enterpriseIntakeContract,
 		subOrgTokens: subOrgTokensContract,
 		warehouseTokens: warehouseTokensContract,
@@ -99,6 +106,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		commissionHearing: commissionHearingsContract,
 		enpDocumentType: enpDocumentTypesContract,
 		integration: integrationContract,
+		externalApi: externalApiContract,
 		legalTemplates: legalTemplatesContract,
 		livekitUsage: livekitUsageContract,
 		wallet: walletContract,

@@ -52,7 +52,7 @@ export function PillarsEnpVerifyQr({ className }: { className?: string }) {
 				aria-hidden
 			/>
 			<span className="bg-foreground text-background px-3 py-1 text-[0.65rem] font-bold tracking-[0.2em] uppercase sm:text-xs">
-				Scan me
+				Verify ENP-Commision
 			</span>
 		</Link>
 	)

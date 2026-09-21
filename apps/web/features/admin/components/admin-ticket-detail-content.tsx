@@ -15,25 +15,20 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { AdminTicket } from "@repo/contracts"
+import { TicketCategoryMetadata, type AdminTicket } from "@repo/contracts"
 
+import { RadioDropdown } from "@/core/components/radio-dropdown"
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/core/components/ui/select"
 import { Separator } from "@/core/components/ui/separator"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn, getInitials } from "@/core/lib/utils"
 import {
 	useAdminTicketAuditsQuery,
 	useAdminTicketQuery,
+	useMarkAdminTicketViewedMutation,
 	useUpdateAdminTicketStatusMutation,
 } from "@/features/admin/api/admin.hooks"
 import {
@@ -54,6 +49,12 @@ type TicketTimelineItem =
 			occurredAt: string
 			from: TicketStatus | null
 			to: TicketStatus
+	  }
+	| {
+			type: "viewed"
+			label: string
+			occurredAt: string
+			actorUserId: string | null
 	  }
 
 const STATUS_OPTIONS: TicketStatus[] = ["received", "in_progress", "resolved", "closed"]
@@ -123,7 +124,15 @@ function getAuditStatus(value: unknown): TicketStatus | null {
 	return null
 }
 
-function buildTimeline(ticket: AdminTicket, audits: { occurredAt: string; payload?: unknown }[]) {
+export function buildAdminTicketTimeline(
+	ticket: AdminTicket,
+	audits: {
+		eventType?: string
+		occurredAt: string
+		actorUserId?: string | null
+		payload?: unknown
+	}[]
+) {
 	const items: TicketTimelineItem[] = [
 		{
 			type: "submitted",
@@ -132,7 +141,26 @@ function buildTimeline(ticket: AdminTicket, audits: { occurredAt: string; payloa
 		},
 	]
 
+	if (ticket.firstViewedAt) {
+		items.push({
+			type: "viewed",
+			label: "Viewed by support",
+			occurredAt: ticket.firstViewedAt,
+			actorUserId: ticket.firstViewedByUserId,
+		})
+	}
+
 	for (const audit of audits) {
+		if (audit.eventType === "admin_ticket_viewed") {
+			items.push({
+				type: "viewed",
+				label: "Viewed by support",
+				occurredAt: audit.occurredAt,
+				actorUserId: audit.actorUserId ?? null,
+			})
+			continue
+		}
+
 		const payload =
 			audit.payload && typeof audit.payload === "object"
 				? (audit.payload as Record<string, unknown>)
@@ -149,7 +177,17 @@ function buildTimeline(ticket: AdminTicket, audits: { occurredAt: string; payloa
 		})
 	}
 
-	return items.sort((a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime())
+	const seenViewedTimestamps = new Set<string>()
+	const deduplicated = items.filter(item => {
+		if (item.type !== "viewed") return true
+		if (seenViewedTimestamps.has(item.occurredAt)) return false
+		seenViewedTimestamps.add(item.occurredAt)
+		return true
+	})
+
+	return deduplicated.sort(
+		(a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime()
+	)
 }
 
 interface AdminTicketDetailContentProps {
@@ -161,15 +199,33 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 	const ticketQ = useAdminTicketQuery(ticketId)
 	const ticketAuditsQ = useAdminTicketAuditsQuery(ticketId)
 	const updateStatus = useUpdateAdminTicketStatusMutation()
+	const markViewed = useMarkAdminTicketViewedMutation()
+	const { isPending: isMarkingViewed, mutateAsync: markViewedAsync } = markViewed
 	const openConversation = useOpenDmConversationMutation()
 	const resolvePeerByEmail = useResolveDmPeerByEmailMutation()
 	const [nextStatus, setNextStatus] = React.useState<TicketStatus | null>(null)
+	const attemptedViewedTicketId = React.useRef<number | null>(null)
 
 	React.useEffect(() => {
 		if (ticketQ.data) {
 			setNextStatus(ticketQ.data.status)
 		}
 	}, [ticketQ.data])
+
+	React.useEffect(() => {
+		const ticket = ticketQ.data
+		if (!ticket?.isUnread || isMarkingViewed || attemptedViewedTicketId.current === ticket.id) {
+			return
+		}
+		attemptedViewedTicketId.current = ticket.id
+		void markViewedAsync({ id: ticket.id })
+	}, [ticketQ.data, isMarkingViewed, markViewedAsync])
+
+	React.useEffect(() => {
+		if (ticketQ.data?.id !== attemptedViewedTicketId.current) {
+			attemptedViewedTicketId.current = null
+		}
+	}, [ticketQ.data?.id])
 
 	async function onUpdateStatus() {
 		if (!nextStatus) return
@@ -193,9 +249,12 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 			const params = new URLSearchParams({
 				conversation: conversation.id,
 				draft: buildTicketMessage(ticket),
-				ticketId: String(ticket.id),
-				ticketStatus: ticket.status,
 			})
+			params.set("statusTicketId", String(ticket.id))
+			params.set("ticketStatus", ticket.status)
+			if (ticket.authorId) {
+				params.set("ticketId", String(ticket.id))
+			}
 			router.push(`/admin/messages?${params.toString()}` as Route)
 		} catch (error) {
 			const message =
@@ -227,7 +286,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 	const statusChanged = nextStatus !== null && nextStatus !== ticket.status
 	const submitted = formatDateTime(ticket.createdAt)
 	const isOpeningMessage = openConversation.isPending || resolvePeerByEmail.isPending
-	const timeline = buildTimeline(ticket, ticketAuditsQ.data ?? [])
+	const timeline = buildAdminTicketTimeline(ticket, ticketAuditsQ.data ?? [])
 
 	return (
 		<div className="space-y-6">
@@ -249,7 +308,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 			</div>
 
 			<div>
-				<h1 className="text-3xl font-semibold tracking-normal">Ticket #{ticket.id}</h1>
+				<h1 className="text-3xl font-semibold tracking-normal">Ticket {ticket.ticketCode}</h1>
 				<p className="text-muted-foreground mt-1 text-sm">
 					Review ticket details and update status.
 				</p>
@@ -281,6 +340,14 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 								>
 									{prettyLabel(ticket.priority)}
 								</Badge>
+							</div>
+							<div>
+								<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+									Category
+								</p>
+								<p className="mt-2 text-sm font-medium">
+									{TicketCategoryMetadata[ticket.category].label}
+								</p>
 							</div>
 							<div>
 								<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
@@ -352,25 +419,18 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 							</CardTitle>
 						</CardHeader>
 						<CardContent className="space-y-4">
-							<Select
+							<RadioDropdown
 								value={nextStatus ?? ticket.status}
 								onValueChange={value => setNextStatus(value as TicketStatus)}
-							>
-								<SelectTrigger className="h-12 w-full">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{STATUS_OPTIONS.map(option => (
-										<SelectItem
-											key={option}
-											value={option}
-											className="hover:bg-violet-700 hover:text-white focus:bg-violet-700! focus:text-white! data-highlighted:bg-violet-700! data-highlighted:text-white!"
-										>
-											{prettyLabel(option)}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
+								aria-label="Ticket status"
+								menuLabel="Select status"
+								triggerLabel={prettyLabel(nextStatus ?? ticket.status)}
+								triggerClassName="h-12 w-full"
+								options={STATUS_OPTIONS.map(option => ({
+									value: option,
+									label: prettyLabel(option),
+								}))}
+							/>
 							<Button
 								type="button"
 								disabled={!statusChanged || updateStatus.isPending}

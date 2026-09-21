@@ -6,13 +6,16 @@ import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-b
 import { MessagesView } from "@/features/messages/components/messages-view"
 
 export const metadata: Metadata = {
-	title: "Messages",
+	title: "QChat",
 }
 
 export default async function MessagesPage() {
 	const profile = await loadSessionBootstrap()
 	if (isAdminRole(profile?.role)) {
 		redirect("/admin/messages")
+	}
+	if (profile?.role === "sales") {
+		redirect("/sales/messages")
 	}
 
 	return <MessagesView />

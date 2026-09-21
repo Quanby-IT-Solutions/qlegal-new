@@ -11,6 +11,7 @@ import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
 import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
+import { ExternalApiService } from "../external-api/external-api.service"
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { AdminService } from "./admin.service"
 
@@ -24,7 +25,8 @@ const SALES_OPERATOR_ROLES = ["super_admin", "sales"] as const
 export class AdminController {
 	constructor(
 		private readonly service: AdminService,
-		private readonly firmClients: FirmClientInviteService
+		private readonly firmClients: FirmClientInviteService,
+		private readonly externalApi: ExternalApiService
 	) {}
 
 	@Roles(...TENANT_ADMIN_ROLES)
@@ -109,6 +111,14 @@ export class AdminController {
 	}
 
 	@Roles("super_admin")
+	@Implement(v1.admin.ticketAnalytics)
+	async ticketAnalytics() {
+		return implement(v1.admin.ticketAnalytics).handler(async ({ input }) => {
+			return this.service.ticketAnalytics(input)
+		})
+	}
+
+	@Roles("super_admin")
 	@Implement(v1.admin.getTicket)
 	async getTicket() {
 		return implement(v1.admin.getTicket).handler(async ({ input }) => {
@@ -132,6 +142,16 @@ export class AdminController {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return this.service.updateTicketStatus(input.id, input.status, actorId)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.markTicketViewed)
+	async markTicketViewed(@Session() session: UserSession) {
+		return implement(v1.admin.markTicketViewed).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.markTicketViewed(input.id, actorId)
 		})
 	}
 
@@ -633,6 +653,18 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.listCtcRequests)
+	async listCtcRequests(@Req() req: Request) {
+		return implement(v1.admin.listCtcRequests).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return { items: [], total: 0, limit: input.limit, offset: input.offset }
+			}
+			applyCommonScenario(scenario, "CTC requests")
+			return this.service.listCtcRequests(input)
+		})
+	}
+
 	@Implement(v1.admin.cancellationAnalytics)
 	async cancellationAnalytics(@Req() req: Request) {
 		return implement(v1.admin.cancellationAnalytics).handler(async ({ input }) => {
@@ -771,6 +803,54 @@ export class AdminController {
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			await runOrpcHandler(() => this.service.discardChatbotDocumentUpload(input.id, actorId))
 			return { ok: true as const }
+		})
+	}
+
+	@Implement(v1.admin.listIntegrationApiKeys)
+	async listIntegrationApiKeys() {
+		return implement(v1.admin.listIntegrationApiKeys).handler(async () => {
+			return this.service.listIntegrationApiKeys()
+		})
+	}
+
+	@Implement(v1.admin.createIntegrationApiKey)
+	async createIntegrationApiKey(@Session() session: UserSession) {
+		return implement(v1.admin.createIntegrationApiKey).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.createIntegrationApiKey(input, actorId))
+		})
+	}
+
+	@Implement(v1.admin.revokeIntegrationApiKey)
+	async revokeIntegrationApiKey(@Session() session: UserSession) {
+		return implement(v1.admin.revokeIntegrationApiKey).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.revokeIntegrationApiKey(input.id, actorId))
+		})
+	}
+
+	@Implement(v1.admin.revealIntegrationApiKey)
+	async revealIntegrationApiKey(@Session() session: UserSession) {
+		return implement(v1.admin.revealIntegrationApiKey).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.revealIntegrationApiKey(input.id, actorId))
+		})
+	}
+
+	@Implement(v1.admin.listIntegrationEnps)
+	async listIntegrationEnps() {
+		return implement(v1.admin.listIntegrationEnps).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.externalApi.listEnps(input))
+		})
+	}
+
+	@Implement(v1.admin.getIntegrationEnp)
+	async getIntegrationEnp() {
+		return implement(v1.admin.getIntegrationEnp).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.externalApi.getEnp(input))
 		})
 	}
 }

@@ -12,11 +12,11 @@ import {
 	Home01Icon,
 	Logout01FreeIcons,
 	Message01FreeIcons,
-	Search01Icon,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
 	SignatureFreeIcons,
 	UnfoldMoreIcon,
+	Upload04Icon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -83,7 +83,7 @@ interface ClientSidebarShellProps {
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/legal-templates": Edit02Icon,
-	"/book-appointments": Search01Icon,
+	"/book-appointments": Upload04Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/signed": SignatureFreeIcons,
@@ -214,7 +214,7 @@ function ClientSidebarNav({
 										<ClientNavLink
 											key={item.href}
 											item={item}
-											isActive={isNavItemActive(pathname, item.href)}
+											isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
 											unreadMsgCount={unreadMsgCount}
 											onNavigate={closeMobile}
 										/>

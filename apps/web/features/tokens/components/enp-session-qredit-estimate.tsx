@@ -4,6 +4,7 @@ import * as React from "react"
 
 import {
 	estimateSessionTokenCharge,
+	sessionUsesVideoMeeting,
 	type SessionSignerRole,
 	type SessionTokenChargePreview,
 } from "@repo/contracts"
@@ -23,11 +24,21 @@ function sessionSignerCountLabel(count: number, isEstimate: boolean): string {
 	return isEstimate ? base : `${base} Locked when you sent the quote.`
 }
 
+export function consultationQreditCountLabel(isEstimate: boolean): string {
+	const base = "2 participants (you and the client) for this consultation."
+	return isEstimate ? base : `${base} Locked when you sent the quote.`
+}
+
 export type DocumentReviewQreditLiveDraft = {
 	expectedSessionSignerCount: number
 	sessionSignerRoles?: SessionSignerRole[]
 	documentCount: number
 	sessionMode: "remote" | "in_person" | "hybrid"
+	appointmentPurpose?: "notarization" | "consultation"
+	/** Client recording opt-in from upload (+1 Qredit on video/REN). */
+	clientRecordingRequested?: boolean
+	/** ENP recording opt-in from quote checkbox (+1 Qredit on video/REN). */
+	enpRecordingRequested?: boolean
 }
 
 function mergeLiveDraftPreview(
@@ -39,6 +50,9 @@ function mergeLiveDraftPreview(
 		sessionSignerRoles: liveDraft.sessionSignerRoles,
 		documentCount: liveDraft.documentCount,
 		sessionMode: liveDraft.sessionMode,
+		appointmentPurpose: liveDraft.appointmentPurpose,
+		clientRecordingRequested: Boolean(liveDraft.clientRecordingRequested),
+		enpRecordingRequested: Boolean(liveDraft.enpRecordingRequested),
 		enpUserId: "preview",
 	})
 
@@ -86,6 +100,8 @@ export function DocumentReviewQreditEstimate({
 	liveDraft,
 	enabled = true,
 	className,
+	appointmentPurpose = "notarization",
+	sessionMode = "remote",
 }: {
 	reviewRequestId: string
 	expectedSessionSignerCount: number
@@ -94,6 +110,8 @@ export function DocumentReviewQreditEstimate({
 	liveDraft?: DocumentReviewQreditLiveDraft | null
 	enabled?: boolean
 	className?: string
+	appointmentPurpose?: "notarization" | "consultation"
+	sessionMode?: "remote" | "in_person" | "hybrid"
 }) {
 	const estimateQ = useDocumentReviewTokenEstimateQuery(reviewRequestId, { enabled })
 
@@ -103,11 +121,21 @@ export function DocumentReviewQreditEstimate({
 		return mergeLiveDraftPreview(estimateQ.data, liveDraft)
 	}, [estimateQ.data, liveDraft])
 
+	const isConsultation = appointmentPurpose === "consultation"
+	if (isConsultation && !sessionUsesVideoMeeting(sessionMode)) {
+		return null
+	}
+
 	const count =
 		liveDraft?.expectedSessionSignerCount ??
 		preview?.expectedSessionSignerCount ??
 		expectedSessionSignerCount
 	const isEstimate = preview?.isEstimate ?? true
+	const resolvedSignerCountLabel =
+		signerCountLabel ??
+		(isConsultation
+			? consultationQreditCountLabel(isEstimate)
+			: sessionSignerCountLabel(count, isEstimate))
 
 	return (
 		<SessionQreditEstimateCard
@@ -115,9 +143,63 @@ export function DocumentReviewQreditEstimate({
 			preview={preview}
 			isLoading={estimateQ.isLoading}
 			isError={estimateQ.isError}
-			signerCountLabel={signerCountLabel ?? sessionSignerCountLabel(count, isEstimate)}
+			signerCountLabel={resolvedSignerCountLabel}
+			isConsultation={isConsultation}
 		/>
 	)
+}
+
+export function useAppointmentQreditPreview(
+	appointmentId: string | null | undefined,
+	opts?: {
+		enabled?: boolean
+		expectedSessionSignerCount?: number
+		clientRecordingRequested?: boolean
+		enpRecordingRequested?: boolean
+		sessionMode?: "remote" | "in_person" | "hybrid"
+		appointmentPurpose?: "notarization" | "consultation"
+	}
+) {
+	const previewQ = useSessionTokenChargePreviewQuery(appointmentId, {
+		enabled: opts?.enabled,
+	})
+
+	const clientRecordingRequested = opts?.clientRecordingRequested
+	const enpRecordingRequested = opts?.enpRecordingRequested
+	const sessionMode = opts?.sessionMode
+	const appointmentPurpose = opts?.appointmentPurpose
+	const expectedSessionSignerCount = opts?.expectedSessionSignerCount
+
+	const preview = React.useMemo((): SessionTokenChargePreview | undefined => {
+		if (!previewQ.data) return undefined
+		if (clientRecordingRequested === undefined && enpRecordingRequested === undefined) {
+			return previewQ.data
+		}
+		if (!sessionMode) return previewQ.data
+		return mergeLiveDraftPreview(previewQ.data, {
+			expectedSessionSignerCount:
+				previewQ.data.expectedSessionSignerCount ?? expectedSessionSignerCount ?? 2,
+			documentCount: previewQ.data.documentCount,
+			sessionMode,
+			appointmentPurpose,
+			clientRecordingRequested: Boolean(clientRecordingRequested),
+			enpRecordingRequested: Boolean(enpRecordingRequested),
+		})
+	}, [
+		previewQ.data,
+		clientRecordingRequested,
+		enpRecordingRequested,
+		sessionMode,
+		appointmentPurpose,
+		expectedSessionSignerCount,
+	])
+
+	return {
+		...previewQ,
+		preview,
+		shortfall: sessionQreditShortfall(preview),
+		insufficientQredits: hasInsufficientSessionQredits(preview),
+	}
 }
 
 export function AppointmentQreditEstimate({
@@ -125,20 +207,40 @@ export function AppointmentQreditEstimate({
 	expectedSessionSignerCount,
 	enabled = true,
 	className,
+	clientRecordingRequested,
+	enpRecordingRequested,
+	sessionMode,
+	appointmentPurpose = "notarization",
 }: {
 	appointmentId: string
 	expectedSessionSignerCount?: number
 	enabled?: boolean
 	className?: string
+	/**
+	 * When set with sessionMode (e.g. while composing a booking quote), recomputes
+	 * recording opt-in Qredit lines from live flags instead of persisted ones.
+	 */
+	clientRecordingRequested?: boolean
+	enpRecordingRequested?: boolean
+	sessionMode?: "remote" | "in_person" | "hybrid"
+	appointmentPurpose?: "notarization" | "consultation"
 }) {
-	const previewQ = useSessionTokenChargePreviewQuery(appointmentId, { enabled })
-	const count = expectedSessionSignerCount ?? previewQ.data?.expectedSessionSignerCount ?? 2
-	const isEstimate = previewQ.data?.isEstimate ?? false
+	const previewQ = useAppointmentQreditPreview(appointmentId, {
+		enabled,
+		expectedSessionSignerCount,
+		clientRecordingRequested,
+		enpRecordingRequested,
+		sessionMode,
+		appointmentPurpose,
+	})
+	const preview = previewQ.preview
+	const count = expectedSessionSignerCount ?? preview?.expectedSessionSignerCount ?? 2
+	const isEstimate = preview?.isEstimate ?? false
 
 	return (
 		<SessionQreditEstimateCard
 			className={className}
-			preview={previewQ.data}
+			preview={preview}
 			isLoading={previewQ.isLoading}
 			isError={previewQ.isError}
 			signerCountLabel={sessionSignerCountLabel(count, isEstimate)}

@@ -18,6 +18,7 @@ import {
 	SubmitMonthlyNotarialBookResultSchema,
 	SubmitMonthlyNotarialBookSchema,
 	UpsertProtestProceedingsSchema,
+	VoidRegistryActSchema,
 } from "./registry.schema.js"
 
 export const registryContract = {
@@ -87,6 +88,16 @@ export const registryContract = {
 			tags: ["Registry"],
 		})
 		.input(RecordIncompleteActSchema)
+		.output(RegistryActSchema),
+
+	voidAct: oc
+		.route({
+			method: "POST",
+			path: "/registry/{id}/void",
+			summary: "Mark a notarial book entry as void (with reason)",
+			tags: ["Registry"],
+		})
+		.input(VoidRegistryActSchema)
 		.output(RegistryActSchema),
 
 	createEnbAccessRequest: oc

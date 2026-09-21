@@ -76,9 +76,9 @@ const faqCoreEntries: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "Designed for law firms, ENPs, IBP Chapters, private enterprises, and government agencies that need team-based, scalable, and enterprise notarization solutions. Join QLegal for Business.",
-				linkLabel: "Join QLegal for Business",
-				href: "/register/business",
+				text: "Designed for law firms, ENPs, IBP Chapters, private enterprises, and government agencies that need team-based, scalable, and enterprise notarization solutions. Request Enterprise firm setup — our sales team and superadmin provision your firm.",
+				linkLabel: "Request Enterprise firm setup",
+				href: "/register?type=enterprise",
 			},
 			{
 				type: "h",
@@ -549,7 +549,7 @@ const faqCoreEntries: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "However, the Supreme Court—not QLegal—determines whether an applicant is granted an Electronic Notarial Commission.",
+				text: "However, the Supreme Court, rather than QLegal, determines whether an applicant is granted an Electronic Notarial Commission.",
 			},
 			{
 				type: "p",

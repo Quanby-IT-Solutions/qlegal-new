@@ -37,7 +37,7 @@ export function MeetingCameraOffWarningGuard({
 	requireCamera = false,
 }: {
 	children: React.ReactNode
-	/** When true (REN sessions), camera cannot be turned off. */
+	/** When true (REN / hybrid sessions), camera cannot be turned off. */
 	requireCamera?: boolean
 }) {
 	const { isCameraEnabled, localParticipant } = useLocalParticipant()

@@ -53,7 +53,7 @@ const footerGroups = [
 			{ title: "Pricing", href: "/#get-started" },
 			{ title: "Create account", href: "/register" },
 			{ title: "Log in", href: "/login" },
-			{ title: "Contact sales", href: "/talk-to-sales" },
+			{ title: "Talk to Sales", href: "/talk-to-sales" },
 			{ title: "Order form", href: "/order-form" },
 		],
 	},
@@ -93,7 +93,7 @@ const offices = [
 	},
 	{
 		id: "legazpi-albay",
-		name: "Legazpi, Albay",
+		name: "Legazpi City",
 		address: "4F DOSC Bldg. Landco Kapantawan, Legazpi City, 4500 Albay, Philippines",
 		phone: "+63 52 201 1127",
 		href: "tel:+63522011127",
@@ -102,7 +102,7 @@ const offices = [
 	},
 	{
 		id: "legazpi-cabangan",
-		name: "Legazpi, Cabangan",
+		name: "Legazpi City",
 		address: "3rd Floor Jonil's Bldg., Cabangan East, Legazpi City",
 		phone: "+63 981 101 3843",
 		href: "tel:+639811013843",
@@ -146,36 +146,6 @@ const socialLinks = [
 		icon: LinkedinIcon,
 	},
 ]
-
-const organizationJsonLd = {
-	"@context": "https://schema.org",
-	"@type": "Organization",
-	"name": "Quanby Solutions Inc.",
-	"alternateName": "Quanby Legal",
-	"email": "inquiries@quanbyit.com",
-	"url": "https://quanbyit.com",
-	"sameAs": socialLinks.map(link => link.href),
-	"contactPoint": offices.map(office => ({
-		"@type": "ContactPoint",
-		"contactType": office.name,
-		"telephone": office.phone,
-		"areaServed": office.id === "las-vegas" ? "US" : "PH",
-	})),
-	"location": offices.map(office => ({
-		"@type": "Place",
-		"name": office.name,
-		"address": {
-			"@type": "PostalAddress",
-			"streetAddress": office.address,
-		},
-		"geo": {
-			"@type": "GeoCoordinates",
-			"latitude": office.coordinates.latitude,
-			"longitude": office.coordinates.longitude,
-		},
-		"telephone": office.phone,
-	})),
-}
 
 const legalLinkClassName = cn(
 	"border-primary/20 bg-primary/10 inline-flex items-center rounded-md border px-2.5 py-1",
@@ -230,17 +200,13 @@ function NpcRegistrationSeal({ className }: { className?: string }) {
 
 export function Footer() {
 	return (
-		<footer id="contact" className="bg-muted/30 border-t px-4 py-16 sm:px-6 lg:px-8">
-			<script
-				type="application/ld+json"
-				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
-			/>
-			<div className="mx-auto max-w-7xl space-y-10">
+		<footer id="contact" className="bg-muted/30 border-t py-16">
+			<div className="mx-auto max-w-7xl space-y-10 px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<div className="grid gap-10 md:grid-cols-[1.2fr_2fr]">
 					<div className="space-y-4">
-						<Logo href={"/" as Route} text="Quanby Legal" size="default" />
+						<Logo href={"/" as Route} text="QLegal" size="default" />
 						<p className="text-muted-foreground max-w-sm text-justify text-sm leading-relaxed">
-							Electronic Notarization Facility for the Philippines — verified identity, secured
+							Electronic Notarization Facility for the Philippines, with verified identity, secured
 							documents, and Supreme Court–aligned workflows.
 						</p>
 					</div>

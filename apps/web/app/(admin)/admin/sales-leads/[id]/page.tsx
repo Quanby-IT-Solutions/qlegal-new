@@ -36,7 +36,7 @@ export default async function AdminSalesLeadDetailPage({
 		<div className="space-y-6">
 			<PageHeader
 				title={`Inquiry #${leadId}`}
-				description="Review contact details and update follow-up status."
+				description="Review contact details, trial application, documents, and follow-up status."
 			/>
 			<AdminSalesLeadDetailContent leadId={leadId} />
 		</div>

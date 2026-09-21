@@ -1,4 +1,4 @@
-/** Persists return path across Google OAuth (login/register → guest meeting invite links). */
+/** Persists return path across login/register (including guest meeting invite links). */
 export const POST_LOGIN_REDIRECT_KEY = "qlegal-post-login-redirect"
 
 export function savePostLoginRedirect(path: string) {

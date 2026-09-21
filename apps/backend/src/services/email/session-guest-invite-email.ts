@@ -5,8 +5,11 @@ export function buildSessionGuestInviteEmail(args: {
 	joinMeetingUrl: string
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	appearanceMode?: "in_person" | "remote" | null
+	/** Human-readable schedule so early invites still inform the signer. */
+	scheduledAtLabel?: string | null
 }): { subject: string; html: string; text: string } {
 	const inPersonHybrid = args.sessionMode === "hybrid" && args.appearanceMode === "in_person"
+	const scheduleLabel = args.scheduledAtLabel?.trim() || null
 
 	const subject = inPersonHybrid
 		? `${args.enpName} invited you to appear in person as ${args.intendedRoleLabel}`
@@ -18,25 +21,31 @@ export function buildSessionGuestInviteEmail(args: {
 
 	const introText = inPersonHybrid
 		? `${args.enpName} invited you to appear in person at the notary's office as ${args.intendedRoleLabel}. Other parties in this hybrid session may join on video.`
-		: `${args.enpName} has invited you to join a live notarization session as ${args.intendedRoleLabel}.`
+		: `${args.enpName} has invited you to join a notarization session as ${args.intendedRoleLabel}. You can open the link early to prepare; join the live meeting when the notary starts it.`
 
 	const introHtml = inPersonHybrid
 		? `<strong style="color:#f1f5f9;">${escapeHtml(args.enpName)}</strong> invited you to appear
               <strong style="color:#f1f5f9;">in person</strong> at the notary's office as
               <strong style="color:#f1f5f9;">${escapeHtml(args.intendedRoleLabel)}</strong>.
               Other parties in this hybrid session may join on video.`
-		: `<strong style="color:#f1f5f9;">${escapeHtml(args.enpName)}</strong> invited you to join a live session as
-              <strong style="color:#f1f5f9;">${escapeHtml(args.intendedRoleLabel)}</strong>.`
+		: `<strong style="color:#f1f5f9;">${escapeHtml(args.enpName)}</strong> invited you to join as
+              <strong style="color:#f1f5f9;">${escapeHtml(args.intendedRoleLabel)}</strong>.
+              You can open the link early to prepare; join the live meeting when the notary starts it.`
 
-	const ctaLabel = inPersonHybrid ? "Check in for in-person session" : "Join live meeting"
+	const scheduleText = scheduleLabel ? `Scheduled: ${scheduleLabel}` : null
+	const scheduleHtml = scheduleLabel
+		? `<p style="margin:12px 0 0;"><span style="color:#8892a4;">Scheduled:</span> ${escapeHtml(scheduleLabel)}</p>`
+		: ""
+
+	const ctaLabel = inPersonHybrid ? "Check in for in-person session" : "Open meeting link"
 
 	const footerText = inPersonHybrid
 		? "Go to the notary's office. Sign in or create an account if prompted, then check in so the notary can include you in the session."
-		: "Sign in with Google or create an account if prompted, then you will enter the live meeting room."
+		: "Sign in or create an account if prompted. If the meeting has not started yet, wait for the notary — then open this link again to join."
 
 	const linkPrompt = inPersonHybrid
 		? "Check in for the in-person session (sign in or create an account if prompted):"
-		: "Join the live meeting (sign in or create an account if prompted):"
+		: "Meeting link (sign in or create an account if prompted):"
 
 	const text = [
 		"Hello,",
@@ -44,7 +53,7 @@ export function buildSessionGuestInviteEmail(args: {
 		introText,
 		"",
 		`Session: ${args.appointmentTitle}`,
-		"",
+		...(scheduleText ? [scheduleText, ""] : [""]),
 		linkPrompt,
 		args.joinMeetingUrl,
 		"",
@@ -68,6 +77,7 @@ export function buildSessionGuestInviteEmail(args: {
               ${introHtml}
             </p>
             <p style="margin:0;"><span style="color:#8892a4;">Session:</span> ${escapeHtml(args.appointmentTitle)}</p>
+            ${scheduleHtml}
           </td></tr>
           <tr><td style="padding:24px 0 12px;text-align:center;">
             <a href="${args.joinMeetingUrl}" style="display:inline-block;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#ffffff;padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:700;font-size:15px;">

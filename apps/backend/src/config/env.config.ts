@@ -85,6 +85,11 @@ export const env = createEnv({
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
+		/** Optional override; defaults to the public app origin plus the Calendar callback path. */
+		GOOGLE_CALENDAR_REDIRECT_URI: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
 
 		// S3-compatible object storage (AWS S3, Supabase Storage, MinIO, etc.).
 		// Credentials alone enable the S3 adapter; S3_ENDPOINT is only needed for non-AWS providers.
@@ -127,10 +132,17 @@ export const env = createEnv({
 		/** Selfie-only liveness workflow for session lobby (e.g. workflow_liveness). */
 		HYPERVERGE_LIVENESS_WORKFLOW_ID: z.string().optional(),
 		HYPERVERGE_WEB_SDK_VERSION: z.string().optional(),
-		/** HMAC secret matching HyperVerge Cloud Results webhook. Required for POST /api/v1/onboarding/hyperverge/webhook. */
+		/** HMAC secret matching HyperVerge Cloud Results webhook (`updateSecret` / `fetchsecret`). Required for POST /api/v1/onboarding/hyperverge/webhook. */
 		HYPERVERGE_WEBHOOK_SECRET: z.string().optional(),
-		/** HTTP header carrying hex HMAC-SHA256(rawBody) using HYPERVERGE_WEBHOOK_SECRET */
+		/** Legacy header for raw-body HMAC; official HyperVerge header `x-hv-signature` is always accepted. */
 		HYPERVERGE_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
+		/**
+		 * Max HyperVerge Results-family HTTP calls (`/v1/output` + `link-kyc/results`) per process per minute.
+		 * Default 80 leaves headroom under HV’s ~100 RPM.
+		 */
+		HYPERVERGE_RESULTS_MAX_RPM: z.coerce.number().int().positive().default(80),
+		/** Min ms between Output/Logs enrich attempts for the same liveness transactionId. */
+		HYPERVERGE_LIVENESS_OUTPUT_COOLDOWN_MS: z.coerce.number().int().nonnegative().default(5_000),
 
 		/** ENP identity verification validity window (days), aligned with quanby-legal `KYC_VERIFICATION_VALIDITY_DAYS`. */
 		KYC_VERIFICATION_VALIDITY_DAYS: z.coerce.number().int().positive().default(14),
@@ -144,9 +156,9 @@ export const env = createEnv({
 		/** HMAC-SHA256 of raw JSON body; Hitpay-Signature header on webhooks */
 		HITPAY_WEBHOOK_SALT: z.string().optional(),
 
-		/** Meeting session payment: convenience fee on notarial subtotal (basis points; 500 = 5%). */
-		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(500),
-		/** VAT on notarial + convenience + processing (basis points; 1200 = 12%). */
+		/** @deprecated Unused — meeting convenience fee is no longer charged (kept for env compatibility). */
+		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(0),
+		/** VAT on notarial + platform (Qredit ₱) + processing (basis points; 1200 = 12%). */
 		MEETING_VAT_BPS: z.coerce.number().int().nonnegative().default(1200),
 		/** AltPayNet QR Ph MDR flat pass-through (PHP per transaction; proposal: ₱15 @ T+3). */
 		MEETING_QRPH_MDR_FLAT_PHP: z.coerce.number().int().nonnegative().default(15),
@@ -188,6 +200,11 @@ export const env = createEnv({
 		TLPE_AUTHORIZATION: z.string().optional(),
 		TLPE_SECRET: z.string().optional(),
 		TLPE_API_URL: z.string().url().optional(),
+		/**
+		 * Checkout JWT alg. Default HS256 (required for current AltPayNet live + test merchants).
+		 * Set RS256 only if AltPayNet confirms RSA verification for this merchant.
+		 */
+		TLPE_JWT_ALGORITHM: z.enum(["HS256", "RS256"]).optional(),
 		/** Dynamic Easy Payment Link URL from AltPayNet (required for TLPE meeting/CTC payments). */
 		TLPE_PAYMENT_LINK_URL: z.string().url().optional(),
 		/** Optional payment option code from GET /options (e.g. QRPH brand JWT) */
@@ -298,6 +315,11 @@ export const env = createEnv({
 		DOCONCHAIN_EMAIL: z.string().email().optional(),
 		/** Organization ID used for automatic member join after registration. */
 		DOCONCHAIN_ORGANIZATION_ID: z.string().optional(),
+		/**
+		 * Parent org invite code for `POST /api/v2/auth/verify?user_type=ENTERPRISE_API`.
+		 * Used to confirm a persisted Bearer is still valid before reuse (avoid remint churn).
+		 */
+		DOCONCHAIN_ORG_INVITE_CODE: z.string().optional(),
 		/** DocOnChain parent organization UUID (used when matching GET /organizations). */
 		DOCONCHAIN_ORGANIZATION_UUID: z.preprocess(
 			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
@@ -338,7 +360,7 @@ export const env = createEnv({
 			z.string().min(6).optional()
 		),
 
-		/** Supreme Court eNotarization API (E7). Optional: sync returns stub NRID when unset. */
+		/** Supreme Court eNotarization ENF(P) API (E7). Optional: sync returns stub NRID when unset. */
 		SUPREME_COURT_API_URL: z.string().url().optional(),
 		SUPREME_COURT_AUTH_URL: z.string().url().optional(),
 		SUPREME_COURT_CLIENT_ID: z.string().optional(),
@@ -461,6 +483,13 @@ export const env = createEnv({
 			.min(60_000)
 			.max(24 * 60 * 60_000)
 			.default(60 * 60_000),
+
+		/**
+		 * Ver 1 "AI Compression Agent" — easy PDF bloat cleanup + image→PDF on upload.
+		 * When applied, the original is stored as `<s3Key>.original` and the optimized
+		 * file becomes the live `file_objects` row (saves storage/compute at scale).
+		 */
+		AI_COMPRESSION_AGENT_ENABLED: z.enum(["true", "false"]).default("true"),
 
 		/** G1: Cancel payment_intents stuck in pending longer than this (cron, minutes). */
 		PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES: z.coerce

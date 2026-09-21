@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 
 import type { AppointmentRowModel } from "../lib/appointment-row-model"
+import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
@@ -24,6 +25,7 @@ interface AppointmentRowProps {
 	onSendQuote: (appointment: AppointmentRowModel) => void
 	onCancel: (id: string) => void
 	onJoinLobby: (id: string) => void
+	onReschedule?: (appointment: AppointmentRowModel) => void
 	kycVerified: boolean
 	commissionBlocked: boolean
 }
@@ -62,12 +64,16 @@ export function AppointmentRow({
 	onSendQuote,
 	onCancel,
 	onJoinLobby,
+	onReschedule,
 	kycVerified,
 	commissionBlocked,
 }: AppointmentRowProps) {
 	const needsQuote = a.status === "pending" && a.documentsCount > 0
 	const isCalendar = variant === "calendar"
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
+	const canReschedule = Boolean(onReschedule) && canEnpRescheduleRenAppointment(a)
+	const showStartOrJoin =
+		canAccessMeetingLobby(a as Appointment) && (a.status !== "confirmed" || a.canStart === true)
 	const timeLabel = displayTime(a)
 	const note = a.purpose?.trim() && a.purpose.trim() !== a.title.trim() ? a.purpose.trim() : null
 
@@ -164,20 +170,32 @@ export function AppointmentRow({
 						{(a.status === "quote_sent" ||
 							a.status === "confirmed" ||
 							a.status === "in_session") && (
-							<Button
-								size={isCalendar ? "default" : "sm"}
-								variant="destructive"
-								onClick={() => onCancel(a.id)}
-							>
-								Cancel
-							</Button>
+							<>
+								{canReschedule ? (
+									<Button
+										size={isCalendar ? "default" : "sm"}
+										variant="outline"
+										type="button"
+										onClick={() => onReschedule?.(a)}
+									>
+										Reschedule
+									</Button>
+								) : null}
+								<Button
+									size={isCalendar ? "default" : "sm"}
+									variant="destructive"
+									onClick={() => onCancel(a.id)}
+								>
+									Cancel
+								</Button>
+							</>
 						)}
 						{a.status === "quote_sent" ? (
 							<span className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}>
 								Awaiting client response
 							</span>
 						) : null}
-						{canAccessMeetingLobby(a as Appointment) && kycVerified ? (
+						{showStartOrJoin && kycVerified ? (
 							<Button
 								size={isCalendar ? "default" : "sm"}
 								type="button"
@@ -191,7 +209,7 @@ export function AppointmentRow({
 								{a.status === "confirmed" ? "Start meeting" : "Join meeting"}
 							</Button>
 						) : null}
-						{canAccessMeetingLobby(a as Appointment) && !kycVerified ? (
+						{showStartOrJoin && !kycVerified ? (
 							<span
 								className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}
 								title="Complete identity verification on your Profile first."

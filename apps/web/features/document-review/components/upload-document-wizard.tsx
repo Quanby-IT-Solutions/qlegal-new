@@ -16,6 +16,7 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import { formatBytes, formatSlotIso, notarizationLabel, sessionModeLabel } from "../lib/constants"
+import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import {
 	hasUploadedDocuments,
 	resolveUploadRequestTitle,
@@ -108,7 +109,7 @@ export function UploadDocumentWizard() {
 		const slotIsos = details.slots.map(slotToIso).filter((v): v is string => Boolean(v))
 
 		try {
-			await createMutation.mutateAsync({
+			const created = await createMutation.mutateAsync({
 				enpId: notary.id,
 				title: resolveUploadRequestTitle(documents),
 				note: details.note.trim() || undefined,
@@ -123,7 +124,7 @@ export function UploadDocumentWizard() {
 				proposedSlots: slotIsos,
 			})
 			toast.success("Your document was sent for review")
-			router.push("/book-appointments")
+			router.push(resolveCreatedDocumentReviewRedirectHref(created))
 		} catch (e) {
 			toast.error(mutationErrorMessage(e))
 		}

@@ -15,6 +15,7 @@ export interface LandingPendingUploadDraftMeta {
 	savedAt: string
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode
+	clientRecordingRequested?: boolean
 	note?: string
 	files: Array<{
 		id: string
@@ -97,6 +98,7 @@ export function readLandingPendingUploadDraftMeta(): LandingPendingUploadDraftMe
 export async function saveLandingPendingUploadDraft(args: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode
+	clientRecordingRequested?: boolean
 	note?: string
 	files: Array<{ id: string; file: File; displayName: string; sizeBytes: number; mimeType: string }>
 }): Promise<void> {
@@ -109,6 +111,10 @@ export async function saveLandingPendingUploadDraft(args: {
 		savedAt: new Date().toISOString(),
 		appointmentPurpose: args.appointmentPurpose,
 		sessionMode: args.sessionMode,
+		clientRecordingRequested:
+			args.sessionMode === "remote" || args.sessionMode === "hybrid"
+				? Boolean(args.clientRecordingRequested)
+				: false,
 		note: args.note?.trim() || undefined,
 		files: args.files.map(file => ({
 			id: file.id,

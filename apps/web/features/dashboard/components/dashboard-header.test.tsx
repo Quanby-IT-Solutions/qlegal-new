@@ -1,9 +1,11 @@
+/// <reference types="@testing-library/jest-dom" />
+
 import { render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { DashboardHeader } from "@/features/dashboard/components/dashboard-header"
+import { DashboardHeader } from "./dashboard-header"
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({
@@ -60,6 +62,9 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		id: "user-1",
 		identityLastExpiredAt: null,
 		identityStatus: "verified",
+		dailyLivenessRequired: false,
+		dailyLivenessComplete: true,
+		dailyLivenessValidForDate: null,
 		identityVerificationValidityDays: 365,
 		lmsCertificationEnabled: false,
 		commissionApplicationsModuleEnabled: false,
@@ -114,5 +119,19 @@ describe("DashboardHeader", () => {
 
 		expect(within(actions).getByRole("button", { name: "Apply as ENP" })).toBeInTheDocument()
 		expect(within(actions).getByText("Take a Tour")).toBeInTheDocument()
+	})
+
+	it("greets ENPs as Atty with their last name", () => {
+		render(
+			<DashboardHeader
+				initialProfile={profile({
+					role: "enp",
+					hasEnpProfile: true,
+					name: "Clarence Vega",
+				})}
+			/>
+		)
+
+		expect(screen.getByRole("heading", { name: "Welcome back, Atty Vega" })).toBeInTheDocument()
 	})
 })

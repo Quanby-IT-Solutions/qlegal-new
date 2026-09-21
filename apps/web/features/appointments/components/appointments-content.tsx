@@ -55,6 +55,7 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { env } from "@/env"
 
 import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
+import { appointmentsForSessionList } from "../lib/appointments-for-session-list"
 import {
 	getClientAppointmentsListClassName,
 	readClientAppointmentsLayout,
@@ -75,6 +76,7 @@ import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-tog
 import { ClientPendingCancellationFeeBanner } from "./client-pending-cancellation-fee-banner"
 import { DeclineDialog } from "./decline-dialog"
 import { EnpAppointmentsCalendar } from "./enp-appointments-calendar"
+import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -196,6 +198,7 @@ export function AppointmentsContent() {
 	const [page, setPage] = React.useState(1)
 	const [cancelTarget, setCancelTarget] = React.useState<string | null>(null)
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
+	const [rescheduleTarget, setRescheduleTarget] = React.useState<Appointment | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
 	const [enpEndedDialogOpen, setEnpEndedDialogOpen] = React.useState(false)
@@ -221,7 +224,7 @@ export function AppointmentsContent() {
 		excludeInPersonQuicksign: !isClientView,
 	})
 	const listResponse = selectAppointmentList(listQuery.data)
-	const appointments: Appointment[] = listResponse?.items ?? []
+	const appointments: Appointment[] = appointmentsForSessionList(listResponse?.items ?? [])
 	const meta = listResponse?.meta
 	const pendingCancellationFee = listResponse?.pendingCancellationFee
 
@@ -352,6 +355,10 @@ export function AppointmentsContent() {
 			return
 		}
 		router.push(`/appointments/${id}/lobby` as Route)
+	}
+
+	function handleReschedule(appointment: AppointmentRowModel) {
+		setRescheduleTarget(appointment)
 	}
 
 	function handleCancelConfirm(payload: { reason: string; reasonCode: string }) {
@@ -529,6 +536,7 @@ export function AppointmentsContent() {
 							onSendQuote={handleSendQuote}
 							onCancel={handleCancelRequest}
 							onJoinLobby={handleJoinLobby}
+							onReschedule={handleReschedule}
 							kycVerified={kycVerified}
 							commissionBlocked={commissionBlocked}
 						/>
@@ -542,6 +550,7 @@ export function AppointmentsContent() {
 									onSendQuote={handleSendQuote}
 									onCancel={handleCancelRequest}
 									onJoinLobby={handleJoinLobby}
+									onReschedule={handleReschedule}
 									kycVerified={kycVerified}
 									commissionBlocked={commissionBlocked}
 								/>
@@ -580,6 +589,14 @@ export function AppointmentsContent() {
 					if (!open) setQuoteTarget(null)
 				}}
 				onSent={() => setActiveTab("quote_sent")}
+			/>
+
+			<RenRescheduleDialog
+				open={rescheduleTarget !== null}
+				onOpenChange={open => {
+					if (!open) setRescheduleTarget(null)
+				}}
+				appointment={rescheduleTarget}
 			/>
 
 			{profile ? (

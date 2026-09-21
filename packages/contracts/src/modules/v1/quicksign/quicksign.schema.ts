@@ -144,6 +144,8 @@ export const QuicksignFinalizeSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.default("acknowledgment"),
 	sessionMode: AppointmentSessionModeEnum.default("hybrid"),
 	notes: z.string().max(1000).optional(),
+	/** ENP opt-in for REN room recording when finalizing a remote/hybrid meeting. */
+	enpRecordingRequested: z.boolean().default(false).optional(),
 	/** For live in-person IEN, create/link the appointment before sending the first signing link. */
 	prepareOnly: z.boolean().optional().default(false),
 })

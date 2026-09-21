@@ -12,8 +12,8 @@ describe("supremeCourtPodcastConfig", () => {
 		expect(supremeCourtPodcastEmbedUrl()).toContain(
 			`https://www.youtube.com/embed/${SUPREME_COURT_PODCAST_VIDEO_ID}`
 		)
-		expect(supremeCourtPodcastEmbedUrl(SUPREME_COURT_PODCAST_VIDEO_ID, { autoplay: true })).toContain(
-			"autoplay=1"
-		)
+		expect(
+			supremeCourtPodcastEmbedUrl(SUPREME_COURT_PODCAST_VIDEO_ID, { autoplay: true })
+		).toContain("autoplay=1")
 	})
 })
