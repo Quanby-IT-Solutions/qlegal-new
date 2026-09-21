@@ -25,6 +25,30 @@ export interface EnterprisePreparedFormField {
 	permanentlyLocked?: boolean
 }
 
+const REQUIRED_PREPARED_FIELD_KEYS = [
+	"registeredCorporateName",
+	"secDtiRegistrationNumber",
+	"tin",
+	"taxRegistrationType",
+	"registeredHeadOfficeAddress",
+	"whitelistedEmailDomains",
+	"signatoryFullName",
+	"signatoryCorporateTitle",
+	"signatoryEmail",
+	"signatoryPhone",
+	"signatoryIdTypeAndNumber",
+	"adminFullName",
+	"adminCorporateTitle",
+	"adminEmail",
+	"adminPhone",
+	"primaryObjective",
+	"estimatedMonthlyVolume",
+	"deploymentMethods",
+	"inHouseLegalTeamStatus",
+	"trainingScheduleOption",
+	"approximateAttendees",
+] as const satisfies readonly EnterprisePreparedFieldKey[]
+
 export const ENTERPRISE_PREPARED_FORM_FIELDS: readonly EnterprisePreparedFormField[] = [
 	{
 		key: "registeredCorporateName",
@@ -298,4 +322,47 @@ export function isEnterprisePreparedEditableField(
 	key: EnterprisePreparedFieldKey
 ): key is EnterprisePreparedEditableFieldKey {
 	return key !== "signatoryFullName"
+}
+
+export function missingLockedRequiredPreparedEnterpriseFields(
+	values: Partial<Record<EnterprisePreparedFieldKey, unknown>>,
+	editableFieldKeys: readonly EnterprisePreparedEditableFieldKey[]
+): string[] {
+	const editable = new Set<EnterprisePreparedFieldKey>(editableFieldKeys)
+	const missing = new Set<EnterprisePreparedFieldKey>()
+	for (const key of REQUIRED_PREPARED_FIELD_KEYS) {
+		if (editable.has(key)) continue
+		if (!hasPreparedValue(values[key])) missing.add(key)
+	}
+
+	const trainingScheduleOption = values.trainingScheduleOption
+	if (trainingScheduleOption === "standard") {
+		const standardSlotKeys = [
+			"standardSlotTuesday",
+			"standardSlotThursday",
+			"standardSlotSaturday",
+		] as const satisfies readonly EnterprisePreparedFieldKey[]
+		const hasLockedSlot = standardSlotKeys.some(key => values[key] === true)
+		const hasEditableSlot = standardSlotKeys.some(key => editable.has(key))
+		if (!hasLockedSlot && !hasEditableSlot) {
+			missing.add("standardSlotTuesday")
+		}
+	}
+	if (trainingScheduleOption === "custom") {
+		for (const key of ["customSchedule1", "customSchedule2", "customSchedule3"] as const) {
+			if (!editable.has(key) && !hasPreparedValue(values[key])) missing.add(key)
+		}
+	}
+
+	const labelsByKey = new Map(
+		ENTERPRISE_PREPARED_FORM_FIELDS.map(field => [field.key, field.label])
+	)
+	return [...missing].map(key => labelsByKey.get(key) ?? key)
+}
+
+function hasPreparedValue(value: unknown): boolean {
+	if (Array.isArray(value)) return value.length > 0
+	if (typeof value === "string") return value.trim().length > 0
+	if (typeof value === "boolean") return value
+	return value !== null && value !== undefined
 }

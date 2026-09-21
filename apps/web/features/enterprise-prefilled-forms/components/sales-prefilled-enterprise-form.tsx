@@ -42,6 +42,7 @@ import {
 	ENTERPRISE_PREPARED_FORM_FIELDS,
 	ENTERPRISE_PREPARED_FORM_GROUPS,
 	isEnterprisePreparedEditableField,
+	missingLockedRequiredPreparedEnterpriseFields,
 } from "@/features/enterprise-prefilled-forms/lib/enterprise-form-fields"
 
 type DraftValues = Partial<Record<EnterprisePreparedFieldKey, unknown>>
@@ -221,8 +222,14 @@ export function SalesPrefilledEnterpriseForm({ salesLeadId }: SalesPrefilledEnte
 	}
 
 	function validateBeforeLink() {
-		if (!String(values.signatoryFullName ?? "").trim()) {
-			setLocalError("Enter the authorized signatory full name before generating a link.")
+		const missingLockedFields = missingLockedRequiredPreparedEnterpriseFields(
+			values,
+			editableFieldKeys
+		)
+		if (missingLockedFields.length > 0) {
+			setLocalError(
+				`Before generating a link, fill these locked required fields or mark them customer-editable: ${missingLockedFields.join(", ")}.`
+			)
 			return false
 		}
 		setLocalError(null)

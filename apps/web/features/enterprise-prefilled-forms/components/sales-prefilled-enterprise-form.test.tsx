@@ -14,16 +14,41 @@ const hooks = vi.hoisted(() => ({
 
 vi.mock("../api/enterprise-prefilled-forms.hooks", () => hooks)
 
+function completePreparedValues() {
+	return {
+		registeredCorporateName: "Acme Legal Inc.",
+		secDtiRegistrationNumber: "SEC-123",
+		tin: "123-456-789-000",
+		taxRegistrationType: "vat",
+		registeredHeadOfficeAddress: "1 Example Street, Manila",
+		whitelistedEmailDomains: "acme.test",
+		signatoryFullName: "Ada Santos",
+		signatoryCorporateTitle: "President",
+		signatoryEmail: "ada@example.com",
+		signatoryPhone: "+639171234567",
+		signatoryIdTypeAndNumber: "Passport P1234567",
+		adminFullName: "Ben Admin",
+		adminCorporateTitle: "Operations Manager",
+		adminEmail: "ben@example.com",
+		adminPhone: "+639181234567",
+		primaryObjective: "Digitize legal workflows",
+		estimatedMonthlyVolume: "100",
+		deploymentMethods: ["web_platform_only"],
+		inHouseLegalTeamStatus: "yes_in_house_enps",
+		trainingScheduleOption: "standard",
+		standardSlotTuesday: true,
+		standardSlotThursday: false,
+		standardSlotSaturday: false,
+		approximateAttendees: "10",
+	}
+}
+
 function preparedForm(overrides: Record<string, unknown> = {}) {
 	return {
 		id: "prepared_123",
 		salesLeadId: 42,
-		values: {
-			registeredCorporateName: "Acme Legal Inc.",
-			signatoryFullName: "Ada Santos",
-			signatoryEmail: "ada@example.com",
-		},
-		editableFieldKeys: ["registeredCorporateName", "signatoryEmail"],
+		values: completePreparedValues(),
+		editableFieldKeys: [],
 		status: "draft",
 		submittedApplicationId: null,
 		createdByUserId: "user_1",
@@ -116,6 +141,25 @@ describe("SalesPrefilledEnterpriseForm", () => {
 		).toBeInTheDocument()
 	})
 
+	it("blocks link generation when locked required fields are missing", async () => {
+		const createLink = mutation({ mutateAsync: vi.fn() })
+		arrange({
+			createLink,
+			form: preparedForm({
+				values: { signatoryFullName: "Ada Santos" },
+				editableFieldKeys: [],
+			}),
+		})
+
+		await userEvent.click(screen.getByRole("button", { name: /generate link/i }))
+
+		expect(createLink.mutateAsync).not.toHaveBeenCalled()
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			/fill these locked required fields or mark them customer-editable/i
+		)
+		expect(screen.getByRole("alert")).toHaveTextContent(/registered corporate name/i)
+	})
+
 	it("disables revoke when the latest link is not active", () => {
 		arrange({
 			form: preparedForm({
@@ -152,7 +196,7 @@ describe("SalesPrefilledEnterpriseForm", () => {
 		await userEvent.click(screen.getByRole("button", { name: /save draft/i }))
 
 		await waitFor(() => {
-			expect(screen.getByRole("alert")).toHaveTextContent("Draft validation failed")
+			expect(screen.getByText("Draft validation failed")).toBeInTheDocument()
 		})
 		expect(companyInput).toHaveValue("Acme Legal Holdings")
 	})
