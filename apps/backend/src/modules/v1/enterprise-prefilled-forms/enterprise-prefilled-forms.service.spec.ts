@@ -475,7 +475,7 @@ describe("EnterprisePrefilledFormsService", () => {
 	})
 
 	it("converts a valid prepared submission without creating another sales lead", async () => {
-		const now = new Date("2026-09-21T12:00:00.000Z")
+		const now = new Date()
 		const valuesJson = createCompletePreparedValues()
 		const tx = {
 			select: jest.fn(),
