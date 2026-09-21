@@ -1,6 +1,10 @@
 import { and, eq } from "drizzle-orm"
 
-import { areSignerSchedulesShared, nonEnpSessionSignerSlots } from "@repo/contracts"
+import {
+	areSignerSchedulesShared,
+	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	nonEnpSessionSignerSlots,
+} from "@repo/contracts"
 import { appointments, documentReviewRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -68,7 +72,12 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 
 	const now = new Date()
 	const scheduledAt = resolveQuoteAppointmentPlaceholderSlot(review)
-	const durationMinutes = review.quoteDurationMinutes ?? apt.durationMinutes ?? 60
+	const durationMinutes =
+		review.quoteDurationMinutes ??
+		apt.durationMinutes ??
+		((review.appointmentPurpose ?? "notarization") === "consultation"
+			? CONSULTATION_DEFAULT_DURATION_MINUTES
+			: 60)
 	const slots = resolveReviewSessionSignerSlots({
 		sessionSignerSlots: review.sessionSignerSlots,
 		sessionSignerRoles: review.sessionSignerRoles,
