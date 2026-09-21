@@ -371,6 +371,7 @@ export type {
 	SnoozeCommissionExpiryWarning,
 	SnoozeGovernmentIdExpiryWarning,
 	SessionBootstrap,
+	SwitchWorkspace,
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
@@ -694,6 +695,7 @@ export type {
 	DocumentReviewRequestFile,
 	DocumentUploadLimitMb,
 	DocumentUploadLimitTargetMb,
+	PayUploadLimitWithWalletInput,
 	RejectDocumentReviewRequest,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,

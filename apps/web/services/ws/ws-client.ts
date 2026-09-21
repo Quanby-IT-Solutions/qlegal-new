@@ -501,3 +501,8 @@ export async function emitQlegalClientEventAsync(
 	await whenSocketConnected()
 	emitQlegalClientEvent(event, payload)
 }
+
+/** Stamp workspace presence after switch (or any time the active workspace changes). */
+export function emitPresencePing(): void {
+	void emitQlegalClientEventAsync("ping").catch(() => undefined)
+}
