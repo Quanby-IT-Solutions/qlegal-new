@@ -1,0 +1,121 @@
+"use client"
+
+import * as React from "react"
+import { toast } from "sonner"
+
+import type { EnbAccessRequest } from "@repo/contracts"
+
+import { Button } from "@/core/components/ui/button"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { useSendCtcQuoteMutation } from "@/features/registry/api/registry.hooks"
+
+interface SendCtcQuoteDialogProps {
+	open: boolean
+	onOpenChange: (open: boolean) => void
+	request: EnbAccessRequest | null
+}
+
+export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuoteDialogProps) {
+	const quoteMutation = useSendCtcQuoteMutation()
+	const [feePhp, setFeePhp] = React.useState("")
+	const [error, setError] = React.useState<string | null>(null)
+
+	React.useEffect(() => {
+		if (!open || !request) return
+		setFeePhp(
+			typeof request.quotedFeePhp === "number" && request.quotedFeePhp > 0
+				? String(request.quotedFeePhp)
+				: ""
+		)
+		setError(null)
+	}, [open, request])
+
+	if (!request) return null
+
+	async function submit() {
+		setError(null)
+		const amount = Math.floor(Number(feePhp))
+		if (!Number.isFinite(amount) || amount < 1) {
+			setError("Enter a fee of at least ₱1")
+			return
+		}
+		try {
+			await quoteMutation.mutateAsync({ id: request.id, feePhp: amount })
+			toast.success(`Quote of ₱${amount.toLocaleString("en-PH")} sent to the client`)
+			onOpenChange(false)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not send quote"))
+		}
+	}
+
+	return (
+		<Dialog
+			open={open}
+			disablePointerDismissal
+			onOpenChange={next => !quoteMutation.isPending && onOpenChange(next)}
+		>
+			<DialogContent className="max-w-md" showCloseButton={!quoteMutation.isPending}>
+				<DialogHeader className="text-left">
+					<DialogTitle>Send CTC fee quote</DialogTitle>
+					<DialogDescription>
+						Set the certified true copy fee for{" "}
+						<span className="text-foreground font-medium">
+							{request.registryActTitle ?? "this document"}
+						</span>
+						. The client pays this amount before you can grant the request.
+					</DialogDescription>
+				</DialogHeader>
+
+				<div className="space-y-2">
+					<Label htmlFor="ctc-quote-fee">Fee (PHP)</Label>
+					<Input
+						id="ctc-quote-fee"
+						type="number"
+						min={1}
+						step={1}
+						inputMode="numeric"
+						value={feePhp}
+						onChange={e => setFeePhp(e.target.value)}
+						disabled={quoteMutation.isPending}
+						placeholder="e.g. 150"
+					/>
+					{error ? (
+						<p className="text-destructive text-xs" role="alert">
+							{error}
+						</p>
+					) : null}
+				</div>
+
+				<DialogFooter className="gap-2 sm:justify-end">
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={quoteMutation.isPending}
+						onClick={() => onOpenChange(false)}
+					>
+						Cancel
+					</Button>
+					<Button
+						type="button"
+						size="sm"
+						disabled={quoteMutation.isPending}
+						onClick={() => void submit()}
+					>
+						{quoteMutation.isPending ? "Sending…" : "Send quote"}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	)
+}

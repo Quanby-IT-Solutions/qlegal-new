@@ -3289,6 +3289,9 @@ export const enbAccessRequests = createTable(
 		} | null>(),
 		/** Client-selected payment method when requesting a certified true copy. */
 		requesterPaymentMethod: t.text("requester_payment_method").$type<"cash" | "online" | null>(),
+		/** ENP-quoted CTC fee in PHP (required before online checkout). */
+		quotedFeePhp: t.integer("quoted_fee_php"),
+		quoteSentAt: t.timestamp("quote_sent_at"),
 		paymentIntentId: t
 			.text("payment_intent_id")
 			.references(() => paymentIntents.id, { onDelete: "set null" }),

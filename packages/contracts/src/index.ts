@@ -284,6 +284,7 @@ export type {
 	CreateEnbAccessRequest,
 	DecideEnbAccessRequest,
 	EnbAccessRequest,
+	SendCtcQuote,
 	EnpRegistryStats,
 	EnpMonthlyActCount,
 	EnpScSyncBreakdown,

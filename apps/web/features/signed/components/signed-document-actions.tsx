@@ -37,6 +37,26 @@ interface SignedDocumentActionsProps {
 
 export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 	if (ctc.outcome === "pending") {
+		if (ctc.paymentRequired && !ctc.quoteSentAt) {
+			return (
+				<Badge
+					variant="outline"
+					className="border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-200"
+				>
+					CTC · awaiting quote
+				</Badge>
+			)
+		}
+		if (ctc.paymentRequired && !ctc.paymentPaid) {
+			return (
+				<Badge
+					variant="outline"
+					className="border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-200"
+				>
+					CTC · payment due
+				</Badge>
+			)
+		}
 		return (
 			<Badge
 				variant="outline"
@@ -123,7 +143,11 @@ export function SignedDocumentActions({
 	const [payOpen, setPayOpen] = React.useState(false)
 	const ctcPending = ctcRequest?.outcome === "pending"
 	const ctcGranted = ctcRequest?.outcome === "granted"
-	const paymentDue = Boolean(ctcRequest?.paymentRequired && !ctcRequest?.paymentPaid)
+	const quoteReady = Boolean(ctcRequest?.quoteSentAt)
+	const paymentDue = Boolean(
+		ctcRequest?.paymentRequired && !ctcRequest?.paymentPaid && quoteReady
+	)
+	const awaitingQuote = Boolean(ctcRequest?.paymentRequired && !quoteReady && ctcPending)
 	const canRequestCtc = !ctcPending && !ctcGranted
 	const canViewNotarizedPdf = ctcGranted && !paymentDue
 	const isVoided = voidRequest?.status === "voided"
@@ -187,8 +211,11 @@ export function SignedDocumentActions({
 	if (ctcRequest?.outcome === "pending") {
 		statusNotes.push(
 			<StatusNote key="ctc-pending">
-				Certified true copy request pending notary approval
-				{ctcRequest.paymentRequired ? " and online payment" : ""}.
+				{awaitingQuote
+					? "Certified true copy request sent. Waiting for your notary to send a fee quote."
+					: paymentDue
+						? "Your notary sent a fee quote. Pay online so they can grant the certified true copy."
+						: `Certified true copy request pending notary approval${ctcRequest.paymentRequired ? " and online payment" : ""}.`}
 			</StatusNote>
 		)
 	}

@@ -199,6 +199,8 @@ export class SignedService {
 				requestedAt: enbAccessRequests.requestedAt,
 				decidedAt: enbAccessRequests.decidedAt,
 				requesterPaymentMethod: enbAccessRequests.requesterPaymentMethod,
+				quotedFeePhp: enbAccessRequests.quotedFeePhp,
+				quoteSentAt: enbAccessRequests.quoteSentAt,
 				paymentIntentId: enbAccessRequests.paymentIntentId,
 				paymentStatus: paymentIntents.status,
 			})
@@ -306,6 +308,8 @@ export class SignedService {
 								requestedAt: ctc.requestedAt.toISOString(),
 								decidedAt: ctc.decidedAt?.toISOString() ?? null,
 								requesterPaymentMethod: ctc.requesterPaymentMethod ?? null,
+								quotedFeePhp: ctc.quotedFeePhp ?? null,
+								quoteSentAt: ctc.quoteSentAt?.toISOString() ?? null,
 								paymentRequired: ctc.requesterPaymentMethod === "online",
 								paymentPaid:
 									ctc.requesterPaymentMethod !== "online" || paymentStatus === "succeeded",

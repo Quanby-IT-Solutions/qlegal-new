@@ -150,14 +150,15 @@ export function CtcPaymentPanel({
 	}, [paid, onPaid, queryClient, requestId])
 
 	const hasBrands = brands.length > 0
+	const canCheckout = Boolean(requestId) && !paid && !status?.quotePending
 	const brandCheckout = useAutoTlpePaymentLink({
-		enabled: Boolean(requestId) && !paid && hasBrands,
+		enabled: canCheckout && hasBrands,
 		selectedBrandLabel,
 		paymentStatus: status,
 		createPayment,
 	})
 	const fallbackCheckout = useAutoSinglePaymentLink({
-		enabled: Boolean(requestId) && !paid && !hasBrands && !brandsQ.isLoading,
+		enabled: canCheckout && !hasBrands && !brandsQ.isLoading,
 		paymentStatus: status,
 		createPayment,
 	})
@@ -172,6 +173,14 @@ export function CtcPaymentPanel({
 		return (
 			<p className="text-destructive text-xs" role="alert">
 				Could not load payment status.
+			</p>
+		)
+	}
+
+	if (status?.quotePending) {
+		return (
+			<p className="text-muted-foreground text-xs leading-relaxed">
+				Your notary has not sent a fee quote yet. Checkout unlocks once the quote arrives.
 			</p>
 		)
 	}

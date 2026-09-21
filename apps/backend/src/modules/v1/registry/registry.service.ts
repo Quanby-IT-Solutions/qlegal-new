@@ -46,6 +46,7 @@ import {
 	type RecordIncompleteAct,
 	type RegistryAct,
 	type RequestCertifiedTrueCopy,
+	type SendCtcQuote,
 	type SubmitMonthlyNotarialBook,
 	type SubmitMonthlyNotarialBookResult,
 	type SubmitVirtualEnbAccessRequest,
@@ -4836,6 +4837,16 @@ export class RegistryService {
 			throw new BadRequestException("Refusal reason is required when denying a request")
 		}
 
+		if (
+			input.outcome === "granted" &&
+			existing.certifiedTrueCopy &&
+			(existing.quotedFeePhp == null || existing.quotedFeePhp <= 0)
+		) {
+			throw new BadRequestException(
+				"Send a certified true copy fee quote before granting this request"
+			)
+		}
+
 		// When requester chose online payment, require a successful payment intent before granting.
 		if (input.outcome === "granted" && existing.requesterPaymentMethod === "online") {
 			const [paid] = await db
@@ -4903,6 +4914,68 @@ export class RegistryService {
 			.where(eq(enbAccessRequests.id, input.id))
 			.returning()
 		if (!row) throw new NotFoundException("ENB access request not found")
+
+		let actTitle: string | null = null
+		let entryNumber: string | null = null
+		if (row.registryActId) {
+			const act = await this.loadActRowForEnp(enpUserId, row.registryActId)
+			actTitle = act.row.title
+			entryNumber = entryNumberForRow(act.row)
+		}
+		return this.mapEnbAccessRequestRow(row, actTitle, entryNumber)
+	}
+
+	async sendCtcQuote(enpUserId: string, input: SendCtcQuote): Promise<EnbAccessRequest> {
+		const [existing] = await db
+			.select()
+			.from(enbAccessRequests)
+			.where(eq(enbAccessRequests.id, input.id))
+			.limit(1)
+		if (!existing) throw new NotFoundException("Certified true copy request not found")
+		await this.assertEnbAccessRequestOwnedByEnp(enpUserId, existing)
+		if (!existing.certifiedTrueCopy) {
+			throw new BadRequestException("Quotes apply only to certified true copy requests")
+		}
+		if (existing.outcome !== "pending") {
+			throw new BadRequestException("This request has already been decided")
+		}
+		const [paid] = await db
+			.select({ id: paymentIntents.id })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.enbAccessRequestId, existing.id),
+					eq(paymentIntents.status, "succeeded")
+				)
+			)
+			.limit(1)
+		if (paid) {
+			throw new BadRequestException("Cannot change the quote after payment has succeeded")
+		}
+
+		const feePhp = Math.floor(input.feePhp)
+		if (feePhp < 1) {
+			throw new BadRequestException("Quote fee must be at least ₱1")
+		}
+
+		const now = new Date()
+		const [row] = await db
+			.update(enbAccessRequests)
+			.set({
+				quotedFeePhp: feePhp,
+				quoteSentAt: now,
+				updatedAt: now,
+			})
+			.where(eq(enbAccessRequests.id, input.id))
+			.returning()
+		if (!row) throw new NotFoundException("Certified true copy request not found")
+
+		if (row.requesterUserId) {
+			this.events.emitToUser(row.requesterUserId, "signed:ctc-payment-updated", {
+				requestId: row.id,
+				status: "quote_sent" as const,
+			})
+		}
 
 		let actTitle: string | null = null
 		let entryNumber: string | null = null
@@ -5018,6 +5091,8 @@ export class RegistryService {
 					}
 				: null,
 			requesterPaymentMethod: row.requesterPaymentMethod ?? null,
+			quotedFeePhp: row.quotedFeePhp ?? null,
+			quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
 			paymentIntentId: row.paymentIntentId ?? null,
 			ctcPaymentStatus,
 			outcome: row.outcome,
