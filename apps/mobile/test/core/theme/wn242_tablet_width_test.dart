@@ -138,12 +138,13 @@ void main() {
 
     expect(
       uncapped,
-      // Two known exceptions, both deliberate:
+      // Known exceptions, each deliberate. The session chat panel is the standing one: a
+      // side panel inside a video surface, already narrow, which capping again would rob
+      // of the room it has.
       //
-      //   * the session chat panel is a side panel inside a video surface, already
-      //     narrow, and capping it again would waste the room it has;
-      //   * the request wizard route holds a dialog's field, and a dialog is sized by
-      //     `AlertDialog` rather than by the page.
+      // `request_wizard_route.dart` left this list under NPR-1. It was exempt because its
+      // only capped-width content was a dialog's field, which `AlertDialog` sizes; the KYC
+      // gate that ticket added is a full page, and it uses `QFormLayout` like any other.
       <String>[
         // A camera preview is the content; a column would letterbox the thing being
         // photographed.
@@ -154,8 +155,6 @@ void main() {
         'lib/features/ops/presentation/screens/feature_gate.dart',
         // A banner across the top of a screen that is capped itself.
         'lib/features/ops/presentation/screens/maintenance_notice_banner.dart',
-        // A dialog's field. `AlertDialog` sizes it, not the page.
-        'lib/features/request/presentation/screens/request_wizard_route.dart',
         // Sheets and cards that render inside a parent already inside the column.
         'lib/features/documents/presentation/widgets/upload_progress_card.dart',
         'lib/features/home/presentation/widgets/verification_required_sheet.dart',

@@ -170,12 +170,17 @@ export {
 	seedQuotedFeePhp,
 } from "./modules/v1/appointments/edst.schema.js"
 export {
+	PRINCIPAL_SELECTABLE_SESSION_MODES,
 	defaultSignerAppearance,
+	isPrincipalSelectableSessionMode,
+	resolveClientRecordingRequested,
 	sessionIsInPersonOnly,
+	sessionSupportsClientRecording,
 	sessionUsesVideoMeeting,
 } from "./modules/v1/appointments/session-mode.js"
 export type {
 	AppointmentSessionMode,
+	PrincipalSelectableSessionMode,
 	SignerAppearanceMode,
 } from "./modules/v1/appointments/session-mode.js"
 export {

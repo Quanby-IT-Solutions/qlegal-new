@@ -1800,6 +1800,59 @@ class AppL10nEn extends AppL10n {
       'Use this when the person receiving the document asked for a witness rather than a notarization.';
 
   @override
+  String docRejectAggregateTooLarge(String total, String limit) {
+    return 'These files come to $total together, and a request can carry $limit.';
+  }
+
+  @override
+  String get docUploadLimitUpgradeTitle => 'Need more room?';
+
+  @override
+  String docUploadLimitUpgradeOption(String limit, String price) {
+    return 'Raise the limit to $limit — $price';
+  }
+
+  @override
+  String docUploadLimitInsufficientBalance(String balance) {
+    return 'Your wallet has $balance. Top it up to buy this, or send fewer files for now.';
+  }
+
+  @override
+  String docUploadLimitPaid(String limit) {
+    return 'Your upload limit is now $limit. It applies to the request you send next.';
+  }
+
+  @override
+  String get reqRecordingTitle => 'Should this session be recorded?';
+
+  @override
+  String get reqRecordingIntro =>
+      'Your notary keeps any recording. You can ask for one, or go ahead without it — either way your notarisation is just as valid.';
+
+  @override
+  String get reqRecordingYes => 'Yes, please record it';
+
+  @override
+  String get reqRecordingNo => 'No, don\'t record it';
+
+  @override
+  String get reqRecordingNeeded =>
+      'Choose whether this session should be recorded to continue.';
+
+  @override
+  String get reqReviewRecording => 'Recording';
+
+  @override
+  String get reqReviewRecordingYes => 'You asked for a recording';
+
+  @override
+  String get reqReviewRecordingNo => 'No recording requested';
+
+  @override
+  String get reqReviewRecordingNotApplicable =>
+      'Not recorded — this is an in-person session';
+
+  @override
   String get reqModeTitle => 'How would you like to meet your notary?';
 
   @override
@@ -5464,6 +5517,60 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqActWitnessDifference =>
       '«Ûšé ţĥîš ŵĥéñ ţĥé péřšôñ řéçéîvîñğ ţĥé ðôçûméñţ ášķéð fôř á ŵîţñéšš řáţĥéř ţĥáñ á ñôţářîžáţîôñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String docRejectAggregateTooLarge(String total, String limit) {
+    return '«Ţĥéšé fîļéš çômé ţô $total ţôğéţĥéř, áñð á řéqûéšţ çáñ çářřÿ $limit. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get docUploadLimitUpgradeTitle => '«Ñééð môřé řôôm? ng ang»';
+
+  @override
+  String docUploadLimitUpgradeOption(String limit, String price) {
+    return '«Řáîšé ţĥé ļîmîţ ţô $limit — $price ng ang mga»';
+  }
+
+  @override
+  String docUploadLimitInsufficientBalance(String balance) {
+    return '«Ÿôûř ŵáļļéţ ĥáš $balance. Ţôp îţ ûp ţô bûÿ ţĥîš, ôř šéñð féŵéř fîļéš fôř ñôŵ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String docUploadLimitPaid(String limit) {
+    return '«Ÿôûř ûpļôáð ļîmîţ îš ñôŵ $limit. Îţ áppļîéš ţô ţĥé řéqûéšţ ÿôû šéñð ñéxţ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get reqRecordingTitle =>
+      '«Šĥôûļð ţĥîš šéššîôñ bé řéçôřðéð? ng ang mga sa»';
+
+  @override
+  String get reqRecordingIntro =>
+      '«Ÿôûř ñôţářÿ ķéépš áñÿ řéçôřðîñğ. Ÿôû çáñ ášķ fôř ôñé, ôř ğô áĥéáð ŵîţĥôûţ îţ — éîţĥéř ŵáÿ ÿôûř ñôţářîšáţîôñ îš ĵûšţ áš váļîð. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get reqRecordingYes => '«Ÿéš, pļéášé řéçôřð îţ ng ang mga»';
+
+  @override
+  String get reqRecordingNo => '«Ñô, ðôñ\'ţ řéçôřð îţ ng ang mga»';
+
+  @override
+  String get reqRecordingNeeded =>
+      '«Çĥôôšé ŵĥéţĥéř ţĥîš šéššîôñ šĥôûļð bé řéçôřðéð ţô çôñţîñûé. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqReviewRecording => '«Řéçôřðîñğ ng ang»';
+
+  @override
+  String get reqReviewRecordingYes => '«Ÿôû ášķéð fôř á řéçôřðîñğ ng ang mga»';
+
+  @override
+  String get reqReviewRecordingNo => '«Ñô řéçôřðîñğ řéqûéšţéð ng ang mga»';
+
+  @override
+  String get reqReviewRecordingNotApplicable =>
+      '«Ñôţ řéçôřðéð — ţĥîš îš áñ îñ-péřšôñ šéššîôñ ng ang mga sa ay at»';
 
   @override
   String get reqModeTitle =>

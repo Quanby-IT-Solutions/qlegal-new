@@ -2171,6 +2171,66 @@
   "reqActWitnessDifference": "Use this when the person receiving the document asked for a witness rather than a notarization.",
   "@reqActWitnessDifference": { "description": "REQ-1 — the everyday request that maps to this act." },
 
+  "docRejectAggregateTooLarge": "These files come to {total} together, and a request can carry {limit}.",
+  "@docRejectAggregateTooLarge": {
+    "description": "NPR-1 — the create route caps a request's documents in aggregate, not per file. States both numbers because the remedy depends on the gap: drop a file, or buy a larger tier.",
+    "placeholders": {
+      "total": { "type": "String", "example": "22.4 MB" },
+      "limit": { "type": "String", "example": "15.0 MB" }
+    }
+  },
+
+  "docUploadLimitUpgradeTitle": "Need more room?",
+  "@docUploadLimitUpgradeTitle": { "description": "NPR-1 — heading for the paid aggregate upload-limit upgrade. Asks rather than announces: declining is a normal answer." },
+
+  "docUploadLimitUpgradeOption": "Raise the limit to {limit} — {price}",
+  "@docUploadLimitUpgradeOption": {
+    "description": "NPR-1 — one server-offered tier. Both numbers come from GET upload-limit/payment-status; neither is computed here.",
+    "placeholders": {
+      "limit": { "type": "String", "example": "25.0 MB" },
+      "price": { "type": "String", "example": "PHP 50" }
+    }
+  },
+
+  "docUploadLimitInsufficientBalance": "Your wallet has {balance}. Top it up to buy this, or send fewer files for now.",
+  "@docUploadLimitInsufficientBalance": {
+    "description": "NPR-1 — shown instead of a pay control the server would refuse. Names the real balance and both ways forward.",
+    "placeholders": { "balance": { "type": "String", "example": "PHP 20" } }
+  },
+
+  "docUploadLimitPaid": "Your upload limit is now {limit}. It applies to the request you send next.",
+  "@docUploadLimitPaid": {
+    "description": "NPR-1 — after a succeeded wallet debit. Says when it takes effect, because the payment is consumed on create rather than immediately.",
+    "placeholders": { "limit": { "type": "String", "example": "25.0 MB" } }
+  },
+
+  "reqRecordingTitle": "Should this session be recorded?",
+  "@reqRecordingTitle": { "description": "NPR-1 — clientRecordingRequested on CreateDocumentReviewRequestSchema, asked only for a video session. The answer is sent explicitly; an unanswered question is never sent as 'no'." },
+
+  "reqRecordingIntro": "Your notary keeps any recording. You can ask for one, or go ahead without it — either way your notarisation is just as valid.",
+  "@reqRecordingIntro": { "description": "NPR-1 — says who holds the recording and that declining costs the client nothing, so the question does not read as a condition of being notarised. Developer-authored pending the Copy Deck." },
+
+  "reqRecordingYes": "Yes, please record it",
+  "@reqRecordingYes": { "description": "NPR-1 — clientRecordingRequested: true." },
+
+  "reqRecordingNo": "No, don't record it",
+  "@reqRecordingNo": { "description": "NPR-1 — clientRecordingRequested: false, sent explicitly rather than omitted." },
+
+  "reqRecordingNeeded": "Choose whether this session should be recorded to continue.",
+  "@reqRecordingNeeded": { "description": "NPR-1 / SF-08 — why Continue is disabled on the mode step once an online session is chosen and the recording question is unanswered." },
+
+  "reqReviewRecording": "Recording",
+  "@reqReviewRecording": { "description": "NPR-1 — the review row for the recording preference, so the client sees the answer they are about to send." },
+
+  "reqReviewRecordingYes": "You asked for a recording",
+  "@reqReviewRecordingYes": { "description": "NPR-1 — review value for clientRecordingRequested: true. A sentence rather than \"Yes\", because the row is read on its own by a screen reader." },
+
+  "reqReviewRecordingNo": "No recording requested",
+  "@reqReviewRecordingNo": { "description": "NPR-1 — review value for clientRecordingRequested: false." },
+
+  "reqReviewRecordingNotApplicable": "Not recorded — this is an in-person session",
+  "@reqReviewRecordingNotApplicable": { "description": "NPR-1 — an in-person session has no video meeting to record, so the row states the fact rather than showing a preference the server will ignore." },
+
   "reqModeTitle": "How would you like to meet your notary?",
   "@reqModeTitle": { "description": "REQ-1 / FR-REQ-01 — the session-mode step." },
 

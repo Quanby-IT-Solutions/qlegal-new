@@ -3126,6 +3126,90 @@ abstract class AppL10n {
   /// **'Use this when the person receiving the document asked for a witness rather than a notarization.'**
   String get reqActWitnessDifference;
 
+  /// NPR-1 — the create route caps a request's documents in aggregate, not per file. States both numbers because the remedy depends on the gap: drop a file, or buy a larger tier.
+  ///
+  /// In en, this message translates to:
+  /// **'These files come to {total} together, and a request can carry {limit}.'**
+  String docRejectAggregateTooLarge(String total, String limit);
+
+  /// NPR-1 — heading for the paid aggregate upload-limit upgrade. Asks rather than announces: declining is a normal answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Need more room?'**
+  String get docUploadLimitUpgradeTitle;
+
+  /// NPR-1 — one server-offered tier. Both numbers come from GET upload-limit/payment-status; neither is computed here.
+  ///
+  /// In en, this message translates to:
+  /// **'Raise the limit to {limit} — {price}'**
+  String docUploadLimitUpgradeOption(String limit, String price);
+
+  /// NPR-1 — shown instead of a pay control the server would refuse. Names the real balance and both ways forward.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet has {balance}. Top it up to buy this, or send fewer files for now.'**
+  String docUploadLimitInsufficientBalance(String balance);
+
+  /// NPR-1 — after a succeeded wallet debit. Says when it takes effect, because the payment is consumed on create rather than immediately.
+  ///
+  /// In en, this message translates to:
+  /// **'Your upload limit is now {limit}. It applies to the request you send next.'**
+  String docUploadLimitPaid(String limit);
+
+  /// NPR-1 — clientRecordingRequested on CreateDocumentReviewRequestSchema, asked only for a video session. The answer is sent explicitly; an unanswered question is never sent as 'no'.
+  ///
+  /// In en, this message translates to:
+  /// **'Should this session be recorded?'**
+  String get reqRecordingTitle;
+
+  /// NPR-1 — says who holds the recording and that declining costs the client nothing, so the question does not read as a condition of being notarised. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary keeps any recording. You can ask for one, or go ahead without it — either way your notarisation is just as valid.'**
+  String get reqRecordingIntro;
+
+  /// NPR-1 — clientRecordingRequested: true.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, please record it'**
+  String get reqRecordingYes;
+
+  /// NPR-1 — clientRecordingRequested: false, sent explicitly rather than omitted.
+  ///
+  /// In en, this message translates to:
+  /// **'No, don\'t record it'**
+  String get reqRecordingNo;
+
+  /// NPR-1 / SF-08 — why Continue is disabled on the mode step once an online session is chosen and the recording question is unanswered.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose whether this session should be recorded to continue.'**
+  String get reqRecordingNeeded;
+
+  /// NPR-1 — the review row for the recording preference, so the client sees the answer they are about to send.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording'**
+  String get reqReviewRecording;
+
+  /// NPR-1 — review value for clientRecordingRequested: true. A sentence rather than "Yes", because the row is read on its own by a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'You asked for a recording'**
+  String get reqReviewRecordingYes;
+
+  /// NPR-1 — review value for clientRecordingRequested: false.
+  ///
+  /// In en, this message translates to:
+  /// **'No recording requested'**
+  String get reqReviewRecordingNo;
+
+  /// NPR-1 — an in-person session has no video meeting to record, so the row states the fact rather than showing a preference the server will ignore.
+  ///
+  /// In en, this message translates to:
+  /// **'Not recorded — this is an in-person session'**
+  String get reqReviewRecordingNotApplicable;
+
   /// REQ-1 / FR-REQ-01 — the session-mode step.
   ///
   /// In en, this message translates to:

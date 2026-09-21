@@ -232,66 +232,6 @@ final class RequestDocumentTypesFamily extends $Family
   String toString() => r'requestDocumentTypesProvider';
 }
 
-/// The instrument names a document may be labelled with (`WN-174`).
-///
-/// Unkeyed, because the list belongs to the platform rather than to any notary — which is
-/// the whole difference from `requestDocumentTypes` above. Failing to fetch it is not fatal:
-/// the step still offers "something else" and a free-text answer, so a user is never stuck
-/// behind a list that would not load.
-
-@ProviderFor(requestInstrumentTypes)
-const requestInstrumentTypesProvider = RequestInstrumentTypesProvider._();
-
-/// The instrument names a document may be labelled with (`WN-174`).
-///
-/// Unkeyed, because the list belongs to the platform rather than to any notary — which is
-/// the whole difference from `requestDocumentTypes` above. Failing to fetch it is not fatal:
-/// the step still offers "something else" and a free-text answer, so a user is never stuck
-/// behind a list that would not load.
-
-final class RequestInstrumentTypesProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<List<String>>,
-          List<String>,
-          FutureOr<List<String>>
-        >
-    with $FutureModifier<List<String>>, $FutureProvider<List<String>> {
-  /// The instrument names a document may be labelled with (`WN-174`).
-  ///
-  /// Unkeyed, because the list belongs to the platform rather than to any notary — which is
-  /// the whole difference from `requestDocumentTypes` above. Failing to fetch it is not fatal:
-  /// the step still offers "something else" and a free-text answer, so a user is never stuck
-  /// behind a list that would not load.
-  const RequestInstrumentTypesProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'requestInstrumentTypesProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$requestInstrumentTypesHash();
-
-  @$internal
-  @override
-  $FutureProviderElement<List<String>> $createElement(
-    $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<List<String>> create(Ref ref) {
-    return requestInstrumentTypes(ref);
-  }
-}
-
-String _$requestInstrumentTypesHash() =>
-    r'7f8145729d78a2789eaeb4289b479e03de20112b';
-
 /// Submits the wizard, once (WIR-14, FR-REQ-02).
 ///
 /// The key is written to the draft **before** the request is sent, so an app killed
@@ -335,7 +275,7 @@ final class RequestSubmissionControllerProvider
 }
 
 String _$requestSubmissionControllerHash() =>
-    r'af27fc35a546aa718cc38c586b3d2723251be7bc';
+    r'c30850c8338ce44c9b32d5a7e408828bcf3ebbe2';
 
 /// Submits the wizard, once (WIR-14, FR-REQ-02).
 ///

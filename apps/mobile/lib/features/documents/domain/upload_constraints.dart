@@ -20,6 +20,14 @@ enum UploadRejection {
   /// Its own reason because "0 bytes" is not "too large" and telling the user to try a
   /// smaller file would send them to fix the wrong thing.
   empty,
+
+  /// The files together exceed the request's aggregate cap (NPR-1).
+  ///
+  /// **Its own reason because it has its own remedy.** [tooLarge] is one file the server
+  /// will never accept; this is a set of files the server *would* accept on a larger tier,
+  /// which the client may buy. Telling someone to find a smaller file when they could raise
+  /// the cap sends them to fix the wrong thing.
+  aggregateTooLarge,
 }
 
 /// What may be uploaded, and how the limit is stated (FR-DOC-03, AC 3).
@@ -40,13 +48,24 @@ enum UploadRejection {
 /// configured** — never a Developer guess, because a stated limit is a promise about what
 /// will work.
 class UploadConstraints {
-  const UploadConstraints({this.maxBytes});
+  const UploadConstraints({this.maxBytes, this.aggregateMaxBytes});
 
   /// Open item #8 unanswered: no size is stated and none is enforced client-side. The
   /// server still rejects at its own ceiling, which is the honest fallback.
-  const UploadConstraints.undecided() : maxBytes = null;
+  const UploadConstraints.undecided()
+    : maxBytes = null,
+      aggregateMaxBytes = null;
 
   final int? maxBytes;
+
+  /// The request's **aggregate** cap, from the server (NPR-1).
+  ///
+  /// **Separate from [maxBytes], because they are different questions.** Open item #8 still
+  /// owns the per-file ceiling and is still unanswered. This one the server does answer —
+  /// `GET /document-review-requests/upload-limit/payment-status` reports it, it is what the
+  /// create route enforces, and it is the one the client may pay to raise. Null while the
+  /// status has not been read, which refuses nothing.
+  final int? aggregateMaxBytes;
 
   bool get statesALimit => maxBytes != null;
 
@@ -84,5 +103,17 @@ class UploadConstraints {
     final int? limit = maxBytes;
     if (limit != null && sizeBytes > limit) return UploadRejection.tooLarge;
     return null;
+  }
+
+  /// Checks the whole set against the request's aggregate cap (NPR-1).
+  ///
+  /// **The set, not each file.** The server caps the request, so three files of six
+  /// megabytes each pass [reject] one at a time and are refused together — which is
+  /// exactly the case the paid upgrade exists for, and exactly the one a per-file check
+  /// cannot see.
+  UploadRejection? rejectTotal(int totalBytes) {
+    final int? limit = aggregateMaxBytes;
+    if (limit == null || totalBytes <= limit) return null;
+    return UploadRejection.aggregateTooLarge;
   }
 }

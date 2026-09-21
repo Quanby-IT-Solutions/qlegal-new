@@ -83,7 +83,7 @@ void main() {
       );
     });
 
-    testWidgets('with a document but no instrument, it asks for the instrument', (
+    testWidgets('a document on its own unlocks the step (NPR-1)', (
       WidgetTester tester,
     ) async {
       final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
@@ -98,9 +98,53 @@ void main() {
         ),
       );
 
+      // The step used to also demand an instrument. `documents[].documentType` is
+      // optional on the create contract and the ENP sets it at quote time, so there is
+      // nothing left for the client to answer here.
+      final QButton button = await buttonLabelled(tester, l10n.commonContinue);
+      expect(button.onPressed, isNotNull);
+      expect(button.disabledReason, isNull);
+    });
+
+    testWidgets('an online session must answer the recording question (NPR-1)', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        wizard(
+          step: RequestStep.mode,
+          draft: const RequestDraft(
+            documentId: 'doc-1',
+            bookingDocumentIds: <String>['file-1'],
+            mode: SessionMode.remote,
+          ),
+        ),
+      );
+
       final QButton button = await buttonLabelled(tester, l10n.commonContinue);
       expect(button.onPressed, isNull);
-      expect(button.disabledReason, l10n.reqInstrumentNeeded);
+      expect(button.disabledReason, l10n.reqRecordingNeeded);
+    });
+
+    testWidgets('an in-person session has no recording question to answer', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        wizard(
+          step: RequestStep.mode,
+          draft: const RequestDraft(
+            documentId: 'doc-1',
+            bookingDocumentIds: <String>['file-1'],
+            mode: SessionMode.inPerson,
+          ),
+        ),
+      );
+
+      final QButton button = await buttonLabelled(tester, l10n.commonContinue);
+      expect(button.onPressed, isNotNull);
+      expect(button.disabledReason, isNull);
+      expect(find.text(l10n.reqRecordingTitle), findsNothing);
     });
   });
 
@@ -112,12 +156,11 @@ void main() {
       await tester.pumpWidget(
         wizard(
           step: RequestStep.review,
-          // A document and an instrument, but no act and no mode: "the instrument is
-          // missing" would be a false explanation here.
+          // A document but no mode: naming any single earlier answer would be a false
+          // explanation, because more than one can be outstanding.
           draft: const RequestDraft(
             documentId: 'doc-1',
             documentTitle: 'Deed of Sale',
-            documentType: 'Deed of Sale',
             bookingDocumentIds: <String>['file-1'],
           ),
         ),
@@ -138,8 +181,8 @@ void main() {
           draft: const RequestDraft(
             documentId: 'doc-1',
             documentTitle: 'Deed of Sale',
-            documentType: 'Deed of Sale',
             mode: SessionMode.remote,
+            clientRecordingRequested: false,
             bookingDocumentIds: <String>['file-1'],
           ),
         ),
@@ -171,19 +214,20 @@ void main() {
       );
     });
 
-    testWidgets('and with the document added but no instrument', (
+    testWidgets('and the online session asking about recording (NPR-1)', (
       WidgetTester tester,
     ) async {
       await SnapshotHarness.verify(
         tester,
-        name: 'req-1/document-needs-instrument',
+        name: 'req-1/mode-needs-recording-answer',
         chrome: PumpChrome.page,
         builder: (BuildContext context) => RequestWizardScreen(
-          step: RequestStep.document,
+          step: RequestStep.mode,
           draft: const RequestDraft(
             documentId: 'doc-1',
             documentTitle: 'Deed of Sale',
             bookingDocumentIds: <String>['file-1'],
+            mode: SessionMode.remote,
           ),
           onBack: () {},
           onDraftChanged: (RequestDraft _) {},

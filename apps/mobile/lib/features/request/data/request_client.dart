@@ -5,6 +5,7 @@ import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/marketplace_offer.dart';
+import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 
 /// One thing this notary will notarise, and what they charge for it.
@@ -660,11 +661,15 @@ class HttpRequestClient implements RequestClient {
     if (draft.bookingDocumentIds.isEmpty) {
       throw FailureMapper.of(FailureKind.validation);
     }
-    final String documentType = (draft.documentType ?? '').trim();
-    if (documentType.isEmpty) {
-      // `documents[].documentType` is required, and it is what groups the files into the
-      // instrument the ENP quotes for. Refused here in terms the wizard can explain rather
-      // than as a server validation error the user cannot act on (`WN-076`).
+    // **No client-supplied `documentType` guard any more** (NPR-1). It used to refuse a
+    // draft without one, which made a marketplace client classify their own instrument
+    // before the request could leave the phone. The create contract marks the field
+    // optional and says the ENP sets it at quote time, so there is nothing to refuse.
+    final SessionMode? mode = draft.mode;
+    if (mode != null && !mode.isPrincipalSelectable) {
+      // A restored draft from a build that offered Hybrid. Refused here rather than sent:
+      // neither surface offers it as a booking choice today, and silently submitting one
+      // would put a request into a mode the client was never shown.
       throw FailureMapper.of(FailureKind.validation);
     }
 
@@ -677,10 +682,18 @@ class HttpRequestClient implements RequestClient {
     final Response<Object?> response = await _dio.post<Object?>(
       reviewRequestsEndpoint,
       data: <String, Object?>{
-        'title': title.isEmpty ? documentType : title,
+        // `title` is required and bounded 1..255. The document's own name is the only
+        // thing left to use now that no instrument is collected; a nameless upload falls
+        // back to its file id rather than to a classification nobody made.
+        'title': title.isEmpty ? (draft.documentId ?? '') : title,
         if ((draft.note ?? '').trim().isNotEmpty) 'note': draft.note!.trim(),
-        if (draft.mode != null) 'sessionMode': draft.mode!.wireName,
+        if (mode != null) 'sessionMode': mode.wireName,
         'appointmentPurpose': 'notarization',
+        // **Always sent, never omitted** (NPR-1). `clientRecordingRequested` decides
+        // whether the REN room is recorded; leaving it out would let the server default
+        // stand in for an answer the client gave. An in-person request sends `false`,
+        // which is the same rule web applies inline on its principal upload form.
+        'clientRecordingRequested': draft.recordingPreferenceToSend,
         // Empty deliberately: the comment on the field calls it legacy and says the ENP
         // sets services at quote time. The web client sends it empty for the same reason.
         'documentTypeIds': const <String>[],
@@ -689,9 +702,16 @@ class HttpRequestClient implements RequestClient {
             <String, Object?>{
               'fileObjectId': id,
               if (title.isNotEmpty) 'displayName': title,
-              'documentType': documentType,
+              // **`documentType` is absent, not empty** (NPR-1). The ENP sets it when they
+              // send the quote. Sending a client-chosen value here is what made mobile ask
+              // the question at all, and the answer was overwritten at quote time anyway.
             },
         ],
+        // **Consumed on create, so it travels with the request** (NPR-1). A succeeded
+        // upload-limit upgrade the client has already paid for would otherwise be lost
+        // between paying and submitting.
+        if ((draft.uploadLimitPaymentIntentId ?? '').isNotEmpty)
+          'uploadLimitPaymentIntentId': draft.uploadLimitPaymentIntentId,
         // The client suggests no times. Scheduling is the ENP's, at quote time.
         'proposedSlots': const <String>[],
         // **Sent only when an invitation named one.** A booking invite carries an ENP, and

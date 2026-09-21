@@ -15,8 +15,16 @@ import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/features/request/data/notary_directory.dart';
 import 'package:mobile/features/request/data/request_client.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/onboarding/domain/invitation_context.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
+import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/documents/data/document_intake.dart';
+import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
@@ -76,21 +84,6 @@ Future<List<RequestDocumentType>> requestDocumentTypes(
   return ref.read(requestClientProvider).documentTypes(enpId);
 }
 
-/// The instrument names a document may be labelled with (`WN-174`).
-///
-/// Unkeyed, because the list belongs to the platform rather than to any notary — which is
-/// the whole difference from `requestDocumentTypes` above. Failing to fetch it is not fatal:
-/// the step still offers "something else" and a free-text answer, so a user is never stuck
-/// behind a list that would not load.
-@riverpod
-Future<List<String>> requestInstrumentTypes(Ref ref) async {
-  try {
-    return await ref.read(requestClientProvider).instrumentTypes();
-  } on Object {
-    return const <String>[];
-  }
-}
-
 /// Submits the wizard, once (WIR-14, FR-REQ-02).
 ///
 /// The key is written to the draft **before** the request is sent, so an app killed
@@ -128,10 +121,23 @@ class RequestSubmissionController extends _$RequestSubmissionController {
     // The draft write is inside the guard with the submission: a vault that refuses must
     // surface as a failed submission the user can retry, not as a spinner that never ends.
     state = await AsyncValue.guard<SubmittedRequest?>(() async {
+      // **The upload-limit payment is claimed from the server, at the moment it is
+      // consumed** (NPR-1). It is not cached on the draft: the succeeded intent lives on
+      // the server, `payment-status` reports it, and reading it here means an app killed
+      // between paying and submitting still claims the upgrade the client paid for.
+      //
+      // `consumableIntentId` is null unless the server says the payment succeeded, so an
+      // abandoned checkout is never claimed — and the status read failing leaves the field
+      // absent rather than failing the submission.
+      final String? paidUploadLimitIntentId = (await ref.read(
+        uploadLimitStatusProvider.future,
+      )).consumableIntentId;
+
       final RequestDraft marked = draft.copyWith(
         idempotencyKey:
             draft.idempotencyKey ?? RequestDraft.newIdempotencyKey(),
         wasSubmitted: true,
+        uploadLimitPaymentIntentId: paidUploadLimitIntentId,
       );
       await ref.read(requestDraftControllerProvider.notifier).record(marked);
       return ref.read(requestClientProvider).submit(marked);
@@ -211,11 +217,41 @@ class RequestStepController extends _$RequestStepController {
 }
 
 /// REQ-1's route — the destination ONB-3's `notarize` intent has pointed at since ONB-10.
+///
+/// **The KYC gate lives here, not on the button that happened to open it** (NPR-1).
+///
+/// Home already refused an unverified user who tapped "Start notarization", but Home is one
+/// of several ways in: a `notarize` deep link, a restored draft, a booking invitation and
+/// the router's own resume all land on `/request/new` without passing that check. Web does
+/// not gate the entry point either — its principal upload form renders
+/// `ProfileKycRequiredCard` *instead of the form*, so every path to the form is covered by
+/// one rule. Putting the gate on the route does the same thing here: a new entry path
+/// cannot forget it, because there is nothing to remember.
 class RequestWizardRoute extends ConsumerWidget {
   const RequestWizardRoute({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<UserProfile?> profile = ref.watch(currentProfileProvider);
+
+    // **Waiting is not "unverified".** The profile is fetched, and refusing while the
+    // answer is still in flight would send a verified user to redo their ID every time
+    // they opened the wizard on a slow connection.
+    if (profile.isLoading && !profile.hasValue) {
+      return Scaffold(body: QLoadingView.standard(context));
+    }
+
+    final bool isVerified =
+        profile.value?.identityStatus.isVerified ?? false;
+    if (!isVerified) {
+      return _RequestVerificationGate(
+        // A failed profile fetch is not a verdict either. It reads as unverified — the
+        // safe direction — but the screen offers a retry rather than only the ID flow, so
+        // a verified user on a bad connection is not marched back through onboarding.
+        onRetry: () => ref.invalidate(currentProfileProvider),
+      );
+    }
+
     final AsyncValue<RequestDraft> draft = ref.watch(
       requestDraftControllerProvider,
     );
@@ -263,12 +299,6 @@ class RequestWizardRoute extends ConsumerWidget {
         return Scaffold(
           body: RequestWizardScreen(
             isSubmitting: submission.isLoading,
-            instrumentTypes:
-                ref.watch(requestInstrumentTypesProvider).value ??
-                const <String>[],
-            onDocumentTypeChosen: (String type) => ref
-                .read(requestDraftControllerProvider.notifier)
-                .record(value.copyWith(documentType: type)),
             // **DOC-1 joined to REQ-1** (`WN-170`). The upload's `fileObjectId`s are what
             // `POST /appointments` carries as `bookingDocuments`, and until this existed
             // `bookingDocumentIds` was read by the submit guard and written by nothing — so
@@ -325,6 +355,77 @@ class RequestWizardRoute extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// What an unverified client sees instead of the wizard (NPR-1, FR-NAV-05).
+///
+/// **Explains and offers, rather than refusing.** The same shape Home's
+/// [VerificationRequiredSheet] uses, and the same resume contract: the target is remembered
+/// before the user leaves, so onboarding's hand-off brings them back to the request they
+/// were trying to make rather than to the home screen.
+class _RequestVerificationGate extends ConsumerWidget {
+  const _RequestVerificationGate({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  Future<void> _verify(BuildContext context, WidgetRef ref) async {
+    // ONB-11's contract, not a second implementation.
+    await ref
+        .read(interruptedActionControllerProvider.notifier)
+        .remember(
+          InterruptedAction(
+            route: IntentDestination.notarizeRoute,
+            startedAt: DateTime.now(),
+          ),
+        );
+    if (context.mounted) context.go(DeferredVerification.entryStep.route);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return Scaffold(
+      body: SafeArea(
+        child: QFormLayout(
+          primaryAction: QButton.primary(
+            label: l10n.verifyNeededAction,
+            onPressed: () => unawaited(_verify(context, ref)),
+            analyticsAction: 'request_verification_start',
+          ),
+          children: <Widget>[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: QBackControl(
+                label: l10n.commonBack,
+                onPressed: () => context.go(AppRoutes.home),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              l10n.verifyNeededTitle,
+              style: theme.textTheme.headlineMedium,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              l10n.verifyNeededBody,
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            // SF-26 — never one way out. A profile that failed to load looks exactly like
+            // an unverified one from here, and this is how a verified user on a bad
+            // connection gets their real answer without redoing their ID.
+            QButton.secondary(
+              label: l10n.commonRefresh,
+              onPressed: onRetry,
+              analyticsAction: 'request_verification_retry',
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

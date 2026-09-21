@@ -34,8 +34,10 @@ void main() {
   final RequestDraft filled = RequestDraft(
     documentId: 'doc-1',
     documentTitle: 'Deed of Sale.pdf',
-    documentType: 'Deed of Sale',
     mode: SessionMode.remote,
+    // NPR-1 — a remote request is only complete once the recording question is answered.
+    // No `documentType`: the ENP sets that when it sends the quote.
+    clientRecordingRequested: false,
     notaryId: 'n-1',
     notaryName: 'Atty. Maria Santos',
     scheduledAt: DateTime.utc(2026, 9, 1, 6),
@@ -243,8 +245,13 @@ void main() {
       await tester.pumpWidget(
         wizard(
           step: RequestStep.review,
-          // Incomplete: no instrument, so there is nothing to ask a notary for.
-          draft: filled.copyWith(documentType: ''),
+          // Incomplete: no session mode, so there is nothing to ask a notary for.
+          // (It used to be a missing instrument; the ENP owns that now — NPR-1.)
+          draft: RequestDraft(
+            documentId: filled.documentId,
+            documentTitle: filled.documentTitle,
+            bookingDocumentIds: filled.bookingDocumentIds,
+          ),
           onConfirm: () => confirmed++,
         ),
       );
@@ -266,12 +273,13 @@ void main() {
       expect(confirmed, 0);
     });
 
-    testWidgets('saying what the document is unlocks it', (
+    testWidgets('a document, a mode and a recording answer unlock it', (
       WidgetTester tester,
     ) async {
-      // **The instrument, not the notary's price list** (`WN-174`). The gate used to be
-      // `documentTypeIds`, which this flow no longer collects — leaving the button dead on
-      // every request.
+      // **What the client actually owns** (NPR-1). The gate was once `documentTypeIds`
+      // (the notary's priced catalogue, never collected here) and then the instrument
+      // (the ENP's to set at quote time). What is left is the client's own circumstance:
+      // a file, how they want to meet, and whether to record it.
       int confirmed = 0;
       await tester.pumpWidget(
         wizard(
@@ -338,31 +346,69 @@ void main() {
       expect(const RequestDraft().firstIncomplete, RequestStep.document);
       expect(
         const RequestDraft(documentId: 'd').firstIncomplete,
-        RequestStep.document,
-        reason: 'a file without an instrument has not finished the first step',
+        RequestStep.mode,
+        reason: 'a file is the whole of the first step now (NPR-1)',
       );
       expect(
         const RequestDraft(
           documentId: 'd',
-          documentType: 'Deed of Sale',
+          mode: SessionMode.remote,
         ).firstIncomplete,
         RequestStep.mode,
+        reason: 'an online session still owes a recording answer',
+      );
+      expect(
+        const RequestDraft(
+          documentId: 'd',
+          mode: SessionMode.inPerson,
+        ).firstIncomplete,
+        RequestStep.review,
+        reason: 'an in-person session has no recording question',
       );
       expect(filled.firstIncomplete, RequestStep.review);
       expect(filled.isReadyForReview, isTrue);
     });
 
-    test('a document with no instrument is not ready to send', () {
-      // `documents[].documentType` is required by the create contract, so a file alone is
-      // half an answer — and being told so at submit, three steps later, is the trap
-      // `WN-076` describes (`WN-174`).
+    test('a file alone finishes the document step (NPR-1)', () {
+      // `documents[].documentType` is optional on the create contract and the ENP sets it
+      // at quote time, so a marketplace client is never asked to classify their own
+      // instrument. Requiring it here is what made web and mobile disagree.
       const RequestDraft fileOnly = RequestDraft(documentId: 'file_1');
-      expect(fileOnly.isComplete(RequestStep.document), isFalse);
+      expect(fileOnly.isComplete(RequestStep.document), isTrue);
+    });
+
+    test('a mode the client may not pick does not complete the step (NPR-1)', () {
+      // A draft written by a build that offered Hybrid restores with it. Hybrid is still a
+      // valid server mode, but neither surface offers it as a booking choice today.
+      const RequestDraft hybrid = RequestDraft(
+        documentId: 'file_1',
+        mode: SessionMode.hybrid,
+        clientRecordingRequested: true,
+      );
+      expect(hybrid.isComplete(RequestStep.mode), isFalse);
+      expect(hybrid.isReadyForReview, isFalse);
+    });
+
+    test('the recording preference sent follows the mode (NPR-1)', () {
+      const RequestDraft remote = RequestDraft(
+        documentId: 'file_1',
+        mode: SessionMode.remote,
+        clientRecordingRequested: true,
+      );
+      expect(remote.recordingPreferenceToSend, isTrue);
       expect(
-        fileOnly
-            .copyWith(documentType: 'Deed of Sale')
-            .isComplete(RequestStep.document),
-        isTrue,
+        remote.copyWith(clientRecordingRequested: false)
+            .recordingPreferenceToSend,
+        isFalse,
+      );
+      // An in-person session cannot be recorded, whatever is stored on the draft.
+      expect(
+        const RequestDraft(
+          documentId: 'file_1',
+          mode: SessionMode.inPerson,
+          clientRecordingRequested: true,
+        ).recordingPreferenceToSend,
+        isFalse,
       );
     });
 
@@ -406,11 +452,11 @@ void main() {
         confirmed,
         isTrue,
         reason:
-            'a draft with a document, an instrument, an act and a mode is complete',
+            'a draft with a document, a mode and a recording answer is complete',
       );
     });
 
-    testWidgets('a draft missing its instrument cannot be sent', (
+    testWidgets('a draft missing its session mode cannot be sent', (
       WidgetTester tester,
     ) async {
       final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
@@ -418,7 +464,11 @@ void main() {
       await tester.pumpWidget(
         wizard(
           step: RequestStep.review,
-          draft: filled.copyWith(documentType: ''),
+          draft: RequestDraft(
+            documentId: filled.documentId,
+            documentTitle: filled.documentTitle,
+            bookingDocumentIds: filled.bookingDocumentIds,
+          ),
           onConfirm: () => confirmed = true,
         ),
       );

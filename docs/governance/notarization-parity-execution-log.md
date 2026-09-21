@@ -68,3 +68,52 @@ Ticket execution follows the dependency order in `docs/align-tickets.md`. Each t
 4. NPR-4 and NPR-5 own no gap rows. That matches the audit: mobile already implements session, signing, delivery, and verification, and those tickets are proof-and-verify work rather than missing-capability work.
 5. Ratings are a gap on *both* clients at this baseline. Dev's `client-notary-ratings.ts` is browser-local and was not integrated by NPF-1; the manifest records that web must migrate to the shared mutation before parity is claimed.
 6. `scripts/governance/` and root `docs/` are outside the repo's Prettier gate (`turbo run format` is workspace-scoped, and the existing `build-rtm.mjs` and `D-20-rtm.md` are likewise unformatted). The new files match their siblings' style; the generated matrix is byte-stable and asserted by test.
+
+## NPR-1 — Align document intake, upload, and open-pool/direct-ENP request creation
+
+- Status: PASS
+- Dependencies: NPF-2 (commit `9b885b179`); existing DOC-1/REQ-1 (present and green at baseline)
+- Manifest: three `gap` rows closed — `review.kyc_required`, `review.upload_limit_payment_due`, `review.intake_ready` are now `implemented`. 30 gaps → 27 (NPR-2 5, NPR-3 6, NPR-6 17).
+- Shared contract: PASS (35 suites / 300 tests)
+- Web: PASS (201 suites / 745 tests; full typecheck clean; production build completed with the expected route manifest)
+- Mobile: PASS (2,569 tests, up from 2,546; `dart analyze lib test` clean)
+- Mobile gates: PASS — `gate:l10n` (1,061 messages, 0 untranslated), `gate:strings` (0 new hard-coded strings), `gate:analyze`, `gate:a11y`, `gate:design`, `gate:readability`, `gate:analytics` all exit 0 with zero new violations
+- Browser QA: PASS — `.omo/evidence/npr-1/visual-qa/`
+- Backend: untouched by this ticket
+
+### The one decision worth recording
+
+The rule "Hybrid is hidden from the principal" lived in **web-local TypeScript** — a commented-out
+entry in `apps/web/features/document-review/lib/constants.ts`. Transcribing that comment into
+Flutter would have created a second copy of a product decision with no shared source, which is
+precisely the drift NPQ-1 exists to catch.
+
+The root-cause fix moves the decision into the shared contract as
+`PRINCIPAL_SELECTABLE_SESSION_MODES`. Web now derives its option table from it, and mobile
+transcribes that one constant with a comment naming it — the repository's established
+convention for Flutter, which cannot import TypeScript. Re-enabling Hybrid on both surfaces is
+now a one-line change in the contract rather than two edits that can disagree.
+
+### Acceptance criteria evidence
+
+1. **Marketplace submission carries no forced ENP, no client-selected document type, no invented schedule.** `documents[].documentType` is gone from the payload, from the wizard, and from the completion rule. `wir14_test` asserts every document map omits the key; `npr1_intake_parity_test` asserts a file alone completes the document step. `enpId` and `proposedSlots` behaviour is unchanged and still asserted.
+2. **A valid direct-ENP invite includes only the authorized target.** `enpId` is sent only when an invitation named one (`wir14_test` — "an invitation that names a notary still sends one"). Invite context survives sign-in through the existing `InvitationContext`, which this ticket did not need to change.
+3. **Firm clients get the same restriction.** The restriction is the *server's*: `assertSameFirmOrIndependent` refuses an out-of-firm ENP on create, and `filterOpenPoolByFirm` scopes a firm client's open request to that firm's ENPs. Mobile inherits it by sending no `enpId`. Web's firm notary picker is a presentation affordance over the same server rule, not a second authority — no outcome is removed on mobile.
+4. **KYC blocks creation on every entry path and resumes the target.** The gate moved from Home's button to `RequestWizardRoute` itself, so a deep link, a restored draft, an invitation and the router's own resume are all covered by construction. `npr1_kyc_gate_test` proves both branches: all four non-verified `IdentityStatus` values are refused with the explanation and the real flow, `verified` is let through, an unresolved profile shows loading rather than a refusal, and a failed fetch refuses *with a retry* so a bad connection cannot march a verified user back through onboarding. The resume uses ONB-11's `InterruptedAction`, not a second implementation.
+5. **Accepted input, conversion, scan state, stored MIME type, display name, and title match the contract without asking for legal classification.** Unchanged except that the title now falls back to the file id rather than to an instrument nobody chose.
+6. **Only Remote and In-person are offered.** Browser QA reports `hybridOffered: false` at 1440×1100 and 390×844. Mobile iterates `SessionMode.principalSelectable`, and a restored Hybrid draft cannot complete the mode step or reach the network (`npr1_intake_parity_test`, `wir14_test`).
+7. **`clientRecordingRequested` is explicit.** Always sent, never omitted. Null means "not yet asked" and blocks Continue; `false` is a declined recording and is sent as such. An in-person request sends `false` whatever is stored. Proven on mobile by unit and widget tests, and in the browser for web.
+8. **The upload-limit upgrade reads authority and submits once.** New `UploadLimitClient`, `UploadLimitStatus`, and an aggregate `rejectTotal` check that refuses the set *before* a byte is sent. Tiers, prices, and the wallet balance are all the server's; an unaffordable tier shows the funding path instead of a debit the server would refuse. The succeeded intent is read from the server at submit time rather than cached on the draft, so an app killed between paying and submitting still claims the upgrade — and `consumableIntentId` is null unless the server reports `paid`, so an abandoned attempt is never claimed.
+9. **Interrupted upload** — unchanged: `UploadManager` still pauses offline and resumes, bounded by `maxAttempts`.
+10. **Submission timeout/restart** — unchanged: the idempotency key is written before the request is sent and `_findExisting` reconciles on `fileObjectId`.
+11. **Success refreshes the list** — unchanged: `documentListControllerProvider.refresh()` after a created request.
+12. **Equivalent input normalizes equivalently.** The remaining payload differences are gone: both surfaces now send no client `documentType`, an explicit recording preference, a principal-selectable mode only, and the same optional `uploadLimitPaymentIntentId`.
+
+### Running notes
+
+1. `wn234_dialog_lifetime_test.dart` was deleted with its subject. It tested the instrument-naming dialog, which this ticket removes. **The WN-234 controller-lifetime guard now has no surviving test**: `_DeclineReasonDialog` in `request_wizard_route.dart` still has the same shape and is uncovered. NPR-2 owns the quote/decline surface and should restore the guard there.
+2. `wn242_tablet_width_test.dart` caught a stale exemption, correctly. `request_wizard_route.dart` was exempt from the column cap because its only capped-width content was a dialog's field; the KYC gate this ticket added is a full page using `QFormLayout`, so the file came off the list.
+3. `q_button_disabled_reason_test.dart` caught an SF-08 violation in the new upgrade control. Fixed at the root: the only reason that button goes quiet is a debit in flight, so it carries `isLoading` + `loadingLabel` rather than a disabled state with a reason bolted on.
+4. Three mobile gates report that baselined entries *shrank* and invite tightening. They exit 0 and none of the shrinkage is NPR-1's — it comes from the unrelated mobile rebrand work sitting uncommitted in the tree. Tightening now would bake that unfinished work into the baseline, so it was left alone.
+5. The Chrome extension was not connected, so browser QA ran headlessly through the repository's own Playwright. The two recorded requests — the shell's `auth/get-session` against an absent backend, and the Google Analytics beacon aborting on teardown — are environmental; the component under test issues no requests of its own.
+6. Backend typecheck remains red on `document-upload-limit-payment.service.ts`. This is pre-existing debt recorded under NPF-1 note 9; `git status apps/backend` is empty for this ticket.

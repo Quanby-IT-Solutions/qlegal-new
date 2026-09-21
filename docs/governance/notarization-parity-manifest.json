@@ -600,8 +600,8 @@
 			"refreshTriggers": ["manual_refresh", "foreground_resume"],
 			"resumeTarget": "web /upload-document · mobile /request/new",
 			"recovery": "Start or resume the real KYC flow; on success return to the originally requested target rather than the home screen.",
-			"implementationStatus": "gap",
-			"followUpTicket": "NPR-1",
+			"implementationStatus": "implemented",
+			"followUpTicket": null,
 			"platformException": null
 		},
 		{
@@ -620,8 +620,8 @@
 			"refreshTriggers": ["document_review_upload_limit_payment_updated", "manual_refresh"],
 			"resumeTarget": "web /upload-document · mobile /request/new",
 			"recovery": "Re-read the authoritative limit and payment status before retrying; submit the succeeded uploadLimitPaymentIntentId exactly once.",
-			"implementationStatus": "gap",
-			"followUpTicket": "NPR-1",
+			"implementationStatus": "implemented",
+			"followUpTicket": null,
 			"platformException": null
 		},
 		{
@@ -660,8 +660,8 @@
 			"refreshTriggers": ["manual_refresh", "foreground_resume"],
 			"resumeTarget": "web /upload-document · mobile /request/new",
 			"recovery": "The encrypted draft survives back navigation, backgrounding, and process death without leaking across accounts. A submit timeout reconciles to the existing request or creates exactly one.",
-			"implementationStatus": "gap",
-			"followUpTicket": "NPR-1",
+			"implementationStatus": "implemented",
+			"followUpTicket": null,
 			"platformException": null
 		},
 		{

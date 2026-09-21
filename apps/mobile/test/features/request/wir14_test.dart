@@ -99,15 +99,20 @@ Dio shellLike(HttpClientAdapter a) {
 
 RequestDraft completeDraft({
   String? notaryId,
-  String? documentType = 'Deed of Sale',
+  SessionMode? mode = SessionMode.remote,
+  bool? clientRecordingRequested = false,
+  String? uploadLimitPaymentIntentId,
   List<String> files = const <String>['file-1'],
   String? key,
   bool wasSubmitted = false,
 }) => RequestDraft(
   documentId: 'doc-1',
   documentTitle: 'Deed of Sale',
-  documentType: documentType,
-  mode: SessionMode.remote,
+  // **No `documentType`** (NPR-1). The ENP sets it when it sends the quote; a marketplace
+  // client is never asked to classify their own instrument.
+  mode: mode,
+  clientRecordingRequested: clientRecordingRequested,
+  uploadLimitPaymentIntentId: uploadLimitPaymentIntentId,
   // **No notary by default** (`WN-174`). A client does not choose one: the documents go to
   // the open pool and an ENP claims them. The parameter remains because a booking invite
   // legitimately arrives naming an ENP.
@@ -185,12 +190,24 @@ void main() {
       expect(body['sessionMode'], 'remote');
       expect(body['appointmentPurpose'], 'notarization');
       expect(body['documents'], <Map<String, Object?>>[
-        <String, Object?>{
-          'fileObjectId': 'file-1',
-          'displayName': 'Deed of Sale',
-          'documentType': 'Deed of Sale',
-        },
+        <String, Object?>{'fileObjectId': 'file-1', 'displayName': 'Deed of Sale'},
       ]);
+      expect(
+        (body['documents']! as List<Object?>)
+            .cast<Map<String, Object?>>()
+            .every((Map<String, Object?> d) => !d.containsKey('documentType')),
+        isTrue,
+        reason:
+            'NPR-1 — `documents[].documentType` is "set by the ENP when sending a quote", '
+            'so the client omits it rather than sending a classification it invented',
+      );
+      // NPR-1 — always sent, so the server default never stands in for an unasked client.
+      expect(body['clientRecordingRequested'], isFalse);
+      expect(
+        body.containsKey('uploadLimitPaymentIntentId'),
+        isFalse,
+        reason: 'nothing was paid for, so nothing is claimed',
+      );
       // The ENP sets services and times at quote time; the client states neither.
       expect(body['documentTypeIds'], isEmpty);
       expect(body['proposedSlots'], isEmpty);
@@ -239,13 +256,13 @@ void main() {
     });
 
     test('an incomplete draft never reaches the network', () async {
-      // A file with no instrument is half an answer, and `documents[].documentType` is
-      // required — refused here rather than as a server validation error the user cannot
-      // act on (`WN-076`).
+      // A draft with no file has nothing to notarise, and a restored draft whose mode is
+      // one no surface offers must not be submitted behind the client's back (NPR-1).
+      // Refused here rather than as a server validation error the user cannot act on
+      // (`WN-076`).
       for (final RequestDraft draft in <RequestDraft>[
         completeDraft(files: const <String>[]),
-        completeDraft(documentType: null),
-        completeDraft(documentType: '   '),
+        completeDraft(mode: SessionMode.hybrid),
       ]) {
         final _Router r = _Router();
         await expectLater(
@@ -270,7 +287,6 @@ void main() {
       // that did not survive a relaunch would only ever exist when it was not needed.
       expect(restored.idempotencyKey, 'abc123');
       expect(restored.wasSubmitted, isTrue);
-      expect(restored.documentType, 'Deed of Sale');
       expect(restored.bookingDocumentIds, <String>['file-1']);
     });
 
@@ -560,20 +576,50 @@ void main() {
       );
       expect(back.bookingDocumentIds, <String>['f1', 'f2']);
       expect(back.bookingInviteToken, 'tok');
-      // The instrument and the note are what the create contract carries, and both are
-      // easy to drop when a draft is rebuilt field by field (`WN-174`).
-      expect(back.documentType, 'Deed of Sale');
       expect(back.note, 'Please hurry');
+      // NPR-1 — both are easy to drop when a draft is rebuilt field by field, and both
+      // change what the submission sends. A lost recording answer would silently decline
+      // a recording the client asked for; a lost intent id loses a payment already made.
+      expect(back.clientRecordingRequested, isFalse);
+      expect(
+        RequestDraft.fromDraftValues(
+          completeDraft(
+            clientRecordingRequested: true,
+            uploadLimitPaymentIntentId: 'pi_1',
+          ).toDraftValues(),
+        ),
+        isA<RequestDraft>()
+            .having(
+              (RequestDraft d) => d.clientRecordingRequested,
+              'clientRecordingRequested',
+              isTrue,
+            )
+            .having(
+              (RequestDraft d) => d.uploadLimitPaymentIntentId,
+              'uploadLimitPaymentIntentId',
+              'pi_1',
+            ),
+      );
+      // An older draft never asked the recording question — null, not false.
+      expect(
+        RequestDraft.fromDraftValues(<String, String>{
+          'draft': '{"documentId":"d","mode":"remote"}',
+        }).clientRecordingRequested,
+        isNull,
+      );
       expect(back.isReadyForReview, isTrue);
     });
 
-    test('the instrument survives a copyWith that changes something else', () {
+    test('the new fields survive a copyWith that changes something else', () {
       // `copyWith` rebuilds every field by hand, which is exactly where a new one gets
-      // dropped — and losing the instrument would fail the submission four steps later.
+      // dropped — and losing either of these changes what the submission sends.
       final RequestDraft moved = completeDraft(
         key: 'k1',
+        clientRecordingRequested: true,
+        uploadLimitPaymentIntentId: 'pi_1',
       ).copyWith(note: 'anything');
-      expect(moved.documentType, 'Deed of Sale');
+      expect(moved.clientRecordingRequested, isTrue);
+      expect(moved.uploadLimitPaymentIntentId, 'pi_1');
       expect(moved.idempotencyKey, 'k1');
       expect(moved.bookingDocumentIds, <String>['file-1']);
     });

@@ -27,8 +27,6 @@ class RequestWizardScreen extends StatelessWidget {
     this.onConfirm,
     this.isSubmitting = false,
     this.onAddDocument,
-    this.instrumentTypes = const <String>[],
-    this.onDocumentTypeChosen,
   });
 
   final RequestStep step;
@@ -66,12 +64,6 @@ class RequestWizardScreen extends StatelessWidget {
   /// True while `POST /appointments` is in flight, so the action cannot be pressed twice —
   /// the cheapest half of not creating a duplicate booking.
   final bool isSubmitting;
-
-  /// The instrument names offered on the document step (`WN-174`).
-  final List<String> instrumentTypes;
-
-  /// Records which instrument the upload is.
-  final void Function(String type)? onDocumentTypeChosen;
 
   /// Opens DOC-1's add-document flow and returns with the file on the server.
   ///
@@ -134,15 +126,40 @@ class RequestWizardScreen extends StatelessWidget {
       draft: draft,
       onAdvance: onAdvance,
       onAddDocument: onAddDocument,
-      instrumentTypes: instrumentTypes,
-      onDocumentTypeChosen: onDocumentTypeChosen,
     ),
     RequestStep.mode => _ModeStep(
       draft: draft,
-      onChosen: (SessionMode mode) {
-        onDraftChanged(draft.copyWith(mode: mode));
-        onAdvance();
-      },
+      onAdvance: onAdvance,
+      onChosen: (SessionMode mode) => onDraftChanged(
+        // **The recording answer is cleared with the mode** (NPR-1). Switching from Online
+        // to In person and back must ask again rather than re-using an answer the client
+        // gave about a different session — and an in-person draft holding a stale `true`
+        // would show a recording row the server will ignore.
+        draft.mode == mode
+            ? draft
+            : RequestDraft(
+                documentId: draft.documentId,
+                documentTitle: draft.documentTitle,
+                documentMimeType: draft.documentMimeType,
+                mode: mode,
+                notaryId: draft.notaryId,
+                notaryName: draft.notaryName,
+                signers: draft.signers,
+                scheduledAt: draft.scheduledAt,
+                isOnDemand: draft.isOnDemand,
+                documentType: draft.documentType,
+                uploadLimitPaymentIntentId: draft.uploadLimitPaymentIntentId,
+                note: draft.note,
+                documentTypeIds: draft.documentTypeIds,
+                bookingDocumentIds: draft.bookingDocumentIds,
+                bookingInviteToken: draft.bookingInviteToken,
+                idempotencyKey: draft.idempotencyKey,
+                wasSubmitted: draft.wasSubmitted,
+              ),
+      ),
+      onRecordingChosen: (bool wanted) => onDraftChanged(
+        draft.copyWith(clientRecordingRequested: wanted),
+      ),
     ),
     RequestStep.review => _ReviewStep(
       draft: draft,
@@ -160,29 +177,11 @@ class _DocumentStep extends StatelessWidget {
     required this.draft,
     required this.onAdvance,
     this.onAddDocument,
-    this.instrumentTypes = const <String>[],
-    this.onDocumentTypeChosen,
   });
 
   final RequestDraft draft;
   final VoidCallback onAdvance;
   final VoidCallback? onAddDocument;
-  final List<String> instrumentTypes;
-  final void Function(String type)? onDocumentTypeChosen;
-
-  /// Asks for the document's name when it is not on the list.
-  ///
-  /// A dialog rather than a step of its own: the list answers for most people, and giving
-  /// the minority their own screen would lengthen the wizard for everyone.
-  Future<void> _askForInstrument(BuildContext context, AppL10n l10n) async {
-    final String? typed = await showDialog<String>(
-      context: context,
-      builder: (BuildContext context) =>
-          _InstrumentDialog(initialValue: draft.documentType ?? ''),
-    );
-    final String answer = (typed ?? '').trim();
-    if (answer.isNotEmpty) onDocumentTypeChosen?.call(answer);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -190,20 +189,17 @@ class _DocumentStep extends StatelessWidget {
     return QFormLayout(
       primaryAction: QButton.primary(
         label: l10n.commonContinue,
-        // **Both answers, not just the file.** `documents[].documentType` is required by
-        // the create contract, so a document with no instrument cannot be sent — and being
-        // told that at submit, four steps later, is the trap `WN-076` describes.
+        // **The file, and only the file** (NPR-1). This also required an instrument, which
+        // is `documents[].documentType` — optional on the create contract and, its own
+        // comment says, "set by the ENP when sending a quote". Requiring it here asked a
+        // marketplace client to classify their own instrument, which is the one thing the
+        // open pool exists to avoid, and web's principal upload form has never asked.
         onPressed: draft.isComplete(RequestStep.document) ? onAdvance : null,
-        // SF-08 — a disabled control says *why*. These were the step's two introductions
-        // ("Choose whichever is easiest.", "Choose the closest one…"), which explain what
-        // the step is for and name nothing that is missing — and the first of them also
-        // renders as the guidance card a few lines below, so the same sentence appeared
-        // twice on one screen, once as advice and once as a reason.
+        // SF-08 — a disabled control says *why*. One reason now, because there is one
+        // thing that can be missing.
         disabledReason: draft.isComplete(RequestStep.document)
             ? null
-            : draft.documentId == null
-            ? l10n.reqDocumentNeeded
-            : l10n.reqInstrumentNeeded,
+            : l10n.reqDocumentNeeded,
         analyticsAction: 'request_document_chosen',
       ),
       children: <Widget>[
@@ -257,79 +253,98 @@ class _DocumentStep extends StatelessWidget {
             analyticsAction: 'request_document_add',
           ),
         ],
-        // **Which instrument this is** (`WN-174`). Offered only once there is a file,
-        // because labelling a document nobody has chosen is a question about nothing.
-        if (draft.documentId != null &&
-            onDocumentTypeChosen != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.lg),
-          Text(
-            l10n.reqInstrumentTitle,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppSpacing.xxs),
-          Text(
-            l10n.reqInstrumentIntro,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          for (final String type in instrumentTypes)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: QOptionTile(
-                title: type,
-                semanticLabel: type,
-                trailing: draft.documentType == type
-                    ? const Icon(Icons.check)
-                    : null,
-                onTap: () => onDocumentTypeChosen!(type),
-              ),
-            ),
-          // **Always present, and not only when the list fails.** The catalogue is the
-          // common instruments, not every one: a document that is not on it is ordinary,
-          // and a user holding one must not be stuck.
-          QOptionTile(
-            title: l10n.reqInstrumentOther,
-            semanticLabel: l10n.reqInstrumentOther,
-            onTap: () => _askForInstrument(context, l10n),
-          ),
-        ],
       ],
     );
   }
 }
 
+/// Step 2 — how the session happens, and whether it is recorded (NPR-1).
+///
+/// **Two questions, because the second only exists for one answer to the first.** SF-12
+/// wants one task per screen and this is one: choosing an online session is what creates
+/// the recording question, so splitting them would give the in-person client an empty step.
 class _ModeStep extends StatelessWidget {
-  const _ModeStep({required this.draft, required this.onChosen});
+  const _ModeStep({
+    required this.draft,
+    required this.onChosen,
+    required this.onRecordingChosen,
+    required this.onAdvance,
+  });
 
   final RequestDraft draft;
   final void Function(SessionMode mode) onChosen;
+  final void Function(bool wanted) onRecordingChosen;
+  final VoidCallback onAdvance;
 
   @override
   Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    return SingleChildScrollView(
-      padding: AppLayout.pagePadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            l10n.reqModeTitle,
-            style: Theme.of(context).textTheme.headlineMedium,
+    final SessionMode? chosen = draft.mode;
+    final bool asksAboutRecording = chosen?.usesVideoMeeting ?? false;
+    final bool isComplete = draft.isComplete(RequestStep.mode);
+
+    return QFormLayout(
+      // **An explicit Continue, not an auto-advance on tap** (NPR-1). Choosing Online now
+      // reveals the recording question on the same screen, and a step that jumped forward
+      // on the first tap would carry the client past it.
+      primaryAction: QButton.primary(
+        label: l10n.commonContinue,
+        onPressed: isComplete ? onAdvance : null,
+        // SF-08 — name the one thing that is missing, which depends on how far they got.
+        disabledReason: isComplete
+            ? null
+            : chosen == null
+            ? l10n.reqModeTitle
+            : l10n.reqRecordingNeeded,
+        analyticsAction: 'request_mode_chosen',
+      ),
+      children: <Widget>[
+        Text(l10n.reqModeTitle, style: theme.textTheme.headlineMedium),
+        const SizedBox(height: AppSpacing.md),
+        // **`principalSelectable`, not `values`** (NPR-1). The server's vocabulary has
+        // three modes and an ENP may still run a hybrid session; this list is the two a
+        // client may ask for, and it is the same list web builds its options from.
+        for (final SessionMode mode in SessionMode.principalSelectable)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: QOptionTile(
+              title: mode.labelOf(l10n),
+              description: mode.explanationOf(l10n),
+              semanticLabel:
+                  '${mode.labelOf(l10n)}. ${mode.explanationOf(l10n)}',
+              trailing: chosen == mode ? const Icon(Icons.check) : null,
+              onTap: () => onChosen(mode),
+            ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          for (final SessionMode mode in SessionMode.values)
+        // **Only for a session that has a video meeting to record.** An in-person request
+        // sends `false`, which the review step states plainly rather than leaving blank.
+        if (asksAboutRecording) ...<Widget>[
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            l10n.reqRecordingTitle,
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(l10n.reqRecordingIntro, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: AppSpacing.sm),
+          for (final (bool wanted, String label) option in <(bool, String)>[
+            (true, l10n.reqRecordingYes),
+            (false, l10n.reqRecordingNo),
+          ])
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: QOptionTile(
-                title: mode.labelOf(l10n),
-                description: mode.explanationOf(l10n),
-                semanticLabel:
-                    '${mode.labelOf(l10n)}. ${mode.explanationOf(l10n)}',
-                onTap: () => onChosen(mode),
+                title: option.$2,
+                semanticLabel: '${l10n.reqRecordingTitle} ${option.$2}',
+                trailing: draft.clientRecordingRequested == option.$1
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () => onRecordingChosen(option.$1),
               ),
             ),
         ],
-      ),
+      ],
     );
   }
 }
@@ -392,6 +407,21 @@ class _ReviewStep extends StatelessWidget {
 
         _ReviewRow(label: l10n.reqReviewDocument, value: draft.documentTitle),
         _ReviewRow(label: l10n.reqReviewMode, value: draft.mode?.labelOf(l10n)),
+        // **The answer that is actually going to be sent** (NPR-1). Not the stored
+        // preference: an in-person request sends `false` whatever the client answered
+        // before changing the mode, so showing the stored value here would promise a
+        // recording the server will never make.
+        _ReviewRow(
+          label: l10n.reqReviewRecording,
+          value: switch (draft.mode) {
+            null => null,
+            final SessionMode mode when !mode.usesVideoMeeting =>
+              l10n.reqReviewRecordingNotApplicable,
+            _ => draft.clientRecordingRequested == true
+                ? l10n.reqReviewRecordingYes
+                : l10n.reqReviewRecordingNo,
+          },
+        ),
         _ReviewRow(
           label: l10n.reqReviewNotary,
           value: draft.notaryName ?? l10n.reqNotaryAssignedTitle,
@@ -554,67 +584,6 @@ class _FeeLine extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// The "name your document" dialog, which owns its own field controller.
-///
-/// **The controller has to outlive the dialog's exit animation.** This was a
-/// `TextEditingController` created beside `showDialog` and disposed on the line after the
-/// await — but the await returns when the route is *popped*, not when it is gone, and the
-/// dialog keeps rebuilding all the way through its fade. The next frame reattached the
-/// field's listeners to a controller that no longer existed:
-///
-///     A TextEditingController was used after being disposed.
-///
-/// Red screen, then a cascade of "deactivated widget's ancestor" as the half-built subtree
-/// came apart. Reported from a device after backing out of Add Document.
-///
-/// Owning it in a `State` puts disposal where Flutter already sequences it — after the
-/// route's transition finishes and the subtree is unmounted — rather than at a moment the
-/// caller has to guess.
-class _InstrumentDialog extends StatefulWidget {
-  const _InstrumentDialog({required this.initialValue});
-
-  final String initialValue;
-
-  @override
-  State<_InstrumentDialog> createState() => _InstrumentDialogState();
-}
-
-class _InstrumentDialogState extends State<_InstrumentDialog> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.initialValue,
-  );
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final AppL10n l10n = context.l10n;
-    return AlertDialog(
-      title: Text(l10n.reqInstrumentPrompt),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        textCapitalization: TextCapitalization.sentences,
-        onSubmitted: (String value) => Navigator.of(context).pop(value),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.commonCancel),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(_controller.text),
-          child: Text(l10n.commonContinue),
-        ),
-      ],
     );
   }
 }

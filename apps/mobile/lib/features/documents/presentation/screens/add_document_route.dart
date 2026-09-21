@@ -7,15 +7,19 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/features/documents/data/document_intake.dart';
 import 'package:mobile/features/documents/data/document_picker.dart';
+import 'package:mobile/features/documents/data/upload_limit_client.dart';
 import 'package:mobile/features/documents/domain/capture_session.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/documents/domain/upload_constraints.dart';
+import 'package:mobile/features/documents/domain/upload_limit.dart';
 import 'package:mobile/features/documents/domain/upload_task.dart';
 import 'package:mobile/features/documents/presentation/screens/add_document_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/capture_pages_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/onboarding/domain/camera_permission.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
+import 'package:mobile/services/api/api_client.dart';
 
 part 'add_document_route.g.dart';
 
@@ -23,14 +27,40 @@ part 'add_document_route.g.dart';
 @Riverpod(keepAlive: true)
 DocumentPicker documentPicker(Ref ref) => const PlatformDocumentPicker();
 
-/// **The limit is stated only when one is configured** — Annex E open item #8 owns the
-/// client-facing size, and `UploadConstraints.undecided()` is what says so rather than
-/// guessing. The type list is transcribed from the server's own bucket rules.
+/// The aggregate upload cap and its paid upgrades (NPR-1).
 @Riverpod(keepAlive: true)
+UploadLimitClient uploadLimitClient(Ref ref) =>
+    HttpUploadLimitClient(ref.watch(dioProvider));
+
+/// What the server says this client's aggregate cap is (NPR-1).
+///
+/// **Refuses nothing when it cannot be read.** A status that fails to load leaves
+/// `aggregateMaxBytes` null, so the client uploads and the server enforces its own cap —
+/// which is the same outcome as before this existed. Guessing a cap here would refuse
+/// uploads the server would have taken.
+@riverpod
+Future<UploadLimitStatus> uploadLimitStatus(Ref ref) async {
+  try {
+    return await ref.read(uploadLimitClientProvider).status();
+  } on Object {
+    return const UploadLimitStatus.unknown();
+  }
+}
+
+/// **The per-file limit is stated only when one is configured** — Annex E open item #8 owns
+/// the client-facing size, and `UploadConstraints.undecided()` is what says so rather than
+/// guessing. The type list is transcribed from the server's own bucket rules.
+///
+/// **The aggregate cap is the server's and is applied** (NPR-1). That one the contract does
+/// decide, the create route enforces it, and the client may pay to raise it — so refusing
+/// before the upload spends the user's data is the honest thing to do.
+@riverpod
 DocumentIntake documentIntake(Ref ref) => DocumentIntake(
   picker: ref.watch(documentPickerProvider),
   uploads: ref.watch(uploadManagerProvider),
-  constraints: const UploadConstraints.undecided(),
+  constraints: UploadConstraints(
+    aggregateMaxBytes: ref.watch(uploadLimitStatusProvider).value?.maxBytes,
+  ),
 );
 
 /// Adding a document, from the three routes through to a `fileObjectId` (DOC-1, FR-DOC-01).
@@ -57,6 +87,12 @@ class AddDocumentRoute extends ConsumerStatefulWidget {
 class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
   UploadRejection? _rejection;
   bool _busy = false;
+
+  /// What the refused set came to, so the message can name it (NPR-1).
+  ///
+  /// Held rather than recomputed: the files are cleared when the refusal is shown, and a
+  /// message that named a total it no longer has would say "0 bytes".
+  int? _rejectedTotalBytes;
 
   /// The OS has refused the camera, and the user is being offered the way back
   /// (QA-DOC-1 AC5).
@@ -137,6 +173,7 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
 
     setState(() {
       _rejection = null;
+      _rejectedTotalBytes = null;
       _busy = true;
     });
     final DocumentChoice choice = await _intake.choose(source);
@@ -212,6 +249,10 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
         // Back to the choices with the reason still on screen (FR-DOC-03).
         setState(() {
           _rejection = reason;
+          _rejectedTotalBytes = files.fold<int>(
+            0,
+            (int sum, ChosenDocument f) => sum + f.sizeBytes,
+          );
           _session = null;
           _pageFiles.clear();
         });
@@ -221,6 +262,47 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
         // The picker worked and the send did not — a different sentence, because "try
         // another way to add it" is wrong advice for a file that was accepted.
         _report(context.l10n.docUploadFailedLabel);
+    }
+  }
+
+  /// Buys one server-offered tier with the wallet (NPR-1).
+  ///
+  /// **The succeeded intent is read back from the server, never assumed.** The debit's
+  /// response carries the status the server now holds, and only its `paymentIntentId` —
+  /// with `paid` true — is worth claiming on create. An interrupted call leaves the draft
+  /// untouched, so the next attempt reconciles from `payment-status` rather than creating a
+  /// second debit.
+  Future<void> _buyUploadLimit(UploadLimitUpgrade upgrade) async {
+    setState(() => _busy = true);
+    try {
+      final UploadLimitStatus after = await ref
+          .read(uploadLimitClientProvider)
+          .payWithWallet(targetLimitMb: upgrade.targetLimitMb);
+      if (!mounted) return;
+
+      // **Nothing about the payment is cached here.** The succeeded intent lives on the
+      // server and `payment-status` reports it, so the submission reads it at the moment
+      // it is consumed. A copy on the draft would be one more thing to lose to process
+      // death, and one more thing that could disagree with the server.
+      //
+      // The new cap comes from the server's answer, so the refusal clears only if the
+      // server agrees it should.
+      ref.invalidate(uploadLimitStatusProvider);
+      if (!mounted) return;
+      setState(() {
+        _rejection = null;
+        _rejectedTotalBytes = null;
+      });
+      _report(
+        context.l10n.docUploadLimitPaid(
+          PhFormats.fileSize(bytesForUploadLimitMb(after.currentLimitMb)),
+        ),
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      _report(FailureCopy.of(context.l10n, FailureMapper.map(error)).body);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -270,10 +352,17 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
     }
 
     final UploadTask? upload = _upload;
+    final UploadLimitStatus? limit = ref.watch(uploadLimitStatusProvider).value;
     return AddDocumentScreen(
       onChoose: _busy ? (DocumentSource _) {} : _choose,
       onBack: widget.onBack,
       rejection: _rejection,
+      rejectedTotalBytes: _rejectedTotalBytes,
+      constraints: UploadConstraints(aggregateMaxBytes: limit?.maxBytes),
+      // **Offered only where the server offered it** (NPR-1): a set that was refused for
+      // aggregate size, and a status that names at least one tier this client may buy.
+      uploadLimit: _rejection == UploadRejection.aggregateTooLarge ? limit : null,
+      onBuyUploadLimit: _busy ? null : _buyUploadLimit,
       isCameraDenied: _cameraDenied,
       onOpenSettings: _cameraDenied
           ? () => unawaited(ref.read(cameraPermissionProvider).openSettings())
