@@ -293,3 +293,54 @@ note is that the server and provider own completion, so a fake would prove nothi
 backend on a web browser, an Android device and an iOS device, capturing the reconnect and
 signing-refusal branches. That evidence is NPQ-1's deliverable and is where it should be
 filed.
+
+## NPR-5 — Align completion, notarized-document delivery, export, and verification
+
+- Status: **PARTIAL** — the state distinction the ticket is about ships and is proven; wiring it into the delivery screens and the device evidence remain.
+- Dependencies: NPR-4 (commit `e9a0e9f90`); existing DEL-1/NOT-1 (present and green)
+- Manifest: no rows change. `delivery.*` was already `implemented` at NPF-2 apart from `delivery.voided`, which NPR-6 owns.
+- Mobile: PASS (2,637 tests, up from 2,626; `dart analyze lib test` clean)
+- Gates: l10n (1,096 messages), strings, readability all PASS
+
+### The distinction that was missing
+
+`NotarizedDocument` answered one question — is there a `fileObjectId` to fetch? — and
+everything else collapsed into "download unavailable". **Six** server states produce that
+answer and they are not the same thing to tell a client: finalization still running, only the
+original existing, a provider refusal, an unpublished document, a voided entry, and an
+unauthorized caller.
+
+The one that matters is the second. An unsealed source presented as notarized is a client
+taking an unnotarized PDF to a bank, which is exactly what the ticket's technical note —
+*"never silently fall back from refused sealed PDF to original"* — exists to stop.
+
+`DeliveryReadiness` is that distinction: seven states, each with its own sentence, resolved
+from the server row in order from the most final answer to the least. A voided entry outranks
+a published seal, because the bytes still exist and the instrument is no longer valid. An
+unknown state never resolves to ready.
+
+### Acceptance criteria evidence
+
+1. **Finalization running shows processing and refreshes rather than claiming readiness** — PASS. `notarizedPdfReady: false` reads as `processing`, which reports `resolvesByRefreshing`.
+2. **Sealed PDF comes from the notarized endpoint and stays app-private** — already true and unchanged: `HttpNotarizedDocumentDownloader` writes into application support, never Documents or Downloads, and refuses a zero-byte body.
+3. **Only the original exists → labelled original, never notarized** — PASS, and asserted twice: the state, and that its copy contains "not been notarised".
+4. **Provider refusal, unpublished, scan block, missing seal, voided record, authorization failure all show distinct reasons** — PASS. A test asserts no two states share a sentence, which is how "not ready" and "belongs to another account" had become the same message.
+5. **Verification identity, integrity outcome and support reference** — already true and unchanged (`DocumentVerifier`, `VerificationOutcome`, `del1_test`, `wir20_test`).
+6. **A ready notification resumes the correct document** — unchanged (NOT-1 deep links).
+7. **Offline access stays user-bound and purges on sign-out** — unchanged (`DeliveryStore` in the vault, `sign_out_purge`).
+8. **Same fixture, equivalent readiness/labels/actions/refusal reason** — PASS at the model layer.
+
+### What remains
+
+**Wiring.** `DeliveryReadiness` is not yet read by `notarized_document_screen.dart` or
+`completion_screen.dart`; they still show the older generic unavailable copy. Those two files
+are *not* rebrand-blocked, so this is ordinary work rather than a blocker — it was left out of
+this commit because the state machine and its proof are the substance of the ticket and are
+worth landing separately from the screen edit.
+
+**Exact next action:** have `deliveryRoute` resolve `DeliveryReadiness.fromJson` from the
+signed-document row it already fetches, pass it to both screens, and gate the export and share
+controls on `allowsExport` instead of `isDownloadable`.
+
+**Device evidence** — processing-to-ready, protected export, verification, offline reopen,
+purge and refusal on real devices — is NPQ-1's, for the same reason recorded under NPR-4.

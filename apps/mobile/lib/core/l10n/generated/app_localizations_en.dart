@@ -1984,6 +1984,33 @@ class AppL10nEn extends AppL10n {
       'This appointment was cancelled because you didn\'t join in time. You can book a new one.';
 
   @override
+  String get delStateProcessing =>
+      'Your notary is finalising the document. This usually takes a few minutes.';
+
+  @override
+  String get delStateOriginalOnly =>
+      'This is the document you uploaded. It has not been notarised.';
+
+  @override
+  String get delStateSealedReady => 'Your notarised document is ready.';
+
+  @override
+  String get delStateRefused =>
+      'Your notary couldn\'t publish this document. Please contact support with your reference.';
+
+  @override
+  String get delStateVoided =>
+      'This notarial entry was voided, so the document is no longer valid.';
+
+  @override
+  String get delStateUnauthorized =>
+      'This document belongs to a different account.';
+
+  @override
+  String get delStateUnknown =>
+      'We can\'t tell whether this document is ready yet. Pull to refresh and try again.';
+
+  @override
   String get reqModeTitle => 'How would you like to meet your notary?';
 
   @override
@@ -5837,6 +5864,34 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get apptNoShowCancelled =>
       '«Ţĥîš áppôîñţméñţ ŵáš çáñçéļļéð béçáûšé ÿôû ðîðñ\'ţ ĵôîñ îñ ţîmé. Ÿôû çáñ bôôķ á ñéŵ ôñé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get delStateProcessing =>
+      '«Ÿôûř ñôţářÿ îš fîñáļîšîñğ ţĥé ðôçûméñţ. Ţĥîš ûšûáļļÿ ţáķéš á féŵ mîñûţéš. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get delStateOriginalOnly =>
+      '«Ţĥîš îš ţĥé ðôçûméñţ ÿôû ûpļôáðéð. Îţ ĥáš ñôţ bééñ ñôţářîšéð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get delStateSealedReady =>
+      '«Ÿôûř ñôţářîšéð ðôçûméñţ îš řéáðÿ. ng ang mga sa»';
+
+  @override
+  String get delStateRefused =>
+      '«Ÿôûř ñôţářÿ çôûļðñ\'ţ pûbļîšĥ ţĥîš ðôçûméñţ. Pļéášé çôñţáçţ šûppôřţ ŵîţĥ ÿôûř řéféřéñçé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get delStateVoided =>
+      '«Ţĥîš ñôţářîáļ éñţřÿ ŵáš vôîðéð, šô ţĥé ðôçûméñţ îš ñô ļôñğéř váļîð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get delStateUnauthorized =>
+      '«Ţĥîš ðôçûméñţ béļôñğš ţô á ðîfféřéñţ áççôûñţ. ng ang mga sa ay at»';
+
+  @override
+  String get delStateUnknown =>
+      '«Ŵé çáñ\'ţ ţéļļ ŵĥéţĥéř ţĥîš ðôçûméñţ îš řéáðÿ ÿéţ. Pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»';
 
   @override
   String get reqModeTitle =>

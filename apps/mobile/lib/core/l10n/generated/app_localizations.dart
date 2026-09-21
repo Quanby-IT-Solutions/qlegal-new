@@ -3420,6 +3420,48 @@ abstract class AppL10n {
   /// **'This appointment was cancelled because you didn\'t join in time. You can book a new one.'**
   String get apptNoShowCancelled;
 
+  /// NPR-5 — the session ended and no seal is published yet. Progress, not readiness: the client re-reads rather than being told the document is ready.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary is finalising the document. This usually takes a few minutes.'**
+  String get delStateProcessing;
+
+  /// NPR-5 — the one label that must never borrow the word notarised. An unsealed source presented as notarised is a client taking an unnotarised PDF to a bank.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the document you uploaded. It has not been notarised.'**
+  String get delStateOriginalOnly;
+
+  /// NPR-5 — a published sealed PDF this client is authorised to read. The only state where export is offered.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarised document is ready.'**
+  String get delStateSealedReady;
+
+  /// NPR-5 — provider refusal, an unpublished document, or a scan block. Its own remedy: support, with the reference, rather than a retry that cannot help.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary couldn\'t publish this document. Please contact support with your reference.'**
+  String get delStateRefused;
+
+  /// NPR-5 — RegistryCompletionStatusEnum void. The sealed artefact still exists and is no longer a valid output, which is why it is never offered for export.
+  ///
+  /// In en, this message translates to:
+  /// **'This notarial entry was voided, so the document is no longer valid.'**
+  String get delStateVoided;
+
+  /// NPR-5 — a different account, a revoked grant or an expired link. Distinct from 'not ready', which is what it used to look like.
+  ///
+  /// In en, this message translates to:
+  /// **'This document belongs to a different account.'**
+  String get delStateUnauthorized;
+
+  /// NPR-5 — an unrecognised delivery state. Never resolved to ready: showing a document as notarised on a state this build does not understand is the worst outcome here.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t tell whether this document is ready yet. Pull to refresh and try again.'**
+  String get delStateUnknown;
+
   /// REQ-1 / FR-REQ-01 — the session-mode step.
   ///
   /// In en, this message translates to:
