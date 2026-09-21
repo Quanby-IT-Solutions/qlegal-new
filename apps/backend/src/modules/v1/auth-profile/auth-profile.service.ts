@@ -511,7 +511,6 @@ export class AuthProfileService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		const identitySeed = enpIdentitySeedFromClient(clientBeforeEnp ?? null, now)
-		const chargeSeededKyc = clientBeforeEnp?.identityStatus === "verified"
 		const firmClaim = await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
 
 		const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(input.enpOnboardingSubOrgId)
@@ -558,12 +557,8 @@ export class AuthProfileService {
 			await this.doconchainInvites.markClaimClaimed(firmClaim.claimId, userId)
 		}
 
-		if (chargeSeededKyc) {
-			await this.tokens.chargeEnpBootstrapKycToken({
-				userId,
-				hypervergeTransactionId: clientBeforeEnp?.latestHypervergeTxnId,
-			})
-		}
+		/** Profile KYC is free — never charge on ENP bootstrap; grant welcome Qredits if missing. */
+		await this.tokens.ensurePersonalSignupBonus(userId)
 
 		await this.tryAutoJoinDoconchainOrganization(userRow)
 		const [enpAfter] = await db

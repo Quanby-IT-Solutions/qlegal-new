@@ -47,12 +47,6 @@ jest.mock("@orpc/server", () => ({
 	},
 }))
 
-/** Avoid loading TokensService → WalletService → @repo/contracts (ESM @orpc/contract breaks Jest). */
-jest.mock("@/modules/v1/tokens/tokens.service", () => ({
-	__esModule: true,
-	TokensService: class TokensService {},
-}))
-
 jest.mock("@repo/db/schema", () => ({
 	__esModule: true,
 	auditEvents: {},
@@ -108,10 +102,6 @@ describe("OnboardingService", () => {
 		mockDb.insert.mockReset()
 		mockDb.update.mockReset()
 		mockDb.transaction.mockReset()
-		const tokens = {
-			assertMinimumAvailableTokens: jest.fn(async () => undefined),
-			chargeKycToken: jest.fn(async () => ({ charged: true, availableTokens: 0, tokenDebt: 0 })),
-		}
 		const lmsSync = {
 			syncEnpProfileToQlearn: jest.fn(async () => undefined),
 		}
@@ -119,7 +109,6 @@ describe("OnboardingService", () => {
 			hypervergeClient as never,
 			integration as never,
 			{} as never,
-			tokens as never,
 			lmsSync as never,
 			{} as never
 		)
@@ -152,7 +141,7 @@ describe("OnboardingService", () => {
 	})
 
 	describe("startHypervergeAttempt", () => {
-		it("gates ENP identity KYC on token balance and returns SDK info", async () => {
+		it("starts ENP identity KYC without requiring Qredits and returns SDK info", async () => {
 			// First two selects: enpProfiles, clientProfiles — treat as “ENP exists”.
 			mockDb.select.mockReturnValueOnce({
 				from: () => ({
@@ -191,8 +180,6 @@ describe("OnboardingService", () => {
 					status: "started",
 				})
 			)
-			expect((service as any).tokens.assertMinimumAvailableTokens).toHaveBeenCalledWith("u1", 1)
-			expect((service as any).tokens.chargeKycToken).not.toHaveBeenCalled()
 			expect(out).toEqual({
 				transactionId: "tid-1",
 				sdkToken: "sdk-token",
@@ -202,7 +189,7 @@ describe("OnboardingService", () => {
 			})
 		})
 
-		it("does not gate client identity KYC on token balance", async () => {
+		it("starts client identity KYC without requiring Qredits", async () => {
 			mockDb.select.mockReturnValueOnce({
 				from: () => ({
 					where: () => ({
@@ -227,9 +214,8 @@ describe("OnboardingService", () => {
 			})
 			mockDb.insert.mockReturnValueOnce({ values: jest.fn(async () => undefined) })
 
-			await service.startHypervergeAttempt("u1", "onboarding")
-
-			expect((service as any).tokens.assertMinimumAvailableTokens).not.toHaveBeenCalled()
+			const out = await service.startHypervergeAttempt("u1", "onboarding")
+			expect(out.transactionId).toBe("tid-client")
 		})
 
 		it("creates a client profile when none exists so verification can start", async () => {
@@ -286,7 +272,6 @@ describe("OnboardingService", () => {
 			)
 			expect(hypervergeClient.startAttempt).toHaveBeenCalledWith("u1", "onboarding")
 			expect(out.transactionId).toBe("tid-new")
-			expect((service as any).tokens.assertMinimumAvailableTokens).not.toHaveBeenCalled()
 		})
 	})
 
@@ -310,7 +295,7 @@ describe("OnboardingService", () => {
 			})
 		}
 
-		it("charges 1 KYC token when ENP identity verification succeeds", async () => {
+		it("does not charge Qredits when ENP identity verification succeeds", async () => {
 			mockProfileSelects()
 			mockDb.select.mockReturnValueOnce({
 				from: () => ({
@@ -368,14 +353,10 @@ describe("OnboardingService", () => {
 			await flushMicrotasks()
 
 			expect(out).toEqual({ ok: true })
-			expect((service as any).tokens.chargeKycToken).toHaveBeenCalledWith({
-				userId: "u1",
-				hypervergeTransactionId: "hv-row-1",
-			})
 			expect(syncPlatformNameFromKyc).toHaveBeenCalledWith(expect.anything(), "u1", "tid-1")
 		})
 
-		it("does not charge when identity verification fails", async () => {
+		it("does not run KYC success side effects when identity verification fails", async () => {
 			mockProfileSelects()
 			mockDb.select.mockReturnValueOnce({
 				from: () => ({
@@ -432,7 +413,6 @@ describe("OnboardingService", () => {
 			})
 
 			expect(out).toEqual({ ok: true })
-			expect((service as any).tokens.chargeKycToken).not.toHaveBeenCalled()
 			expect(syncPlatformNameFromKyc).not.toHaveBeenCalled()
 		})
 	})
