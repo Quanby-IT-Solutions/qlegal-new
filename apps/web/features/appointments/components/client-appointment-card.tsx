@@ -359,6 +359,8 @@ export function ClientAppointmentCard({
 						{noticeFooter}
 					</>
 				)}
+			</article>
+			{rateDialog}
 		</>
 	)
 }
