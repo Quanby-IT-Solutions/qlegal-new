@@ -458,6 +458,13 @@ export type {
 	AdminUpdateTicketStatusInput,
 	AdminUser,
 	AdminUserSummary,
+	AdminIntegrationApiKey,
+	AdminCreateIntegrationApiKeyInput,
+	AdminCreateIntegrationApiKeyResult,
+	AdminListIntegrationApiKeysResult,
+	AdminRevokeIntegrationApiKeyInput,
+	AdminRevealIntegrationApiKeyInput,
+	AdminRevealIntegrationApiKeyResult,
 	ChatbotConversationDetail,
 	ChatbotConversationSummary,
 	ChatbotDocumentUpload,
@@ -465,6 +472,22 @@ export type {
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
 export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
+export type {
+	GetIntegrationEnpInput,
+	IntegrationEnpProfile,
+	ListIntegrationEnpsInput,
+	ListIntegrationEnpsResult,
+} from "./modules/v1/external-api/external-api.schema.js"
+export {
+	GetIntegrationEnpInputSchema,
+	IntegrationEnpCertificateStatusEnum,
+	IntegrationEnpGovernmentIdExpiryKindEnum,
+	IntegrationEnpIdentityStatusEnum,
+	IntegrationEnpProfileSchema,
+	IntegrationSubOrgKindEnum,
+	ListIntegrationEnpsInputSchema,
+	ListIntegrationEnpsResultSchema,
+} from "./modules/v1/external-api/external-api.schema.js"
 export type {
 	CreateMyTicketInput,
 	CreateTicketInput,

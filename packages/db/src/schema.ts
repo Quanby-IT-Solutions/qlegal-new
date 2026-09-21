@@ -1395,6 +1395,44 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
+/**
+ * Machine credentials for external integrators calling `/api/v1/external/*`.
+ * Auth uses SHA-256 `keyHash`; plaintext is also stored encrypted for admin reveal.
+ */
+export const integrationApiKeys = createTable(
+	"integration_api_keys",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		name: t.text("name").notNull(),
+		/** Public hint, e.g. `qleg_live_ab12`. */
+		keyPrefix: t.text("key_prefix").notNull(),
+		/** SHA-256 hex of the full plaintext API key. */
+		keyHash: t.text("key_hash").notNull().unique(),
+		/** Envelope-encrypted plaintext for admin reveal/copy (`DATA_ENCRYPTION_KEY`). */
+		keyEncrypted: t.text("key_encrypted"),
+		scopes: t
+			.text("scopes")
+			.array()
+			.notNull()
+			.default(sql`ARRAY['enps:read']::text[]`),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		lastUsedAt: t.timestamp("last_used_at"),
+		expiresAt: t.timestamp("expires_at"),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("integration_api_keys_key_prefix_idx").on(t.keyPrefix),
+		index("integration_api_keys_revoked_at_idx").on(t.revokedAt),
+	]
+)
+
 export const auditEvents = createTable(
 	"audit_events",
 	t => ({
@@ -4455,6 +4493,7 @@ export const relations = defineRelations(
 		hypervergeTransactions,
 		clientProfiles,
 		enpProfiles,
+		integrationApiKeys,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,
@@ -5694,6 +5733,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		hypervergeTransactions,
 		clientProfiles,
 		enpProfiles,
+		integrationApiKeys,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,

@@ -38,6 +38,13 @@ async function generateOpenAPIDocument(version: VersionKey) {
 					in: "cookie",
 					name: "better-auth.session_token",
 				},
+				apiKeyAuth: {
+					type: "http",
+					scheme: "bearer",
+					bearerFormat: "API Key",
+					description:
+						"Integration API key for `/external/*` routes. Also accepted via `X-Api-Key`.",
+				},
 			},
 		},
 	})

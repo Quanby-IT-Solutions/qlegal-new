@@ -39,11 +39,15 @@ import {
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
+	type AdminCreateIntegrationApiKeyInput,
+	type AdminCreateIntegrationApiKeyResult,
 	type AdminCreateSecretaryInput,
 	type AdminCreateSecretaryResult,
 	type AdminDoconchainParentOrgSyncResult,
 	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
+	type AdminIntegrationApiKey,
+	type AdminRevealIntegrationApiKeyResult,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
 	type AdminListCtcRequestsInput,
@@ -92,6 +96,7 @@ import {
 	enterpriseApplications,
 	fileObjects,
 	hypervergeTransactions,
+	integrationApiKeys,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
@@ -117,6 +122,11 @@ import {
 } from "@/common/security/envelope-encryption"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
+import {
+	generateIntegrationApiKeyPlaintext,
+	hashIntegrationApiKey,
+	integrationApiKeyPrefix,
+} from "@/modules/v1/external-api/lib/integration-api-key"
 import {
 	canonicalizeCreatedDoconchainOrg,
 	credentialNeedsIdentityRepair,
@@ -5124,5 +5134,156 @@ export class AdminService {
 			String(id),
 			{}
 		)
+	}
+
+	async listIntegrationApiKeys(): Promise<{ items: AdminIntegrationApiKey[] }> {
+		const rows = await db
+			.select()
+			.from(integrationApiKeys)
+			.orderBy(desc(integrationApiKeys.createdAt))
+		return { items: rows.map(row => this.toIntegrationApiKey(row)) }
+	}
+
+	async createIntegrationApiKey(
+		input: AdminCreateIntegrationApiKeyInput,
+		actorUserId: string
+	): Promise<AdminCreateIntegrationApiKeyResult> {
+		const name = input.name.trim()
+		if (!name) throw new BadRequestException("API key name is required")
+
+		const plaintext = generateIntegrationApiKeyPlaintext()
+		const now = new Date()
+		const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null
+		if (expiresAt && Number.isNaN(expiresAt.getTime())) {
+			throw new BadRequestException("Invalid expiresAt")
+		}
+		if (expiresAt && expiresAt.getTime() <= now.getTime()) {
+			throw new BadRequestException("expiresAt must be in the future")
+		}
+
+		const [created] = await db
+			.insert(integrationApiKeys)
+			.values({
+				name,
+				keyPrefix: integrationApiKeyPrefix(plaintext),
+				keyHash: hashIntegrationApiKey(plaintext),
+				keyEncrypted: encryptEnvelopeString(plaintext, env.DATA_ENCRYPTION_KEY),
+				scopes: input.scopes ?? ["enps:read"],
+				createdByUserId: actorUserId,
+				expiresAt,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+
+		if (!created) {
+			throw new BadRequestException("Failed to create integration API key")
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_api_key_created",
+			"integration_api_keys",
+			created.id,
+			{ name: created.name, keyPrefix: created.keyPrefix, scopes: created.scopes }
+		)
+
+		return {
+			...this.toIntegrationApiKey(created),
+			apiKey: plaintext,
+		}
+	}
+
+	async revealIntegrationApiKey(
+		id: string,
+		actorUserId: string
+	): Promise<AdminRevealIntegrationApiKeyResult> {
+		const [row] = await db
+			.select()
+			.from(integrationApiKeys)
+			.where(eq(integrationApiKeys.id, id))
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException(`Integration API key ${id} not found`)
+		}
+		if (row.revokedAt) {
+			throw new BadRequestException("Cannot reveal a revoked API key")
+		}
+		if (!row.keyEncrypted?.trim()) {
+			throw new BadRequestException(
+				"This key was created before reveal support. Revoke it and create a new key."
+			)
+		}
+
+		const apiKey = decryptEnvelopeString(row.keyEncrypted, env.DATA_ENCRYPTION_KEY)
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_api_key_revealed",
+			"integration_api_keys",
+			id,
+			{ name: row.name, keyPrefix: row.keyPrefix }
+		)
+
+		return {
+			id: row.id,
+			name: row.name,
+			apiKey,
+		}
+	}
+
+	async revokeIntegrationApiKey(
+		id: string,
+		actorUserId: string
+	): Promise<AdminIntegrationApiKey> {
+		const [existing] = await db
+			.select()
+			.from(integrationApiKeys)
+			.where(eq(integrationApiKeys.id, id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Integration API key ${id} not found`)
+		}
+		if (existing.revokedAt) {
+			return this.toIntegrationApiKey(existing)
+		}
+
+		const now = new Date()
+		const [updated] = await db
+			.update(integrationApiKeys)
+			.set({ revokedAt: now, updatedAt: now })
+			.where(eq(integrationApiKeys.id, id))
+			.returning()
+
+		if (!updated) {
+			throw new NotFoundException(`Integration API key ${id} not found`)
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_api_key_revoked",
+			"integration_api_keys",
+			id,
+			{ name: updated.name, keyPrefix: updated.keyPrefix }
+		)
+
+		return this.toIntegrationApiKey(updated)
+	}
+
+	private toIntegrationApiKey(
+		row: typeof integrationApiKeys.$inferSelect
+	): AdminIntegrationApiKey {
+		return {
+			id: row.id,
+			name: row.name,
+			keyPrefix: row.keyPrefix,
+			scopes: row.scopes as AdminIntegrationApiKey["scopes"],
+			hasRevealableKey: Boolean(row.keyEncrypted?.trim()),
+			createdByUserId: row.createdByUserId,
+			lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,
+			expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+			revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
 	}
 }

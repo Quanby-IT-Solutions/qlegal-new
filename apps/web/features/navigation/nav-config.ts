@@ -115,6 +115,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "Integration API keys",
+		shortLabel: "API keys",
+		href: "/admin/integration-api-keys" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Compliance",
 		href: "/admin/sc-sync-monitor" as Route,
 		roles: ["admin", "super_admin"],
