@@ -72,6 +72,19 @@ type PreparedFormAuditEventType =
 	| "enterprise_prepared_form.submit_rejected"
 	| "enterprise_prepared_form.submit_completed"
 
+class PreparedFormSubmitRejection extends Error {
+	constructor(
+		readonly cause: unknown,
+		readonly audit: {
+			preparedFormId: string
+			linkId: string
+			salesLeadId: number
+		}
+	) {
+		super("Prepared form submission rejected")
+	}
+}
+
 type LinkRow = {
 	id: string
 	preparedFormId: string
@@ -222,7 +235,7 @@ export class EnterprisePrefilledFormsService {
 		const now = new Date()
 		const expiresAt = new Date(now.getTime() + enterprisePreparedFormLinkTtlMs())
 
-		const link = await db.transaction(async tx => {
+		const result = await db.transaction(async tx => {
 			const [form] = await tx
 				.select({
 					id: salesPreparedEnterpriseForms.id,
@@ -238,6 +251,20 @@ export class EnterprisePrefilledFormsService {
 				throw new ConflictException("Submitted prepared enterprise forms cannot receive a link")
 			}
 			this.assertCanActivateLink(form.valuesJson, form.editableFieldKeysJson)
+
+			const linksToRevoke = await tx
+				.select({
+					id: salesPreparedEnterpriseLinks.id,
+					preparedFormId: salesPreparedEnterpriseLinks.preparedFormId,
+				})
+				.from(salesPreparedEnterpriseLinks)
+				.where(
+					and(
+						eq(salesPreparedEnterpriseLinks.preparedFormId, form.id),
+						isNull(salesPreparedEnterpriseLinks.revokedAt),
+						isNull(salesPreparedEnterpriseLinks.submittedAt)
+					)
+				)
 
 			// Revoke every pending link, including expired rows which still occupy the partial unique index.
 			await tx
@@ -262,9 +289,21 @@ export class EnterprisePrefilledFormsService {
 				.update(salesPreparedEnterpriseForms)
 				.set({ status: "sent", updatedByUserId: actorId, updatedAt: now })
 				.where(eq(salesPreparedEnterpriseForms.id, form.id))
-			return created
+			return { created, linksToRevoke }
 		})
 
+		for (const revokedLink of result.linksToRevoke) {
+			await this.recordAuditEvent({
+				eventType: "enterprise_prepared_form.link_revoked",
+				actorUserId: actorId,
+				targetId: revokedLink.id,
+				preparedFormId: revokedLink.preparedFormId,
+				linkId: revokedLink.id,
+				status: "revoked",
+				reason: "replacement_generated",
+			})
+		}
+		const link = result.created
 		await this.recordAuditEvent({
 			eventType: "enterprise_prepared_form.link_generated",
 			actorUserId: actorId,
@@ -280,10 +319,13 @@ export class EnterprisePrefilledFormsService {
 		}
 	}
 
-	async revokeLink(input: {
-		id: string
-		linkId: string
-	}): Promise<{ ok: true; link: PreparedEnterpriseFormLink }> {
+	async revokeLink(
+		input: {
+			id: string
+			linkId: string
+		},
+		actorId: string
+	): Promise<{ ok: true; link: PreparedEnterpriseFormLink }> {
 		const [link] = await db
 			.select()
 			.from(salesPreparedEnterpriseLinks)
@@ -307,6 +349,7 @@ export class EnterprisePrefilledFormsService {
 		}
 		await this.recordAuditEvent({
 			eventType: "enterprise_prepared_form.link_revoked",
+			actorUserId: actorId,
 			targetId: link.id,
 			preparedFormId: link.preparedFormId,
 			linkId: link.id,
@@ -445,29 +488,48 @@ export class EnterprisePrefilledFormsService {
 
 				this.assertSubmittableLink(resolved)
 				const now = new Date()
-				const documents = await tx
-					.select({
-						id: enterpriseApplicationDocuments.id,
-						documentType: enterpriseApplicationDocuments.documentType,
-						applicationId: enterpriseApplicationDocuments.applicationId,
-						preparedFormId: enterpriseApplicationDocuments.preparedFormId,
-						mimeType: enterpriseApplicationDocuments.mimeType,
-						sizeBytes: enterpriseApplicationDocuments.sizeBytes,
-						contentBase64: enterpriseApplicationDocuments.contentBase64,
-						expiresAt: enterpriseApplicationDocuments.expiresAt,
+				let documents: Array<{
+					id: string
+					documentType: string
+					applicationId: string | null
+					preparedFormId: string | null
+					mimeType: string
+					sizeBytes: number
+					contentBase64: string
+					expiresAt: Date | null
+				}>
+				let payload: CreateEnterpriseApplicationInput
+				try {
+					documents = await tx
+						.select({
+							id: enterpriseApplicationDocuments.id,
+							documentType: enterpriseApplicationDocuments.documentType,
+							applicationId: enterpriseApplicationDocuments.applicationId,
+							preparedFormId: enterpriseApplicationDocuments.preparedFormId,
+							mimeType: enterpriseApplicationDocuments.mimeType,
+							sizeBytes: enterpriseApplicationDocuments.sizeBytes,
+							contentBase64: enterpriseApplicationDocuments.contentBase64,
+							expiresAt: enterpriseApplicationDocuments.expiresAt,
+						})
+						.from(enterpriseApplicationDocuments)
+						.where(eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId))
+					this.assertPreparedDocuments(documents, resolved.preparedFormId)
+					payload = this.buildSubmissionPayload({
+						storedValues: resolved.valuesJson,
+						editableFieldKeys: resolved.editableFieldKeysJson,
+						formValues: input.formValues,
+						documentStagingIds: Object.fromEntries(
+							documents.map(document => [document.documentType, document.id])
+						),
+						signedAt: now,
 					})
-					.from(enterpriseApplicationDocuments)
-					.where(eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId))
-				this.assertPreparedDocuments(documents, resolved.preparedFormId)
-				const payload = this.buildSubmissionPayload({
-					storedValues: resolved.valuesJson,
-					editableFieldKeys: resolved.editableFieldKeysJson,
-					formValues: input.formValues,
-					documentStagingIds: Object.fromEntries(
-						documents.map(document => [document.documentType, document.id])
-					),
-					signedAt: now,
-				})
+				} catch (error) {
+					throw new PreparedFormSubmitRejection(error, {
+						preparedFormId: resolved.preparedFormId,
+						linkId: resolved.linkId,
+						salesLeadId: resolved.salesLeadId,
+					})
+				}
 
 				const [application] = await tx
 					.insert(enterpriseApplications)
@@ -540,13 +602,20 @@ export class EnterprisePrefilledFormsService {
 			})
 			return result
 		} catch (error) {
+			const rejection =
+				error instanceof PreparedFormSubmitRejection
+					? { cause: error.cause, audit: error.audit }
+					: { cause: error, audit: null }
 			await this.recordAuditEvent({
 				eventType: "enterprise_prepared_form.submit_rejected",
-				targetId: null,
+				targetId: rejection.audit?.linkId ?? null,
+				preparedFormId: rejection.audit?.preparedFormId ?? null,
+				linkId: rejection.audit?.linkId ?? null,
+				salesLeadId: rejection.audit?.salesLeadId ?? null,
 				status: "rejected",
-				reason: this.auditReason(error),
+				reason: this.auditReason(rejection.cause),
 			})
-			throw error
+			throw rejection.cause
 		}
 	}
 

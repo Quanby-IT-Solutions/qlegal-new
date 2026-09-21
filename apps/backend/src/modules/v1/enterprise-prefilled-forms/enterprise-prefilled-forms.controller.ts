@@ -59,9 +59,9 @@ export class EnterprisePrefilledFormsController {
 	}
 
 	@Implement(v1.enterprisePrefilledForms.revokeLink)
-	async revokeLink() {
+	async revokeLink(@Session() session: UserSession) {
 		return implement(v1.enterprisePrefilledForms.revokeLink).handler(({ input }) =>
-			runOrpcHandler(() => this.service.revokeLink(input))
+			runOrpcHandler(() => this.service.revokeLink(input, requireActorId(session)))
 		)
 	}
 }

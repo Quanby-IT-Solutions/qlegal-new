@@ -326,23 +326,29 @@ describe("EnterprisePrefilledFormsService", () => {
 
 	it("revokes every pending link before issuing a replacement token", async () => {
 		const auditValues = jest.fn().mockResolvedValue(undefined)
-		;(db.insert as jest.Mock).mockReturnValueOnce({ values: auditValues })
+		;(db.insert as jest.Mock).mockReturnValue({ values: auditValues })
 		const now = new Date()
-		const tx = {
-			select: jest.fn().mockReturnValue({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([
-							{
-								id: "form-1",
-								status: "draft",
-								valuesJson: createCompletePreparedValues(),
-								editableFieldKeysJson: [],
-							},
-						]),
-					}),
+		const formSelect = {
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({
+					limit: jest.fn().mockResolvedValue([
+						{
+							id: "form-1",
+							status: "draft",
+							valuesJson: createCompletePreparedValues(),
+							editableFieldKeysJson: [],
+						},
+					]),
 				}),
 			}),
+		}
+		const linksSelect = {
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockResolvedValue([{ id: "old-link", preparedFormId: "form-1" }]),
+			}),
+		}
+		const tx = {
+			select: jest.fn().mockReturnValueOnce(formSelect).mockReturnValueOnce(linksSelect),
 			update: jest.fn().mockReturnValue({
 				set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
 			}),
@@ -380,6 +386,19 @@ describe("EnterprisePrefilledFormsService", () => {
 		expect(auditValues).toHaveBeenCalledWith(
 			expect.objectContaining({
 				actorUserId: "sales-user",
+				eventType: "enterprise_prepared_form.link_revoked",
+				targetId: "old-link",
+				payload: expect.objectContaining({
+					preparedFormId: "form-1",
+					linkId: "old-link",
+					status: "revoked",
+					reason: "replacement_generated",
+				}),
+			})
+		)
+		expect(auditValues).toHaveBeenCalledWith(
+			expect.objectContaining({
+				actorUserId: "sales-user",
 				eventType: "enterprise_prepared_form.link_generated",
 				targetId: "new-link",
 				payload: expect.objectContaining({
@@ -390,6 +409,47 @@ describe("EnterprisePrefilledFormsService", () => {
 			})
 		)
 		expect(JSON.stringify(auditValues.mock.calls)).not.toContain(result.url.split("/").pop())
+	})
+
+	it("records the actor that explicitly revokes a customer link", async () => {
+		const now = new Date()
+		const auditValues = jest.fn().mockResolvedValue(undefined)
+		const updateWhere = jest.fn().mockResolvedValue(undefined)
+		selectRows([
+			{
+				id: "link-1",
+				preparedFormId: "form-1",
+				expiresAt: new Date(now.getTime() + 60_000),
+				revokedAt: null,
+				lastOpenedAt: null,
+				submittedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			},
+		])
+		;(db.update as jest.Mock).mockReturnValue({
+			set: jest.fn().mockReturnValue({ where: updateWhere }),
+		})
+		;(db.insert as jest.Mock).mockReturnValue({ values: auditValues })
+
+		await expect(
+			service.revokeLink({ id: "form-1", linkId: "link-1" }, "sales-user")
+		).resolves.toEqual({
+			ok: true,
+			link: expect.objectContaining({ id: "link-1", status: "revoked" }),
+		})
+		expect(auditValues).toHaveBeenCalledWith(
+			expect.objectContaining({
+				actorUserId: "sales-user",
+				eventType: "enterprise_prepared_form.link_revoked",
+				targetId: "link-1",
+				payload: expect.objectContaining({
+					preparedFormId: "form-1",
+					linkId: "link-1",
+					status: "revoked",
+				}),
+			})
+		)
 	})
 
 	it("rejects link activation until locked required values are complete or editable", async () => {
@@ -667,6 +727,9 @@ describe("EnterprisePrefilledFormsService", () => {
 		const logs = logSpy.mock.calls.flat().join("\n")
 		expect(logs).toContain("enterprise_prepared_form.submit_rejected")
 		expect(logs).toContain("bad_request")
+		expect(logs).toContain("form-1")
+		expect(logs).toContain("link-1")
+		expect(logs).toContain("42")
 		expect(logs).not.toContain("customer-token-123")
 		expect(logs).not.toContain("Mallory Impostor")
 		expect(logs).not.toContain("President")
