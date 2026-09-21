@@ -72,17 +72,25 @@ describe("AppointmentsController source contract", () => {
 		)
 	})
 
-	it("scopes appointment lists by firm exact workspace vs personal-or-null", () => {
+	it("scopes appointment lists by firm exact workspace vs personal non-firm stamps", () => {
+		const helpers = serviceSource.slice(
+			serviceSource.indexOf("private firmSubOrgIdSubquery("),
+			serviceSource.indexOf("private excludeDocumentReviewStagingAppointments(")
+		)
+		expect(helpers).toContain("personalAppointmentWorkspaceScope")
+		expect(helpers).toContain('eq(subOrgs.kind, "firm")')
+		expect(helpers).toContain("notInArray(appointments.workspaceSubOrgId")
+		expect(helpers).toContain("isNull(appointments.workspaceSubOrgId)")
 		const scopeFn = serviceSource.slice(
 			serviceSource.indexOf("private appointmentsScopeWhere("),
-			serviceSource.indexOf("private excludeDocumentReviewStagingAppointments(")
+			serviceSource.indexOf("private appointmentWorkspaceScope(")
 		)
 		expect(scopeFn).toContain('ctx.activeContext === "firm"')
 		expect(scopeFn).toContain("eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId)")
-		expect(scopeFn).toContain("isNull(appointments.workspaceSubOrgId)")
-		// Firm branch must not OR with isNull in the same expression as the firm eq
+		expect(scopeFn).toContain("this.personalAppointmentWorkspaceScope()")
+		// Firm branch uses exact match; personal uses non-firm scope helper
 		expect(scopeFn).toMatch(
-			/ctx\.activeContext === "firm"\s*\?\s*eq\(appointments\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/
+			/ctx\.activeContext === "firm" && ctx\.activeSubOrgId[\s\S]*eq\(appointments\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/
 		)
 	})
 
