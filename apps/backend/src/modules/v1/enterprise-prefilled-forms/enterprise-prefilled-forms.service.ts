@@ -40,6 +40,8 @@ const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
 const MAX_SIGNATURE_BYTES = 512 * 1024
 const INVALID_LINK_MESSAGE = "Prepared form link not found"
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const PNG_IHDR_LENGTH = 13
+const CRC32_TABLE = createCrc32Table()
 
 export function hashPreparedEnterpriseToken(token: string): string {
 	return createHash("sha256").update(token).digest("hex")
@@ -78,6 +80,26 @@ function isPostgresUniqueViolation(error: unknown): boolean {
 		"code" in error &&
 		(error as { code?: unknown }).code === "23505"
 	)
+}
+
+function createCrc32Table(): Uint32Array {
+	const table = new Uint32Array(256)
+	for (let i = 0; i < table.length; i += 1) {
+		let value = i
+		for (let bit = 0; bit < 8; bit += 1) {
+			value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
+		}
+		table[i] = value >>> 0
+	}
+	return table
+}
+
+function crc32(content: Buffer): number {
+	let crc = 0xffffffff
+	for (const byte of content) {
+		crc = CRC32_TABLE[(crc ^ byte) & 0xff]! ^ (crc >>> 8)
+	}
+	return (crc ^ 0xffffffff) >>> 0
 }
 
 @Injectable()
@@ -558,15 +580,11 @@ export class EnterprisePrefilledFormsService {
 		if (typeof value !== "string") {
 			throw new BadRequestException("Invalid prepared form submission")
 		}
-		const match = /^data:image\/(png|jpe?g|gif);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(value)
+		const match = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/i.exec(value)
 		if (!match) {
 			throw new BadRequestException("Invalid prepared form submission")
 		}
-		const imageType = match[1]
-		const base64 = match[2]
-		if (!imageType) {
-			throw new BadRequestException("Invalid prepared form submission")
-		}
+		const base64 = match[1]
 		if (!base64 || base64.length % 4 !== 0) {
 			throw new BadRequestException("Invalid prepared form submission")
 		}
@@ -574,38 +592,52 @@ export class EnterprisePrefilledFormsService {
 		if (
 			content.byteLength === 0 ||
 			content.byteLength > MAX_SIGNATURE_BYTES ||
-			!this.hasExpectedImageSignature(imageType.toLowerCase(), content)
+			!this.isStrictPngImage(content)
 		) {
 			throw new BadRequestException("Invalid prepared form submission")
 		}
 	}
 
-	private hasExpectedImageSignature(imageType: string, content: Buffer): boolean {
-		if (imageType === "png") {
-			return (
-				content.byteLength >= 24 &&
-				content.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE) &&
-				content.readUInt32BE(16) > 0 &&
-				content.readUInt32BE(20) > 0
-			)
+	private isStrictPngImage(content: Buffer): boolean {
+		if (
+			content.byteLength < PNG_SIGNATURE.length + 12 ||
+			!content.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)
+		) {
+			return false
 		}
-		if (imageType === "jpg" || imageType === "jpeg") {
-			return (
-				content.byteLength >= 32 &&
-				content[0] === 0xff &&
-				content[1] === 0xd8 &&
-				content[content.byteLength - 2] === 0xff &&
-				content[content.byteLength - 1] === 0xd9
-			)
-		}
-		if (imageType === "gif") {
-			const header = content.subarray(0, 6).toString("ascii")
-			return (
-				content.byteLength >= 10 &&
-				(header === "GIF87a" || header === "GIF89a") &&
-				content.readUInt16LE(6) > 0 &&
-				content.readUInt16LE(8) > 0
-			)
+
+		let offset = PNG_SIGNATURE.length
+		let seenIhdr = false
+		let seenIdat = false
+		while (offset < content.byteLength) {
+			if (offset + 12 > content.byteLength) return false
+			const chunkLength = content.readUInt32BE(offset)
+			const typeStart = offset + 4
+			const dataStart = offset + 8
+			const dataEnd = dataStart + chunkLength
+			const crcEnd = dataEnd + 4
+			if (chunkLength > MAX_SIGNATURE_BYTES || crcEnd > content.byteLength) return false
+
+			const chunkType = content.subarray(typeStart, dataStart).toString("ascii")
+			const expectedCrc = content.readUInt32BE(dataEnd)
+			const actualCrc = crc32(content.subarray(typeStart, dataEnd))
+			if (actualCrc !== expectedCrc) return false
+
+			if (!seenIhdr) {
+				if (chunkType !== "IHDR" || chunkLength !== PNG_IHDR_LENGTH) return false
+				const width = content.readUInt32BE(dataStart)
+				const height = content.readUInt32BE(dataStart + 4)
+				if (width < 1 || height < 1) return false
+				seenIhdr = true
+			} else if (chunkType === "IHDR") {
+				return false
+			}
+
+			if (chunkType === "IDAT") seenIdat = true
+			if (chunkType === "IEND") {
+				return chunkLength === 0 && seenIhdr && seenIdat && crcEnd === content.byteLength
+			}
+			offset = crcEnd
 		}
 		return false
 	}

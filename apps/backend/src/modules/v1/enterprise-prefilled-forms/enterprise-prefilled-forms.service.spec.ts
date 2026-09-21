@@ -16,7 +16,7 @@ import { db } from "@/common/database/database.client"
 import { EnterprisePrefilledFormsService } from "./enterprise-prefilled-forms.service"
 
 const VALID_SIGNATURE_DATA_URL =
-	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII="
+	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
@@ -515,6 +515,36 @@ describe("EnterprisePrefilledFormsService", () => {
 		await expect(
 			service.submit(
 				createSubmitInput({ signatureDataUrl: "data:image/png;base64,aaaaaaaaaaaaaaaa" })
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(tx.insert).not.toHaveBeenCalled()
+		expect(tx.update).not.toHaveBeenCalled()
+	})
+
+	it("rejects PNG-shaped signatures that are not valid PNG images without mutation", async () => {
+		const { tx } = createSubmissionTransaction()
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(
+			service.submit(
+				createSubmitInput({
+					signatureDataUrl: "data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAEAAAAB",
+				})
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(tx.insert).not.toHaveBeenCalled()
+		expect(tx.update).not.toHaveBeenCalled()
+	})
+
+	it("rejects non-PNG image signature data URLs without mutation", async () => {
+		const { tx } = createSubmissionTransaction()
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(
+			service.submit(
+				createSubmitInput({
+					signatureDataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2w==",
+				})
 			)
 		).rejects.toBeInstanceOf(BadRequestException)
 		expect(tx.insert).not.toHaveBeenCalled()
