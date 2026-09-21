@@ -108,7 +108,6 @@ export const ENTERPRISE_PREPARED_FORM_FIELDS: readonly EnterprisePreparedFormFie
 		label: "Signatory full name",
 		group: "Authorized signatory",
 		input: "text",
-		description: "Comes from authorized-signatory documentation.",
 		customerEditable: false,
 		permanentlyLocked: true,
 	},

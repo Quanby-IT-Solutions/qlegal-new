@@ -480,13 +480,7 @@ export function SalesPrefilledEnterpriseForm({
 				<PreparedFormStepper currentIndex={stepIndex} onStepClick={setStepIndex} />
 
 				{activeStep !== "Customer link" ? (
-					<section className="space-y-4">
-						{activeStep === "Authorized signatory" ? (
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								The full name is verified from authorized-signatory documentation and is permanently
-								locked for the customer.
-							</p>
-						) : null}
+					<section>
 						<div className="grid gap-4 md:grid-cols-2">
 							{activeFields.map(field => (
 								<fieldset
@@ -519,7 +513,11 @@ export function SalesPrefilledEnterpriseForm({
 											) : null}
 										</div>
 										{field.permanentlyLocked ? (
-											<Badge variant="secondary" className="shrink-0">
+											<Badge
+												variant="secondary"
+												className="shrink-0"
+												title="Verified from authorized-signatory documentation."
+											>
 												Permanently locked
 											</Badge>
 										) : (
