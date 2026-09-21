@@ -222,6 +222,7 @@ describe("SalesPrefilledEnterpriseForm", () => {
 		arrange({ updateDraft })
 
 		fireEvent.change(screen.getByLabelText(/^TIN$/i), { target: { value: "123" } })
+		expect(screen.getByText(/enter a valid tin/i)).toBeInTheDocument()
 
 		await userEvent.click(screen.getByRole("button", { name: /save draft/i }))
 

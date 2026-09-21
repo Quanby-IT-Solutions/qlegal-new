@@ -289,12 +289,14 @@ export function SalesPrefilledEnterpriseForm({
 		createDraft.isPending || updateDraft.isPending || createLink.isPending || revokeLink.isPending
 
 	function setFieldValue(key: EnterprisePreparedFieldKey, value: unknown) {
-		setValues(current => ({ ...current, [key]: value }))
-		setFieldErrors(current => {
-			if (!current[key]) return current
-			const next = { ...current }
-			delete next[key]
-			return next
+		setValues(current => {
+			const nextValues = { ...current, [key]: value }
+			const nextFieldError = validationErrorsForValues(nextValues)[key]
+			setFieldErrors(currentErrors => {
+				if (!nextFieldError && !currentErrors[key]) return currentErrors
+				return { ...currentErrors, [key]: nextFieldError }
+			})
+			return nextValues
 		})
 	}
 
@@ -504,6 +506,11 @@ export function SalesPrefilledEnterpriseForm({
 														Optional
 													</span>
 												)}
+												{fieldErrors[field.key] ? (
+													<span className="text-destructive text-xs font-normal" role="alert">
+														{fieldErrors[field.key]}
+													</span>
+												) : null}
 											</Label>
 											{field.description ? (
 												<p className="text-muted-foreground text-xs leading-relaxed">
@@ -536,11 +543,6 @@ export function SalesPrefilledEnterpriseForm({
 										error={fieldErrors[field.key]}
 										onChange={value => setFieldValue(field.key, value)}
 									/>
-									{fieldErrors[field.key] ? (
-										<p className="text-destructive text-xs" role="alert">
-											{fieldErrors[field.key]}
-										</p>
-									) : null}
 								</fieldset>
 							))}
 						</div>

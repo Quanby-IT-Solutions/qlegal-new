@@ -38,7 +38,7 @@ describe("EnterpriseApplicationCompanyStepSchema", () => {
 		}
 	})
 
-	it("rejects public email domains in the whitelist", () => {
+	it("guides public email domains out of the optional whitelist", () => {
 		const result = EnterpriseApplicationCompanyStepSchema.safeParse({
 			registeredCorporateName: "Republiq Creative Creations, Inc.",
 			tradeDbaName: "",
@@ -51,7 +51,11 @@ describe("EnterpriseApplicationCompanyStepSchema", () => {
 		})
 		expect(result.success).toBe(false)
 		if (!result.success) {
-			expect(result.error.issues.some(issue => issue.message.includes("@gmail.com"))).toBe(true)
+			expect(
+				result.error.issues.some(
+					issue => issue.message.includes("@gmail.com") && issue.message.includes("do not need")
+				)
+			).toBe(true)
 		}
 	})
 
