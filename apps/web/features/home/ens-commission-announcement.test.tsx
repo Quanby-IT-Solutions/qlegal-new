@@ -18,8 +18,16 @@ describe("EnsCommissionAnnouncement", () => {
 
 		expect(
 			screen.getByRole("heading", {
-				name: /electronic notarial commission applications open august 10, 2026/i,
+				name: "SCP is now accepting Electronic Notary Commission Applications",
 			})
+		).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"Calling all Philippine lawyers! Applications for Electronic Notary Public (ENP) commissions are now open through the Supreme Court’s Electronic Notary Services. Complete the requirements, assessment, and virtual summary hearing to qualify for a two-year Electronic Notary Commission."
+			)
+		).toBeInTheDocument()
+		expect(
+			screen.getByText("Ready to go digital? Apply and become an Electronic Notary Public.")
 		).toBeInTheDocument()
 		expect(screen.getByRole("img", { name: /supreme court explanation/i })).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: /ens microsite/i })).toHaveAttribute(

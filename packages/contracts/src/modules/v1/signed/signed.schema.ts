@@ -29,6 +29,17 @@ export const SignedDocumentCtcRequestSchema = z.object({
 	paymentStatus: PaymentIntentStatusEnum.nullable().optional(),
 })
 
+export const SignedDocumentVoidRequestStatusEnum = z.enum(["pending", "voided"])
+
+export const SignedDocumentVoidRequestSchema = z.object({
+	status: SignedDocumentVoidRequestStatusEnum,
+	/** Client reason submitted with the void request. */
+	reason: z.string(),
+	requestedAt: z.string(),
+	/** ENP-recorded void reason once the entry is marked void. */
+	voidReason: z.string().nullable(),
+})
+
 export const SignedDocumentSchema = z.object({
 	/** Stable key: `{appointmentId}:{documentFileId}` */
 	id: z.string(),
@@ -43,8 +54,12 @@ export const SignedDocumentSchema = z.object({
 	completedAt: z.string(),
 	/** Registry book/entry label for CTC compliance prefill (e.g. `Book 6 / Entry 103`). */
 	registryEntryHint: z.string().nullable(),
+	/** Linked notarial book entry id when available. */
+	registryActId: z.string().nullable(),
 	/** Latest certified true copy request for this document, if any. */
 	ctcRequest: SignedDocumentCtcRequestSchema.nullable(),
+	/** Client void request / ENP void status for this document's registry entry. */
+	voidRequest: SignedDocumentVoidRequestSchema.nullable(),
 })
 
 export const RequestCertifiedTrueCopySchema = z.object({
@@ -58,6 +73,12 @@ export const RequestCertifiedTrueCopySchema = z.object({
 		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL"),
 	/** Requester-completed ENB compliance form (template fields). */
 	enbCompliance: CtcComplianceFormSchema,
+})
+
+export const RequestVoidDocumentSchema = z.object({
+	appointmentId: z.string().uuid(),
+	documentFileId: z.string().min(1),
+	reason: z.string().min(1, "Please provide a reason for the void request").max(2000),
 })
 
 export const CtcRequestIdSchema = z.object({
@@ -91,6 +112,8 @@ export const CreateCtcPaymentInputSchema = CtcRequestIdSchema.extend({
 
 export type SignedDocument = z.infer<typeof SignedDocumentSchema>
 export type SignedDocumentCtcRequest = z.infer<typeof SignedDocumentCtcRequestSchema>
+export type SignedDocumentVoidRequest = z.infer<typeof SignedDocumentVoidRequestSchema>
 export type RequestCertifiedTrueCopy = z.infer<typeof RequestCertifiedTrueCopySchema>
+export type RequestVoidDocument = z.infer<typeof RequestVoidDocumentSchema>
 export type CtcPaymentStatus = z.infer<typeof CtcPaymentStatusSchema>
 export type CreateCtcPaymentResult = z.infer<typeof CreateCtcPaymentResultSchema>

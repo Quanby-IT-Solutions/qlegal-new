@@ -7,7 +7,10 @@ import {
 
 jest.mock("@repo/db/schema", () => ({
 	documentReviewRequestFiles: { reviewRequestId: "reviewRequestId" },
-	documentReviewRequests: { quoteAppointmentId: "quoteAppointmentId" },
+	documentReviewRequests: {
+		quoteAppointmentId: "quoteAppointmentId",
+		quoteFeePhp: "quoteFeePhp",
+	},
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -53,8 +56,14 @@ describe("resolveDocumentReviewQuoteNotarialFeePhp", () => {
 	})
 
 	it("returns fees from linked review files", async () => {
-		mockDbChain([{ id: "review-1" }], { limit: true })
+		mockDbChain([{ id: "review-1", quoteFeePhp: null }], { limit: true })
 		mockDbChain([{ feePhp: 100 }, { feePhp: 25 }])
 		await expect(resolveDocumentReviewQuoteNotarialFeePhp("apt-1")).resolves.toBe(125)
+	})
+
+	it("falls back to quoteFeePhp when there are no file fees", async () => {
+		mockDbChain([{ id: "review-1", quoteFeePhp: 750 }], { limit: true })
+		mockDbChain([])
+		await expect(resolveDocumentReviewQuoteNotarialFeePhp("apt-1")).resolves.toBe(750)
 	})
 })

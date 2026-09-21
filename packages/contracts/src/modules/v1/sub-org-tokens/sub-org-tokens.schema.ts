@@ -1,5 +1,13 @@
 import { z } from "zod"
 
+import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
+import { PaymentIntentStatusEnum } from "../shared/enums.js"
+import {
+	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_MAX_PHP,
+	TOKEN_PURCHASE_MIN_PHP,
+} from "../tokens/tokens.schema.js"
+
 export const SUB_ORG_TOKEN_REQUEST_MIN = 1 as const
 export const SUB_ORG_TOKEN_REQUEST_MAX = 100_000 as const
 
@@ -160,6 +168,50 @@ export const ListSubOrgTokenMembersResultSchema = z.object({
 	items: z.array(SubOrgTokenMemberSchema),
 })
 
+/** Firm admin APN restock — same PHP bounds as personal Qredit purchase. */
+export const CreateSubOrgRestockPurchaseInputSchema = z.object({
+	amountPhp: z
+		.number()
+		.int()
+		.min(TOKEN_PURCHASE_MIN_PHP)
+		.max(TOKEN_PURCHASE_MAX_PHP)
+		.refine(n => n % TOKEN_PHP_PER_TOKEN === 0, {
+			message: `Amount must be a multiple of ₱${TOKEN_PHP_PER_TOKEN}`,
+		}),
+	paymentOptionCode: z.string().min(1).optional(),
+})
+
+export const CreateSubOrgRestockPurchaseResultSchema = z.object({
+	paymentIntentId: z.string(),
+	checkoutUrl: z.string().nullable(),
+	tokensToCredit: z.number().int().positive(),
+	amountPhp: z.number().int().positive(),
+	status: PaymentIntentStatusEnum,
+	qrCode: z.string().nullable().optional(),
+	selectedPaymentBrand: z.string().nullable().optional(),
+	tlpeTestMode: z.boolean().optional(),
+})
+
+export const GetSubOrgRestockPurchaseStatusInputSchema = z.object({
+	paymentIntentId: z.string().min(1),
+	syncFromRemote: z.coerce.boolean().optional(),
+	tlpeTransactionId: z.string().min(1).optional(),
+})
+
+export const SubOrgRestockPurchaseStatusSchema = z.object({
+	paymentIntentId: z.string(),
+	status: PaymentIntentStatusEnum,
+	paid: z.boolean(),
+	amountPhp: z.number().int().nonnegative(),
+	tokensToCredit: z.number().int().nonnegative(),
+	checkoutUrl: z.string().nullable().optional(),
+	qrCode: z.string().nullable().optional(),
+	selectedPaymentBrand: z.string().nullable().optional(),
+	availableTokens: z.number().int().nonnegative().optional(),
+})
+
+export const SubOrgRestockPaymentBrandsSchema = MeetingPaymentBrandsSchema
+
 export type SubOrgTokenPool = z.infer<typeof SubOrgTokenPoolSchema>
 export type QuanbyTokenBankTransferInstructions = z.infer<
 	typeof QuanbyTokenBankTransferInstructionsSchema
@@ -173,3 +225,10 @@ export type ListEnpTokenGrantRequestsResult = z.infer<typeof ListEnpTokenGrantRe
 export type SubOrgTokenGrantResult = z.infer<typeof SubOrgTokenGrantResultSchema>
 export type ListSubOrgTokenMembersResult = z.infer<typeof ListSubOrgTokenMembersResultSchema>
 export type CreditSubOrgTokensResult = z.infer<typeof CreditSubOrgTokensResultSchema>
+export type CreateSubOrgRestockPurchaseInput = z.infer<
+	typeof CreateSubOrgRestockPurchaseInputSchema
+>
+export type CreateSubOrgRestockPurchaseResult = z.infer<
+	typeof CreateSubOrgRestockPurchaseResultSchema
+>
+export type SubOrgRestockPurchaseStatus = z.infer<typeof SubOrgRestockPurchaseStatusSchema>

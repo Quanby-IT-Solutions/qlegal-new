@@ -42,24 +42,23 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 			aria-labelledby="ens-announcement-title"
 		>
 			<div className="from-primary/8 via-background pointer-events-none absolute inset-0 bg-linear-to-br to-pink-500/8" />
-			<div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-8">
+			<div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-8">
 				<div>
 					<div className="text-primary border-primary/20 bg-primary/10 mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold tracking-wide uppercase">
 						<HugeiconsIcon icon={Calendar03Icon} className="size-4" strokeWidth={2} /> Official ENS
 						announcement
 					</div>
 					<h2 id="ens-announcement-title" className="text-3xl font-bold tracking-tight sm:text-4xl">
-						Electronic Notarial Commission Applications open August 10, 2026
+						SCP is now accepting Electronic Notary Commission Applications
 					</h2>
 					<p className="text-muted-foreground mt-5 text-justify leading-relaxed">
-						The Supreme Court&apos;s Electronic Notary Services (ENS) is accepting applications from
-						members of the Philippine Bar. Applicants must submit the required documents, complete
-						assessment and a virtual summary hearing, and pass evaluation before a commission can be
-						issued.
+						Calling all Philippine lawyers! Applications for Electronic Notary Public (ENP)
+						commissions are now open through the Supreme Court’s Electronic Notary Services.
+						Complete the requirements, assessment, and virtual summary hearing to qualify for a
+						two-year Electronic Notary Commission.
 					</p>
 					<p className="text-muted-foreground mt-3 text-justify leading-relaxed">
-						A qualified Electronic Notary Public receives a commission valid for two years. Review
-						the official requirements and process before applying.
+						Ready to go digital? Apply and become an Electronic Notary Public.
 					</p>
 					<div className="mt-7 flex flex-wrap gap-3">
 						<Link

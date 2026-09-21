@@ -1,0 +1,25 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
+describe("REN live reschedule wiring", () => {
+	const appointmentsSource = readFileSync(join(__dirname, "../appointments.service.ts"), "utf8")
+	const tokensSource = readFileSync(join(__dirname, "../../tokens/tokens.service.ts"), "utf8")
+
+	it("charges 1 Qredit and ends rooms when rescheduling a live REN meeting", () => {
+		expect(appointmentsSource).toContain("analyzeRenLiveReschedule")
+		expect(appointmentsSource).toContain("chargeEnpRenRescheduleToken")
+		expect(appointmentsSource).toContain("endRoomForAppointment")
+		expect(appointmentsSource).toMatch(/wasLive[\s\S]*chargeEnpRenRescheduleToken/)
+		expect(tokensSource).toContain('entryType: "ren_reschedule"')
+		expect(tokensSource).toContain("ren_in_session_reschedule")
+		expect(tokensSource).toMatch(/availableTokens < 1/)
+	})
+
+	it("gates confirmed to in_session starts on the signer schedule window", () => {
+		expect(appointmentsSource).toContain("formatRenMeetingStartBlockedMessage")
+		expect(appointmentsSource).toMatch(
+			/sessionUsesVideoMeeting\(row\.sessionMode\)[\s\S]*formatRenMeetingStartBlockedMessage/
+		)
+		expect(appointmentsSource).toMatch(/canRejoin:\s*false/)
+	})
+})

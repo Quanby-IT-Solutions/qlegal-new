@@ -24,11 +24,14 @@ export function EdstQuoteAttach({
 	onCountChange,
 	documentType,
 	editable = false,
+	/** When the notarial fee is ₱0, stamps stay attached but are not charged to the client. */
+	feeWaived = false,
 }: {
 	count: number
 	onCountChange?: (count: number) => void
 	documentType?: string | null
 	editable?: boolean
+	feeWaived?: boolean
 }) {
 	const edstCount = normalizeEdstCount(count)
 	const dstPhp = edstInclusiveFeePhp(edstCount)
@@ -37,16 +40,20 @@ export function EdstQuoteAttach({
 		onCountChange?.(normalizeEdstCount(next))
 	}
 
+	const displayAmountPhp = feeWaived ? 0 : EDST_AMOUNT_PHP
+	const stampHint =
+		edstCount === 0
+			? "No documentary stamp attached yet."
+			: feeWaived
+				? `${edstCount} DST stamp${edstCount === 1 ? "" : "s"} attached. Not charged because the notarial fee is ₱0.`
+				: `Includes ${edstCount} × ${formatPhp(EDST_AMOUNT_PHP)} DST (${formatPhp(dstPhp)}) in the notarial fee.`
+
 	return (
 		<div className="space-y-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div className="space-y-0.5">
 					<Label className="text-xs">eDST stamps</Label>
-					<p className="text-muted-foreground text-xs leading-snug">
-						{edstCount === 0
-							? "No documentary stamp attached yet."
-							: `Includes ${edstCount} × ${formatPhp(EDST_AMOUNT_PHP)} DST (${formatPhp(dstPhp)}) in the notarial fee.`}
-					</p>
+					<p className="text-muted-foreground text-xs leading-snug">{stampHint}</p>
 				</div>
 				{editable ? (
 					<div className="flex items-center gap-1.5">
@@ -85,10 +92,10 @@ export function EdstQuoteAttach({
 				<div className="space-y-3">
 					<div className="flex flex-wrap gap-2">
 						{Array.from({ length: edstCount }, (_, index) => (
-							<EdstGraphicStamp key={index} index={index} />
+							<EdstGraphicStamp key={index} index={index} amountPhp={displayAmountPhp} />
 						))}
 					</div>
-					<EdstTextStamp documentType={documentType} />
+					<EdstTextStamp documentType={documentType} amountPhp={displayAmountPhp} />
 				</div>
 			) : editable ? (
 				<p className="text-muted-foreground text-xs">

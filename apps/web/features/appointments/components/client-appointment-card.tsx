@@ -1,7 +1,7 @@
 "use client"
 
-import type { Route } from "next"
 import * as React from "react"
+import type { Route } from "next"
 import Link from "next/link"
 import { format, parseISO } from "date-fns"
 import { StarIcon } from "@hugeicons/core-free-icons"
@@ -28,9 +28,11 @@ import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../l
 import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
+import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
+import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
 
 const STATUS_VARIANT: Record<
@@ -70,6 +72,7 @@ export function ClientAppointmentCard({
 			? SESSION_MODE_LABELS.in_person
 			: SESSION_MODE_LABELS[a.sessionMode]
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
+	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
 	const titleModeLine = isConsultation
 		? `${a.title} · Consultation · ${modeLabel}`
 		: `${a.title} · ${modeLabel}`
@@ -138,6 +141,17 @@ export function ClientAppointmentCard({
 
 	const actionControls = (
 		<>
+			<Link
+				href={`/appointments/${a.id}` as Route}
+				className={cn(buttonVariants({ size: joinButtonSize, variant: "outline" }), "inline-flex")}
+			>
+				View details
+			</Link>
+			{a.status === "quote_sent" ? (
+				<Button type="button" size={joinButtonSize} onClick={() => setQuoteReviewOpen(true)}>
+					Review quote
+				</Button>
+			) : null}
 			{showJoinSlot ? (
 				meetingStarted ? (
 					<Link
@@ -209,10 +223,13 @@ export function ClientAppointmentCard({
 			{a.appliedSavedPaymentCredit ? (
 				<AppointmentAppliedSavedPaymentNotice appointment={a} />
 			) : null}
+			{a.status === "cancelled" && a.activeReassignmentProposal ? (
+				<AppointmentEnpChangeRequestPanel appointment={a} />
+			) : null}
 			{a.status === "cancelled" && a.refundRequestStatus ? (
 				<AppointmentRefundStatusNotice status={a.refundRequestStatus} />
 			) : a.status === "cancelled" ? (
-				<AppointmentEnpCancelledPaymentNotice appointment={a} />
+				<AppointmentEnpCancelledPaymentNotice appointment={a} viewer="client" />
 			) : null}
 		</div>
 	) : null
@@ -231,6 +248,12 @@ export function ClientAppointmentCard({
 	if (isCalendar) {
 		return (
 			<>
+				<BookingQuoteReviewDialog
+					appointment={a}
+					open={quoteReviewOpen}
+					onOpenChange={setQuoteReviewOpen}
+					onResponded={() => setQuoteReviewOpen(false)}
+				/>
 				<article className="px-4 py-3.5 sm:px-5">
 					<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
 						<div className="min-w-0 flex-1 space-y-1.5">
@@ -278,6 +301,12 @@ export function ClientAppointmentCard({
 	return (
 		<>
 			<article className={cn("px-5 py-5 sm:px-6 sm:py-6", isGrid && "flex h-full flex-col")}>
+				<BookingQuoteReviewDialog
+					appointment={a}
+					open={quoteReviewOpen}
+					onOpenChange={setQuoteReviewOpen}
+					onResponded={() => setQuoteReviewOpen(false)}
+				/>
 				{isGrid ? (
 					<>
 						<div className="flex flex-1 flex-col gap-4">
@@ -330,8 +359,6 @@ export function ClientAppointmentCard({
 						{noticeFooter}
 					</>
 				)}
-			</article>
-			{rateDialog}
 		</>
 	)
 }

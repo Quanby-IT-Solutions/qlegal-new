@@ -106,6 +106,40 @@ export class SubOrgTokensController {
 	}
 
 	@Roles("sub_org_admin")
+	@Implement(v1.subOrgTokens.listRestockPaymentBrands)
+	async listRestockPaymentBrands(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.subOrgTokens.listRestockPaymentBrands).handler(async ({ context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.listRestockPaymentBrands(ctx))
+		})
+	}
+
+	@Roles("sub_org_admin")
+	@Implement(v1.subOrgTokens.createRestockPurchase)
+	async createRestockPurchase(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.subOrgTokens.createRestockPurchase).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.createRestockPurchase(ctx, input))
+		})
+	}
+
+	@Roles("sub_org_admin")
+	@Implement(v1.subOrgTokens.getRestockPurchaseStatus)
+	async getRestockPurchaseStatus(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.subOrgTokens.getRestockPurchaseStatus).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return runOrpcHandler(() =>
+					this.service.getRestockPurchaseStatus(ctx, input.paymentIntentId, {
+						syncFromRemote: input.syncFromRemote,
+						tlpeTransactionId: input.tlpeTransactionId,
+					})
+				)
+			}
+		)
+	}
+
+	@Roles("sub_org_admin")
 	@Implement(v1.subOrgTokens.listGrantQueue)
 	async listGrantQueue(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.subOrgTokens.listGrantQueue).handler(async ({ context }) => {

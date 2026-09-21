@@ -23,6 +23,8 @@ interface UploadDocumentDialogProps {
 	onOpenChange: (open: boolean) => void
 	/** Landing-page guests can prepare an upload before creating an account. */
 	guestMode?: boolean
+	/** Independent ENP invite QR — lock upload to this notary. */
+	lockedEnp?: { id: string; displayName: string } | null
 }
 
 const MARKETPLACE_TRUST_POINTS = [
@@ -37,10 +39,17 @@ const FIRM_TRUST_POINTS = [
 	{ icon: FileValidationIcon, label: "Lawyer review" },
 ] as const
 
+const DIRECT_ENP_TRUST_POINTS = [
+	{ icon: Upload04Icon, label: "PDF upload" },
+	{ icon: SecurityCheckIcon, label: "Sent to your notary" },
+	{ icon: FileValidationIcon, label: "Lawyer review" },
+] as const
+
 export function UploadDocumentDialog({
 	open,
 	onOpenChange,
 	guestMode = false,
+	lockedEnp = null,
 }: UploadDocumentDialogProps) {
 	if (guestMode) {
 		return (
@@ -49,27 +58,40 @@ export function UploadDocumentDialog({
 				onOpenChange={onOpenChange}
 				guestMode
 				isFirmClient={false}
+				lockedEnp={null}
 				trustPoints={MARKETPLACE_TRUST_POINTS}
 			/>
 		)
 	}
 
-	return <AuthenticatedUploadDocumentDialog open={open} onOpenChange={onOpenChange} />
+	return (
+		<AuthenticatedUploadDocumentDialog
+			open={open}
+			onOpenChange={onOpenChange}
+			lockedEnp={lockedEnp}
+		/>
+	)
 }
 
 function AuthenticatedUploadDocumentDialog({
 	open,
 	onOpenChange,
-}: Pick<UploadDocumentDialogProps, "open" | "onOpenChange">) {
+	lockedEnp,
+}: Pick<UploadDocumentDialogProps, "open" | "onOpenChange" | "lockedEnp">) {
 	const profileQ = useAuthProfileMeQuery()
 	const isFirmClient = Boolean(profileQ.data?.firmBranding)
-	const trustPoints = isFirmClient ? FIRM_TRUST_POINTS : MARKETPLACE_TRUST_POINTS
+	const trustPoints = lockedEnp
+		? DIRECT_ENP_TRUST_POINTS
+		: isFirmClient
+			? FIRM_TRUST_POINTS
+			: MARKETPLACE_TRUST_POINTS
 
 	return (
 		<UploadDocumentDialogShell
 			open={open}
 			onOpenChange={onOpenChange}
 			isFirmClient={isFirmClient}
+			lockedEnp={lockedEnp}
 			trustPoints={trustPoints}
 		/>
 	)
@@ -80,10 +102,14 @@ function UploadDocumentDialogShell({
 	onOpenChange,
 	guestMode = false,
 	isFirmClient,
+	lockedEnp = null,
 	trustPoints,
 }: UploadDocumentDialogProps & {
 	isFirmClient: boolean
-	trustPoints: typeof MARKETPLACE_TRUST_POINTS | typeof FIRM_TRUST_POINTS
+	trustPoints:
+		| typeof MARKETPLACE_TRUST_POINTS
+		| typeof FIRM_TRUST_POINTS
+		| typeof DIRECT_ENP_TRUST_POINTS
 }) {
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -109,9 +135,11 @@ function UploadDocumentDialogShell({
 								<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
 									{guestMode
 										? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
-										: isFirmClient
-											? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see or claim this upload."
-											: "Send your PDF for review. You do not need to choose a notary — certified lawyers on Quanby Legal can claim the upload and contact you when ready."}
+										: lockedEnp
+											? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
+											: isFirmClient
+												? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see this upload."
+												: "Send your PDF for review. Certified notaries can send competing quotes for five minutes at a time — you pick which offer to accept."}
 								</DialogDescription>
 							</div>
 						</div>
@@ -143,6 +171,7 @@ function UploadDocumentDialogShell({
 						/>
 					) : (
 						<PrincipalUploadDocumentForm
+							lockedEnp={lockedEnp}
 							onCancel={() => onOpenChange(false)}
 							onSubmitted={() => onOpenChange(false)}
 						/>

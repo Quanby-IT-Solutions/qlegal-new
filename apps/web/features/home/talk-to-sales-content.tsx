@@ -25,6 +25,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { trackLandingConversion } from "@/core/lib/google-ads-conversions"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 
@@ -106,6 +107,19 @@ function resolveErrorMessage(error: unknown): string {
 	return "Something went wrong. Please try again."
 }
 
+export function TalkToSalesAsideMessage() {
+	return (
+		<p className="max-w-sm text-sm leading-relaxed text-white/90">
+			Talk with <strong className="font-bold">QLegal</strong> about enterprise notarization, ENP
+			workflows, and secure integrations for your organization.
+		</p>
+	)
+}
+
+export function TalkToSalesHeaderLogo() {
+	return <Logo href={"/" as Route} text="QLegal" size="sm" className="truncate dark:text-white" />
+}
+
 export function TalkToSalesContent() {
 	const router = useRouter()
 	const [isSubmitting, setIsSubmitting] = React.useState(false)
@@ -156,6 +170,7 @@ export function TalkToSalesContent() {
 					helpTopic,
 					helpDetails: value.helpDetails.trim(),
 				})
+				trackLandingConversion("talk_to_sales_submit")
 				setSubmitted(true)
 				form.reset()
 				toast.success("Thanks — we received your request.", {
@@ -197,12 +212,7 @@ export function TalkToSalesContent() {
 						<span className="hidden sm:inline">Back</span>
 					</button>
 					<div className="bg-border hidden h-4 w-px sm:block dark:bg-white/15" />
-					<Logo
-						href={"/" as Route}
-						text="NotarioPH"
-						size="sm"
-						className="truncate dark:text-white"
-					/>
+					<TalkToSalesHeaderLogo />
 				</div>
 				<div className="flex shrink-0 items-center gap-2 sm:gap-3">
 					<Link
@@ -212,7 +222,7 @@ export function TalkToSalesContent() {
 							"hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
 						)}
 					>
-						Get Quanby Legal
+						Get QLegal
 					</Link>
 					<div className="rounded-full border border-transparent p-0.5 dark:border-white/10 dark:bg-white/5">
 						<ThemeSwitcher />
@@ -232,15 +242,15 @@ export function TalkToSalesContent() {
 								className="text-foreground text-3xl font-semibold tracking-tight sm:text-4xl dark:text-white"
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
-								Contact Sales
+								Talk to Sales
 							</motion.h1>
 							<motion.p
 								className="text-muted-foreground mt-2 max-w-md text-justify text-sm leading-relaxed dark:text-white/55"
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
 								Looking for a tailored solution for your organization? Tell us about your
-								requirements and our team will help you explore Quanby Legal demos, enterprise
-								plans, integrations and customized solutions.
+								requirements and our team will help you explore QLegal demos, enterprise plans,
+								integrations and customized solutions.
 							</motion.p>
 
 							{submitted ? (
@@ -599,10 +609,7 @@ export function TalkToSalesContent() {
 						className="absolute inset-0 bg-linear-to-t from-[rgb(18_6_32_/0.45)] via-transparent to-[rgb(18_6_32_/0.15)]"
 					/>
 					<div className="absolute inset-x-0 bottom-0 p-8 xl:p-10">
-						<p className="max-w-sm text-sm leading-relaxed text-white/90">
-							Talk with Quanby Legal about enterprise notarization, ENP workflows, and secure
-							integrations for your organization.
-						</p>
+						<TalkToSalesAsideMessage />
 					</div>
 				</motion.aside>
 			</div>

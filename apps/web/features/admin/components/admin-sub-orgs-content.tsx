@@ -97,7 +97,7 @@ function ParentOrgCreditsCard() {
 				<div className="space-y-1">
 					<CardTitle>Parent organization</CardTitle>
 					<p className="text-muted-foreground text-sm">
-						DocOnChain main organization and credit balance
+						Document Vault main organization and credit balance
 					</p>
 				</div>
 				<Button variant="outline" size="sm" onClick={() => refetch()} disabled={isPending}>
@@ -113,7 +113,7 @@ function ParentOrgCreditsCard() {
 							{isError
 								? error instanceof Error
 									? error.message
-									: "Failed to load DocOnChain parent organization"
+									: "Failed to load Document Vault parent organization"
 								: data?.error}
 						</span>
 						<Button variant="outline" size="sm" onClick={() => refetch()}>
@@ -148,7 +148,9 @@ function ParentOrgCreditsCard() {
 				)}
 
 				{!isPending && !org && !isError && !data?.error && (
-					<p className="text-muted-foreground text-sm">No DocOnChain parent organization found.</p>
+					<p className="text-muted-foreground text-sm">
+						No Document Vault parent organization found.
+					</p>
 				)}
 
 				{credits && (
@@ -393,7 +395,9 @@ export function AdminSubOrgsContent() {
 			}
 			setCredentialsTarget(created)
 		} catch (err) {
-			toast.error(getOrpcMutationErrorMessage(err, "Failed to create DocOnChain sub-organization"))
+			toast.error(
+				getOrpcMutationErrorMessage(err, "Failed to create Document Vault sub-organization")
+			)
 		}
 	}
 
@@ -543,11 +547,11 @@ export function AdminSubOrgsContent() {
 			<Card>
 				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 					<div className="space-y-1">
-						<CardTitle>DocOnChain sub-organizations</CardTitle>
+						<CardTitle>Document Vault sub-organizations</CardTitle>
 						<p className="text-muted-foreground text-sm">
 							{isSubOrgAdmin
-								? "Your DocOnChain-linked sub-organization"
-								: "Created under the parent organization via DocOnChain"}
+								? "Your Document Vault-linked sub-organization"
+								: "Created under the parent organization via Document Vault"}
 						</p>
 					</div>
 					{canManagePlatformOrgs ? (
@@ -562,7 +566,7 @@ export function AdminSubOrgsContent() {
 							<span>
 								{error instanceof Error
 									? error.message
-									: "Failed to load DocOnChain sub-organizations"}
+									: "Failed to load Document Vault sub-organizations"}
 							</span>
 							<Button variant="outline" size="sm" onClick={() => refetch()}>
 								Retry
@@ -604,7 +608,7 @@ export function AdminSubOrgsContent() {
 							{isPending && (
 								<TableRow>
 									<TableCell colSpan={10} className="text-muted-foreground text-center">
-										Loading DocOnChain sub-organizations…
+										Loading Document Vault sub-organizations…
 									</TableCell>
 								</TableRow>
 							)}
@@ -733,7 +737,7 @@ export function AdminSubOrgsContent() {
 							{!isPending && !isError && orgs.length === 0 && (
 								<TableRow>
 									<TableCell colSpan={10} className="text-muted-foreground text-center">
-										No DocOnChain sub-organizations yet. Create one to get started.
+										No Document Vault sub-organizations yet. Create one to get started.
 									</TableCell>
 								</TableRow>
 							)}
@@ -1150,7 +1154,7 @@ export function AdminSubOrgsContent() {
 					</DialogHeader>
 					<div className="space-y-4 py-1">
 						<p className="text-muted-foreground text-sm">
-							Client key and masked secret for this DocOnChain sub-organization.
+							Client key and masked secret for this Document Vault sub-organization.
 						</p>
 						{!credentialsOverride && credentialsQ.isPending ? (
 							<p className="text-muted-foreground text-sm">Loading credentials…</p>
@@ -1289,8 +1293,8 @@ export function AdminSubOrgsContent() {
 						<AlertDialogTitle>Delete sub-organization?</AlertDialogTitle>
 						<AlertDialogDescription>
 							This permanently deletes{" "}
-							<span className="text-foreground font-medium">{deleteTarget?.name}</span> in
-							DocOnChain. This cannot be undone.
+							<span className="text-foreground font-medium">{deleteTarget?.name}</span> in Document
+							Vault. This cannot be undone.
 							{deleteMembersQ.isPending || deleteMembersQ.isFetching ? (
 								<> Checking members…</>
 							) : null}

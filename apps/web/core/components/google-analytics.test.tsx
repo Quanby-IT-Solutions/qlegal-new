@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { GoogleAnalytics } from "./google-analytics"
@@ -17,9 +17,15 @@ vi.mock("next/navigation", () => ({
 }))
 
 describe("GoogleAnalytics", () => {
-	it("renders nothing without a measurement id", () => {
-		const { container } = render(<GoogleAnalytics />)
-		expect(container).toBeEmptyDOMElement()
+	it("renders the default measurement id when none is configured", async () => {
+		render(<GoogleAnalytics />)
+
+		await waitFor(() => {
+			expect(screen.getByTestId("ga-src")).toHaveAttribute(
+				"src",
+				"https://www.googletagmanager.com/gtag/js?id=G-FCG92SV27P"
+			)
+		})
 	})
 
 	it("renders nothing for an invalid measurement id", () => {
@@ -27,16 +33,31 @@ describe("GoogleAnalytics", () => {
 		expect(container).toBeEmptyDOMElement()
 	})
 
-	it("renders both gtag scripts when a measurement id is passed", () => {
+	it("renders both gtag scripts when a measurement id is passed", async () => {
 		render(<GoogleAnalytics measurementId="G-R41ZVFL9HC" />)
 
-		const loader = screen.getByTestId("ga-src")
-		expect(loader).toHaveAttribute(
-			"src",
-			"https://www.googletagmanager.com/gtag/js?id=G-R41ZVFL9HC"
-		)
+		await waitFor(() => {
+			expect(screen.getByTestId("ga-src")).toHaveAttribute(
+				"src",
+				"https://www.googletagmanager.com/gtag/js?id=G-R41ZVFL9HC"
+			)
+		})
 
-		const init = screen.getByTestId("google-analytics")
+		const init = screen.getByTestId("google-tag")
 		expect(init.textContent).toContain("gtag('config', 'G-R41ZVFL9HC')")
+	})
+
+	it("renders the Google tag when only an Ads conversion id is passed", async () => {
+		render(<GoogleAnalytics adsConversionId="AW-123456789" />)
+
+		await waitFor(() => {
+			expect(screen.getByTestId("ga-src")).toHaveAttribute(
+				"src",
+				"https://www.googletagmanager.com/gtag/js?id=AW-123456789"
+			)
+		})
+
+		const init = screen.getByTestId("google-tag")
+		expect(init.textContent).toContain("gtag('config', 'AW-123456789')")
 	})
 })

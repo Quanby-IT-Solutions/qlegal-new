@@ -16,7 +16,17 @@ jest.mock("@repo/db/schema", () => ({
 }))
 
 jest.mock("@/config/api-versions.config", () => ({
-	v1: { ticket: { list: {}, get: {}, submit: {} } },
+	v1: {
+		ticket: {
+			list: {},
+			get: {},
+			submit: {},
+			listMine: {},
+			getMine: {},
+			submitMine: {},
+			analyticsMine: {},
+		},
+	},
 }))
 
 jest.mock("@orpc/nest", () => ({
@@ -29,9 +39,17 @@ jest.mock("@orpc/server", () => ({
 
 jest.mock("@thallesp/nestjs-better-auth", () => ({
 	AllowAnonymous: () => () => undefined,
+	Session: () => () => undefined,
 }))
 
 describe("TicketsController read authorization", () => {
+	it("registers static mine read routes before dynamic ticket id routes", () => {
+		const names = Object.getOwnPropertyNames(TicketsController.prototype)
+
+		expect(names.indexOf("listMyTickets")).toBeLessThan(names.indexOf("getTicket"))
+		expect(names.indexOf("getMyTicket")).toBeLessThan(names.indexOf("getTicket"))
+	})
+
 	it.each(["listTickets", "getTicket"] as const)(
 		"protects %s with session and admin role guards",
 		handlerName => {
@@ -51,8 +69,17 @@ describe("TicketsController read authorization", () => {
 			switchToHttp: () => ({ getRequest: () => ({}) }),
 			getHandler: () => Function.prototype,
 			getClass: () => Function,
-		} as Parameters<QlegalSessionGuard["canActivate"]>[0]
+		} as unknown as Parameters<QlegalSessionGuard["canActivate"]>[0]
 
 		expect(() => guard.canActivate(context)).toThrow(UnauthorizedException)
 	})
+
+	it.each(["listMyTickets", "getMyTicket", "submitMyTicket", "analyticsMine"] as const)(
+		"protects %s with the session guard",
+		handlerName => {
+			const handler = TicketsController.prototype[handlerName]
+
+			expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual([QlegalSessionGuard])
+		}
+	)
 })

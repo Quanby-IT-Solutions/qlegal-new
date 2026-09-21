@@ -30,6 +30,13 @@ export type QlegalServerToClientEvents = {
 	"appointments:pending": (payload: { appointmentId: string; clientId: string }) => void
 	/** Client: confirm / decline / other updates */
 	"appointments:updated": (payload: { appointmentId: string; status: string }) => void
+	/** Client: secretary requested that an ENP-cancelled appointment move to another ENP */
+	"appointment-reassignment:requested": (payload: {
+		appointmentId: string
+		proposalId: string | null
+		originalEnpUserId: string
+		proposedEnpUserId: string
+	}) => void
 	"appointments:payment-updated": (payload: {
 		appointmentId: string
 		status: "succeeded" | string
@@ -50,6 +57,8 @@ export type QlegalServerToClientEvents = {
 		tokenDebt?: number
 		paymentIntentId?: string
 	}) => void
+	/** Client: peso wallet top-up settled */
+	"wallet:topup-updated": (payload: { paymentIntentId: string; status: "succeeded" }) => void
 	"signed:ctc-payment-updated": (payload: { requestId: string; status: string }) => void
 	"enb-access:payment-updated": (payload: { requestId: string; status: string }) => void
 	"commission-hearing:payment-updated": (payload: {
@@ -72,6 +81,11 @@ export type QlegalServerToClientEvents = {
 		reviewRequestId: string
 		status: string
 		appointmentId?: string
+	}) => void
+	/** Client: document upload-limit TLPE upgrade settled */
+	"document-review:upload-limit-payment-updated": (payload: {
+		paymentIntentId: string
+		status: string
 	}) => void
 	/** LiveKit session room: persisted chat mirrored over WebSocket */
 	"session:chat": (payload: SessionChatMessage) => void
@@ -202,8 +216,30 @@ export function getQlegalSocket(): Socket {
 		}
 	}
 
-	instance.on("connect", () => setConnected(true))
-	instance.on("disconnect", () => setConnected(false))
+	let presencePingTimer: ReturnType<typeof setInterval> | null = null
+	const stopPresencePing = () => {
+		if (presencePingTimer) {
+			clearInterval(presencePingTimer)
+			presencePingTimer = null
+		}
+	}
+	const startPresencePing = () => {
+		stopPresencePing()
+		/** Keep ENP lastSeenAt fresh while the app tab is open (server throttles DB writes). */
+		presencePingTimer = setInterval(() => {
+			if (instance.connected) instance.emit("ping")
+		}, 45_000)
+		if (instance.connected) instance.emit("ping")
+	}
+
+	instance.on("connect", () => {
+		setConnected(true)
+		startPresencePing()
+	})
+	instance.on("disconnect", () => {
+		stopPresencePing()
+		setConnected(false)
+	})
 	instance.io.on("reconnect", attempt => {
 		logWsLifecycle("reconnect", { attempt })
 		// Socket.IO room memberships are per-connection — re-join after reconnect.
@@ -244,15 +280,18 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("ws:joined")
 	forward("appointments:pending")
 	forward("appointments:updated")
+	forward("appointment-reassignment:requested")
 	forward("appointments:payment-updated")
 	forward("appointments:meeting-recording-added")
 	forward("appointments:meeting-recording-removed")
 	forward("tokens:balance-updated")
+	forward("wallet:topup-updated")
 	forward("signed:ctc-payment-updated")
 	forward("enb-access:payment-updated")
 	forward("document-review:pending")
 	forward("document-review:open")
 	forward("document-review:updated")
+	forward("document-review:upload-limit-payment-updated")
 	forward("session:chat")
 	forward("session:recording-notice")
 	forward("session:meeting-paused")

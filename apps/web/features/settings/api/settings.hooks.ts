@@ -17,6 +17,16 @@ interface LinkedAccount {
 	accountId: string
 }
 
+interface GoogleCalendarStatus {
+	status: "not_connected" | "connected" | "reauthorize_required" | "disconnected"
+	googleEmail: string | null
+	selectedCalendarId: string | null
+	selectedCalendarName: string | null
+	selectedCalendarTimeZone: string | null
+	lastValidatedAt: string | null
+	lastError: string | null
+}
+
 async function authFetch<T>(path: string, init?: RequestInit): Promise<T> {
 	const res = await fetch(`${getAuthUrl()}${path}`, {
 		credentials: "include",
@@ -78,6 +88,23 @@ export function useSetEmailMfaPreferenceMutation() {
 				queryClient.invalidateQueries({ queryKey: api.emailMfa.getPreference.key() }),
 				queryClient.invalidateQueries({ queryKey: api.emailMfa.status.key() }),
 			])
+		},
+	})
+}
+
+export function useGoogleCalendarStatusQuery() {
+	return useQuery<GoogleCalendarStatus>({
+		...api.googleCalendar.status.queryOptions(),
+		staleTime: 30_000,
+	})
+}
+
+export function useDisconnectGoogleCalendarMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async () => (orpcClient as any).googleCalendar.disconnect(),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.googleCalendar.status.key() })
 		},
 	})
 }

@@ -42,7 +42,7 @@ const pillars = [
 export function Problem() {
 	return (
 		<section id="pillars" className="relative overflow-hidden py-20 lg:py-28">
-			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="relative z-10 mx-auto max-w-7xl px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade
@@ -56,7 +56,7 @@ export function Problem() {
 
 					<div className="mx-auto max-w-3xl text-center">
 						<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-							Built for transactions that demands certainty
+							Built for transactions you can trust
 						</p>
 						<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-4xl xl:text-5xl">
 							Every notarization is securely linked to a verified identity
@@ -73,10 +73,16 @@ export function Problem() {
 							href={verifyDocumentPageHref()}
 							className={cn(
 								buttonVariants({ size: "lg" }),
-								"bg-primary text-primary-foreground hover:bg-primary/90 h-auto min-h-[7.5rem] w-full max-w-[15rem] rounded-3xl px-5 py-6 text-center text-base leading-snug font-semibold whitespace-normal sm:max-w-[16rem] sm:text-lg"
+								"bg-primary text-primary-foreground hover:bg-primary/90 h-auto min-h-[7.5rem] w-full max-w-[15rem] flex-row gap-3 rounded-3xl px-5 py-6 text-center text-base leading-snug font-semibold whitespace-normal sm:max-w-[16rem] sm:text-lg"
 							)}
 						>
-							Verify a Quanby Legal Notarized Document
+							<HugeiconsIcon
+								icon={FileValidationIcon}
+								className="size-8"
+								strokeWidth={1.75}
+								aria-hidden
+							/>
+							<span>Verify a QLegal Notarized Document</span>
 						</Link>
 					</div>
 				</MotionEffect>
@@ -96,7 +102,12 @@ export function Problem() {
 								<HugeiconsIcon icon={pillar.icon} strokeWidth={2} className="size-5" aria-hidden />
 							</div>
 							<h3 className="text-xl font-semibold tracking-tight">{pillar.title}</h3>
-							<p className="text-muted-foreground mt-3 text-justify text-sm leading-relaxed">
+							<p
+								className={cn(
+									"text-muted-foreground mt-3 text-sm leading-relaxed",
+									pillar.cta === "getStarted" ? "text-justify" : "text-left"
+								)}
+							>
 								{pillar.description}{" "}
 								{pillar.cta === "getStarted" ? (
 									<Link
@@ -118,11 +129,11 @@ export function Problem() {
 										</a>{" "}
 										or{" "}
 										<a
-											href="/register/business"
+											href="/register?type=enterprise"
 											className="text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
 											style={{ textDecorationLine: "underline" }}
 										>
-											Explore Quanby Legal for Business
+											Explore QLegal for Business
 										</a>
 									</>
 								) : null}

@@ -2,7 +2,14 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
+import {
+	GetIntegrationEnpInputSchema,
+	IntegrationEnpProfileSchema,
+	ListIntegrationEnpsInputSchema,
+	ListIntegrationEnpsResultSchema,
+} from "../external-api/external-api.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
+import { TicketAnalyticsInputSchema } from "../tickets/tickets.schema.js"
 import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
@@ -16,6 +23,8 @@ import {
 	AdminChatbotOcrExtractSchema,
 	AdminChatbotOcrUploadIdSchema,
 	AdminCreateChatbotKnowledgeItemSchema,
+	AdminCreateIntegrationApiKeyInputSchema,
+	AdminCreateIntegrationApiKeyResultSchema,
 	AdminCreateSecretaryInputSchema,
 	AdminCreateSecretaryResultSchema,
 	AdminDashboardStatsSchema,
@@ -46,13 +55,17 @@ import {
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
+	AdminIntegrationApiKeySchema,
 	AdminListChatbotConversationsInputSchema,
 	AdminListChatbotConversationsResultSchema,
 	AdminListChatbotKnowledgeInputSchema,
 	AdminListChatbotKnowledgeResultSchema,
+	AdminListCtcRequestsInputSchema,
+	AdminListCtcRequestsResultSchema,
 	AdminListEnpPartnerApplicationsInputSchema,
 	AdminListEnpPartnerApplicationsResultSchema,
 	AdminListFirmClientInvitesSchema,
+	AdminListIntegrationApiKeysResultSchema,
 	AdminListPartnerOrdersInputSchema,
 	AdminListPartnerOrdersResultSchema,
 	AdminListRefundRequestsSchema,
@@ -65,6 +78,7 @@ import {
 	AdminListUsersInputSchema,
 	AdminListUsersResultSchema,
 	AdminMarkPaymentPaidSchema,
+	AdminMarkTicketViewedSchema,
 	AdminPartnerOrderIdSchema,
 	AdminPartnerOrderSchema,
 	AdminRefundExecutionResultSchema,
@@ -74,6 +88,9 @@ import {
 	AdminRejectRefundRequestSchema,
 	AdminResendSubOrgAdminInviteResultSchema,
 	AdminResendSubOrgAdminInviteSchema,
+	AdminRevealIntegrationApiKeyInputSchema,
+	AdminRevealIntegrationApiKeyResultSchema,
+	AdminRevokeIntegrationApiKeyInputSchema,
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
@@ -84,6 +101,7 @@ import {
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
 	AdminSyncQlearnEnpProfilesResultSchema,
+	AdminTicketAnalyticsResultSchema,
 	AdminTicketIdSchema,
 	AdminTicketSchema,
 	AdminUpdateChatbotKnowledgeItemSchema,
@@ -159,6 +177,16 @@ export const adminContract = {
 		.input(AdminListTicketsInputSchema)
 		.output(AdminListTicketsResultSchema),
 
+	ticketAnalytics: oc
+		.route({
+			method: "GET",
+			path: "/admin/analytics/tickets",
+			summary: "Get support ticket operational analytics (super admin)",
+			tags: ["Admin"],
+		})
+		.input(TicketAnalyticsInputSchema)
+		.output(AdminTicketAnalyticsResultSchema),
+
 	getTicket: oc
 		.route({
 			method: "GET",
@@ -187,6 +215,16 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.input(AdminUpdateTicketStatusSchema)
+		.output(AdminTicketSchema),
+
+	markTicketViewed: oc
+		.route({
+			method: "POST",
+			path: "/admin/tickets/viewed",
+			summary: "Mark support ticket viewed (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminMarkTicketViewedSchema)
 		.output(AdminTicketSchema),
 
 	listSalesLeads: oc
@@ -672,6 +710,16 @@ export const adminContract = {
 		})
 		.output(z.array(AdminRegistryOversightEntrySchema)),
 
+	listCtcRequests: oc
+		.route({
+			method: "GET",
+			path: "/admin/ctc-requests",
+			summary: "List all certified true copy requests between clients and ENPs",
+			tags: ["Admin"],
+		})
+		.input(AdminListCtcRequestsInputSchema)
+		.output(AdminListCtcRequestsResultSchema),
+
 	cancellationAnalytics: oc
 		.route({
 			method: "GET",
@@ -830,4 +878,63 @@ export const adminContract = {
 		})
 		.input(AdminChatbotDocumentUploadIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
+
+	listIntegrationApiKeys: oc
+		.route({
+			method: "GET",
+			path: "/admin/integration-api-keys",
+			summary: "List integration API keys (metadata only)",
+			tags: ["Admin"],
+		})
+		.output(AdminListIntegrationApiKeysResultSchema),
+
+	createIntegrationApiKey: oc
+		.route({
+			method: "POST",
+			path: "/admin/integration-api-keys",
+			summary: "Create an integration API key (plaintext returned once)",
+			tags: ["Admin"],
+		})
+		.input(AdminCreateIntegrationApiKeyInputSchema)
+		.output(AdminCreateIntegrationApiKeyResultSchema),
+
+	revokeIntegrationApiKey: oc
+		.route({
+			method: "POST",
+			path: "/admin/integration-api-keys/{id}/revoke",
+			summary: "Revoke an integration API key",
+			tags: ["Admin"],
+		})
+		.input(AdminRevokeIntegrationApiKeyInputSchema)
+		.output(AdminIntegrationApiKeySchema),
+
+	revealIntegrationApiKey: oc
+		.route({
+			method: "POST",
+			path: "/admin/integration-api-keys/{id}/reveal",
+			summary: "Reveal the plaintext integration API key (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminRevealIntegrationApiKeyInputSchema)
+		.output(AdminRevealIntegrationApiKeyResultSchema),
+
+	listIntegrationEnps: oc
+		.route({
+			method: "GET",
+			path: "/admin/integration-enps",
+			summary: "Preview ENP list (same payload as external API; admin session)",
+			tags: ["Admin"],
+		})
+		.input(ListIntegrationEnpsInputSchema)
+		.output(ListIntegrationEnpsResultSchema),
+
+	getIntegrationEnp: oc
+		.route({
+			method: "GET",
+			path: "/admin/integration-enps/{id}",
+			summary: "Preview a single ENP (same payload as external API; admin session)",
+			tags: ["Admin"],
+		})
+		.input(GetIntegrationEnpInputSchema)
+		.output(IntegrationEnpProfileSchema),
 }

@@ -375,7 +375,7 @@ export function ClientActivityBento({
 							<QuickActionRow
 								href="/messages"
 								icon={Message01FreeIcons}
-								title="Messages"
+								title="QChat"
 								description="Talk to your notary and follow up on documents."
 							/>
 							<QuickActionRow

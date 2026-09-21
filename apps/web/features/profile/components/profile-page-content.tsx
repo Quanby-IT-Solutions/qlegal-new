@@ -18,6 +18,7 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
+import { ClientWalletBanner } from "@/features/appointments/components/client-wallet-banner"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
@@ -31,6 +32,7 @@ import {
 } from "@/features/profile/lib/validate-notarial-credentials"
 
 import { AttestationTemplateProfileCard } from "./attestation-template-profile-card"
+import { DailyLivenessCard } from "./daily-liveness-card"
 import { EditableCard } from "./editable-card"
 import { EnpAvailabilityCalendarCard } from "./enp-availability-calendar-card"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"
@@ -275,17 +277,28 @@ export function ProfilePageContent({
 
 	React.useEffect(() => {
 		const focus = searchParams.get("focus")
-		if (focus !== "kyc" && focus !== "notarial" && focus !== "tokens" && focus !== "attestation") {
+		if (
+			focus !== "kyc" &&
+			focus !== "liveness" &&
+			focus !== "notarial" &&
+			focus !== "tokens" &&
+			focus !== "attestation" &&
+			focus !== "wallet"
+		) {
 			return
 		}
 		const targetId =
 			focus === "kyc"
 				? "profile-kyc-verification"
-				: focus === "notarial"
-					? "profile-notarial-credentials"
-					: focus === "attestation"
-						? "profile-attestation-text"
-						: "profile-tokens"
+				: focus === "liveness"
+					? "profile-daily-liveness"
+					: focus === "notarial"
+						? "profile-notarial-credentials"
+						: focus === "attestation"
+							? "profile-attestation-text"
+							: focus === "wallet"
+								? "profile-wallet"
+								: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -931,6 +944,9 @@ export function ProfilePageContent({
 							onRefetch={refetchProfile}
 							className="flex h-full flex-col"
 						/>
+						{profile.dailyLivenessRequired ? (
+							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
+						) : null}
 						<EnpReviewsCard />
 						<div id={tourAnchors.profileDocumentTypes} className="scroll-mt-24">
 							<EnpDocumentTypesCard />
@@ -950,8 +966,18 @@ export function ProfilePageContent({
 	return (
 		<div className="space-y-6">
 			{accountTypeCard}
+			{profile.role === "client" ? (
+				<div id="profile-wallet" className="scroll-mt-24">
+					<ClientWalletBanner />
+				</div>
+			) : null}
 			{profile.role === "client" || isEnpLike ? (
-				<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+				<>
+					<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+					{profile.dailyLivenessRequired ? (
+						<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
+					) : null}
+				</>
 			) : null}
 			{personalInformationCard}
 		</div>

@@ -27,6 +27,7 @@ import {
 	CreateMeetingDocumentProjectInputSchema,
 	CreateMeetingPaymentInputSchema,
 	CreateMeetingPaymentResultSchema,
+	DecideAppointmentReassignmentInputSchema,
 	DeclineBookingQuoteSchema,
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
@@ -39,12 +40,16 @@ import {
 	LinkMeetingDocumentInputSchema,
 	LinkMeetingRecordingInputSchema,
 	ListAppointmentsInputSchema,
+	ListEnpOpenSlotsInputSchema,
+	ListEnpOpenSlotsResultSchema,
 	ListPendingPrincipalIenQuicksignResponseSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingPaymentBrandsSchema,
 	MeetingPaymentStatusSchema,
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
+	RescheduleIenSignerSlotsSchema,
+	RescheduleRenSignerSlotsSchema,
 	ResolveBookingInviteInputSchema,
 	ResolvedBookingInviteSchema,
 	RotateBookingInviteResponseSchema,
@@ -76,6 +81,16 @@ export const appointmentsContract = {
 		})
 		.input(DirectorySearchSchema)
 		.output(z.array(NotaryDirectoryEntrySchema)),
+
+	listEnpOpenSlots: oc
+		.route({
+			method: "GET",
+			path: "/appointments/enp-open-slots",
+			summary: "List open booking slots for a same-firm ENP (firm clients)",
+			tags: ["Appointments"],
+		})
+		.input(ListEnpOpenSlotsInputSchema)
+		.output(ListEnpOpenSlotsResultSchema),
 
 	resolveBookingInvite: oc
 		.route({
@@ -316,6 +331,26 @@ export const appointmentsContract = {
 		.input(UpdateAppointmentStatusSchema)
 		.output(AppointmentSchema),
 
+	rescheduleIenSignerSlots: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/ien-signer-slots",
+			summary: "ENP reschedules per-signer IEN signing windows (QuickSign in-person)",
+			tags: ["Appointments"],
+		})
+		.input(RescheduleIenSignerSlotsSchema)
+		.output(AppointmentSchema),
+
+	rescheduleRenSignerSlots: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/ren-signer-slots",
+			summary: "ENP reschedules Client/Witness meeting times on a REN appointment",
+			tags: ["Appointments"],
+		})
+		.input(RescheduleRenSignerSlotsSchema)
+		.output(AppointmentSchema),
+
 	sendBookingQuote: oc
 		.route({
 			method: "POST",
@@ -476,6 +511,26 @@ export const appointmentsContract = {
 		})
 		.input(GetClientCancelPreviewInputSchema)
 		.output(ClientCancelPreviewSchema),
+
+	acceptEnpReassignment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/enp-reassignment/accept",
+			summary: "Accept a proposed replacement ENP for a cancelled appointment",
+			tags: ["Appointments"],
+		})
+		.input(DecideAppointmentReassignmentInputSchema)
+		.output(AppointmentSchema),
+
+	denyEnpReassignment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/enp-reassignment/deny",
+			summary: "Deny a proposed replacement ENP and keep cancellation credit in wallet",
+			tags: ["Appointments"],
+		})
+		.input(DecideAppointmentReassignmentInputSchema)
+		.output(AppointmentSchema),
 
 	recordIenAttestation: oc
 		.route({

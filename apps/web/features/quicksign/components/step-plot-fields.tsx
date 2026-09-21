@@ -186,6 +186,15 @@ export function StepPlotFields({
 		await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 	}
 
+	function toastInitiateSigningFailure(message: string) {
+		// Profile commission/roll gaps are setup guidance, not hard failures.
+		if (/roll number and NPN commission number/i.test(message)) {
+			toast.info(message)
+			return
+		}
+		toast.error(message)
+	}
+
 	async function handleInitiateSigning() {
 		if (reviewQueue?.reviewRequestId) {
 			try {
@@ -217,7 +226,7 @@ export function StepPlotFields({
 				}
 				return true
 			} catch (e) {
-				toast.error(
+				toastInitiateSigningFailure(
 					getOrpcMutationErrorMessage(e, "Could not initiate signing projects for this review.")
 				)
 				return false
@@ -230,7 +239,9 @@ export function StepPlotFields({
 			toast.success("Signing project ready. You can now open the signature plotter.")
 			return true
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not initiate the signing project."))
+			toastInitiateSigningFailure(
+				getOrpcMutationErrorMessage(e, "Could not initiate the signing project.")
+			)
 			return false
 		}
 	}

@@ -10,7 +10,7 @@ describe("ENP commission guide content", () => {
 					links: [
 						{
 							label: "Create QLegal account",
-							href: "https://stg-qlegal.quanbyit.com/register",
+							href: "http://localhost:3001/register",
 						},
 					],
 				}),
@@ -64,10 +64,10 @@ describe("ENP commission guide content", () => {
 						],
 					],
 					links: [
-						{ label: "Go to dashboard", href: "https://stg-qlegal.quanbyit.com/login" },
+						{ label: "Go to dashboard", href: "http://localhost:3001/login" },
 						{
 							label: "Contact support",
-							href: "https://stg-qlegal.quanbyit.com/talk-to-sales",
+							href: "http://localhost:3001/talk-to-sales",
 						},
 					],
 				}),

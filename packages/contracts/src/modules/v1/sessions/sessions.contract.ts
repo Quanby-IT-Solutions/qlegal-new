@@ -4,6 +4,7 @@ import { z } from "zod"
 import { locationVerificationContract } from "./location-verification.contract.js"
 import { sessionPresenceContract } from "./session-presence.contract.js"
 import {
+	CompleteDailyLivenessInputSchema,
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
 	DocoChainSignLinkResultSchema,
@@ -31,6 +32,7 @@ import {
 	MeetingDocumentPlotLinkResultSchema,
 	MeetingEnbSignatureRequestSchema,
 	MeetingEnbSigningStatusSchema,
+	MeetingEnpKycIdSchema,
 	MeetingIdSchema,
 	MeetingSignerParticipantSchema,
 	NotarialSessionSchema,
@@ -43,6 +45,7 @@ import {
 	SetMeetingDocumentSignersInputSchema,
 	SignMeetingEnbEntryInputSchema,
 	SignMeetingEnbEntryResultSchema,
+	StartDailyLivenessInputSchema,
 	StartHostedLivenessResponseSchema,
 	StartMeetingEnbSigningResultSchema,
 	StartSessionRecordingResultSchema,
@@ -123,6 +126,35 @@ export const sessionsContract = {
 		.input(CompleteSessionLivenessInputSchema)
 		.output(CompleteSessionLivenessResponseSchema),
 
+	startDailyLiveness: oc
+		.route({
+			method: "POST",
+			path: "/sessions/liveness/daily/start",
+			summary: "Start once-per-day HyperVerge workflow_liveness for ENP/client profile",
+			tags: ["Sessions"],
+		})
+		.input(StartDailyLivenessInputSchema)
+		.output(StartHostedLivenessResponseSchema),
+
+	getDailyLivenessStatus: oc
+		.route({
+			method: "GET",
+			path: "/sessions/liveness/daily/status",
+			summary: "Check if user completed today's (Asia/Manila) daily liveness",
+			tags: ["Sessions"],
+		})
+		.output(SessionLivenessStatusSchema),
+
+	completeDailyLiveness: oc
+		.route({
+			method: "POST",
+			path: "/sessions/liveness/daily/complete",
+			summary: "Fetch HyperVerge /v1/output once after daily liveness redirect",
+			tags: ["Sessions"],
+		})
+		.input(CompleteDailyLivenessInputSchema)
+		.output(CompleteSessionLivenessResponseSchema),
+
 	issueJoinToken: oc
 		.route({
 			method: "POST",
@@ -137,7 +169,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/guest/join-token",
-			summary: "Mint LiveKit token for guest signer (Google + Hyperverge + invite)",
+			summary: "Mint LiveKit token for guest signer (auth + Hyperverge + invite)",
 			tags: ["Sessions"],
 		})
 		.input(IssueGuestJoinTokenInputSchema)
@@ -157,7 +189,8 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/invite-guest",
-			summary: "ENP invites principal or witness to session lobby (link + optional email)",
+			summary:
+				"ENP invites principal or witness from appointment details (confirmed or in-session; link + optional email)",
 			tags: ["Sessions"],
 		})
 		.input(InviteSessionGuestInputSchema)
@@ -245,6 +278,16 @@ export const sessionsContract = {
 		.input(ListMeetingSignerParticipantsInputSchema)
 		.output(z.array(MeetingSignerParticipantSchema)),
 
+	getMeetingEnpKycId: oc
+		.route({
+			method: "GET",
+			path: "/sessions/meetings/{meetingId}/enp-kyc-id",
+			summary: "Signed ENP government ID images for meeting document preview (participants only)",
+			tags: ["Sessions"],
+		})
+		.input(MeetingIdSchema)
+		.output(MeetingEnpKycIdSchema),
+
 	listMeetingDocumentSignerAssignments: oc
 		.route({
 			method: "GET",
@@ -259,7 +302,8 @@ export const sessionsContract = {
 		.route({
 			method: "PUT",
 			path: "/sessions/meetings/{meetingId}/documents/{documentId}/signers",
-			summary: "Assign signers and signing order for a meeting document (ENP only)",
+			summary:
+				"Assign signers and signing order for a meeting document (ENP or assigned secretary)",
 			tags: ["Sessions"],
 		})
 		.input(SetMeetingDocumentSignersInputSchema)
@@ -299,7 +343,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-link",
-			summary: "ENP: DocOnChain edit-draft link to plot signature fields",
+			summary: "ENP or assigned secretary: DocOnChain edit-draft link to plot signature fields",
 			tags: ["Sessions"],
 		})
 		.input(MeetingDocumentPlotLinkInputSchema)
@@ -309,7 +353,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-complete",
-			summary: "ENP: confirm signature fields were plotted in DocOnChain",
+			summary: "ENP or assigned secretary: confirm signature fields were plotted in DocOnChain",
 			tags: ["Sessions"],
 		})
 		.input(MarkMeetingDocumentPlotCompleteInputSchema)

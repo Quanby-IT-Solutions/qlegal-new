@@ -109,6 +109,7 @@ import {
 } from "./lib/registry-storage-validation"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
+import { explicitFeePhp, positiveFeePhp, resolveRegistryFeePhp } from "./resolve-registry-fee-php"
 import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
@@ -243,33 +244,6 @@ function fileLabelFromS3Key(key: string): string {
 	} catch {
 		return base
 	}
-}
-
-function parseFeesFromDescription(description: string | null): number | null {
-	if (!description) return null
-	const m = description.match(/Fees:\s*PHP\s*(\d+)/i)
-	if (!m?.[1]) return null
-	const n = Number.parseInt(m[1], 10)
-	return Number.isFinite(n) ? n : null
-}
-
-/** Treat 0 / negative / missing as unset so `??` defaults are not blocked by a literal 0. */
-function positiveFeePhp(value: number | null | undefined): number | null {
-	if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) return null
-	return value
-}
-
-function resolveRegistryFeePhp(args: {
-	appointmentDocumentFeePhp?: number | null
-	appointmentDocumentEdstCount?: number | null
-	projectDescription?: string | null
-	defaultFeePhp: number
-}): number {
-	const base =
-		positiveFeePhp(args.appointmentDocumentFeePhp) ??
-		positiveFeePhp(parseFeesFromDescription(args.projectDescription ?? null)) ??
-		args.defaultFeePhp
-	return notarialBookFeePhp(base, args.appointmentDocumentEdstCount ?? 0)
 }
 
 /** Reserved DocOnChain stamp row that was never filled in by meeting populate. */
@@ -424,6 +398,10 @@ function rowToAct(
 		completionStatus: row.completionStatus ?? "completed",
 		incompleteReason: row.incompleteReason ?? null,
 		incompleteCircumstances: row.incompleteCircumstances ?? null,
+		voidRequestReason: row.voidRequestReason ?? null,
+		voidRequestedAt: toIso(row.voidRequestedAt),
+		voidRequestedByUserId: row.voidRequestedByUserId ?? null,
+		voidReason: row.voidReason ?? null,
 		actType: row.actType,
 		title: row.title,
 		parties,
@@ -1084,7 +1062,9 @@ export class RegistryService {
 					r => r.signerRole === "principal" && r.status === "signed"
 				)
 				const isPreSigned = project.signingMode === "pre_signed"
-				let dcCompleted = dcDetails ? isDoconchainProjectCompleted(dcDetails) : false
+				let dcCompleted =
+					project.status === "completed" ||
+					(dcDetails ? isDoconchainProjectCompleted(dcDetails) : false)
 				if (useDocusignLive && projectUuid) {
 					try {
 						const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
@@ -1139,9 +1119,16 @@ export class RegistryService {
 					project.description,
 					project.title
 				)
+				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+					enpUserId: args.enpUserId,
+					fileObjectId: link.fileObjectId,
+					appointmentId: args.appointmentId,
+				})
 				const feePhp = resolveRegistryFeePhp({
 					appointmentDocumentFeePhp: link.feePhp,
 					appointmentDocumentEdstCount: link.edstCount,
+					reviewDocumentFeePhp: reviewQuote?.feePhp,
+					reviewDocumentEdstCount: reviewQuote?.edstCount,
 					projectDescription: project.description,
 					defaultFeePhp,
 				})
@@ -2242,6 +2229,7 @@ export class RegistryService {
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
 			fetchFromDoconchain: opts?.download === true,
+			registryResolve: true,
 		})
 	}
 
@@ -2396,7 +2384,7 @@ export class RegistryService {
 		actNumber: string
 		pageNo: string
 		executedAt: Date
-		completionStatus?: "completed" | "incomplete"
+		completionStatus?: "completed" | "incomplete" | "void"
 		incompleteReason?: string | null
 		incompleteCircumstances?: string | null
 	}) {
@@ -2788,15 +2776,15 @@ export class RegistryService {
 
 	private async loadPdfBytesForRegistryAct(
 		enpUserId: string,
-		row: typeof registryActs.$inferSelect,
-		opts?: { forScSync?: boolean }
+		row: typeof registryActs.$inferSelect
 	): Promise<{ bytes: Buffer; fileName: string } | null> {
 		const { documentFileObjectId } = parseRegistryActDescription(row.description)
 		const title = row.title.trim() || "notarized_document.pdf"
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
 
 		let url = row.documentUrl?.trim()
-		if (!opts?.forScSync && !url?.startsWith("http") && documentFileObjectId) {
+		// Resolve notarized PDF when we only have a file object id (common on Sync button).
+		if (!url?.startsWith("http") && documentFileObjectId) {
 			url =
 				(await this.resolveNotarizedPdfUrlForRegistryAct(
 					enpUserId,
@@ -2935,7 +2923,7 @@ export class RegistryService {
 						return { actId, success: true, error: null } as const
 					}
 
-					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row, { forScSync: true })
+					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row)
 					const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 					const meetingDocumentType = await this.loadMeetingDocumentTypeForAct(
 						row.appointmentId,
@@ -3085,6 +3073,142 @@ export class RegistryService {
 		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
+	async voidAct(
+		enpUserId: string,
+		actId: string,
+		reason: string
+	): Promise<RegistryAct> {
+		const loaded = await this.loadActRowForEnp(enpUserId, actId)
+		await this.assertActVisibleInNotarialBookAsync(loaded.row)
+
+		const voidReason = reason.trim()
+		if (!voidReason) {
+			throw new BadRequestException("Void reason is required")
+		}
+
+		if (loaded.row.completionStatus === "void") {
+			if (!loaded.row.voidReason?.trim()) {
+				const now = new Date()
+				const [row] = await db
+					.update(registryActs)
+					.set({
+						voidReason,
+						updatedAt: now,
+					})
+					.where(and(eq(registryActs.id, actId), eq(registryActs.enpUserId, enpUserId)))
+					.returning()
+				if (row) {
+					this.scheduleEnbBackup(row.id)
+					return rowToAct(row, loaded.sessionMode, loaded.appointmentPurpose)
+				}
+			}
+			return rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
+		}
+
+		const now = new Date()
+		const [row] = await db
+			.update(registryActs)
+			.set({
+				completionStatus: "void",
+				voidReason,
+				updatedAt: now,
+			})
+			.where(and(eq(registryActs.id, actId), eq(registryActs.enpUserId, enpUserId)))
+			.returning()
+		if (!row) throw new NotFoundException(`Registry act ${actId} not found`)
+
+		this.scheduleEnbBackup(row.id)
+		return rowToAct(row, loaded.sessionMode, loaded.appointmentPurpose)
+	}
+
+	/**
+	 * Client asks the ENP to void a completed notarial book entry for a signed document.
+	 */
+	async requestVoidForClientDocument(
+		clientUserId: string,
+		input: { appointmentId: string; documentFileId: string; reason: string }
+	): Promise<RegistryAct> {
+		const reason = input.reason.trim()
+		if (!reason) {
+			throw new BadRequestException("Please provide a reason for the void request")
+		}
+
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				status: appointments.status,
+			})
+			.from(appointments)
+			.where(
+				and(eq(appointments.id, input.appointmentId), eq(appointments.clientUserId, clientUserId))
+			)
+			.limit(1)
+		if (!apt) {
+			throw new NotFoundException(
+				"Appointment not found or you are not the client for this session"
+			)
+		}
+		if (apt.status !== "ended") {
+			throw new BadRequestException(
+				"Void requests are available after the notarization session has ended"
+			)
+		}
+
+		const [docLink] = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, input.appointmentId),
+					eq(appointmentDocuments.fileObjectId, input.documentFileId)
+				)
+			)
+			.limit(1)
+		if (!docLink) {
+			throw new NotFoundException("Document not found for this appointment")
+		}
+
+		const act = await this.findRegistryActForAppointmentDocument(
+			input.appointmentId,
+			input.documentFileId
+		)
+		if (!act) {
+			throw new BadRequestException(
+				"The notarial registry entry is not available yet. Contact your notary if this persists."
+			)
+		}
+
+		if (act.completionStatus === "void") {
+			throw new BadRequestException("This notarial book entry is already void")
+		}
+
+		if (act.voidRequestReason?.trim() && act.voidRequestedAt) {
+			throw new BadRequestException(
+				"You already have a pending void request for this document"
+			)
+		}
+
+		const now = new Date()
+		const [row] = await db
+			.update(registryActs)
+			.set({
+				voidRequestReason: reason,
+				voidRequestedAt: now,
+				voidRequestedByUserId: clientUserId,
+				updatedAt: now,
+			})
+			.where(eq(registryActs.id, act.id))
+			.returning()
+		if (!row) throw new NotFoundException(`Registry act ${act.id} not found`)
+
+		this.scheduleEnbBackup(row.id)
+		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
+		return rowToAct(row, sessionMode, appointmentPurpose)
+	}
+
 	/**
 	 * Resolve Doc./Page/Book/Series for DocOnChain `document_stamp` on Create Project.
 	 * Reuses an existing registry act when present; otherwise reserves ENB numbers in a draft act
@@ -3147,8 +3271,27 @@ export class RegistryService {
 					)
 				)
 				.limit(1)
-			if (positiveFeePhp(docLink?.feePhp) !== null && docLink?.feePhp != null) {
-				reservedFeePhp = notarialBookFeePhp(docLink.feePhp, docLink.edstCount ?? 0)
+			const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+				enpUserId: args.enpUserId,
+				fileObjectId,
+				appointmentId,
+			})
+			const quotedFee = explicitFeePhp(docLink?.feePhp) ?? explicitFeePhp(reviewQuote?.feePhp)
+			if (quotedFee !== null) {
+				const edst =
+					explicitFeePhp(docLink?.feePhp) !== null
+						? (docLink?.edstCount ?? 0)
+						: (reviewQuote?.edstCount ?? docLink?.edstCount ?? 0)
+				reservedFeePhp = notarialBookFeePhp(quotedFee, edst)
+			}
+		} else {
+			const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+				enpUserId: args.enpUserId,
+				fileObjectId,
+			})
+			const quotedFee = explicitFeePhp(reviewQuote?.feePhp)
+			if (quotedFee !== null) {
+				reservedFeePhp = notarialBookFeePhp(quotedFee, reviewQuote?.edstCount ?? 0)
 			}
 		}
 
@@ -3482,7 +3625,56 @@ export class RegistryService {
 		return removed
 	}
 
-	/** Repair acts that stored fee as null/0, or omitted attached eDST. */
+	/**
+	 * Document-review quote fee for an IEN/REN meeting document (via QuickSign project link).
+	 * Appointment docs often omit feePhp when the session is prepared without a paid quote shell.
+	 */
+	private async loadReviewQuoteFeeForMeetingDocument(args: {
+		enpUserId: string
+		fileObjectId: string
+		appointmentId?: string | null
+	}): Promise<{ feePhp: number | null; edstCount: number } | null> {
+		const fileObjectId = args.fileObjectId.trim()
+		if (!fileObjectId) return null
+
+		const baseWhere = and(
+			eq(quicksignProjects.enpUserId, args.enpUserId),
+			eq(quicksignProjects.documentFileObjectId, fileObjectId)
+		)
+		const appointmentId = args.appointmentId?.trim() || null
+
+		const selectFee = async (where: ReturnType<typeof and>) => {
+			const [row] = await db
+				.select({
+					feePhp: documentReviewRequestFiles.feePhp,
+					edstCount: documentReviewRequestFiles.edstCount,
+				})
+				.from(quicksignProjects)
+				.innerJoin(
+					documentReviewRequestFiles,
+					eq(documentReviewRequestFiles.quicksignProjectId, quicksignProjects.id)
+				)
+				.where(where)
+				.orderBy(desc(quicksignProjects.createdAt))
+				.limit(1)
+			if (!row) return null
+			return {
+				feePhp: typeof row.feePhp === "number" ? Math.floor(row.feePhp) : null,
+				edstCount: typeof row.edstCount === "number" ? Math.max(0, Math.floor(row.edstCount)) : 0,
+			}
+		}
+
+		if (appointmentId) {
+			const scoped = await selectFee(
+				and(baseWhere, eq(quicksignProjects.appointmentId, appointmentId))
+			)
+			if (scoped) return scoped
+		}
+
+		return selectFee(baseWhere)
+	}
+
+	/** Repair acts that stored the wrong fee (null → default ₱500, or omitted eDST). */
 	private async backfillMissingRegistryFees(enpUserId: string): Promise<number> {
 		const [enpProf] = await db
 			.select({ directoryBaseFeePhp: enpProfiles.directoryBaseFeePhp })
@@ -3504,6 +3696,8 @@ export class RegistryService {
 
 			let appointmentFee: number | null = null
 			let appointmentEdstCount = 0
+			let reviewFee: number | null = null
+			let reviewEdstCount = 0
 			const parsed = parseRegistryActDescription(row.description)
 			if (row.appointmentId && parsed.documentFileObjectId) {
 				const [docLink] = await db
@@ -3519,15 +3713,61 @@ export class RegistryService {
 						)
 					)
 					.limit(1)
-				appointmentFee = positiveFeePhp(docLink?.feePhp)
+				appointmentFee = explicitFeePhp(docLink?.feePhp)
 				appointmentEdstCount = docLink?.edstCount ?? 0
+
+				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+					enpUserId,
+					fileObjectId: parsed.documentFileObjectId,
+					appointmentId: row.appointmentId,
+				})
+				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
+				reviewEdstCount = reviewQuote?.edstCount ?? 0
+
+				// Persist waived/quoted fee onto appointment docs that were created without it (IEN).
+				if (
+					appointmentFee === null &&
+					reviewFee !== null &&
+					docLink &&
+					parsed.documentFileObjectId
+				) {
+					await db
+						.update(appointmentDocuments)
+						.set({ feePhp: reviewFee, edstCount: reviewEdstCount })
+						.where(
+							and(
+								eq(appointmentDocuments.appointmentId, row.appointmentId),
+								eq(appointmentDocuments.fileObjectId, parsed.documentFileObjectId)
+							)
+						)
+					appointmentFee = reviewFee
+					appointmentEdstCount = reviewEdstCount
+				}
+			} else if (parsed.documentFileObjectId) {
+				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+					enpUserId,
+					fileObjectId: parsed.documentFileObjectId,
+				})
+				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
+				reviewEdstCount = reviewQuote?.edstCount ?? 0
 			}
 
-			if (positiveFeePhp(row.feePhp) !== null && appointmentEdstCount <= 0) continue
+			const hasExplicitQuote = appointmentFee !== null || reviewFee !== null
+			// Keep existing positive fees unless we have an explicit quote (incl. ₱0) or eDST to fold in.
+			if (
+				!hasExplicitQuote &&
+				positiveFeePhp(row.feePhp) !== null &&
+				appointmentEdstCount <= 0 &&
+				reviewEdstCount <= 0
+			) {
+				continue
+			}
 
 			const feePhp = resolveRegistryFeePhp({
 				appointmentDocumentFeePhp: appointmentFee,
 				appointmentDocumentEdstCount: appointmentEdstCount,
+				reviewDocumentFeePhp: reviewFee,
+				reviewDocumentEdstCount: reviewEdstCount,
 				projectDescription: row.description,
 				defaultFeePhp,
 			})
@@ -3656,6 +3896,99 @@ export class RegistryService {
 				entryNumber: entryNumberForRow(act),
 			})
 			if (label) out.set(key, label)
+		}
+
+		return out
+	}
+
+	/**
+	 * Map `{appointmentId}:{documentFileId}` → registry act id + void-request state for client Registry.
+	 */
+	async resolveRegistryActMetaForAppointmentDocuments(
+		pairs: Array<{ appointmentId: string; documentFileId: string }>
+	): Promise<
+		Map<
+			string,
+			{
+				registryActId: string
+				voidRequest: {
+					status: "pending" | "voided"
+					reason: string
+					requestedAt: string
+					voidReason: string | null
+				} | null
+			}
+		>
+	> {
+		const out = new Map<
+			string,
+			{
+				registryActId: string
+				voidRequest: {
+					status: "pending" | "voided"
+					reason: string
+					requestedAt: string
+					voidReason: string | null
+				} | null
+			}
+		>()
+		if (pairs.length === 0) return out
+
+		const appointmentIds = [...new Set(pairs.map(p => p.appointmentId).filter(Boolean))]
+		if (appointmentIds.length === 0) return out
+
+		const actRows = await db
+			.select()
+			.from(registryActs)
+			.where(inArray(registryActs.appointmentId, appointmentIds))
+
+		const actsByAppointment = new Map<string, (typeof registryActs.$inferSelect)[]>()
+		for (const row of actRows) {
+			if (!row.appointmentId) continue
+			const list = actsByAppointment.get(row.appointmentId) ?? []
+			list.push(row)
+			actsByAppointment.set(row.appointmentId, list)
+		}
+
+		for (const pair of pairs) {
+			const key = `${pair.appointmentId}:${pair.documentFileId}`
+			if (out.has(key)) continue
+
+			const actRowsForApt = actsByAppointment.get(pair.appointmentId) ?? []
+			if (actRowsForApt.length === 0) continue
+
+			const act = selectRegistryActRowForMeetingDocument(actRowsForApt, pair.documentFileId) ?? null
+			if (!act) continue
+
+			const requestReason = act.voidRequestReason?.trim() || ""
+			const requestedAtIso = toIso(act.voidRequestedAt)
+			let voidRequest: {
+				status: "pending" | "voided"
+				reason: string
+				requestedAt: string
+				voidReason: string | null
+			} | null = null
+
+			if (act.completionStatus === "void") {
+				voidRequest = {
+					status: "voided",
+					reason: requestReason || act.voidReason?.trim() || "Voided",
+					requestedAt: requestedAtIso ?? toIso(act.updatedAt) ?? new Date().toISOString(),
+					voidReason: act.voidReason?.trim() || null,
+				}
+			} else if (requestReason && requestedAtIso) {
+				voidRequest = {
+					status: "pending",
+					reason: requestReason,
+					requestedAt: requestedAtIso,
+					voidReason: null,
+				}
+			}
+
+			out.set(key, {
+				registryActId: act.id,
+				voidRequest,
+			})
 		}
 
 		return out

@@ -67,7 +67,7 @@ export function MessagesSidebar() {
 	return (
 		<div className="flex h-full min-h-0 flex-col overflow-hidden">
 			<div className="flex items-center justify-between border-b px-4 pt-3 pb-2">
-				<p className="text-base font-semibold">Messages</p>
+				<p className="text-base font-semibold">QChat</p>
 				<MessagesNewChatDialog />
 			</div>
 

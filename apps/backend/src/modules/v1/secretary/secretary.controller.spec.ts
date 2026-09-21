@@ -11,6 +11,10 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
+jest.mock("@/config/env.config", () => ({
+	publicAppUrl: () => "http://localhost:3001",
+}))
+
 jest.mock("@orpc/nest", () => ({
 	Implement: () => () => undefined,
 }))
@@ -30,13 +34,29 @@ jest.mock("@/config/api-versions.config", () => ({
 			assignedEnps: {},
 			overview: {},
 			appointments: {},
+			cancelledAppointments: {},
+			appointmentReassignments: {},
+			reassignmentCandidates: {},
+			createReassignmentProposal: {},
+			finalizeCancellation: {},
 			documentReviews: {},
+			createDocumentReview: {},
 			quicksignProjects: {},
 			enbAccessRequests: {},
 			registryActs: {},
 			reports: {},
+			firmClients: {},
 		},
 	},
+}))
+
+jest.mock("../appointments/appointments.service", () => ({
+	AppointmentsService: class AppointmentsService {},
+}))
+
+/** Avoid loading secretary.service → document-review-requests → @repo/contracts (ESM). */
+jest.mock("./secretary.service", () => ({
+	SecretaryService: class SecretaryService {},
 }))
 
 const { SecretaryController } =

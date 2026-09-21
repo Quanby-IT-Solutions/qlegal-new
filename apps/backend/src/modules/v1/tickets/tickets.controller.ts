@@ -1,7 +1,7 @@
 import { Controller, UseGuards } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
-import { implement } from "@orpc/server"
-import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
+import { implement, ORPCError } from "@orpc/server"
+import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
 
 import { v1 } from "@/config/api-versions.config"
 import { Roles } from "@/shared/decorators/roles.decorator"
@@ -23,6 +23,36 @@ export class TicketsController {
 		})
 	}
 
+	@Implement(v1.ticket.listMine)
+	@UseGuards(QlegalSessionGuard)
+	async listMyTickets(@Session() session: UserSession) {
+		return implement(v1.ticket.listMine).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.ticketsService.listMine({ authorId: actorId, input })
+		})
+	}
+
+	@Implement(v1.ticket.analyticsMine)
+	@UseGuards(QlegalSessionGuard)
+	async analyticsMine(@Session() session: UserSession) {
+		return implement(v1.ticket.analyticsMine).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.ticketsService.analyticsMine({ authorId: actorId, input })
+		})
+	}
+
+	@Implement(v1.ticket.getMine)
+	@UseGuards(QlegalSessionGuard)
+	async getMyTicket(@Session() session: UserSession) {
+		return implement(v1.ticket.getMine).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.ticketsService.getMine({ authorId: actorId, id: input.id })
+		})
+	}
+
 	@Implement(v1.ticket.get)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
 	@Roles("admin", "super_admin")
@@ -37,6 +67,16 @@ export class TicketsController {
 	async submitTicket() {
 		return implement(v1.ticket.submit).handler(async ({ input }) => {
 			return this.ticketsService.submit({ payload: input })
+		})
+	}
+
+	@Implement(v1.ticket.submitMine)
+	@UseGuards(QlegalSessionGuard)
+	async submitMyTicket(@Session() session: UserSession) {
+		return implement(v1.ticket.submitMine).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.ticketsService.submitMine({ authorId: actorId, payload: input })
 		})
 	}
 }

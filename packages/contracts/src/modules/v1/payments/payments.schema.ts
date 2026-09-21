@@ -60,12 +60,17 @@ export const PaymentIntentPurposeEnum = z.enum([
 	"cancellation_fee",
 	"token_purchase",
 	"sub_org_token_allocation",
+	"document_upload_limit",
+	"wallet_topup",
 	"other",
 ])
 
 export const PaymentIntentSchema = z.object({
 	id: z.string(),
 	userId: z.string(),
+	/** Present on admin/accounting list responses when the payer is joined. */
+	userName: z.string().nullable().optional(),
+	userEmail: z.string().nullable().optional(),
 	amount: z.number().int().min(0),
 	currency: z.string().default("PHP"),
 	status: PaymentIntentStatusEnum,

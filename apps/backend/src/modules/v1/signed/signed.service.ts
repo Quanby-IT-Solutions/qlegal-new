@@ -7,7 +7,9 @@ import type {
 	CtcPaymentStatus,
 	EnbAccessRequest,
 	MeetingPaymentBrands,
+	RegistryAct,
 	RequestCertifiedTrueCopy,
+	RequestVoidDocument,
 	SignedDocument,
 } from "@repo/contracts"
 import {
@@ -257,6 +259,12 @@ export class SignedService {
 				documentFileId: r.fileObjectId,
 			}))
 		)
+		const registryMeta = await this.registry.resolveRegistryActMetaForAppointmentDocuments(
+			completedRows.map(r => ({
+				appointmentId: r.appointmentId,
+				documentFileId: r.fileObjectId,
+			}))
+		)
 
 		const seen = new Set<string>()
 		const out: SignedDocument[] = []
@@ -271,6 +279,7 @@ export class SignedService {
 			const qs = qsKeys.get(`${r.enpUserId}:${r.fileObjectId}`)
 			const completedAt = qs?.completedAt ?? r.lastSignedAt ?? r.docLinkedAt ?? new Date()
 			const ctc = ctcByDocKey.get(dedupeKey)
+			const meta = registryMeta.get(dedupeKey)
 
 			out.push({
 				id: dedupeKey,
@@ -284,6 +293,7 @@ export class SignedService {
 				notarizationType: r.notarizationType,
 				completedAt: dateToIsoOrEpoch(completedAt),
 				registryEntryHint: entryHints.get(dedupeKey) ?? null,
+				registryActId: meta?.registryActId ?? null,
 				ctcRequest: ctc
 					? (() => {
 							const paymentStatus = succeededCtcRequestIds.has(ctc.id)
@@ -303,6 +313,7 @@ export class SignedService {
 							}
 						})()
 					: null,
+				voidRequest: meta?.voidRequest ?? null,
 			})
 		}
 
@@ -317,6 +328,15 @@ export class SignedService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
 		return this.registry.createPrincipalCertifiedTrueCopyRequest(ctx.userId, input)
+	}
+
+	async requestVoid(
+		ctx: QlegalSessionContext | null,
+		input: RequestVoidDocument
+	): Promise<RegistryAct> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.assertClientAccess(ctx)
+		return this.registry.requestVoidForClientDocument(ctx.userId, input)
 	}
 
 	async getCtcPaymentStatus(

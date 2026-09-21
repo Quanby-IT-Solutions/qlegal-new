@@ -1,10 +1,9 @@
-import { Injectable } from "@nestjs/common"
+import { forwardRef, Inject, Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm"
 
 import {
 	CLIENT_CANCELLATION_FEE_PHP,
-	TOKEN_PHP_PER_TOKEN,
 	WALLET_REFUND_MIN_PHP,
 	type ClientCancelPreview,
 	type EnpWallet,
@@ -19,7 +18,6 @@ import {
 	appointments,
 	clientCancellationFeeDebts,
 	clientProfiles,
-	clientTokenLedger,
 	clientWalletLedger,
 	clientWallets,
 	enpWalletLedger,
@@ -34,10 +32,14 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
-import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
+import {
+	computeMeetingPaymentBreakdown,
+	estimateAppointmentQreditsConsumed,
+} from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { EventsService } from "@/modules/v1/events/events.service"
+import { GoogleCalendarService } from "@/modules/v1/google-calendar/google-calendar.service"
 import {
 	atomicAdjustClientWalletPhp,
 	atomicAdjustEnpWalletPhp,
@@ -49,6 +51,10 @@ import {
 	CLIENT_NO_SHOW_FEE_TRIGGER,
 } from "./lib/client-no-show-fee"
 import { enpLedgerEntryTypeForDebtReason } from "./lib/deferred-cancellation-fee"
+
+const getDocumentReviewRequestsService = () =>
+	require("../document-review-requests/document-review-requests.service")
+		.DocumentReviewRequestsService as typeof import("../document-review-requests/document-review-requests.service").DocumentReviewRequestsService
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
@@ -93,8 +99,18 @@ function shapeEnpLedger(row: EnpLedgerRow): EnpWalletLedgerEntry {
 export class WalletService {
 	constructor(
 		private readonly events: EventsService,
-		private readonly refunds: PaymentRefundService
+		private readonly refunds: PaymentRefundService,
+		@Inject(forwardRef(() => getDocumentReviewRequestsService()))
+		private readonly documentReviewRequests: InstanceType<
+			ReturnType<typeof getDocumentReviewRequestsService>
+		>,
+		private readonly googleCalendar: GoogleCalendarService
 	) {}
+
+	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
+		// Calendar synchronization is intentionally best-effort; reconciliation will retry it.
+		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId).catch(() => undefined)
+	}
 
 	private async appointmentTitlesById(
 		appointmentIds: Array<string | null | undefined>
@@ -559,49 +575,23 @@ export class WalletService {
 			.orderBy(desc(paymentIntents.paidAt))
 			.limit(1)
 
-		const creditToTokenPhp = intent ? Math.floor(intent.amount) : 0
-		const creditToTokenTokens = Math.floor(creditToTokenPhp / 30)
-		const tokenCreditRows = await db
-			.select({ remainingValuePhp: clientTokenLedger.remainingValuePhp })
-			.from(clientTokenLedger)
+		const creditToWalletPhp = intent ? Math.floor(intent.amount) : 0
+		const walletBalancePhp = await this.loadAvailableBalancePhp(ctx.userId)
+		const appliedRows = await db
+			.select({ amountPhp: clientWalletLedger.amountPhp, entryType: clientWalletLedger.entryType })
+			.from(clientWalletLedger)
 			.where(
 				and(
-					eq(clientTokenLedger.userId, ctx.userId),
-					inArray(clientTokenLedger.entryType, ["cancel_credit", "cancel_credit_migration"]),
-					isNotNull(clientTokenLedger.remainingValuePhp),
-					gt(clientTokenLedger.remainingValuePhp, 0)
+					eq(clientWalletLedger.appointmentId, appointmentId),
+					inArray(clientWalletLedger.entryType, ["quote_apply", "quote_apply_reversal"])
 				)
 			)
-		const reusableTokenCreditPhp = tokenCreditRows.reduce(
-			(sum, row) => sum + Math.max(0, row.remainingValuePhp ?? 0),
-			0
-		)
-		const reusableTokenCreditTokens = Math.floor(reusableTokenCreditPhp / 30)
-		const tokenCreditAppliedRows = await db
-			.select({
-				entryType: clientTokenLedger.entryType,
-				creditValuePhp: clientTokenLedger.creditValuePhp,
-				metadata: clientTokenLedger.metadata,
-			})
-			.from(clientTokenLedger)
-			.where(
-				and(
-					eq(clientTokenLedger.appointmentId, appointmentId),
-					inArray(clientTokenLedger.entryType, ["quote_apply", "quote_apply_reversal"])
-				)
-			)
-		const tokenCreditAppliedPhp = tokenCreditAppliedRows.reduce((sum, row) => {
-			const amount =
-				typeof row.creditValuePhp === "number"
-					? Math.abs(row.creditValuePhp)
-					: Math.abs(Number((row.metadata as Record<string, unknown> | null)?.appliedPhp ?? 0))
+		const walletAppliedPhp = appliedRows.reduce((sum, row) => {
+			const amount = Math.abs(row.amountPhp)
 			return row.entryType === "quote_apply" ? sum + amount : sum - amount
 		}, 0)
 		/** Applied funds are restored on cancel — fee is deferred to the next quote. */
-		const projectedBalance =
-			reusableTokenCreditPhp +
-			creditToTokenTokens * TOKEN_PHP_PER_TOKEN +
-			Math.max(0, tokenCreditAppliedPhp)
+		const projectedBalance = walletBalancePhp + creditToWalletPhp + Math.max(0, walletAppliedPhp)
 		const deferFeeToNextQuotePhp = cancellationFeePhp
 		const requiresCancellationFeePayment = false
 		const netTokenCreditAfterCancelPhp = projectedBalance
@@ -610,14 +600,15 @@ export class WalletService {
 			appointmentId,
 			isFirstFreeCancellation,
 			cancellationFeePhp,
-			reusableTokenCreditTokens,
-			reusableTokenCreditPhp,
-			creditToTokenPhp,
-			creditToTokenTokens,
+			/** Legacy field names: values are PHP wallet amounts (tokens unused for clients). */
+			reusableTokenCreditTokens: 0,
+			reusableTokenCreditPhp: walletBalancePhp,
+			creditToTokenPhp: creditToWalletPhp,
+			creditToTokenTokens: 0,
 			requiresCancellationFeePayment,
 			deferFeeToNextQuotePhp,
 			netTokenCreditAfterCancelPhp,
-			netTokenCreditAfterCancelTokens: Math.floor(netTokenCreditAfterCancelPhp / 30),
+			netTokenCreditAfterCancelTokens: 0,
 		}
 	}
 
@@ -807,8 +798,13 @@ export class WalletService {
 		if (balance <= 0) {
 			throw new ORPCError("BAD_REQUEST", { message: "QLegal Wallet balance is empty" })
 		}
+		if (balance < remainingDueBefore) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Insufficient wallet balance. Need ₱${remainingDueBefore.toLocaleString("en-PH")}, available ₱${balance.toLocaleString("en-PH")}. Top up your wallet, then pay the full quote.`,
+			})
+		}
 
-		const applyPhp = Math.min(balance, remainingDueBefore)
+		const applyPhp = remainingDueBefore
 
 		const availableBalancePhp = await db.transaction(async tx => {
 			await this.allocateFromCreditsTx(tx, {
@@ -821,49 +817,52 @@ export class WalletService {
 			return this.loadAvailableBalancePhpTx(tx, ctx.userId!)
 		})
 
-		const remainingDuePhp = remainingDueBefore - applyPhp
-		let appointmentStatus: string = row.status
-		let fullyCovered = false
-
-		if (remainingDuePhp > 0) {
-			await db
-				.update(paymentIntents)
-				.set({ status: "cancelled", updatedAt: new Date() })
-				.where(
-					and(
-						eq(paymentIntents.appointmentId, row.id),
-						eq(paymentIntents.purpose, "meeting_session"),
-						inArray(paymentIntents.status, ["pending", "processing"])
-					)
+		await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: new Date() })
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, row.id),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, ["pending", "processing"])
 				)
-		}
+			)
 
-		if (remainingDuePhp <= 0) {
-			fullyCovered = true
-			await tryConfirmAppointmentAfterOnlineBookingPayment(row.id, (clientId, enpId) => {
+		const fullyCovered = true
+		await tryConfirmAppointmentAfterOnlineBookingPayment(
+			row.id,
+			(clientId, enpId) => {
 				const payload = { appointmentId: row.id, status: "confirmed" as const }
 				this.events.emitToUser(clientId, "appointments:updated", payload)
 				if (enpId !== clientId) {
 					this.events.emitToUser(enpId, "appointments:updated", payload)
 				}
-			})
-			await this.collectPendingCancellationFeeDebts({
-				clientUserId: row.clientUserId,
-				collectedOnAppointmentId: row.id,
-			})
-			await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
+			},
+			confirmedAppointmentId => this.enqueueIndependentEnpCalendarSync(confirmedAppointmentId)
+		)
+		await this.collectPendingCancellationFeeDebts({
+			clientUserId: row.clientUserId,
+			collectedOnAppointmentId: row.id,
+		})
+		await tryFinalizeDocumentReviewAfterQuotePayment(
+			row.id,
+			(clientId, enpId, payload) => {
 				this.events.emitToUser(clientId, "document-review:updated", payload)
 				if (enpId && enpId !== clientId) {
 					this.events.emitToUser(enpId, "document-review:updated", payload)
 				}
-			})
-			const [updated] = await db
-				.select({ status: appointments.status })
-				.from(appointments)
-				.where(eq(appointments.id, row.id))
-				.limit(1)
-			appointmentStatus = updated?.status ?? "confirmed"
-		}
+			},
+			{
+				bootstrapQuicksignMeetings: args =>
+					this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
+			}
+		)
+		const [updated] = await db
+			.select({ status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, row.id))
+			.limit(1)
+		const appointmentStatus = updated?.status ?? "confirmed"
 
 		const refreshPayload = { appointmentId: row.id, status: "refresh" as const }
 		this.events.emitToUser(row.clientUserId, "appointments:payment-updated", refreshPayload)
@@ -873,7 +872,7 @@ export class WalletService {
 
 		return {
 			appliedPhp: applyPhp,
-			remainingDuePhp,
+			remainingDuePhp: 0,
 			availableBalancePhp,
 			fullyCovered,
 			appointmentId: row.id,
@@ -1154,12 +1153,34 @@ export class WalletService {
 	private async resolveQuoteTotalPhp(appointmentId: string): Promise<number> {
 		/** Same fee source as booking-quote status / checkout (document fees, not type snapshots). */
 		const notarialFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
-		const breakdownTotal = computeMeetingPaymentBreakdown(notarialFeePhp).totalPhp
 		const [row] = await db
-			.select({ clientUserId: appointments.clientUserId })
+			.select({
+				clientUserId: appointments.clientUserId,
+				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
+				sessionSignerRoles: appointments.sessionSignerRoles,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
+				enpUserId: appointments.enpUserId,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
+		const qreditsConsumed = row
+			? estimateAppointmentQreditsConsumed({
+					expectedSessionSignerCount: row.expectedSessionSignerCount,
+					sessionSignerRoles: row.sessionSignerRoles,
+					sessionMode: row.sessionMode,
+					appointmentPurpose: row.appointmentPurpose,
+					clientRecordingRequested: row.clientRecordingRequested,
+					enpRecordingRequested: row.enpRecordingRequested,
+					enpUserId: row.enpUserId,
+				})
+			: 0
+		const breakdownTotal = computeMeetingPaymentBreakdown(notarialFeePhp, {
+			qreditsConsumed,
+		}).totalPhp
 		const outstanding = row?.clientUserId
 			? await this.sumPendingCancellationFeePhp(row.clientUserId)
 			: 0
@@ -1325,8 +1346,14 @@ export class WalletService {
 		input: {
 			userId: string
 			amountPhp: number
-			debitEntryType: "quote_apply" | "cancellation_fee" | "refund_pending"
+			debitEntryType:
+				| "quote_apply"
+				| "cancellation_fee"
+				| "refund_pending"
+				| "upload_limit_purchase"
 			appointmentId?: string
+			/** When set, debit ledger rows reference this intent instead of the source credit's. */
+			paymentIntentId?: string | null
 			metadata?: Record<string, unknown>
 		}
 	): Promise<void> {
@@ -1336,7 +1363,7 @@ export class WalletService {
 			.where(
 				and(
 					eq(clientWalletLedger.userId, input.userId),
-					inArray(clientWalletLedger.entryType, ["cancel_credit", "migration"]),
+					inArray(clientWalletLedger.entryType, ["cancel_credit", "migration", "top_up"]),
 					isNotNull(clientWalletLedger.remainingPhp),
 					gt(clientWalletLedger.remainingPhp, 0)
 				)
@@ -1359,7 +1386,8 @@ export class WalletService {
 				amountPhp: -take,
 				entryType: input.debitEntryType,
 				appointmentId: input.appointmentId ?? null,
-				paymentIntentId: credit.paymentIntentId,
+				paymentIntentId:
+					input.paymentIntentId !== undefined ? input.paymentIntentId : credit.paymentIntentId,
 				sourceLedgerId: credit.id,
 				metadata: input.metadata ?? null,
 			})
@@ -1371,5 +1399,126 @@ export class WalletService {
 				message: "Insufficient QLegal Wallet credit allocation",
 			})
 		}
+	}
+
+	/** Idempotent credit after AltPayNet wallet_topup succeeds. */
+	async creditFromSucceededTopUp(intent: PaymentIntentRow): Promise<{
+		creditedPhp: number
+		availableBalancePhp: number
+	}> {
+		if (intent.purpose !== "wallet_topup") {
+			return {
+				creditedPhp: 0,
+				availableBalancePhp: await this.loadAvailableBalancePhp(intent.userId),
+			}
+		}
+		if (intent.status !== "succeeded") {
+			return {
+				creditedPhp: 0,
+				availableBalancePhp: await this.loadAvailableBalancePhp(intent.userId),
+			}
+		}
+		const amountPhp = Math.max(0, Math.floor(Number(intent.amount) || 0))
+		if (amountPhp <= 0) {
+			return {
+				creditedPhp: 0,
+				availableBalancePhp: await this.loadAvailableBalancePhp(intent.userId),
+			}
+		}
+
+		return db.transaction(async tx => {
+			const existing = await tx
+				.select({ id: clientWalletLedger.id })
+				.from(clientWalletLedger)
+				.where(
+					and(
+						eq(clientWalletLedger.paymentIntentId, intent.id),
+						eq(clientWalletLedger.entryType, "top_up")
+					)
+				)
+				.limit(1)
+			if (existing[0]) {
+				const bal = await this.loadAvailableBalancePhpTx(tx, intent.userId)
+				return { creditedPhp: 0, availableBalancePhp: bal }
+			}
+
+			const availableBalancePhp = await this.appendLedgerTx(tx, {
+				userId: intent.userId,
+				amountPhp,
+				entryType: "top_up",
+				remainingPhp: amountPhp,
+				paymentIntentId: intent.id,
+				metadata: { source: "wallet_topup" },
+			})
+			return { creditedPhp: amountPhp, availableBalancePhp }
+		})
+	}
+
+	/**
+	 * Debit peso wallet for a document upload-limit upgrade and record a succeeded
+	 * synthetic payment intent so existing entitlement resolution still works.
+	 * Burns FIFO remainingPhp on top_up / cancel_credit / migration credits.
+	 */
+	async debitForUploadLimitUpgrade(input: {
+		userId: string
+		amountPhp: number
+		targetLimitMb: number
+		fromLimitMb: number
+	}): Promise<{ paymentIntentId: string; availableBalancePhp: number }> {
+		const amountPhp = Math.max(0, Math.floor(input.amountPhp))
+		if (amountPhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", { message: "Upgrade amount must be positive" })
+		}
+
+		return db.transaction(async tx => {
+			const balance = await this.loadAvailableBalancePhpTx(tx, input.userId)
+			if (balance < amountPhp) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Insufficient wallet balance (need ₱${amountPhp.toLocaleString("en-PH")}, have ₱${balance.toLocaleString("en-PH")})`,
+				})
+			}
+
+			const now = new Date()
+			const [intent] = await tx
+				.insert(paymentIntents)
+				.values({
+					userId: input.userId,
+					amount: amountPhp,
+					currency: "PHP",
+					status: "succeeded",
+					description: `Document upload limit upgrade to ${input.targetLimitMb} MB (wallet)`,
+					purpose: "document_upload_limit",
+					provider: "wallet",
+					paidAt: now,
+					metadata: {
+						targetLimitMb: input.targetLimitMb,
+						fromLimitMb: input.fromLimitMb,
+						paidWithWallet: true,
+					},
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+
+			if (!intent) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Could not create wallet upload-limit payment",
+				})
+			}
+
+			await this.allocateFromCreditsTx(tx, {
+				userId: input.userId,
+				amountPhp,
+				debitEntryType: "upload_limit_purchase",
+				paymentIntentId: intent.id,
+				metadata: {
+					targetLimitMb: input.targetLimitMb,
+					fromLimitMb: input.fromLimitMb,
+				},
+			})
+
+			const availableBalancePhp = await this.loadAvailableBalancePhpTx(tx, input.userId)
+			return { paymentIntentId: intent.id, availableBalancePhp }
+		})
 	}
 }

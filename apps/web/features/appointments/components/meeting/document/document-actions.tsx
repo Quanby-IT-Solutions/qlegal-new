@@ -59,6 +59,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	participants,
 	participantsLoaded: _participantsLoaded,
 	isEnp,
+	canManageSigning: canManageSigningProp,
 	enpUserId,
 	currentUserId,
 	currentUserEmail,
@@ -84,6 +85,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 	participants: SignerParticipant[]
 	participantsLoaded: boolean
 	isEnp: boolean
+	/** Add signers / plot fields. Defaults to `isEnp`. Secretaries pass true without signing as notary. */
+	canManageSigning?: boolean
 	enpUserId: string | undefined
 	currentUserId: string | undefined
 	currentUserEmail: string | undefined
@@ -108,6 +111,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	/** Per-document signer cap from the quote. */
 	documentExpectedSessionSignerCount?: number
 }) {
+	const canManageSigning = canManageSigningProp ?? isEnp
 	const router = useRouter()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
 
@@ -204,7 +208,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 				!allSignersDone)
 
 	const showPlotFields =
-		isEnp &&
+		canManageSigning &&
 		hasDoconchainProject &&
 		(presignedEnpDoconchain || signerUserIds.length > 0) &&
 		!plotCompleted &&
@@ -241,7 +245,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 	)
 
 	const showAddSigners =
-		isEnp && hasDoconchainProject && !presignedEnpDoconchain && signerUserIds.length === 0
+		canManageSigning &&
+		hasDoconchainProject &&
+		!presignedEnpDoconchain &&
+		signerUserIds.length === 0
 
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 
@@ -253,23 +260,23 @@ export const DocumentActions = React.memo(function DocumentActions({
 			return "A recipient declined this document in DocOnChain. It is not signed. Recreate the signing project to continue."
 		}
 		if (allSignersDone || signersStatusLoading) return null
-		if (presignedEnpDoconchain && !isEnp && !allSignersDone) {
+		if (presignedEnpDoconchain && !canManageSigning && !allSignersDone) {
 			if (!plotCompleted) {
-				return "Waiting for the ENP to plot notary signature fields."
+				return "Waiting for signature fields to be plotted."
 			}
 			return "Waiting for the ENP to sign the notarial seal in DocOnChain."
 		}
-		if (presignedEnpDoconchain && isEnp && !plotCompleted) {
-			return "Plot your notary signature fields on this pre-signed document."
+		if (presignedEnpDoconchain && canManageSigning && !plotCompleted) {
+			return "Plot notary signature fields on this pre-signed document."
 		}
 		if (presignedEnpDoconchain && isEnp && allRosterSigned && !signingComplete) {
 			return "All signatures recorded — preparing the notarized document."
 		}
-		if (isEnp && signerUserIds.length > 0 && !plotCompleted) {
+		if (canManageSigning && signerUserIds.length > 0 && !plotCompleted) {
 			return "Plot signature fields before signers can sign."
 		}
-		if (!isEnp && signerUserIds.length > 0 && !plotCompleted) {
-			return "Waiting for the ENP to plot signature fields."
+		if (!canManageSigning && signerUserIds.length > 0 && !plotCompleted) {
+			return "Waiting for signature fields to be plotted."
 		}
 		if (userNotInSignerList && hasDoconchainProject && signerUserIds.length > 0) {
 			return "Add yourself as a signer to sign this document."
@@ -281,7 +288,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		if (currentUserIndex > 0 && !internalPreviousSignersHaveSigned) {
 			return "Wait for earlier signers to finish."
 		}
-		if (hasNoSignersSelected && hasDoconchainProject && isEnp) {
+		if (hasNoSignersSelected && hasDoconchainProject && canManageSigning) {
 			return "Add signers to begin signing."
 		}
 		if (signerUserIds.length > 0) {
@@ -291,6 +298,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	}, [
 		allSignersDone,
 		allRosterSigned,
+		canManageSigning,
 		currentUserIndex,
 		currentUserSigned,
 		declined,
@@ -328,10 +336,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 			{showAddSigners ? (
 				<div className="space-y-1.5">
-					{isEnp ? (
+					{canManageSigning ? (
 						<p className="text-muted-foreground text-[11px] leading-snug">
 							Select who must sign from participants already in this session. Signer count was set
-							when you sent the quote.
+							when the quote was sent.
 						</p>
 					) : null}
 					<Button
@@ -426,7 +434,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 					sessionSignerCap={expectedSessionSignerCount ?? 99}
 					isOpen={isSignerModalOpen}
 					onOpenChange={setIsSignerModalOpen}
-					isEnp={isEnp}
+					isEnp={canManageSigning}
 					onSignersChange={handleSignersChange}
 				/>
 			) : null}

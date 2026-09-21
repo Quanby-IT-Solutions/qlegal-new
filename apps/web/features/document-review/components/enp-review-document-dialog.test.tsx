@@ -1,0 +1,116 @@
+"use client"
+
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { EnpReviewDocumentDialog } from "./enp-review-document-dialog"
+
+const { useDocumentReviewClientKycIdQuery } = vi.hoisted(() => ({
+	useDocumentReviewClientKycIdQuery: vi.fn(),
+}))
+
+vi.mock("../api/document-review.hooks", () => ({
+	useDocumentReviewClientKycIdQuery,
+}))
+
+vi.mock("@/env", () => ({
+	env: { NEXT_PUBLIC_API_BASE_URL: "https://api.test" },
+}))
+
+describe("EnpReviewDocumentDialog", () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+		useDocumentReviewClientKycIdQuery.mockReturnValue({
+			data: {
+				clientName: "Maya Cruz",
+				governmentIdType: "Philippine National ID",
+				front: {
+					fileObjectId: "f1",
+					contentType: "image/jpeg",
+					url: "https://cdn.example.com/front.jpg",
+					expiresInSeconds: 900,
+				},
+				back: null,
+			},
+			isLoading: false,
+			isError: false,
+		})
+		vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock-pdf")
+		vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined)
+		vi.spyOn(window, "open").mockImplementation(() => null)
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				blob: async () => new Blob(["%PDF"], { type: "application/pdf" }),
+			})
+		)
+	})
+
+	it("opens an in-app dialog with PDF iframe and KYC panel (no window.open)", async () => {
+		const user = userEvent.setup()
+
+		render(
+			<EnpReviewDocumentDialog
+				open
+				onOpenChange={vi.fn()}
+				reviewRequestId="rev_1"
+				clientName="Maya Cruz"
+				target={{ fileObjectId: "file_1", displayName: "Affidavit.pdf" }}
+				showClientKyc
+			/>
+		)
+
+		expect(window.open).not.toHaveBeenCalled()
+		expect(screen.getByRole("heading", { name: "Affidavit.pdf" })).toBeVisible()
+
+		await waitFor(() => {
+			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toHaveAttribute(
+				"src",
+				"blob:mock-pdf"
+			)
+		})
+
+		expect(screen.getByText("Maya Cruz")).toBeVisible()
+		expect(screen.getByText("Philippine National ID")).toBeVisible()
+		expect(screen.getByAltText("Maya Cruz government ID front")).toHaveAttribute(
+			"src",
+			"https://cdn.example.com/front.jpg"
+		)
+
+		await user.click(screen.getByRole("button", { name: "Download PDF" }))
+		expect(fetch).toHaveBeenCalledWith(
+			"https://api.test/v1/files/file_1",
+			expect.objectContaining({ credentials: "include" })
+		)
+	})
+
+	it("shows an empty KYC state when no images are on file", async () => {
+		useDocumentReviewClientKycIdQuery.mockReturnValue({
+			data: {
+				clientName: "Maya Cruz",
+				governmentIdType: null,
+				front: null,
+				back: null,
+			},
+			isLoading: false,
+			isError: false,
+		})
+
+		render(
+			<EnpReviewDocumentDialog
+				open
+				onOpenChange={vi.fn()}
+				reviewRequestId="rev_1"
+				clientName="Maya Cruz"
+				target={{ fileObjectId: "file_1", displayName: "Deed.pdf" }}
+				showClientKyc
+			/>
+		)
+
+		await waitFor(() => {
+			expect(screen.getByText(/No KYC ID image is on file/i)).toBeVisible()
+		})
+	})
+})

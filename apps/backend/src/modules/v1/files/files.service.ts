@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common"
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
 import { stat, unlink, writeFile } from "node:fs/promises"
@@ -8,6 +8,7 @@ import { finished, pipeline } from "node:stream/promises"
 import { and, eq, inArray, isNull, like, or } from "drizzle-orm"
 import type { Express, Response } from "express"
 
+import { canAccessRenSessionRecording } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -39,6 +40,8 @@ import {
 	firmSubOrgIdForClientUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
+import { type AiCompressionReport } from "./ai-compression-agent"
+import { AiCompressionAgentService } from "./ai-compression-agent.service"
 import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
 import {
 	assertFileSizeForBucket,
@@ -52,6 +55,11 @@ import {
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
+
+export type FileUploadResult = {
+	fileObjectId: string
+	compression?: AiCompressionReport
+}
 
 function splitClientDisplayName(name: string): { firstName: string; lastName: string } {
 	const trimmed = name.trim()
@@ -115,9 +123,12 @@ function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null 
 
 @Injectable()
 export class FilesService {
+	private readonly logger = new Logger(FilesService.name)
+
 	constructor(
 		@Inject(FILE_STORAGE_ADAPTER)
-		private readonly storage: FileStorageAdapter
+		private readonly storage: FileStorageAdapter,
+		private readonly compressionAgent: AiCompressionAgentService
 	) {}
 
 	async uploadMultipart(args: {
@@ -133,7 +144,7 @@ export class FilesService {
 		 * Defaults to `userId` (file owner).
 		 */
 		storagePersonUserId?: string
-	}): Promise<{ fileObjectId: string }> {
+	}): Promise<FileUploadResult> {
 		const bucket = parseBucket(args.rawBucket)
 		const purpose = parsePurpose(args.rawPurpose)
 
@@ -162,7 +173,45 @@ export class FilesService {
 		assertFileSizeForBucket(bucket, args.file.size)
 		assertFileSizeForPurpose(purpose, args.file.size)
 
-		const sha256 = await sha256File(args.file.path)
+		let uploadPath = args.file.path
+		let uploadMime = args.file.mimetype
+		let uploadSize = args.file.size
+		let uploadOriginalName = args.file.originalname
+		let compressionReport: AiCompressionReport | undefined
+		let compressedTempPath: string | undefined
+
+		const compression = await this.compressionAgent.optimizeUpload({
+			filePath: args.file.path,
+			mime: args.file.mimetype,
+			originalName: args.file.originalname,
+			originalSizeBytes: args.file.size,
+			purpose,
+		})
+
+		if (compression) {
+			compressionReport = {
+				agent: compression.agent,
+				version: compression.version,
+				status: compression.status,
+				originalBytes: compression.originalBytes,
+				finalBytes: compression.finalBytes,
+				savedBytes: compression.savedBytes,
+				reason: compression.reason,
+			}
+			if (compression.status === "applied" && compression.outputPath) {
+				compressedTempPath = compression.outputPath
+				uploadPath = compression.outputPath
+				uploadMime = compression.mime
+				uploadSize = compression.finalBytes
+				if (compression.suggestedFileName) {
+					uploadOriginalName = compression.suggestedFileName
+				}
+				assertFileSizeForBucket(bucket, uploadSize)
+				assertFileSizeForPurpose(purpose, uploadSize)
+			}
+		}
+
+		const sha256 = await sha256File(uploadPath)
 		const objectId = randomUUID()
 		const labels = await resolveDocumentStorageLabels({
 			subOrgId: args.subOrgId,
@@ -173,16 +222,34 @@ export class FilesService {
 			personName: labels.personName,
 			subOrgId: args.subOrgId,
 			objectId,
-			originalName: args.file.originalname,
+			originalName: uploadOriginalName,
 		})
 
 		try {
+			if (compression?.status === "applied") {
+				try {
+					await this.storage.putObjectFromFile({
+						bucket,
+						key: `${s3Key}.original`,
+						subOrgId: args.subOrgId,
+						filePath: args.file.path,
+						contentType: args.file.mimetype,
+					})
+				} catch (error) {
+					this.logger.warn(
+						`AI Compression Agent could not store original sidecar for ${objectId}: ${
+							error instanceof Error ? error.message : "unknown"
+						}`
+					)
+				}
+			}
+
 			await this.storage.putObjectFromFile({
 				bucket,
 				key: s3Key,
 				subOrgId: args.subOrgId,
-				filePath: args.file.path,
-				contentType: args.file.mimetype,
+				filePath: uploadPath,
+				contentType: uploadMime,
 			})
 
 			const row = await db.transaction(async tx => {
@@ -194,8 +261,8 @@ export class FilesService {
 						ownerUserId: args.userId,
 						bucket,
 						s3Key,
-						mime: args.file.mimetype,
-						sizeBytes: args.file.size,
+						mime: uploadMime,
+						sizeBytes: uploadSize,
 						sha256,
 						purpose,
 						virusScanStatus: "pending",
@@ -206,13 +273,17 @@ export class FilesService {
 				return created
 			})
 
-			return { fileObjectId: row!.id }
+			return {
+				fileObjectId: row!.id,
+				...(compressionReport ? { compression: compressionReport } : {}),
+			}
 		} finally {
 			try {
 				await unlink(args.file.path)
 			} catch {
 				// temp file may already be removed
 			}
+			await this.compressionAgent.cleanupOutput(compressedTempPath)
 		}
 	}
 
@@ -226,7 +297,7 @@ export class FilesService {
 		notaryUserId: string
 		userId: string
 		file: Express.Multer.File
-	}): Promise<{ fileObjectId: string }> {
+	}): Promise<FileUploadResult> {
 		const [notary] = await db
 			.select({
 				subOrgId: enpProfiles.subOrgId,
@@ -253,6 +324,36 @@ export class FilesService {
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 			storagePersonUserId: args.notaryUserId,
+		})
+	}
+
+	/**
+	 * Secretary uploads a document-review attachment owned by the client under the
+	 * assigned ENP's sub-org (so create-on-behalf can assert client file ownership).
+	 */
+	async uploadAppointmentAttachmentForNotaryOnBehalf(args: {
+		secretaryUserId: string
+		clientUserId: string
+		notaryUserId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		if (!(await secretaryCanActForEnp(args.secretaryUserId, args.notaryUserId))) {
+			throw new BadRequestException("You can only upload for ENPs assigned to you")
+		}
+		const [client] = await db
+			.select({ userId: clientProfiles.userId })
+			.from(clientProfiles)
+			.innerJoin(users, eq(users.id, clientProfiles.userId))
+			.where(and(eq(clientProfiles.userId, args.clientUserId), isNull(users.deletedAt)))
+			.limit(1)
+		if (!client) {
+			throw new BadRequestException("Client not found")
+		}
+		await assertSameFirmOrIndependent(args.clientUserId, args.notaryUserId)
+		return this.uploadAppointmentAttachmentForNotary({
+			notaryUserId: args.notaryUserId,
+			userId: args.clientUserId,
+			file: args.file,
 		})
 	}
 
@@ -548,6 +649,11 @@ export class FilesService {
 				appointmentId: appointmentDocuments.appointmentId,
 				clientUserId: appointments.clientUserId,
 				enpUserId: appointments.enpUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				kind: appointments.kind,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointmentDocuments)
 			.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
@@ -555,15 +661,34 @@ export class FilesService {
 			.limit(1)
 
 		if (appointment) {
-			const isParty =
-				appointment.clientUserId === ctx.userId || appointment.enpUserId === ctx.userId
+			const isEnpParty = appointment.enpUserId === ctx.userId
+			const isClientParty = appointment.clientUserId === ctx.userId
+			const isParty = isEnpParty || isClientParty
 			const isGuest = isParty
 				? false
 				: await isSessionRoomGuestForAppointment(appointment.appointmentId, ctx.userId)
-			if (isParty || isGuest) {
-				return row
+			const isSecretary =
+				!isParty && !isGuest
+					? await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)
+					: false
+
+			if (row.purpose === "session_recording") {
+				const viewerRole = isEnpParty || isSecretary ? "enp" : isClientParty ? "client" : "guest"
+				if (
+					!canAccessRenSessionRecording({
+						sessionMode: appointment.sessionMode,
+						appointmentPurpose: appointment.appointmentPurpose,
+						kind: appointment.kind,
+						viewerRole,
+						clientRecordingRequested: appointment.clientRecordingRequested,
+						enpRecordingRequested: appointment.enpRecordingRequested,
+					})
+				) {
+					return null
+				}
 			}
-			if (await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)) {
+
+			if (isParty || isGuest || isSecretary) {
 				return row
 			}
 		}

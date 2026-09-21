@@ -29,6 +29,7 @@ import { DoconchainAdapterService } from "./doconchain-adapter.service"
 import { DOCONCHAIN_UPLOAD_FILENAME } from "./doconchain-multipart"
 import {
 	ensureDoconchainEnpMembershipForProjectCreate,
+	isDoconchainGenerateTokenUserNotFoundError,
 	isDoconchainUnauthorizedError,
 } from "./lib/ensure-doconchain-enp-project-access"
 
@@ -201,7 +202,10 @@ export class DoconchainProjectProvisionService {
 			preferGenerated: true,
 			allowMock: devMock || !this.dc.isConfigured(),
 		}
-		const maxCreateAttempts = 3
+		/** New Initiate Signing / meeting project create — mint once for the session (DB upsert). */
+		const remintForSigningSession =
+			args.logContext === "quicksign.initiateSigningProject" || args.logContext === "meeting.upload"
+		const maxCreateAttempts = 2
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
 		let membershipEnsured = false
 
@@ -212,14 +216,40 @@ export class DoconchainProjectProvisionService {
 				email: enp.email.trim(),
 				firstName: enp.firstName?.trim() ?? "",
 				lastName: enp.lastName?.trim() ?? "",
+				force,
 			})
 			membershipEnsured = true
 		}
 
 		await ensureMembership()
 
+		const obtainEnpToken = async (): Promise<string> => {
+			if (remintForSigningSession) {
+				return this.dc.remintAccessTokenForSigningSession(enp.email, tokenOpts)
+			}
+			return this.dc.getAccessToken(enp.email, tokenOpts)
+		}
+
 		for (let attempt = 0; attempt < maxCreateAttempts; attempt++) {
-			const token = await this.dc.getAccessToken(enp.email, tokenOpts)
+			let token: string
+			try {
+				token = await obtainEnpToken()
+			} catch (tokenErr) {
+				const tokenMsg = tokenErr instanceof Error ? tokenErr.message : String(tokenErr)
+				if (
+					isDoconchainGenerateTokenUserNotFoundError(tokenMsg) &&
+					attempt < maxCreateAttempts - 1
+				) {
+					this.log.warn(
+						`DC token User not found ${args.logContext} email=${enp.email}; forcing org join and retrying (${attempt + 2}/${maxCreateAttempts})`
+					)
+					await this.dc.clearTokenCacheForEmail(enp.email)
+					membershipEnsured = false
+					await ensureMembership(true)
+					continue
+				}
+				throw tokenErr
+			}
 			if (this.dc.isSensitiveLoggingEnabled()) {
 				this.log.warn(`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`)
 			}
@@ -244,7 +274,7 @@ export class DoconchainProjectProvisionService {
 					this.log.warn(
 						`DC create unauthorized ${args.logContext} email=${enp.email}; ensuring membership and retrying (${attempt + 2}/${maxCreateAttempts})`
 					)
-					this.dc.clearTokenCacheForEmail(enp.email)
+					await this.dc.clearTokenCacheForEmail(enp.email)
 					membershipEnsured = false
 					await ensureMembership(true)
 					continue
@@ -256,31 +286,23 @@ export class DoconchainProjectProvisionService {
 				return { uuid, documentPassword }
 			}
 
+			// Soft-accept on prelive: flag=0 is common; notario opens plot anyway and normalizes.
 			const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
 				token,
 				projectUuid: uuid,
 			})
-			if (apiIntegrated !== false) {
-				if (this.dc.isSensitiveLoggingEnabled()) {
-					this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
-				} else {
-					this.log.debug(
-						`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"} password=set`
-					)
-				}
-				return { uuid, documentPassword }
-			}
-
-			if (attempt < maxCreateAttempts - 1) {
+			if (apiIntegrated === false) {
 				this.log.warn(
-					`DC project ${args.logContext} uuid=…${uuid.slice(-12)} has is_api_integration=0; retrying create (${attempt + 2}/${maxCreateAttempts})`
+					`DC project ${args.logContext} uuid=…${uuid.slice(-12)} reports is_api_integration=0; accepting create (plot will normalize ENTERPRISE_API workspace params)`
 				)
-				continue
 			}
-
-			this.log.warn(
-				`DC project ${args.logContext} uuid=…${uuid.slice(-12)} still has is_api_integration=0 after ${maxCreateAttempts} attempts`
-			)
+			if (this.dc.isSensitiveLoggingEnabled()) {
+				this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
+			} else {
+				this.log.debug(
+					`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"} password=set`
+				)
+			}
 			return { uuid, documentPassword }
 		}
 

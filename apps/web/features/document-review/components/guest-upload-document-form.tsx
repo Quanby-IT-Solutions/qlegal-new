@@ -2,25 +2,20 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { Building02Icon, File01Icon, NoteIcon, Video01Icon } from "@hugeicons/core-free-icons"
+import { File01Icon, NoteIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
-import { cn } from "@/core/lib/utils"
+import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
+import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
 import {
-	APPOINTMENT_PURPOSE_OPTIONS,
-	REVIEW_SESSION_MODES,
-	type WizardAppointmentPurpose,
-	type WizardSessionMode,
-} from "../lib/constants"
-import {
-	hasUploadedDocuments,
+	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
 import {
@@ -32,6 +27,7 @@ import {
 	type LocalPendingDocument,
 	type UploadedDocument,
 } from "./documents-upload-step"
+import { UploadModeSection } from "./upload-mode-section"
 
 interface GuestUploadDocumentFormProps {
 	onCancel?: () => void
@@ -62,65 +58,15 @@ function SectionHeading({
 	)
 }
 
-function ChoiceCard({
-	selected,
-	title,
-	description,
-	icon,
-	onClick,
-}: {
-	selected: boolean
-	title: string
-	description?: string
-	icon?: typeof File01Icon
-	onClick: () => void
-}) {
-	return (
-		<button
-			type="button"
-			onClick={onClick}
-			aria-pressed={selected}
-			className={cn(
-				"hover:bg-muted/50 flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors",
-				selected
-					? "border-primary bg-primary/5 ring-primary/25 shadow-sm ring-1"
-					: "border-border/80 bg-background"
-			)}
-		>
-			<span
-				className={cn(
-					"mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border",
-					selected
-						? "border-primary/40 bg-primary text-primary-foreground"
-						: "border-border bg-muted/40 text-muted-foreground"
-				)}
-			>
-				{icon ? (
-					<HugeiconsIcon icon={icon} strokeWidth={1.75} className="size-4" />
-				) : (
-					<span
-						className={cn(
-							"size-2.5 rounded-full",
-							selected ? "bg-primary-foreground" : "bg-muted-foreground/40"
-						)}
-					/>
-				)}
-			</span>
-			<span className="min-w-0 space-y-0.5">
-				<span className="block text-sm font-semibold tracking-tight">{title}</span>
-				{description ? (
-					<span className="text-muted-foreground block text-xs leading-relaxed">{description}</span>
-				) : null}
-			</span>
-		</button>
-	)
-}
-
 export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDocumentFormProps) {
 	const router = useRouter()
 	const [appointmentPurpose, setAppointmentPurpose] =
-		React.useState<WizardAppointmentPurpose | null>(null)
+		React.useState<WizardAppointmentPurpose>("notarization")
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
+	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
+	const [highlightRecording, setHighlightRecording] = React.useState(false)
+	const recordingNudgeShownRef = React.useRef(false)
+	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [note, setNote] = React.useState("")
 	const [localDocs, setLocalDocs] = React.useState<LocalPendingDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -132,23 +78,43 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 		sizeBytes: doc.sizeBytes,
 		mimeType: doc.mimeType,
 	}))
-	const title = resolveUploadRequestTitle(uploadedDocsForTitle)
+	const title = resolveUploadRequestTitle(uploadedDocsForTitle, { appointmentPurpose })
 	const isConsultation = appointmentPurpose === "consultation"
 	const isValid =
-		appointmentPurpose !== null &&
 		sessionMode !== null &&
-		hasUploadedDocuments(uploadedDocsForTitle) &&
+		canSubmitDocumentUpload({
+			appointmentPurpose,
+			documents: uploadedDocsForTitle,
+			note,
+		}) &&
 		Boolean(title)
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!isValid || !sessionMode || !appointmentPurpose || docsUploading || isSaving) return
+		if (!isValid || !sessionMode || docsUploading || isSaving) return
+
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode,
+				recordingRequested: clientRecordingRequested,
+				appointmentPurpose,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded.")
+			return
+		}
 
 		setIsSaving(true)
 		try {
 			await saveLandingPendingUploadDraft({
 				appointmentPurpose,
 				sessionMode,
+				clientRecordingRequested:
+					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				note: note.trim() || undefined,
 				files: localDocs.map(doc => ({
 					id: doc.localId,
@@ -173,58 +139,49 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	return (
 		<form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
 			<div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
-				<section className="space-y-3">
-					<SectionHeading
-						icon={File01Icon}
-						title="Appointment details"
-						description="Choose what you need and how you want to complete the session."
-					/>
-					<div className="grid gap-2 sm:grid-cols-2">
-						{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
-							<ChoiceCard
-								key={option.value}
-								selected={appointmentPurpose === option.value}
-								title={option.label}
-								description={
-									option.value === "notarization"
-										? "Electronic notarization with an available notary."
-										: "Document review and legal consultation."
-								}
-								onClick={() => setAppointmentPurpose(option.value)}
-							/>
-						))}
-					</div>
-
-					<div id={tourAnchors.notarizationMode} className="space-y-2">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-							{isConsultation ? "Consultation mode" : "Notarization mode"}
-						</p>
-						<div className="grid gap-2">
-							{REVIEW_SESSION_MODES.map(option => (
-								<ChoiceCard
-									key={option.value}
-									selected={sessionMode === option.value}
-									title={option.label}
-									description={option.description}
-									icon={option.value === "remote" ? Video01Icon : Building02Icon}
-									onClick={() => setSessionMode(option.value)}
-								/>
-							))}
-						</div>
-					</div>
-				</section>
+				<UploadModeSection
+					appointmentPurpose={appointmentPurpose}
+					sessionMode={sessionMode}
+					onAppointmentPurposeChange={purpose => {
+						setAppointmentPurpose(purpose)
+						setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					onSessionModeChange={mode => {
+						setSessionMode(mode)
+						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					clientRecordingRequested={clientRecordingRequested}
+					onClientRecordingRequestedChange={checked => {
+						setClientRecordingRequested(checked)
+						if (checked) setHighlightRecording(false)
+					}}
+					recordingHighlighted={highlightRecording}
+					recordingCheckboxRef={recordingCheckboxRef}
+				/>
 
 				<section className="space-y-3">
 					<SectionHeading
 						icon={NoteIcon}
 						title="Notes"
-						description="Anything the notary or lawyer should know when they review your upload."
+						description={
+							isConsultation
+								? "Anything the lawyer should know when they contact you."
+								: "Anything the notary or lawyer should know when they review your upload."
+						}
 					/>
 					<div id={tourAnchors.notesOptional} className="space-y-1.5">
 						<Label htmlFor="guest-upload-note">Notes (optional)</Label>
 						<Textarea
 							id="guest-upload-note"
-							placeholder="Anything the notary should know when they contact you…"
+							placeholder={
+								isConsultation
+									? "What would you like to discuss with the lawyer…"
+									: "Anything the notary should know when they contact you…"
+							}
 							value={note}
 							onChange={e => setNote(e.target.value)}
 							rows={3}
@@ -236,8 +193,14 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 				<section id={tourAnchors.documentUpload} className="space-y-3">
 					<SectionHeading
 						icon={File01Icon}
-						title="Attach documents"
-						description="Your files stay on this device until you create an account. After sign-up, verify your identity and we will submit them for notary review."
+						title={
+							isConsultation ? "Attach documents (optional for Consultation)" : "Attach documents"
+						}
+						description={
+							isConsultation
+								? "Optional for consultations. Your files stay on this device until you create an account."
+								: "Your files stay on this device until you create an account. After sign-up, verify your identity and we will submit them for notary review."
+						}
 					/>
 					<DocumentsUploadStep
 						guestMode
@@ -246,6 +209,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						localUploaded={localDocs}
 						onLocalChange={setLocalDocs}
 						onUploadingChange={setDocsUploading}
+						skipTotalUploadLimit={isConsultation}
 					/>
 				</section>
 			</div>

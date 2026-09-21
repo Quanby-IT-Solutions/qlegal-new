@@ -1,0 +1,805 @@
+"use client"
+
+import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
+import { ArrowLeft01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
+
+import {
+	nonEnpSessionSignerSlots,
+	sessionUsesVideoMeeting,
+	type Appointment,
+	type DocumentReviewRequest,
+	type UserProfile,
+} from "@repo/contracts"
+
+import { EmptyState, ErrorState } from "@/core/components/shared-states"
+import { Badge } from "@/core/components/ui/badge"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
+import { Progress } from "@/core/components/ui/progress"
+import { cn } from "@/core/lib/utils"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
+import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
+import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
+import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
+import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+
+import {
+	useCancelDocumentReviewRequestMutation,
+	useDocumentReviewRequestQuery,
+} from "../api/document-review.hooks"
+import {
+	formatBytes,
+	formatSlotIso,
+	REVIEW_STATUS_VARIANT,
+	reviewStatusLabel,
+	sessionModeLabel,
+} from "../lib/constants"
+import {
+	DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM,
+	documentReviewClaimAndQuoteRequested,
+} from "../lib/document-review-claim-link"
+import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
+import {
+	formatSignerScheduleLabel,
+	isSharedRenSignerSchedule,
+	resolveReviewSessionSignerSlots,
+	roleLabelForSignerSchedule,
+} from "../lib/ren-signer-meeting-schedules"
+import { DocumentReviewClaimShare } from "./document-review-claim-share"
+import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
+import { DocumentReviewOffersDialog } from "./document-review-offers-dialog"
+import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
+import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
+import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
+import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
+
+function formatTimestamp(iso: string | Date): string {
+	const date = typeof iso === "string" ? new Date(iso) : iso
+	if (Number.isNaN(date.getTime())) return ""
+	return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+}
+
+function formatPhp(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function renRecordingSummary(request: DocumentReviewRequest): string | null {
+	if ((request.appointmentPurpose ?? "notarization") === "consultation") return null
+	if (!sessionUsesVideoMeeting(request.sessionMode)) return null
+
+	const clientOpted = Boolean(request.clientRecordingRequested)
+	const enpOpted = Boolean(request.enpRecordingRequested)
+	if (clientOpted && enpOpted) return "Yes — client and ENP"
+	if (clientOpted) return "Yes — client only"
+	if (enpOpted) return "Yes — ENP only"
+	return "No"
+}
+
+function requestTotalPhp(request: DocumentReviewRequest): number | null {
+	if (typeof request.quoteTotalPhp === "number" && request.quoteTotalPhp > 0) {
+		return request.quoteTotalPhp
+	}
+	const total = request.files.reduce(
+		(sum, file) => sum + (typeof file.feePhp === "number" && file.feePhp > 0 ? file.feePhp : 0),
+		0
+	)
+	return total > 0 ? total : null
+}
+
+type TimelineItemState = "complete" | "current" | "pending"
+
+interface ReviewProgressStep {
+	key: "uploaded" | "quoted" | "paid" | "session"
+	title: string
+	description: string
+	timestamp: string | Date | null
+	state: TimelineItemState
+}
+
+function isPaymentReceived(request: DocumentReviewRequest): boolean {
+	return request.status === "approved" || Boolean(request.respondedAt)
+}
+
+function isSessionStarted(
+	appointment: { status?: string | null; canRejoin?: boolean | null } | undefined
+): boolean {
+	return appointment?.status === "in_session" || appointment?.status === "ended"
+}
+
+function statusDescription(request: DocumentReviewRequest, isEnp: boolean): string {
+	if (request.status === "quote_sent") {
+		return isEnp
+			? "Waiting for the client to review and pay."
+			: "Review the quote and continue to payment."
+	}
+	if (request.status === "approved") return "The quote has been accepted."
+	if (request.status === "pending") return "The ENP is reviewing this upload."
+	if (request.status === "open") return "Notaries can send competing quotes while the timer runs."
+	return request.declineReason ?? request.rejectionReason ?? "No further action is needed."
+}
+
+function reviewNextAction({
+	request,
+	isEnp,
+	isAssignedEnp,
+	approvedMeeting,
+}: {
+	request: DocumentReviewRequest
+	isEnp: boolean
+	isAssignedEnp: boolean
+	approvedMeeting: Pick<Appointment, "status"> | undefined
+}): string {
+	if (request.status === "open") {
+		return isEnp
+			? "View the documents and send a quote before the timer ends."
+			: "Wait for notary offers, then accept one to continue."
+	}
+	if (request.status === "pending") {
+		return isEnp && isAssignedEnp
+			? "Send the quote to the principal."
+			: "Wait for the ENP to send a quote."
+	}
+	if (request.status === "quote_sent") {
+		return isEnp ? "Wait for the principal to pay." : "Review and pay the quote."
+	}
+	if (request.status === "approved" && request.approvedPath === "meeting") {
+		if (approvedMeeting) {
+			return getAppointmentNextAction({
+				appointment: approvedMeeting,
+				viewer: isEnp ? "enp" : "client",
+				isAssignedEnp,
+			})
+		}
+		return "Wait for the appointment to become available."
+	}
+	if (request.status === "approved" && request.approvedPath === "quicksign") {
+		return isEnp ? "Open the IEN session." : "Wait for the ENP to complete notarization."
+	}
+	if (request.notarizationComplete) return "No further action is needed."
+	return "No further action is needed."
+}
+
+function reviewProgressSteps({
+	request,
+	approvedMeeting,
+}: {
+	request: DocumentReviewRequest
+	approvedMeeting:
+		| {
+				status?: string | null
+				confirmedAt?: string | null
+				scheduledAt?: string | null
+				updatedAt?: string | Date | null
+		  }
+		| undefined
+}): ReviewProgressStep[] {
+	const paymentReceived = isPaymentReceived(request)
+	const sessionStarted = isSessionStarted(approvedMeeting)
+	const paymentTimestamp = request.respondedAt ?? approvedMeeting?.confirmedAt ?? null
+	const sessionTimestamp = sessionStarted
+		? (approvedMeeting?.updatedAt ??
+			approvedMeeting?.scheduledAt ??
+			approvedMeeting?.confirmedAt ??
+			null)
+		: null
+
+	return [
+		{
+			key: "uploaded",
+			title: "Upload received",
+			description: `${request.clientName} submitted ${request.files.length} document${
+				request.files.length === 1 ? "" : "s"
+			}.`,
+			timestamp: request.createdAt,
+			state: "complete",
+		},
+		{
+			key: "quoted",
+			title: "Quotation sent",
+			description: request.quoteSentAt
+				? `${request.enpName ?? "The ENP"} issued a quote for this upload.`
+				: "Waiting for the ENP to issue a quote.",
+			timestamp: request.quoteSentAt,
+			state: request.quoteSentAt
+				? "complete"
+				: request.status === "pending"
+					? "current"
+					: "pending",
+		},
+		{
+			key: "paid",
+			title: "Payment received",
+			description: paymentReceived
+				? `Quote accepted${request.respondedAt ? "" : " and payment confirmed"}.`
+				: "Waiting for the principal to accept and pay the quote.",
+			timestamp: paymentTimestamp,
+			state: paymentReceived ? "complete" : request.status === "quote_sent" ? "current" : "pending",
+		},
+		{
+			key: "session",
+			title: "Session started",
+			description: sessionStarted
+				? "Remote online notarization room opened."
+				: "Waiting for the ENP to open the room.",
+			timestamp: sessionTimestamp,
+			state: sessionStarted ? "complete" : paymentReceived ? "current" : "pending",
+		},
+	]
+}
+
+export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewRequestId: string }) {
+	const router = useRouter()
+	const searchParams = useSearchParams()
+	const requestQ = useDocumentReviewRequestQuery(reviewRequestId)
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const isEnp = profile?.role === "enp"
+	const cancelMutation = useCancelDocumentReviewRequestMutation()
+	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
+	const [offersOpen, setOffersOpen] = React.useState(false)
+	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
+	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
+	const claimAndQuoteHandledRef = React.useRef(false)
+	const refetchReviewRequest = requestQ.refetch
+	const claimAndQuoteRequested = documentReviewClaimAndQuoteRequested(searchParams)
+
+	React.useEffect(() => {
+		return subscribeQlegalEvent("document-review:updated", payload => {
+			if (payload.reviewRequestId !== reviewRequestId) return
+			void refetchReviewRequest()
+		})
+	}, [refetchReviewRequest, reviewRequestId])
+
+	const request = requestQ.data
+	const approvedMeetingAppointmentId =
+		request?.status === "approved" &&
+		request.approvedPath === "meeting" &&
+		request.approvedAppointmentId
+			? request.approvedAppointmentId
+			: undefined
+	const approvedMeetingQ = useAppointmentQuery(approvedMeetingAppointmentId)
+	const approvedMeeting = approvedMeetingQ.data
+	const refetchApprovedMeeting = approvedMeetingQ.refetch
+
+	React.useEffect(() => {
+		if (!approvedMeetingAppointmentId) return
+		return subscribeQlegalEvent("appointments:updated", payload => {
+			if (payload.appointmentId !== approvedMeetingAppointmentId) return
+			void refetchApprovedMeeting()
+		})
+	}, [approvedMeetingAppointmentId, refetchApprovedMeeting])
+
+	function clearClaimAndQuoteParam() {
+		const params = new URLSearchParams(searchParams.toString())
+		params.delete(DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM)
+		const query = params.toString()
+		router.replace(
+			(query
+				? `/upload-document/${reviewRequestId}?${query}`
+				: `/upload-document/${reviewRequestId}`) as Route
+		)
+	}
+
+	React.useEffect(() => {
+		if (!claimAndQuoteRequested || claimAndQuoteHandledRef.current) return
+		if (profileQ.isPending || requestQ.isPending) return
+
+		if (requestQ.isError || !request) {
+			claimAndQuoteHandledRef.current = true
+			toast.error("Could not open this upload.")
+			clearClaimAndQuoteParam()
+			return
+		}
+
+		claimAndQuoteHandledRef.current = true
+
+		if (!isEnp) {
+			toast.error("Sign in as a certified Electronic Notary to quote this upload.")
+			clearClaimAndQuoteParam()
+			return
+		}
+
+		const assignedToMe = Boolean(profile?.id && request.enpId === profile.id)
+
+		if (request.status === "open") {
+			setSendQuoteOpen(true)
+		} else if (request.status === "pending" && assignedToMe) {
+			setSendQuoteOpen(true)
+		} else if (assignedToMe) {
+			toast.message("This upload is already past the quote step.")
+		} else {
+			toast.error("This upload is no longer available for quoting.")
+		}
+		clearClaimAndQuoteParam()
+		// Intentionally omit router — run once per claimAndQuote open.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep-link handler
+	}, [
+		claimAndQuoteRequested,
+		isEnp,
+		profile?.id,
+		profileQ.isPending,
+		request,
+		requestQ.isError,
+		requestQ.isPending,
+		reviewRequestId,
+	])
+
+	if (requestQ.isPending) {
+		return <DocumentReviewDetailSkeleton />
+	}
+
+	if (requestQ.isError) {
+		return (
+			<ErrorState message="Could not load this upload." onRetry={() => void requestQ.refetch()} />
+		)
+	}
+
+	if (!request) {
+		return (
+			<EmptyState
+				title="Upload not found"
+				message="This upload may have been removed or is not available to your account."
+			/>
+		)
+	}
+
+	const totalPhp = requestTotalPhp(request)
+	const recordingLabel = renRecordingSummary(request)
+	const approvedMeetingHref = approvedMeetingAppointmentId
+		? (`/appointments/${approvedMeetingAppointmentId}` as Route)
+		: null
+	const isAssignedEnp = Boolean(isEnp && profile?.id && request.enpId === profile.id)
+	const isClientForApprovedMeeting = Boolean(
+		!isEnp && profile?.id && approvedMeeting?.clientId === profile.id
+	)
+	const showClientClaimShare = !isEnp && request.status === "open" && !request.offersOpenUntil
+	const showMarketplaceCountdown = request.status === "open" && Boolean(request.offersOpenUntil)
+	const approvedMeetingStarted =
+		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
+	const childAppointmentIds = request.childAppointmentIds ?? []
+	const hasSplitRenChildren = childAppointmentIds.length > 0
+	const meetingEligibleForStart =
+		Boolean(approvedMeetingHref) && isAssignedEnp && !approvedMeetingStarted && !hasSplitRenChildren
+	const startWindowOpen = approvedMeetingQ.data?.canStart === true
+	const showStartMeeting = meetingEligibleForStart && startWindowOpen
+	const showPrepareLobby = meetingEligibleForStart && !startWindowOpen
+	const showJoinMeeting = Boolean(
+		approvedMeetingHref && approvedMeetingStarted && !hasSplitRenChildren
+	)
+	const showWaitingForEnp = Boolean(
+		approvedMeetingHref &&
+		approvedMeeting?.status === "confirmed" &&
+		!isAssignedEnp &&
+		!approvedMeetingStarted &&
+		!hasSplitRenChildren
+	)
+	const progressSteps = reviewProgressSteps({ request, approvedMeeting })
+	const completedProgressSteps = progressSteps.filter(step => step.state === "complete").length
+	const progressValue = (completedProgressSteps / progressSteps.length) * 100
+	const nextAction = reviewNextAction({
+		request,
+		isEnp,
+		isAssignedEnp,
+		approvedMeeting,
+	})
+	const canOpenIen =
+		isEnp &&
+		request.status === "approved" &&
+		request.approvedPath === "quicksign" &&
+		Boolean(request.activeQuicksignProjectId)
+
+	const isApprovedMeeting = request.status === "approved" && request.approvedPath === "meeting"
+	const signerSlots = resolveReviewSessionSignerSlots({
+		request,
+		appointment: approvedMeetingQ.data ?? null,
+	})
+	const nonEnpSignerSlots = nonEnpSessionSignerSlots(signerSlots)
+	const showSplitSignerSchedules =
+		isApprovedMeeting &&
+		sessionUsesVideoMeeting(request.sessionMode) &&
+		!isSharedRenSignerSchedule(signerSlots) &&
+		nonEnpSignerSlots.length > 0
+	const meetingScheduleIso =
+		approvedMeetingQ.data?.scheduledAt?.trim() ||
+		request.quoteScheduledAt?.trim() ||
+		(isSharedRenSignerSchedule(signerSlots)
+			? (nonEnpSignerSlots[0]?.scheduledAt?.trim() ?? signerSlots[0]?.scheduledAt?.trim() ?? "")
+			: "") ||
+		null
+
+	async function cancelRequest() {
+		try {
+			await cancelMutation.mutateAsync(request.id)
+			toast.success("Request cancelled")
+			await requestQ.refetch()
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Cancellation failed")
+		}
+	}
+
+	async function openIenSession() {
+		if (!canOpenIen || quicksignBusy) return
+		setQuicksignBusy(true)
+		try {
+			await prepareReviewQuicksignSession(request)
+			router.push("/ien-session")
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not open IEN session")
+		} finally {
+			setQuicksignBusy(false)
+		}
+	}
+
+	return (
+		<div className="space-y-5">
+			<DocumentReviewQuoteDialog
+				request={request}
+				open={reviewQuoteOpen}
+				onOpenChange={setReviewQuoteOpen}
+				onResponded={() => void requestQ.refetch()}
+			/>
+			<DocumentReviewOffersDialog
+				request={request}
+				open={offersOpen}
+				onOpenChange={setOffersOpen}
+				onOfferSelected={() => {
+					setOffersOpen(false)
+					void requestQ.refetch().then(() => setReviewQuoteOpen(true))
+				}}
+				onAccepted={() => {
+					setOffersOpen(false)
+					void requestQ.refetch()
+				}}
+			/>
+			<SendReviewQuoteDialog
+				request={request}
+				open={sendQuoteOpen}
+				onOpenChange={setSendQuoteOpen}
+				onSent={() => void requestQ.refetch()}
+			/>
+
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+				<div className="space-y-2">
+					<Link
+						href={"/upload-document" as Route}
+						className={buttonVariants({ variant: "ghost", size: "sm" })}
+					>
+						<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-4" />
+						Back to upload list
+					</Link>
+					<div className="space-y-2">
+						<div className="flex flex-wrap items-center gap-2">
+							<h1 className="text-2xl leading-tight font-semibold">{request.title}</h1>
+							<Badge variant={REVIEW_STATUS_VARIANT[request.status]}>
+								{reviewStatusLabel(
+									request.status,
+									request.approvedPath,
+									request.notarizationComplete
+								)}
+							</Badge>
+						</div>
+						<p className="text-muted-foreground text-sm">
+							{request.enpName
+								? request.enpName
+								: request.status === "open"
+									? "Open marketplace — waiting for offers"
+									: "Waiting for ENP assignment"}
+						</p>
+					</div>
+				</div>
+
+				<div className="flex flex-wrap items-center gap-2">
+					{!isEnp &&
+					request.status === "open" &&
+					(request.offers ?? []).some(o => o.status === "active") ? (
+						<Button type="button" onClick={() => setOffersOpen(true)}>
+							Review offers
+						</Button>
+					) : null}
+					{!isEnp && request.status === "quote_sent" ? (
+						<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
+							Review quote
+						</Button>
+					) : null}
+					{isEnp && request.status === "open" ? (
+						<Button type="button" onClick={() => setSendQuoteOpen(true)}>
+							Send quote
+						</Button>
+					) : null}
+					{isEnp && request.status === "pending" ? (
+						<Button type="button" onClick={() => setSendQuoteOpen(true)}>
+							Send quote
+						</Button>
+					) : null}
+					{!isEnp && approvedMeeting ? (
+						<ClientCancelAppointmentButton appointment={approvedMeeting} />
+					) : null}
+					{isAssignedEnp && approvedMeeting ? (
+						<EnpCancelAppointmentButton
+							appointment={approvedMeeting}
+							onCancelled={() => {
+								void approvedMeetingQ.refetch()
+								void requestQ.refetch()
+							}}
+						/>
+					) : null}
+					{showStartMeeting && approvedMeetingHref ? (
+						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
+							Start meeting
+						</Link>
+					) : null}
+					{showPrepareLobby && approvedMeetingHref ? (
+						<>
+							<Button
+								type="button"
+								disabled
+								title="Start opens shortly before the scheduled signing time."
+							>
+								Start meeting
+							</Button>
+							<Link
+								href={`${approvedMeetingHref}/lobby` as Route}
+								className={buttonVariants({ variant: "outline" })}
+							>
+								Prepare lobby
+							</Link>
+						</>
+					) : null}
+					{showJoinMeeting && approvedMeetingHref ? (
+						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
+							Join meeting
+						</Link>
+					) : null}
+					{hasSplitRenChildren && isAssignedEnp ? (
+						<SplitRenChildMeetingActions
+							childAppointmentIds={childAppointmentIds}
+							slots={signerSlots}
+						/>
+					) : null}
+					{showWaitingForEnp ? (
+						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
+					) : null}
+					{canOpenIen ? (
+						<Button type="button" onClick={() => void openIenSession()} disabled={quicksignBusy}>
+							{quicksignBusy ? "Opening..." : "Open IEN session"}
+						</Button>
+					) : null}
+					{!isEnp && ["open", "pending", "quote_sent"].includes(request.status) ? (
+						<Button
+							type="button"
+							variant="outline"
+							className="hover:border-destructive hover:text-destructive"
+							onClick={() => void cancelRequest()}
+							disabled={cancelMutation.isPending}
+						>
+							Cancel
+						</Button>
+					) : null}
+				</div>
+			</div>
+
+			<div className="grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
+				<div className="space-y-4">
+					{showMarketplaceCountdown ? (
+						<MarketplaceOfferCountdown offersOpenUntil={request.offersOpenUntil} isEnp={isEnp} />
+					) : null}
+					<Card>
+						<CardHeader>
+							<CardTitle>Upload details</CardTitle>
+							<CardDescription>
+								{formatTimestamp(request.createdAt)} · {sessionModeLabel(request.sessionMode)}
+							</CardDescription>
+						</CardHeader>
+						<CardContent className="grid gap-4 sm:grid-cols-2">
+							<div className="space-y-1">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Client
+								</p>
+								<p className="text-sm font-medium">{request.clientName}</p>
+							</div>
+							<div className="space-y-1">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									ENP
+								</p>
+								<p className="text-sm font-medium">{request.enpName ?? "Not assigned"}</p>
+							</div>
+							<div className="space-y-1">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Quote
+								</p>
+								<p className="text-sm font-medium">
+									{totalPhp ? formatPhp(totalPhp) : "Not quoted yet"}
+								</p>
+							</div>
+							<div className="space-y-1">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Documents
+								</p>
+								<p className="text-sm font-medium">
+									{request.files.length} document{request.files.length === 1 ? "" : "s"}
+								</p>
+							</div>
+							{isApprovedMeeting && meetingScheduleIso && !showSplitSignerSchedules ? (
+								<div className="space-y-1 sm:col-span-2">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Schedule
+									</p>
+									<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
+								</div>
+							) : null}
+							{showSplitSignerSchedules ? (
+								<div className="space-y-2 sm:col-span-2">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Signer schedules
+									</p>
+									<ul className="space-y-1.5">
+										{nonEnpSignerSlots.map((slot, index) => (
+											<li key={`${slot.role}-${slot.scheduledAt}-${index}`} className="text-sm">
+												<span className="font-medium">{roleLabelForSignerSchedule(slot.role)}</span>
+												<span className="text-muted-foreground">
+													{" "}
+													· {formatSignerScheduleLabel(slot.scheduledAt)}
+												</span>
+											</li>
+										))}
+									</ul>
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										You sign last in each signer meeting.
+									</p>
+								</div>
+							) : null}
+							{recordingLabel ? (
+								<div className="space-y-1 sm:col-span-2">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Recording
+									</p>
+									<p className="text-sm font-medium">{recordingLabel}</p>
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										Only parties who opted in can access the session recording after the meeting.
+									</p>
+								</div>
+							) : null}
+						</CardContent>
+					</Card>
+
+					<Card>
+						<CardHeader className="gap-2">
+							<div className="flex items-center justify-between gap-3">
+								<div>
+									<CardTitle>Timeline history</CardTitle>
+									<CardDescription>Every step of this notarization, in order.</CardDescription>
+								</div>
+								<span className="text-muted-foreground shrink-0 rounded-full border px-2 py-1 text-xs">
+									Updated {formatTimestamp(request.updatedAt)}
+								</span>
+							</div>
+						</CardHeader>
+						<CardContent>
+							<ol className="space-y-0">
+								{progressSteps.map((step, index) => (
+									<li key={step.key} className="grid grid-cols-[2rem_1fr] gap-3">
+										<div className="relative flex justify-center">
+											{index < progressSteps.length - 1 ? (
+												<span
+													className={cn(
+														"bg-border absolute top-8 bottom-0 w-px",
+														step.state === "complete" && "bg-primary/50"
+													)}
+													aria-hidden="true"
+												/>
+											) : null}
+											<span
+												className={cn(
+													"bg-background ring-border relative z-10 flex size-8 items-center justify-center rounded-full text-xs font-semibold ring-1",
+													step.state === "complete" && "bg-primary/10 text-primary ring-primary/40",
+													step.state === "current" && "bg-primary/5 text-primary ring-primary/70"
+												)}
+												aria-hidden="true"
+											>
+												{step.state === "complete" ? (
+													<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="size-4" />
+												) : (
+													index + 1
+												)}
+											</span>
+										</div>
+										<div className="pb-7">
+											<div className="flex flex-wrap items-center gap-2">
+												<p className="font-medium">{step.title}</p>
+												{step.state === "current" ? (
+													<Badge variant="secondary">In progress</Badge>
+												) : null}
+												{step.state === "pending" ? <Badge variant="outline">Pending</Badge> : null}
+											</div>
+											<p className="text-muted-foreground mt-1 text-sm">{step.description}</p>
+											<p className="text-muted-foreground mt-1 text-xs">
+												{step.timestamp ? formatTimestamp(step.timestamp) : "Not yet"}
+											</p>
+										</div>
+									</li>
+								))}
+							</ol>
+						</CardContent>
+					</Card>
+				</div>
+
+				<div className="space-y-4">
+					<Card>
+						<CardHeader>
+							{approvedMeeting ? (
+								<AppointmentStatusSummary appointment={approvedMeeting} />
+							) : (
+								<>
+									<CardTitle>Status</CardTitle>
+									<CardDescription>{statusDescription(request, isEnp)}</CardDescription>
+								</>
+							)}
+						</CardHeader>
+						<CardContent className="space-y-4">
+							{isClientForApprovedMeeting &&
+							approvedMeeting?.status === "cancelled" &&
+							approvedMeeting.activeReassignmentProposal ? (
+								<AppointmentEnpChangeRequestPanel appointment={approvedMeeting} />
+							) : null}
+							<div className="space-y-2">
+								<div className="flex items-center justify-between gap-3 text-xs">
+									<span className="font-medium">Progress</span>
+									<span className="text-muted-foreground">
+										{completedProgressSteps} of {progressSteps.length} steps
+									</span>
+								</div>
+								<Progress value={progressValue} />
+								<p className="text-muted-foreground text-sm">Next: {nextAction}</p>
+							</div>
+							{showClientClaimShare ? (
+								<DocumentReviewClaimShare reviewRequestId={request.id} variant="panel" />
+							) : null}
+						</CardContent>
+					</Card>
+
+					<Card>
+						<CardHeader>
+							<CardTitle>Documents</CardTitle>
+							<CardDescription>Files attached to this upload.</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<ul className="grid gap-2">
+								{request.files.map(file => (
+									<li
+										key={file.fileObjectId}
+										className="bg-muted/30 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
+									>
+										<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
+											PDF
+										</div>
+										<div className="min-w-0 flex-1">
+											<p className="truncate font-medium">{file.displayName ?? "Document"}</p>
+											<p className="text-muted-foreground text-xs">{formatBytes(file.sizeBytes)}</p>
+										</div>
+										{typeof file.feePhp === "number" && file.feePhp > 0 ? (
+											<p className="shrink-0 font-medium">{formatPhp(file.feePhp)}</p>
+										) : null}
+									</li>
+								))}
+							</ul>
+						</CardContent>
+					</Card>
+				</div>
+			</div>
+		</div>
+	)
+}

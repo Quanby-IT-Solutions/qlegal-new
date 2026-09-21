@@ -16,16 +16,20 @@ import { DocumentReviewRequestsModule } from "./document-review-requests/documen
 import { EmailMfaModule } from "./email-mfa/email-mfa.module"
 import { EmailVerificationModule } from "./email-verification/email-verification.module"
 import { EnbAccessModule } from "./enb-access/enb-access.module"
+import { EnpClientInviteModule } from "./enp-client-invite/enp-client-invite.module"
 import { EnpCommissionApplicationsModule } from "./enp-commission-applications/enp-commission-applications.module"
 import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
 import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
+import { EnterpriseApplicationsModule } from "./enterprise-applications/enterprise-applications.module"
 import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
 import { EventsModule } from "./events/events.module"
 import { FilesModule } from "./files/files.module"
 import { FirmClientInviteModule } from "./firm-client-invite/firm-client-invite.module"
+import { GoogleCalendarModule } from "./google-calendar/google-calendar.module"
 import { HealthModule } from "./health/health.module"
 import { HomeModule } from "./home/home.module"
 import { IntegrationModule } from "./integration/integration.module"
+import { ExternalApiModule } from "./external-api/external-api.module"
 import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
 import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
 import { MaintenanceModule } from "./maintenance/maintenance.module"
@@ -53,10 +57,13 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 @Module({
 	imports: [
 		HealthModule,
+		GoogleCalendarModule,
 		HomeModule,
 		IntegrationModule,
+		ExternalApiModule,
 		TicketsModule,
 		SalesLeadsModule,
+		EnterpriseApplicationsModule,
 		SecretaryModule,
 		PartnerOrdersModule,
 		EnpPartnerApplicationsModule,
@@ -85,6 +92,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		DoconchainInviteModule,
 		SubOrgAdminInviteModule,
 		FirmClientInviteModule,
+		EnpClientInviteModule,
 		EnterpriseIntakeModule,
 		SubOrgTokensModule,
 		WarehouseTokensModule,

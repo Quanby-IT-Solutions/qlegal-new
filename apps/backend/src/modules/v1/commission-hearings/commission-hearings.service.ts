@@ -12,6 +12,7 @@ import {
 	commissionHearingOppositions,
 	commissionHearingRoomParticipants,
 	commissionHearingRooms,
+	dailyLivenessValidations,
 	enpCommissionApplications,
 	fileObjects,
 	livenessValidations,
@@ -37,6 +38,7 @@ import {
 } from "@/modules/v1/payments/lib/payment-settlement"
 import { assertCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
+import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 import { hasRecentAllowedLocationAudit } from "@/modules/v1/sessions/location-verification.service"
 
 import { assertCommissionHearingAdminRole } from "./lib/assert-commission-hearing-admin"
@@ -373,6 +375,7 @@ export class CommissionHearingsService {
 		const enaName = ena?.name?.trim() || "Electronic Notary Administrator"
 		const scheduledAtLabel = row.scheduledAt
 			? row.scheduledAt.toLocaleString("en-PH", {
+					timeZone: "Asia/Manila",
 					dateStyle: "full",
 					timeStyle: "short",
 				})
@@ -1315,21 +1318,35 @@ export class CommissionHearingsService {
 	) {
 		const requireLiveness = options?.requireLiveness !== false
 		if (requireLiveness && !(await isDevSessionLivenessBypass(userId))) {
-			const [passedLiveness] = await db
-				.select({ id: livenessValidations.id })
-				.from(livenessValidations)
+			const today = manilaCalendarDate()
+			const [dailyPass] = await db
+				.select({ id: dailyLivenessValidations.id })
+				.from(dailyLivenessValidations)
 				.where(
 					and(
-						eq(livenessValidations.userId, userId),
-						eq(livenessValidations.appointmentId, verificationAppointmentId),
-						eq(livenessValidations.status, "pass")
+						eq(dailyLivenessValidations.userId, userId),
+						eq(dailyLivenessValidations.validForDate, today),
+						eq(dailyLivenessValidations.status, "pass")
 					)
 				)
 				.limit(1)
-			if (!passedLiveness) {
-				throw new ORPCError("FORBIDDEN", {
-					message: "Complete the session liveness check in the lobby before joining the hearing.",
-				})
+			if (!dailyPass) {
+				const [passedLiveness] = await db
+					.select({ id: livenessValidations.id })
+					.from(livenessValidations)
+					.where(
+						and(
+							eq(livenessValidations.userId, userId),
+							eq(livenessValidations.appointmentId, verificationAppointmentId),
+							eq(livenessValidations.status, "pass")
+						)
+					)
+					.limit(1)
+				if (!passedLiveness) {
+					throw new ORPCError("FORBIDDEN", {
+						message: "Complete today's liveness check before joining the hearing.",
+					})
+				}
 			}
 		}
 		if (!(await hasRecentAllowedLocationAudit(userId, verificationAppointmentId))) {

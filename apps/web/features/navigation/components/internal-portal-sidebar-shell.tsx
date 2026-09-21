@@ -40,6 +40,7 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
+import { isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 
 interface InternalPortalSidebarShellProps {
@@ -113,7 +114,7 @@ function PortalSidebarNav({
 						<PortalNavLink
 							key={item.href}
 							item={item}
-							isActive={isNavItemActive(pathname, item.href)}
+							isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
 							onNavigate={closeMobile}
 						/>
 					))}
@@ -171,6 +172,9 @@ export function InternalPortalSidebarShell({
 	navGroupLabel,
 	navItems,
 }: InternalPortalSidebarShellProps) {
+	const pathname = usePathname()
+	const fullBleedContent = isMessagesPath(pathname)
+
 	return (
 		<TooltipProvider>
 			<SidebarProvider>
@@ -195,14 +199,26 @@ export function InternalPortalSidebarShell({
 					</SidebarFooter>
 					<SidebarRail />
 				</Sidebar>
-				<SidebarInset>
-					<header className="bg-background flex h-12 items-center gap-3 border-b px-4 md:hidden">
+				<SidebarInset className={cn(fullBleedContent && "h-svh max-h-dvh min-h-0 overflow-hidden")}>
+					<header
+						className={cn(
+							"bg-background flex h-12 items-center gap-3 border-b px-4 md:hidden",
+							fullBleedContent && "shrink-0"
+						)}
+					>
 						<SidebarTrigger />
 						<div className="min-w-0">
 							<p className="truncate text-sm font-medium">{mobileTitle}</p>
 						</div>
 					</header>
-					<div className="flex-1 p-4 md:p-6">{children}</div>
+					<div
+						className={cn(
+							"flex-1",
+							fullBleedContent ? "flex min-h-0 flex-col overflow-hidden p-0" : "p-4 md:p-6"
+						)}
+					>
+						{children}
+					</div>
 				</SidebarInset>
 			</SidebarProvider>
 		</TooltipProvider>

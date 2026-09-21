@@ -47,6 +47,7 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
 import { enpIdentitySeedFromClient } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
@@ -695,6 +696,12 @@ export class AuthProfileService {
 		const subOrgName = firmBranding?.name ?? null
 
 		if (role === "enp" && enpRow) {
+			const identityStatus = mapIdentityFromEnp(enpRow.identityStatus)
+			const dailyLiveness = await resolveDailyLivenessProfileFields({
+				userId,
+				role,
+				identityStatus,
+			})
 			return {
 				id: userRow.id,
 				email: userRow.email,
@@ -719,7 +726,8 @@ export class AuthProfileService {
 				mcleNumber: enpRow.mcleNo ?? null,
 				residentialAddress: enpRow.homeStreet ?? null,
 				commissionArea: enpRow.cityProvince ?? null,
-				identityStatus: mapIdentityFromEnp(enpRow.identityStatus),
+				identityStatus,
+				...dailyLiveness,
 				certificateStatus: mapCertificateFromEnp(enpRow.certificateStatus),
 				onboardingStep,
 				commissionNumber: enpRow.npnCommissionNo ?? null,
@@ -766,6 +774,12 @@ export class AuthProfileService {
 							mclePeriod: null,
 							mcleDate: null,
 						}
+			const identityStatus = mapIdentityFromEnp(clientRow.identityStatus)
+			const dailyLiveness = await resolveDailyLivenessProfileFields({
+				userId,
+				role,
+				identityStatus,
+			})
 			return {
 				id: userRow.id,
 				email: userRow.email,
@@ -795,7 +809,8 @@ export class AuthProfileService {
 				// Always surface the client workspace KYC while role is still `client`.
 				// ENP onboarding KYC lives on the ENP profile and is checked in onboarding,
 				// not via this badge / client booking gates.
-				identityStatus: mapIdentityFromEnp(clientRow.identityStatus),
+				identityStatus,
+				...dailyLiveness,
 				certificateStatus:
 					enpInProgress && enpRow ? mapCertificateFromEnp(enpRow.certificateStatus) : "none",
 				onboardingStep,
@@ -828,6 +843,11 @@ export class AuthProfileService {
 		}
 
 		const fallbackNameParts = splitDisplayName(userRow.name)
+		const dailyLiveness = await resolveDailyLivenessProfileFields({
+			userId,
+			role,
+			identityStatus: "unverified",
+		})
 		return {
 			id: userRow.id,
 			email: userRow.email,
@@ -858,6 +878,7 @@ export class AuthProfileService {
 			residentialAddress: null,
 			commissionArea: null,
 			identityStatus: "unverified",
+			...dailyLiveness,
 			certificateStatus: "none",
 			onboardingStep: "complete",
 			commissionNumber: null,
@@ -946,6 +967,11 @@ export class AuthProfileService {
 				: clientRow
 					? mapIdentityFromEnp(clientRow.identityStatus)
 					: "unverified"
+		const dailyLiveness = await resolveDailyLivenessProfileFields({
+			userId,
+			role,
+			identityStatus,
+		})
 
 		return {
 			id: userRow.id,
@@ -957,6 +983,7 @@ export class AuthProfileService {
 			hasEnpProfile: Boolean(enpRow),
 			onboardingStep: deriveOnboardingStep(enpRow, clientRow),
 			identityStatus,
+			...dailyLiveness,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			commissionApplicationsModuleEnabled,
 			notarizeModuleEnabled,

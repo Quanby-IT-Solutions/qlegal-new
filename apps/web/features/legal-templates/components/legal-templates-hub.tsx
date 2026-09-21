@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import { allowedDefaultTemplateIds } from "@repo/contracts"
+
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useLegalTemplateFormsQuery } from "@/features/legal-templates/api/legal-templates.hooks"
@@ -140,10 +142,19 @@ export function LegalTemplatesHub() {
 	const [activeTemplate, setActiveTemplate] = React.useState<TemplateId | null>(null)
 	const profileQuery = useAuthProfileMeQuery()
 	const formsQuery = useLegalTemplateFormsQuery()
-	const affidavitTemplates = LEGAL_TEMPLATES.filter(template =>
+	const isFirmAccount = Boolean(profileQuery.data?.firmBranding)
+	const allowedTemplateIds = React.useMemo(
+		() => new Set<TemplateId>(allowedDefaultTemplateIds(isFirmAccount)),
+		[isFirmAccount]
+	)
+	const visibleTemplates = React.useMemo(
+		() => LEGAL_TEMPLATES.filter(template => allowedTemplateIds.has(template.id)),
+		[allowedTemplateIds]
+	)
+	const affidavitTemplates = visibleTemplates.filter(template =>
 		AFFIDAVIT_TEMPLATE_IDS.includes(template.id)
 	)
-	const otherTemplates = LEGAL_TEMPLATES.filter(
+	const otherTemplates = visibleTemplates.filter(
 		template => !AFFIDAVIT_TEMPLATE_IDS.includes(template.id)
 	)
 	const isEnp = profileQuery.data?.role === "enp"
@@ -258,51 +269,53 @@ export function LegalTemplatesHub() {
 				</p>
 			</div>
 
-			{/* Affidavit templates folder */}
-			<div className="space-y-3">
-				<div className="flex items-center gap-2">
-					<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
-						Affidavits
-					</h2>
-					<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
-						{affidavitTemplates.length}
-					</span>
+			{affidavitTemplates.length > 0 ? (
+				<div className="space-y-3">
+					<div className="flex items-center gap-2">
+						<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
+							Affidavits
+						</h2>
+						<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
+							{affidavitTemplates.length}
+						</span>
+					</div>
+					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+						{affidavitTemplates.map(template => (
+							<TemplateCard
+								key={template.id}
+								title={template.title}
+								description={template.description}
+								sourceLabel={getBuiltInSourceLabel(template.id)}
+								onClick={() => setActiveTemplate(template.id)}
+							/>
+						))}
+					</div>
 				</div>
-				<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-					{affidavitTemplates.map(template => (
-						<TemplateCard
-							key={template.id}
-							title={template.title}
-							description={template.description}
-							sourceLabel={getBuiltInSourceLabel(template.id)}
-							onClick={() => setActiveTemplate(template.id)}
-						/>
-					))}
-				</div>
-			</div>
+			) : null}
 
-			{/* Other legal templates */}
-			<div className="space-y-3">
-				<div className="flex items-center gap-2">
-					<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
-						Other Legal Forms
-					</h2>
-					<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
-						{otherTemplates.length}
-					</span>
+			{otherTemplates.length > 0 ? (
+				<div className="space-y-3">
+					<div className="flex items-center gap-2">
+						<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
+							Other Legal Forms
+						</h2>
+						<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
+							{otherTemplates.length}
+						</span>
+					</div>
+					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+						{otherTemplates.map(template => (
+							<TemplateCard
+								key={template.id}
+								title={template.title}
+								description={template.description}
+								sourceLabel={getBuiltInSourceLabel(template.id)}
+								onClick={() => setActiveTemplate(template.id)}
+							/>
+						))}
+					</div>
 				</div>
-				<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-					{otherTemplates.map(template => (
-						<TemplateCard
-							key={template.id}
-							title={template.title}
-							description={template.description}
-							sourceLabel={getBuiltInSourceLabel(template.id)}
-							onClick={() => setActiveTemplate(template.id)}
-						/>
-					))}
-				</div>
-			</div>
+			) : null}
 
 			{isEnp && customTemplates.length > 0 ? (
 				<div className="space-y-3">

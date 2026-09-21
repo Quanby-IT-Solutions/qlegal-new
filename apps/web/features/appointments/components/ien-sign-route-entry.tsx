@@ -3,6 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import { useRouter, useSearchParams } from "next/navigation"
+import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
 import {
@@ -47,6 +48,7 @@ import {
 	IEN_ATTESTATION_ROLE_LABELS,
 	IEN_ATTESTATION_TEXTS,
 } from "@/features/appointments/lib/ien-attestation-texts"
+import { principalsHaveCompletedSigning } from "@/features/appointments/lib/ien-witness-principal-gate"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 function parseRole(value: string | null): IenAttestationRole {
@@ -119,6 +121,20 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	})
 	const aptQ = useAppointmentQuery(appointmentId)
 	const apt = aptQ.data as Appointment | undefined
+	const aptLoading = aptQ.isPending || aptQ.isLoading
+	const aptUnavailable = !aptLoading && (aptQ.isError || !apt)
+	const signerAvailableAt = React.useMemo(() => {
+		const slots = apt?.sessionSignerSlots ?? []
+		const slotRole = role === "enp" ? "enp" : role
+		const match = slots.find(slot => slot.role === slotRole)
+		return match?.scheduledAt?.trim() || apt?.scheduledAt || null
+	}, [apt?.scheduledAt, apt?.sessionSignerSlots, role])
+	const scheduleWindowOpen = React.useMemo(() => {
+		if (!signerAvailableAt) return true
+		const opens = new Date(signerAvailableAt).getTime() - 15 * 60_000
+		if (Number.isNaN(opens)) return true
+		return Date.now() >= opens
+	}, [signerAvailableAt])
 	const attestationResponse = attestationsQ.data as ListIenAttestationsResponse | undefined
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		appointmentId,
@@ -221,9 +237,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	const principalHasSigned = React.useMemo(() => {
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
-		const principal = signers?.find(s => s.role === "principal")
-		return principal?.status === "signed"
+		return principalsHaveCompletedSigning(signers)
 	}, [meetingSignersQ.data])
+	const meetingSignersLoadFailed = Boolean(
+		role === "witness" && meetingSignersQ.isError && !meetingSignersQ.isLoading
+	)
 
 	// In-person QuickSign: all signers (principal, witness, ENP) verify liveness + location at signing time.
 	const isInPersonQuickSign = apt?.sessionMode === "in_person" && apt?.kind === "quicksign"
@@ -427,6 +445,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		}
 		if (role === "witness") {
 			if (meetingSignersQ.isLoading) return
+			if (meetingSignersQ.isError) {
+				setWaitingForPrincipal(false)
+				return
+			}
 			if (!principalHasSigned) {
 				setWaitingForPrincipal(true)
 				return
@@ -447,6 +469,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		error,
 		enpPresenceSatisfied,
 		isInPersonQuickSign,
+		meetingSignersQ.isError,
 		meetingSignersQ.isLoading,
 		principalHasSigned,
 		recordThenRedirect,
@@ -482,6 +505,39 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				<Spinner />
 				Redirecting to sign in…
 			</div>
+		)
+	}
+
+	// Appointment mode drives presence vs ack-only — wait so IEN witnesses never skip the gate.
+	if (aptLoading) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				Loading…
+			</div>
+		)
+	}
+
+	if (aptUnavailable) {
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">Could not open signing</CardTitle>
+					<CardDescription>
+						This signing link could not load the appointment. Ask the ENP to confirm you are
+						assigned as a signer, then open the invite again.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<Button
+						variant="outline"
+						className="w-full"
+						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					>
+						Back to meeting
+					</Button>
+				</CardContent>
+			</Card>
 		)
 	}
 
@@ -576,6 +632,39 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		)
 	}
 
+	if (meetingSignersLoadFailed) {
+		const detail = getOrpcMutationErrorMessage(
+			meetingSignersQ.error,
+			"We could not check whether the principal has finished signing."
+		)
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">Could not load signing status</CardTitle>
+					<CardDescription>
+						Confirm you are signed in with the email from your witness invite, then try again.
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="flex flex-col gap-2">
+					<p className="text-destructive text-sm">{detail}</p>
+					<Button
+						onClick={() => {
+							void meetingSignersQ.refetch()
+						}}
+					>
+						Retry
+					</Button>
+					<Button
+						variant="outline"
+						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					>
+						Back to meeting
+					</Button>
+				</CardContent>
+			</Card>
+		)
+	}
+
 	if (waitingForPrincipal) {
 		return (
 			<Card className="mx-auto max-w-lg">
@@ -591,6 +680,38 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						<Spinner />
 						Waiting for principal to sign…
 					</div>
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (!scheduleWindowOpen && signerAvailableAt) {
+		const availableLabel = (() => {
+			try {
+				return format(parseISO(signerAvailableAt), "MMM d, yyyy · h:mm a")
+			} catch {
+				return signerAvailableAt
+			}
+		})()
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">Signing not available yet</CardTitle>
+					<CardDescription>
+						Your signing window opens at the scheduled time. Available at {availableLabel}.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<Button variant="outline" className="w-full" disabled>
+						Continue to sign
+					</Button>
+					<Button
+						variant="ghost"
+						className="mt-2 w-full"
+						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					>
+						Back to meeting
+					</Button>
 				</CardContent>
 			</Card>
 		)

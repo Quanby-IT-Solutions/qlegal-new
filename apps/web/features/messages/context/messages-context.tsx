@@ -32,6 +32,10 @@ import {
 } from "@/features/messages/lib/secretary-compose-draft"
 import { serializeSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
 import {
+	pendingTicketHandoffFromRoute,
+	sendTextWithTicketHandoff,
+} from "@/features/messages/lib/ticket-message-handoff"
+import {
 	dmFileUrlFromObjectId,
 	uploadDmAttachmentFile,
 } from "@/features/messages/lib/upload-dm-attachment"
@@ -83,6 +87,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const conversationParam = searchParams.get("conversation")
 	const draftParam = searchParams.get("draft")
 	const ticketIdParam = searchParams.get("ticketId")
+	const statusTicketIdParam = searchParams.get("statusTicketId")
 	const ticketStatusParam = searchParams.get("ticketStatus")
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
@@ -238,6 +243,25 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 	const [isUploadingAttachment, setIsUploadingAttachment] = React.useState(false)
 	const consumedTicketStatusUpdateRef = React.useRef("")
+	const consumedTicketHandoffRef = React.useRef("")
+	const [pendingTicketHandoff, setPendingTicketHandoff] = React.useState<{
+		ticketId: number
+		conversationId: string
+	} | null>(null)
+
+	React.useEffect(() => {
+		const handoff = pendingTicketHandoffFromRoute({
+			ticketIdParam,
+			handoffConversationId: conversationParam,
+		})
+		if (!handoff) {
+			return
+		}
+
+		const handoffKey = `${handoff.ticketId}:${handoff.conversationId}`
+		if (consumedTicketHandoffRef.current === handoffKey) return
+		setPendingTicketHandoff(handoff)
+	}, [conversationParam, ticketIdParam])
 
 	const sendMessage = React.useCallback(
 		(opts?: { file?: File | null }) => {
@@ -275,11 +299,19 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 					}
 
 					if (text) {
-						await send.mutateAsync({
-							conversationId: selectedId,
-							content: text,
-							type: "text",
+						const nextPendingTicketHandoff = await sendTextWithTicketHandoff({
+							send: send.mutateAsync,
+							pending: pendingTicketHandoff,
+							message: {
+								conversationId: selectedId,
+								content: text,
+								type: "text",
+							},
 						})
+						if (!nextPendingTicketHandoff && pendingTicketHandoff) {
+							consumedTicketHandoffRef.current = `${pendingTicketHandoff.ticketId}:${pendingTicketHandoff.conversationId}`
+						}
+						setPendingTicketHandoff(nextPendingTicketHandoff)
 					}
 
 					setDraft("")
@@ -287,12 +319,12 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 					setComposeSourceLabel(null)
 					clearSecretaryComposeDraft(selectedId)
 
-					const ticketId = Number(ticketIdParam)
+					const ticketStatusId = Number(statusTicketIdParam ?? ticketIdParam)
 					if (
-						Number.isInteger(ticketId) &&
-						ticketId > 0 &&
+						Number.isInteger(ticketStatusId) &&
+						ticketStatusId > 0 &&
 						ticketStatusParam === "received" &&
-						consumedTicketStatusUpdateRef.current !== `${ticketId}:${selectedId}`
+						consumedTicketStatusUpdateRef.current !== `${ticketStatusId}:${selectedId}`
 					) {
 						try {
 							await (
@@ -304,8 +336,8 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 										}) => Promise<unknown>
 									}
 								}
-							).admin.updateTicketStatus({ id: ticketId, status: "in_progress" })
-							consumedTicketStatusUpdateRef.current = `${ticketId}:${selectedId}`
+							).admin.updateTicketStatus({ id: ticketStatusId, status: "in_progress" })
+							consumedTicketStatusUpdateRef.current = `${ticketStatusId}:${selectedId}`
 							await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
 							await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
 							await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
@@ -334,10 +366,12 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			draft,
 			draftFilter.blocked.length,
 			pendingSharedFiles,
+			pendingTicketHandoff,
 			queryClient,
 			selectedId,
 			send,
 			ticketIdParam,
+			statusTicketIdParam,
 			ticketStatusParam,
 		]
 	)

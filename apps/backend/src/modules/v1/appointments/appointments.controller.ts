@@ -60,6 +60,14 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.listEnpOpenSlots)
+	async listEnpOpenSlots(@Req() req: Request, @Session() session: UserSession) {
+		requireAuthSession(session)
+		return implement(v1.appointment.listEnpOpenSlots).handler(async ({ input, context }) => {
+			return this.service.listEnpOpenSlots(resolveQlegalContext(context, session), input)
+		})
+	}
+
 	@AllowAnonymous()
 	@Implement(v1.appointment.resolveBookingInvite)
 	async resolveBookingInvite(@Req() req: Request) {
@@ -313,6 +321,28 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.rescheduleIenSignerSlots)
+	async rescheduleIenSignerSlots(@Session() session: UserSession) {
+		return implement(v1.appointment.rescheduleIenSignerSlots).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.rescheduleIenSignerSlots(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.rescheduleRenSignerSlots)
+	async rescheduleRenSignerSlots(@Session() session: UserSession) {
+		return implement(v1.appointment.rescheduleRenSignerSlots).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.rescheduleRenSignerSlots(qlegal, input)
+			}
+		)
+	}
+
 	@Implement(v1.appointment.sendBookingQuote)
 	async sendBookingQuote(@Session() session: UserSession) {
 		return implement(v1.appointment.sendBookingQuote).handler(async ({ input, context }) => {
@@ -499,6 +529,24 @@ export class AppointmentsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.getClientCancelPreview(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.appointment.acceptEnpReassignment)
+	async acceptEnpReassignment(@Session() session: UserSession) {
+		return implement(v1.appointment.acceptEnpReassignment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.acceptEnpReassignment(qlegal, input)
+		})
+	}
+
+	@Implement(v1.appointment.denyEnpReassignment)
+	async denyEnpReassignment(@Session() session: UserSession) {
+		return implement(v1.appointment.denyEnpReassignment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.denyEnpReassignment(qlegal, input)
 		})
 	}
 

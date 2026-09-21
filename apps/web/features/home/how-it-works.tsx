@@ -27,7 +27,6 @@ const steps: HowItWorksStep[] = [
 		items: [
 			"Upload Signed or Unsigned Document",
 			"Select In Person (IEN) or Remote (REN) Notarization",
-			"Select Type of Notarial Document",
 			"Submit for Online ENP Review",
 		],
 	},
@@ -44,18 +43,18 @@ const steps: HowItWorksStep[] = [
 		imageSrc: null,
 		imageAlt: null,
 		items: [
-			"Liveness and KYC Verification",
-			"Cross checking of location",
-			"Document Contents Acknowledgement",
-			"Sign the Document",
+			"Liveness & KYC Check",
+			"Location Verification",
+			"Document Acknowledgment",
+			"Secure Signing",
 		],
 	},
 	{
-		title: "Notarize Complete",
+		title: "Notarization Complete",
 		lottieSrc: null,
 		imageSrc: "/home/gold_seal/qlegal_gold_seal.png",
 		imageAlt: "QLegal gold seal",
-		items: ["Notarization Complete", "View and Download"],
+		items: ["Notarization Completed", "View, Download & Save Document"],
 	},
 ]
 
@@ -141,7 +140,7 @@ export function HowItWorks() {
 	return (
 		<section id="how-it-works" className="relative overflow-hidden py-20 lg:py-28">
 			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
-			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="relative z-10 mx-auto max-w-7xl px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade
@@ -153,9 +152,9 @@ export function HowItWorks() {
 						How it works
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						Get a legally secured document in minutes
+						Securely notarize your document in minutes.
 					</h2>
-					<p className="text-muted-foreground mt-4 text-justify text-lg">
+					<p className="text-muted-foreground mt-4 text-center text-lg">
 						No office visits No printing. No couriers. Complete the entire notarization process in
 						your browser, anytime 24/7.
 					</p>
