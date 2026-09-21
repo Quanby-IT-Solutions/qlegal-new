@@ -199,7 +199,10 @@ abstract interface class SessionVideo {
   VideoRoomState get state;
 
   /// Joins the room the ticket names. Completes once connected or failed.
-  Future<void> connect(JoinTicket ticket);
+  ///
+  /// [publishCamera] false joins with voice alone — NFR-OFF-05's audio-only session, which
+  /// the lobby offers when the camera check has failed or the link will not carry video.
+  Future<void> connect(JoinTicket ticket, {bool publishCamera = true});
 
   Future<void> setMicrophone({required bool on});
   Future<void> setCamera({required bool on});
@@ -254,7 +257,7 @@ class LiveKitSessionVideo implements SessionVideo {
   }
 
   @override
-  Future<void> connect(JoinTicket ticket) async {
+  Future<void> connect(JoinTicket ticket, {bool publishCamera = true}) async {
     _emit(_state.copyWith(phase: VideoPhase.connecting));
     try {
       final Room room = Room(
@@ -306,10 +309,15 @@ class LiveKitSessionVideo implements SessionVideo {
       // does, having no camera at all, and what a *denied camera permission* does on a real
       // phone. A client who cannot show video can still be heard, and NFR-OFF-05 already
       // says audio alone is a session that counts.
-      final bool camera = await _publish(
-        () => room.localParticipant?.setCameraEnabled(true),
-        what: 'camera',
-      );
+      // **Not published at all on an audio-only join** (NFR-OFF-05). Publishing and then
+      // muting would still open the camera, which is the one thing a user who chose to
+      // join without it has asked us not to do.
+      final bool camera = publishCamera
+          ? await _publish(
+              () => room.localParticipant?.setCameraEnabled(true),
+              what: 'camera',
+            )
+          : false;
       final bool microphone = await _publish(
         () => room.localParticipant?.setMicrophoneEnabled(true),
         what: 'microphone',
@@ -323,7 +331,12 @@ class LiveKitSessionVideo implements SessionVideo {
           // A camera that would not publish is one this session does not have. Recorded
           // once here rather than re-probed, so the answer cannot change under the user
           // mid-call and leave the control disagreeing with the tracks.
-          hasCamera: camera,
+          //
+          // **A camera we never asked for is not a missing one.** On an audio-only join
+          // it stays available, so the control offers video back rather than reporting
+          // hardware that is sitting right there — and if it then fails, `setCamera`
+          // records that the same way this line would have.
+          hasCamera: publishCamera ? camera : true,
           hasMicrophone: microphone,
         ),
       );
@@ -618,7 +631,7 @@ class UnavailableSessionVideo implements SessionVideo {
   VideoRoomState get state => const VideoRoomState(phase: VideoPhase.failed);
 
   @override
-  Future<void> connect(JoinTicket ticket) async {
+  Future<void> connect(JoinTicket ticket, {bool publishCamera = true}) async {
     if (!_changes.isClosed) _changes.add(state);
   }
 

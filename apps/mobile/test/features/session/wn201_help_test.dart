@@ -31,7 +31,7 @@ class _RecordingVideo implements SessionVideo {
   VideoRoomState get state => _state;
 
   @override
-  Future<void> connect(JoinTicket ticket) async {
+  Future<void> connect(JoinTicket ticket, {bool publishCamera = true}) async {
     _state = const VideoRoomState(
       phase: VideoPhase.connected,
       participants: <VideoParticipant>[

@@ -269,27 +269,26 @@ class SessionLobbyScreen extends StatelessWidget {
 
         // NFR-OFF-05 — the warning and the fallback, together, because a warning without
         // an alternative is just bad news.
-        if (readiness.shouldOfferAudioOnly &&
-            onJoinAudioOnly != null) ...<Widget>[
+        if (readiness.audioOnlyReason case final AudioOnlyReason reason
+            when onJoinAudioOnly != null) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           QCard(
             tone: QCardTone.tinted,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  l10n.vidPoorConnectionTitle,
-                  style: theme.textTheme.titleMedium,
-                ),
+                Text(reason.titleOf(l10n), style: theme.textTheme.titleMedium),
                 const SizedBox(height: AppSpacing.xs),
-                Text(
-                  l10n.vidPoorConnectionBody,
-                  style: theme.textTheme.bodyMedium,
-                ),
+                Text(reason.bodyOf(l10n), style: theme.textTheme.bodyMedium),
                 const SizedBox(height: AppSpacing.sm),
                 QButton.secondary(
                   label: l10n.vidAudioOnlyJoin,
-                  onPressed: onJoinAudioOnly,
+                  // SF-08 — the same rule the primary Join now follows (F2): a way out
+                  // that is offered and then refused has to say which check refused it.
+                  onPressed: readiness.canJoinAudioOnly
+                      ? onJoinAudioOnly
+                      : null,
+                  disabledReason: readiness.audioOnlyBlockedReasonOf(l10n),
                   analyticsAction: 'join_audio_only',
                 ),
               ],

@@ -4200,6 +4200,24 @@ abstract class AppL10n {
   /// **'Video may freeze. You can join with audio only — the notary can still verify you and the session still counts.'**
   String get vidPoorConnectionBody;
 
+  /// VID-1 / NFR-OFF-05 / QA-SESS-1 AC2 — the audio-only offer when the camera check failed. Says nothing about why the camera failed, because the check's own row directly above it already does and offers the settings link.
+  ///
+  /// In en, this message translates to:
+  /// **'No camera available'**
+  String get vidNoCameraTitle;
+
+  /// VID-1 / NFR-OFF-05 / QA-SESS-1 AC2 — the second sentence is the load-bearing one: a client mid-notarisation will refuse the fallback unless told the session is still valid without video.
+  ///
+  /// In en, this message translates to:
+  /// **'You can join with audio only. The notary can still verify you and the session still counts.'**
+  String get vidNoCameraBody;
+
+  /// VID-1 / SF-08 — why the audio-only action is unavailable. Deliberately not vidReadinessPending, which asks the user to confirm they can be SEEN as well; on this path there is nothing to see.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm you can be heard before joining.'**
+  String get vidAudioOnlyConfirmAudio;
+
   /// VID-1 / NFR-OFF-05 — the fallback, offered where the provider supports it.
   ///
   /// In en, this message translates to:

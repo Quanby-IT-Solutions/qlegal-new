@@ -2440,6 +2440,17 @@ class AppL10nEn extends AppL10n {
       'Video may freeze. You can join with audio only — the notary can still verify you and the session still counts.';
 
   @override
+  String get vidNoCameraTitle => 'No camera available';
+
+  @override
+  String get vidNoCameraBody =>
+      'You can join with audio only. The notary can still verify you and the session still counts.';
+
+  @override
+  String get vidAudioOnlyConfirmAudio =>
+      'Confirm you can be heard before joining.';
+
+  @override
   String get vidAudioOnlyJoin => 'Join with audio only';
 
   @override
@@ -6124,6 +6135,17 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidPoorConnectionBody =>
       '«Vîðéô máÿ fřééžé. Ÿôû çáñ ĵôîñ ŵîţĥ áûðîô ôñļÿ — ţĥé ñôţářÿ çáñ šţîļļ véřîfÿ ÿôû áñð ţĥé šéššîôñ šţîļļ çôûñţš. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get vidNoCameraTitle => '«Ñô çáméřá áváîļábļé ng ang mga»';
+
+  @override
+  String get vidNoCameraBody =>
+      '«Ÿôû çáñ ĵôîñ ŵîţĥ áûðîô ôñļÿ. Ţĥé ñôţářÿ çáñ šţîļļ véřîfÿ ÿôû áñð ţĥé šéššîôñ šţîļļ çôûñţš. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get vidAudioOnlyConfirmAudio =>
+      '«Çôñfîřm ÿôû çáñ bé ĥéářð béfôřé ĵôîñîñğ. ng ang mga sa ay»';
 
   @override
   String get vidAudioOnlyJoin => '«Ĵôîñ ŵîţĥ áûðîô ôñļÿ ng ang mga»';

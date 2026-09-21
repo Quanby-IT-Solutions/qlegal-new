@@ -488,8 +488,14 @@ GoRouter appRouter(Ref ref) {
           // capability, and a capability does not belong in a URL that gets logged,
           // restored and shared (SEC-03).
           final Object? extra = state.extra;
-          final ({JoinTicket ticket, String appointmentId})? handoff =
-              extra is ({JoinTicket ticket, String appointmentId})
+          final ({JoinTicket ticket, String appointmentId, bool withCamera})?
+          handoff =
+              extra
+                  is ({
+                    JoinTicket ticket,
+                    String appointmentId,
+                    bool withCamera,
+                  })
               ? extra
               : null;
           final JoinTicket? ticket = handoff?.ticket;
@@ -502,6 +508,10 @@ GoRouter appRouter(Ref ref) {
               child: NotarialSessionRoute(
                 ticket: ticket,
                 appointmentId: handoff?.appointmentId,
+                // **Defaults to video when the handoff says nothing** (a deep link, a
+                // restored route). The screen without a ticket is unavailable anyway, and
+                // silently dropping someone's camera is the worse of the two guesses.
+                withCamera: handoff?.withCamera ?? true,
               ),
             ),
           );

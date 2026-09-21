@@ -2752,6 +2752,15 @@
   "vidPoorConnectionBody": "Video may freeze. You can join with audio only — the notary can still verify you and the session still counts.",
   "@vidPoorConnectionBody": { "description": "VID-1 / NFR-OFF-05 — the second clause matters most: a user offered audio-only will refuse it unless told the session is still valid." },
 
+  "vidNoCameraTitle": "No camera available",
+  "@vidNoCameraTitle": { "description": "VID-1 / NFR-OFF-05 / QA-SESS-1 AC2 — the audio-only offer when the camera check failed. Says nothing about why the camera failed, because the check's own row directly above it already does and offers the settings link." },
+
+  "vidNoCameraBody": "You can join with audio only. The notary can still verify you and the session still counts.",
+  "@vidNoCameraBody": { "description": "VID-1 / NFR-OFF-05 / QA-SESS-1 AC2 — the second sentence is the load-bearing one: a client mid-notarisation will refuse the fallback unless told the session is still valid without video." },
+
+  "vidAudioOnlyConfirmAudio": "Confirm you can be heard before joining.",
+  "@vidAudioOnlyConfirmAudio": { "description": "VID-1 / SF-08 — why the audio-only action is unavailable. Deliberately not vidReadinessPending, which asks the user to confirm they can be SEEN as well; on this path there is nothing to see." },
+
   "vidAudioOnlyJoin": "Join with audio only",
   "@vidAudioOnlyJoin": { "description": "VID-1 / NFR-OFF-05 — the fallback, offered where the provider supports it." },
 

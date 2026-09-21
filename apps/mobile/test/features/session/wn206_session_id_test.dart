@@ -57,7 +57,7 @@ class _IdleVideo implements SessionVideo {
   @override
   VideoRoomState get state => const VideoRoomState();
   @override
-  Future<void> connect(JoinTicket ticket) async {}
+  Future<void> connect(JoinTicket ticket, {bool publishCamera = true}) async {}
   @override
   Future<void> disconnect() async {}
   @override

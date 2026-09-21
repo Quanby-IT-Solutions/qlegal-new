@@ -72,9 +72,14 @@ void main() {
       // separately is how one wrong string reached four features at once.
       expect(router, isNot(contains('roomName:')));
       expect(router, contains('appointmentId: handoff?.appointmentId'));
+      // `withCamera` joined the record for QA-SESS-1 AC2: the lobby's audio-only action
+      // is the same join with the camera left unpublished, and the choice has to survive
+      // the handoff or the session opens the camera the user declined.
       expect(
         router,
-        contains('({JoinTicket ticket, String appointmentId})'),
+        contains(
+          '({JoinTicket ticket, String appointmentId, bool withCamera})',
+        ),
         reason:
             'NotarialSessionRoute cannot mint its own token — that would be a '
             'second door into the room with none of FR-VID-03 in front of it',
@@ -107,7 +112,13 @@ void main() {
             path: AppRoutes.sessionLive,
             builder: (BuildContext _, GoRouterState state) {
               final Object? extra = state.extra;
-              delivered = extra is ({JoinTicket ticket, String appointmentId})
+              delivered =
+                  extra
+                      is ({
+                        JoinTicket ticket,
+                        String appointmentId,
+                        bool withCamera,
+                      })
                   ? extra.ticket
                   : null;
               return const Scaffold(body: Text('session opened'));
@@ -509,7 +520,12 @@ void main() {
       );
       expect(video, contains("what: 'camera'"));
       expect(video, contains("what: 'microphone'"));
-      expect(video, contains('hasCamera: camera'));
+      // **`publishCamera ? camera : true`, since QA-SESS-1 AC2's audio-only join.** The
+      // guard this asserts is unchanged — a camera that was *tried* and would not publish
+      // is still recorded as absent. What is new is the camera nobody asked for: on an
+      // audio-only join there was no attempt, so the device keeps its camera and the
+      // control offers video back instead of reporting hardware that is sitting there.
+      expect(video, contains('hasCamera: publishCamera ? camera : true'));
       expect(video, contains('hasMicrophone: microphone'));
       // **The unguarded forms must be absent.** Asserting only that `what: 'microphone'`
       // appears passed while the connect-time publish was unguarded — the setMicrophone

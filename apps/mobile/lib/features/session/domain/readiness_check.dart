@@ -30,6 +30,35 @@ enum ReadinessCheck {
   };
 }
 
+/// Why the lobby is offering to join without video (NFR-OFF-05).
+///
+/// **Two situations, two sentences.** They share one action and must not share one
+/// explanation: a user whose camera is refused needs to hear that the session still counts
+/// without it, and a user on a thin connection needs to hear that video would freeze. The
+/// old card had only the second, and offered it for both.
+enum AudioOnlyReason {
+  /// The camera check failed and the microphone's did not — QA-SESS-1 AC2.
+  noCamera,
+
+  /// The link carries voice but not video.
+  ///
+  /// **Nothing in the app can produce this today**, because `ConnectionCheck.measure()`
+  /// returns offline or unknown and never `connectionWeak` (QA-SESS-1 F5). It is kept
+  /// because NFR-OFF-05 names it and because the join it triggers is now genuinely
+  /// different from the camera one — see [SessionReadiness.canJoinAudioOnly].
+  weakConnection;
+
+  String titleOf(AppL10n l10n) => switch (this) {
+    AudioOnlyReason.noCamera => l10n.vidNoCameraTitle,
+    AudioOnlyReason.weakConnection => l10n.vidPoorConnectionTitle,
+  };
+
+  String bodyOf(AppL10n l10n) => switch (this) {
+    AudioOnlyReason.noCamera => l10n.vidNoCameraBody,
+    AudioOnlyReason.weakConnection => l10n.vidPoorConnectionBody,
+  };
+}
+
 /// How a check came out.
 ///
 /// **`unknown` is its own state, and never counts as a pass.** A check the app could not
@@ -212,10 +241,69 @@ class SessionReadiness {
     return null;
   }
 
-  /// Whether the connection warrants offering audio-only (NFR-OFF-05).
-  bool get shouldOfferAudioOnly =>
-      resultFor(ReadinessCheck.connection)?.failure ==
-      CheckFailure.connectionWeak;
+  /// Why audio-only is being offered, or null when it is not (NFR-OFF-05, AC2).
+  ///
+  /// **The camera reason is the one this criterion is about, and it was missing.** A failed
+  /// camera blocks the video join, so without this the user is simply stopped — even though
+  /// the session itself already runs fine without a camera (`VID2-T09`) and already says so
+  /// (`vidAudioOnlyNotice`). The lobby was the only part refusing.
+  AudioOnlyReason? get audioOnlyReason {
+    // Nothing is offered on a half-measured screen: a failure that may not survive the
+    // next probe is not a reason to send someone into a session without video.
+    if (isChecking) return null;
+    // **Only where there is still audio to join with.** With the microphone gone too,
+    // "audio only" is a lie; the product's answer to that case is a person, which is what
+    // `vidNoMediaNotice` says and what the lobby's Get help offers.
+    if (resultFor(ReadinessCheck.camera)?.state == CheckState.failed &&
+        resultFor(ReadinessCheck.microphone)?.state != CheckState.failed) {
+      return AudioOnlyReason.noCamera;
+    }
+    if (resultFor(ReadinessCheck.connection)?.failure ==
+        CheckFailure.connectionWeak) {
+      return AudioOnlyReason.weakConnection;
+    }
+    return null;
+  }
+
+  bool get shouldOfferAudioOnly => audioOnlyReason != null;
+
+  /// The blocking failure audio-only cannot get around.
+  ///
+  /// **The camera is the one it may ignore**, because ignoring it is the entire point.
+  /// Everything else still applies: offline stops both joins, and the server refuses a
+  /// session whose identity check has not passed whatever the client chooses to publish.
+  CheckResult? get _audioOnlyBlocker {
+    for (final ReadinessCheck check in const <ReadinessCheck>[
+      ReadinessCheck.microphone,
+      ReadinessCheck.connection,
+      ReadinessCheck.liveness,
+    ]) {
+      final CheckResult? r = resultFor(check);
+      if (r != null && _isBlocking(r)) return r;
+    }
+    return null;
+  }
+
+  /// FR-VID-03 / NFR-OFF-05 — whether the audio-only join may be taken.
+  ///
+  /// **Only the audio confirmation is asked for.** "Yes, I can see myself" is not something
+  /// a user without a camera can honestly answer, and requiring it would make this button
+  /// the very thing the rest of this screen exists to prevent: a control that cannot be
+  /// satisfied (WN-089).
+  bool get canJoinAudioOnly =>
+      shouldOfferAudioOnly && hasConfirmedAudio && _audioOnlyBlocker == null;
+
+  /// Why the audio-only action is unavailable — null when it is available (SF-08).
+  String? audioOnlyBlockedReasonOf(AppL10n l10n) {
+    if (canJoinAudioOnly) return null;
+    final CheckResult? blocker = _audioOnlyBlocker;
+    if (blocker != null) {
+      return l10n.vidReadinessBlockedBy(blocker.check.labelOf(l10n));
+    }
+    // **Not `vidReadinessPending`**, which asks to be seen *and* heard. On this path there
+    // is nothing to see, so asking for it is the same defect as F2 one control along.
+    return l10n.vidAudioOnlyConfirmAudio;
+  }
 
   /// FR-VID-03 — whether the single large join action may be taken.
   ///

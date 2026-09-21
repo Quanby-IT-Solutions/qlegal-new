@@ -366,7 +366,13 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   /// Why the last join attempt did not go through. Null until one fails.
   String? _joinFailure;
 
-  Future<void> _join() async {
+  /// Joins the session, with or without publishing video (NFR-OFF-05).
+  ///
+  /// **One method, because it is one join.** The audio-only path differs in exactly one
+  /// thing — whether the camera is published — and everything else about it, the gate, the
+  /// token, the failure copy, is identical. A second method would be the same code twice
+  /// with one line changed, which is how two paths start disagreeing about admission.
+  Future<void> _join({bool withCamera = true}) async {
     final String? id = widget.appointmentId;
     if (id == null) return;
     final AppL10n l10n = context.l10n;
@@ -398,7 +404,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       // the session room.
       context.push(
         AppRoutes.sessionLive,
-        extra: (ticket: ticket, appointmentId: id),
+        extra: (ticket: ticket, appointmentId: id, withCamera: withCamera),
       );
     } on Object catch (error) {
       // **Say what went wrong** (`WN-193`). This used to discard the error and report
@@ -447,9 +453,13 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       ),
       onBack: () => context.go(AppRoutes.home),
       onOpenSettings: () => ref.read(mediaDeviceProbeProvider).openSettings(),
-      // NFR-OFF-05's fallback is offered only where the provider supports it, and no
-      // provider is wired — so it is absent rather than a button that cannot work.
-      onJoinAudioOnly: null,
+      // NFR-OFF-05's fallback, and QA-SESS-1 AC2's other half. **It used to be `null`,
+      // citing a provider that was not wired** — but `livekit_client` has been a
+      // dependency since `WN-192`, `VID2-T09` proves a camera-less device holds a session,
+      // and the session screen already carries the audio-only notice. The lobby was the
+      // only part still refusing, so a failed camera stopped the user dead on the one
+      // screen whose job is to get them past exactly that.
+      onJoinAudioOnly: () => unawaited(_join(withCamera: false)),
       // Same as the session (`WN-203`): the sheet opens over the lobby rather than
       // navigating. `go` would discard the four readiness checks and both FR-VID-02
       // confirmations, and `push` cannot reach a shell branch from a full-screen route.
