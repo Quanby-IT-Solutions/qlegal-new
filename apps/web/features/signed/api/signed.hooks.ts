@@ -29,8 +29,8 @@ export function useSignedDocumentsQuery(enabled: boolean) {
 			if (
 				!rows?.some(
 					row =>
-						row.ctcRequest?.requesterPaymentMethod === "online" &&
-						row.ctcRequest.outcome === "pending" &&
+						row.ctcRequest?.outcome === "pending" &&
+						Boolean(row.ctcRequest.quoteSentAt) &&
 						!row.ctcRequest.paymentPaid
 				)
 			) {
@@ -122,6 +122,23 @@ export function useCreateCtcPaymentMutation(requestId: string) {
 				queryKey: api.signed.getCtcPaymentStatus.key({ input: { requestId } }),
 			})
 			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
+		},
+	})
+}
+
+export function usePayCtcFromWalletMutation(requestId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: () => (orpcClient as any).signed.payCtcFromWallet({ requestId }),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: api.signed.getCtcPaymentStatus.key({ input: { requestId } }),
+				}),
+				queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() }),
+				queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() }),
+				queryClient.invalidateQueries({ queryKey: ["wallet"] }),
+			])
 		},
 	})
 }

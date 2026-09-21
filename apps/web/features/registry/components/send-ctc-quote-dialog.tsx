@@ -67,12 +67,13 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 			<DialogContent className="max-w-md" showCloseButton={!quoteMutation.isPending}>
 				<DialogHeader className="text-left">
 					<DialogTitle>Send CTC fee quote</DialogTitle>
-					<DialogDescription>
+					<					DialogDescription>
 						Set the certified true copy fee for{" "}
 						<span className="text-foreground font-medium">
 							{request.registryActTitle ?? "this document"}
 						</span>
-						. The client pays this amount before you can grant the request.
+						. The client pays this amount from their QLegal Wallet before you can grant the
+						request.
 					</DialogDescription>
 				</DialogHeader>
 

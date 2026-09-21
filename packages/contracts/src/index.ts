@@ -271,6 +271,7 @@ export type {
 export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
+	PayCtcFromWalletResult,
 	RequestCertifiedTrueCopy,
 	RequestVoidDocument,
 	SignedDocument,

@@ -3996,6 +3996,7 @@ export class RegistryService {
 			id: string
 			paymentIntentId: string | null
 			requesterPaymentMethod: "cash" | "online" | null
+			quotedFeePhp?: number | null
 			joinedStatus: (typeof paymentIntents.$inferSelect)["status"] | null
 		}>
 	): Promise<Map<string, (typeof paymentIntents.$inferSelect)["status"] | null>> {
@@ -4009,7 +4010,9 @@ export class RegistryService {
 
 		const needsSucceededLookup = rows.filter(
 			row =>
-				row.requesterPaymentMethod === "online" && statusByRequestId.get(row.id) !== "succeeded"
+				statusByRequestId.get(row.id) !== "succeeded" &&
+				(row.requesterPaymentMethod === "online" ||
+					(typeof row.quotedFeePhp === "number" && row.quotedFeePhp > 0))
 		)
 		if (needsSucceededLookup.length === 0) return statusByRequestId
 
@@ -4020,7 +4023,7 @@ export class RegistryService {
 			.where(
 				and(
 					inArray(paymentIntents.enbAccessRequestId, requestIds),
-					eq(paymentIntents.provider, "tlpe"),
+					eq(paymentIntents.purpose, "ctc_request"),
 					eq(paymentIntents.status, "succeeded")
 				)
 			)
@@ -4061,6 +4064,7 @@ export class RegistryService {
 				id: request.id,
 				paymentIntentId: request.paymentIntentId,
 				requesterPaymentMethod: request.requesterPaymentMethod,
+				quotedFeePhp: request.quotedFeePhp,
 				joinedStatus: paymentStatus ?? null,
 			}))
 		)
@@ -4593,6 +4597,7 @@ export class RegistryService {
 				id: request.id,
 				paymentIntentId: request.paymentIntentId,
 				requesterPaymentMethod: request.requesterPaymentMethod,
+				quotedFeePhp: request.quotedFeePhp,
 				joinedStatus: paymentStatus ?? null,
 			}))
 		)
@@ -4847,8 +4852,32 @@ export class RegistryService {
 			)
 		}
 
-		// When requester chose online payment, require a successful payment intent before granting.
-		if (input.outcome === "granted" && existing.requesterPaymentMethod === "online") {
+		// CTC: quote + successful payment (wallet or online) required before grant.
+		if (input.outcome === "granted" && existing.certifiedTrueCopy) {
+			const [paid] = await db
+				.select({ id: paymentIntents.id })
+				.from(paymentIntents)
+				.where(
+					and(
+						eq(paymentIntents.enbAccessRequestId, existing.id),
+						eq(paymentIntents.purpose, "ctc_request"),
+						eq(paymentIntents.status, "succeeded")
+					)
+				)
+				.limit(1)
+			if (!paid) {
+				throw new BadRequestException(
+					"Client must pay the quoted fee from their QLegal Wallet before you can grant this certified true copy"
+				)
+			}
+		}
+
+		// Non-CTC ENB access: when requester chose online payment, require success before granting.
+		if (
+			input.outcome === "granted" &&
+			!existing.certifiedTrueCopy &&
+			existing.requesterPaymentMethod === "online"
+		) {
 			const [paid] = await db
 				.select({ id: paymentIntents.id })
 				.from(paymentIntents)

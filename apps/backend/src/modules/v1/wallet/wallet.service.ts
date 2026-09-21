@@ -1509,6 +1509,7 @@ export class WalletService {
 				| "cancellation_fee"
 				| "refund_pending"
 				| "upload_limit_purchase"
+				| "ctc_fee"
 			appointmentId?: string
 			/** When set, debit ledger rows reference this intent instead of the source credit's. */
 			paymentIntentId?: string | null
@@ -1705,6 +1706,87 @@ export class WalletService {
 				metadata: {
 					targetLimitMb: input.targetLimitMb,
 					fromLimitMb: input.fromLimitMb,
+				},
+			})
+
+			const availableBalancePhp = await this.loadAvailableBalancePhpTx(
+				tx,
+				input.userId,
+				workspaceSubOrgId
+			)
+			return { paymentIntentId: intent.id, availableBalancePhp }
+		})
+	}
+
+	/**
+	 * Debit peso wallet for a certified true copy quote and record a succeeded
+	 * wallet payment intent linked to the ENB access request.
+	 */
+	async debitForCtcFee(input: {
+		userId: string
+		workspaceSubOrgId: string
+		amountPhp: number
+		enbAccessRequestId: string
+		appointmentId?: string | null
+		description: string
+	}): Promise<{ paymentIntentId: string; availableBalancePhp: number }> {
+		const amountPhp = Math.max(0, Math.floor(input.amountPhp))
+		if (amountPhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", { message: "CTC fee must be positive" })
+		}
+		const workspaceSubOrgId = requireWorkspaceSubOrgId(input.workspaceSubOrgId)
+
+		return db.transaction(async tx => {
+			const balance = await this.loadAvailableBalancePhpTx(
+				tx,
+				input.userId,
+				workspaceSubOrgId
+			)
+			if (balance < amountPhp) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Insufficient wallet balance (need ₱${amountPhp.toLocaleString("en-PH")}, have ₱${balance.toLocaleString("en-PH")}). Top up your QLegal Wallet, then pay.`,
+				})
+			}
+
+			const now = new Date()
+			const [intent] = await tx
+				.insert(paymentIntents)
+				.values({
+					userId: input.userId,
+					appointmentId: input.appointmentId ?? null,
+					enbAccessRequestId: input.enbAccessRequestId,
+					amount: amountPhp,
+					currency: "PHP",
+					status: "succeeded",
+					description: input.description,
+					purpose: "ctc_request",
+					provider: "wallet",
+					paidAt: now,
+					metadata: {
+						paidWithWallet: true,
+						workspaceSubOrgId,
+						enbAccessRequestId: input.enbAccessRequestId,
+					},
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+
+			if (!intent) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Could not create wallet CTC payment",
+				})
+			}
+
+			await this.allocateFromCreditsTx(tx, {
+				userId: input.userId,
+				workspaceSubOrgId,
+				amountPhp,
+				debitEntryType: "ctc_fee",
+				appointmentId: input.appointmentId ?? undefined,
+				paymentIntentId: intent.id,
+				metadata: {
+					enbAccessRequestId: input.enbAccessRequestId,
 				},
 			})
 

@@ -1877,6 +1877,7 @@ export type ClientWalletLedgerEntryType =
 	| "migration"
 	| "top_up"
 	| "upload_limit_purchase"
+	| "ctc_fee"
 
 /** Append-only ledger for QLegal Wallet movements. */
 export const clientWalletLedger = createTable(

@@ -84,8 +84,8 @@ export function RegistryCtcRequestsSection({
 				<div>
 					<h2 className="text-sm font-semibold">Certified true copy requests</h2>
 					<p className="text-muted-foreground text-xs">
-						Documents clients requested as certified true copies. Send a fee quote, wait for
-						payment when online, then grant with your electronic signature.
+						Documents clients requested as certified true copies. Send a fee quote, wait for the
+						client to pay from their QLegal Wallet, then grant with your electronic signature.
 					</p>
 					{pendingCount > 0 ? (
 						<p className="text-primary mt-1 text-xs font-medium">
@@ -129,12 +129,8 @@ export function RegistryCtcRequestsSection({
 							{rows.map(row => {
 								const quoteLabel = formatFee(row.quotedFeePhp)
 								const quoteReady = Boolean(quoteLabel)
-								const online = row.requesterPaymentMethod === "online"
 								const paid = row.ctcPaymentStatus === "succeeded"
-								const canGrant =
-									row.outcome === "pending" &&
-									quoteReady &&
-									(!online || paid)
+								const canGrant = row.outcome === "pending" && quoteReady && paid
 
 								return (
 									<TableRow key={row.id}>
@@ -165,20 +161,16 @@ export function RegistryCtcRequestsSection({
 											)}
 										</TableCell>
 										<TableCell>
-											{!online ? (
-												<Badge variant="outline" className="text-[9px]">
-													Cash
-												</Badge>
-											) : paid ? (
+											{paid ? (
 												<Badge className="bg-emerald-600/90 text-[9px] hover:bg-emerald-600/90">
-													Paid
+													Wallet paid
 												</Badge>
 											) : quoteReady ? (
 												<Badge
 													variant="outline"
 													className="border-amber-500/50 bg-amber-500/15 text-[9px]"
 												>
-													Unpaid
+													Awaiting wallet
 												</Badge>
 											) : (
 												<span className="text-muted-foreground text-xs">—</span>
@@ -211,8 +203,8 @@ export function RegistryCtcRequestsSection({
 														title={
 															!quoteReady
 																? "Send a quote first"
-																: online && !paid
-																	? "Client must pay before you can grant"
+																: !paid
+																	? "Client must pay from their wallet before you can grant"
 																	: undefined
 														}
 														onClick={() => setDecideTarget(row)}

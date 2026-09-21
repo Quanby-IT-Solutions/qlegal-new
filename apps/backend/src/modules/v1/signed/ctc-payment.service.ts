@@ -6,6 +6,7 @@ import type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
 	MeetingPaymentBrands,
+	PayCtcFromWalletResult,
 } from "@repo/contracts"
 import { enbAccessRequests, paymentIntents, users } from "@repo/db/schema"
 
@@ -29,6 +30,7 @@ import {
 	settlementFieldsForApi,
 } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
+import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 @Injectable()
 export class CtcPaymentService {
@@ -36,7 +38,8 @@ export class CtcPaymentService {
 
 	constructor(
 		private readonly tlpe: TlpeService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		private readonly wallet: WalletService
 	) {}
 
 	private resolveCtcFees(baseFeePhp: number, paymentBrandLabel?: string | null) {
@@ -81,6 +84,8 @@ export class CtcPaymentService {
 			previewBrandLabel?: string | null
 			quotedFeePhp?: number | null
 			quotePending?: boolean
+			walletBalancePhp?: number | null
+			paymentProvider?: "tlpe" | "wallet" | null
 		}
 	): CtcPaymentStatus {
 		const meta = intent ? this.paymentMetadata(intent) : null
@@ -88,7 +93,23 @@ export class CtcPaymentService {
 		const quotePending = Boolean(opts?.quotePending)
 		const quotedFeePhp = opts?.quotedFeePhp ?? null
 		const baseFee = quotedFeePhp ?? Math.max(1, Math.floor(env.CTC_FEE_PHP))
-		const { breakdown } = this.resolveCtcFees(baseFee, paymentBrandLabel)
+		const useWalletPricing =
+			opts?.paymentProvider === "wallet" ||
+			intent?.provider === "wallet" ||
+			(!intent && !opts?.previewBrandLabel)
+		const { breakdown } = useWalletPricing
+			? {
+					breakdown: {
+						notarialFeePhp: baseFee,
+						qreditsConsumed: 0,
+						qreditsFeePhp: 0,
+						convenienceFeePhp: 0,
+						processingFeePhp: 0,
+						vatPhp: 0,
+						totalPhp: baseFee,
+					},
+				}
+			: this.resolveCtcFees(baseFee, paymentBrandLabel)
 		const paid = intent?.status === "succeeded"
 		const emptyBreakdown = {
 			notarialFeePhp: 0,
@@ -99,11 +120,15 @@ export class CtcPaymentService {
 			vatPhp: 0,
 			totalPhp: 0,
 		}
+		const providerFromIntent =
+			intent?.provider === "wallet" || intent?.provider === "tlpe" ? intent.provider : null
 		return {
 			requestId,
 			required: true,
 			quotePending,
 			quotedFeePhp,
+			walletBalancePhp:
+				typeof opts?.walletBalancePhp === "number" ? Math.max(0, opts.walletBalancePhp) : undefined,
 			totalFeePhp: quotePending ? 0 : breakdown.totalPhp,
 			breakdown: quotePending ? emptyBreakdown : breakdown,
 			paid,
@@ -111,7 +136,7 @@ export class CtcPaymentService {
 			status: intent?.status ?? null,
 			qrCode: meta?.qrCode ?? null,
 			checkoutUrl: meta?.checkoutUrl ?? null,
-			paymentProvider: "tlpe",
+			paymentProvider: opts?.paymentProvider ?? providerFromIntent ?? undefined,
 			tlpeTestMode: tlpeDevTestSimulateEnabled(),
 			selectedPaymentBrand: meta?.paymentBrandLabel ?? null,
 			...settlementFieldsForApi(intent),
@@ -141,11 +166,6 @@ export class CtcPaymentService {
 		if (row.requesterUserId !== clientUserId) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only the requesting client can manage CTC payment",
-			})
-		}
-		if (row.requesterPaymentMethod !== "online") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Online payment is not required for this certified true copy request",
 			})
 		}
 		if (row.outcome === "refused") {
@@ -291,17 +311,110 @@ export class CtcPaymentService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const request = await this.loadClientCtcRequest(requestId, ctx.userId)
 		const opts = this.statusOptsForRequest(request)
+		let walletBalancePhp = 0
+		try {
+			if (ctx.activeSubOrgId) {
+				walletBalancePhp = await this.wallet.loadAvailableBalancePhp(
+					ctx.userId,
+					ctx.activeSubOrgId
+				)
+			}
+		} catch {
+			walletBalancePhp = 0
+		}
+		const withWallet = { ...opts, walletBalancePhp }
 
 		const succeeded = await this.findSucceededIntent(requestId)
-		if (succeeded) return this.shapeStatus(requestId, succeeded, opts)
+		if (succeeded) return this.shapeStatus(requestId, succeeded, withWallet)
 
 		const active = await this.findActiveIntent(requestId)
-		if (active) {
+		if (active && active.provider === "tlpe") {
 			const synced = await this.trySyncFromTlpe(active, request.requesterUserId!, request.enpUserId)
-			return this.shapeStatus(requestId, synced ?? active, opts)
+			return this.shapeStatus(requestId, synced ?? active, withWallet)
 		}
 
-		return this.shapeStatus(requestId, null, opts)
+		return this.shapeStatus(requestId, null, withWallet)
+	}
+
+	async payFromWallet(
+		ctx: QlegalSessionContext | null,
+		requestId: string
+	): Promise<PayCtcFromWalletResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const request = await this.loadClientCtcRequest(requestId, ctx.userId)
+		const opts = this.statusOptsForRequest(request)
+
+		if (opts.quotePending || opts.quotedFeePhp == null) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Wait for your notary to send a certified true copy fee quote before paying",
+			})
+		}
+		if (request.outcome !== "pending") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This certified true copy request is no longer awaiting payment",
+			})
+		}
+
+		const existingPaid = await this.findSucceededIntent(requestId)
+		if (existingPaid) {
+			const balance = ctx.activeSubOrgId
+				? await this.wallet.loadAvailableBalancePhp(ctx.userId, ctx.activeSubOrgId)
+				: 0
+			const shaped = this.shapeStatus(requestId, existingPaid, {
+				...opts,
+				walletBalancePhp: balance,
+				paymentProvider: existingPaid.provider === "wallet" ? "wallet" : "tlpe",
+			})
+			return {
+				...shaped,
+				paymentIntentId: existingPaid.id,
+				status: "succeeded",
+				availableBalancePhp: balance,
+			}
+		}
+
+		const workspaceSubOrgId = ctx.activeSubOrgId?.trim()
+		if (!workspaceSubOrgId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Active workspace is required to pay from your QLegal Wallet",
+			})
+		}
+
+		const feePhp = opts.quotedFeePhp
+		const { paymentIntentId, availableBalancePhp } = await this.wallet.debitForCtcFee({
+			userId: ctx.userId,
+			workspaceSubOrgId,
+			amountPhp: feePhp,
+			enbAccessRequestId: requestId,
+			appointmentId: request.appointmentId,
+			description: `Certified true copy · ${request.requesterName}`,
+		})
+
+		const now = new Date()
+		await db
+			.update(enbAccessRequests)
+			.set({ paymentIntentId, updatedAt: now })
+			.where(eq(enbAccessRequests.id, requestId))
+
+		this.emitPaymentUpdated(requestId, request.requesterUserId!, request.enpUserId)
+
+		const [intent] = await db
+			.select()
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, paymentIntentId))
+			.limit(1)
+
+		const shaped = this.shapeStatus(requestId, intent ?? null, {
+			...opts,
+			walletBalancePhp: availableBalancePhp,
+			paymentProvider: "wallet",
+		})
+		return {
+			...shaped,
+			paymentIntentId,
+			status: "succeeded",
+			availableBalancePhp,
+		}
 	}
 
 	async listPaymentBrands(
