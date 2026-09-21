@@ -15,23 +15,7 @@ describe("decideAttachEnpToFirm", () => {
 	it("treats an ENP already on the firm as a member", () => {
 		expect(
 			decideAttachEnpToFirm({
-				enp: { subOrgId: "firm-1" },
-				currentSub: {
-					id: "firm-1",
-					kind: "firm",
-					ownerId: "admin-1",
-					deletedAt: null,
-				},
-				userId: "u1",
-				firmSubOrgId: "firm-1",
-			})
-		).toEqual({ action: "already-member" })
-	})
-
-	it("moves a certified independent ENP onto the firm and retires their personal org", () => {
-		expect(
-			decideAttachEnpToFirm({
-				enp: { subOrgId: "personal-1" },
+				enp: { subOrgId: "personal-1", firmSubOrgId: "firm-1" },
 				currentSub: {
 					id: "personal-1",
 					kind: "personal",
@@ -41,22 +25,38 @@ describe("decideAttachEnpToFirm", () => {
 				userId: "u1",
 				firmSubOrgId: "firm-1",
 			})
-		).toEqual({ action: "move", softDeletePersonalId: "personal-1" })
+		).toEqual({ action: "already-member" })
 	})
 
-	it("moves an ENP from another firm without deleting that firm", () => {
+	it("attaches a certified independent ENP without retiring their personal org", () => {
 		expect(
 			decideAttachEnpToFirm({
-				enp: { subOrgId: "other-firm" },
+				enp: { subOrgId: "personal-1", firmSubOrgId: null },
 				currentSub: {
-					id: "other-firm",
-					kind: "firm",
-					ownerId: "other-admin",
+					id: "personal-1",
+					kind: "personal",
+					ownerId: "u1",
 					deletedAt: null,
 				},
 				userId: "u1",
 				firmSubOrgId: "firm-1",
 			})
-		).toEqual({ action: "move", softDeletePersonalId: null })
+		).toEqual({ action: "attach" })
+	})
+
+	it("attaches an ENP from another firm membership", () => {
+		expect(
+			decideAttachEnpToFirm({
+				enp: { subOrgId: "personal-1", firmSubOrgId: "other-firm" },
+				currentSub: {
+					id: "personal-1",
+					kind: "personal",
+					ownerId: "u1",
+					deletedAt: null,
+				},
+				userId: "u1",
+				firmSubOrgId: "firm-1",
+			})
+		).toEqual({ action: "attach" })
 	})
 })
