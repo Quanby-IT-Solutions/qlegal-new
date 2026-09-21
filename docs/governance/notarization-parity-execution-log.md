@@ -235,3 +235,61 @@ attribution. That is a single screen edit against a settled file.
 1. `document_list_route.dart` was edited despite also carrying rebrand work, because its rebrand delta is two callback lines plus a formatter reflow — small enough to separate and verify. `document_list_screen.dart` is not.
 2. The IEN entry returns a sealed result rather than a nullable URL. "No link" from `resolveIenSignUrl` most often means the acknowledgement has not been recorded, which is the flow working; reporting it as a failure would tell a client something is broken about a step that has not happened yet.
 3. The WN-234 controller-lifetime guard (NPR-1 note 1, NPR-2 note 5) is **still outstanding**.
+
+## NPR-4 — Align live session, realtime chat, signing, attestation, and recovery
+
+- Status: **PARTIAL** — code parity verified and the one newly-testable criterion proven; the ticket's Definition of Done is device evidence this environment cannot produce.
+- Dependencies: NPR-3 (commit `0aad97611`); existing VID-2/SGN (present and green)
+- Manifest: no rows change. All nine `session.*` and `signing.*` transitions were already `implemented` at NPF-2, which the audit states directly — mobile has media, realtime events, chat, screen sharing, signing, attestation, recording acknowledgement and reconnection.
+- Mobile: PASS (2,626 tests, up from 2,621; `dart analyze lib test` clean). The session feature alone carries 354 tests before this ticket's additions.
+
+### What this ticket actually had left to do
+
+NPR-4 is a **prove-it** ticket, not a build-it one. Its problem statement says so: *"Mobile
+contains substantial session functionality, but parity needs end-to-end proof."* Reviewing
+its ten criteria against the code found existing coverage for nine:
+
+| Criterion | Where it is already proven |
+| --- | --- |
+| Media, presence, active speaker, meeting status | `vid2_test`, `wn203_controls_test` |
+| Chat ordering, sender, reconnect, appointment scope | `wn205_chat_test`, `wir18_test` |
+| Screen sharing consent, track identity, unsupported devices | `wn229_screen_share_test` |
+| Signing handoff used exactly once | `wn209_signing_test`, `wn207_one_token_test` |
+| Provider completion/cancellation/expiry/refusal read from the server | `wn218_signing_journey_test`, `doconchain_sign_link_test`, `doconchain_sign_link_fallback_test` |
+| Attestation statement, identity, completion | `wn219_attestation_test` |
+| Recording acknowledgement stored before recording starts | `session_runtime.dart` + `vid2_test`, `wir17_test` |
+| Reconnect without duplicating actions | `wn230_disconnect_reason_test`, `wn192_join_test` |
+| ENP end → delivery | `wn232_view_refusal_test`, `wn239_view_document_test` |
+
+The tenth had no coverage and could not have had any before this wave:
+
+> *Given principal or witness participation in a shared or split schedule, when
+> signing/attestation begins, the server-assigned signer role and child meeting remain stable
+> through handoff, return, reconnect, and completion.*
+
+Before NPR-3 there was no child meeting to be stable about — every live row resolved to its
+own id and opened the video lobby, so on a split REN the identity reaching signing was the
+**parent billing shell for every signer**. `npr4_signer_identity_test` now asserts the chain:
+row → resolved entry → lobby deep link carries the child, never the parent; a shared schedule
+puts every signer in one room; and an unresolvable meeting is refused rather than substituted.
+
+Beyond the lobby the identity is stable **by construction**, which is worth recording because
+it is the reason no further plumbing was needed: `NotarialSessionRoute` passes its own
+`appointmentId` straight through as the `meetingId` of `openSigningLink`, `markSigned`,
+`signers` and `notarizedPdf`. There is one identifier for the whole journey, not two that can
+drift apart — so whatever the lobby was handed is exactly what signing is scoped to.
+
+### BLOCKED — the Definition of Done
+
+NPR-4's DoD is *"full REN and IEN notarization outcomes recorded on web, Android, and iOS,
+including forced reconnect where applicable and a signing negative path."*
+
+**What is missing:** a running backend with fixtures, an ENP account to start a session, and
+Android and iOS devices or simulators. None is available here. A forced-reconnect recording
+and a provider-refusal walk-through cannot be simulated honestly — the ticket's own technical
+note is that the server and provider own completion, so a fake would prove nothing.
+
+**Exact next action:** run the REN and IEN journeys against the development or staging
+backend on a web browser, an Android device and an iOS device, capturing the reconnect and
+signing-refusal branches. That evidence is NPQ-1's deliverable and is where it should be
+filed.
