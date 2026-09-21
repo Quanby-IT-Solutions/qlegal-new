@@ -1,7 +1,7 @@
 /// <reference types="node" />
+import { strict as assert } from "node:assert"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { strict as assert } from "node:assert"
 import { test } from "node:test"
 
 /**
@@ -20,13 +20,24 @@ import { test } from "node:test"
 const MIGRATIONS = join(import.meta.dirname, "../src/migrations")
 const REPAIR = join(MIGRATIONS, "repair/restore-mobile-branch-tables.sql")
 
+/**
+ * Identifiers are optionally quoted and the whitespace between keywords is arbitrary —
+ * `drizzle-kit generate` quotes everything on one line, hand-written deltas often do
+ * neither. Matching only the generated shape made this test miss real gaps: the
+ * marketplace delta's unquoted `CREATE TABLE document_review_offers` and the multi-line
+ * `ALTER TABLE "users"\n\tADD COLUMN ...` both read as "nothing to cover".
+ */
 function tablesCreatedBy(sql: string): string[] {
-	return [...sql.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?"([a-z_]+)"/g)].map(m => m[1]!)
+	return [...sql.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"?([a-z_]+)"?/gi)].map(
+		m => m[1]!
+	)
 }
 
 function columnsAddedBy(sql: string): string[] {
 	return [
-		...sql.matchAll(/ALTER TABLE "([a-z_]+)" ADD COLUMN (?:IF NOT EXISTS )?"([a-z_]+)"/g),
+		...sql.matchAll(
+			/ALTER\s+TABLE\s+"?([a-z_]+)"?\s+ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?"?([a-z_]+)"?/gi
+		),
 	].map(m => `${m[1]}.${m[2]}`)
 }
 

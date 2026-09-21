@@ -17,8 +17,17 @@
 --   20260828110000_privacy_consent_and_requests.sql
 --   20260828120000_minimum_app_version.sql
 --   20260828130000_resumable_uploads.sql
+--   20260828123000_ien_principal_invite_sent_at.sql
+--   20260910013000_google_calendar.sql
+--   20260914070000_doconchain_webhooks.sql
+--   20260915154500_document_upload_limit.sql
+--   20260918120000_marketplace_offers.sql
+--   20260920120000_users_last_seen_at.sql
 --
--- Usage — paste into the Supabase SQL editor, or:
+-- Usage — `psql` is not installed on every machine here, so prefer the runner:
+--   pnpm --filter @repo/db db:repair              # apps/backend/.env
+--   pnpm --filter @repo/db db:repair .env.staging
+-- or paste into the Supabase SQL editor, or:
 --   psql "$DATABASE_URL" -f packages/db/src/migrations/repair/restore-mobile-branch-tables.sql
 
 BEGIN;
@@ -131,6 +140,177 @@ CREATE UNIQUE INDEX IF NOT EXISTS "enp_notarial_attestation_templates_key_uidx"
 ALTER TABLE "maintenance_mode" ADD COLUMN IF NOT EXISTS "minimum_ios_version" text;
 ALTER TABLE "maintenance_mode" ADD COLUMN IF NOT EXISTS "minimum_android_version" text;
 
+
+-- ── IEN — principal signing invite ──────────────────────────────────────────
+-- The migration adds this unguarded; here it has to be repeatable.
+ALTER TABLE "quicksign_projects"
+	ADD COLUMN IF NOT EXISTS "principal_signing_invite_sent_at" timestamp;
+
+-- ── Google Calendar — connections, event links, sync queue ──────────────────
+-- Connections first: the event links reference them.
+CREATE TABLE IF NOT EXISTS "google_calendar_connections" (
+	"id" text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+	"user_id" text NOT NULL UNIQUE,
+	"google_account_id" text,
+	"google_email" text,
+	"refresh_token_encrypted" text NOT NULL,
+	"scopes" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"selected_calendar_id" text,
+	"selected_calendar_name" text,
+	"selected_calendar_time_zone" text,
+	"status" text DEFAULT 'connected' NOT NULL,
+	"last_validated_at" timestamp,
+	"last_error" text,
+	"created_at" timestamp DEFAULT now() NOT NULL,
+	"updated_at" timestamp DEFAULT now() NOT NULL
+);
+CREATE TABLE IF NOT EXISTS "google_calendar_oauth_states" (
+	"id" text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+	"state_hash" text NOT NULL UNIQUE,
+	"user_id" text NOT NULL,
+	"return_path" text DEFAULT '/settings' NOT NULL,
+	"expires_at" timestamp NOT NULL,
+	"consumed_at" timestamp,
+	"created_at" timestamp DEFAULT now() NOT NULL
+);
+CREATE TABLE IF NOT EXISTS "google_calendar_event_links" (
+	"id" text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+	"appointment_id" text NOT NULL UNIQUE,
+	"connection_id" text NOT NULL,
+	"calendar_id" text NOT NULL,
+	"event_id" text NOT NULL,
+	"event_etag" text,
+	"status" text DEFAULT 'active' NOT NULL,
+	"last_synced_at" timestamp,
+	"last_error" text,
+	"created_at" timestamp DEFAULT now() NOT NULL,
+	"updated_at" timestamp DEFAULT now() NOT NULL
+);
+CREATE TABLE IF NOT EXISTS "google_calendar_jobs" (
+	"id" serial PRIMARY KEY,
+	"appointment_id" text NOT NULL,
+	"operation" text NOT NULL,
+	"idempotency_key" text NOT NULL UNIQUE,
+	"status" text DEFAULT 'queued' NOT NULL,
+	"attempts" integer DEFAULT 0 NOT NULL,
+	"available_at" timestamp DEFAULT now() NOT NULL,
+	"locked_at" timestamp,
+	"last_error" text,
+	"completed_at" timestamp,
+	"created_at" timestamp DEFAULT now() NOT NULL,
+	"updated_at" timestamp DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "google_calendar_connections_status_idx"
+	ON "google_calendar_connections" ("status");
+CREATE INDEX IF NOT EXISTS "google_calendar_oauth_states_expiry_idx"
+	ON "google_calendar_oauth_states" ("expires_at");
+CREATE INDEX IF NOT EXISTS "google_calendar_event_links_connection_idx"
+	ON "google_calendar_event_links" ("connection_id");
+CREATE INDEX IF NOT EXISTS "google_calendar_event_links_event_idx"
+	ON "google_calendar_event_links" ("calendar_id", "event_id");
+CREATE INDEX IF NOT EXISTS "google_calendar_jobs_claim_idx"
+	ON "google_calendar_jobs" ("status", "available_at");
+-- Foreign keys have no IF NOT EXISTS; `duplicate_object` is the guard.
+DO $$ BEGIN
+	ALTER TABLE "google_calendar_connections"
+		ADD CONSTRAINT "google_calendar_connections_user_id_users_id_fkey"
+		FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+	ALTER TABLE "google_calendar_oauth_states"
+		ADD CONSTRAINT "google_calendar_oauth_states_user_id_users_id_fkey"
+		FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+	ALTER TABLE "google_calendar_event_links"
+		ADD CONSTRAINT "google_calendar_event_links_appointment_id_appointments_id_fkey"
+		FOREIGN KEY ("appointment_id") REFERENCES "appointments"("id") ON DELETE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+	ALTER TABLE "google_calendar_event_links"
+		ADD CONSTRAINT "google_calendar_event_links_connection_id_google_calendar_connections_id_fkey"
+		FOREIGN KEY ("connection_id") REFERENCES "google_calendar_connections"("id") ON DELETE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+	ALTER TABLE "google_calendar_jobs"
+		ADD CONSTRAINT "google_calendar_jobs_appointment_id_appointments_id_fkey"
+		FOREIGN KEY ("appointment_id") REFERENCES "appointments"("id") ON DELETE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+-- ── DocOnChain — remote status on quicksign, idempotent event log ───────────
+ALTER TABLE "quicksign_projects" ADD COLUMN IF NOT EXISTS "doconchain_remote_status" text;
+ALTER TABLE "quicksign_projects" ADD COLUMN IF NOT EXISTS "doconchain_webhook_received_at" timestamp;
+ALTER TABLE "quicksign_projects" ADD COLUMN IF NOT EXISTS "doconchain_last_event_id" text;
+CREATE INDEX IF NOT EXISTS "quicksign_projects_doconchain_remote_status_idx"
+	ON "quicksign_projects" ("doconchain_remote_status");
+CREATE TABLE IF NOT EXISTS "doconchain_webhook_events" (
+	"event_id" text PRIMARY KEY,
+	"event_type" text NOT NULL,
+	"delivery_id" text,
+	"project_uuid" text,
+	"project_status" text,
+	"api_version" text,
+	"payload_json" jsonb,
+	"quicksign_project_id" text,
+	"received_at" timestamp DEFAULT now() NOT NULL
+);
+DO $$ BEGIN
+	ALTER TABLE "doconchain_webhook_events"
+		ADD CONSTRAINT "doconchain_webhook_events_quicksign_project_id_quicksign_projects_id_fk"
+		FOREIGN KEY ("quicksign_project_id") REFERENCES "public"."quicksign_projects"("id")
+		ON DELETE SET NULL ON UPDATE NO ACTION;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+CREATE INDEX IF NOT EXISTS "doconchain_webhook_events_received_at_idx"
+	ON "doconchain_webhook_events" ("received_at");
+CREATE INDEX IF NOT EXISTS "doconchain_webhook_events_project_uuid_idx"
+	ON "doconchain_webhook_events" ("project_uuid");
+CREATE INDEX IF NOT EXISTS "doconchain_webhook_events_quicksign_project_id_idx"
+	ON "doconchain_webhook_events" ("quicksign_project_id");
+
+-- ── Per-request upload limit ────────────────────────────────────────────────
+ALTER TABLE "document_review_requests"
+	ADD COLUMN IF NOT EXISTS "upload_limit_mb" integer DEFAULT 15 NOT NULL;
+
+-- ── Marketplace — open-pool window and competing ENP quotes ─────────────────
+ALTER TABLE "document_review_requests"
+	ADD COLUMN IF NOT EXISTS "offers_open_until" timestamp;
+CREATE INDEX IF NOT EXISTS "document_review_requests_offers_open_until_idx"
+	ON "document_review_requests" ("offers_open_until");
+CREATE TABLE IF NOT EXISTS "document_review_offers" (
+	"id" text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+	"review_request_id" text NOT NULL
+		REFERENCES "document_review_requests" ("id") ON DELETE CASCADE,
+	"enp_user_id" text NOT NULL
+		REFERENCES "users" ("id") ON DELETE RESTRICT,
+	"status" text DEFAULT 'active' NOT NULL,
+	"quote_notes" text,
+	"quote_proposed_slots" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"quote_duration_minutes" integer,
+	"quote_fee_php" integer,
+	"enp_recording_requested" boolean DEFAULT false NOT NULL,
+	"total_php" integer DEFAULT 0 NOT NULL,
+	"payload_json" jsonb NOT NULL,
+	"created_at" timestamp DEFAULT now() NOT NULL,
+	"updated_at" timestamp DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "document_review_offers_review_request_id_idx"
+	ON "document_review_offers" ("review_request_id");
+CREATE INDEX IF NOT EXISTS "document_review_offers_enp_user_id_idx"
+	ON "document_review_offers" ("enp_user_id");
+-- Partial: one *active* offer per ENP per request; withdrawn rows accumulate freely.
+CREATE UNIQUE INDEX IF NOT EXISTS "document_review_offers_review_enp_active_uidx"
+	ON "document_review_offers" ("review_request_id", "enp_user_id")
+	WHERE "status" = 'active';
+
+-- ── ENP live presence ───────────────────────────────────────────────────────
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "last_seen_at" timestamp;
+
 COMMIT;
 
 -- What the repair found. Every row should read `present`.
@@ -144,4 +324,10 @@ SELECT
 	CASE WHEN to_regclass('public.data_subject_requests') IS NULL
 		THEN 'MISSING' ELSE 'present' END AS data_subject_requests,
 	CASE WHEN to_regclass('public.enp_notarial_attestation_templates') IS NULL
-		THEN 'MISSING' ELSE 'present' END AS attestation_templates;
+		THEN 'MISSING' ELSE 'present' END AS attestation_templates,
+	CASE WHEN to_regclass('public.doconchain_webhook_events') IS NULL
+		THEN 'MISSING' ELSE 'present' END AS doconchain_webhook_events,
+	CASE WHEN to_regclass('public.google_calendar_connections') IS NULL
+		THEN 'MISSING' ELSE 'present' END AS google_calendar_connections,
+	CASE WHEN to_regclass('public.document_review_offers') IS NULL
+		THEN 'MISSING' ELSE 'present' END AS document_review_offers;
