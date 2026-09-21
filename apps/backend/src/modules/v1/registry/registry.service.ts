@@ -96,7 +96,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import { atomicDebitTokenWallet } from "@/modules/v1/payments/lib/atomic-balance"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
-import { TOKEN_PHP_PER_TOKEN, TOKEN_SIGNUP_BONUS } from "@/modules/v1/tokens/lib/token-purchase"
+import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import {
@@ -2290,31 +2290,26 @@ export class RegistryService {
 			const now = new Date()
 			const nextExpiry = extendStorageExpiresAt(row.storageExpiresAt, now)
 
-			const insertedWallet = await tx
+			const { ensureClientPersonalSubOrgId } = await import(
+				"@/common/session/resolve-user-workspace"
+			)
+			const workspaceSubOrgId = await ensureClientPersonalSubOrgId(enpUserId)
+
+			await tx
 				.insert(clientTokenWallets)
 				.values({
 					userId: enpUserId,
-					availableTokens: TOKEN_SIGNUP_BONUS,
+					workspaceSubOrgId,
+					availableTokens: 0,
 					tokenDebt: 0,
 					createdAt: now,
 					updatedAt: now,
 				})
 				.onConflictDoNothing()
-				.returning({ userId: clientTokenWallets.userId })
-
-			if (insertedWallet.length > 0) {
-				await tx.insert(clientTokenLedger).values({
-					userId: enpUserId,
-					amountTokens: TOKEN_SIGNUP_BONUS,
-					balanceAfterTokens: TOKEN_SIGNUP_BONUS,
-					entryType: "signup_bonus" satisfies ClientTokenLedgerEntryType,
-					metadata: { reason: "new_user_welcome", tokens: TOKEN_SIGNUP_BONUS },
-					createdAt: now,
-				})
-			}
 
 			const debited = await atomicDebitTokenWallet(tx, {
 				userId: enpUserId,
+				workspaceSubOrgId,
 				tokens: STORAGE_UPGRADE_TOKENS,
 				now,
 			})
@@ -2324,6 +2319,7 @@ export class RegistryService {
 
 			await tx.insert(clientTokenLedger).values({
 				userId: enpUserId,
+				workspaceSubOrgId,
 				amountTokens: -STORAGE_UPGRADE_TOKENS,
 				balanceAfterTokens: debited.availableTokens,
 				entryType: "storage_upgrade" satisfies ClientTokenLedgerEntryType,
