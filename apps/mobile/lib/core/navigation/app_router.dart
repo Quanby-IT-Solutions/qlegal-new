@@ -36,6 +36,7 @@ import 'package:mobile/features/session/presentation/screens/notarial_session_ro
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
 import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
 import 'package:mobile/features/request/presentation/screens/booking_invite_route.dart';
+import 'package:mobile/features/request/presentation/screens/offers_route.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/core/navigation/route_decision.dart';
@@ -137,6 +138,16 @@ class AppRoutes {
 
   static String requestQuoteFor(String appointmentId) =>
       '/request/quote/$appointmentId';
+
+  /// The open-pool offers on one request, and the tap that assigns a notary.
+  ///
+  /// **A separate screen from [requestQuote], because the user's act is different**: a
+  /// quote is accepted or declined, offers are compared. Choosing one materialises the
+  /// quote server-side, and the user arrives at [requestQuote] immediately after.
+  static const requestOffers = '/request/offers/:id';
+
+  static String requestOffersFor(String requestId) =>
+      '/request/offers/$requestId';
 
   /// WIR-5 — a notary's booking link. **Not INV-1's signer invitation**: this is a link a
   /// notary shares so clients can book with them, which is the opposite direction (`WN-048`).
@@ -563,6 +574,29 @@ GoRouter appRouter(Ref ref) {
             child: BookingQuoteRoute(
               appointmentId: state.pathParameters['id'] ?? '',
               onBack: () => context.go(AppRoutes.documents),
+            ),
+          ),
+        ),
+      ),
+      // Behind the same flag as the quote it leads to: choosing a notary whose price the
+      // next screen cannot show would be a dead end (NFR-REL-05).
+      GoRoute(
+        path: AppRoutes.requestOffers,
+        name: AppRoutes.requestOffers,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: FeatureGate(
+            flag: FeatureFlag.notarize,
+            onGetHelp: () => context.go(AppRoutes.help),
+            child: OffersRoute(
+              requestId: state.pathParameters['id'] ?? '',
+              onBack: () => context.go(AppRoutes.documents),
+              // **Replaces rather than stacks**: the pool is gone once an offer is taken,
+              // so Back from the quote should reach the documents list, not a list of
+              // offers that no longer exist.
+              onChosen: (String id) =>
+                  context.pushReplacement(AppRoutes.requestQuoteFor(id)),
             ),
           ),
         ),

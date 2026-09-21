@@ -1,4 +1,5 @@
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/shared/widgets/q_status_badge.dart';
 
 /// A document as Home shows it (NAV-1, FR-NAV-01).
@@ -14,6 +15,7 @@ class HomeDocument {
     required this.title,
     required this.status,
     this.completedOn,
+    this.plainStatus,
   });
 
   final String id;
@@ -27,12 +29,26 @@ class HomeDocument {
   /// When it finished. Annex A-2 shows "Aug 20, 2026" beneath "Completed".
   final DateTime? completedOn;
 
+  /// DOC-2's own status, carried through for the detail line alone.
+  ///
+  /// **This does not repeal the doctrine above.** [HomeDocumentStatus] still has two values
+  /// and Home still draws two badges; what moved is the *sentence*, which was a constant.
+  /// Null for a row built before DOC-2 had an opinion, which falls back to that constant.
+  final PlainStatus? plainStatus;
+
   /// The plain-language line beneath the status.
   ///
   /// Says what is happening, not what state a machine is in: Annex A-2 shows "Waiting for
   /// notary", not "PENDING_NOTARY_ASSIGNMENT".
+  ///
+  /// **It used to say "Waiting for notary" for everything in progress**, which is how Home
+  /// and Documents ended up describing one request two contradictory ways in the same
+  /// second: the list said a quote was ready while Home said to wait for a notary. Two
+  /// screens reading one document must not disagree, and the one with the full vocabulary
+  /// is right.
   String? detailOf(AppL10n l10n) => switch (status) {
-    HomeDocumentStatus.inProgress => l10n.statusWaitingForNotary,
+    HomeDocumentStatus.inProgress =>
+      plainStatus?.detailOf(l10n) ?? l10n.statusWaitingForNotary,
     HomeDocumentStatus.completed =>
       completedOn == null ? null : PhFormats.date(completedOn!),
   };

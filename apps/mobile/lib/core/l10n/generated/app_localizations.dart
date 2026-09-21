@@ -2634,6 +2634,24 @@ abstract class AppL10n {
   /// **'Your notary has been told.'**
   String get reqQuoteDeclineDone;
 
+  /// DOC-2 — an open-pool request that notaries have bid on, where the count is not available. The row form with the count is docStatusOffersReadyCount; this one is used by the filter chips, which stand over many documents and so cannot name one document's offers.
+  ///
+  /// In en, this message translates to:
+  /// **'Notaries have quoted'**
+  String get docStatusOffersReady;
+
+  /// DOC-2 — the row label for an open-pool request with standing offers. **The count is the point**: it tells the user there is a choice to make, which "Your quote is ready" would hide. The request itself stays `open` throughout, so this number cannot be read off the status and comes from the offers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 notary has quoted} other{{count} notaries have quoted}}'**
+  String docStatusOffersReadyCount(num count);
+
+  /// DOC-2 — says what the user will do on the next screen, and that arriving there costs nothing. Mirrors docStatusQuoteReadyDetail's promise for the same reason: the row has to be safe to tap.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare their prices and times, then choose one. Nothing is charged until you agree a price.'**
+  String get docStatusOffersReadyDetail;
+
   /// DOC-2 — the notary has answered with a price and the user must decide. Its own status because "waiting for a notary" is the opposite of true once a quote exists.
   ///
   /// In en, this message translates to:
@@ -3461,6 +3479,66 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'You had already sent this one, so we did not send it twice.'**
   String get reqSentAlready;
+
+  /// The open-pool offers screen. **An instruction, not a state**, for the same reason docStatusSessionLive is: the whole screen exists because nothing moves until the user picks one.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your notary'**
+  String get reqOffersTitle;
+
+  /// Sits under the offers screen's title and names the size of the choice. Separate from docStatusOffersReadyCount because that one labels a row in a list of documents and this one is a sentence about the request already open.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 notary has quoted your request.} other{{count} notaries have quoted your request.}}'**
+  String reqOffersSubtitle(num count);
+
+  /// The per-offer action. Names the consequence — a notary is assigned — rather than "Select", because this is the tap that ends the bidding.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose this notary'**
+  String get reqOffersChoose;
+
+  /// The pool's own deadline, shown because an unchosen pool stops growing when it passes. Omitted where the server sent no window rather than guessing one.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers close {date}.'**
+  String reqOffersClosesAt(String date);
+
+  /// How long this notary expects the session to take, beside their proposed time.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String reqOffersDuration(num minutes);
+
+  /// Shown for an offer that proposed no times. **Not an omission the user has to notice**: a card that simply had no time line would read as an oversight beside one that has three.
+  ///
+  /// In en, this message translates to:
+  /// **'This notary will confirm the time with you.'**
+  String get reqOffersTimeToBeConfirmed;
+
+  /// Every offer was withdrawn, or the last one was taken while this screen was open. Not an error — the request is still live and notaries can still bid.
+  ///
+  /// In en, this message translates to:
+  /// **'No offers right now'**
+  String get reqOffersEmptyTitle;
+
+  /// Says the request is still working, so the user does not withdraw it thinking it died.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody has a standing offer on this request. We will tell you as soon as one arrives.'**
+  String get reqOffersEmptyBody;
+
+  /// A select-offer that the server refused. Names the likeliest cause, which is a race the user cannot see, and gives the one action that resolves it.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not choose that notary. Their offer may have just been withdrawn — pull to refresh and try again.'**
+  String get reqOffersChooseFailed;
+
+  /// The disabled reason on every other card while one selection is in flight, so SF-08 is satisfied and a second tap cannot start a second assignment.
+  ///
+  /// In en, this message translates to:
+  /// **'Assigning your notary…'**
+  String get reqOffersChoosing;
 
   /// WIR-14 / FR-REQ-06 — the quote screen.
   ///

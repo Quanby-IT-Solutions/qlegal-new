@@ -233,6 +233,16 @@ class RouteRegistry {
     ),
 
     AppRoute(
+      name: 'request_offers',
+      path: AppRoutes.requestOffers,
+      gate: RouteGate.session,
+      // The same topic as the quote it leads to: every question here is about price.
+      helpTopic: 'payment',
+      // Outside the shell for the reason the quote is: this is a decision about money.
+      isFullScreen: true,
+    ),
+
+    AppRoute(
       name: 'request_quote',
       path: AppRoutes.requestQuote,
       gate: RouteGate.session,

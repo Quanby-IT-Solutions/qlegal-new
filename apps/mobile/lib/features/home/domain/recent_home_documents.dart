@@ -47,6 +47,9 @@ List<HomeDocument> recentHomeDocuments(
             : HomeDocumentStatus.inProgress,
         // Only meaningful once it is notarised; Annex A-2 prints it under "Completed".
         completedOn: d.status == PlainStatus.notarized ? d.updatedAt : null,
+        // Carried so Home's detail line agrees with the Documents list about the same
+        // document. See [HomeDocument.detailOf].
+        plainStatus: d.status,
       ),
   ];
 }
