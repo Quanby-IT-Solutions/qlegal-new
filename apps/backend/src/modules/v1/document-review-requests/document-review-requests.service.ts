@@ -4085,7 +4085,11 @@ export class DocumentReviewRequestsService {
 
 		for (const row of approvedRows) {
 			const files = rawFilesByRequest.get(row.id) ?? []
-			if (!files.length) continue
+			/**
+			 * QuickSign always needs attached files/projects. Meeting-path reviews
+			 * (e.g. file-less consultations) can still complete when the appointment ends.
+			 */
+			if (!files.length && row.approvedPath !== "meeting") continue
 
 			const projectIds = files
 				.map(file => file.quicksignProjectId?.trim())
