@@ -169,7 +169,7 @@ void main() {
       expect(list.documents.length, 3, reason: 'nothing is lost, only hidden');
     });
 
-    test('split children stay, because they are separate meetings', () {
+    test('split children stay and the parent shell goes', () {
       final DocumentList list = DocumentList(
         documents: <DocumentSummary>[
           row(
@@ -185,7 +185,20 @@ void main() {
         ],
       );
 
-      expect(list.visible.length, 3);
+      // `GET /appointments` returns the caller's own appointments, so the child meeting
+      // that belongs to this client is already a row here. The parent has no room behind
+      // it, so leaving it visible offers a row whose only outcome is a refusal.
+      expect(
+        list.visible.map((DocumentSummary d) => d.id),
+        <String>['c1', 'c2'],
+      );
+      for (final DocumentSummary child in list.visible) {
+        expect(
+          child.sessionEntry.isJoinable,
+          isTrue,
+          reason: 'each child is a real meeting this client can open',
+        );
+      }
     });
 
     test('an ordinary list is untouched', () {

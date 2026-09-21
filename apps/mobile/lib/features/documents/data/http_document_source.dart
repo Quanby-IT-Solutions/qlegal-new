@@ -228,9 +228,6 @@ class HttpDocumentSource implements DocumentSource {
           for (final Object? child in children)
             if (child is String && child.isNotEmpty) child,
       ],
-      // The server resolves the caller's own child meeting where it can. Absent on a
-      // shared schedule, where the parent is the room.
-      selfAppointmentId: json['clientAppointmentId'] as String?,
       // Preserved verbatim: a client-no-show cancellation has its own recovery, and a
       // generic "cancelled" loses the one thing that says what to do next.
       cancelReasonCode: json['cancelReasonCode'] as String?,

@@ -87,10 +87,13 @@ class DocumentSummary {
   /// The children, when this row is the split parent shell.
   final List<String> childAppointmentIds;
 
-  /// The child meeting the server says belongs to this client, on a split REN.
+  /// The child meeting that belongs to this client, on a split REN.
   ///
-  /// Null on a shared schedule, where the parent is the room, and null where the server
-  /// did not resolve one — which makes the parent a shell that must not be joined.
+  /// **Not a field the server sends.** `GET /appointments` returns the caller's *own*
+  /// appointments, so on a split booking the client's child meeting is already in the list
+  /// as a row of its own — there is nothing to resolve and nothing to ask for. Left on the
+  /// value for the one caller that does know better than the list (a deep link that names a
+  /// child directly); null everywhere else, which is what makes a split parent a shell.
   final String? selfAppointmentId;
 
   /// The server's stable cancel reason code, where the appointment was cancelled.
@@ -232,18 +235,23 @@ class DocumentList {
   /// the same are two documents, and `parentAppointmentId` is the only thing that says
   /// "this row is part of that booking".
   List<DocumentSummary> get visible {
-    final Set<String> sharedParents = <String>{
-      for (final DocumentSummary d in documents)
-        if (!d.plan.hasSplitSchedules && d.childAppointmentIds.isNotEmpty) d.id,
-    };
-    if (sharedParents.isEmpty) return documents;
-    return documents
-        .where(
-          (DocumentSummary d) =>
-              d.parentAppointmentId == null ||
-              !sharedParents.contains(d.parentAppointmentId),
-        )
-        .toList();
+    final Set<String> sharedParents = <String>{};
+    final Set<String> splitParents = <String>{};
+    for (final DocumentSummary d in documents) {
+      if (d.childAppointmentIds.isEmpty) continue;
+      (d.plan.hasSplitSchedules ? splitParents : sharedParents).add(d.id);
+    }
+    if (sharedParents.isEmpty && splitParents.isEmpty) return documents;
+
+    return documents.where((DocumentSummary d) {
+      // A shared parent is the room: keep it, drop its duplicate children.
+      if (sharedParents.contains(d.parentAppointmentId)) return false;
+      // A split parent is a billing shell with no room behind it. Its children are the
+      // real meetings and they are already in this list, so the shell is what goes —
+      // leaving it visible offers a row whose only outcome is a refusal.
+      if (splitParents.contains(d.id)) return false;
+      return true;
+    }).toList();
   }
 
   /// When the server last answered. `null` for a list that has never been fetched.
