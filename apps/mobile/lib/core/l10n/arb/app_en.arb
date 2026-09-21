@@ -4013,5 +4013,95 @@
   "@bookInviteCheckingTitle": { "description": "WIR-5 — the could-not-check outcome. Distinct from a dead link: the link may be perfectly good and we could not reach the server, and saying otherwise would be a guess." },
 
   "bookInviteCheckingBody": "This doesn't mean the link is wrong — we couldn't reach QLegal. Try again in a moment, or find a notary yourself.",
-  "@bookInviteCheckingBody": { "description": "WIR-5 — denies the wrong conclusion explicitly, the same shape as DEL-1's unverified-document copy." }
+  "@bookInviteCheckingBody": { "description": "WIR-5 — denies the wrong conclusion explicitly, the same shape as DEL-1's unverified-document copy." },
+
+  "onbHowItWorksQeeTitle": "Easy, secure, and worry-free!",
+  "@onbHowItWorksQeeTitle": { "description": "Annex A screen 2 — the opening line of Qee's speech bubble beside the four steps. Characterises the process the user has just read, not the app." },
+
+  "onbHowItWorksQeeBody": "I'm Qee, and I'm here to make notarization simple for everyone.",
+  "@onbHowItWorksQeeBody": { "description": "Annex A screen 2 — Qee introduces himself beneath onbHowItWorksQeeTitle. First person: the mascot is speaking, which is what the bubble's tail attributes." },
+
+  "onbIdReviewIntro": "Please confirm that the image is clear, complete, and readable.",
+  "@onbIdReviewIntro": { "description": "ONB-8 — the review step's subtitle, naming the three things the user is being asked to judge. Deliberately the same three the checklist beneath then itemises, so the instruction and the list cannot drift apart." },
+
+  "onbIdReviewChecklistTitle": "Looks good?",
+  "@onbIdReviewChecklistTitle": { "description": "ONB-8 — heading over the review checklist, in Qee's speech. A question rather than an instruction: the user is the one deciding, and AC 3 forbids nudging them toward keeping the photo." },
+
+  "onbIdTipInFocus": "Clear and in focus",
+  "@onbIdTipInFocus": { "description": "ONB-8 — review checklist item. Focus is the one fault the capture tips do not already name and the commonest cause of a later rejection." },
+
+  "onbWelcomeSubtitle": "Simple. Secure. For Every Juan.",
+  "@onbWelcomeSubtitle": { "description": "Annex A screen 1 — the line under the tagline. \"For Every Juan\" is the Filipino idiom for the ordinary person (Juan dela Cruz); it is a claim about who the product is for, not a pun to be localised literally. A translator should render the *inclusiveness*, not the name." },
+
+  "onbWelcomePillarSecure": "Secure and Reliable",
+  "@onbWelcomePillarSecure": { "description": "Annex A screen 1 — first of the three trust pillars, beside a shield. Static reassurance, not a control." },
+
+  "onbWelcomePillarGuided": "Guides You Step by Step",
+  "@onbWelcomePillarGuided": { "description": "Annex A screen 1 — second trust pillar, beside a group glyph. Echoes Qee's promise in the bubble above it." },
+
+  "onbWelcomePillarTrusted": "Trusted for Your Important Moments",
+  "@onbWelcomePillarTrusted": { "description": "Annex A screen 1 — third trust pillar, beside a document glyph. \"Important moments\" rather than \"legal documents\": the cohort thinks in occasions (a land title, a job abroad), not instruments." },
+
+  "onbAssuranceSecureDetail": "Your information is protected and kept confidential.",
+  "@onbAssuranceSecureDetail": { "description": "ONB-7 — the sentence under \"Secure & private\". Says what is done with the information, not how strong the cryptography is: the reassurance a user needs here is about handling, not algorithms." },
+
+  "onbAssuranceQuickDetail": "Just a few simple steps.",
+  "@onbAssuranceQuickDetail": { "description": "ONB-7 — the sentence under \"Quick & easy\". Deliberately gives no duration: an estimate we cannot honour on a slow connection is worse than none (SF-26)." },
+
+  "onbAssuranceCompliantDetail": "We accept valid government IDs as required by law.",
+  "@onbAssuranceCompliantDetail": { "description": "ONB-7 — the sentence under \"Legally compliant\". Names the requirement rather than claiming compliance in the abstract; which IDs specifically is Annex E open item #6 and is listed separately on the same screen." },
+
+  "onbLivenessGuideCentre": "Center your face",
+  "@onbLivenessGuideCentre": { "description": "ONB-9 — first of the three liveness preparations, above the camera guidance. Imperative and short: the user is about to be looking at a camera, not at this text." },
+
+  "onbLivenessGuideLighting": "Stay in good lighting",
+  "@onbLivenessGuideLighting": { "description": "ONB-9 — second liveness preparation. \"Stay in\" rather than \"find\": by this point they have already positioned themselves." },
+
+  "onbLivenessGuideTurn": "Turn your head when prompted",
+  "@onbLivenessGuideTurn": { "description": "ONB-9 — third liveness preparation. \"When prompted\" is load-bearing: turning early fails the check, and the arrow icon beside this is informative for the same reason (DES-11)." },
+
+  "docListUpdatedOn": "Updated {date}",
+  "@docListUpdatedOn": {
+    "description": "Annex A-2 screen 10 — the date line on a row still in progress. The verb matters: a bare date leaves the user guessing whether it is when they uploaded it, when it was last looked at, or when something is due.",
+    "placeholders": { "date": { "type": "String" } }
+  },
+
+  "docListNotarizedOn": "Notarized {date}",
+  "@docListNotarizedOn": {
+    "description": "Annex A-2 screen 10 — the date line on a finished row. Names the act rather than reusing \"Updated\", because for a notarized document the date *is* the notarization and that is the fact the user came to check.",
+    "placeholders": { "date": { "type": "String" } }
+  },
+
+  "docListSubtitle": "Keep track of your notarization documents in one secure place.",
+  "@docListSubtitle": { "description": "Annex A-2 screen 10 — the line under \"My Documents\". Says what the screen is for in the user's terms; \"in one secure place\" answers the question the list itself cannot, which is whether these are safe here." },
+
+  "docListFilterAction": "Filter",
+  "@docListFilterAction": { "description": "Annex A-2 screen 10 — label on the control beside the search field that narrows the list by status. A word rather than an icon alone (SF-07, DES-27)." },
+
+  "docListSectionInProgressDetail": "Documents you're currently working on.",
+  "@docListSectionInProgressDetail": { "description": "Annex A-2 screen 10 — the sentence under the \"In Progress\" heading. Defines the pile in terms of what the *user* is doing, not what the system is doing to it." },
+
+  "docListSectionCompletedDetail": "Documents that have been notarized.",
+  "@docListSectionCompletedDetail": { "description": "Annex A-2 screen 10 — the sentence under the \"Finished\" heading. \"Notarized\" rather than \"done\": finished here means a specific legal act happened, and the user may still have work to do with the result." },
+
+  "docListSectionCount": "({count})",
+  "@docListSectionCount": {
+    "description": "Annex A-2 screen 10 — the bracketed tally beside a section heading, drawn as \"In Progress (2)\". Kept separate from the heading it follows so the two can be set in different weights, as the reference sheet does, and so the heading itself stays a findable string. Never spoken: the heading's own label states the count as a sentence instead.",
+    "placeholders": { "count": { "type": "int" } }
+  },
+
+  "docListOpenProfile": "Your profile",
+  "@docListOpenProfile": { "description": "Annex A-2 screen 10 — spoken label for the avatar in the header, which shows the user's initials. The initials are not readable as words, so the control needs a name of its own (SF-30)." },
+
+  "onbTrustSecurity": "Your information is secure with QLegal.",
+  "@onbTrustSecurity": { "description": "Annex A — the reassurance footer carried across the onboarding screens, beside a shield. States who holds the information rather than promising an outcome, so it stays true of every step it appears on." },
+
+  "onbTrustPersonality": "Friendly. Knowledgeable. Trustworthy.",
+  "@onbTrustPersonality": { "description": "Annex A — the brand-personality half of the onboarding footer, beside a heart. Three words from the Client's own brand language; not a claim the app makes about a particular step." },
+
+  "onbHowItWorksStepNumber": "Step {number}",
+  "@onbHowItWorksStepNumber": {
+    "description": "Annex A screen 2 — spoken label for a numbered step badge. The numeral is drawn; this is what a screen reader says in its place, so the badge is not announced as a bare digit with no context.",
+    "placeholders": { "number": { "type": "int" } }
+  }
 }

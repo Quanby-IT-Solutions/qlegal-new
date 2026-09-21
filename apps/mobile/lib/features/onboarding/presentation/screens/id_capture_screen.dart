@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/core/brand/page_backdrop.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/id_capture.dart';
@@ -73,102 +74,76 @@ class IdCaptureScreen extends StatelessWidget {
           : 'id_capture_back',
       index: 8,
       count: 10,
-      child: Scaffold(
-        body: SafeArea(
+      child: QOnboardingScaffold(
+        currentStep: 8,
+        totalSteps: 10,
+        stepLabel: l10n.onbStepIdVerification,
+        onBack: onBack,
+        backLabel: l10n.commonBack,
+        motifs: QBackdropArrangements.identityPair,
+        footer: QOnboardingFooter.securityOnly,
+        showStepLabel: true,
+        lockupAlignment: Alignment.centerLeft,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: AppLayout.pagePadding,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                  0,
-                ),
-                child: QStepProgressBar(
-                  currentStep: 8,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepIdVerification,
-                  showStepLabel: false,
-                ),
+              Text(
+                side == IdCaptureSide.front
+                    ? l10n.onbIdCaptureTitle
+                    : l10n.onbIdCaptureBackTitle,
+                style: theme.textTheme.headlineLarge,
               ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: onBack,
+              const SizedBox(height: AppSpacing.sm),
+              Text(l10n.onbIdCaptureIntro, style: theme.textTheme.bodyLarge),
+              const SizedBox(height: AppSpacing.lg),
+
+              const _IdFrameGuide(),
+              const SizedBox(height: AppSpacing.lg),
+
+              if (rejection != null) ...<Widget>[
+                _RejectionNotice(reason: rejection!),
+                const SizedBox(height: AppSpacing.lg),
+              ],
+
+              // AC 1 — the exact approved tips, in the annex's order.
+              QCheckmarkList(
+                semanticsLabel: l10n.onbIdTipsLabel,
+                items: <QCheckmarkItem>[
+                  QCheckmarkItem(text: l10n.onbIdTipCorners),
+                  QCheckmarkItem(text: l10n.onbIdTipGlare),
+                  QCheckmarkItem(text: l10n.onbIdTipReadable),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xl),
+
+              if (!isProviderAvailable)
+                const _ProviderUnavailable()
+              else ...<Widget>[
+                Center(
+                  child: _CaptureButton(
+                    label: l10n.onbIdTakePhoto,
+                    onPressed: isCapturing ? null : onCapture,
+                    isBusy: isCapturing,
                   ),
                 ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: AppLayout.pagePadding,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        side == IdCaptureSide.front
-                            ? l10n.onbIdCaptureTitle
-                            : l10n.onbIdCaptureBackTitle,
-                        style: theme.textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        l10n.onbIdCaptureIntro,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-
-                      const _IdFrameGuide(),
-                      const SizedBox(height: AppSpacing.lg),
-
-                      if (rejection != null) ...<Widget>[
-                        _RejectionNotice(reason: rejection!),
-                        const SizedBox(height: AppSpacing.lg),
-                      ],
-
-                      // AC 1 — the exact approved tips, in the annex's order.
-                      QCheckmarkList(
-                        semanticsLabel: l10n.onbIdTipsLabel,
-                        items: <QCheckmarkItem>[
-                          QCheckmarkItem(text: l10n.onbIdTipCorners),
-                          QCheckmarkItem(text: l10n.onbIdTipGlare),
-                          QCheckmarkItem(text: l10n.onbIdTipReadable),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-
-                      if (!isProviderAvailable)
-                        const _ProviderUnavailable()
-                      else ...<Widget>[
-                        Center(
-                          child: _CaptureButton(
-                            label: l10n.onbIdTakePhoto,
-                            onPressed: isCapturing ? null : onCapture,
-                            isBusy: isCapturing,
-                          ),
-                        ),
-                        if (onChooseFromGallery != null) ...<Widget>[
-                          const SizedBox(height: AppSpacing.lg),
-                          // DES-27: the annex draws a bare gallery glyph; an icon without
-                          // a label is a puzzle for the user this screen is written for.
-                          QButton.tertiary(
-                            label: l10n.onbIdChooseFromGallery,
-                            onPressed: onChooseFromGallery,
-                            icon: Icons.photo_library_outlined,
-                            fullWidth: true,
-                            analyticsAction: 'choose_id_from_gallery',
-                          ),
-                        ],
-                      ],
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
+                if (onChooseFromGallery != null) ...<Widget>[
+                  const SizedBox(height: AppSpacing.lg),
+                  // DES-27: the annex draws a bare gallery glyph; an icon without
+                  // a label is a puzzle for the user this screen is written for.
+                  QButton.tertiary(
+                    label: l10n.onbIdChooseFromGallery,
+                    onPressed: onChooseFromGallery,
+                    icon: Icons.photo_library_outlined,
+                    fullWidth: true,
+                    analyticsAction: 'choose_id_from_gallery',
                   ),
-                ),
-              ),
+                ],
+              ],
+              const SizedBox(height: AppSpacing.lg),
             ],
           ),
         ),

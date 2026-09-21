@@ -1,0 +1,52 @@
+[
+  {
+    "profile": "desktop",
+    "viewport": {
+      "width": 1440,
+      "height": 1100
+    },
+    "stateCapture": {
+      "width": 1440,
+      "height": 1100,
+      "mode": "viewport/full-page-equal"
+    },
+    "dialogCapture": {
+      "width": 1440,
+      "height": 1100,
+      "mode": "viewport"
+    },
+    "overflow": false,
+    "labelledFeeInput": true,
+    "visibleValidationAlert": true,
+    "consoleIssues": [],
+    "appFailedRequests": [],
+    "ignoredExternalRequests": [
+      "POST https://www.google-analytics.com/g/collect?v=2&tid=G-FCG92SV27P&gtm=45je69g1v9260666119za200zd9260666119xf1&_p=1790003148091&gcd=13l3l3l3l1l1&npa=0&dma=0&are=1&cid=1035585982.1790003149&frm=0&ngs=1&pscdl=noapi&rcb=3&sr=1440x1100&uaa=arm&uab=64&uafvl=Not%253AA-Brand%3B99.0.0.0%7CHeadlessChrome%3B145.0.7632.6%7CChromium%3B145.0.7632.6&uam=&uamb=0&uap=macOS&uapv=26.5.1&uaw=0&ul=en-us&_s=1&tag_exp=115616986~115938465~115938469~118897920~118897930~120213116~120385423~120469145~120469153&sid=1790003148&sct=1&seg=0&dl=http%3A%2F%2Flocalhost%2Fvisual-qa-ctc&dt=Quanby%20Legal&en=page_view&_fv=1&_nsi=1&_ss=1&_ee=1&tfd=1087 net::ERR_ABORTED"
+    ]
+  },
+  {
+    "profile": "mobile",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "stateCapture": {
+      "width": 390,
+      "height": 1402,
+      "mode": "full-page"
+    },
+    "dialogCapture": {
+      "width": 390,
+      "height": 844,
+      "mode": "viewport"
+    },
+    "overflow": false,
+    "labelledFeeInput": true,
+    "visibleValidationAlert": true,
+    "consoleIssues": [],
+    "appFailedRequests": [],
+    "ignoredExternalRequests": [
+      "POST https://www.google-analytics.com/g/collect?v=2&tid=G-FCG92SV27P&gtm=45je69g1v9260666119za200zd9260666119xf1&_p=1790003151901&gcd=13l3l3l3l1l1&npa=0&dma=0&are=1&cid=379839441.1790003152&frm=0&ngs=1&pscdl=noapi&rcb=15&sr=390x844&uaa=arm&uab=64&uafvl=Not%253AA-Brand%3B99.0.0.0%7CHeadlessChrome%3B145.0.7632.6%7CChromium%3B145.0.7632.6&uam=&uamb=0&uap=macOS&uapv=26.5.1&uaw=0&ul=en-us&_s=1&tag_exp=115938466~115938468~118897920~118897930~120213116~120385422~120469145~120469153&sid=1790003152&sct=1&seg=0&dl=http%3A%2F%2Flocalhost%2Fvisual-qa-ctc&dt=Quanby%20Legal&en=page_view&_fv=1&_nsi=1&_ss=1&_ee=1&tfd=979 net::ERR_ABORTED"
+    ]
+  }
+]

@@ -59,6 +59,21 @@ void main() {
     ),
   );
 
+  /// Opens the status chips.
+  ///
+  /// **They are one tap away now rather than always drawn**, because Annex A-2 screen 10
+  /// shows a single "Filter" control beside the search field and no chip row. Nothing about
+  /// `WN-227`'s reasoning changes: they are still chips with their counts rather than a
+  /// dropdown, and a filter already applied keeps them open so a narrowed list is never
+  /// silently narrowed. What changed is the resting state, so every test that asserts on a
+  /// chip opens the panel first.
+  Future<void> openFilters(WidgetTester tester) async {
+    final Finder toggle = find.bySemanticsLabel('Filter');
+    if (toggle.evaluate().isEmpty) return;
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+  }
+
   group('the piles are counted, not guessed', () {
     test('one entry per status actually present, in lifecycle order', () {
       final Map<PlainStatus, int> counts = DocumentList(
@@ -131,6 +146,7 @@ void main() {
     ) async {
       await tester.pumpWidget(wrap(mixed));
       await tester.pump();
+      await openFilters(tester);
 
       expect(find.text('All  6'), findsOneWidget);
       expect(find.text('Waiting for notary  2'), findsOneWidget);
@@ -143,6 +159,7 @@ void main() {
     ) async {
       await tester.pumpWidget(wrap(mixed));
       await tester.pump();
+      await openFilters(tester);
 
       // Everything is on screen to begin with — otherwise the assertion below proves
       // nothing about the filter.
@@ -168,6 +185,7 @@ void main() {
     testWidgets('All brings everything back', (WidgetTester tester) async {
       await tester.pumpWidget(wrap(mixed));
       await tester.pump();
+      await openFilters(tester);
 
       await tester.tap(find.text('Cancelled  1'));
       await tester.pumpAndSettle();
@@ -201,6 +219,7 @@ void main() {
     ) async {
       await tester.pumpWidget(wrap(mixed));
       await tester.pump();
+      await openFilters(tester);
 
       await tester.tap(find.text('Your quote is ready  1'));
       await tester.pumpAndSettle();
@@ -234,6 +253,7 @@ void main() {
     ) async {
       await tester.pumpWidget(wrap(mixed));
       await tester.pump();
+      await openFilters(tester);
 
       await tester.tap(find.text('Waiting for notary  2'));
       await tester.pumpAndSettle();

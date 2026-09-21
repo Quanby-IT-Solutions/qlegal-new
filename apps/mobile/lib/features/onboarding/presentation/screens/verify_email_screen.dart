@@ -7,6 +7,7 @@ import 'package:mobile/core/auth/otp.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/mascot_slot.dart';
+import 'package:mobile/core/brand/page_backdrop.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
@@ -229,186 +230,159 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       step: 'verify_email',
       index: 6,
       count: 10,
-      child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                  0,
-                ),
-                child: QStepProgressBar(
-                  currentStep: 6,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepVerifyEmail,
-                  showStepLabel: false,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: widget.onBack,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: QFormLayout(
-                  primaryAction: QButton.primary(
-                    label: l10n.onbVerifySubmitCode,
-                    onPressed: _busy ? null : _submit,
-                    isLoading: _busy,
-                    loadingLabel: l10n.shellLoadingLabel,
-                    disabledReason: _busy ? l10n.shellLoadingBody : null,
-                    analyticsAction: 'submit_verification_code',
-                  ),
-                  secondaryAction: QButton.secondary(
-                    label: l10n.onbVerifyOpenEmail,
-                    onPressed: widget.onOpenEmailApp == null
-                        ? null
-                        : () => widget.onOpenEmailApp!(),
-                    icon: Icons.open_in_new,
-                    disabledReason: widget.onOpenEmailApp == null
-                        ? l10n.onbVerifyInstruction
-                        : null,
-                    analyticsAction: 'open_email_app',
-                  ),
-                  children: <Widget>[
-                    Text(
-                      l10n.onbVerifyEmailTitle,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const Center(
-                      child: QMascotSlot(
-                        pose: QeePose.sent,
-                        height: VerifyEmailScreen.mascotHeight,
-                        semantics: QImageSemantics.decorative(),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    // AC 1 — the exact address, announced with its sentence so a screen
-                    // reader says "We sent a verification code to juan@example.ph"
-                    // rather than reading a bare address after a pause.
-                    Semantics(
-                      container: true,
-                      label: '${l10n.onbVerifySentTo} ${widget.email}',
-                      excludeSemantics: true,
-                      child: Column(
-                        children: <Widget>[
-                          Text(
-                            l10n.onbVerifySentTo,
-                            style: theme.textTheme.bodyMedium,
-                            textAlign: TextAlign.center,
-                          ),
-                          Text(
-                            widget.email,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: theme.colorScheme.primary,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    // **The field goes directly under the address, above the guidance**
-                    // (`QA-ONB-2` F7). It used to sit after the guidance card, and
-                    // `QFormLayout` scrolls its children while pinning the actions beneath
-                    // them — so on a handset the title, the mascot, the address block and
-                    // the card filled the viewport and the field fell below the fold, with
-                    // "Verify my email" pinned directly under the card. The screen read as
-                    // having no input at all, on the step the ticket calls the
-                    // highest-abandonment one.
-                    //
-                    // Reordering rather than shrinking the mascot or autofocusing, because
-                    // those hold only at one screen height: this order puts the field above
-                    // the card at every size and text scale.
-                    //
-                    // The field keeps one position whether or not the code has expired. If
-                    // the expired card kept its place above it, the field would jump the
-                    // moment the code lapsed, which is the one instant the user is already
-                    // re-reading the screen.
-                    QTextField(
-                      label: l10n.onbVerifyCodeLabel,
-                      hintText: l10n.onbVerifyCodeHint,
-                      controller: _code,
-                      focusNode: _codeFocus,
-                      errorText: _codeError,
-                      keyboardType: TextInputType.number,
-                      textCapitalization: TextCapitalization.none,
-                      autocorrect: false,
-                      autofillHints: const <String>[AutofillHints.oneTimeCode],
-                      textInputAction: TextInputAction.done,
-                      // Digits only, and the length the server generates. A leading zero
-                      // is part of the code — `004821` is not `4821` — so it is never
-                      // parsed as a number.
-                      inputFormatters: <TextInputFormatter>[
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(
-                          VerificationCode.length,
-                        ),
-                      ],
-                      onSubmitted: (_) => _submit(),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    // Moved below the field rather than removed. AC 5 lives here: an
-                    // expired code offers a new one in one tap and never dead-ends, and
-                    // `_ExpiredCode` is a live region so a screen reader hears it arrive
-                    // wherever it sits.
-                    if (_expired)
-                      _ExpiredCode(onSendNew: canResend ? _resend : null)
-                    else
-                      QGuidanceSlot(
-                        message:
-                            '${l10n.onbVerifyInstruction}\n\n${l10n.onbVerifySpamReminder}',
-                        tone: QCardTone.tinted,
-                      ),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    Text(
-                      l10n.onbVerifyNotReceived,
-                      style: theme.textTheme.bodySmall,
-                      textAlign: TextAlign.center,
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Flexible(
-                          child: QButton.tertiary(
-                            label: canResend
-                                ? l10n.onbVerifyResend
-                                : l10n.onbVerifyResendIn(wait.inSeconds),
-                            onPressed: canResend ? _resend : null,
-                            disabledReason: canResend
-                                ? null
-                                : l10n.onbVerifyResendIn(wait.inSeconds),
-                            analyticsAction: 'resend_verification_code',
-                          ),
-                        ),
-                        Flexible(
-                          child: QButton.tertiary(
-                            label: l10n.onbVerifyChangeEmail,
-                            onPressed: widget.onChangeEmail,
-                            analyticsAction: 'change_email_from_verify',
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                  ],
-                ),
-              ),
-            ],
+      child: QOnboardingScaffold(
+        currentStep: 6,
+        totalSteps: 10,
+        stepLabel: l10n.onbStepVerifyEmail,
+        onBack: widget.onBack,
+        backLabel: l10n.commonBack,
+        motifs: QBackdropArrangements.mailPair,
+        footer: QOnboardingFooter.securityOnly,
+        child: QFormLayout(
+          primaryAction: QButton.primary(
+            label: l10n.onbVerifySubmitCode,
+            onPressed: _busy ? null : _submit,
+            isLoading: _busy,
+            loadingLabel: l10n.shellLoadingLabel,
+            disabledReason: _busy ? l10n.shellLoadingBody : null,
+            analyticsAction: 'submit_verification_code',
           ),
+          secondaryAction: QButton.secondary(
+            label: l10n.onbVerifyOpenEmail,
+            onPressed: widget.onOpenEmailApp == null
+                ? null
+                : () => widget.onOpenEmailApp!(),
+            icon: Icons.open_in_new,
+            disabledReason: widget.onOpenEmailApp == null
+                ? l10n.onbVerifyInstruction
+                : null,
+            analyticsAction: 'open_email_app',
+          ),
+          children: <Widget>[
+            Text(
+              l10n.onbVerifyEmailTitle,
+              style: theme.textTheme.headlineLarge,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            const Center(
+              child: QMascotSlot(
+                pose: QeePose.sent,
+                height: VerifyEmailScreen.mascotHeight,
+                semantics: QImageSemantics.decorative(),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+
+            // AC 1 — the exact address, announced with its sentence so a screen
+            // reader says "We sent a verification code to juan@example.ph"
+            // rather than reading a bare address after a pause.
+            Semantics(
+              container: true,
+              label: '${l10n.onbVerifySentTo} ${widget.email}',
+              excludeSemantics: true,
+              child: Column(
+                children: <Widget>[
+                  Text(
+                    l10n.onbVerifySentTo,
+                    style: theme.textTheme.bodyMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                  Text(
+                    widget.email,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            // **The field goes directly under the address, above the guidance**
+            // (`QA-ONB-2` F7). It used to sit after the guidance card, and
+            // `QFormLayout` scrolls its children while pinning the actions beneath
+            // them — so on a handset the title, the mascot, the address block and
+            // the card filled the viewport and the field fell below the fold, with
+            // "Verify my email" pinned directly under the card. The screen read as
+            // having no input at all, on the step the ticket calls the
+            // highest-abandonment one.
+            //
+            // Reordering rather than shrinking the mascot or autofocusing, because
+            // those hold only at one screen height: this order puts the field above
+            // the card at every size and text scale.
+            //
+            // The field keeps one position whether or not the code has expired. If
+            // the expired card kept its place above it, the field would jump the
+            // moment the code lapsed, which is the one instant the user is already
+            // re-reading the screen.
+            QTextField(
+              label: l10n.onbVerifyCodeLabel,
+              hintText: l10n.onbVerifyCodeHint,
+              controller: _code,
+              focusNode: _codeFocus,
+              errorText: _codeError,
+              keyboardType: TextInputType.number,
+              textCapitalization: TextCapitalization.none,
+              autocorrect: false,
+              autofillHints: const <String>[AutofillHints.oneTimeCode],
+              textInputAction: TextInputAction.done,
+              // Digits only, and the length the server generates. A leading zero
+              // is part of the code — `004821` is not `4821` — so it is never
+              // parsed as a number.
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(VerificationCode.length),
+              ],
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            // Moved below the field rather than removed. AC 5 lives here: an
+            // expired code offers a new one in one tap and never dead-ends, and
+            // `_ExpiredCode` is a live region so a screen reader hears it arrive
+            // wherever it sits.
+            if (_expired)
+              _ExpiredCode(onSendNew: canResend ? _resend : null)
+            else
+              QGuidanceSlot(
+                message:
+                    '${l10n.onbVerifyInstruction}\n\n${l10n.onbVerifySpamReminder}',
+                tone: QCardTone.tinted,
+              ),
+            const SizedBox(height: AppSpacing.lg),
+
+            Text(
+              l10n.onbVerifyNotReceived,
+              style: theme.textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Flexible(
+                  child: QButton.tertiary(
+                    label: canResend
+                        ? l10n.onbVerifyResend
+                        : l10n.onbVerifyResendIn(wait.inSeconds),
+                    onPressed: canResend ? _resend : null,
+                    disabledReason: canResend
+                        ? null
+                        : l10n.onbVerifyResendIn(wait.inSeconds),
+                    analyticsAction: 'resend_verification_code',
+                  ),
+                ),
+                Flexible(
+                  child: QButton.tertiary(
+                    label: l10n.onbVerifyChangeEmail,
+                    onPressed: widget.onChangeEmail,
+                    analyticsAction: 'change_email_from_verify',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
         ),
       ),
     );

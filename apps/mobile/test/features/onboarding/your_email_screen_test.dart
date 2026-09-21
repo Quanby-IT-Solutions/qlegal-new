@@ -343,7 +343,8 @@ void main() {
       expect(
         find.textContaining('at least 8 characters'),
         findsOneWidget,
-        reason: 'the rule was stated before submission; it must be stated after it too',
+        reason:
+            'the rule was stated before submission; it must be stated after it too',
       );
     });
 

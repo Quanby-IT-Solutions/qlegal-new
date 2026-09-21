@@ -23,18 +23,27 @@ void main() {
     // `notarizedPdfReady` is the server's own answer for whether the sealed copy exists —
     // the same field the session screen trusts (`WN-240`).
     expect(open, contains('roster.notarizedPdfReady'));
-    expect(open, contains('.notarizedPdf(meetingId: document.id, documentId: fileId)'));
+    expect(
+      open,
+      contains('.notarizedPdf(meetingId: document.id, documentId: fileId)'),
+    );
   });
 
   test('the unsealed file is still what an in-flight act shows', () {
-    expect(open, contains('DocumentFileReader(ref.read(dioProvider)).bytes(fileId)'));
+    expect(
+      open,
+      contains('DocumentFileReader(ref.read(dioProvider)).bytes(fileId)'),
+    );
   });
 
-  test('a refusal of the sealed copy is never papered over with the unsealed one', () {
-    // The sealed fetch is CTC-gated (`WN-232`). Swapping in the original under a refusal
-    // would tell the user they are looking at the notarized document when they are not.
-    expect(open, isNot(contains('catch')));
-  });
+  test(
+    'a refusal of the sealed copy is never papered over with the unsealed one',
+    () {
+      // The sealed fetch is CTC-gated (`WN-232`). Swapping in the original under a refusal
+      // would tell the user they are looking at the notarized document when they are not.
+      expect(open, isNot(contains('catch')));
+    },
+  );
 
   test('the two copies never share a cached filename', () {
     expect(open, contains("sealed ? '-notarized' : ''"));

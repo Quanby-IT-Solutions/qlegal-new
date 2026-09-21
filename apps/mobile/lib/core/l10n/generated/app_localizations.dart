@@ -6629,6 +6629,162 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'This doesn\'t mean the link is wrong — we couldn\'t reach QLegal. Try again in a moment, or find a notary yourself.'**
   String get bookInviteCheckingBody;
+
+  /// Annex A screen 2 — the opening line of Qee's speech bubble beside the four steps. Characterises the process the user has just read, not the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Easy, secure, and worry-free!'**
+  String get onbHowItWorksQeeTitle;
+
+  /// Annex A screen 2 — Qee introduces himself beneath onbHowItWorksQeeTitle. First person: the mascot is speaking, which is what the bubble's tail attributes.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'m Qee, and I\'m here to make notarization simple for everyone.'**
+  String get onbHowItWorksQeeBody;
+
+  /// ONB-8 — the review step's subtitle, naming the three things the user is being asked to judge. Deliberately the same three the checklist beneath then itemises, so the instruction and the list cannot drift apart.
+  ///
+  /// In en, this message translates to:
+  /// **'Please confirm that the image is clear, complete, and readable.'**
+  String get onbIdReviewIntro;
+
+  /// ONB-8 — heading over the review checklist, in Qee's speech. A question rather than an instruction: the user is the one deciding, and AC 3 forbids nudging them toward keeping the photo.
+  ///
+  /// In en, this message translates to:
+  /// **'Looks good?'**
+  String get onbIdReviewChecklistTitle;
+
+  /// ONB-8 — review checklist item. Focus is the one fault the capture tips do not already name and the commonest cause of a later rejection.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear and in focus'**
+  String get onbIdTipInFocus;
+
+  /// Annex A screen 1 — the line under the tagline. "For Every Juan" is the Filipino idiom for the ordinary person (Juan dela Cruz); it is a claim about who the product is for, not a pun to be localised literally. A translator should render the *inclusiveness*, not the name.
+  ///
+  /// In en, this message translates to:
+  /// **'Simple. Secure. For Every Juan.'**
+  String get onbWelcomeSubtitle;
+
+  /// Annex A screen 1 — first of the three trust pillars, beside a shield. Static reassurance, not a control.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure and Reliable'**
+  String get onbWelcomePillarSecure;
+
+  /// Annex A screen 1 — second trust pillar, beside a group glyph. Echoes Qee's promise in the bubble above it.
+  ///
+  /// In en, this message translates to:
+  /// **'Guides You Step by Step'**
+  String get onbWelcomePillarGuided;
+
+  /// Annex A screen 1 — third trust pillar, beside a document glyph. "Important moments" rather than "legal documents": the cohort thinks in occasions (a land title, a job abroad), not instruments.
+  ///
+  /// In en, this message translates to:
+  /// **'Trusted for Your Important Moments'**
+  String get onbWelcomePillarTrusted;
+
+  /// ONB-7 — the sentence under "Secure & private". Says what is done with the information, not how strong the cryptography is: the reassurance a user needs here is about handling, not algorithms.
+  ///
+  /// In en, this message translates to:
+  /// **'Your information is protected and kept confidential.'**
+  String get onbAssuranceSecureDetail;
+
+  /// ONB-7 — the sentence under "Quick & easy". Deliberately gives no duration: an estimate we cannot honour on a slow connection is worse than none (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'Just a few simple steps.'**
+  String get onbAssuranceQuickDetail;
+
+  /// ONB-7 — the sentence under "Legally compliant". Names the requirement rather than claiming compliance in the abstract; which IDs specifically is Annex E open item #6 and is listed separately on the same screen.
+  ///
+  /// In en, this message translates to:
+  /// **'We accept valid government IDs as required by law.'**
+  String get onbAssuranceCompliantDetail;
+
+  /// ONB-9 — first of the three liveness preparations, above the camera guidance. Imperative and short: the user is about to be looking at a camera, not at this text.
+  ///
+  /// In en, this message translates to:
+  /// **'Center your face'**
+  String get onbLivenessGuideCentre;
+
+  /// ONB-9 — second liveness preparation. "Stay in" rather than "find": by this point they have already positioned themselves.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay in good lighting'**
+  String get onbLivenessGuideLighting;
+
+  /// ONB-9 — third liveness preparation. "When prompted" is load-bearing: turning early fails the check, and the arrow icon beside this is informative for the same reason (DES-11).
+  ///
+  /// In en, this message translates to:
+  /// **'Turn your head when prompted'**
+  String get onbLivenessGuideTurn;
+
+  /// Annex A-2 screen 10 — the date line on a row still in progress. The verb matters: a bare date leaves the user guessing whether it is when they uploaded it, when it was last looked at, or when something is due.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {date}'**
+  String docListUpdatedOn(String date);
+
+  /// Annex A-2 screen 10 — the date line on a finished row. Names the act rather than reusing "Updated", because for a notarized document the date *is* the notarization and that is the fact the user came to check.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarized {date}'**
+  String docListNotarizedOn(String date);
+
+  /// Annex A-2 screen 10 — the line under "My Documents". Says what the screen is for in the user's terms; "in one secure place" answers the question the list itself cannot, which is whether these are safe here.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep track of your notarization documents in one secure place.'**
+  String get docListSubtitle;
+
+  /// Annex A-2 screen 10 — label on the control beside the search field that narrows the list by status. A word rather than an icon alone (SF-07, DES-27).
+  ///
+  /// In en, this message translates to:
+  /// **'Filter'**
+  String get docListFilterAction;
+
+  /// Annex A-2 screen 10 — the sentence under the "In Progress" heading. Defines the pile in terms of what the *user* is doing, not what the system is doing to it.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents you\'re currently working on.'**
+  String get docListSectionInProgressDetail;
+
+  /// Annex A-2 screen 10 — the sentence under the "Finished" heading. "Notarized" rather than "done": finished here means a specific legal act happened, and the user may still have work to do with the result.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents that have been notarized.'**
+  String get docListSectionCompletedDetail;
+
+  /// Annex A-2 screen 10 — the bracketed tally beside a section heading, drawn as "In Progress (2)". Kept separate from the heading it follows so the two can be set in different weights, as the reference sheet does, and so the heading itself stays a findable string. Never spoken: the heading's own label states the count as a sentence instead.
+  ///
+  /// In en, this message translates to:
+  /// **'({count})'**
+  String docListSectionCount(int count);
+
+  /// Annex A-2 screen 10 — spoken label for the avatar in the header, which shows the user's initials. The initials are not readable as words, so the control needs a name of its own (SF-30).
+  ///
+  /// In en, this message translates to:
+  /// **'Your profile'**
+  String get docListOpenProfile;
+
+  /// Annex A — the reassurance footer carried across the onboarding screens, beside a shield. States who holds the information rather than promising an outcome, so it stays true of every step it appears on.
+  ///
+  /// In en, this message translates to:
+  /// **'Your information is secure with QLegal.'**
+  String get onbTrustSecurity;
+
+  /// Annex A — the brand-personality half of the onboarding footer, beside a heart. Three words from the Client's own brand language; not a claim the app makes about a particular step.
+  ///
+  /// In en, this message translates to:
+  /// **'Friendly. Knowledgeable. Trustworthy.'**
+  String get onbTrustPersonality;
+
+  /// Annex A screen 2 — spoken label for a numbered step badge. The numeral is drawn; this is what a screen reader says in its place, so the badge is not announced as a bare digit with no context.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {number}'**
+  String onbHowItWorksStepNumber(int number);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -232,47 +232,46 @@ void main() {
   });
 
   group('DOC3-T03 — delete is confirmed the way SF-24 requires (AC 2)', () {
-    testWidgets(
-      'names the document, states the consequence, safe option first',
-      (WidgetTester tester) async {
-        int deleted = 0;
-        await tester.pumpWidget(wrap(threePages, onDelete: () => deleted++));
-        await tester.pump();
+    testWidgets('names the document, states the consequence, safe option first', (
+      WidgetTester tester,
+    ) async {
+      int deleted = 0;
+      await tester.pumpWidget(wrap(threePages, onDelete: () => deleted++));
+      await tester.pump();
 
-        await tester.ensureVisible(find.text('Withdraw this request'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Withdraw this request'));
-        await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Withdraw this request'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Withdraw this request'));
+      await tester.pumpAndSettle();
 
-        expect(find.text('Withdraw this request?'), findsOneWidget);
-        expect(
-          find.textContaining('"Deed of Sale.pdf" will be withdrawn'),
-          findsOneWidget,
-          reason: 'SF-24: the confirmation names the specific document',
-        );
-        // **The consequence, not a false promise of erasure** (QA-DOC-2 F4). This asserted
-        // "This cannot be undone", which was untrue twice over: the server was never told,
-        // and the row returned on the next refresh. SF-24 wants the consequence stated, and
-        // the true one is that the request stops and the row stays, marked Cancelled.
-        expect(find.textContaining('marked Cancelled'), findsOneWidget);
+      expect(find.text('Withdraw this request?'), findsOneWidget);
+      expect(
+        find.textContaining('"Deed of Sale.pdf" will be withdrawn'),
+        findsOneWidget,
+        reason: 'SF-24: the confirmation names the specific document',
+      );
+      // **The consequence, not a false promise of erasure** (QA-DOC-2 F4). This asserted
+      // "This cannot be undone", which was untrue twice over: the server was never told,
+      // and the row returned on the next refresh. SF-24 wants the consequence stated, and
+      // the true one is that the request stops and the row stays, marked Cancelled.
+      expect(find.textContaining('marked Cancelled'), findsOneWidget);
 
-        // Safe first, in reading and in traversal order.
-        expect(
-          tester.getTopLeft(find.text('Keep it')).dy,
-          lessThan(tester.getTopLeft(find.text('Withdraw request')).dy),
-        );
+      // Safe first, in reading and in traversal order.
+      expect(
+        tester.getTopLeft(find.text('Keep it')).dy,
+        lessThan(tester.getTopLeft(find.text('Withdraw request')).dy),
+      );
 
-        expect(
-          find.text('Withdraw request'),
-          findsOneWidget,
-          reason: 'the destructive verb is labelled — never OK, never Yes',
-        );
-        for (final String generic in <String>['OK', 'Yes', 'Confirm']) {
-          expect(find.text(generic), findsNothing, reason: generic);
-        }
-        expect(deleted, 0, reason: 'nothing has happened yet');
-      },
-    );
+      expect(
+        find.text('Withdraw request'),
+        findsOneWidget,
+        reason: 'the destructive verb is labelled — never OK, never Yes',
+      );
+      for (final String generic in <String>['OK', 'Yes', 'Confirm']) {
+        expect(find.text(generic), findsNothing, reason: generic);
+      }
+      expect(deleted, 0, reason: 'nothing has happened yet');
+    });
 
     testWidgets('keeping it deletes nothing', (WidgetTester tester) async {
       int deleted = 0;
@@ -331,7 +330,9 @@ void main() {
       await tester.pump();
 
       final double gap =
-          tester.getTopLeft(find.widgetWithText(QButton, 'Withdraw this request')).dx -
+          tester
+              .getTopLeft(find.widgetWithText(QButton, 'Withdraw this request'))
+              .dx -
           tester.getBottomRight(find.widgetWithText(QButton, 'Rename')).dx;
       expect(
         gap,

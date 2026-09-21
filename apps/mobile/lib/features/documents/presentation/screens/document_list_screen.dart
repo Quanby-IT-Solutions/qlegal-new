@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
+import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
@@ -17,6 +20,10 @@ class DocumentListScreen extends StatefulWidget {
     required this.onGetHelp,
     this.onRefresh,
     this.now,
+    this.onOpenNotifications,
+    this.unreadNotifications = 0,
+    this.onOpenProfile,
+    this.initials,
   });
 
   final DocumentList list;
@@ -33,6 +40,24 @@ class DocumentListScreen extends StatefulWidget {
 
   final DateTime? now;
 
+  /// Opens the notification centre from the header. Null draws no bell.
+  ///
+  /// **Optional because the header is the route's to wire, not the screen's to assume.**
+  /// This screen is mounted directly by the evidence harness and by its own tests, neither
+  /// of which has a notification centre to open; a header that required one would make the
+  /// screen untestable in isolation to gain nothing.
+  final VoidCallback? onOpenNotifications;
+
+  /// How many unread notifications the bell should mark. Zero draws no marker.
+  final int unreadNotifications;
+
+  /// Opens the user's profile from the header avatar. Null draws no avatar.
+  final VoidCallback? onOpenProfile;
+
+  /// The user's initials, drawn in the avatar. Null draws the generic glyph instead —
+  /// a name we do not have is not a reason to show two letters we invented.
+  final String? initials;
+
   @override
   State<DocumentListScreen> createState() => _DocumentListScreenState();
 }
@@ -46,6 +71,15 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
   /// it, and a refresh that reset the user's filter would be a refresh that moved their
   /// documents while they were reading.
   PlainStatus? _filter;
+
+  /// Whether the status chips are showing.
+  ///
+  /// **Collapsed by default, which the reference sheet's single "Filter" control implies.**
+  /// The chips are still the filter — this only decides whether they are on screen — so
+  /// nothing about `WN-227`'s reasoning changes: they remain visible chips with counts
+  /// rather than a dropdown, one tap away instead of zero. A filter already applied keeps
+  /// them open, so the narrowing is never invisible.
+  bool _filtersOpen = false;
 
   @override
   void initState() {
@@ -101,12 +135,54 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        l10n.docListTitle,
-                        style: theme.textTheme.headlineMedium,
+                    // The header the reference sheet draws: the mark, the bell and the
+                    // avatar. Drawn only where the route supplied somewhere for them to go.
+                    if (widget.onOpenNotifications != null ||
+                        widget.onOpenProfile != null) ...<Widget>[
+                      _ScreenHeader(
+                        onOpenNotifications: widget.onOpenNotifications,
+                        unread: widget.unreadNotifications,
+                        onOpenProfile: widget.onOpenProfile,
+                        initials: widget.initials,
                       ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+
+                    // **Title, its sentence, and Qee beside them.** The three are one
+                    // block: he holds the document the words are about, so splitting them
+                    // across the column would leave him illustrating whatever came next.
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  l10n.docListTitle,
+                                  style: theme.textTheme.headlineLarge,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                l10n.docListSubtitle,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        const QMascotSlot(
+                          pose: QeePose.holdingId,
+                          height: AppSizing.illustrationMd,
+                          semantics: QImageSemantics.decorative(),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: AppSpacing.md),
 
@@ -121,11 +197,34 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                     ],
 
                     if (!widget.list.isEmpty) ...<Widget>[
-                      QTextField(
-                        label: l10n.docListSearchHint,
-                        controller: _search,
-                        keyboardType: TextInputType.text,
-                        autocorrect: false,
+                      Row(
+                        // **End, not start.** `QTextField` sets its label above the input,
+                        // so aligning the tops put the filter control level with the word
+                        // "Search" and floating above the box it belongs beside. Aligning
+                        // the bottoms lands it on the field itself, which is where the
+                        // reference sheet draws it.
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: <Widget>[
+                          Expanded(
+                            child: QTextField(
+                              label: l10n.docListSearchHint,
+                              controller: _search,
+                              keyboardType: TextInputType.text,
+                              autocorrect: false,
+                            ),
+                          ),
+                          // The filter control only where there is more than one pile to
+                          // choose between — see the chip row's own note.
+                          if (counts.length > 1) ...<Widget>[
+                            const SizedBox(width: AppSpacing.sm),
+                            _FilterToggle(
+                              isOpen: _filtersOpen,
+                              isActive: filter != null,
+                              onPressed: () =>
+                                  setState(() => _filtersOpen = !_filtersOpen),
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: AppSpacing.sm),
                     ],
@@ -138,7 +237,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                     //
                     // Drawn only when there is more than one pile: a single chip beside
                     // "All" is two controls that do the same thing.
-                    if (counts.length > 1) ...<Widget>[
+                    if (counts.length > 1 && _filtersOpen) ...<Widget>[
                       _StatusFilterRow(
                         counts: counts,
                         selected: filter,
@@ -187,6 +286,8 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       if (shown.inProgress.isNotEmpty)
                         _Section(
                           title: l10n.docListSectionInProgress,
+                          detail: l10n.docListSectionInProgressDetail,
+                          tone: QStatusTone.pending,
                           documents: shown.inProgress,
                           onOpen: widget.onOpen,
                           onGetHelp: widget.onGetHelp,
@@ -194,6 +295,8 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       if (shown.completed.isNotEmpty)
                         _Section(
                           title: l10n.docListSectionCompleted,
+                          detail: l10n.docListSectionCompletedDetail,
+                          tone: QStatusTone.success,
                           documents: shown.completed,
                           onOpen: widget.onOpen,
                           onGetHelp: widget.onGetHelp,
@@ -202,6 +305,200 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The header the reference sheet draws: the mark, the bell, the avatar.
+///
+/// **Built here rather than in the shell, for now.** `QAppShell` owns the *bottom* bar and
+/// draws no top chrome, so there is nowhere shared to put this yet. It is written as its
+/// own widget with no dependency on this screen so that moving it into the shell later is
+/// a relocation rather than a rewrite — which is the shape this wants once a second screen
+/// needs the same header.
+class _ScreenHeader extends StatelessWidget {
+  const _ScreenHeader({
+    required this.onOpenNotifications,
+    required this.unread,
+    required this.onOpenProfile,
+    required this.initials,
+  });
+
+  final VoidCallback? onOpenNotifications;
+  final int unread;
+  final VoidCallback? onOpenProfile;
+  final String? initials;
+
+  /// The avatar's diameter. At [AppSizing.minTouchTarget] it is its own tap target
+  /// without needing to be padded into one.
+  static const double _avatarSize = AppSizing.minTouchTarget;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return Row(
+      children: <Widget>[
+        const Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            // DES-11: the lockup names the product, so it is not decorative.
+            child: QBrandLockup(
+              height: AppSizing.brandLockupHeight,
+              semantics: QImageSemantics.informative('Quanby Legal'),
+            ),
+          ),
+        ),
+        if (onOpenNotifications != null)
+          QTapTarget(
+            child: IconButton(
+              onPressed: onOpenNotifications,
+              tooltip: l10n.navNotifications,
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  const Icon(Icons.notifications_outlined),
+                  if (unread > 0)
+                    PositionedDirectional(
+                      top: -AppSpacing.xxs,
+                      end: -AppSpacing.xxs,
+                      // **A marker, not a count.** The exact number lives in the
+                      // notification centre; here it would be a two-digit label inside a
+                      // ten-point dot. It is announced rather than drawn, so a
+                      // screen-reader user is told there is something unread (SF-07,
+                      // SF-30) — the dot alone would tell them nothing.
+                      child: Semantics(
+                        label: l10n.notUnread,
+                        child: Container(
+                          height: AppSizing.unreadDot,
+                          width: AppSizing.unreadDot,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.error,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        if (onOpenProfile != null) ...<Widget>[
+          const SizedBox(width: AppSpacing.xxs),
+          QTapTarget(
+            child: Semantics(
+              button: true,
+              label: l10n.docListOpenProfile,
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: onOpenProfile,
+                customBorder: const CircleBorder(),
+                child: Container(
+                  height: _avatarSize,
+                  width: _avatarSize,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: initials == null
+                      ? Icon(
+                          Icons.person_outline,
+                          color: theme.colorScheme.primary,
+                        )
+                      : Text(
+                          initials!,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The control that shows and hides the status chips.
+///
+/// Icon **and** word (SF-07, DES-27): "Filter" is what the reference sheet labels it, and
+/// the sliders glyph alone would leave a control whose meaning has to be guessed.
+class _FilterToggle extends StatelessWidget {
+  const _FilterToggle({
+    required this.isOpen,
+    required this.isActive,
+    required this.onPressed,
+  });
+
+  final bool isOpen;
+
+  /// Whether a status is currently selected — drawn as a filled state, so a narrowed list
+  /// never looks like a complete one.
+  final bool isActive;
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final Color foreground = isActive
+        ? theme.colorScheme.onPrimaryContainer
+        : theme.colorScheme.primary;
+
+    return QTapTarget(
+      child: Semantics(
+        button: true,
+        expanded: isOpen,
+        label: l10n.docListFilterAction,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: AppRadius.mdAll,
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.xs,
+            ),
+            constraints: const BoxConstraints(
+              minHeight: AppSizing.minTouchTarget,
+              minWidth: AppSizing.minTouchTarget,
+            ),
+            decoration: BoxDecoration(
+              color: isActive
+                  ? theme.colorScheme.primaryContainer
+                  : theme.colorScheme.surfaceContainerLowest,
+              borderRadius: AppRadius.mdAll,
+              border: Border.all(
+                color: isActive
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.outlineVariant,
+                width: isActive
+                    ? AppSizing.borderWidthSelected
+                    : AppSizing.borderWidth,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(Icons.tune, size: AppSizing.iconMd, color: foreground),
+                Text(
+                  l10n.docListFilterAction,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: foreground,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -382,26 +679,110 @@ class _Section extends StatelessWidget {
     required this.onOpen,
     required this.onGetHelp,
     this.title,
+    this.detail,
+    this.tone,
   });
 
   /// Null under a status filter, where the chip is the heading.
   final String? title;
+
+  /// The sentence under the heading, defining the pile.
+  final String? detail;
+
+  /// Colours the heading's disc. Null draws no disc.
+  final QStatusTone? tone;
+
   final List<DocumentSummary> documents;
   final void Function(DocumentSummary) onOpen;
   final void Function(DocumentSummary) onGetHelp;
 
+  /// The diameter of the disc beside a heading.
+  static const double _discSize = AppSizing.iconLg + AppSpacing.sm;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final QSemanticColors semantic = context.semanticColors;
+
+    final (Color ink, Color disc, IconData glyph) = switch (tone) {
+      QStatusTone.success => (
+        semantic.success,
+        semantic.successContainer,
+        Icons.check,
+      ),
+      _ => (semantic.warning, semantic.warningContainer, Icons.schedule),
+    };
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         if (title != null) ...<Widget>[
           Semantics(
             header: true,
-            child: Text(title!, style: theme.textTheme.titleMedium),
+            // **The count is spoken as a sentence and drawn as a bracket.** The reference
+            // sheet writes "In Progress (2)"; read aloud that is a heading followed by a
+            // punctuation mark, so the ear gets the phrase the catalogue already has for
+            // counting documents.
+            label: '${title!}. ${l10n.docListFilterCount(documents.length)}',
+            excludeSemantics: true,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (tone != null) ...<Widget>[
+                  Container(
+                    height: _discSize,
+                    width: _discSize,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: disc,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(glyph, size: AppSizing.iconSm, color: ink),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      // **Two spans, not one string.** The reference sheet sets the
+                      // heading bold and its tally in a lighter weight beside it, and
+                      // keeping them separate also keeps "In Progress" a findable string
+                      // rather than one that only exists glued to a number.
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.xxs,
+                        children: <Widget>[
+                          Text(
+                            title!,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            l10n.docListSectionCount(documents.length),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (detail != null)
+                        Text(
+                          detail!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: AppSpacing.sm),
         ],
         for (final DocumentSummary document in documents)
           Padding(
@@ -436,14 +817,16 @@ class _DocumentRow extends StatelessWidget {
     final PlainStatus status = document.status;
     // The count is a property of this row, not of the status, so it is passed here and
     // nowhere else — the filter chips above use the same statuses over many documents.
-    final String label = status.labelOf(
-      l10n,
-      offerCount: document.offerCount,
-    );
+    final String label = status.labelOf(l10n, offerCount: document.offerCount);
     final String? detail = status.detailOf(l10n);
+    // **The date says what happened, not just when.** A bare "Apr 28, 2025" on a row
+    // leaves the user deciding whether it is when they uploaded it, when it was last
+    // touched, or when something falls due.
     final String? date = document.updatedAt == null
         ? null
-        : PhFormats.date(document.updatedAt!);
+        : status == PlainStatus.notarized
+        ? l10n.docListNotarizedOn(PhFormats.date(document.updatedAt!))
+        : l10n.docListUpdatedOn(PhFormats.date(document.updatedAt!));
 
     // One node per row: title, reference, status, and — when it cannot be opened — why.
     // Five fragments read separately is how a screen-reader user loses the row they are on.
@@ -473,17 +856,57 @@ class _DocumentRow extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Icon(_iconFor(status), color: theme.colorScheme.onSurfaceVariant),
+              _FileTile(status: status),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Text(document.title, style: theme.textTheme.titleMedium),
+                    Text(
+                      document.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    // **A badge again, where this row used to set the status as a line.**
+                    // The note that replaced it reasoned that a chip beside the *title*
+                    // would fight it for one row's width once the words got longer — which
+                    // was true of that layout and is not of this one: the badge now has the
+                    // row to itself, under the title, and `QStatusBadge` pads rather than
+                    // fixes its height, so a long Filipino status wraps instead of clipping.
+                    QStatusBadge(
+                      label: label,
+                      tone: _toneFor(status),
+                      // **The status's own glyph, not the tone's.** Eight of the eleven
+                      // statuses share the amber "in progress" tone, so taking the icon
+                      // from the tone would render them as one mark in greyscale — which
+                      // is precisely the failure SF-07 and AC-A-03 exist to catch.
+                      icon: _iconFor(status),
+                    ),
                     if (document.reference != null) ...<Widget>[
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
                         l10n.docListReference(document.reference!),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    if (detail != null || date != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        detail ?? date!,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    if (!status.isActionable) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        l10n.docListNotActionable,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -501,36 +924,6 @@ class _DocumentRow extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: AppSpacing.xs),
-          // **Status as its own line, not a badge beside the title.** Annex A-2's list
-          // draws it that way — the chip belongs to the home screen — and a chip competing
-          // with the title for one row's width is what overflows once the words get
-          // longer, which for a Filipino translation they will. The status is still text
-          // *and* icon (SF-07): the icon is the leading one.
-          Text(
-            label,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (detail != null || date != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              detail ?? date!,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          if (!status.isActionable) ...<Widget>[
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              l10n.docListNotActionable,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
           if (status.offersSupport) ...<Widget>[
             const SizedBox(height: AppSpacing.xs),
             Align(
@@ -568,4 +961,62 @@ class _DocumentRow extends StatelessWidget {
     PlainStatus.expired => Icons.history_toggle_off,
     PlainStatus.cancelled => Icons.cancel_outlined,
   };
+
+  /// Which badge tone carries a status.
+  ///
+  /// Finished work is green; anything still moving is the amber [QStatusTone.pending];
+  /// anything that has stopped without finishing is neutral, never red — a cancelled
+  /// document is not an error, and colouring it as one would tell the user something
+  /// went wrong when they are the one who cancelled it.
+  static QStatusTone _toneFor(PlainStatus status) => switch (status) {
+    PlainStatus.notarized => QStatusTone.success,
+    PlainStatus.cancelled ||
+    PlainStatus.expired ||
+    PlainStatus.unknown => QStatusTone.neutral,
+    PlainStatus.needsAnotherCopy => QStatusTone.warning,
+    _ => QStatusTone.pending,
+  };
+}
+
+/// The tile that leads a row — the reference sheet's coloured page glyph.
+///
+/// **Tinted by outcome rather than by file type.** The sheet shows a purple tile for work
+/// in progress and a green one for a finished document, which is the distinction the user
+/// is scanning for. Colouring by extension instead would make a PDF and a DOCX look
+/// different while a finished document and an unstarted one looked the same.
+///
+/// Decorative: the row already announces its status in words, and the badge beside the
+/// title carries it a second time (SF-07). A third announcement would be noise.
+class _FileTile extends StatelessWidget {
+  const _FileTile({required this.status});
+
+  final PlainStatus status;
+
+  static const double _size = AppSizing.illustrationSm - AppSpacing.md;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final QSemanticColors semantic = context.semanticColors;
+    final bool done = status == PlainStatus.notarized;
+
+    return ExcludeSemantics(
+      child: Container(
+        height: _size,
+        width: _size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: done
+              ? semantic.successContainer
+              : theme.colorScheme.primaryContainer,
+          borderRadius: AppRadius.mdAll,
+        ),
+        child: QIcon(
+          done ? QIcons.receiveDocument : QIcons.notarizeDocument,
+          size: AppSizing.iconLg,
+          color: done ? semantic.success : theme.colorScheme.primary,
+        ),
+      ),
+    );
+  }
 }

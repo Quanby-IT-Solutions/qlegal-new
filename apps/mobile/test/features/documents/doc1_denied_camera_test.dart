@@ -230,8 +230,9 @@ void main() {
     /// The gate documents now uses is the one `identity_route` has used since ONB-7.
     test('documents asks the same permission seam onboarding does', () {
       final List<String> readers = <String>[];
-      for (final FileSystemEntity entity
-          in Directory('lib/features/documents').listSync(recursive: true)) {
+      for (final FileSystemEntity entity in Directory(
+        'lib/features/documents',
+      ).listSync(recursive: true)) {
         if (entity is! File || !entity.path.endsWith('.dart')) continue;
         if (entity.path.endsWith('.g.dart')) continue;
         if (entity.readAsStringSync().contains('cameraPermissionProvider')) {
@@ -248,7 +249,9 @@ void main() {
     });
 
     /// The state a user actually lands on, at the sizes AC-A-01 asks for.
-    testWidgets('the recovery, as a phone shows it', (WidgetTester tester) async {
+    testWidgets('the recovery, as a phone shows it', (
+      WidgetTester tester,
+    ) async {
       await SnapshotHarness.verify(
         tester,
         name: 'doc-1/add-document-camera-denied',

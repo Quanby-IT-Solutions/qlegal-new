@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+     stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Legally compliant: a document bearing a seal. -->
+  <path d="M14 3.25H7A1.75 1.75 0 0 0 5.25 5v14A1.75 1.75 0 0 0 7 20.75h10A1.75 1.75 0 0 0 18.75 19V8z"/>
+  <path d="M14 3.25V6.5A1.5 1.5 0 0 0 15.5 8h3.25"/>
+  <path d="M8.5 11.6h5.2"/>
+  <path d="M8.5 14.5h3.3"/>
+  <circle cx="15.4" cy="17.2" r="2.45"/>
+</svg>

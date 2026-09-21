@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/navigation/step_back.dart';
@@ -380,6 +381,12 @@ GoRouter appRouter(Ref ref) {
             // returning user without one walks five screens or — as ONB-1's own AC 4 note
             // warns — "makes a second account".
             showSignIn: true,
+            // The language shortcut. Wired here because the screen stays provider-free
+            // (see `WelcomeScreen.languageControl`); draws nothing until the catalogue
+            // offers a second locale. **Kept last on purpose** — ONB1-T10 asserts against
+            // a fixed-length slice of this call, and an argument added above `showSignIn`
+            // pushes it out of the window.
+            languageControl: const QLanguageChip(),
           ),
         ),
       ),

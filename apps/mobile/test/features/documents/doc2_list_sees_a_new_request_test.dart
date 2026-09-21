@@ -77,7 +77,10 @@ void main() {
     // the user genuinely has nothing.
     await container.read(documentListControllerProvider.future);
     await container.read(documentListControllerProvider.notifier).refresh();
-    expect(container.read(documentListControllerProvider).value!.documents, isEmpty);
+    expect(
+      container.read(documentListControllerProvider).value!.documents,
+      isEmpty,
+    );
 
     final int beforeSubmit = source.fetches;
 
@@ -102,7 +105,12 @@ void main() {
       reason: 'the submission has to tell the list; nothing else will',
     );
     expect(
-      container.read(documentListControllerProvider).value!.documents.single.title,
+      container
+          .read(documentListControllerProvider)
+          .value!
+          .documents
+          .single
+          .title,
       'Deed of Sale',
       reason:
           'opening the Documents tab straight after sending must show the document, not '

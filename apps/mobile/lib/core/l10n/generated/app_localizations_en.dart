@@ -3866,6 +3866,99 @@ class AppL10nEn extends AppL10n {
   @override
   String get bookInviteCheckingBody =>
       'This doesn\'t mean the link is wrong — we couldn\'t reach QLegal. Try again in a moment, or find a notary yourself.';
+
+  @override
+  String get onbHowItWorksQeeTitle => 'Easy, secure, and worry-free!';
+
+  @override
+  String get onbHowItWorksQeeBody =>
+      'I\'m Qee, and I\'m here to make notarization simple for everyone.';
+
+  @override
+  String get onbIdReviewIntro =>
+      'Please confirm that the image is clear, complete, and readable.';
+
+  @override
+  String get onbIdReviewChecklistTitle => 'Looks good?';
+
+  @override
+  String get onbIdTipInFocus => 'Clear and in focus';
+
+  @override
+  String get onbWelcomeSubtitle => 'Simple. Secure. For Every Juan.';
+
+  @override
+  String get onbWelcomePillarSecure => 'Secure and Reliable';
+
+  @override
+  String get onbWelcomePillarGuided => 'Guides You Step by Step';
+
+  @override
+  String get onbWelcomePillarTrusted => 'Trusted for Your Important Moments';
+
+  @override
+  String get onbAssuranceSecureDetail =>
+      'Your information is protected and kept confidential.';
+
+  @override
+  String get onbAssuranceQuickDetail => 'Just a few simple steps.';
+
+  @override
+  String get onbAssuranceCompliantDetail =>
+      'We accept valid government IDs as required by law.';
+
+  @override
+  String get onbLivenessGuideCentre => 'Center your face';
+
+  @override
+  String get onbLivenessGuideLighting => 'Stay in good lighting';
+
+  @override
+  String get onbLivenessGuideTurn => 'Turn your head when prompted';
+
+  @override
+  String docListUpdatedOn(String date) {
+    return 'Updated $date';
+  }
+
+  @override
+  String docListNotarizedOn(String date) {
+    return 'Notarized $date';
+  }
+
+  @override
+  String get docListSubtitle =>
+      'Keep track of your notarization documents in one secure place.';
+
+  @override
+  String get docListFilterAction => 'Filter';
+
+  @override
+  String get docListSectionInProgressDetail =>
+      'Documents you\'re currently working on.';
+
+  @override
+  String get docListSectionCompletedDetail =>
+      'Documents that have been notarized.';
+
+  @override
+  String docListSectionCount(int count) {
+    return '($count)';
+  }
+
+  @override
+  String get docListOpenProfile => 'Your profile';
+
+  @override
+  String get onbTrustSecurity => 'Your information is secure with QLegal.';
+
+  @override
+  String get onbTrustPersonality => 'Friendly. Knowledgeable. Trustworthy.';
+
+  @override
+  String onbHowItWorksStepNumber(int number) {
+    return 'Step $number';
+  }
 }
 
 /// The translations for English (`en_XA`).
@@ -7856,4 +7949,103 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get bookInviteCheckingBody =>
       '«Ţĥîš ðôéšñ\'ţ méáñ ţĥé ļîñķ îš ŵřôñğ — ŵé çôûļðñ\'ţ řéáçĥ QĻéğáļ. Ţřÿ áğáîñ îñ á môméñţ, ôř fîñð á ñôţářÿ ÿôûřšéļf. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get onbHowItWorksQeeTitle =>
+      '«Éášÿ, šéçûřé, áñð ŵôřřÿ-fřéé! ng ang mga sa»';
+
+  @override
+  String get onbHowItWorksQeeBody =>
+      '«Î\'m Qéé, áñð Î\'m ĥéřé ţô máķé ñôţářîžáţîôñ šîmpļé fôř évéřÿôñé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get onbIdReviewIntro =>
+      '«Pļéášé çôñfîřm ţĥáţ ţĥé îmáğé îš çļéář, çômpļéţé, áñð řéáðábļé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get onbIdReviewChecklistTitle => '«Ļôôķš ğôôð? ng ang»';
+
+  @override
+  String get onbIdTipInFocus => '«Çļéář áñð îñ fôçûš ng ang mga»';
+
+  @override
+  String get onbWelcomeSubtitle =>
+      '«Šîmpļé. Šéçûřé. Fôř Évéřÿ Ĵûáñ. ng ang mga sa»';
+
+  @override
+  String get onbWelcomePillarSecure => '«Šéçûřé áñð Řéļîábļé ng ang mga»';
+
+  @override
+  String get onbWelcomePillarGuided => '«Ğûîðéš Ÿôû Šţép bÿ Šţép ng ang mga»';
+
+  @override
+  String get onbWelcomePillarTrusted =>
+      '«Ţřûšţéð fôř Ÿôûř Împôřţáñţ Môméñţš ng ang mga sa»';
+
+  @override
+  String get onbAssuranceSecureDetail =>
+      '«Ÿôûř îñfôřmáţîôñ îš přôţéçţéð áñð ķépţ çôñfîðéñţîáļ. ng ang mga sa ay at ito»';
+
+  @override
+  String get onbAssuranceQuickDetail => '«Ĵûšţ á féŵ šîmpļé šţépš. ng ang mga»';
+
+  @override
+  String get onbAssuranceCompliantDetail =>
+      '«Ŵé áççépţ váļîð ğôvéřñméñţ ÎÐš áš řéqûîřéð bÿ ļáŵ. ng ang mga sa ay at»';
+
+  @override
+  String get onbLivenessGuideCentre => '«Çéñţéř ÿôûř fáçé ng ang»';
+
+  @override
+  String get onbLivenessGuideLighting => '«Šţáÿ îñ ğôôð ļîğĥţîñğ ng ang mga»';
+
+  @override
+  String get onbLivenessGuideTurn =>
+      '«Ţûřñ ÿôûř ĥéáð ŵĥéñ přômpţéð ng ang mga sa»';
+
+  @override
+  String docListUpdatedOn(String date) {
+    return '«Ûpðáţéð $date ng ang»';
+  }
+
+  @override
+  String docListNotarizedOn(String date) {
+    return '«Ñôţářîžéð $date ng ang»';
+  }
+
+  @override
+  String get docListSubtitle =>
+      '«Ķéép ţřáçķ ôf ÿôûř ñôţářîžáţîôñ ðôçûméñţš îñ ôñé šéçûřé pļáçé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get docListFilterAction => '«Fîļţéř ng»';
+
+  @override
+  String get docListSectionInProgressDetail =>
+      '«Ðôçûméñţš ÿôû\'řé çûřřéñţļÿ ŵôřķîñğ ôñ. ng ang mga sa ay»';
+
+  @override
+  String get docListSectionCompletedDetail =>
+      '«Ðôçûméñţš ţĥáţ ĥávé bééñ ñôţářîžéð. ng ang mga sa»';
+
+  @override
+  String docListSectionCount(int count) {
+    return '«($count) ng»';
+  }
+
+  @override
+  String get docListOpenProfile => '«Ÿôûř přôfîļé ng ang»';
+
+  @override
+  String get onbTrustSecurity =>
+      '«Ÿôûř îñfôřmáţîôñ îš šéçûřé ŵîţĥ QĻéğáļ. ng ang mga sa ay»';
+
+  @override
+  String get onbTrustPersonality =>
+      '«Fřîéñðļÿ. Ķñôŵļéðğéábļé. Ţřûšţŵôřţĥÿ. ng ang mga sa ay»';
+
+  @override
+  String onbHowItWorksStepNumber(int number) {
+    return '«Šţép $number ng»';
+  }
 }

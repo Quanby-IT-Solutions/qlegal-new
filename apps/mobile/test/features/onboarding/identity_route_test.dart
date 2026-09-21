@@ -114,7 +114,9 @@ void main() {
           // AC 5's gate. Screen 8 asks the server whether the provider is configured before
           // drawing anything, so a test about *reachability* has to answer it — see
           // `_AvailableIdCaptureSdk`.
-          idCaptureSdkProvider.overrideWithValue(const _AvailableIdCaptureSdk()),
+          idCaptureSdkProvider.overrideWithValue(
+            const _AvailableIdCaptureSdk(),
+          ),
         ],
         child: AnalyticsScope(
           service: AnalyticsService(

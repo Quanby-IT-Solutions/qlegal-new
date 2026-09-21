@@ -49,6 +49,17 @@ class BrandAssets {
   static const String onboardingBackdrop =
       'assets/brand/onboarding-backdrop.webp';
 
+  /// The soft wave bands behind the onboarding flow (DES-11, DES-21).
+  ///
+  /// **Authored here, unlike everything else in this class.** DES-06 and DES-10 govern the
+  /// Client's *brand* assets — the lockup and the Qee poses — which are placed exactly as
+  /// supplied and never drawn. This is page ornament in the palette's own tints: it carries
+  /// no brand geometry, so authoring it is not redrawing one.
+  ///
+  /// Vector rather than raster because it is drawn edge to edge on every screen size, and a
+  /// bitmap wave resampled to a tall device shows its banding where a path does not.
+  static const String onboardingWaves = 'assets/brand/onboarding-waves.svg';
+
   /// The backdrop's intrinsic aspect ratio, from the supplied file (1122 × 1402).
   ///
   /// Kept so the height follows the width rather than being guessed: a backdrop stretched

@@ -8,6 +8,7 @@ import 'package:mobile/core/a11y/motion_policy.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/mascot_slot.dart';
+import 'package:mobile/core/brand/page_backdrop.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/liveness.dart';
@@ -164,104 +165,94 @@ class _LivenessScreenState extends State<LivenessScreen> {
       step: 'liveness',
       index: 9,
       count: 10,
-      child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                  0,
-                ),
-                child: QStepProgressBar(
-                  currentStep: 9,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepLiveness,
-                  showStepLabel: false,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: widget.onBack,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: QFormLayout(
-                  primaryAction: QButton.primary(
-                    label: counting
-                        ? l10n.onbLivenessCountdown(_secondsLeft)
-                        : l10n.onbLivenessStart,
-                    onPressed: widget.isRunning || counting
-                        ? null
-                        : _beginReadiness,
-                    icon: Icons.videocam_outlined,
-                    disabledReason: counting
-                        ? l10n.onbLivenessReadyBody
-                        : (widget.isRunning ? l10n.shellLoadingBody : null),
-                    analyticsAction: 'start_liveness_check',
-                  ),
-                  // SF-35: one tap, and present before any failure.
-                  secondaryAction: QButton.tertiary(
-                    label: l10n.onbLivenessAssistedAction,
-                    onPressed: widget.onRequestAssistance,
-                    fullWidth: true,
-                    analyticsAction: 'request_assisted_verification',
-                  ),
-                  children: <Widget>[
-                    Text(
-                      l10n.onbLivenessTitle,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      l10n.onbLivenessIntro,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    Center(child: _FaceCircle(isActive: widget.isRunning)),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    if (step != null) ...<Widget>[
-                      // SF-18: exactly one, and in the largest type on the screen —
-                      // someone holding a phone at arm's length reads this, not the
-                      // heading.
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          _instructionFor(step),
-                          style: theme.textTheme.titleLarge,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      _ProgressDots(current: step.position),
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
-
-                    if (_failureMessage != null) ...<Widget>[
-                      _FailureNotice(message: _failureMessage!),
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
-
-                    QGuidanceSlot(
-                      title: l10n.onbLivenessAssistedTitle,
-                      message: l10n.onbLivenessAssistedBody,
-                      tone: QCardTone.tinted,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                  ],
-                ),
-              ),
-            ],
+      child: QOnboardingScaffold(
+        currentStep: 9,
+        totalSteps: 10,
+        stepLabel: l10n.onbStepLiveness,
+        onBack: widget.onBack,
+        backLabel: l10n.commonBack,
+        motifs: QBackdropArrangements.identityPair,
+        footer: QOnboardingFooter.full,
+        child: QFormLayout(
+          primaryAction: QButton.primary(
+            label: counting
+                ? l10n.onbLivenessCountdown(_secondsLeft)
+                : l10n.onbLivenessStart,
+            onPressed: widget.isRunning || counting ? null : _beginReadiness,
+            icon: Icons.videocam_outlined,
+            disabledReason: counting
+                ? l10n.onbLivenessReadyBody
+                : (widget.isRunning ? l10n.shellLoadingBody : null),
+            analyticsAction: 'start_liveness_check',
           ),
+          // SF-35: one tap, and present before any failure.
+          secondaryAction: QButton.tertiary(
+            label: l10n.onbLivenessAssistedAction,
+            onPressed: widget.onRequestAssistance,
+            fullWidth: true,
+            analyticsAction: 'request_assisted_verification',
+          ),
+          children: <Widget>[
+            Text(l10n.onbLivenessTitle, style: theme.textTheme.headlineLarge),
+            const SizedBox(height: AppSpacing.sm),
+            Text(l10n.onbLivenessIntro, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: AppSpacing.lg),
+
+            Center(child: _FaceCircle(isActive: widget.isRunning)),
+            const SizedBox(height: AppSpacing.lg),
+
+            // The three preparations, before the check starts. Shown here rather than as
+            // in-check instructions because a user reading them mid-turn has already
+            // looked away from the camera — and `_instructionFor` below is the one line
+            // SF-18 allows once it is running.
+            QPillarRow(
+              semanticsLabel: l10n.onbLivenessIntro,
+              pillars: <QPillar>[
+                QPillar(
+                  icon: QIcons.verifyIdentity,
+                  label: l10n.onbLivenessGuideCentre,
+                ),
+                QPillar(
+                  icon: QIcons.goodLighting,
+                  label: l10n.onbLivenessGuideLighting,
+                ),
+                QPillar(
+                  icon: QIcons.turnHead,
+                  label: l10n.onbLivenessGuideTurn,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.lg),
+
+            if (step != null) ...<Widget>[
+              // SF-18: exactly one, and in the largest type on the screen —
+              // someone holding a phone at arm's length reads this, not the
+              // heading.
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _instructionFor(step),
+                  style: theme.textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _ProgressDots(current: step.position),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+
+            if (_failureMessage != null) ...<Widget>[
+              _FailureNotice(message: _failureMessage!),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+
+            QGuidanceSlot(
+              title: l10n.onbLivenessAssistedTitle,
+              message: l10n.onbLivenessAssistedBody,
+              tone: QCardTone.tinted,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
         ),
       ),
     );

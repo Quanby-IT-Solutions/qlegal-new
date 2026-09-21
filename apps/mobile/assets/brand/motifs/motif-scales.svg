@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Decorative backdrop motif (DES-11). Solid single-colour shapes: the call site tints
+  them from the theme at low opacity, so no colour decision is encoded in this file.
+  Purely ornamental — classified decorative at every call site and never announced.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 72" width="80" height="72" fill="none">
+  <rect x="37" y="6" width="6" height="58" rx="3" fill="#000"/>
+  <rect x="22" y="62" width="36" height="6" rx="3" fill="#000"/>
+  <rect x="10" y="14" width="60" height="5" rx="2.5" fill="#000"/>
+  <circle cx="40" cy="8" r="6" fill="#000"/>
+  <path d="M4 20 L28 20 L16 44 Z" fill="#000"/>
+  <path d="M52 20 L76 20 L64 44 Z" fill="#000"/>
+</svg>

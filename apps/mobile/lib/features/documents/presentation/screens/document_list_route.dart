@@ -238,6 +238,11 @@ class DocumentListRoute extends ConsumerWidget {
       ),
       data: (DocumentList value) => DocumentListScreen(
         list: value,
+        // The header the reference sheet draws. **Settings, not a fifth tab** — Annex A-2's
+        // four-destination bar is binding under DES-01 and has no Profile destination, so
+        // the avatar reaches SET-1 the same way the home dashboard's gear does (`WN-059`).
+        onOpenNotifications: () => context.push(AppRoutes.notifications),
+        onOpenProfile: () => context.push(AppRoutes.settings),
         // **The refetch the tabs used to get by accident** (`WN-183`). `WN-161` keeps each
         // tab alive, which removed the rebuild that happened to refetch on every switch;
         // this is the deliberate replacement.
@@ -422,7 +427,9 @@ class DocumentListRoute extends ConsumerWidget {
     DocumentSummary document,
   ) async {
     final NavigatorState navigator = Navigator.of(context);
-    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(context);
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(
+      context,
+    );
     final String failed = context.l10n.docWithdrawFailed;
 
     try {

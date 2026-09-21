@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Decorative page backdrop for the onboarding flow (DES-11, DES-21).
+
+  Soft lavender wave bands, two foliage sprigs and a few organic blobs, drawn to sit
+  *behind* content on the lavender page. Carries no meaning, so it is classified
+  decorative at every call site and is never announced.
+
+  Not a brand asset. DES-06/DES-10 govern the Quanby Legal mark and the Qee poses —
+  both supplied by the Client and only ever placed, never drawn. This is page ornament
+  in the approved palette's own tints, which is why it may be authored here while those
+  may not. It is a companion to `onboarding-backdrop.webp`, not a replacement: that
+  file is the *supplied* foliage Qee stands on, and it still is wherever he stands.
+
+  **The tints are a contrast budget, not a taste decision (SF-06).** Text is drawn on
+  top of these shapes, so the constraint is not how a shape reads against the page — it
+  is what the shape does to the ink above it. The muted inks are the binding pair:
+  `disabledForeground` #6B6472 and `inkMuted` #5B4A69. Every value below is chosen so
+  the darker of the two still clears 4.5:1:
+
+      #F6F2FC  5.18:1    #F4EFFA  5.03:1    #F2EBF9  4.88:1
+      #F1E9F8  4.81:1    #EFE9F7  4.79:1
+
+  against the lavender page's own 5.06:1 — so the deepest shape costs about a quarter
+  of a point of headroom and never crosses the floor. An earlier draft used #E1D3EF,
+  which measured 3.98:1 and failed the identity-intro screen's contrast assertion
+  outright. **Darkening any shape here silently breaks text several screens away**;
+  re-run the ratios before changing one.
+
+  viewBox is a 390x844 portrait phone. Callers draw it with BoxFit.cover so it fills
+  taller and shorter screens without the composition changing shape.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 844" width="390" height="844" fill="none" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <!-- One sprig, reused four times at different scales and reflections. Leaves
+         alternate along a curved stem, which is what keeps it from reading as a
+         symmetrical clip-art frond. -->
+    <g id="sprig">
+      <path d="M0 0 C6 -26 10 -52 8 -78" stroke="#F1E9F8" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+      <ellipse cx="-9" cy="-13" rx="9.5" ry="5" transform="rotate(-24 -9 -13)" fill="#F2EBF9"/>
+      <ellipse cx="13" cy="-25" rx="9" ry="4.8" transform="rotate(22 13 -25)" fill="#F2EBF9"/>
+      <ellipse cx="-7" cy="-39" rx="8.5" ry="4.5" transform="rotate(-28 -7 -39)" fill="#F1E9F8"/>
+      <ellipse cx="12" cy="-52" rx="8" ry="4.2" transform="rotate(26 12 -52)" fill="#F1E9F8"/>
+      <ellipse cx="-4" cy="-64" rx="7" ry="3.8" transform="rotate(-32 -4 -64)" fill="#F2EBF9"/>
+      <ellipse cx="8" cy="-76" rx="6" ry="3.2" transform="rotate(18 8 -76)" fill="#F2EBF9"/>
+    </g>
+  </defs>
+
+  <g>
+    <!-- Upper-right sweep: a wide, shallow arc entering from the right edge. -->
+    <path d="M390 96 C330 120 300 176 306 236 C312 296 356 330 390 336 Z" fill="#F4EFFA"/>
+    <path d="M390 150 C346 168 322 208 328 252 C333 292 362 318 390 326 Z" fill="#F1E9F8"/>
+
+    <!-- Scattered soft discs, largest high-left, smallest low-right. They break the
+         horizontal banding so the page does not read as three stripes. -->
+    <circle cx="44" cy="196" r="58" fill="#F6F2FC"/>
+    <circle cx="336" cy="452" r="40" fill="#F6F2FC"/>
+    <circle cx="70" cy="560" r="26" fill="#F4EFFA"/>
+
+    <!-- Mid-left soft blob, low and wide so it never crowds the reading column. -->
+    <path d="M0 330 C46 318 88 344 104 386 C120 428 100 474 58 492 C30 504 0 500 0 500 Z" fill="#F4EFFA"/>
+
+    <!-- Bottom bands: three stacked waves, deepening towards the foot of the page. -->
+    <path d="M0 636 C78 606 140 648 204 664 C276 682 330 654 390 630 L390 844 L0 844 Z" fill="#F4EFFA"/>
+
+    <!-- Foliage rising out of the first band, before the deeper two are drawn over its
+         feet — so the sprigs grow *from* the waves rather than sitting on them. -->
+    <use href="#sprig" x="34" y="742" transform="translate(0,0) scale(1)"/>
+    <use href="#sprig" x="-74" y="728" transform="scale(-1,1)"/>
+    <use href="#sprig" x="352" y="752" transform="scale(0.78) translate(99,214)"/>
+    <use href="#sprig" x="-338" y="736" transform="scale(-0.86,0.86) translate(-56,131)"/>
+
+    <path d="M0 700 C72 676 132 712 198 726 C268 740 330 716 390 694 L390 844 L0 844 Z" fill="#F2EBF9"/>
+    <path d="M0 772 C84 752 146 784 216 792 C282 800 336 784 390 766 L390 844 L0 844 Z" fill="#EFE9F7"/>
+  </g>
+</svg>

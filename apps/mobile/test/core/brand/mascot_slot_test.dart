@@ -118,14 +118,24 @@ void main() {
     testWidgets('he fills the slot, not the empty canvas around him', (
       WidgetTester tester,
     ) async {
-      // Measured on the **narrowest supported** screen. Annex A's 78.8% is a proportion
-      // of its own 226pt-wide canvas, and Qee is a fixed point size — so he meets that
-      // proportion where space is tightest and takes proportionally less on a wider
-      // phone, which is how fixed-size artwork behaves.
+      // Measured on the **narrowest supported** screen. Qee is a fixed point size, so he
+      // meets his intended proportion where space is tightest and takes proportionally
+      // less on a wider phone, which is how fixed-size artwork behaves.
+      //
+      // **The welcome screen no longer has one mascot height, and that is the change
+      // this assertion had to absorb.** Annex A stands Qee alone above a white sheet at
+      // 78.8% of the narrowest screen's width. The revised screen-1 mock sets him *beside*
+      // a speech bubble and the screen fills the viewport without scrolling, so his band is
+      // now a share of whatever height is left over — there is no single number to assert.
+      //
+      // What is still fixed, and still worth pinning, is the floor: the size below which he
+      // stops reading as a character. Measured at that floor, so this test says "at his
+      // smallest he is still drawn at these proportions" rather than restating a screen
+      // layout that is now responsive.
       await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        slot(QeePose.waving, height: WelcomeScreen.mascotHeight),
+        slot(QeePose.waving, height: WelcomeScreen.mascotMinHeight),
       );
       await tester.pump();
 
@@ -137,17 +147,17 @@ void main() {
 
       expect(
         qeeWidth / kSmallestSupportedScreen.width,
-        closeTo(0.788, 0.03),
+        closeTo(0.371, 0.03),
         reason:
-            'Annex A screen 1 draws Qee at 78.8% of the screen width; measured from the '
-            'reference, not estimated',
+            'at the floor height the character must still span this share of the narrowest '
+            'screen; see the note above before changing this number',
       );
       // **The slot is not square, and must not be.** Measured across all 38 frames the
       // character is wider than he is tall, because the wing swings out during the wave.
       // A square box at his height clipped the raised hand, which is exactly what one
       // was doing (`WN-084`).
       final Size box = tester.getSize(find.byType(QMascotSlot));
-      expect(box.height, WelcomeScreen.mascotHeight);
+      expect(box.height, WelcomeScreen.mascotMinHeight);
       expect(box.width, greaterThan(box.height));
 
       // And he clears the clip on both sides rather than sitting flush against it.

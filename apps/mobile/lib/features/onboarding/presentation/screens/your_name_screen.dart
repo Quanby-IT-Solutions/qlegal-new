@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/mascot_slot.dart';
+import 'package:mobile/core/brand/page_backdrop.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/name_validation.dart';
@@ -214,174 +215,142 @@ class _YourNameScreenState extends State<YourNameScreen> {
       step: 'your_name',
       index: 4,
       count: 10,
-      child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                  0,
-                ),
-                child: QStepProgressBar(
-                  currentStep: 4,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepYourName,
-                  showStepLabel: false,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: widget.onBack,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: QFormLayout(
-                  primaryAction: QButton.primary(
-                    label: l10n.onbContinueAction,
-                    onPressed: _submit,
-                    icon: Icons.arrow_forward,
-                    analyticsAction: 'continue_from_your_name',
-                  ),
-                  children: <Widget>[
-                    Text(
-                      l10n.onbYourNameTitle,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      l10n.onbYourNameIntro,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const Center(
-                      child: QMascotSlot(
-                        pose: QeePose.writing,
-                        height: YourNameScreen.mascotHeight,
-                        semantics: QImageSemantics.decorative(),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    // **The shortcut, offered before the work.** A user whose account is
-                    // on Google has already told Google their name and proved their
-                    // address, so taking it here skips this screen, ONB-5 and ONB-6 rather
-                    // than asking them to type what the app is about to be handed.
-                    //
-                    // Above the fields, not below: an offer to avoid a form is only useful
-                    // before the form has been filled in.
-                    if (widget.onUseGoogle != null) ...<Widget>[
-                      // Google's own button, used as supplied — see `GoogleSignInButton`.
-                      Center(
-                        child: GoogleSignInButton(
-                          onPressed: widget.isGoogleBusy
-                              ? null
-                              : widget.onUseGoogle,
-                          isLoading: widget.isGoogleBusy,
-                          semanticLabel: l10n.onbUseGoogleAction,
-                          loadingLabel: l10n.shellLoadingLabel,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        l10n.onbUseGoogleHint,
-                        style: theme.textTheme.bodySmall,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
-
-                    // Single column (DES-22, SF-12). Names are not a two-column form.
-                    QTextField(
-                      label: l10n.onbFirstNameLabel,
-                      hintText: l10n.onbFirstNameHint,
-                      controller: _first,
-                      focusNode: _firstFocus,
-                      errorText: _messageFor(_firstProblem, isFirst: true),
-                      // **`TextInputType.name` is the wrong type on iOS, and it takes the
-                      // line below down with it.** Flutter maps it to
-                      // `UIKeyboardType.namePhonePad` — a digits-first pad meant for a
-                      // contact's name *or phone number* — so all four name fields opened
-                      // on a number pad. The SDK also states that type "does not support
-                      // auto-capitalization", which silently voids the
-                      // `TextCapitalization.words` directly beneath it.
-                      //
-                      // Android was fine, which is why it survived review: there the same
-                      // constant maps to `TYPE_TEXT_VARIATION_PERSON_NAME`. Observed on an
-                      // iOS 26.5 simulator while walking `QA-ONB-2`; the screen belongs to
-                      // `QA-ONB-1`. `.text` costs only Android's person-name hint.
-                      keyboardType: TextInputType.text,
-                      textCapitalization: TextCapitalization.words,
-                      // Autocorrect rewrites surnames it does not recognise, and this one
-                      // goes on a notarial record (AC 2).
-                      autocorrect: false,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const <String>[AutofillHints.givenName],
-                      onSubmitted: (_) => _lastFocus.requestFocus(),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    // **Optional, and the web app asks for it** (`WN-100`). A middle name
-                    // is part of a Philippine legal name and appears on the ID this flow
-                    // goes on to check, so collecting it on one client and not the other
-                    // produced two different records for the same person.
-                    QTextField(
-                      label: l10n.onbMiddleNameLabel,
-                      hintText: l10n.onbMiddleNameHint,
-                      controller: _middle,
-                      errorText: _optionalMessage(_middleProblem),
-                      keyboardType: TextInputType.text,
-                      textCapitalization: TextCapitalization.words,
-                      autocorrect: false,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const <String>[AutofillHints.middleName],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    QTextField(
-                      label: l10n.onbLastNameLabel,
-                      hintText: l10n.onbLastNameHint,
-                      controller: _last,
-                      focusNode: _lastFocus,
-                      errorText: _messageFor(_lastProblem, isFirst: false),
-                      keyboardType: TextInputType.text,
-                      textCapitalization: TextCapitalization.words,
-                      autocorrect: false,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const <String>[AutofillHints.familyName],
-                      onSubmitted: (_) => _submit(),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    QTextField(
-                      label: l10n.onbSuffixLabel,
-                      hintText: l10n.onbSuffixHint,
-                      controller: _suffix,
-                      errorText: _optionalMessage(_suffixProblem),
-                      keyboardType: TextInputType.text,
-                      textCapitalization: TextCapitalization.words,
-                      autocorrect: false,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const <String>[AutofillHints.nameSuffix],
-                      onSubmitted: (_) => _submit(),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    // AC 5 — said before the user is asked to prove it, not after.
-                    QGuidanceSlot(
-                      message: l10n.onbNameLegalNote,
-                      tone: QCardTone.tinted,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                  ],
-                ),
-              ),
-            ],
+      child: QOnboardingScaffold(
+        currentStep: 4,
+        totalSteps: 10,
+        stepLabel: l10n.onbStepYourName,
+        onBack: widget.onBack,
+        backLabel: l10n.commonBack,
+        motifs: QBackdropArrangements.documentPair,
+        footer: QOnboardingFooter.none,
+        child: QFormLayout(
+          primaryAction: QButton.primary(
+            label: l10n.onbContinueAction,
+            onPressed: _submit,
+            icon: Icons.arrow_forward,
+            iconSide: QButtonIconSide.trailing,
+            analyticsAction: 'continue_from_your_name',
           ),
+          children: <Widget>[
+            Text(l10n.onbYourNameTitle, style: theme.textTheme.headlineLarge),
+            const SizedBox(height: AppSpacing.sm),
+            Text(l10n.onbYourNameIntro, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: AppSpacing.lg),
+            const Center(
+              child: QMascotSlot(
+                pose: QeePose.writing,
+                height: YourNameScreen.mascotHeight,
+                semantics: QImageSemantics.decorative(),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+
+            // **The shortcut, offered before the work.** A user whose account is
+            // on Google has already told Google their name and proved their
+            // address, so taking it here skips this screen, ONB-5 and ONB-6 rather
+            // than asking them to type what the app is about to be handed.
+            //
+            // Above the fields, not below: an offer to avoid a form is only useful
+            // before the form has been filled in.
+            if (widget.onUseGoogle != null) ...<Widget>[
+              // Google's own button, used as supplied — see `GoogleSignInButton`.
+              Center(
+                child: GoogleSignInButton(
+                  onPressed: widget.isGoogleBusy ? null : widget.onUseGoogle,
+                  isLoading: widget.isGoogleBusy,
+                  semanticLabel: l10n.onbUseGoogleAction,
+                  loadingLabel: l10n.shellLoadingLabel,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                l10n.onbUseGoogleHint,
+                style: theme.textTheme.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+
+            // Single column (DES-22, SF-12). Names are not a two-column form.
+            QTextField(
+              label: l10n.onbFirstNameLabel,
+              hintText: l10n.onbFirstNameHint,
+              controller: _first,
+              focusNode: _firstFocus,
+              errorText: _messageFor(_firstProblem, isFirst: true),
+              // **`TextInputType.name` is the wrong type on iOS, and it takes the
+              // line below down with it.** Flutter maps it to
+              // `UIKeyboardType.namePhonePad` — a digits-first pad meant for a
+              // contact's name *or phone number* — so all four name fields opened
+              // on a number pad. The SDK also states that type "does not support
+              // auto-capitalization", which silently voids the
+              // `TextCapitalization.words` directly beneath it.
+              //
+              // Android was fine, which is why it survived review: there the same
+              // constant maps to `TYPE_TEXT_VARIATION_PERSON_NAME`. Observed on an
+              // iOS 26.5 simulator while walking `QA-ONB-2`; the screen belongs to
+              // `QA-ONB-1`. `.text` costs only Android's person-name hint.
+              keyboardType: TextInputType.text,
+              textCapitalization: TextCapitalization.words,
+              // Autocorrect rewrites surnames it does not recognise, and this one
+              // goes on a notarial record (AC 2).
+              autocorrect: false,
+              textInputAction: TextInputAction.next,
+              autofillHints: const <String>[AutofillHints.givenName],
+              onSubmitted: (_) => _lastFocus.requestFocus(),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            // **Optional, and the web app asks for it** (`WN-100`). A middle name
+            // is part of a Philippine legal name and appears on the ID this flow
+            // goes on to check, so collecting it on one client and not the other
+            // produced two different records for the same person.
+            QTextField(
+              label: l10n.onbMiddleNameLabel,
+              hintText: l10n.onbMiddleNameHint,
+              controller: _middle,
+              errorText: _optionalMessage(_middleProblem),
+              keyboardType: TextInputType.text,
+              textCapitalization: TextCapitalization.words,
+              autocorrect: false,
+              textInputAction: TextInputAction.next,
+              autofillHints: const <String>[AutofillHints.middleName],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            QTextField(
+              label: l10n.onbLastNameLabel,
+              hintText: l10n.onbLastNameHint,
+              controller: _last,
+              focusNode: _lastFocus,
+              errorText: _messageFor(_lastProblem, isFirst: false),
+              keyboardType: TextInputType.text,
+              textCapitalization: TextCapitalization.words,
+              autocorrect: false,
+              textInputAction: TextInputAction.done,
+              autofillHints: const <String>[AutofillHints.familyName],
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            QTextField(
+              label: l10n.onbSuffixLabel,
+              hintText: l10n.onbSuffixHint,
+              controller: _suffix,
+              errorText: _optionalMessage(_suffixProblem),
+              keyboardType: TextInputType.text,
+              textCapitalization: TextCapitalization.words,
+              autocorrect: false,
+              textInputAction: TextInputAction.done,
+              autofillHints: const <String>[AutofillHints.nameSuffix],
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            // AC 5 — said before the user is asked to prove it, not after.
+            QGuidanceSlot(
+              message: l10n.onbNameLegalNote,
+              tone: QCardTone.tinted,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
         ),
       ),
     );

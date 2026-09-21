@@ -1,11 +1,10 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/brand/mascot_slot.dart';
+import 'package:mobile/core/brand/page_backdrop.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -16,21 +15,32 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// things and no more: says whose app this is, says what it is for, introduces the guide,
 /// and offers **one** primary action (FR-GEN-01, SF-12).
 ///
+/// **It fits on one screen, and that is a requirement rather than a nicety.** This is the
+/// first thing a user sees, and the two actions it exists to offer must both be visible
+/// without discovering that the page moves. So the body does not scroll at the default
+/// text size: the mascot band absorbs whatever space is left over, and scrolling appears
+/// only once the text is scaled past the point where everything can fit — which is SF-03's
+/// reflow-and-scroll arriving when it is needed instead of always.
+///
 /// **No OS permission is requested here (SEC-10).** Nothing on this screen touches the
 /// camera, the photo library, notifications or location, and a test asserts that no
 /// permission channel is invoked while it is mounted — because the requirement is about
 /// what a first launch *does*, not about what its widgets are named.
 ///
-/// **Two things are pending and neither is faked.** Qee's artwork is open item #13, so
-/// [QMascotSlot] reserves the space and draws nothing (`WN-025`); and DES-07's clear space
-/// is `[TO BE CONFIRMED]`, so the lockup is spaced with ordinary FND-1 tokens rather than
-/// an invented brand value.
+/// **DES-07's clear space is still `[TO BE CONFIRMED]`**, so the lockup is spaced with
+/// ordinary FND-1 tokens rather than an invented brand value.
+///
+/// **The reassurance line stays cut.** `onbWelcomeReassurance` — "You don't need to be
+/// tech-savvy…" — is still in the catalogue and is deliberately not rendered: it was cut
+/// at the Client's request. A later mock reinstated it visually; a mock is not the
+/// instruction that removed it.
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({
     super.key,
     required this.onGetStarted,
     required this.onSignIn,
     this.showSignIn = true,
+    this.languageControl,
   });
 
   /// The single primary action. ONB-2 is where it leads.
@@ -49,209 +59,340 @@ class WelcomeScreen extends StatelessWidget {
   /// it from a flag that cannot answer the question (`WN-082`).
   final bool showSignIn;
 
-  /// Where Annex A puts Qee: roughly a third of the sheet, between the tagline and the
-  /// guidance card. Reserved now, filled when the pack lands.
-  /// How tall Qee stands on screen 1.
+  /// The language control drawn opposite the lockup — `QLanguageChip` in the app.
   ///
-  /// From Annex A: the owl spans 78.8% of the screen's width there. Across all 38 frames
-  /// he occupies 58.3% of the frame width and 97.0% of its height, so a character that
-  /// wide stands this tall — the slot scales the frame until he fills it and clips the
-  /// empty margins either side (`WN-084`).
-  static const double mascotHeight = 278;
+  /// **Injected rather than built here, and the reason is a constraint this screen has
+  /// always had.** Welcome is reachable with no `ProviderScope` above it: it is the first
+  /// route, it is rendered by the snapshot harness, and its own tests pump it bare. A
+  /// `ConsumerWidget` placed directly in the tree turns that into a thrown provider error
+  /// — which Flutter renders as an `ErrorWidget` that expands to fill, so the failure
+  /// arrives as a 99,452-pixel overflow rather than as anything naming providers.
+  ///
+  /// So the screen stays provider-free and the route supplies the control, which is the
+  /// same division `LanguageScreen` already uses: it takes `nameOf` and `onSelect` rather
+  /// than reading the locale engine itself.
+  ///
+  /// Null draws no control and the header closes up around it.
+  final Widget? languageControl;
 
   /// The lockup's rendered height on this screen.
   ///
-  /// A screen-level layout decision rather than an FND-1 token, because it is Annex A
-  /// screen 1's proportion and not a value other screens inherit. **Not** DES-07's
-  /// minimum reproduction size, which is `[TO BE CONFIRMED]` — this is comfortably above
-  /// any plausible minimum, and when the guidelines arrive the constraint lands in
+  /// A screen-level layout decision rather than an FND-1 token, because it is this
+  /// screen's own proportion and not a value others inherit. **Not** DES-07's minimum
+  /// reproduction size, which is `[TO BE CONFIRMED]` — this is comfortably above any
+  /// plausible minimum, and when the guidelines arrive the constraint lands in
   /// `QBrandLockup` where it can be enforced once.
-  static const double lockupHeight = 72;
+  static const double lockupHeight = 56;
 
-  /// How tall the white sheet is, in points.
+  /// How wide Qee is drawn, as a fraction of the reading column.
   ///
-  /// **Points, not a fraction of the screen.** What the sheet has to accommodate is its
-  /// pinned action, and that is a constant: `QFormLayout` stops pinning once the action
-  /// needs more than 60% of the viewport, which puts a hard floor near 293pt whatever the
-  /// screen height. A fraction met that floor on a small phone and then oversized the
-  /// sheet on a tall one — 371pt of mostly empty space on a 844pt screen.
-  static const double sheetHeight = 300;
-
-  /// The most of a short screen the sheet may take, so Qee is never squeezed out entirely.
-  static const double sheetMaxFraction = 0.55;
-
-  /// How far the sheet overlaps Qee's feet.
+  /// **Measured off the reference sheet rather than chosen.** He spans 52% of the screen
+  /// there, with the bubble taking 37% beside him. The fraction is what matters rather
+  /// than a point size: the pair keeps its proportions on a 360pt phone and a 430pt one.
   ///
-  /// Annex A tucks them behind the card rather than resting them on its edge. Measured
-  /// from the sheet's top rather than expressed as a screen fraction, so the overlap is
-  /// the same on every phone instead of drifting with the height.
-  static const double mascotOverlap = 40;
+  /// It is also a *cap*, not a target. `QMascotSlot` wants roughly 1.32× his height in
+  /// width so the wave never meets the clip, which at this band's height would take the
+  /// whole column and leave the bubble nothing. Constraining the width trims a little from
+  /// the extremes of the wave; the alternative was a bubble 12pt wide.
+  static const double mascotWidthFraction = 0.52;
+
+  /// The share of the body the mascot band takes when there is space to spare.
+  ///
+  /// The reference gives Qee and his bubble a third of the screen. This is a little under
+  /// that, because the slack `spaceBetween` distributes lands as air either side of him —
+  /// so the band *reads* as the reference's third while leaving the fixed content enough
+  /// room to fit before scrolling starts.
+  static const double mascotHeightFraction = 0.3;
+
+  /// The band never collapses below this, even on the shortest supported screen.
+  ///
+  /// Below roughly this height he stops reading as a character and starts reading as a
+  /// smudge beside a speech bubble, at which point the bubble has no one to belong to.
+  static const double mascotMinHeight = 132;
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    final Size screen = MediaQuery.sizeOf(context);
-    final double sheet = math.min(
-      sheetHeight,
-      screen.height * sheetMaxFraction,
-    );
 
     return QAnalyticsStep(
       flow: 'onboarding',
       step: 'welcome',
       index: 1,
       count: 10,
-      child: Scaffold(
-        // **A backdrop with a sheet over it, not a column of blocks.** Annex A screen 1
-        // stands Qee large and centred on the page and lays the white card over his feet;
-        // stacking them is what makes that overlap possible at all, and what lets him be
-        // drawn at the size the design draws him rather than at whatever a column has
-        // left over.
-        body: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            // The foliage backdrop, standing Qee on its plinth (DES-11, decorative).
+      child: QOnboardingScaffold(
+        // **No step indicator, and this is the deviation worth arguing about.** The
+        // reference sheet for screen 1 draws none, and reproducing the sheet is the
+        // instruction. SF-20 and FR-GEN-02 ask for a visible indicator on every step, so
+        // this is a conflict rather than a tidy-up, and it belongs in front of whoever
+        // owns DES-01 sign-off. Restoring it is passing `currentStep: 1, totalSteps: 10,
+        // stepLabel: l10n.onbStepWelcome` here and nothing else.
+        showLockup: false,
+        motifs: QBackdropArrangements.documentPair,
+        footer: QOnboardingFooter.full,
+        // **The two actions are pinned, not scrolled to.** The reference sheet sets them
+        // at the foot of the screen, and a first-time user must be able to see both without
+        // discovering that the page moves. Pinning also keeps ONB1-T11 true: FND-4's help
+        // pill floats over the bottom-right of every route, and a bottom action that scrolls
+        // is one that can end up underneath it.
+        bottomBar: _Actions(
+          onGetStarted: onGetStarted,
+          onSignIn: showSignIn ? onSignIn : null,
+        ),
+        child: _Body(
+          lockupHeight: lockupHeight,
+          appTitle: l10n.appTitle,
+          languageControl: languageControl,
+        ),
+      ),
+    );
+  }
+}
+
+/// The body, laid out to fill the viewport exactly at the default text size.
+class _Body extends StatelessWidget {
+  const _Body({
+    required this.lockupHeight,
+    required this.appTitle,
+    required this.languageControl,
+  });
+
+  final double lockupHeight;
+  final String appTitle;
+  final Widget? languageControl;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    final List<Widget> above = <Widget>[
+      _Header(
+        lockupHeight: lockupHeight,
+        appTitle: appTitle,
+        languageControl: languageControl,
+      ),
+      const SizedBox(height: AppSpacing.lg),
+      Text(
+        l10n.appTagline,
+        style: theme.textTheme.headlineLarge,
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      Text(
+        l10n.onbWelcomeSubtitle,
+        style: theme.textTheme.titleMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+        textAlign: TextAlign.center,
+      ),
+    ];
+
+    final List<Widget> below = <Widget>[
+      QPillarRow(
+        semanticsLabel: l10n.appTagline,
+        pillars: <QPillar>[
+          QPillar(
+            icon: QIcons.securePrivate,
+            label: l10n.onbWelcomePillarSecure,
+          ),
+          QPillar(icon: QIcons.meetNotary, label: l10n.onbWelcomePillarGuided),
+          QPillar(
+            icon: QIcons.legallyCompliant,
+            label: l10n.onbWelcomePillarTrusted,
+          ),
+        ],
+      ),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppLayout.pageGutter),
+      child: QReadableWidth(
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double viewport = constraints.maxHeight;
+            final double band =
+                viewport * WelcomeScreen.mascotHeightFraction <
+                    WelcomeScreen.mascotMinHeight
+                ? WelcomeScreen.mascotMinHeight
+                : viewport * WelcomeScreen.mascotHeightFraction;
+
+            // **Fills the viewport when the content fits, and scrolls when it does not —
+            // decided by the content itself rather than by a guess about text size.**
             //
-            // Bottom-anchored to the same line as his feet rather than to the screen, so
-            // the plinth meets them on every device instead of drifting with the height.
-            // First in the stack: everything else is drawn over it.
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: sheet - mascotOverlap,
-              child: ExcludeSemantics(
-                child: Image.asset(
-                  BrandAssets.onboardingBackdrop,
-                  fit: BoxFit.fitWidth,
-                  excludeFromSemantics: true,
+            // The `ConstrainedBox` floor is the whole mechanism: a `Column` sized to its
+            // children is then *constrained* to at least the viewport, so when the content
+            // is shorter the column is stretched to exactly fill and `spaceBetween` hands
+            // the difference to the gaps around Qee. When the content is taller — a longer
+            // locale, an accessibility text size, a short handset — the column keeps its
+            // natural height and the scroll view does what SF-03 asks. One layout, both
+            // behaviours, and no threshold to get wrong.
+            //
+            // **Deliberately not `IntrinsicHeight` + `Expanded`**, which is the usual
+            // spelling of this idea. `QPillarRow` measures its own children with a nested
+            // `IntrinsicHeight`, and the two together under-reported the wrapped height of
+            // a pillar label — overflowing the column by 97 points on a 320-wide screen
+            // while reporting no error anywhere near the cause.
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: viewport),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  // The slack goes into the air around the mascot, never between two
+                  // controls, where it would break the SF-11 rhythm the buttons rely on.
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: above,
+                    ),
+                    _MascotBand(height: band),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: below,
+                    ),
+                  ],
                 ),
               ),
-            ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
 
-            SafeArea(
-              bottom: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  const SizedBox(height: AppSpacing.xl),
-                  // DES-06: the supplied lockup, unrecoloured. Informative rather than
-                  // decorative — on first launch this is how the user learns whose app
-                  // they have opened, which is information and not ornament (DES-11).
-                  QBrandLockup(
-                    height: lockupHeight,
-                    semantics: QImageSemantics.informative(l10n.appTitle),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Padding(
-                    padding: AppLayout.pagePadding,
-                    child: Text(
-                      l10n.appTagline,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: theme.colorScheme.primary,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+/// The two actions, pinned at the foot of the screen.
+class _Actions extends StatelessWidget {
+  const _Actions({required this.onGetStarted, required this.onSignIn});
 
-            // Qee, at the size Annex A draws him, standing on the sheet's top edge with
-            // his feet tucked behind it. Positioned against the sheet rather than placed
-            // in the column, so a long tagline at 200% cannot squeeze him and the overlap
-            // holds on every screen.
-            Positioned(
-              left: 0,
-              right: 0,
-              top: screen.height - sheet + mascotOverlap - mascotHeight,
-              child: const Center(
-                child: QMascotSlot(
-                  pose: QeePose.waving,
-                  height: mascotHeight,
-                  semantics: QImageSemantics.decorative(),
-                ),
-              ),
-            ),
+  final VoidCallback onGetStarted;
+  final VoidCallback? onSignIn;
 
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: SizedBox(
-                height: sheet,
-                width: double.infinity,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    // `colorScheme.surface` is the **page** — lavender. White is
-                    // `surfaceContainerLowest`, which is what `QCard` paints for
-                    // `QCardTone.surface`; using `surface` here painted lavender on
-                    // lavender and the sheet simply vanished.
-                    color: theme.colorScheme.surfaceContainerLowest,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(AppRadius.xl),
-                    ),
-                    // Lifted off the page the same way every other card is, so the sheet
-                    // reads as sitting over Qee rather than as a change of background.
-                    boxShadow: AppShadow.card(theme.colorScheme.shadow),
-                  ),
-                  // The sheet keeps `QFormLayout`, so the primary action stays pinned and
-                  // still clears FND-4's floating support affordance — the guarantee
-                  // ONB1-T11 asserts. Its content scrolls **inside** the sheet, which is
-                  // what keeps 200% text on screen instead of pushing the button off it.
-                  child: QFormLayout(
-                    primaryAction: QButton.primary(
-                      label: l10n.onbWelcomeAction,
-                      onPressed: onGetStarted,
-                      icon: Icons.arrow_forward,
-                      analyticsAction: 'start_onboarding',
-                    ),
-                    secondaryAction: showSignIn
-                        // AC 4: subordinate in *weight*, full size in *target*. SF-10 does
-                        // not shrink for secondary actions, and a returning user who
-                        // cannot hit the sign-in link is one who makes a second account.
-                        ? Semantics(
-                            container: true,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Text(
-                                  l10n.onbWelcomeSignInPrompt,
-                                  style: theme.textTheme.bodySmall,
-                                  textAlign: TextAlign.center,
-                                ),
-                                QButton.tertiary(
-                                  label: l10n.onbWelcomeSignInAction,
-                                  onPressed: onSignIn,
-                                  fullWidth: true,
-                                  analyticsAction: 'sign_in_from_welcome',
-                                ),
-                              ],
-                            ),
-                          )
-                        : null,
-                    children: <Widget>[
-                      Text(
-                        l10n.onbWelcomeGreeting,
-                        style: theme.textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        l10n.onbWelcomeIntro,
-                        style: theme.textTheme.bodyLarge,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      QStepProgressBar(
-                        currentStep: 1,
-                        totalSteps: 10,
-                        stepLabel: l10n.onbStepWelcome,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppLayout.pageGutter,
+        AppSpacing.md,
+        AppLayout.pageGutter,
+        0,
+      ),
+      child: QReadableWidth(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            QButton.primary(
+              label: l10n.onbWelcomeAction,
+              onPressed: onGetStarted,
+              icon: Icons.arrow_forward,
+              iconSide: QButtonIconSide.trailing,
+              analyticsAction: 'start_onboarding',
             ),
+            if (onSignIn != null) ...<Widget>[
+              const SizedBox(height: AppSizing.minNeighbourSpacing),
+              // **Outlined, not a text link.** AC 4 asks for an entry subordinate *in
+              // weight* to the primary, which an outlined button beside a filled one is;
+              // it does not name a variant. The reference sheet draws two buttons of equal
+              // size and unequal weight, and a returning user who cannot find the way back
+              // to their own account is the failure AC 4 names.
+              QButton.secondary(
+                label: l10n.onbWelcomeSignInAction,
+                onPressed: onSignIn,
+                analyticsAction: 'sign_in_from_welcome',
+              ),
+            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Qee and his bubble, sized to the band they are given.
+class _MascotBand extends StatelessWidget {
+  const _MascotBand({required this.height});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+
+    // **A floor, not a fixed height.** Forcing the band to exactly [height] made the row
+    // overflow wherever the bubble needed more than Qee did — a narrow screen, a longer
+    // locale, a larger text size — and the error named a `RenderFlex` three widgets away
+    // from the cause. The mascot is still drawn at [height]; the *row* is free to grow
+    // past it when the words beside him need the room.
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: height),
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          return QMascotWithSpeech(
+            mascot: SizedBox(
+              // Capped rather than natural — see `mascotWidthFraction`. Without this the
+              // slot asks for roughly 1.32× its height and the bubble gets what is left.
+              width: constraints.maxWidth * WelcomeScreen.mascotWidthFraction,
+              child: QMascotSlot(
+                pose: QeePose.waving,
+                height: height,
+                semantics: const QImageSemantics.decorative(),
+              ),
+            ),
+            title: l10n.onbWelcomeGreeting,
+            message: l10n.onbWelcomeIntro,
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The lockup, and the language control opposite it.
+///
+/// **A row of two, which DES-22 allows.** The single-column rule prohibits multi-column
+/// arrangements of *interactive content*; this is a brand mark beside one control, which
+/// is the ordinary shape of a header and not a column layout to navigate.
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.lockupHeight,
+    required this.appTitle,
+    this.languageControl,
+  });
+
+  final double lockupHeight;
+  final String appTitle;
+  final Widget? languageControl;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        Flexible(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: QBrandLockup(
+              height: lockupHeight,
+              // DES-06: the supplied lockup, unrecoloured. Informative rather than
+              // decorative — on first launch this is how the user learns whose app they
+              // have opened, which is information and not ornament (DES-11).
+              semantics: QImageSemantics.informative(appTitle),
+            ),
+          ),
+        ),
+        // No control, no gap: the spacer is part of the control rather than a fixture the
+        // header holds open for one that may not be there.
+        if (languageControl != null) ...<Widget>[
+          const SizedBox(width: AppSpacing.sm),
+          languageControl!,
+        ],
+      ],
     );
   }
 }

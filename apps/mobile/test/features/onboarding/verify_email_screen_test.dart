@@ -231,7 +231,8 @@ void main() {
       expect(
         tester.getTopLeft(find.byType(QTextField)).dy,
         lessThan(tester.getTopLeft(find.byType(QGuidanceSlot)).dy),
-        reason: 'the way through the screen must come before the advice about it',
+        reason:
+            'the way through the screen must come before the advice about it',
       );
 
       await tester.pumpWidget(const SizedBox.shrink());

@@ -79,8 +79,9 @@ class _ServerLikeTheRealOne implements HttpClientAdapter {
       return _json('{"uploadId":"$id","receivedBytes":0}');
     }
 
-    final String id = path.split('/').lastWhere((String s) => s.startsWith('up-'),
-        orElse: () => '');
+    final String id = path
+        .split('/')
+        .lastWhere((String s) => s.startsWith('up-'), orElse: () => '');
 
     if (options.method == 'GET') {
       statusAsked++;
@@ -97,8 +98,10 @@ class _ServerLikeTheRealOne implements HttpClientAdapter {
           requestOptions: options,
         );
       }
-      return _json('{"uploadId":"$id","receivedBytes":'
-          '${fragments[id]?.length ?? 0},"totalBytes":0}');
+      return _json(
+        '{"uploadId":"$id","receivedBytes":'
+        '${fragments[id]?.length ?? 0},"totalBytes":0}',
+      );
     }
 
     if (options.method == 'PATCH') {
@@ -133,9 +136,13 @@ class _ServerLikeTheRealOne implements HttpClientAdapter {
   }
 
   static ResponseBody _json(String body, {int status = 200}) =>
-      ResponseBody.fromString(body, status, headers: <String, List<String>>{
-        Headers.contentTypeHeader: <String>[Headers.jsonContentType],
-      });
+      ResponseBody.fromString(
+        body,
+        status,
+        headers: <String, List<String>>{
+          Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+        },
+      );
 }
 
 /// The app's own Dio, so a 404 arrives as `FailureKind.notFound` rather than a bare
@@ -183,22 +190,17 @@ void main() {
   group('DOC1-T08 — an interrupted upload continues across the retry (AC3)', () {
     test('the second attempt sends only the bytes the first did not', () async {
       // Drops after the first chunk has landed, exactly as a network blip does.
-      final _ServerLikeTheRealOne server =
-          _ServerLikeTheRealOne(dropOnAppend: 2);
+      final _ServerLikeTheRealOne server = _ServerLikeTheRealOne(
+        dropOnAppend: 2,
+      );
       final UploadManager manager = UploadManager(
-        uploader: ResumableDocumentUploader(
-          Dio()..httpClientAdapter = server,
-        ),
+        uploader: ResumableDocumentUploader(Dio()..httpClientAdapter = server),
         connectivity: ConnectivityMonitor(probe: const _AlwaysOnline()),
       );
       addTearDown(manager.dispose);
 
       await manager.enqueue(
-        UploadTask(
-          id: '1',
-          displayName: 'deed.pdf',
-          totalBytes: source.length,
-        ),
+        UploadTask(id: '1', displayName: 'deed.pdf', totalBytes: source.length),
         path: document.path,
         mimeType: 'application/pdf',
       );

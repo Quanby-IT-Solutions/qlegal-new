@@ -38,6 +38,18 @@ extension QButtonVariantAnalytics on QButtonVariant {
 ///
 /// Every user-visible string is a required parameter. Nothing here defaults copy, so
 /// LOC-1 lands into a surface with zero embedded strings to retrofit (NFR-LOC-01).
+/// Which side of the label a button's icon sits on.
+enum QButtonIconSide {
+  /// Before the label. The default, and right for an icon that *qualifies* the action —
+  /// a Google mark, a refresh glyph, a check.
+  leading,
+
+  /// After the label. Right for an icon that describes *where the action goes*: a forward
+  /// arrow before the words reads as a back button, and the reference sheets put every
+  /// onward arrow after the label it belongs to.
+  trailing,
+}
+
 class QButton extends StatelessWidget {
   const QButton._({
     super.key,
@@ -51,6 +63,7 @@ class QButton extends StatelessWidget {
     this.fullWidth = true,
     this.loadingLabel,
     this.analyticsAction,
+    this.iconSide = QButtonIconSide.leading,
   }) : assert(
          onPressed != null || disabledReason != null,
          'SF-08: a disabled control must explain why it is unavailable and what to do. '
@@ -67,6 +80,7 @@ class QButton extends StatelessWidget {
     required String label,
     required VoidCallback? onPressed,
     IconData? icon,
+    QButtonIconSide iconSide = QButtonIconSide.leading,
     String? disabledReason,
     bool isLoading = false,
     String? loadingLabel,
@@ -78,6 +92,7 @@ class QButton extends StatelessWidget {
          onPressed: onPressed,
          variant: QButtonVariant.primary,
          icon: icon,
+         iconSide: iconSide,
          disabledReason: disabledReason,
          isLoading: isLoading,
          loadingLabel: loadingLabel,
@@ -170,6 +185,9 @@ class QButton extends StatelessWidget {
   /// Optional leading icon. DES-27 requires icons to be paired with a text label —
   /// which [label] always is, so an icon can never stand alone here.
   final IconData? icon;
+
+  /// Which side of the label [icon] sits on. See [QButtonIconSide].
+  final QButtonIconSide iconSide;
 
   /// Why the control is unavailable and what to do about it (SF-08). Rendered beneath
   /// the button as live text, not as a tooltip: a tooltip is unreachable by touch.
@@ -323,16 +341,20 @@ class QButton extends StatelessWidget {
       return Text(label, textAlign: TextAlign.center);
     }
 
+    final Widget art = leading != null
+        ? ExcludeSemantics(child: leading!)
+        : Icon(icon, size: AppSizing.iconMd);
+    const Widget gap = SizedBox(width: AppSpacing.sm);
+    final Widget text = Flexible(child: Text(label));
+
+    // `leading` is a supplied widget rather than a glyph — Google's button among them —
+    // and always precedes the label, so only the icon form honours the side.
+    final bool trailing =
+        leading == null && iconSide == QButtonIconSide.trailing;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        if (leading != null)
-          ExcludeSemantics(child: leading!)
-        else
-          Icon(icon, size: AppSizing.iconMd),
-        const SizedBox(width: AppSpacing.sm),
-        Flexible(child: Text(label)),
-      ],
+      children: trailing ? <Widget>[text, gap, art] : <Widget>[art, gap, text],
     );
   }
 

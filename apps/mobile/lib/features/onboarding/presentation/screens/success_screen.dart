@@ -108,6 +108,7 @@ class SuccessScreen extends StatelessWidget {
                       ),
                     ),
                     icon: Icons.arrow_forward,
+                    iconSide: QButtonIconSide.trailing,
                     // The token names the intent, so the funnel can tell whether the
                     // labelled action is the one people actually take.
                     analyticsAction:

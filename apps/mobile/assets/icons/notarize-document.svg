@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+     stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <!-- "Notarize a document": a page with body text, before anything has happened to it. -->
+  <path d="M14 3.25H7A1.75 1.75 0 0 0 5.25 5v14A1.75 1.75 0 0 0 7 20.75h10A1.75 1.75 0 0 0 18.75 19V8z"/>
+  <path d="M14 3.25V6.5A1.5 1.5 0 0 0 15.5 8h3.25"/>
+  <path d="M8.5 12.2h7"/>
+  <path d="M8.5 15.5h7"/>
+  <path d="M8.5 18.8h4"/>
+</svg>

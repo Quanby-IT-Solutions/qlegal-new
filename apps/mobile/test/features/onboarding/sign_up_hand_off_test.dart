@@ -86,9 +86,12 @@ void main() {
             'unseen — so without the flag the next launch drags them back to screen 7',
       );
       expect(
-        container.read(onboardingStorageServiceProvider).hasCompletedOnboarding(),
+        container
+            .read(onboardingStorageServiceProvider)
+            .hasCompletedOnboarding(),
         isTrue,
-        reason: 'a flag held only in memory is not a flag that survives a relaunch',
+        reason:
+            'a flag held only in memory is not a flag that survives a relaunch',
       );
     });
 
@@ -136,7 +139,8 @@ void main() {
       expect(
         container.read(onboardingStateProvider),
         isTrue,
-        reason: 'they have been handed off into the product, so onboarding is behind them',
+        reason:
+            'they have been handed off into the product, so onboarding is behind them',
       );
     });
   });

@@ -90,8 +90,13 @@ void main() {
       );
       // One primary action, verbatim.
       expect(find.text("Let's get started"), findsOneWidget);
-      // The step indicator.
-      expect(find.text('Welcome'), findsOneWidget);
+      // **No step indicator on this screen.** The reference sheet for screen 1 draws
+      // none, and the screen now reproduces it. That is a live conflict with SF-20 and
+      // FR-GEN-02, which ask for a visible indicator on *every* step — it is recorded on
+      // `WelcomeScreen` itself and belongs in front of DES-01 sign-off rather than being
+      // settled here. Asserted as an absence so that restoring the indicator is a
+      // deliberate act with a failing test attached, not a silent drift.
+      expect(find.byType(QStepProgressBar), findsNothing);
     });
 
     testWidgets('exactly one primary action (FR-GEN-01, SF-12, DES-28)', (
@@ -119,11 +124,13 @@ void main() {
         isTrue,
         reason: 'ONB-1 screen 1 is the pose the pack delivered first',
       );
-      // The space was always here, so the artwork arriving changed no layout — which is
-      // the property `WN-025` was holding open for two months.
+      // **A floor rather than an exact height.** The band is now a share of the viewport
+      // so the screen can fill a tall phone and give way on a short one, which means there
+      // is no single correct number to assert — what must hold is that he never collapses
+      // below the size at which he stops reading as a character.
       expect(
         tester.getSize(find.byType(QMascotSlot)).height,
-        WelcomeScreen.mascotHeight,
+        greaterThanOrEqualTo(WelcomeScreen.mascotMinHeight),
       );
     });
   });
@@ -216,7 +223,9 @@ void main() {
       await tester.pumpWidget(screen(onSignIn: () => signIns++));
       await tester.pump();
 
-      expect(find.text('Already have an account?'), findsOneWidget);
+      // The prompt line is gone with the reference sheet's two-button footer; the entry
+      // itself is what AC 4 requires, and it is still here at full target size.
+      expect(find.text('Already have an account?'), findsNothing);
       final Finder action = find.text('Sign in');
       expect(action, findsOneWidget);
 
@@ -238,7 +247,6 @@ void main() {
       await tester.pump();
 
       expect(find.text('Sign in'), findsNothing);
-      expect(find.text('Already have an account?'), findsNothing);
     });
 
     testWidgets('it is subordinate in weight to the primary', (
@@ -247,11 +255,20 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
+      // **Subordinate in weight, which is what AC 4 asks for — not a particular variant.**
+      // The reference sheet draws two buttons of equal size and unequal weight: one filled,
+      // one outlined. An outlined button beside a filled one is subordinate; the criterion
+      // says nothing about tertiary specifically, and a returning user who cannot find the
+      // way back to their own account is the failure it names.
       final List<QButton> buttons = tester
           .widgetList<QButton>(find.byType(QButton))
           .toList();
       expect(
-        buttons.where((QButton b) => b.variant == QButtonVariant.tertiary),
+        buttons.where((QButton b) => b.variant == QButtonVariant.primary),
+        hasLength(1),
+      );
+      expect(
+        buttons.where((QButton b) => b.variant == QButtonVariant.secondary),
         hasLength(1),
       );
     });

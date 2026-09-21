@@ -82,7 +82,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Already have an account?'), findsOneWidget);
+      // The prompt line went with the reference sheet's two-button footer; what ONB1-T09
+      // is actually about is that the *entry* is reachable on the first run, and it is.
+      expect(find.text('Already have an account?'), findsNothing);
       expect(find.text('Sign in'), findsOneWidget);
     });
 

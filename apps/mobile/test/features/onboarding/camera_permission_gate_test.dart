@@ -101,7 +101,9 @@ class _FakeIdCaptureSdk implements IdCaptureSdk {
 
   @override
   Future<IdCaptureOutcome> capture(IdCaptureSession session) async =>
-      throw UnimplementedError('the gate is what is under test, not the attempt');
+      throw UnimplementedError(
+        'the gate is what is under test, not the attempt',
+      );
 }
 
 void main() {
@@ -191,7 +193,8 @@ void main() {
       expect(
         find.bySemanticsLabel('Take photo'),
         findsNothing,
-        reason: 'the capture screen must not be reachable before the camera is answered',
+        reason:
+            'the capture screen must not be reachable before the camera is answered',
       );
     });
 
@@ -251,25 +254,27 @@ void main() {
       expect(find.text('Open Settings'), findsOneWidget);
     });
 
-    testWidgets('declining at the OS dialog moves to the recovery, not a dead end', (
-      WidgetTester tester,
-    ) async {
-      final _FakeCameraPermission permission = _FakeCameraPermission(
-        CameraPermissionStatus.notRequested,
-        grantOnRequest: false,
-      );
-      await pumpCapture(tester, permission);
+    testWidgets(
+      'declining at the OS dialog moves to the recovery, not a dead end',
+      (WidgetTester tester) async {
+        final _FakeCameraPermission permission = _FakeCameraPermission(
+          CameraPermissionStatus.notRequested,
+          grantOnRequest: false,
+        );
+        await pumpCapture(tester, permission);
 
-      await tester.tap(find.text('Continue'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
 
-      expect(find.text("We can't verify without the camera"), findsOneWidget);
-      expect(
-        find.bySemanticsLabel('Take photo'),
-        findsNothing,
-        reason: 'a refused camera must never reach a shutter that cannot work',
-      );
-    });
+        expect(find.text("We can't verify without the camera"), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Take photo'),
+          findsNothing,
+          reason:
+              'a refused camera must never reach a shutter that cannot work',
+        );
+      },
+    );
   });
 
   group('ONB7-T10 — a granted camera is the only way through', () {
@@ -344,57 +349,60 @@ void main() {
   /// deployment drew a shutter, and the card arrived after a tap that could never work.
   /// Asserting the card alone would pass on the old behaviour too, one tap later, which is
   /// why the probe count is asserted beside it.
-  group('ONB7-T12 — an unconfigured provider is known before anything is drawn (AC 5)', () {
-    testWidgets('the honest state renders instead of a shutter', (
-      WidgetTester tester,
-    ) async {
-      final _FakeIdCaptureSdk sdk = _FakeIdCaptureSdk(configured: false);
-      await pumpCapture(
-        tester,
-        _FakeCameraPermission(CameraPermissionStatus.granted),
-        sdk: sdk,
-      );
+  group(
+    'ONB7-T12 — an unconfigured provider is known before anything is drawn (AC 5)',
+    () {
+      testWidgets('the honest state renders instead of a shutter', (
+        WidgetTester tester,
+      ) async {
+        final _FakeIdCaptureSdk sdk = _FakeIdCaptureSdk(configured: false);
+        await pumpCapture(
+          tester,
+          _FakeCameraPermission(CameraPermissionStatus.granted),
+          sdk: sdk,
+        );
 
-      expect(find.text("We can't open the ID check yet"), findsOneWidget);
-      expect(
-        find.bySemanticsLabel('Take photo'),
-        findsNothing,
-        reason: 'a shutter that cannot take a photo is worse than none',
-      );
-    });
+        expect(find.text("We can't open the ID check yet"), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Take photo'),
+          findsNothing,
+          reason: 'a shutter that cannot take a photo is worse than none',
+        );
+      });
 
-    testWidgets('the server was asked, and before any attempt', (
-      WidgetTester tester,
-    ) async {
-      final _FakeIdCaptureSdk sdk = _FakeIdCaptureSdk(configured: false);
-      await pumpCapture(
-        tester,
-        _FakeCameraPermission(CameraPermissionStatus.granted),
-        sdk: sdk,
-      );
+      testWidgets('the server was asked, and before any attempt', (
+        WidgetTester tester,
+      ) async {
+        final _FakeIdCaptureSdk sdk = _FakeIdCaptureSdk(configured: false);
+        await pumpCapture(
+          tester,
+          _FakeCameraPermission(CameraPermissionStatus.granted),
+          sdk: sdk,
+        );
 
-      expect(
-        sdk.probes,
-        1,
-        reason:
-            'the old behaviour learned this from a failed startAttempt, which is one '
-            'wasted transaction and one dead tap later',
-      );
-    });
+        expect(
+          sdk.probes,
+          1,
+          reason:
+              'the old behaviour learned this from a failed startAttempt, which is one '
+              'wasted transaction and one dead tap later',
+        );
+      });
 
-    testWidgets('a configured provider still reaches the shutter', (
-      WidgetTester tester,
-    ) async {
-      await pumpCapture(
-        tester,
-        _FakeCameraPermission(CameraPermissionStatus.granted),
-        sdk: _FakeIdCaptureSdk(configured: true),
-      );
+      testWidgets('a configured provider still reaches the shutter', (
+        WidgetTester tester,
+      ) async {
+        await pumpCapture(
+          tester,
+          _FakeCameraPermission(CameraPermissionStatus.granted),
+          sdk: _FakeIdCaptureSdk(configured: true),
+        );
 
-      expect(find.text('Take a photo of your ID'), findsOneWidget);
-      expect(find.bySemanticsLabel('Take photo'), findsWidgets);
-    });
-  });
+        expect(find.text('Take a photo of your ID'), findsOneWidget);
+        expect(find.bySemanticsLabel('Take photo'), findsWidgets);
+      });
+    },
+  );
 
   /// The failure page drew itself under the status bar and behind the Dynamic Island.
   ///

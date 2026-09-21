@@ -156,9 +156,10 @@ enum PlainStatus {
     PlainStatus.unknown => l10n.docStatusBeingChecked,
     PlainStatus.needsAnotherCopy => l10n.docStatusNeedsAnotherCopy,
     PlainStatus.waitingForNotary => l10n.docStatusWaitingForNotary,
-    PlainStatus.offersReady => offerCount > 0
-        ? l10n.docStatusOffersReadyCount(offerCount)
-        : l10n.docStatusOffersReady,
+    PlainStatus.offersReady =>
+      offerCount > 0
+          ? l10n.docStatusOffersReadyCount(offerCount)
+          : l10n.docStatusOffersReady,
     PlainStatus.quoteReady => l10n.docStatusQuoteReady,
     PlainStatus.sessionLive => l10n.docStatusSessionLive,
     PlainStatus.readyToSign => l10n.docStatusReadyToSign,

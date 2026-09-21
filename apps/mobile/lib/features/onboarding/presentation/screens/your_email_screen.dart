@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/mascot_slot.dart';
+import 'package:mobile/core/brand/page_backdrop.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -214,166 +215,132 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
       step: 'your_email',
       index: 5,
       count: 10,
-      child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                  0,
-                ),
-                child: QStepProgressBar(
-                  currentStep: 5,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepYourEmail,
-                  showStepLabel: false,
+      child: QOnboardingScaffold(
+        currentStep: 5,
+        totalSteps: 10,
+        stepLabel: l10n.onbStepYourEmail,
+        onBack: widget.onBack,
+        backLabel: l10n.commonBack,
+        motifs: QBackdropArrangements.mailPair,
+        footer: QOnboardingFooter.full,
+        child: QFormLayout(
+          primaryAction: QButton.primary(
+            label: l10n.onbContinueAction,
+            onPressed: _busy ? null : _submit,
+            icon: Icons.arrow_forward,
+            iconSide: QButtonIconSide.trailing,
+            isLoading: _busy,
+            loadingLabel: l10n.shellLoadingLabel,
+            disabledReason: _busy ? l10n.shellLoadingBody : null,
+            analyticsAction: 'continue_from_your_email',
+          ),
+          children: <Widget>[
+            Text(l10n.onbYourEmailTitle, style: theme.textTheme.headlineLarge),
+            const SizedBox(height: AppSpacing.sm),
+            Text(l10n.onbYourEmailIntro, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: AppSpacing.lg),
+            const Center(
+              child: QMascotSlot(
+                pose: QeePose.envelope,
+                height: YourEmailScreen.mascotHeight,
+                semantics: QImageSemantics.decorative(),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+
+            // The same shortcut screen 4 offers, offered again where its value is
+            // clearest: this is the screen whose cost — type an address, wait for a
+            // code, type that too — Google removes entirely (`WN-093`).
+            if (widget.onUseGoogle != null) ...<Widget>[
+              // Google's own button, used as supplied — see `GoogleSignInButton`.
+              Center(
+                child: GoogleSignInButton(
+                  onPressed: widget.isGoogleBusy ? null : widget.onUseGoogle,
+                  isLoading: widget.isGoogleBusy,
+                  semanticLabel: l10n.onbUseGoogleAction,
+                  loadingLabel: l10n.shellLoadingLabel,
                 ),
               ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: widget.onBack,
-                  ),
-                ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                l10n.onbUseGoogleHint,
+                style: theme.textTheme.bodySmall,
+                textAlign: TextAlign.center,
               ),
-              Expanded(
-                child: QFormLayout(
-                  primaryAction: QButton.primary(
-                    label: l10n.onbContinueAction,
-                    onPressed: _busy ? null : _submit,
-                    icon: Icons.arrow_forward,
-                    isLoading: _busy,
-                    loadingLabel: l10n.shellLoadingLabel,
-                    disabledReason: _busy ? l10n.shellLoadingBody : null,
-                    analyticsAction: 'continue_from_your_email',
-                  ),
-                  children: <Widget>[
-                    Text(
-                      l10n.onbYourEmailTitle,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      l10n.onbYourEmailIntro,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const Center(
-                      child: QMascotSlot(
-                        pose: QeePose.envelope,
-                        height: YourEmailScreen.mascotHeight,
-                        semantics: QImageSemantics.decorative(),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
+              const SizedBox(height: AppSpacing.lg),
+            ],
 
-                    // The same shortcut screen 4 offers, offered again where its value is
-                    // clearest: this is the screen whose cost — type an address, wait for a
-                    // code, type that too — Google removes entirely (`WN-093`).
-                    if (widget.onUseGoogle != null) ...<Widget>[
-                      // Google's own button, used as supplied — see `GoogleSignInButton`.
-                      Center(
-                        child: GoogleSignInButton(
-                          onPressed: widget.isGoogleBusy
-                              ? null
-                              : widget.onUseGoogle,
-                          isLoading: widget.isGoogleBusy,
-                          semanticLabel: l10n.onbUseGoogleAction,
-                          loadingLabel: l10n.shellLoadingLabel,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        l10n.onbUseGoogleHint,
-                        style: theme.textTheme.bodySmall,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
+            QTextField(
+              label: l10n.onbEmailLabel,
+              hintText: l10n.onbEmailHint,
+              controller: _email,
+              focusNode: _focus,
+              errorText: _message,
+              keyboardType: TextInputType.emailAddress,
+              // An address is not a sentence: capitalising it and correcting it
+              // are both ways of changing something the user typed correctly.
+              textCapitalization: TextCapitalization.none,
+              autocorrect: false,
+              autofillHints: const <String>[AutofillHints.email],
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: AppSpacing.md),
 
-                    QTextField(
-                      label: l10n.onbEmailLabel,
-                      hintText: l10n.onbEmailHint,
-                      controller: _email,
-                      focusNode: _focus,
-                      errorText: _message,
-                      keyboardType: TextInputType.emailAddress,
-                      // An address is not a sentence: capitalising it and correcting it
-                      // are both ways of changing something the user typed correctly.
-                      textCapitalization: TextCapitalization.none,
-                      autocorrect: false,
-                      autofillHints: const <String>[AutofillHints.email],
-                      textInputAction: TextInputAction.next,
-                      onSubmitted: (_) => _submit(),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
+            // **The account needs a password, because it is the same account
+            // `apps/web` makes** (`WN-100`). Registering without one produced an
+            // account with no credential, which the web app — offering only
+            // password and Google sign-in — could not let the user into at all.
+            QTextField(
+              label: l10n.onbPasswordLabel,
+              hintText: l10n.onbPasswordHint,
+              controller: _password,
+              obscureText: _obscure,
+              errorText: _passwordMessage(l10n),
+              textInputAction: TextInputAction.done,
+              // A password manager should offer to save this, which is the safe
+              // place for it: FR-AU-08 forbids *the app* keeping a credential, not
+              // the platform's own vault.
+              autofillHints: const <String>[AutofillHints.newPassword],
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: QButton.tertiary(
+                // SF-19: someone typing a password they cannot see on a phone
+                // keyboard is someone who mistypes it and cannot tell why.
+                label: _obscure ? l10n.onbPasswordShow : l10n.onbPasswordHide,
+                onPressed: () => setState(() => _obscure = !_obscure),
+                analyticsAction: 'toggle_password_visibility',
+              ),
+            ),
 
-                    // **The account needs a password, because it is the same account
-                    // `apps/web` makes** (`WN-100`). Registering without one produced an
-                    // account with no credential, which the web app — offering only
-                    // password and Google sign-in — could not let the user into at all.
-                    QTextField(
-                      label: l10n.onbPasswordLabel,
-                      hintText: l10n.onbPasswordHint,
-                      controller: _password,
-                      obscureText: _obscure,
-                      errorText: _passwordMessage(l10n),
-                      textInputAction: TextInputAction.done,
-                      // A password manager should offer to save this, which is the safe
-                      // place for it: FR-AU-08 forbids *the app* keeping a credential, not
-                      // the platform's own vault.
-                      autofillHints: const <String>[AutofillHints.newPassword],
-                      onSubmitted: (_) => _submit(),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: QButton.tertiary(
-                        // SF-19: someone typing a password they cannot see on a phone
-                        // keyboard is someone who mistypes it and cannot tell why.
-                        label: _obscure
-                            ? l10n.onbPasswordShow
-                            : l10n.onbPasswordHide,
-                        onPressed: () => setState(() => _obscure = !_obscure),
-                        analyticsAction: 'toggle_password_visibility',
-                      ),
-                    ),
-
-                    if (duplicate != null) ...<Widget>[
-                      const SizedBox(height: AppSpacing.md),
-                      _AlreadyRegistered(
-                        email: duplicate,
-                        onSignIn: () => widget.onSignInWith(duplicate),
-                      ),
-                    ],
-
-                    if (_failure != null) ...<Widget>[
-                      const SizedBox(height: AppSpacing.md),
-                      QErrorView(
-                        key: _failureAnchor,
-                        failure: _failure!,
-                        onRetry: _submit,
-                        // SF-26: offline, validation, unauthorized, notFound and conflict
-                        // all resolve to an `alternative` recovery, and QErrorView asserts
-                        // rather than draw a dead end. Without these two the whole app went
-                        // red on a sign-up that could not reach the server.
-                        alternativeLabel: context.l10n.commonBack,
-                        onAlternative: widget.onBack,
-                      ),
-                    ],
-
-                    const SizedBox(height: AppSpacing.lg),
-                  ],
-                ),
+            if (duplicate != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              _AlreadyRegistered(
+                email: duplicate,
+                onSignIn: () => widget.onSignInWith(duplicate),
               ),
             ],
-          ),
+
+            if (_failure != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              QErrorView(
+                key: _failureAnchor,
+                failure: _failure!,
+                onRetry: _submit,
+                // SF-26: offline, validation, unauthorized, notFound and conflict
+                // all resolve to an `alternative` recovery, and QErrorView asserts
+                // rather than draw a dead end. Without these two the whole app went
+                // red on a sign-up that could not reach the server.
+                alternativeLabel: context.l10n.commonBack,
+                onAlternative: widget.onBack,
+              ),
+            ],
+
+            const SizedBox(height: AppSpacing.lg),
+          ],
         ),
       ),
     );

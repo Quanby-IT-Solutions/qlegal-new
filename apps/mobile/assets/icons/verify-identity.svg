@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+     stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Identity step: a face inside capture brackets. The brackets are the instruction —
+       they say "line yourself up", which a bare portrait glyph does not. -->
+  <path d="M4 8.75V6.4A2.4 2.4 0 0 1 6.4 4h2.35"/>
+  <path d="M15.25 4h2.35A2.4 2.4 0 0 1 20 6.4v2.35"/>
+  <path d="M20 15.25v2.35a2.4 2.4 0 0 1-2.4 2.4h-2.35"/>
+  <path d="M8.75 20H6.4A2.4 2.4 0 0 1 4 17.6v-2.35"/>
+  <circle cx="12" cy="10.6" r="2.5"/>
+  <path d="M8.1 16.9c.75-1.85 2.15-2.8 3.9-2.8s3.15.95 3.9 2.8"/>
+</svg>

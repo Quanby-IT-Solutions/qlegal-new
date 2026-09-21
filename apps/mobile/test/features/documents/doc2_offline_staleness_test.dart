@@ -42,8 +42,10 @@ class _Flippable implements DocumentSource {
 /// and the one this fix must not mistake for it.
 class _EmptyButAlive implements DocumentSource {
   @override
-  Future<DocumentList> fetch() async =>
-      DocumentList(documents: const <DocumentSummary>[], retrievedAt: DateTime.now());
+  Future<DocumentList> fetch() async => DocumentList(
+    documents: const <DocumentSummary>[],
+    retrievedAt: DateTime.now(),
+  );
 }
 
 ProviderContainer _containerWith(DocumentSource source) {
@@ -59,66 +61,83 @@ ProviderContainer _containerWith(DocumentSource source) {
 
 void main() {
   group('DOC2-T08 — the list stops claiming to be current when the fetch fails', () {
-    test('a drop with the list on screen marks it stale and keeps the rows', () async {
-      final _Flippable source = _Flippable();
-      final ProviderContainer container = _containerWith(source);
+    test(
+      'a drop with the list on screen marks it stale and keeps the rows',
+      () async {
+        final _Flippable source = _Flippable();
+        final ProviderContainer container = _containerWith(source);
 
-      await container.read(documentListControllerProvider.future);
-      await container.read(documentListControllerProvider.notifier).refresh();
+        await container.read(documentListControllerProvider.future);
+        await container.read(documentListControllerProvider.notifier).refresh();
 
-      final DocumentList online =
-          container.read(documentListControllerProvider).value!;
-      expect(online.isStale, isFalse, reason: 'the server answered');
-      expect(online.documents, hasLength(1));
+        final DocumentList online = container
+            .read(documentListControllerProvider)
+            .value!;
+        expect(online.isStale, isFalse, reason: 'the server answered');
+        expect(online.documents, hasLength(1));
 
-      // Airplane mode, then a pull.
-      source.reachable = false;
-      await container.read(documentListControllerProvider.notifier).refresh();
+        // Airplane mode, then a pull.
+        source.reachable = false;
+        await container.read(documentListControllerProvider.notifier).refresh();
 
-      final DocumentList offline =
-          container.read(documentListControllerProvider).value!;
-      expect(
-        offline.documents,
-        hasLength(1),
-        reason: 'the rows are still the best answer we have — never discard them',
-      );
-      expect(
-        offline.isStale,
-        isTrue,
-        reason: 'this is what draws QStaleNotice, and Home reads the same flag',
-      );
-      expect(
-        offline.retrievedAt,
-        DateTime.utc(2026, 9, 16, 6, 55),
-        reason: 'the notice says how old the rows are, so the old stamp must survive',
-      );
-    });
+        final DocumentList offline = container
+            .read(documentListControllerProvider)
+            .value!;
+        expect(
+          offline.documents,
+          hasLength(1),
+          reason:
+              'the rows are still the best answer we have — never discard them',
+        );
+        expect(
+          offline.isStale,
+          isTrue,
+          reason:
+              'this is what draws QStaleNotice, and Home reads the same flag',
+        );
+        expect(
+          offline.retrievedAt,
+          DateTime.utc(2026, 9, 16, 6, 55),
+          reason:
+              'the notice says how old the rows are, so the old stamp must survive',
+        );
+      },
+    );
 
-    test('a reachable server with nothing to send does not fake staleness', () async {
-      final ProviderContainer container = _containerWith(_EmptyButAlive());
+    test(
+      'a reachable server with nothing to send does not fake staleness',
+      () async {
+        final ProviderContainer container = _containerWith(_EmptyButAlive());
 
-      // Seed a list, the way a previous successful fetch would have.
-      await container.read(documentListControllerProvider.future);
-      await container
-          .read(documentListControllerProvider.notifier)
-          .accept(const <DocumentSummary>[
-            DocumentSummary(
-              id: 'a',
-              title: 'Deed of Sale',
-              status: PlainStatus.waitingForNotary,
-            ),
-          ]);
+        // Seed a list, the way a previous successful fetch would have.
+        await container.read(documentListControllerProvider.future);
+        await container
+            .read(documentListControllerProvider.notifier)
+            .accept(const <DocumentSummary>[
+              DocumentSummary(
+                id: 'a',
+                title: 'Deed of Sale',
+                status: PlainStatus.waitingForNotary,
+              ),
+            ]);
 
-      await container.read(documentListControllerProvider.notifier).refresh();
+        await container.read(documentListControllerProvider.notifier).refresh();
 
-      final DocumentList after =
-          container.read(documentListControllerProvider).value!;
-      expect(after.documents, hasLength(1), reason: 'the guard still protects the rows');
-      expect(
-        after.isStale,
-        isFalse,
-        reason: 'an empty answer from a server that answered is not a stale list',
-      );
-    });
+        final DocumentList after = container
+            .read(documentListControllerProvider)
+            .value!;
+        expect(
+          after.documents,
+          hasLength(1),
+          reason: 'the guard still protects the rows',
+        );
+        expect(
+          after.isStale,
+          isFalse,
+          reason:
+              'an empty answer from a server that answered is not a stale list',
+        );
+      },
+    );
   });
 }
