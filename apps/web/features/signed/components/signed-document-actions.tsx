@@ -294,17 +294,22 @@ export function SignedDocumentActions({
 
 			{ctcRequest && paymentDue ? (
 				<Dialog open={payOpen} onOpenChange={setPayOpen}>
-					<DialogContent className="max-w-lg gap-4 sm:max-w-xl">
+					<DialogContent className="sm:max-w-md">
 						<DialogHeader className="text-left">
-							<DialogTitle className="text-sm">Pay certified true copy fee</DialogTitle>
-							<DialogDescription className="text-xs">
+							<DialogTitle>Pay certified true copy fee</DialogTitle>
+							<DialogDescription>
 								Pay the quoted fee from your QLegal Wallet. Your notary can grant the request after
 								payment succeeds.
 							</DialogDescription>
-							<DialogDescription className="text-xs">
-								Complete payment through AltPayNet for {documentTitle}.
-							</DialogDescription>
 						</DialogHeader>
+						{docName ? (
+							<p
+								className="bg-muted/40 text-foreground truncate rounded-lg px-3 py-2 text-xs font-medium"
+								title={docName}
+							>
+								{docName}
+							</p>
+						) : null}
 						<CtcPaymentPanel requestId={ctcRequest.id} onPaid={() => setPayOpen(false)} />
 					</DialogContent>
 				</Dialog>
