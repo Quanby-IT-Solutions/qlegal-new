@@ -58,7 +58,6 @@ const REQUIRED_PREPARED_FIELD_KEYS = [
 	"tin",
 	"taxRegistrationType",
 	"registeredHeadOfficeAddress",
-	"whitelistedEmailDomains",
 	"signatoryFullName",
 	"signatoryCorporateTitle",
 	"signatoryEmail",

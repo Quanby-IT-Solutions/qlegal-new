@@ -177,6 +177,36 @@ describe("CustomerEnterpriseForm", () => {
 		expect(submit.mutateAsync.mock.calls[0][0].formValues).not.toHaveProperty("signatoryFullName")
 	})
 
+	it("submits when whitelisted email domains are omitted", async () => {
+		const valuesWithoutWhitelist: Partial<ReturnType<typeof completeValues>> = {
+			...completeValues(),
+		}
+		delete valuesWithoutWhitelist.whitelistedEmailDomains
+		const { submit } = arrange({
+			resolve: resolvedForm({
+				values: valuesWithoutWhitelist,
+				editableFieldKeys: ["primaryObjective"],
+			}),
+		})
+
+		await userEvent.click(screen.getByRole("checkbox", { name: /terms of use and privacy/i }))
+		await userEvent.click(screen.getByRole("button", { name: /review application/i }))
+		await userEvent.click(screen.getByRole("button", { name: /submit application/i }))
+
+		await waitFor(() => {
+			expect(submit.mutateAsync).toHaveBeenCalledWith({
+				token: "raw-token-123",
+				formValues: expect.objectContaining({
+					signatureDataUrl: "data:image/png;base64,signature-image",
+					acceptedTerms: true,
+				}),
+			})
+		})
+		expect(submit.mutateAsync.mock.calls[0][0].formValues).not.toHaveProperty(
+			"whitelistedEmailDomains"
+		)
+	})
+
 	it("renders PDF upload controls for missing documents and uploads by token", async () => {
 		const upload = mutation({
 			mutateAsync: vi.fn().mockResolvedValue({

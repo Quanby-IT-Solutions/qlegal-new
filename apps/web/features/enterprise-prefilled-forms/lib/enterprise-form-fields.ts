@@ -31,7 +31,6 @@ const REQUIRED_PREPARED_FIELD_KEYS = [
 	"tin",
 	"taxRegistrationType",
 	"registeredHeadOfficeAddress",
-	"whitelistedEmailDomains",
 	"signatoryFullName",
 	"signatoryCorporateTitle",
 	"signatoryEmail",
@@ -102,7 +101,8 @@ export const ENTERPRISE_PREPARED_FORM_FIELDS: readonly EnterprisePreparedFormFie
 		label: "Whitelisted email domains",
 		group: "Company",
 		input: "textarea",
-		description: "Separate domains with commas, spaces, or new lines.",
+		description:
+			"Optional. Separate corporate domains with commas, spaces, or new lines when whitelisting is needed.",
 		customerEditable: true,
 	},
 	{

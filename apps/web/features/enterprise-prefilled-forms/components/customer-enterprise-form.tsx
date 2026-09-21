@@ -62,7 +62,6 @@ const REQUIRED_BUSINESS_KEYS = new Set<EnterprisePreparedFieldKey>([
 	"tin",
 	"taxRegistrationType",
 	"registeredHeadOfficeAddress",
-	"whitelistedEmailDomains",
 	"signatoryCorporateTitle",
 	"signatoryEmail",
 	"signatoryPhone",
