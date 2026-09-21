@@ -105,7 +105,9 @@ export const PreparedEnterpriseFormLinkSchema = z.object({
 /** Management-only view for authenticated sales and super-admin oversight. */
 export const PreparedEnterpriseFormManagementSchema = z.object({
 	id: z.string().min(1),
-	salesLeadId: z.number().int().positive(),
+	salesLeadId: z.number().int().positive().nullable(),
+	conversationId: z.string().min(1).nullable(),
+	customerUserId: z.string().min(1).nullable(),
 	values: PreparedEnterpriseFormValuesSchema,
 	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema,
 	status: PreparedEnterpriseFormStatusSchema,
@@ -122,15 +124,25 @@ export const SalesLeadPreparedEnterpriseFormInputSchema = z.object({
 	salesLeadId: z.coerce.number().int().positive(),
 })
 
+export const ConversationPreparedEnterpriseFormInputSchema = z.object({
+	conversationId: z.string().min(1).max(120),
+})
+
 export const PreparedEnterpriseFormIdSchema = z.object({
 	id: z.string().min(1).max(120),
 })
 
-export const CreatePreparedEnterpriseFormSchema = z.object({
-	salesLeadId: z.coerce.number().int().positive(),
-	values: PreparedEnterpriseFormValuesSchema.default({}),
-	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema.default([]),
-})
+export const CreatePreparedEnterpriseFormSchema = z
+	.object({
+		salesLeadId: z.coerce.number().int().positive().optional(),
+		conversationId: z.string().min(1).max(120).optional(),
+		values: PreparedEnterpriseFormValuesSchema.default({}),
+		editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema.default([]),
+	})
+	.refine(
+		data => data.salesLeadId !== undefined || data.conversationId !== undefined,
+		"Provide a sales lead id or conversation id"
+	)
 
 export const UpdatePreparedEnterpriseFormSchema = PreparedEnterpriseFormIdSchema.extend({
 	values: PreparedEnterpriseFormValuesSchema.optional(),

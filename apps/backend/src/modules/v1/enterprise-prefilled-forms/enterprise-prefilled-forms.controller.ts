@@ -37,6 +37,15 @@ export class EnterprisePrefilledFormsController {
 		)
 	}
 
+	@Implement(v1.enterprisePrefilledForms.getByConversation)
+	async getByConversation(@Session() session: UserSession) {
+		return implement(v1.enterprisePrefilledForms.getByConversation).handler(({ input }) =>
+			runOrpcHandler(() =>
+				this.service.getByConversation(input.conversationId, requireActorId(session))
+			)
+		)
+	}
+
 	@Implement(v1.enterprisePrefilledForms.createDraft)
 	async createDraft(@Session() session: UserSession) {
 		return implement(v1.enterprisePrefilledForms.createDraft).handler(({ input }) =>

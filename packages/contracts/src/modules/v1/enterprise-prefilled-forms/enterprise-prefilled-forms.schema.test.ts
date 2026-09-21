@@ -26,12 +26,21 @@ describe("EnterprisePreparedEditableFieldKeysSchema", () => {
 })
 
 describe("CreatePreparedEnterpriseFormSchema", () => {
-	it("requires a sales lead id", () => {
+	it("requires a lead id or conversation id", () => {
 		expect(
 			CreatePreparedEnterpriseFormSchema.safeParse({
 				values: { registeredCorporateName: "Acme, Inc." },
 			}).success
 		).toBe(false)
+	})
+
+	it("accepts a QChat conversation id", () => {
+		expect(
+			CreatePreparedEnterpriseFormSchema.safeParse({
+				conversationId: "conversation-1",
+				values: { registeredCorporateName: "Acme, Inc." },
+			}).success
+		).toBe(true)
 	})
 
 	it("enforces existing enterprise field maximum lengths", () => {

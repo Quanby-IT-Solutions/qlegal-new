@@ -1,6 +1,7 @@
 import {
 	BadRequestException,
 	ConflictException,
+	ForbiddenException,
 	GoneException,
 	Injectable,
 	InternalServerErrorException,
@@ -21,6 +22,7 @@ import {
 } from "@repo/contracts"
 import {
 	auditEvents,
+	dmConversations,
 	enterpriseApplicationDocuments,
 	enterpriseApplications,
 	salesLeads,
@@ -78,7 +80,7 @@ class PreparedFormSubmitRejection extends Error {
 		readonly audit: {
 			preparedFormId: string
 			linkId: string
-			salesLeadId: number
+			salesLeadId: number | null
 		}
 	) {
 		super("Prepared form submission rejected")
@@ -141,31 +143,35 @@ export class EnterprisePrefilledFormsService {
 		return this.toManagementForm(form)
 	}
 
+	async getByConversation(
+		conversationId: string,
+		actorId: string
+	): Promise<PreparedEnterpriseFormManagement | null> {
+		await this.resolveAuthorizedConversation(conversationId, actorId)
+		const [form] = await db
+			.select()
+			.from(salesPreparedEnterpriseForms)
+			.where(eq(salesPreparedEnterpriseForms.conversationId, conversationId))
+			.limit(1)
+		if (!form) return null
+		return this.toManagementForm(form)
+	}
+
 	async createDraft(
 		input: CreateDraftInput,
 		actorId: string
 	): Promise<PreparedEnterpriseFormManagement> {
-		const salesLeadId = Number(input.salesLeadId)
 		const normalized = this.normalizeValues(input.values ?? {})
 		const editableFieldKeys = this.validateEditableKeys(input.editableFieldKeys ?? [])
 
-		const [lead] = await db
-			.select({ id: salesLeads.id })
-			.from(salesLeads)
-			.where(eq(salesLeads.id, salesLeadId))
-			.limit(1)
-		if (!lead) throw new NotFoundException("Sales lead not found")
-
-		const [existing] = await db
-			.select({ id: salesPreparedEnterpriseForms.id })
-			.from(salesPreparedEnterpriseForms)
-			.where(eq(salesPreparedEnterpriseForms.salesLeadId, salesLeadId))
-			.limit(1)
-		if (existing)
-			throw new ConflictException("A prepared enterprise form already exists for this sales lead")
+		const context = input.conversationId
+			? await this.resolveConversationContext(input.conversationId, actorId)
+			: await this.resolveSalesLeadContext(Number(input.salesLeadId))
 
 		const [form] = await this.insertDraft({
-			salesLeadId,
+			salesLeadId: context.salesLeadId,
+			conversationId: context.conversationId,
+			customerUserId: context.customerUserId,
 			valuesJson: normalized,
 			editableFieldKeysJson: editableFieldKeys,
 			createdByUserId: actorId,
@@ -177,7 +183,8 @@ export class EnterprisePrefilledFormsService {
 			actorUserId: actorId,
 			targetId: form.id,
 			preparedFormId: form.id,
-			salesLeadId,
+			salesLeadId: form.salesLeadId,
+			conversationId: form.conversationId,
 			status: form.status,
 		})
 		return this.toManagementForm(form, [])
@@ -237,6 +244,7 @@ export class EnterprisePrefilledFormsService {
 			targetId: form.id,
 			preparedFormId: form.id,
 			salesLeadId: form.salesLeadId,
+			conversationId: form.conversationId,
 			status: form.status,
 		})
 		return this.toManagementForm(form)
@@ -631,6 +639,7 @@ export class EnterprisePrefilledFormsService {
 		linkId?: string | null
 		applicationId?: string | null
 		salesLeadId?: number | null
+		conversationId?: string | null
 		status?: string | null
 		reason?: string | null
 		expiresAt?: Date | null
@@ -640,6 +649,7 @@ export class EnterprisePrefilledFormsService {
 			linkId: args.linkId ?? null,
 			applicationId: args.applicationId ?? null,
 			salesLeadId: args.salesLeadId ?? null,
+			conversationId: args.conversationId ?? null,
 			status: args.status ?? null,
 			reason: args.reason ?? null,
 			expiresAt: args.expiresAt?.toISOString() ?? null,
@@ -687,6 +697,8 @@ export class EnterprisePrefilledFormsService {
 		return {
 			id: form.id,
 			salesLeadId: form.salesLeadId,
+			conversationId: form.conversationId,
+			customerUserId: form.customerUserId,
 			values: this.normalizeValues(form.valuesJson),
 			editableFieldKeys: this.validateEditableKeys(form.editableFieldKeysJson),
 			status: form.status,
@@ -705,10 +717,89 @@ export class EnterprisePrefilledFormsService {
 			return await db.insert(salesPreparedEnterpriseForms).values(values).returning()
 		} catch (error) {
 			if (isPostgresUniqueViolation(error)) {
-				throw new ConflictException("A prepared enterprise form already exists for this sales lead")
+				throw new ConflictException(
+					"A prepared enterprise form already exists for this conversation or sales lead"
+				)
 			}
 			throw error
 		}
+	}
+
+	private async resolveSalesLeadContext(salesLeadId: number): Promise<{
+		salesLeadId: number
+		conversationId: null
+		customerUserId: null
+	}> {
+		if (!Number.isInteger(salesLeadId) || salesLeadId <= 0) {
+			throw new BadRequestException("Sales lead id is required")
+		}
+		const [lead] = await db
+			.select({ id: salesLeads.id })
+			.from(salesLeads)
+			.where(eq(salesLeads.id, salesLeadId))
+			.limit(1)
+		if (!lead) throw new NotFoundException("Sales lead not found")
+
+		const [existing] = await db
+			.select({ id: salesPreparedEnterpriseForms.id })
+			.from(salesPreparedEnterpriseForms)
+			.where(eq(salesPreparedEnterpriseForms.salesLeadId, salesLeadId))
+			.limit(1)
+		if (existing) {
+			throw new ConflictException("A prepared enterprise form already exists for this sales lead")
+		}
+
+		return { salesLeadId, conversationId: null, customerUserId: null }
+	}
+
+	private async resolveConversationContext(
+		conversationId: string,
+		actorId: string
+	): Promise<{
+		salesLeadId: null
+		conversationId: string
+		customerUserId: string
+	}> {
+		const conversation = await this.resolveAuthorizedConversation(conversationId, actorId)
+		const [existing] = await db
+			.select({ id: salesPreparedEnterpriseForms.id })
+			.from(salesPreparedEnterpriseForms)
+			.where(eq(salesPreparedEnterpriseForms.conversationId, conversationId))
+			.limit(1)
+		if (existing) {
+			throw new ConflictException("A prepared enterprise form already exists for this conversation")
+		}
+
+		return {
+			salesLeadId: null,
+			conversationId,
+			customerUserId:
+				conversation.lowUserId === actorId ? conversation.highUserId : conversation.lowUserId,
+		}
+	}
+
+	private async resolveAuthorizedConversation(
+		conversationId: string,
+		actorId: string
+	): Promise<{
+		id: string
+		lowUserId: string
+		highUserId: string
+	}> {
+		const [conversation] = await db
+			.select({
+				id: dmConversations.id,
+				lowUserId: dmConversations.lowUserId,
+				highUserId: dmConversations.highUserId,
+			})
+			.from(dmConversations)
+			.where(eq(dmConversations.id, conversationId))
+			.limit(1)
+		if (!conversation) throw new NotFoundException("Conversation not found")
+		if (conversation.lowUserId !== actorId && conversation.highUserId !== actorId) {
+			throw new ForbiddenException("You are not a participant in this conversation")
+		}
+		return conversation
 	}
 
 	private assertCanActivateLink(
@@ -976,7 +1067,7 @@ export class EnterprisePrefilledFormsService {
 
 	private toEnterpriseApplicationInsert(
 		payload: CreateEnterpriseApplicationInput,
-		salesLeadId: number,
+		salesLeadId: number | null,
 		now: Date
 	): typeof enterpriseApplications.$inferInsert {
 		return {

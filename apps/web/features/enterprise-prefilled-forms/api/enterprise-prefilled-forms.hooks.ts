@@ -19,7 +19,8 @@ import { orpc, orpcClient } from "@/services/orpc/client"
 const api = orpc as any
 
 export interface CreatePreparedEnterpriseFormInput {
-	salesLeadId: number
+	salesLeadId?: number
+	conversationId?: string
 	values?: PreparedEnterpriseFormValues
 	editableFieldKeys?: EnterprisePreparedEditableFieldKey[]
 }
@@ -78,10 +79,13 @@ function enterprisePreparedFormsClient() {
 
 function invalidatePreparedFormQueries(
 	queryClient: ReturnType<typeof useQueryClient>,
-	salesLeadId?: number
+	args: { salesLeadId?: number | null; conversationId?: string | null } = {}
 ) {
 	void queryClient.invalidateQueries({
 		queryKey: api.enterprisePrefilledForms.getBySalesLead.key(),
+	})
+	void queryClient.invalidateQueries({
+		queryKey: api.enterprisePrefilledForms.getByConversation.key(),
 	})
 	if (api.admin?.getSalesLead?.key) {
 		void queryClient.invalidateQueries({ queryKey: api.admin.getSalesLead.key() })
@@ -89,20 +93,37 @@ function invalidatePreparedFormQueries(
 	if (api.admin?.listSalesLeads?.key) {
 		void queryClient.invalidateQueries({ queryKey: api.admin.listSalesLeads.key() })
 	}
-	if (salesLeadId) {
+	if (args.salesLeadId) {
 		void queryClient.invalidateQueries({
 			queryKey: api.enterprisePrefilledForms.getBySalesLead.queryOptions({
-				input: { salesLeadId },
+				input: { salesLeadId: args.salesLeadId },
+			}).queryKey,
+		})
+	}
+	if (args.conversationId) {
+		void queryClient.invalidateQueries({
+			queryKey: api.enterprisePrefilledForms.getByConversation.queryOptions({
+				input: { conversationId: args.conversationId },
 			}).queryKey,
 		})
 	}
 }
 
-export function useEnterprisePrefilledFormBySalesLeadQuery(salesLeadId: number) {
+export function useEnterprisePrefilledFormBySalesLeadQuery(salesLeadId: number | null) {
 	return useQuery<PreparedEnterpriseFormManagement | null>({
 		...api.enterprisePrefilledForms.getBySalesLead.queryOptions({
-			input: { salesLeadId },
-			enabled: Number.isInteger(salesLeadId) && salesLeadId > 0,
+			input: { salesLeadId: salesLeadId ?? 0 },
+			enabled: Number.isInteger(salesLeadId) && Number(salesLeadId) > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useEnterprisePrefilledFormByConversationQuery(conversationId: string | null) {
+	return useQuery<PreparedEnterpriseFormManagement | null>({
+		...api.enterprisePrefilledForms.getByConversation.queryOptions({
+			input: { conversationId: conversationId ?? "__none__" },
+			enabled: Boolean(conversationId),
 			staleTime: 15 * 1000,
 		}),
 	})
@@ -114,7 +135,10 @@ export function useCreateEnterprisePrefilledFormDraftMutation() {
 		mutationFn: async (input: CreatePreparedEnterpriseFormInput) =>
 			enterprisePreparedFormsClient().enterprisePrefilledForms.createDraft(input),
 		onSuccess: form => {
-			invalidatePreparedFormQueries(queryClient, form.salesLeadId)
+			invalidatePreparedFormQueries(queryClient, {
+				salesLeadId: form.salesLeadId,
+				conversationId: form.conversationId,
+			})
 		},
 	})
 }
@@ -125,7 +149,10 @@ export function useUpdateEnterprisePrefilledFormDraftMutation() {
 		mutationFn: async (input: UpdatePreparedEnterpriseFormInput) =>
 			enterprisePreparedFormsClient().enterprisePrefilledForms.updateDraft(input),
 		onSuccess: form => {
-			invalidatePreparedFormQueries(queryClient, form.salesLeadId)
+			invalidatePreparedFormQueries(queryClient, {
+				salesLeadId: form.salesLeadId,
+				conversationId: form.conversationId,
+			})
 		},
 	})
 }

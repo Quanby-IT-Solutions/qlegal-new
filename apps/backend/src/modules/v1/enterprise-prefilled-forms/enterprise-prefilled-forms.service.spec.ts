@@ -238,6 +238,56 @@ describe("EnterprisePrefilledFormsService", () => {
 		).rejects.toBeInstanceOf(ConflictException)
 	})
 
+	it("creates a draft from a QChat conversation and stores the peer as customer", async () => {
+		selectRows([
+			{
+				id: "conversation-1",
+				lowUserId: "customer-user",
+				highUserId: "sales-user",
+			},
+		])
+		selectRows([])
+		;(db.insert as jest.Mock).mockReturnValue({
+			values: jest.fn().mockReturnValue({
+				returning: jest.fn().mockResolvedValue([
+					{
+						id: "form-1",
+						salesLeadId: null,
+						conversationId: "conversation-1",
+						customerUserId: "customer-user",
+						valuesJson: { registeredCorporateName: "Acme, Inc." },
+						editableFieldKeysJson: [],
+						status: "draft",
+						submittedApplicationId: null,
+						createdByUserId: "sales-user",
+						updatedByUserId: "sales-user",
+						submittedAt: null,
+						createdAt: new Date("2026-09-21T00:00:00.000Z"),
+						updatedAt: new Date("2026-09-21T00:00:00.000Z"),
+					},
+				]),
+			}),
+		})
+
+		const result = await service.createDraft(
+			{
+				conversationId: "conversation-1",
+				values: { registeredCorporateName: "Acme, Inc." },
+				editableFieldKeys: [],
+			},
+			"sales-user"
+		)
+
+		expect(result).toEqual(
+			expect.objectContaining({
+				salesLeadId: null,
+				conversationId: "conversation-1",
+				customerUserId: "customer-user",
+				status: "draft",
+			})
+		)
+	})
+
 	it("never accepts signatoryFullName as customer-editable", async () => {
 		await expect(
 			service.updateDraft(

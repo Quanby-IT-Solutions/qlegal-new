@@ -33,6 +33,7 @@ import { cn } from "@/core/lib/utils"
 import {
 	useCreateEnterprisePrefilledFormDraftMutation,
 	useCreateEnterprisePrefilledFormLinkMutation,
+	useEnterprisePrefilledFormByConversationQuery,
 	useEnterprisePrefilledFormBySalesLeadQuery,
 	useRevokeEnterprisePrefilledFormLinkMutation,
 	useUpdateEnterprisePrefilledFormDraftMutation,
@@ -49,7 +50,8 @@ type DraftValues = Partial<Record<EnterprisePreparedFieldKey, unknown>>
 type PreparedLink = PreparedEnterpriseFormManagement["links"][number]
 
 interface SalesPrefilledEnterpriseFormProps {
-	salesLeadId: number
+	salesLeadId?: number
+	conversationId?: string
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -141,8 +143,15 @@ function linkStatusVariant(
 	}
 }
 
-export function SalesPrefilledEnterpriseForm({ salesLeadId }: SalesPrefilledEnterpriseFormProps) {
-	const formQuery = useEnterprisePrefilledFormBySalesLeadQuery(salesLeadId)
+export function SalesPrefilledEnterpriseForm({
+	salesLeadId,
+	conversationId,
+}: SalesPrefilledEnterpriseFormProps) {
+	const leadFormQuery = useEnterprisePrefilledFormBySalesLeadQuery(salesLeadId ?? null)
+	const conversationFormQuery = useEnterprisePrefilledFormByConversationQuery(
+		conversationId ?? null
+	)
+	const formQuery = conversationId ? conversationFormQuery : leadFormQuery
 	const createDraft = useCreateEnterprisePrefilledFormDraftMutation()
 	const updateDraft = useUpdateEnterprisePrefilledFormDraftMutation()
 	const createLink = useCreateEnterprisePrefilledFormLinkMutation()
@@ -205,7 +214,7 @@ export function SalesPrefilledEnterpriseForm({ salesLeadId }: SalesPrefilledEnte
 						editableFieldKeys,
 					})
 				: await createDraft.mutateAsync({
-						salesLeadId,
+						...(conversationId ? { conversationId } : { salesLeadId }),
 						values: inputValues,
 						editableFieldKeys,
 					})
