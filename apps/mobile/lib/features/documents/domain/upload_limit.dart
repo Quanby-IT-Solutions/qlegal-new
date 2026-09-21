@@ -71,21 +71,28 @@ class UploadLimitStatus {
     this.paid = false,
     this.paymentIntentId,
     this.availableBalancePhp,
-  });
+  }) : _isStated = true;
 
-  /// What a client sees before the server has answered.
+  /// What a client holds before the server has answered, or when it could not be reached.
   ///
-  /// The base tier, with no upgrade offered: refusing an oversized file is honest even
-  /// without the status, but offering to *sell* an upgrade the server has not confirmed
-  /// would be inventing a fee.
+  /// **Enforces nothing, and that is the point.** This used to report the base tier, which
+  /// made a failed status read indistinguishable from a server that had answered "15 MB" —
+  /// so a client who had *paid* for 25 or 50 MB was refused locally at 15, for an upload the
+  /// server would have accepted, and offered no upgrade to fix it because there were none to
+  /// offer. A cap nobody stated is not a cap: [maxBytes] is null here and the server decides.
   const UploadLimitStatus.unknown()
     : currentLimitMb = uploadLimitBaseMb,
+      _isStated = false,
       upgrades = const <UploadLimitUpgrade>[],
       paid = false,
       paymentIntentId = null,
       availableBalancePhp = null;
 
   final int currentLimitMb;
+
+  /// Whether [currentLimitMb] came from the server rather than standing in for it.
+  final bool _isStated;
+
   final List<UploadLimitUpgrade> upgrades;
 
   /// Whether an upgrade payment has already succeeded and is waiting to be consumed.
@@ -97,7 +104,14 @@ class UploadLimitStatus {
   /// The active workspace's wallet balance, in integer pesos. Null when unreported.
   final int? availableBalancePhp;
 
-  int get maxBytes => bytesForUploadLimitMb(currentLimitMb);
+  /// The aggregate cap to enforce, or null when the server has not stated one.
+  ///
+  /// **Null rather than the base tier.** Enforcing a cap the server never named refuses
+  /// uploads it would have taken — including from the client who paid to raise it.
+  int? get maxBytes => _isStated ? bytesForUploadLimitMb(currentLimitMb) : null;
+
+  /// The tier to name in copy, which always has an answer even when nothing is enforced.
+  int get displayLimitMb => currentLimitMb;
 
   /// Whether this status is worth offering the client an upgrade from.
   bool get offersUpgrade => upgrades.isNotEmpty;

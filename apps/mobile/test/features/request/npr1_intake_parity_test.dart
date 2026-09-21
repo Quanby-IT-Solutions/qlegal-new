@@ -241,11 +241,43 @@ void main() {
       expect(odd.offersUpgrade, isFalse);
     });
 
-    test('an unread status offers nothing and claims nothing', () {
+    test('an unread status offers nothing, claims nothing and caps nothing', () {
       const UploadLimitStatus unknown = UploadLimitStatus.unknown();
 
       expect(unknown.offersUpgrade, isFalse);
       expect(unknown.consumableIntentId, isNull);
+      // **The one that matters.** Reporting the base tier here made a failed status read
+      // look identical to a server that answered "15 MB" — so a client who had paid for 50
+      // was refused locally at 15, for an upload the server would have taken, with no
+      // upgrade offered to fix it because there were none to offer.
+      expect(
+        unknown.maxBytes,
+        isNull,
+        reason: 'a cap nobody stated is not a cap; the server decides',
+      );
+      expect(
+        UploadConstraints(aggregateMaxBytes: unknown.maxBytes)
+            .rejectTotal(400 * 1024 * 1024),
+        isNull,
+      );
+    });
+
+    test('a stated status caps at exactly what the server said', () {
+      final UploadLimitStatus stated = UploadLimitStatus.fromJson(
+        <String, Object?>{'currentLimitMb': 50},
+      );
+
+      expect(stated.maxBytes, bytesForUploadLimitMb(50));
+      expect(
+        UploadConstraints(aggregateMaxBytes: stated.maxBytes)
+            .rejectTotal(bytesForUploadLimitMb(40)),
+        isNull,
+      );
+      expect(
+        UploadConstraints(aggregateMaxBytes: stated.maxBytes)
+            .rejectTotal(bytesForUploadLimitMb(51)),
+        UploadRejection.aggregateTooLarge,
+      );
     });
   });
 }
