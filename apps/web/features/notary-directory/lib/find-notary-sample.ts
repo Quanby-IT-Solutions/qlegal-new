@@ -1,6 +1,6 @@
 /** Find a Notary UI helpers — maps directory API entries for the featured cards. */
 
-import type { NotaryDirectoryEntry } from "@repo/contracts"
+import { CONSULTATION_RATE_PHP_PER_STEP, type NotaryDirectoryEntry } from "@repo/contracts"
 
 import {
 	getSampleEnpReviews,
@@ -34,8 +34,6 @@ export interface FindNotarySample {
 
 export type FindNotarySampleReview = EnpSampleReview
 
-const DEFAULT_CONSULTATION_RATE_PHP = 50
-
 function initialsFor(firstName: string, lastName: string): string {
 	return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() || "?"
 }
@@ -64,7 +62,7 @@ export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): Find
 		rating: entry.rating,
 		reviewCount: entry.reviewCount,
 		notarizationRate: entry.baseFee,
-		consultationRate: DEFAULT_CONSULTATION_RATE_PHP,
+		consultationRate: CONSULTATION_RATE_PHP_PER_STEP,
 		availabilityLabel: availabilityLabelFor(entry),
 		isOnline: entry.isOnline,
 		isAvailableSoon: entry.isOnline || entry.availableModes.length > 0,

@@ -21,10 +21,25 @@ import {
 	SessionSignerSlotsSchema,
 } from "../shared/schemas.js"
 import {
+	CONSULTATION_DURATION_OPTIONS_MINUTES,
+	isConsultationDurationMinutes,
+} from "./consultation-duration.js"
+import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DocumentUploadLimitMbSchema,
 	DocumentUploadLimitTargetMbSchema,
 } from "./document-upload-limit.js"
+
+export {
+	CONSULTATION_DURATION_OPTIONS_MINUTES,
+	CONSULTATION_DURATION_STEP_MINUTES,
+	CONSULTATION_RATE_PHP_PER_STEP,
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
+	consultationFeePhpForDuration,
+	formatConsultationDurationLabel,
+	isConsultationDurationMinutes,
+} from "./consultation-duration.js"
+export type { ConsultationDurationMinutes } from "./consultation-duration.js"
 
 export {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -225,6 +240,11 @@ export const CreateDocumentReviewRequestSchema = z
 		 * aggregate upload cap (consumed on create).
 		 */
 		uploadLimitPaymentIntentId: z.string().min(1).optional(),
+		/**
+		 * Consultation only — client-chosen length in 30-minute steps (₱50 per step).
+		 * Stored as `quoteDurationMinutes` (+ computed `quoteFeePhp`) on create.
+		 */
+		durationMinutes: z.number().int().positive().optional(),
 	})
 	.superRefine((value, ctx) => {
 		const purpose = value.appointmentPurpose ?? "notarization"
@@ -233,6 +253,27 @@ export const CreateDocumentReviewRequestSchema = z
 				code: z.ZodIssueCode.custom,
 				path: ["documents"],
 				message: "Attach at least one document for notarization.",
+			})
+		}
+		if (purpose === "consultation") {
+			if (typeof value.durationMinutes !== "number") {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["durationMinutes"],
+					message: "Choose how long the consultation should be.",
+				})
+			} else if (!isConsultationDurationMinutes(value.durationMinutes)) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["durationMinutes"],
+					message: `Consultation length must be one of: ${CONSULTATION_DURATION_OPTIONS_MINUTES.join(", ")} minutes.`,
+				})
+			}
+		} else if (typeof value.durationMinutes === "number") {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["durationMinutes"],
+				message: "durationMinutes is only allowed for consultation requests.",
 			})
 		}
 	})
@@ -285,16 +326,9 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
 	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
-	/** Required when consultation has no documents — stored on the review as quoteFeePhp. */
+	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
+	 *  Optional when the client already set a consultation fee at upload time (backend fallback). */
 	consultationFeePhp: z.number().int().nonnegative().optional(),
-}).superRefine((value, ctx) => {
-	if (value.lineItems.length === 0 && typeof value.consultationFeePhp !== "number") {
-		ctx.addIssue({
-			code: z.ZodIssueCode.custom,
-			path: ["consultationFeePhp"],
-			message: "Set a consultation fee when there are no documents to quote.",
-		})
-	}
 })
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({

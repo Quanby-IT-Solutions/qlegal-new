@@ -146,7 +146,16 @@ export function SendReviewQuoteDialog({
 				fileObjectId: f.fileObjectId,
 				label: f.displayName ?? f.fileObjectId.slice(0, 8),
 				notarizationType: (request.notarizationType ?? defaultAct) as NotarizationType,
-				feePhp: String(seedQuotedFeePhp(0, EDST_COUNT_DEFAULT)),
+				feePhp: String(
+					seedQuotedFeePhp(
+						(request.appointmentPurpose ?? "notarization") === "consultation" &&
+							typeof request.quoteFeePhp === "number" &&
+							request.quoteFeePhp > 0
+							? request.quoteFeePhp
+							: 0,
+						EDST_COUNT_DEFAULT
+					)
+				),
 				enpDocumentTypeId: "",
 				instrumentSelected: "",
 				instrumentCustomTitle: "",
@@ -155,7 +164,11 @@ export function SendReviewQuoteDialog({
 				edstCount: EDST_COUNT_DEFAULT,
 			}))
 		)
-		setConsultationFeePhp("")
+		setConsultationFeePhp(
+			typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
+				? String(request.quoteFeePhp)
+				: ""
+		)
 		setConsultationDurationMinutes(
 			clampConsultationDurationMinutes(request.quoteDurationMinutes)
 		)
@@ -443,8 +456,14 @@ export function SendReviewQuoteDialog({
 									{consultationOnlyQuote ? (
 										<div className="bg-muted/20 space-y-4 rounded-lg border p-4">
 											<p className="text-muted-foreground text-sm">
-												This client requested a consultation without attaching documents. Set your
-												fee for the session.
+												This client requested a consultation
+												{typeof request?.quoteDurationMinutes === "number"
+													? ` for ${request.quoteDurationMinutes} minutes`
+													: ""}
+												{typeof request?.quoteFeePhp === "number" && request.quoteFeePhp > 0
+													? ` (₱${request.quoteFeePhp.toLocaleString("en-PH")} at ₱50 / 30 min)`
+													: ""}
+												. Confirm or adjust the fee before sending.
 											</p>
 											<div className="space-y-2">
 												<Label htmlFor="rq-consultation-fee">Consultation fee (PHP)</Label>

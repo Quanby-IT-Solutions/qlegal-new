@@ -16,9 +16,14 @@ import {
 } from "@/core/components/ui/dropdown-menu"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/core/components/ui/hover-card"
 import { cn } from "@/core/lib/utils"
+import {
+	useMyEnpAvailabilityQuery,
+	useUpdateMyEnpAvailabilityMutation,
+} from "@/features/appointments/api/appointments.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
-	ensureSampleDaysInSchedule,
+	availabilityDaysFromSchedule,
+	ensureAvailabilityDaysInSchedule,
 	formatFullDateLabel,
 	formatTimeAmPm,
 	formatWeekRangeLabel,
@@ -28,10 +33,9 @@ import {
 	getSampleAppointments,
 	getSampleAppointmentsForDate,
 	getSampleWeekColumns,
-	getSampleWeekSchedule,
 	isSampleDayFullyUnavailable,
 	isSameLocalDay,
-	restoreSampleDayAvailability,
+	restoreDefaultBusinessDayAvailability,
 	setSampleDayFullyUnavailable,
 	shiftWeekStart,
 	toDateKey,
@@ -39,6 +43,7 @@ import {
 	type EnpSampleAppointment,
 	type EnpSampleWeekSchedule,
 } from "@/features/profile/lib/enp-sample-schedule"
+import { toast } from "sonner"
 
 /** ~8 slot pills visible before each day column scrolls (24/7 grid). */
 const DAY_SLOTS_SCROLL_MAX_HEIGHT = "max-h-[18rem]"
@@ -227,12 +232,26 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 	const [weekStart, setWeekStart] = React.useState(() => new Date())
 	const [focusedDate, setFocusedDate] = React.useState(() => new Date())
 	const [calendarMonth, setCalendarMonth] = React.useState(() => new Date())
-	const [schedule, setSchedule] = React.useState<EnpSampleWeekSchedule>(() =>
-		getSampleWeekSchedule(new Date())
-	)
+	const [schedule, setSchedule] = React.useState<EnpSampleWeekSchedule>({})
 	const [editing, setEditing] = React.useState(false)
 	const [selected, setSelected] = React.useState<{ dateKey: string; time: string } | null>(null)
 	const [appointments] = React.useState(() => getSampleAppointments(new Date()))
+
+	const weekEnd = React.useMemo(() => {
+		const end = new Date(weekStart)
+		end.setDate(end.getDate() + 6)
+		return end
+	}, [weekStart])
+	const fromDate = toDateKey(weekStart)
+	const toDate = toDateKey(weekEnd)
+
+	const availabilityQ = useMyEnpAvailabilityQuery({ fromDate, toDate })
+	const saveMutation = useUpdateMyEnpAvailabilityMutation()
+
+	React.useEffect(() => {
+		if (!availabilityQ.data?.days || editing) return
+		setSchedule(current => ensureAvailabilityDaysInSchedule(current, availabilityQ.data.days))
+	}, [availabilityQ.data, editing])
 
 	const columns = getSampleWeekColumns(schedule, weekStart, 7)
 	const focusedKey = toDateKey(focusedDate)
@@ -288,7 +307,7 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 		if (!editing) return
 		setSchedule(current =>
 			isSampleDayFullyUnavailable(current, dateKey)
-				? restoreSampleDayAvailability(current, dateKey)
+				? restoreDefaultBusinessDayAvailability(current, dateKey)
 				: setSampleDayFullyUnavailable(current, dateKey)
 		)
 		setSelected(null)
@@ -302,8 +321,24 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 		setWeekStart(start)
 		setFocusedDate(focusDay)
 		setCalendarMonth(focusDay)
-		setSchedule(current => ensureSampleDaysInSchedule(current, start, 7))
 		setSelected(null)
+	}
+
+	async function handleToggleEditing() {
+		if (!editing) {
+			setEditing(true)
+			return
+		}
+
+		const dateKeys = columns.map(column => column.dateKey)
+		const days = availabilityDaysFromSchedule(schedule, dateKeys)
+		try {
+			await saveMutation.mutateAsync({ days })
+			toast.success("Schedule saved")
+			setEditing(false)
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not save schedule")
+		}
 	}
 
 	function handleCalendarSelect(date: Date | undefined) {
@@ -363,9 +398,10 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 						variant={editing ? "default" : "outline"}
 						size="xs"
 						type="button"
-						onClick={() => setEditing(value => !value)}
+						disabled={saveMutation.isPending || availabilityQ.isLoading}
+						onClick={() => void handleToggleEditing()}
 					>
-						{editing ? "Done" : "Edit schedule"}
+						{saveMutation.isPending ? "Saving…" : editing ? "Save schedule" : "Edit schedule"}
 					</Button>
 				</CardAction>
 			</CardHeader>
@@ -480,8 +516,10 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 								<span className="text-foreground font-medium">{weekRangeLabel}</span>
 								<br />
 								{editing
-									? "Tap a time to mark free or busy (sample only)."
-									: `${weekAvailableCount} open slots this week · sample data`}
+									? "Tap a time to mark free or busy, then save."
+									: availabilityQ.isLoading
+										? "Loading availability…"
+										: `${weekAvailableCount} open slots this week`}
 							</p>
 							<Button
 								type="button"
@@ -726,13 +764,13 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 					{editing ? (
 						<p className="text-muted-foreground max-w-sm text-center text-[0.7rem] leading-relaxed">
 							Green = available, rose = unavailable, amber = booked clients. Use the ··· menu on a
-							day header to mark the whole day unavailable. Changes stay in this browser session
-							only.
+							day header to mark the whole day unavailable. Press Save schedule to update what
+							clients can book.
 						</p>
 					) : (
 						<p className="text-muted-foreground max-w-sm text-center text-[0.7rem] leading-relaxed">
-							Green slots are open, rose are unavailable, amber are appointed clients. Press Edit
-							schedule to change availability.
+							Green slots are open for Find a Notary and firm booking. Press Edit schedule to change
+							availability.
 						</p>
 					)}
 				</div>

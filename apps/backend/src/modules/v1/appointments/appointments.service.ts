@@ -55,6 +55,10 @@ import {
 	type ListAppointmentsInput,
 	type ListEnpOpenSlotsInput,
 	type ListEnpOpenSlotsResult,
+	type GetMyEnpAvailabilityInput,
+	type GetMyEnpAvailabilityResult,
+	type UpdateMyEnpAvailability,
+	type UpdateMyEnpAvailabilityResult,
 	type ListPendingPrincipalIenQuicksignResponse,
 	type MeetingFeeBreakdown,
 	type MeetingPaymentBrands,
@@ -183,10 +187,18 @@ import {
 } from "./lib/directory-search-filters"
 import {
 	ENP_OPEN_SLOT_DURATION_MINUTES,
+	ENP_OPEN_SLOTS_DEFAULT_TIME_ZONE,
 	generateEnpOpenSlots,
 	resolveEnpOpenSlotsTimeZone,
 	resolveOpenSlotsWindow,
 } from "./lib/enp-open-slots"
+import {
+	mergeAvailabilityMaps,
+	normalizeAvailabilityMap,
+	resolveAvailabilityDaysForRange,
+	effectiveAvailabilityForOpenSlots,
+	toLocalDateKey,
+} from "./lib/enp-availability"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
@@ -743,7 +755,12 @@ export class AppointmentsService {
 		const toIso = new Date(toMs).toISOString()
 
 		try {
-			const [{ timeZone, busy }, bookedRows] = await Promise.all([
+			const [[enpRow], { timeZone, busy }, bookedRows] = await Promise.all([
+				db
+					.select({ openAvailabilityJson: enpProfiles.openAvailabilityJson })
+					.from(enpProfiles)
+					.where(eq(enpProfiles.userId, enpId))
+					.limit(1),
 				this.googleCalendar.getBusyPeriodsForUser(enpId, fromIso, toIso),
 				db
 					.select({ scheduledAt: appointments.scheduledAt })
@@ -759,12 +776,19 @@ export class AppointmentsService {
 			])
 
 			const resolvedTimeZone = resolveEnpOpenSlotsTimeZone(timeZone)
+			const saved = normalizeAvailabilityMap(enpRow?.openAvailabilityJson)
+			const configured = enpRow?.openAvailabilityJson != null
+			const fromDateKey = toLocalDateKey(new Date(fromMs))
+			const toDateKey = toLocalDateKey(new Date(toMs - 1))
 			const slots = generateEnpOpenSlots({
 				fromMs,
 				toMs,
 				timeZone: resolvedTimeZone,
 				busy,
 				bookedStarts: bookedRows.map(r => r.scheduledAt.toISOString()),
+				availableByDate: configured
+					? effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey)
+					: null,
 			})
 
 			return {
@@ -785,6 +809,88 @@ export class AppointmentsService {
 				slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
 				slots: generateEnpOpenSlots({ fromMs, toMs, timeZone, busy: [], bookedStarts: [] }),
 			}
+		}
+	}
+
+	async getMyEnpAvailability(
+		ctx: QlegalSessionContext | null,
+		input: GetMyEnpAvailabilityInput
+	): Promise<GetMyEnpAvailabilityResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+		if (input.toDate < input.fromDate) {
+			throw new ORPCError("BAD_REQUEST", { message: "toDate must be on or after fromDate" })
+		}
+
+		const [enp] = await db
+			.select({
+				openAvailabilityJson: enpProfiles.openAvailabilityJson,
+				certificateStatus: enpProfiles.certificateStatus,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, ctx.userId))
+			.limit(1)
+		if (!enp) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can manage open availability" })
+		}
+
+		const configured = enp.openAvailabilityJson != null
+		const saved = normalizeAvailabilityMap(enp.openAvailabilityJson)
+		const days = resolveAvailabilityDaysForRange({
+			configured,
+			saved,
+			fromDate: input.fromDate,
+			toDate: input.toDate,
+		})
+
+		return {
+			configured,
+			timeZone: ENP_OPEN_SLOTS_DEFAULT_TIME_ZONE,
+			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
+			days,
+		}
+	}
+
+	async updateMyEnpAvailability(
+		ctx: QlegalSessionContext | null,
+		input: UpdateMyEnpAvailability
+	): Promise<UpdateMyEnpAvailabilityResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+
+		const [enp] = await db
+			.select({ openAvailabilityJson: enpProfiles.openAvailabilityJson })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, ctx.userId))
+			.limit(1)
+		if (!enp) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can manage open availability" })
+		}
+
+		const current = normalizeAvailabilityMap(enp.openAvailabilityJson)
+		const merged = mergeAvailabilityMaps(current, normalizeAvailabilityMap(input.days))
+		const now = new Date()
+		await db
+			.update(enpProfiles)
+			.set({ openAvailabilityJson: merged, updatedAt: now })
+			.where(eq(enpProfiles.userId, ctx.userId))
+
+		const dateKeys = Object.keys(input.days).toSorted()
+		const fromDate = dateKeys[0] ?? toLocalDateKey(new Date())
+		const toDate = dateKeys[dateKeys.length - 1] ?? fromDate
+
+		return {
+			configured: true,
+			timeZone: ENP_OPEN_SLOTS_DEFAULT_TIME_ZONE,
+			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
+			days: resolveAvailabilityDaysForRange({
+				configured: true,
+				saved: merged,
+				fromDate,
+				toDate,
+			}),
 		}
 	}
 
