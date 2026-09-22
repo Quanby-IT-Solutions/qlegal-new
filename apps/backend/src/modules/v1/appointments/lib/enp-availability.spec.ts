@@ -6,10 +6,17 @@ import {
 	mergeAvailabilityMaps,
 	normalizeAvailabilityMap,
 	resolveAvailabilityDaysForRange,
+	toDateKeyInTimeZone,
 } from "./enp-availability"
 import { generateEnpOpenSlots } from "./enp-open-slots"
 
 describe("enp availability", () => {
+	it("toDateKeyInTimeZone matches calendar date in zone", () => {
+		const instant = Date.parse("2026-09-21T18:00:00.000Z")
+		expect(toDateKeyInTimeZone(new Date(instant), "Asia/Manila")).toBe("2026-09-22")
+		expect(toDateKeyInTimeZone(new Date(instant), "UTC")).toBe("2026-09-21")
+	})
+
 	it("defaults weekdays to 09:00–16:30 business hours", () => {
 		const times = defaultBusinessHourTimes()
 		expect(times[0]).toBe("09:00")

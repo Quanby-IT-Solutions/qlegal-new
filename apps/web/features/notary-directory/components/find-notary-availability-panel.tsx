@@ -4,6 +4,7 @@ import * as React from "react"
 
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { cn } from "@/core/lib/utils"
+import { toDateKeyInZone } from "@/core/lib/to-date-key-in-zone"
 import { useEnpOpenSlotsQuery } from "@/features/appointments/api/appointments.hooks"
 import { formatFullDateLabel } from "@/features/profile/lib/enp-sample-schedule"
 
@@ -34,19 +35,6 @@ function groupSlotsByDay(
 		}
 	}
 	return groups
-}
-
-function toDateKeyInZone(date: Date, timeZone: string): string {
-	const parts = new Intl.DateTimeFormat("en-CA", {
-		timeZone,
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	}).formatToParts(date)
-	const year = parts.find(p => p.type === "year")?.value ?? "0000"
-	const month = parts.find(p => p.type === "month")?.value ?? "01"
-	const day = parts.find(p => p.type === "day")?.value ?? "01"
-	return `${year}-${month}-${day}`
 }
 
 function formatSlotTime(iso: string, timeZone: string): string {
