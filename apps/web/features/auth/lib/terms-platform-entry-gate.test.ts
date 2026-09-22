@@ -13,6 +13,7 @@ function bootstrap(overrides: Partial<SessionBootstrap> = {}): SessionBootstrap 
 		email: "user@example.com",
 		name: "User",
 		role: "client",
+		accountRoleBadge: "client",
 		avatarUrl: null,
 		termsAcceptedAt: null,
 		hasEnpProfile: false,

@@ -72,6 +72,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: true,
+		accountRoleBadge: "lawyer",
 		ibpDate: null,
 		ibpNumber: null,
 		id: "user-1",

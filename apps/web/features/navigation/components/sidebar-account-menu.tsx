@@ -44,16 +44,17 @@ import {
 } from "@/features/navigation/components/apply-as-enp-button"
 import type { SiteRole } from "@/features/navigation/nav-config"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import {
+	accountRoleBadgeLabel,
+	isLawyerAccount,
+	resolveProfileAccountRoleBadge,
+} from "@/features/profile/lib/account-role-badge"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 
 interface SidebarAccountMenuProps {
 	user: { name: string; email: string; image?: string | null }
 	profile?: UserProfile | SessionBootstrap | null
 	role: Extract<SiteRole, "client" | "enp" | "attorney_enp">
-}
-
-function roleLabel(role: SidebarAccountMenuProps["role"]) {
-	return role === "client" ? "Client" : "ENP"
 }
 
 function homePathForRole(role: SidebarAccountMenuProps["role"]): Route {
@@ -82,6 +83,10 @@ export function SidebarAccountMenu({
 	const accountImage = profile?.avatarUrl ?? user.image ?? null
 	const isKycVerified = profile?.identityStatus === "verified"
 	const isEnp = role === "enp" || role === "attorney_enp"
+	const isLawyer = isLawyerAccount(profile)
+	const showEnpCertified = isEnp && !isLawyer
+	const accountBadge = resolveProfileAccountRoleBadge(profile ?? { role })
+	const accountBadgeLabel = accountRoleBadgeLabel(accountBadge)
 	const activeContext = profile?.activeContext ?? "personal"
 	const availableFirm = profile?.availableContexts?.firm ?? null
 	const showWorkspaceSwitcher = Boolean(availableFirm)
@@ -162,12 +167,19 @@ export function SidebarAccountMenu({
 	return (
 		<>
 			<div className="flex shrink-0 items-center gap-2">
-				{isEnp ? (
+				{showEnpCertified ? (
 					<Badge
 						variant="outline"
 						className="border-primary/30 text-primary hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
 					>
 						ENP Certified
+					</Badge>
+				) : isLawyer ? (
+					<Badge
+						variant="outline"
+						className="border-amber-600/40 text-amber-800 hidden h-8 px-3 text-xs font-semibold sm:inline-flex dark:text-amber-300"
+					>
+						Lawyer
 					</Badge>
 				) : (
 					<Tooltip>
@@ -249,7 +261,7 @@ export function SidebarAccountMenu({
 									<p className="text-muted-foreground truncate text-xs">{accountEmail}</p>
 									<div className="mt-2 flex flex-wrap gap-1.5">
 										<Badge className="bg-primary text-primary-foreground text-[10px] font-semibold tracking-wide uppercase">
-											{roleLabel(role)}
+											{accountBadgeLabel}
 										</Badge>
 										<Badge
 											variant={isKycVerified ? "secondary" : "outline"}

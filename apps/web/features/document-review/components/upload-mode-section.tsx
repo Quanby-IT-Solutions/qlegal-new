@@ -78,7 +78,7 @@ export function UploadModeSection({
 	onClientRecordingRequestedChange,
 	recordingHighlighted = false,
 	recordingCheckboxRef,
-	/** Find a Notary consultation booking — purpose/mode are fixed. */
+	/** Find a Lawyer consultation booking — purpose/mode are fixed. */
 	lockedToConsultationRen = false,
 }: {
 	appointmentPurpose: WizardAppointmentPurpose
@@ -103,7 +103,7 @@ export function UploadModeSection({
 				<div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border px-4 py-3">
 					<p className="text-sm font-semibold tracking-tight">Consultation · Remote (REN)</p>
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Find a Notary bookings are consultation-only video sessions. In-person (IEN) is not
+						Find a Lawyer bookings are consultation-only video sessions. In-person (IEN) is not
 						available for consultations.
 					</p>
 				</div>

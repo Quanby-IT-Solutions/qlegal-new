@@ -64,7 +64,7 @@ const SESSION_MODE_OPTIONS: { value: SessionModeFilter; label: string }[] = [
 ]
 
 const HISTORY_OPTIONS: { value: HistoryFilter; label: string }[] = [
-	{ value: ANY_HISTORY, label: "All notaries" },
+	{ value: ANY_HISTORY, label: "All lawyers" },
 	{ value: "recent", label: "Recent sessions" },
 ]
 
@@ -200,7 +200,7 @@ export function FindNotaryContent() {
 	function openRate(notary: FindNotarySample) {
 		const appointmentId = unratedAppointmentByEnp.get(notary.id)
 		if (!appointmentId) {
-			toast.message("No unrated finished session with this notary.")
+			toast.message("No unrated finished session with this lawyer.")
 			return
 		}
 		setRateTarget({
@@ -231,7 +231,7 @@ export function FindNotaryContent() {
 			enpName: target.enpDisplayName,
 			upload: "1",
 			scheduledAt: slot.scheduledAtIso,
-			/** Find a Notary → consultation + REN only. */
+			/** Find a Lawyer → consultation + REN only. */
 			purpose: "consultation",
 			mode: "remote",
 			durationMinutes: String(durationMinutes),
@@ -253,17 +253,17 @@ export function FindNotaryContent() {
 							className="text-primary size-5"
 							aria-hidden
 						/>
-						Featured Notaries
+						Featured Lawyers
 					</h2>
 					<p className="text-muted-foreground text-sm">
-						Top-rated and highly trusted notarial lawyers, ready to assist you.
+						Trusted lawyers available for consultation — book a remote session.
 					</p>
 				</div>
 				<div className="flex items-center gap-2 self-end">
 					{!directoryQuery.isPending && !directoryQuery.isError ? (
 						<p className="text-muted-foreground hidden text-xs sm:block">
 							{filteredNotaries.length}
-							{hasActiveFilters ? ` of ${notaries.length}` : ""} ENP
+							{hasActiveFilters ? ` of ${notaries.length}` : ""} lawyer
 							{filteredNotaries.length === 1 ? "" : "s"}
 						</p>
 					) : null}
@@ -285,7 +285,7 @@ export function FindNotaryContent() {
 						value={searchQuery}
 						onChange={event => setSearchQuery(event.target.value)}
 						placeholder="Search by name, city, or area..."
-						aria-label="Search notaries"
+						aria-label="Search lawyers"
 						className="bg-background pl-9"
 					/>
 				</div>
@@ -373,21 +373,21 @@ export function FindNotaryContent() {
 			</div>
 
 			{directoryQuery.isPending ? (
-				<LoadingState message="Loading registered ENPs..." />
+				<LoadingState message="Loading lawyers..." />
 			) : directoryQuery.isError ? (
 				<ErrorState
-					message="Could not load notaries right now."
+					message="Could not load lawyers right now."
 					onRetry={() => void directoryQuery.refetch()}
 				/>
 			) : notaries.length === 0 ? (
 				<div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
-					No registered notaries are available right now.
+					No lawyers are available right now.
 				</div>
 			) : filteredNotaries.length === 0 ? (
 				<div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
 					{historyFilter === "recent"
-						? "No finished notarization sessions match this list yet."
-						: "No notaries match your search or filters."}{" "}
+						? "No finished consultation sessions match this list yet."
+						: "No lawyers match your search or filters."}{" "}
 					<button
 						type="button"
 						className="text-primary underline-offset-2 hover:underline"

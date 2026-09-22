@@ -146,7 +146,7 @@ export function FindNotaryAvailabilityPanel({
 		return (
 			<div className={cn("space-y-3", className)}>
 				<p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">
-					No open slots in the next two weeks for this notary.
+					No open slots in the next two weeks for this lawyer.
 				</p>
 			</div>
 		)

@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import {
+	AccountRoleBadgeEnum,
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
 	IdentityStatusEnum,
@@ -20,6 +21,11 @@ export const UserProfileSchema = z.object({
 	middleName: z.string().optional(),
 	lastName: z.string().optional(),
 	role: UserRoleEnum,
+	/**
+	 * Display badge: Client | Lawyer | ENP.
+	 * Lawyer = applied as ENP but cannot notarize (missing Roll/NPN or blocked commission).
+	 */
+	accountRoleBadge: AccountRoleBadgeEnum,
 	complianceAuditAccess: z.boolean(),
 	avatarUrl: z.string().nullable(),
 	phone: z.string().nullable(),
@@ -351,6 +357,11 @@ export const SessionBootstrapSchema = z.object({
 	email: z.string().email(),
 	name: z.string(),
 	role: UserRoleEnum,
+	/**
+	 * Display badge: Client | Lawyer | ENP.
+	 * Lawyer = applied as ENP but cannot notarize (missing Roll/NPN or blocked commission).
+	 */
+	accountRoleBadge: AccountRoleBadgeEnum,
 	avatarUrl: z.string().nullable(),
 	termsAcceptedAt: z.string().nullable(),
 	hasEnpProfile: z.boolean(),

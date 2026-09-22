@@ -22,7 +22,6 @@ import {
 } from "@/core/components/ui/dialog"
 import { Separator } from "@/core/components/ui/separator"
 import { cn } from "@/core/lib/utils"
-import { ConsultationDurationPicker } from "@/features/document-review/components/consultation-duration-picker"
 import {
 	getSampleEnpRatingDistribution,
 	getSampleEnpReviewSummary,
@@ -165,9 +164,6 @@ export function FindNotaryProfileDialog({
 	onConfirmBook,
 }: FindNotaryProfileDialogProps) {
 	const [selectedSlot, setSelectedSlot] = React.useState<FindNotarySelectedSlot | null>(null)
-	const [durationMinutes, setDurationMinutes] = React.useState<ConsultationDurationMinutes>(
-		DEFAULT_CONSULTATION_DURATION_MINUTES
-	)
 	const isBooking = mode === "book"
 
 	const reviews = React.useMemo(
@@ -178,13 +174,11 @@ export function FindNotaryProfileDialog({
 	React.useEffect(() => {
 		if (!open) {
 			setSelectedSlot(null)
-			setDurationMinutes(DEFAULT_CONSULTATION_DURATION_MINUTES)
 		}
 	}, [open])
 
 	React.useEffect(() => {
 		setSelectedSlot(null)
-		setDurationMinutes(DEFAULT_CONSULTATION_DURATION_MINUTES)
 	}, [notary?.id, mode])
 
 	return (
@@ -202,18 +196,13 @@ export function FindNotaryProfileDialog({
 								<DialogHeader className="gap-1 text-left">
 									<DialogTitle className="text-lg">Book with {notary.displayName}</DialogTitle>
 									<DialogDescription>
-										Choose a time and length for a remote consultation (REN) ·{" "}
+										Choose a time for a remote consultation (REN) ·{" "}
 										{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)} / 30 minutes
 									</DialogDescription>
 								</DialogHeader>
 							</div>
 
 							<div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-4">
-								<ConsultationDurationPicker
-									compact
-									value={durationMinutes}
-									onChange={setDurationMinutes}
-								/>
 								<FindNotaryAvailabilityPanel
 									notaryId={notary.id}
 									interactive
@@ -241,7 +230,11 @@ export function FindNotaryProfileDialog({
 										className="flex-1"
 										disabled={!selectedSlot}
 										onClick={() => {
-											onConfirmBook(notary, selectedSlot, durationMinutes)
+											onConfirmBook(
+												notary,
+												selectedSlot,
+												DEFAULT_CONSULTATION_DURATION_MINUTES
+											)
 											onOpenChange(false)
 										}}
 									>
@@ -278,7 +271,7 @@ export function FindNotaryProfileDialog({
 														{notary.displayName}
 													</DialogTitle>
 													<DialogDescription className="text-xs sm:text-sm">
-														{notary.title} · Commission area: {notary.commissionArea}
+														{notary.title} · Practice area: {notary.commissionArea}
 													</DialogDescription>
 												</DialogHeader>
 												<p className="text-foreground flex items-center gap-1.5 text-sm font-medium">
@@ -287,7 +280,7 @@ export function FindNotaryProfileDialog({
 													<span className="text-muted-foreground font-normal">
 														{notary.reviewCount > 0
 															? `(${notary.reviewCount} reviews)`
-															: "· Registered ENP"}
+															: "· Lawyer"}
 													</span>
 												</p>
 											</div>
@@ -296,12 +289,6 @@ export function FindNotaryProfileDialog({
 										<p className="text-muted-foreground text-sm leading-relaxed">{notary.bio}</p>
 
 										<div className="text-muted-foreground space-y-1.5 text-sm">
-											<p className="flex justify-between gap-3">
-												<span>Notarization Rate</span>
-												<span className="text-foreground font-medium tabular-nums">
-													{formatPhpRate(notary.notarizationRate)} / document
-												</span>
-											</p>
 											<p className="flex justify-between gap-3">
 												<span>Consultation Rate</span>
 												<span className="text-foreground font-medium tabular-nums">

@@ -64,6 +64,29 @@ describe("computeCanStart", () => {
 			})
 		).toBe(false)
 	})
+
+	it("allows consultation start any time after confirm until the window ends", () => {
+		expect(
+			computeCanStart({
+				status: "confirmed",
+				scheduledAt,
+				durationMinutes,
+				now: new Date(scheduledAt.getTime() - 24 * 60 * 60_000),
+				leadMinutes,
+				appointmentPurpose: "consultation",
+			})
+		).toBe(true)
+		expect(
+			computeCanStart({
+				status: "confirmed",
+				scheduledAt,
+				durationMinutes,
+				now: new Date(scheduledAt.getTime() + durationMinutes * 60_000),
+				leadMinutes,
+				appointmentPurpose: "consultation",
+			})
+		).toBe(false)
+	})
 })
 
 describe("formatRenMeetingStartBlockedMessage", () => {

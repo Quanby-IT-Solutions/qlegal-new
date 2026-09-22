@@ -1,4 +1,4 @@
-/** Find a Notary UI helpers — maps directory API entries for the featured cards. */
+/** Find a Lawyer UI helpers — maps directory API entries for the featured cards. */
 
 import { CONSULTATION_RATE_PHP_PER_STEP, type NotaryDirectoryEntry } from "@repo/contracts"
 
@@ -11,7 +11,7 @@ export interface FindNotarySample {
 	id: string
 	displayName: string
 	title: string
-	/** Commission / practice area shown under the name */
+	/** Practice area shown under the name */
 	commissionArea: string
 	city: string
 	province: string
@@ -19,13 +19,13 @@ export interface FindNotarySample {
 	reviewCount: number
 	/** Directory base fee (PHP) per notarization document. */
 	notarizationRate: number
-	/** Consultation rate in PHP — fixed product rate for Find a Notary. */
+	/** Consultation rate in PHP — fixed product rate for Find a Lawyer. */
 	consultationRate: number
 	/** Short availability label, e.g. "Online now" */
 	availabilityLabel: string
 	isOnline: boolean
 	isAvailableSoon: boolean
-	/** Portrait URL when the ENP has a profile image; otherwise empty for initials fallback. */
+	/** Portrait URL when the lawyer has a profile image; otherwise empty for initials fallback. */
 	avatarUrl: string
 	initials: string
 	bio: string
@@ -46,7 +46,7 @@ function availabilityLabelFor(entry: NotaryDirectoryEntry): string {
 	return "Book a slot"
 }
 
-/** Map a certified ENP from `/appointments/directory` into the Find a Notary card model. */
+/** Map a certified lawyer from `/appointments/directory` into the Find a Lawyer card model. */
 export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): FindNotarySample {
 	const commissionArea = entry.province || entry.city || "Philippines"
 	const city = entry.city || entry.province || "Philippines"
@@ -55,7 +55,7 @@ export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): Find
 	return {
 		id: entry.id,
 		displayName: `Atty. ${entry.firstName} ${entry.lastName}`.trim(),
-		title: "Notarial Lawyer",
+		title: "Lawyer",
 		commissionArea,
 		city,
 		province: entry.province || entry.city || "Philippines",
@@ -69,15 +69,15 @@ export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): Find
 		avatarUrl: avatar,
 		initials: initialsFor(entry.firstName, entry.lastName),
 		availableModes: entry.availableModes,
-		bio: `Registered ENP serving ${city}. Available for ${
+		bio: `Lawyer serving ${city}. Available for consultation${
 			entry.availableModes.length > 0
-				? entry.availableModes
+				? ` via ${entry.availableModes
 						.map(mode =>
 							mode === "in_person" ? "in-person" : mode === "remote" ? "remote" : "hybrid"
 						)
-						.join(", ")
-				: "notarization"
-		} sessions.`,
+						.join(", ")}`
+				: ""
+		}.`,
 	}
 }
 
