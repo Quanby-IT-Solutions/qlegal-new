@@ -1,5 +1,7 @@
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
+import 'package:mobile/features/delivery/domain/certified_copy.dart';
+import 'package:mobile/features/delivery/presentation/screens/certified_copy_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/documents/data/document_file_reader.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -153,38 +155,6 @@ class DocumentListController extends _$DocumentListController {
     }
     state = AsyncValue<DocumentList>.data(fresh);
     await ref.read(documentListCacheProvider).save(fresh);
-  }
-
-  /// Renames a document, in the list the user is looking at (FR-DOC-08 AC 3).
-  ///
-  /// **The list updates before the server is told.** The criterion says the new title
-  /// appears "immediately", and a round trip on a slow connection is not immediate. The
-  /// cache is rewritten too, so the new name survives a relaunch rather than reverting to
-  /// the old one the next time the app opens — which would look like the rename having
-  /// silently failed.
-  Future<void> rename(String id, String title) async {
-    final DocumentList? current = state.value;
-    if (current == null) return;
-
-    final DocumentList next = DocumentList(
-      documents: <DocumentSummary>[
-        for (final DocumentSummary document in current.documents)
-          if (document.id == id)
-            DocumentSummary(
-              id: document.id,
-              title: title,
-              status: document.status,
-              reference: document.reference,
-              updatedAt: document.updatedAt,
-            )
-          else
-            document,
-      ],
-      retrievedAt: current.retrievedAt,
-      isStale: current.isStale,
-    );
-    state = AsyncData(next);
-    await ref.read(documentListCacheProvider).save(next);
   }
 
   /// Removes a document from the list. Called **only** after SF-24's confirmation.
@@ -501,46 +471,107 @@ class DocumentListRoute extends ConsumerWidget {
   ) {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (BuildContext context) => DocumentPreviewScreen(
-          document: PreviewDocument(
-            id: document.id,
-            title: document.title,
-            // Still none: rendering a PDF's pages in-app is a separate job. The screen no
-            // longer stops there, though — see `onOpen`.
-            pageCount: 1,
-          ),
-          // **Only where the file can be found.** The list is three lists — appointments,
-          // review requests and quicksign projects — and their ids are not
-          // interchangeable. An appointment's document is reachable through its
-          // attachments; the others are not, and are left with the honest panel rather
-          // than a control that would fail (`WN-241`).
-          onOpen: document.kind == DocumentRowKind.appointment
-              ? () => _openDocumentFile(ref, document)
-              : null,
-          onDownload: document.kind == DocumentRowKind.appointment
-              ? () => _downloadDocumentFile(ref, document)
-              : null,
-          onCopyPassword: (String password) =>
-              ref.read(clipboardWriterProvider).copy(password),
-          onBack: () => Navigator.of(context).pop(),
-          onRename: (String title) => ref
-              .read(documentListControllerProvider.notifier)
-              .rename(document.id, title),
-          // **Told to the server, not only to the list** (QA-DOC-2 F4).
-          //
-          // This removed the row locally and wrote the shortened list to the cache, and
-          // nothing else. The app makes no DELETE request anywhere, so the document stayed
-          // exactly where it was and came back on the next refresh — under a confirmation
-          // that had just said "This cannot be undone". Watched on a real phone: five
-          // rows, withdraw one, four rows, pull, five rows.
-          //
-          // Only a review request can be withdrawn, and only by its own client: `cancel`
-          // refuses anyone else and refuses a request past `open`, `pending` or
-          // `quote_sent`. An appointment or quicksign row gets no control at all.
-          onDelete: document.kind == DocumentRowKind.reviewRequest
-              ? () => _withdraw(context, ref, document)
-              : null,
-          onGetHelp: onGetHelp,
+        // **A `Consumer`, because the file is gated on state the list does not carry**
+        // (`WN-247`). The signed-documents row decides whether the sealed PDF may be
+        // opened at all, and it is read here — once — so the lock and the lifecycle card
+        // below it cannot disagree about which document they are describing.
+        builder: (BuildContext context) => Consumer(
+          builder: (BuildContext context, WidgetRef ref, Widget? _) {
+            final List<SignedDocumentRecord>? rows = ref
+                .watch(signedDocumentsProvider)
+                .value;
+            // Null until the list has been read. A document is **not** locked while we
+            // are still finding out: withholding a file on a request we have not made
+            // yet would lock every document for the first second of every visit.
+            final SignedDocumentRecord? signed = rows == null
+                ? null
+                : matchSignedRow(
+                    rows,
+                    appointmentId: document.id,
+                    documentTitle: document.title,
+                  );
+
+            // **The rule web's Signed row applies** — granted, settled, and not voided.
+            // Scoped to documents the signed list actually returns, which are the
+            // notarized ones: a document still being prepared has no certified copy to
+            // grant, and gating its original upload behind one would withhold a file the
+            // certified-copy lifecycle has nothing to say about.
+            final bool locked = signed != null && !signed.allowsCtcAccess;
+            final bool hasFile =
+                !locked && document.kind == DocumentRowKind.appointment;
+
+            // **The password, read rather than stumbled upon** (`WN-251`). It used to
+            // arrive only as a by-product of pressing Open, so a client looking at their
+            // granted document saw none and met a viewer's prompt with nothing to type.
+            // Asked for only once the copy is granted: fetching the key to a door the
+            // client may not open would be the same inconsistency the lock avoids.
+            final String? documentPassword = signed == null || locked
+                ? null
+                : ref
+                      .watch(
+                        notarizedDocumentPasswordProvider(
+                          appointmentId: signed.appointmentId,
+                          documentFileId: signed.documentFileId,
+                        ),
+                      )
+                      // A roster that has not answered — or could not — is not a document
+                      // without a password. The panel simply waits rather than asserting
+                      // there is none, and pressing Open still reveals it.
+                      .value;
+
+            return DocumentPreviewScreen(
+              document: PreviewDocument(
+                id: document.id,
+                title: document.title,
+                // Still none: rendering a PDF's pages in-app is a separate job. The
+                // screen no longer stops there, though — see `onOpen`.
+                pageCount: 1,
+              ),
+              // **Only where the file can be found, and only where it may be opened.**
+              // The list is three lists — appointments, review requests and quicksign
+              // projects — and their ids are not interchangeable. An appointment's
+              // document is reachable through its attachments; the others are not
+              // (`WN-241`). A notarized document awaiting its certified true copy is
+              // reachable and still withheld, which `fileLockedReason` explains rather
+              // than leaving the "we can't show this yet" panel to imply a fault.
+              onOpen: hasFile ? () => _openDocumentFile(ref, document) : null,
+              onDownload: hasFile
+                  ? () => _downloadDocumentFile(ref, document)
+                  : null,
+              fileLockedReason: locked ? context.l10n.ctcAccessLocked : null,
+              documentPassword: documentPassword,
+              onCopyPassword: (String password) =>
+                  ref.read(clipboardWriterProvider).copy(password),
+              onBack: () => Navigator.of(context).pop(),
+              // **Told to the server, not only to the list** (QA-DOC-2 F4).
+              //
+              // This removed the row locally and wrote the shortened list to the cache, and
+              // nothing else. The app makes no DELETE request anywhere, so the document stayed
+              // exactly where it was and came back on the next refresh — under a confirmation
+              // that had just said "This cannot be undone". Watched on a real phone: five
+              // rows, withdraw one, four rows, pull, five rows.
+              //
+              // Only a review request can be withdrawn, and only by its own client: `cancel`
+              // refuses anyone else and refuses a request past `open`, `pending` or
+              // `quote_sent`. An appointment or quicksign row gets no control at all.
+              onDelete: document.kind == DocumentRowKind.reviewRequest
+                  ? () => _withdraw(context, ref, document)
+                  : null,
+              // **The lifecycle web's Signed page has always had** (`WN-246`): request a
+              // certified true copy, verify the document against the registry, ask for
+              // the registry entry to be voided. Mounted on every row rather than gated
+              // by `kind` or by the row's status — the section reads the same
+              // signed-documents list resolved above and draws nothing unless the server
+              // has a row for this document, which is a better answer than any guess
+              // this screen could make about whether a certified copy may be asked for.
+              lifecycle: NotarizedDocumentSection(
+                appointmentId: document.id,
+                documentTitle: document.title,
+                onGetHelp: onGetHelp,
+              ),
+              onGetHelp: onGetHelp,
+            );
+          },
         ),
       ),
     );

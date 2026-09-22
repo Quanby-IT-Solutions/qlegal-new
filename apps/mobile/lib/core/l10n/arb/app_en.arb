@@ -2033,24 +2033,6 @@
   "docPreviewUnavailableBody": "Downloading documents isn't finished in the app yet. Get help and we'll send you a copy.",
   "@docPreviewUnavailableBody": { "description": "DOC-3 — the honest unavailable state, with a forward path (SF-26)." },
 
-  "docRenameAction": "Rename",
-  "@docRenameAction": { "description": "DOC-3 / FR-DOC-08 — opens the rename field." },
-
-  "docRenameTitle": "What should we call this?",
-  "@docRenameTitle": { "description": "DOC-3 — the rename prompt. Asks rather than instructs. Developer-authored pending the Copy Deck." },
-
-  "docRenameFieldLabel": "Document name",
-  "@docRenameFieldLabel": { "description": "DOC-3 — the rename field label." },
-
-  "docRenameSave": "Save name",
-  "@docRenameSave": { "description": "DOC-3 — names the outcome rather than saying Save (SF-19)." },
-
-  "docRenameEmpty": "A document needs a name. Type one and we'll save it.",
-  "@docRenameEmpty": { "description": "DOC-3 — an empty name is refused before it is sent. A document called nothing is one the user cannot find again." },
-
-  "docRenameUnchanged": "That's already its name.",
-  "@docRenameUnchanged": { "description": "DOC-3 — saving without changing anything says so rather than pretending something happened." },
-
   "docDeleteAction": "Withdraw this request",
   "@docDeleteAction": { "description": "DOC-3 / SF-24 — the entry to the confirmation, never the action itself. DEVIATES from mock_doc_preview.png's 'Delete' (QA-DOC-2 F4): the server has no delete, only `document-review-requests/{id}/cancel`, so a button saying Delete described something the app has never been able to do." },
 
@@ -2419,6 +2401,204 @@
 
   "voidStageUnknown": "We can't tell where your void request has got to. Pull to refresh.",
   "@voidStageUnknown": { "description": "NPR-6 — an unrecognised status is not \"no request\": re-offering the action would submit a duplicate." },
+
+  "ctcAccessLockedTitle": "Certified true copy needed",
+  "@ctcAccessLockedTitle": { "description": "WN-247 — the heading over a notarized document whose file is withheld until the certified-copy request is granted. Distinct from docPreviewUnavailable, which means the file could not be fetched at all." },
+
+  "ctcAccessLocked": "You can open and download this document once your notary grants your certified true copy.",
+  "@ctcAccessLocked": { "description": "WN-247 / SF-08 — why Open and Download are not on screen, and what makes them appear. The card below names which step the request is on." },
+
+  "ctcSectionHeading": "Certified true copy",
+  "@ctcSectionHeading": { "description": "WN-246 — the post-notarization section on DOC-3's document screen. The same lifecycle web's Signed page offers." },
+
+  "ctcRequestAction": "Request certified true copy",
+  "@ctcRequestAction": { "description": "WN-246 — opens the ENB compliance form. Offered only where the server permits a request." },
+
+  "ctcRequestAgainAction": "Submit a new request",
+  "@ctcRequestAgainAction": { "description": "WN-246 — after a refusal. A refusal with a fixable reason otherwise leaves the client with no way back." },
+
+  "ctcPayAction": "Pay from wallet",
+  "@ctcPayAction": { "description": "WN-246 — settles the quoted fee. Offered only when the wallet covers it; see ctcStageInsufficientBalance." },
+
+  "ctcPaying": "Paying…",
+  "@ctcPaying": { "description": "WN-246 — the wallet debit is in flight. SF-30: a busy control says what it is doing." },
+
+  "ctcPaidConfirmation": "Payment received. Your notary has been told.",
+  "@ctcPaidConfirmation": { "description": "WN-246 — announced after the debit succeeds, because paid is not granted and the screen otherwise looks unchanged." },
+
+  "ctcRefreshing": "Checking…",
+  "@ctcRefreshing": { "description": "WN-249 / SF-30 — the certified-copy state is being re-read from the server. A busy control says what it is doing." },
+
+  "ctcRefusalReason": "Your notary's reason: {reason}",
+  "@ctcRefusalReason": {
+    "description": "WN-246 — the ENP's own words, verbatim rather than paraphrased.",
+    "placeholders": { "reason": { "type": "String", "example": "The entry is under review" } }
+  },
+
+  "ctcRequestSent": "Request sent to {enp}.",
+  "@ctcRequestSent": {
+    "description": "WN-246 — confirmation after the form is submitted. Names the person it went to, because it goes to a notary rather than into a queue.",
+    "placeholders": { "enp": { "type": "String", "example": "Atty. Reyes" } }
+  },
+
+  "ctcFormTitle": "Request certified true copy",
+  "@ctcFormTitle": { "description": "WN-246 — the ENB compliance form screen's heading." },
+
+  "ctcFormIntro": "{enp} reviews this request. Answer every question below, then sign as the requesting party.",
+  "@ctcFormIntro": {
+    "description": "WN-246 — what the form is and who reads it.",
+    "placeholders": { "enp": { "type": "String", "example": "Atty. Reyes" } }
+  },
+
+  "ctcFormDocument": "Document: {title}",
+  "@ctcFormDocument": {
+    "description": "WN-246 — which document is being asked about, restated on the form so it cannot be mistaken.",
+    "placeholders": { "title": { "type": "String", "example": "Deed of Sale" } }
+  },
+
+  "ctcFormEntry": "Registry entry: {entry}",
+  "@ctcFormEntry": {
+    "description": "WN-246 — the notarial book entry the request names, from the server's own registryEntryHint.",
+    "placeholders": { "entry": { "type": "String", "example": "Book 6 / Entry 103" } }
+  },
+
+  "ctcFieldAddress": "Your address",
+  "@ctcFieldAddress": { "description": "WN-246 — requesterAddress on the contract. Goes on the notarial record." },
+
+  "ctcFieldAddressHelper": "This goes on the record of your request.",
+  "@ctcFieldAddressHelper": { "description": "WN-246 — why the address is asked for, said before it is typed." },
+
+  "ctcFieldRequester": "Requesting party",
+  "@ctcFieldRequester": { "description": "WN-246 — who is asking. Prefilled from the signed-in account." },
+
+  "ctcFieldIdentityCheck": "How your identity was checked",
+  "@ctcFieldIdentityCheck": { "description": "WN-246 — requestingPartyIdentityCheck. Prefilled with the app's own check and editable." },
+
+  "ctcFieldActDate": "Date of the notarial act",
+  "@ctcFieldActDate": { "description": "WN-246 — notarialActDate. Free text, because the client may only know it as it is written on the document." },
+
+  "ctcFieldDocumentType": "Type of notarial document",
+  "@ctcFieldDocumentType": { "description": "WN-246 — documentType on the compliance form." },
+
+  "ctcFieldPrincipals": "Name of principals",
+  "@ctcFieldPrincipals": { "description": "WN-246 — principalNames on the compliance form." },
+
+  "ctcFieldWitnesses": "Name of witnesses (if any)",
+  "@ctcFieldWitnesses": { "description": "WN-246 — witnessNames. Optional on the contract, and left blank rather than sent empty." },
+
+  "ctcFieldPurpose": "Purpose of the request",
+  "@ctcFieldPurpose": { "description": "WN-246 — purposeOfRequest. The lawful purpose the rule requires." },
+
+  "ctcFieldEntry": "Entry requested",
+  "@ctcFieldEntry": { "description": "WN-246 — entryRequested. Locked to the server's hint where there is one." },
+
+  "ctcFieldEntryHint": "Book 6 / Entry 103",
+  "@ctcFieldEntryHint": { "description": "WN-246 — an example entry label, shown only where the server named none." },
+
+  "ctcFieldEntryLocked": "Taken from the registry entry for this document.",
+  "@ctcFieldEntryLocked": { "description": "WN-246 / SF-08 — why the field cannot be edited: a client must not name an entry other than the one they opened." },
+
+  "ctcFieldPayment": "How you will pay",
+  "@ctcFieldPayment": { "description": "WN-246 — paymentMethod on the compliance form. The fee itself is quoted later, by the notary." },
+
+  "ctcPaymentCash": "Cash",
+  "@ctcPaymentCash": { "description": "WN-246 — CtcPaymentMethodEnum cash. Settled with the notary directly." },
+
+  "ctcPaymentCashDetail": "You settle the fee with your notary.",
+  "@ctcPaymentCashDetail": { "description": "WN-246 — what choosing cash means, said before it is chosen." },
+
+  "ctcPaymentOnline": "Online",
+  "@ctcPaymentOnline": { "description": "WN-246 — CtcPaymentMethodEnum online. Paid from the QLegal wallet once the notary sends a quote." },
+
+  "ctcPaymentOnlineDetail": "Pay from your wallet once your notary sends the fee.",
+  "@ctcPaymentOnlineDetail": { "description": "WN-246 — what choosing online means. The fee is the notary's to set; nothing is owed yet." },
+
+  "ctcFieldCourtOrder": "I am law enforcement and a court order is attached",
+  "@ctcFieldCourtOrder": { "description": "WN-246 — lawEnforcementCourtOrderAttached. Stated in the first person because it is the requester's own declaration." },
+
+  "ctcFieldCourtOrderNotes": "Describe the court order",
+  "@ctcFieldCourtOrderNotes": { "description": "WN-246 — lawEnforcementNotes. Required by the contract's own refine once the box is ticked." },
+
+  "ctcIdentityCheckDefault": "E KYC (LIVENESS AND DETECTION)",
+  "@ctcIdentityCheckDefault": { "description": "WN-246 — the identity check this app performs, prefilled into the form exactly as web prefills it. Editable." },
+
+  "ctcSignTapAlternative": "If drawing is hard, tap here to get help.",
+  "@ctcSignTapAlternative": { "description": "WN-246 / SF-14 / SF-35 — the signature pad's tap alternative on the certified-copy form. Not the session's copy: there is no notary on a call here to ask, so it goes to support." },
+
+  "ctcSignatureHeading": "Sign as the requesting party",
+  "@ctcSignatureHeading": { "description": "WN-246 — the signature step of the form. The mark is filed with the request." },
+
+  "ctcFormAddressMissing": "Please give your address.",
+  "@ctcFormAddressMissing": { "description": "WN-246 / FR-GEN-05 — refused in the app, in words the person reading the form can act on." },
+
+  "ctcFormIncomplete": "Please answer every question above.",
+  "@ctcFormIncomplete": { "description": "WN-246 — a blank required answer. Caught here so the server's field names never reach the user." },
+
+  "ctcFormCourtOrderMissing": "Please describe the court order you attached.",
+  "@ctcFormCourtOrderMissing": { "description": "WN-246 — the contract's one cross-field rule, named as the field a person can find." },
+
+  "ctcFormSignatureMissing": "Draw your signature, then choose \"Use this signature\".",
+  "@ctcFormSignatureMissing": { "description": "WN-246 / SF-08 — why the send control is unavailable, naming the next thing to do." },
+
+  "ctcFormSubmit": "Send request",
+  "@ctcFormSubmit": { "description": "WN-246 — submits the compliance form and the signature together." },
+
+  "ctcFormSubmitting": "Sending…",
+  "@ctcFormSubmitting": { "description": "WN-246 — the request is in flight." },
+
+  "voidSectionHeading": "Void this entry",
+  "@voidSectionHeading": { "description": "WN-246 — the void half of the post-notarization section. Offered only where a registry entry exists to void." },
+
+  "voidRequestAction": "Void request",
+  "@voidRequestAction": { "description": "WN-246 — opens the reason form. The same control web puts on the Signed row." },
+
+  "voidRequestTitle": "Ask your notary to void this entry?",
+  "@voidRequestTitle": { "description": "WN-246 — the reason form's heading. A question, because the notary decides." },
+
+  "voidRequestBody": "Your notary reads your reason and decides. The document itself is not deleted.",
+  "@voidRequestBody": { "description": "WN-246 — what a void request does and does not do. A client who expects the file to disappear is owed this before they ask." },
+
+  "voidReasonLabel": "Why should this entry be voided?",
+  "@voidReasonLabel": { "description": "WN-246 — the reason the contract bounds at 1 to 2000 characters." },
+
+  "voidReasonHelper": "Your notary reads this.",
+  "@voidReasonHelper": { "description": "WN-246 — who sees the reason, said before it is written." },
+
+  "voidReasonMissing": "Please say why this entry should be voided.",
+  "@voidReasonMissing": { "description": "WN-246 — an empty or over-long reason, refused in the app rather than by the server." },
+
+  "voidSubmitAction": "Send void request",
+  "@voidSubmitAction": { "description": "WN-246 / SF-24 — the control names the action it performs." },
+
+  "voidSubmitting": "Sending…",
+  "@voidSubmitting": { "description": "WN-246 — the void request is in flight." },
+
+  "voidRequestSent": "Void request sent to your notary.",
+  "@voidRequestSent": { "description": "WN-246 — announced after submission, because the row's own wording changes only on the next refresh." },
+
+  "voidYourReason": "Your reason: {reason}",
+  "@voidYourReason": {
+    "description": "WN-246 — the client's own reason, echoed back so a pending request shows what was asked.",
+    "placeholders": { "reason": { "type": "String", "example": "The parties withdrew" } }
+  },
+
+  "voidEnpReason": "Your notary's reason: {reason}",
+  "@voidEnpReason": {
+    "description": "WN-246 — the ENP's recorded reason once the entry is void.",
+    "placeholders": { "reason": { "type": "String", "example": "Superseded by a corrected deed" } }
+  },
+
+  "verifyOpenAction": "Verify",
+  "@verifyOpenAction": { "description": "WN-246 — opens the registry check from the document screen, the same control web puts beside a signed document." },
+
+  "verifyReferenceLabel": "Verification reference",
+  "@verifyReferenceLabel": { "description": "WN-246 — the DocOnChain code POST /verify/document takes. Typed, because the document screen holds no code of its own." },
+
+  "verifyReferenceHelper": "The reference printed on your notarized document.",
+  "@verifyReferenceHelper": { "description": "WN-246 — where to find the code, said before it is asked for." },
+
+  "verifyReferenceMissing": "Enter the reference from your document.",
+  "@verifyReferenceMissing": { "description": "WN-246 / SF-08 — why the check control is unavailable." },
 
   "reqModeTitle": "How would you like to meet your notary?",
   "@reqModeTitle": { "description": "REQ-1 / FR-REQ-01 — the session-mode step." },

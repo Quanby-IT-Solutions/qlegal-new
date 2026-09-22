@@ -25,19 +25,18 @@ class DocumentPreviewScreen extends StatefulWidget {
     super.key,
     required this.document,
     required this.onBack,
-    required this.onRename,
     required this.onDelete,
     required this.onGetHelp,
     this.onOpen,
     this.onDownload,
     this.onCopyPassword,
+    this.lifecycle,
+    this.fileLockedReason,
+    this.documentPassword,
   });
 
   final PreviewDocument document;
   final VoidCallback onBack;
-
-  /// Called with the accepted new title. Validation happens before this (FR-DOC-08).
-  final void Function(String title) onRename;
 
   /// Called **only** after the SF-24 confirmation has been given.
   ///
@@ -70,6 +69,40 @@ class DocumentPreviewScreen extends StatefulWidget {
   /// [ClipboardWriter] is one: a copy should be assertable without a platform channel.
   final Future<void> Function(String password)? onCopyPassword;
 
+  /// What a *notarized* document can have done to it, beneath the document itself
+  /// (`WN-246`).
+  ///
+  /// **A slot rather than a feature.** The certified-copy lifecycle is the delivery
+  /// feature's — its own client, its own five states, its own compliance form — and this
+  /// screen has no business knowing any of that. It knows only that a document may carry
+  /// actions, and where they go. Null for every document that carries none, which is the
+  /// usual case: the server's signed-documents list decides, and the caller asks it.
+  final Widget? lifecycle;
+
+  /// Why the file itself is withheld, when it is (`WN-247`).
+  ///
+  /// **A withheld file and an unfetchable one are different situations and must not share
+  /// a panel.** `onOpen == null` already means "this row's file cannot be resolved", and
+  /// its copy says we cannot show the document *yet* — which reads, to a client whose
+  /// certified true copy is still pending, as a broken app rather than as a step they have
+  /// not finished. When this is set the controls are not drawn at all and this sentence
+  /// stands in their place, beside the [lifecycle] card that says what to do next.
+  ///
+  /// Null for every document that is not withheld, which is the usual case.
+  final String? fileLockedReason;
+
+  /// The sealed PDF's password, where the caller already knows one (`WN-251`).
+  ///
+  /// **Shown on arrival rather than as a reward for pressing Open.** The password used to
+  /// surface only once [onOpen] had run and answered with one — so a client looking at
+  /// their granted document saw no password, handed the file to a viewer, and met a prompt
+  /// they had nothing to type into. The panel is the same one either way; this is where
+  /// the answer comes from when it is known up front.
+  ///
+  /// [onOpen]'s answer still wins: it is read from the same fetch that produced the file,
+  /// so it is the fresher of the two.
+  final String? documentPassword;
+
   @override
   State<DocumentPreviewScreen> createState() => _DocumentPreviewScreenState();
 }
@@ -81,7 +114,6 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   );
   PreviewZoom _zoom = const PreviewZoom.fitted();
   final TransformationController _transform = TransformationController();
-  bool _renaming = false;
   bool _opening = false;
   String? _openFailure;
 
@@ -90,15 +122,10 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   bool _passwordCopied = false;
   bool _downloading = false;
   bool _downloaded = false;
-  late final TextEditingController _title = TextEditingController(
-    text: widget.document.title,
-  );
-  String? _renameError;
 
   @override
   void dispose() {
     _transform.dispose();
-    _title.dispose();
     super.dispose();
   }
 
@@ -132,28 +159,6 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
 
     QSemantics.announce(context, l10n.docDeleteDone(widget.document.title));
     widget.onDelete?.call();
-  }
-
-  void _saveName() {
-    final AppL10n l10n = context.l10n;
-    final RenameRejection? rejection = DocumentRename.reject(
-      current: widget.document.title,
-      proposed: _title.text,
-    );
-    if (rejection != null) {
-      setState(
-        () => _renameError = switch (rejection) {
-          RenameRejection.empty => l10n.docRenameEmpty,
-          RenameRejection.unchanged => l10n.docRenameUnchanged,
-        },
-      );
-      return;
-    }
-    setState(() {
-      _renaming = false;
-      _renameError = null;
-    });
-    widget.onRename(DocumentRename.normalise(_title.text));
   }
 
   @override
@@ -211,31 +216,41 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
                 // everything below it remains reachable.
                 Expanded(
                   child: LayoutBuilder(
-                    builder:
-                        (BuildContext context, BoxConstraints constraints) =>
-                            SingleChildScrollView(
-                              child: Column(
-                                children: <Widget>[
-                                  SizedBox(
-                                    height: (constraints.maxHeight * 0.6).clamp(
-                                      240,
-                                      double.infinity,
-                                    ),
-                                    child: widget.document.isAvailable
-                                        ? _page(theme, l10n)
-                                        : _unavailable(theme, l10n),
-                                  ),
-                                  if (widget.document.isAvailable)
-                                    _controls(l10n),
-                                  Padding(
-                                    padding: AppLayout.pagePadding,
-                                    child: _renaming
-                                        ? _renameForm(theme, l10n)
-                                        : _actions(l10n),
-                                  ),
-                                ],
-                              ),
+                    builder: (BuildContext context, BoxConstraints constraints) => SingleChildScrollView(
+                      child: Column(
+                        children: <Widget>[
+                          SizedBox(
+                            height: (constraints.maxHeight * 0.6).clamp(
+                              240,
+                              double.infinity,
                             ),
+                            child: widget.document.isAvailable
+                                ? _page(theme, l10n)
+                                : _unavailable(theme, l10n),
+                          ),
+                          if (widget.document.isAvailable) _controls(l10n),
+                          // **The controls are capped; the page above them is not**
+                          // (`WN-242`). A document page wants every point an iPad has
+                          // — that is the thing being read — but a destructive button
+                          // 1366 points wide is a target the thumb cannot reach either
+                          // end of. The cap used to live on the rename form, which was
+                          // the only capped thing on this screen; it belongs here.
+                          if (_actions(l10n) case final Widget actions?)
+                            Padding(
+                              padding: AppLayout.pagePadding,
+                              child: QReadableWidth(child: actions),
+                            ),
+                          if (widget.lifecycle != null)
+                            Padding(
+                              padding: AppLayout.pagePadding,
+                              // No column cap applied here: the slot's content owns
+                              // its own width (`WN-242`), and wrapping it again would
+                              // nest one constraint inside an identical one.
+                              child: widget.lifecycle!,
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -298,11 +313,32 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   /// live. Where the row's file cannot be resolved, [DocumentPreviewScreen.onOpen] is null
   /// and the honest original copy stands.
   Widget _unavailable(ThemeData theme, AppL10n l10n) {
-    final bool canOpen = widget.onOpen != null;
+    // **The lock wins over every other state in this panel.** A locked file has no Open,
+    // no Download and no password to reveal, and drawing any of them — even disabled —
+    // would offer a control whose only outcome is the refusal the card below already
+    // explains (SF-08, `WN-247`).
+    final String? locked = widget.fileLockedReason;
+    final bool canOpen = locked == null && widget.onOpen != null;
 
-    // One expression for both, the shape `WN-184` settled on after a disabled control and
-    // its stated reason drifted apart twice.
-    final String? blocked = _opening ? l10n.docPreviewOpening : null;
+    // One expression per control, the shape `WN-184` settled on after a disabled control
+    // and its stated reason drifted apart twice.
+    //
+    // **Both reasons, on both controls** (`WN-250`). These were two conditions each, and
+    // each knew only half of what disabled it: Open said nothing while a download ran, and
+    // Download said nothing while an open ran — so pressing "Open document" disabled
+    // Download with no reason to give and tripped the SF-08 assertion in `QButton`, in
+    // front of the user, on the one action this panel exists for. The ladder is ordered as
+    // the user should be told: what *this* control is doing, then what the other one is.
+    final String? openBlocked = _opening
+        ? l10n.docPreviewOpening
+        : _downloading
+        ? l10n.docPreviewDownloading
+        : null;
+    final String? downloadBlocked = _downloading
+        ? l10n.docPreviewDownloading
+        : _opening
+        ? l10n.docPreviewOpening
+        : null;
 
     // **Scrolls inside its box.** The panel is given a fixed share of the height, and it
     // grew: a failure sentence and a second control together overflowed it by 42 pixels at
@@ -310,73 +346,86 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     // that a longer panel rather than a broken one (SF-19).
     return SingleChildScrollView(
       padding: AppLayout.pagePadding,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          Text(
-            canOpen ? l10n.docPreviewNoInline : l10n.docPreviewUnavailable,
-            style: theme.textTheme.headlineSmall,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            canOpen
-                ? l10n.docPreviewNoInlineBody
-                : l10n.docPreviewUnavailableBody,
-            style: theme.textTheme.bodyLarge,
-            textAlign: TextAlign.center,
-          ),
-          if (_openFailure case final String failure?) ...<Widget>[
-            const SizedBox(height: AppSpacing.sm),
+      child: QReadableWidth(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
             Text(
-              failure,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              locked != null
+                  ? l10n.ctcAccessLockedTitle
+                  : canOpen
+                  ? l10n.docPreviewNoInline
+                  : l10n.docPreviewUnavailable,
+              style: theme.textTheme.headlineSmall,
               textAlign: TextAlign.center,
             ),
-          ],
-          const SizedBox(height: AppSpacing.lg),
-          if (canOpen) ...<Widget>[
-            QButton.primary(
-              label: l10n.docPreviewOpen,
-              onPressed: blocked != null ? null : _open,
-              disabledReason: blocked,
-              isLoading: _opening,
-              loadingLabel: l10n.docPreviewOpening,
-              analyticsAction: 'preview_open_document',
-            ),
             const SizedBox(height: AppSpacing.sm),
-          ],
-          if (widget.onDownload != null) ...<Widget>[
+            Text(
+              locked ??
+                  (canOpen
+                      ? l10n.docPreviewNoInlineBody
+                      : l10n.docPreviewUnavailableBody),
+              style: theme.textTheme.bodyLarge,
+              textAlign: TextAlign.center,
+            ),
+            if (_openFailure case final String failure?) ...<Widget>[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                failure,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            if (canOpen) ...<Widget>[
+              QButton.primary(
+                label: l10n.docPreviewOpen,
+                onPressed: openBlocked != null ? null : _open,
+                disabledReason: openBlocked,
+                isLoading: _opening,
+                loadingLabel: l10n.docPreviewOpening,
+                analyticsAction: 'preview_open_document',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            if (locked == null && widget.onDownload != null) ...<Widget>[
+              QButton.secondary(
+                label: _downloaded
+                    ? l10n.docPreviewDownloaded
+                    : l10n.delDownload,
+                icon: Icons.download_outlined,
+                onPressed: downloadBlocked != null ? null : _download,
+                disabledReason: downloadBlocked,
+                isLoading: _downloading,
+                loadingLabel: l10n.docPreviewDownloading,
+                analyticsAction: 'preview_download_document',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            // The password opens the sealed file. Withheld with it — a locked document that
+            // handed over the key and kept the door would be neither one thing nor the other.
+            if (locked == null)
+              if (_password ?? widget.documentPassword
+                  case final String password?) ...<Widget>[
+                QDocumentPasswordPanel(
+                  password: password,
+                  copied: _passwordCopied,
+                  onCopy: () async {
+                    await widget.onCopyPassword?.call(password);
+                    if (mounted) setState(() => _passwordCopied = true);
+                  },
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
             QButton.secondary(
-              label: _downloaded ? l10n.docPreviewDownloaded : l10n.delDownload,
-              icon: Icons.download_outlined,
-              onPressed: _downloading || _opening ? null : _download,
-              disabledReason: _downloading ? l10n.docPreviewDownloading : null,
-              isLoading: _downloading,
-              loadingLabel: l10n.docPreviewDownloading,
-              analyticsAction: 'preview_download_document',
+              label: l10n.docListGetHelp,
+              onPressed: widget.onGetHelp,
+              analyticsAction: 'preview_unavailable_help',
             ),
-            const SizedBox(height: AppSpacing.sm),
           ],
-          if (_password case final String password?) ...<Widget>[
-            QDocumentPasswordPanel(
-              password: password,
-              copied: _passwordCopied,
-              onCopy: () async {
-                await widget.onCopyPassword?.call(password);
-                if (mounted) setState(() => _passwordCopied = true);
-              },
-            ),
-            const SizedBox(height: AppSpacing.sm),
-          ],
-          QButton.secondary(
-            label: l10n.docListGetHelp,
-            onPressed: widget.onGetHelp,
-            analyticsAction: 'preview_unavailable_help',
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -521,96 +570,27 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     ),
   );
 
-  Widget _actions(AppL10n l10n) {
-    // **Reflows rather than shrinks (SF-03).** Two buttons side by side stop fitting
-    // somewhere past 130% once the labels lengthen — and a Filipino "Rename" is longer
-    // than an English one, so this is not a hypothetical. 1.3 is the same threshold
-    // `QOptionTile` uses, for the same reason.
-    final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-
-    final Widget rename = QButton.secondary(
-      label: l10n.docRenameAction,
-      onPressed: () => setState(() => _renaming = true),
-      analyticsAction: 'open_rename',
-    );
+  /// What can be done to the document itself.
+  ///
+  /// **Rename is gone, and it was never real** (`WN-252`). The control rewrote the title
+  /// in the list and in the cache and told nobody: there is no rename route in the
+  /// contracts, so the app made no request and the server kept the name it had. The new
+  /// title survived a relaunch — the cache saw to that — and then reverted the next time
+  /// the list was fetched, which is the shape a user reads as the app losing their work.
+  /// The same defect QA-DOC-2 F4 found in delete, in the control standing beside it.
+  ///
+  /// Null when there is nothing to offer, rather than a row of empty padding.
+  Widget? _actions(AppL10n l10n) {
     // **No control at all, rather than a disabled one** (QA-DOC-2 F4). A greyed-out button
     // invites the user to work out what would enable it; for a document that simply cannot
     // be withdrawn there is no answer to find.
-    final Widget? delete = widget.onDelete == null
-        ? null
-        : QButton.destructive(
-            label: l10n.docDeleteAction,
-            onPressed: _confirmDelete,
-            analyticsAction: 'open_delete_confirmation',
-          );
-    if (delete == null) return rename;
-
-    // SF-11's generous separation either way: the neighbour of a destructive control gets
-    // `destructiveNeighbourSpacing` rather than the ordinary minimum, because a mis-tap
-    // here is unrecoverable.
-    if (stacked) {
-      return Column(
-        children: <Widget>[
-          rename,
-          const SizedBox(height: AppSizing.destructiveNeighbourSpacing),
-          delete,
-        ],
-      );
-    }
-    return Row(
-      children: <Widget>[
-        Expanded(child: rename),
-        const SizedBox(width: AppSizing.destructiveNeighbourSpacing),
-        Expanded(child: delete),
-      ],
+    if (widget.onDelete == null) return null;
+    return QButton.destructive(
+      label: l10n.docDeleteAction,
+      onPressed: _confirmDelete,
+      analyticsAction: 'open_delete_confirmation',
     );
   }
-
-  /// **The form is capped; the page above it is not** (`WN-242`). A document page wants
-  /// every point an iPad has — that is the thing being read — but the field that renames it
-  /// is a line of text, and a line of text 1366 points wide is not one.
-  Widget _renameForm(ThemeData theme, AppL10n l10n) => QReadableWidth(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(l10n.docRenameTitle, style: theme.textTheme.titleMedium),
-        const SizedBox(height: AppSpacing.xs),
-        QTextField(
-          label: l10n.docRenameFieldLabel,
-          controller: _title,
-          keyboardType: TextInputType.text,
-          errorText: _renameError,
-          onChanged: (String _) {
-            if (_renameError != null) setState(() => _renameError = null);
-          },
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: QButton.secondary(
-                label: l10n.commonCancel,
-                onPressed: () => setState(() {
-                  _renaming = false;
-                  _renameError = null;
-                  _title.text = widget.document.title;
-                }),
-                analyticsAction: 'cancel_rename',
-              ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            Expanded(
-              child: QButton.primary(
-                label: l10n.docRenameSave,
-                onPressed: _saveName,
-                analyticsAction: 'save_rename',
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
 }
 
 /// One labelled control. Icon **and** words, and a real target (SF-07, SF-10).

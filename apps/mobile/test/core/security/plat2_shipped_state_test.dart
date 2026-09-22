@@ -48,7 +48,8 @@ void main() {
     /// refused, because rotating the one key it names bricks every installed app.
     test('a single pin is refused; a pin plus its backup is accepted', () {
       const String pin = 'sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
-      const String backup = 'sha256/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=';
+      const String backup =
+          'sha256/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=';
 
       expect(const PinnedCertificates(<String>{pin}).isValid, isFalse);
       expect(const PinnedCertificates(<String>{pin, backup}).isValid, isTrue);
@@ -145,7 +146,8 @@ void main() {
       expect(
         File('ios/Runner/Runner.entitlements').existsSync(),
         isFalse,
-        reason: 'no entitlements file means no associated-domains, so no universal links',
+        reason:
+            'no entitlements file means no associated-domains, so no universal links',
       );
 
       final String plist = readRepoFile('ios/Runner/Info.plist');
@@ -175,7 +177,10 @@ void main() {
       );
 
       expect(manifest.contains('android:allowBackup="false"'), isTrue);
-      expect(manifest.contains('android:fullBackupContent="@xml/backup_rules"'), isTrue);
+      expect(
+        manifest.contains('android:fullBackupContent="@xml/backup_rules"'),
+        isTrue,
+      );
       expect(
         manifest.contains(
           'android:dataExtractionRules="@xml/data_extraction_rules"',

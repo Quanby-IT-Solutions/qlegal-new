@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -139,6 +141,44 @@ class _QSignaturePadState extends State<QSignaturePad> {
     return box?.size ?? Size.zero;
   }
 
+  /// The border the ink must not cross. Declared rather than defaulted, because the clamp
+  /// and the clip below are both measured from it.
+  static const double _borderWidth = 1;
+
+  /// How far inside the box a stroke's *path* may go.
+  ///
+  /// **Half the stroke width as well as the border.** A line is painted centred on its
+  /// path, so a point clamped exactly to the inner border edge still puts half a stroke —
+  /// and a round cap — on top of the border. Inset by both and the cap lands flush
+  /// against the frame instead of over it.
+  static const double _inkInset =
+      _borderWidth + AppSizing.signatureStrokeWidth / 2;
+
+  /// Keeps a point inside the frame.
+  ///
+  /// **The recorded point, not only the painted one.** `PanGestureRecognizer` keeps
+  /// reporting after the finger leaves the box — and [_SignatureStrokeRecognizer] never
+  /// yields the pointer, deliberately — so `localPosition` runs past the edge and well
+  /// past the screen. Clipping alone would hide that on the pad and keep it in
+  /// [QSignature]: the strokes travel to `encodeSignatureAsPngDataUrl`, which rasterises
+  /// into a `size`-shaped image, so the out-of-bounds part is cropped by the renderer and
+  /// the *filed* mark stops matching the one the user looked at and confirmed.
+  ///
+  /// Dragging off the edge therefore trails ink along it, which is what every signature
+  /// surface does and is the honest reading of a finger that has left the box.
+  Offset _clampToCanvas(Offset point) {
+    final Size size = _canvasSize;
+    if (size.isEmpty) return point;
+    // A canvas smaller than its own insets has no interior; collapse to its centre rather
+    // than clamping to an inverted range.
+    final double right = math.max(_inkInset, size.width - _inkInset);
+    final double bottom = math.max(_inkInset, size.height - _inkInset);
+    return Offset(
+      point.dx.clamp(math.min(_inkInset, right), right),
+      point.dy.clamp(math.min(_inkInset, bottom), bottom),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -171,7 +211,10 @@ class _QSignaturePadState extends State<QSignaturePad> {
                   decoration: BoxDecoration(
                     color: theme.colorScheme.surfaceContainerLowest,
                     borderRadius: AppRadius.mdAll,
-                    border: Border.all(color: semantic.borderStrong),
+                    border: Border.all(
+                      color: semantic.borderStrong,
+                      width: _borderWidth,
+                    ),
                   ),
                   child: RawGestureDetector(
                     key: _canvasKey,
@@ -185,12 +228,14 @@ class _QSignaturePadState extends State<QSignaturePad> {
                           ) {
                             recognizer.onStart = (DragStartDetails d) {
                               widget.controller._begin(
-                                d.localPosition,
+                                _clampToCanvas(d.localPosition),
                                 _canvasSize,
                               );
                             };
                             recognizer.onUpdate = (DragUpdateDetails d) {
-                              widget.controller._extend(d.localPosition);
+                              widget.controller._extend(
+                                _clampToCanvas(d.localPosition),
+                              );
                             };
                           }),
                     },
@@ -198,6 +243,8 @@ class _QSignaturePadState extends State<QSignaturePad> {
                       painter: _SignaturePainter(
                         strokes: widget.controller._strokes,
                         color: theme.colorScheme.onSurface,
+                        borderWidth: _borderWidth,
+                        radius: AppRadius.md,
                       ),
                       child: const SizedBox.expand(),
                     ),
@@ -253,13 +300,34 @@ class _SignatureStrokeRecognizer extends PanGestureRecognizer {
 }
 
 class _SignaturePainter extends CustomPainter {
-  const _SignaturePainter({required this.strokes, required this.color});
+  const _SignaturePainter({
+    required this.strokes,
+    required this.color,
+    required this.borderWidth,
+    required this.radius,
+  });
 
   final List<List<Offset>> strokes;
   final Color color;
 
+  /// The frame the ink is clipped inside.
+  final double borderWidth;
+  final double radius;
+
   @override
   void paint(Canvas canvas, Size size) {
+    // **The second half of the fix, and not a duplicate of the first.** Points are clamped
+    // as they are recorded, which keeps the *stored* signature inside the box. This keeps
+    // the *painted* one there too: a clamped path still has a rounded cap and a mitred
+    // join with real width, and the pad is drawn over a border it must never touch.
+    canvas.clipRRect(
+      RRect.fromRectAndRadius(
+        (Offset.zero & size).deflate(borderWidth),
+        // The inner corner is tighter than the outer one by the border it sits inside.
+        Radius.circular(math.max(0, radius - borderWidth)),
+      ),
+    );
+
     final Paint paint = Paint()
       ..color = color
       ..strokeWidth = AppSizing.signatureStrokeWidth

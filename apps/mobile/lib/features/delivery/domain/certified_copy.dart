@@ -207,6 +207,19 @@ class CertifiedCopyRequest {
   /// Whether the ENP has priced it.
   bool get isQuoted => quotedFeePhp != null && quotedFeePhp! > 0;
 
+  /// Whether a sent quote is still unsettled.
+  ///
+  /// **Asked independently of the outcome, because a grant does not clear a debt.** The
+  /// ENP may grant while the fee is outstanding — web's row says "CTC approved · payment
+  /// due" and keeps view and download locked — so reading "granted" as "paid for" would
+  /// hand over certified content the client has not paid for.
+  ///
+  /// **[paymentRequired] as well as [isQuoted], the same pair the pending branch of
+  /// [stage] uses.** The server sets `paymentRequired` from `quoteSentAt`, so a fee
+  /// recorded without a quote having been sent is not money owed — and reading the figure
+  /// alone would lock a granted copy behind a debt nobody had asked for.
+  bool get paymentOutstanding => paymentRequired && isQuoted && !paymentPaid;
+
   /// Whether the wallet covers the quoted fee.
   ///
   /// An unreported balance is **not** an affordable one: the funding path is offered
@@ -223,6 +236,15 @@ class CertifiedCopyRequest {
       case null:
         return CtcStage.unknown;
       case CtcOutcome.granted:
+        // **Granted and still owed for is a payment state, not an access state**
+        // (`WN-246`). Web keeps view and download locked behind `!paymentDue` whatever the
+        // outcome says; collapsing this into `granted` would open certified content
+        // against an unpaid quote.
+        if (paymentOutstanding) {
+          return walletCovers
+              ? CtcStage.paymentDue
+              : CtcStage.insufficientBalance;
+        }
         return CtcStage.granted;
       case CtcOutcome.refused:
         return CtcStage.refused;
@@ -311,4 +333,152 @@ class VoidRequest {
       voidReason: json['voidReason'] as String?,
     );
   }
+}
+
+/// One finished notarized document as `GET /signed/documents` reports it (NPR-6).
+///
+/// **The row is the authority on what may be offered.** Web drives the whole
+/// post-notarization surface from this one payload — the certified-copy request, its
+/// money, the void request, and the registry entry the compliance form has to name — and
+/// the phone now reads the same row rather than inferring any of it from the documents
+/// list. A document with no row here is a document the server is not offering the
+/// lifecycle for, and nothing is drawn for it.
+class SignedDocumentRecord {
+  const SignedDocumentRecord({
+    required this.id,
+    required this.appointmentId,
+    required this.documentFileId,
+    required this.documentTitle,
+    required this.enpName,
+    this.documentType,
+    this.registryEntryHint,
+    this.registryActId,
+    this.ctc,
+    this.voidRequest = const VoidRequest(stage: VoidStage.available),
+  });
+
+  /// `{appointmentId}:{documentFileId}`, the server's own key.
+  final String id;
+
+  final String appointmentId;
+  final String documentFileId;
+  final String documentTitle;
+
+  /// The notary who performed the act. Named in the form's own description, because the
+  /// request goes to a person rather than into a queue.
+  final String enpName;
+
+  final String? documentType;
+
+  /// `Book 6 / Entry 103` — the registry label the compliance form's "entry requested"
+  /// must carry. Prefilled and locked where the server supplied it, so a client cannot
+  /// name an entry other than the one they are asking about.
+  final String? registryEntryHint;
+
+  /// The notarial book entry behind this document.
+  ///
+  /// **Void is offered only where one exists.** There is nothing to void without a
+  /// registry entry, which is exactly the rule web applies (`canRequestVoid`).
+  final String? registryActId;
+
+  /// The latest certified-copy request, or null when none has been made.
+  final CertifiedCopyRequest? ctc;
+
+  final VoidRequest voidRequest;
+
+  /// Where the certified copy has got to. No request is [CtcStage.available].
+  CtcStage get ctcStage => ctc?.stage ?? CtcStage.available;
+
+  bool get isVoided => voidRequest.stage == VoidStage.voided;
+
+  /// Whether a certified copy may be asked for.
+  ///
+  /// **A refusal may be answered with a fresh request**, which is why this is not
+  /// [CtcStage.allowsRequest] alone: web offers "Submit a new request" on a refused row,
+  /// and a client whose first attempt was refused for a fixable reason otherwise has no
+  /// way back. A request that is still moving is not offered again — the server would
+  /// refuse the duplicate — and neither is one on a voided entry.
+  bool get allowsCtcRequest =>
+      !isVoided &&
+      (ctcStage == CtcStage.available || ctcStage == CtcStage.refused);
+
+  /// Whether the fee may be settled from the wallet now.
+  bool get allowsCtcPayment => !isVoided && ctcStage.allowsPayment;
+
+  /// Whether the certified content may be opened.
+  ///
+  /// A granted request that is still owed money does **not** qualify: see
+  /// [CertifiedCopyRequest.paymentOutstanding].
+  bool get allowsCtcAccess => !isVoided && ctcStage.allowsAccess;
+
+  /// Whether somebody else still owes this document a decision.
+  ///
+  /// **The states the phone cannot learn about on its own** (`WN-249`). A quote, a grant
+  /// and a refusal are all the ENP's acts, performed on another device, and the server
+  /// emits nothing to the client when they happen — `decideEnbAccessRequest` writes the
+  /// outcome and returns. Nothing arrives; the row has to be asked for again. This is what
+  /// says whether asking again is worth doing.
+  bool get awaitsDecision =>
+      voidRequest.stage == VoidStage.pending ||
+      switch (ctcStage) {
+        CtcStage.awaitingQuote ||
+        CtcStage.paymentDue ||
+        CtcStage.insufficientBalance ||
+        CtcStage.paidAwaitingGrant ||
+        // An unrecognised outcome is worth re-reading: this build could not place it, and
+        // the next answer may be one it can.
+        CtcStage.unknown => true,
+        CtcStage.available || CtcStage.granted || CtcStage.refused => false,
+      };
+
+  /// Whether the client may ask for the entry to be voided.
+  bool get allowsVoidRequest =>
+      (registryActId ?? '').trim().isNotEmpty &&
+      voidRequest.stage.allowsRequest;
+
+  static SignedDocumentRecord? fromJson(Map<String, Object?> json) {
+    final Object? appointmentId = json['appointmentId'];
+    final Object? documentFileId = json['documentFileId'];
+    // Both ids or nothing: every route in this lifecycle is addressed by the pair, and a
+    // row missing one of them is a row no action could be performed against.
+    if (appointmentId is! String || appointmentId.isEmpty) return null;
+    if (documentFileId is! String || documentFileId.isEmpty) return null;
+
+    final Object? ctc = json['ctcRequest'];
+    final Object? voided = json['voidRequest'];
+    return SignedDocumentRecord(
+      id: json['id'] as String? ?? '$appointmentId:$documentFileId',
+      appointmentId: appointmentId,
+      documentFileId: documentFileId,
+      documentTitle: json['documentTitle'] as String? ?? '',
+      enpName: json['enpName'] as String? ?? '',
+      documentType: json['documentType'] as String?,
+      registryEntryHint: json['registryEntryHint'] as String?,
+      registryActId: json['registryActId'] as String?,
+      ctc: ctc is Map<String, Object?>
+          ? CertifiedCopyRequest.fromJson(ctc)
+          : null,
+      voidRequest: VoidRequest.fromJson(
+        voided is Map<String, Object?> ? voided : null,
+      ),
+    );
+  }
+
+  /// The same row with a newer certified-copy state, leaving everything else alone.
+  ///
+  /// Used after a payment: the payment route answers with the money and nothing else, and
+  /// discarding the registry fields to take it would empty the compliance prefill.
+  SignedDocumentRecord withCtc(CertifiedCopyRequest? next) =>
+      SignedDocumentRecord(
+        id: id,
+        appointmentId: appointmentId,
+        documentFileId: documentFileId,
+        documentTitle: documentTitle,
+        enpName: enpName,
+        documentType: documentType,
+        registryEntryHint: registryEntryHint,
+        registryActId: registryActId,
+        ctc: next,
+        voidRequest: voidRequest,
+      );
 }

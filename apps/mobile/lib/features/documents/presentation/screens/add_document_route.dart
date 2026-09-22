@@ -361,7 +361,9 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
       constraints: UploadConstraints(aggregateMaxBytes: limit?.maxBytes),
       // **Offered only where the server offered it** (NPR-1): a set that was refused for
       // aggregate size, and a status that names at least one tier this client may buy.
-      uploadLimit: _rejection == UploadRejection.aggregateTooLarge ? limit : null,
+      uploadLimit: _rejection == UploadRejection.aggregateTooLarge
+          ? limit
+          : null,
       onBuyUploadLimit: _busy ? null : _buyUploadLimit,
       isCameraDenied: _cameraDenied,
       onOpenSettings: _cameraDenied

@@ -90,34 +90,3 @@ class PreviewPosition {
       ? PreviewPosition(pageIndex: pageIndex + 1, pageCount: pageCount)
       : this;
 }
-
-/// Why a rename was refused (FR-DOC-08).
-enum RenameRejection {
-  /// Nothing, or only whitespace. A document called nothing is one the user cannot find.
-  empty,
-
-  /// The same name it already had.
-  unchanged,
-}
-
-/// Validates a new title before anything is sent (FR-DOC-08).
-class DocumentRename {
-  const DocumentRename._();
-
-  /// Trims, but does not otherwise alter what the user typed.
-  ///
-  /// **No case-folding, no character stripping.** A user who names a file
-  /// `Deed — 14 Mabini St.` meant that; a rename that quietly rewrites it is one they will
-  /// not trust with anything else.
-  static String normalise(String value) => value.trim();
-
-  static RenameRejection? reject({
-    required String current,
-    required String proposed,
-  }) {
-    final String next = normalise(proposed);
-    if (next.isEmpty) return RenameRejection.empty;
-    if (next == normalise(current)) return RenameRejection.unchanged;
-    return null;
-  }
-}

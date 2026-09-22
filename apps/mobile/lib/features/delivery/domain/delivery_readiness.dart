@@ -98,6 +98,8 @@ enum DeliveryReadiness {
       return DeliveryReadiness.originalOnly;
     }
     // Nothing named at all: the session may have ended moments ago.
-    return json.isEmpty ? DeliveryReadiness.unknown : DeliveryReadiness.processing;
+    return json.isEmpty
+        ? DeliveryReadiness.unknown
+        : DeliveryReadiness.processing;
   }
 }

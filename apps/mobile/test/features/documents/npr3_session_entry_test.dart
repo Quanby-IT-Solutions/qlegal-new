@@ -188,10 +188,10 @@ void main() {
       // `GET /appointments` returns the caller's own appointments, so the child meeting
       // that belongs to this client is already a row here. The parent has no room behind
       // it, so leaving it visible offers a row whose only outcome is a refusal.
-      expect(
-        list.visible.map((DocumentSummary d) => d.id),
-        <String>['c1', 'c2'],
-      );
+      expect(list.visible.map((DocumentSummary d) => d.id), <String>[
+        'c1',
+        'c2',
+      ]);
       for (final DocumentSummary child in list.visible) {
         expect(
           child.sessionEntry.isJoinable,
@@ -252,29 +252,33 @@ void main() {
       expect(
         live.wasCancelledForNoShow,
         isFalse,
-        reason: 'the status is the authority; a stale code must not relabel a live row',
+        reason:
+            'the status is the authority; a stale code must not relabel a live row',
       );
     });
   });
 
   group('NPR3 — in-person entry distinguishes its three outcomes', () {
-    test('a booked document and a resolved link open the signing page', () async {
-      final IenSessionEntry entry = IenSessionEntry(
-        reader: const _Reader(documentFileId: 'file-1'),
-        signing: const _Signing(
-          SigningStep(
-            signUrl: 'https://sign.example/abc',
-            attestationRequired: true,
-            attestationComplete: true,
+    test(
+      'a booked document and a resolved link open the signing page',
+      () async {
+        final IenSessionEntry entry = IenSessionEntry(
+          reader: const _Reader(documentFileId: 'file-1'),
+          signing: const _Signing(
+            SigningStep(
+              signUrl: 'https://sign.example/abc',
+              attestationRequired: true,
+              attestationComplete: true,
+            ),
           ),
-        ),
-      );
+        );
 
-      final IenEntryResult result = await entry.open('a-1');
+        final IenEntryResult result = await entry.open('a-1');
 
-      expect(result, isA<IenEntryReady>());
-      expect((result as IenEntryReady).signUrl, 'https://sign.example/abc');
-    });
+        expect(result, isA<IenEntryReady>());
+        expect((result as IenEntryReady).signUrl, 'https://sign.example/abc');
+      },
+    );
 
     test('no booked document is its own answer, not a failure', () async {
       final IenSessionEntry entry = IenSessionEntry(

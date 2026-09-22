@@ -142,6 +142,104 @@ void main() {
     expect(alternativeTaps, 1);
   });
 
+  group('`WN-248` — the ink stays inside the frame', () {
+    /// Border (1) plus half the stroke width (3 / 2). A line is painted centred on its
+    /// path, so a point any closer puts ink on the border itself.
+    const double inkInset = 1 + 3 / 2;
+
+    /// Draws out of the box on purpose: down past the bottom edge, then up past the top,
+    /// which is where the instruction text sits.
+    Future<void> signPastTheEdges(WidgetTester tester) async {
+      final Rect canvas = tester.getRect(canvasFinder());
+      final TestGesture gesture = await tester.startGesture(canvas.center);
+      await gesture.moveTo(Offset(canvas.right + 60, canvas.bottom + 60));
+      await gesture.moveTo(Offset(canvas.left - 20, canvas.top - 20));
+      await gesture.moveTo(canvas.center);
+      await gesture.up();
+      await tester.pump();
+    }
+
+    testWidgets('a stroke dragged off the pad is recorded inside it', (
+      WidgetTester tester,
+    ) async {
+      await pump(tester);
+      await signPastTheEdges(tester);
+
+      final QSignature signature = controller.value;
+      expect(signature.strokes, isNotEmpty);
+
+      for (final List<Offset> stroke in signature.strokes) {
+        for (final Offset point in stroke) {
+          expect(point.dx, greaterThanOrEqualTo(inkInset));
+          expect(point.dy, greaterThanOrEqualTo(inkInset));
+          expect(
+            point.dx,
+            lessThanOrEqualTo(signature.size.width - inkInset),
+            reason: 'a pan keeps reporting once the finger leaves the box',
+          );
+          expect(point.dy, lessThanOrEqualTo(signature.size.height - inkInset));
+        }
+      }
+    });
+
+    testWidgets('the filed mark is the one the user drew, not a cropped one', (
+      WidgetTester tester,
+    ) async {
+      // The strokes go to `encodeSignatureAsPngDataUrl`, which rasterises into a
+      // `size`-shaped image. An out-of-bounds point is cropped there, so a signature that
+      // escaped the box on screen would be filed differing from the one confirmed.
+      await pump(tester);
+      await signPastTheEdges(tester);
+
+      final QSignature signature = controller.value;
+      final Rect bounds = Offset.zero & signature.size;
+      for (final List<Offset> stroke in signature.strokes) {
+        for (final Offset point in stroke) {
+          expect(
+            bounds.contains(point),
+            isTrue,
+            reason: '$point is outside $bounds',
+          );
+        }
+      }
+    });
+
+    testWidgets('the canvas clips, so a round cap cannot straddle the border', (
+      WidgetTester tester,
+    ) async {
+      await pump(tester);
+      await sign(tester);
+
+      // Clamping keeps the path inside; the clip is what keeps the stroke's own width and
+      // its caps off the frame.
+      expect(canvasFinder(), paints..clipRRect());
+    });
+
+    testWidgets('drawing inside the box is untouched', (
+      WidgetTester tester,
+    ) async {
+      await pump(tester);
+      final Rect canvas = tester.getRect(canvasFinder());
+      final Offset start = canvas.center;
+      final TestGesture gesture = await tester.startGesture(start);
+      await gesture.moveTo(start + const Offset(30, 15));
+      await gesture.up();
+      await tester.pump();
+
+      final QSignature signature = controller.value;
+      // The clamp is a bound, not a transform: a stroke well inside keeps its own
+      // geometry, so the mark is the one the finger made.
+      expect(
+        signature.strokes.single.last.dx - signature.strokes.single.first.dx,
+        closeTo(30, 0.01),
+      );
+      expect(
+        signature.strokes.single.last.dy - signature.strokes.single.first.dy,
+        closeTo(15, 0.01),
+      );
+    });
+  });
+
   testWidgets('the captured signature carries its coordinate space', (
     WidgetTester tester,
   ) async {

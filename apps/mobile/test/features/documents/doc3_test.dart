@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/features/documents/presentation/screens/document_preview_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -40,7 +39,6 @@ void main() {
 
   Widget wrap(
     PreviewDocument document, {
-    void Function(String)? onRename,
     VoidCallback? onDelete,
     VoidCallback? onHelp,
   }) => MaterialApp(
@@ -54,7 +52,6 @@ void main() {
         body: DocumentPreviewScreen(
           document: document,
           onBack: () {},
-          onRename: onRename ?? (String _) {},
           onDelete: onDelete ?? () {},
           onGetHelp: onHelp ?? () {},
         ),
@@ -322,136 +319,62 @@ void main() {
             'rather than leaving them to this screen',
       );
     });
-
-    testWidgets('the destructive control is separated from its neighbour', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(wrap(threePages));
-      await tester.pump();
-
-      final double gap =
-          tester
-              .getTopLeft(find.widgetWithText(QButton, 'Withdraw this request'))
-              .dx -
-          tester.getBottomRight(find.widgetWithText(QButton, 'Rename')).dx;
-      expect(
-        gap,
-        greaterThanOrEqualTo(AppSizing.destructiveNeighbourSpacing),
-        reason: 'a mis-tap here is unrecoverable (SF-11)',
-      );
-    });
   });
 
-  group('DOC3-T04 — rename shows up immediately (AC 3, FR-DOC-08)', () {
-    testWidgets('a new name is reported to the caller', (
-      WidgetTester tester,
-    ) async {
-      final List<String> renamed = <String>[];
-      await tester.pumpWidget(wrap(threePages, onRename: renamed.add));
-      await tester.pump();
-
-      await tester.ensureVisible(find.text('Rename'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Rename'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Deed of Sale — Mabini');
-      await tester.pump();
-      await tester.ensureVisible(find.text('Save name'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save name'));
-      await tester.pumpAndSettle();
-
-      expect(renamed, <String>['Deed of Sale — Mabini']);
-      expect(find.text('Save name'), findsNothing, reason: 'the form closes');
-    });
-
-    testWidgets('an empty name is refused before anything is sent', (
-      WidgetTester tester,
-    ) async {
-      final List<String> renamed = <String>[];
-      await tester.pumpWidget(wrap(threePages, onRename: renamed.add));
-      await tester.pump();
-
-      await tester.ensureVisible(find.text('Rename'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Rename'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '   ');
-      await tester.pump();
-      await tester.ensureVisible(find.text('Save name'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save name'));
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('A document needs a name'), findsOneWidget);
-      expect(
-        renamed,
-        isEmpty,
-        reason: 'a document called nothing is one the user cannot find again',
-      );
-    });
-
-    testWidgets('saving the same name says so rather than pretending', (
-      WidgetTester tester,
-    ) async {
-      final List<String> renamed = <String>[];
-      await tester.pumpWidget(wrap(threePages, onRename: renamed.add));
-      await tester.pump();
-
-      await tester.ensureVisible(find.text('Rename'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Rename'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Save name'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save name'));
-      await tester.pumpAndSettle();
-
-      expect(find.text("That's already its name."), findsOneWidget);
-      expect(renamed, isEmpty);
-    });
-
-    test('the name is trimmed but never otherwise rewritten', () {
-      expect(
-        DocumentRename.normalise('  Deed — 14 Mabini St.  '),
-        'Deed — 14 Mabini St.',
-        reason:
-            'a rename that quietly rewrites what the user typed is one they will not '
-            'trust with anything else',
-      );
-      expect(
-        DocumentRename.reject(current: 'A', proposed: '  A  '),
-        RenameRejection.unchanged,
-      );
-      expect(
-        DocumentRename.reject(current: 'A', proposed: ''),
-        RenameRejection.empty,
-      );
-      expect(DocumentRename.reject(current: 'A', proposed: 'B'), isNull);
-    });
-
-    testWidgets('cancelling restores the original name', (
-      WidgetTester tester,
-    ) async {
+  group('`WN-252` — rename is gone, because it was never real', () {
+    testWidgets('no rename control is offered', (WidgetTester tester) async {
       await tester.pumpWidget(wrap(threePages));
-      await tester.pump();
-
-      await tester.ensureVisible(find.text('Rename'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Rename'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Something else');
-      await tester.pump();
-      await tester.ensureVisible(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Rename'));
+      // The control rewrote the title in the list and in the cache and told nobody:
+      // there is no rename route in the contracts, so the server kept the name it had
+      // and the next successful fetch reverted it. A control that loses the user's work
+      // on a delay is worse than no control — the same defect QA-DOC-2 F4 found in
+      // delete, standing right beside it.
+      expect(find.text('Rename'), findsNothing);
+      expect(find.text('Save name'), findsNothing);
+      expect(
+        find.byType(TextField),
+        findsNothing,
+        reason: 'the only field on this screen was the rename field',
+      );
+    });
+
+    testWidgets('the destructive control now stands alone', (
+      WidgetTester tester,
+    ) async {
+      // SF-11's `destructiveNeighbourSpacing` guarded the gap between Rename and the
+      // destructive control. There is no neighbour to separate it from now, which is the
+      // stronger version of the same protection rather than the loss of it.
+      await tester.pumpWidget(wrap(threePages, onDelete: () {}));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Rename'));
+
+      expect(find.byType(QButton), findsWidgets);
+      expect(
+        find.widgetWithText(QButton, 'Withdraw this request'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('delete is still offered, and still confirmed', (
+      WidgetTester tester,
+    ) async {
+      // Removing its neighbour must not take the destructive control with it.
+      bool deleted = false;
+      await tester.pumpWidget(wrap(threePages, onDelete: () => deleted = true));
       await tester.pumpAndSettle();
-      expect(find.text('Deed of Sale.pdf'), findsWidgets);
+
+      await tester.ensureVisible(find.text('Withdraw this request'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Withdraw this request'));
+      await tester.pumpAndSettle();
+
+      expect(
+        deleted,
+        isFalse,
+        reason: 'SF-24 — the dialog decides, not the tap',
+      );
+      expect(find.text('Withdraw this request?'), findsOneWidget);
     });
   });
 
@@ -502,7 +425,6 @@ void main() {
         builder: (BuildContext context) => DocumentPreviewScreen(
           document: threePages,
           onBack: () {},
-          onRename: (String _) {},
           onDelete: () {},
           onGetHelp: () {},
         ),
@@ -517,7 +439,6 @@ void main() {
         builder: (BuildContext context) => DocumentPreviewScreen(
           document: threePages,
           onBack: () {},
-          onRename: (String _) {},
           onDelete: () {},
           onGetHelp: () {},
         ),

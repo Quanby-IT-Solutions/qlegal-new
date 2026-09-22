@@ -70,7 +70,6 @@ void main() {
                 ],
               ),
               onBack: () {},
-              onRename: (String _) {},
               onDelete: () {},
               onGetHelp: () {},
             ),

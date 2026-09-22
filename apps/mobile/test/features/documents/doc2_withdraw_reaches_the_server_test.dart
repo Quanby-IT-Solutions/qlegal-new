@@ -55,7 +55,6 @@ void main() {
             pageCount: 1,
           ),
           onBack: () {},
-          onRename: (String _) {},
           onDelete: onDelete,
           onGetHelp: () {},
         ),
@@ -77,11 +76,14 @@ void main() {
           'a disabled button invites the user to work out what would enable it, and for '
           'a document that cannot be withdrawn there is no answer to find',
     );
-    expect(
-      find.text('Rename'),
-      findsOneWidget,
-      reason: 'rename is unaffected — only the withdrawal is conditional',
-    );
+    // Rename used to stand here as proof the screen had rendered. It was withdrawn at
+    // `WN-252` — there is no rename route in the contracts, so the control only ever
+    // rewrote the local list — which leaves this row with no actions at all. The
+    // certified-copy section below it is what the screen still offers.
+    expect(find.text('Rename'), findsNothing);
+    // The route to a human stays: it is the screen's own affordance, not an action on
+    // the row, and SF-26 wants it exactly where the row has nothing to offer.
+    expect(find.text('Get help with this'), findsOneWidget);
   });
 
   testWidgets('DOC2-T11 — the confirmation states what actually happens', (

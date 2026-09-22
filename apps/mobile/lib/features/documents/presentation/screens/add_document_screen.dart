@@ -326,7 +326,8 @@ class AddDocumentScreen extends StatelessWidget {
                                           loadingLabel: l10n.shellLoadingBody,
                                           onPressed: onBuyUploadLimit == null
                                               ? null
-                                              : () => onBuyUploadLimit!(upgrade),
+                                              : () =>
+                                                    onBuyUploadLimit!(upgrade),
                                           analyticsAction:
                                               'document_upload_limit_upgrade',
                                         )

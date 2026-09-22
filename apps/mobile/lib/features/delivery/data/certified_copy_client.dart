@@ -13,6 +13,15 @@ import 'package:mobile/features/delivery/domain/certified_copy.dart';
 /// no way to ask for a certified copy, resolve its fee, pay it, or ask for an entry to be
 /// voided.
 abstract interface class CertifiedCopyClient {
+  /// `GET /signed/documents` — the client's finished documents and where each lifecycle
+  /// has got to.
+  ///
+  /// **The row, not a guess.** Everything the surface offers — whether a copy may be
+  /// asked for, what it costs, whether the entry can be voided, which registry entry the
+  /// compliance form must name — is on this payload. A document with no row here is one
+  /// the server is not offering the lifecycle for.
+  Future<List<SignedDocumentRecord>> documents();
+
   /// `POST /signed/documents/certified-true-copy`.
   ///
   /// The signature image is a data URL the server bounds at 600 KB; the compliance answers
@@ -50,6 +59,9 @@ class HttpCertifiedCopyClient implements CertifiedCopyClient {
 
   final Dio _dio;
 
+  static String get documentsEndpoint =>
+      '${ApiConstants.versionedUrl}/signed/documents';
+
   static String get requestEndpoint =>
       '${ApiConstants.versionedUrl}/signed/documents/certified-true-copy';
 
@@ -61,6 +73,31 @@ class HttpCertifiedCopyClient implements CertifiedCopyClient {
 
   static String walletEndpoint(String requestId) =>
       '${ApiConstants.versionedUrl}/signed/ctc/$requestId/payment/wallet';
+
+  @override
+  Future<List<SignedDocumentRecord>> documents() async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      documentsEndpoint,
+    );
+    return rowsFrom(response.data);
+  }
+
+  /// Reads the list, discarding rows this build cannot address.
+  ///
+  /// **A row that is dropped is dropped silently and completely.** It is not rendered as
+  /// a document with no actions: the pair of ids is what every route in the lifecycle is
+  /// addressed by, and a row missing one of them could only produce controls that fail.
+  @visibleForTesting
+  static List<SignedDocumentRecord> rowsFrom(Object? body) {
+    if (body is! List<Object?>) return const <SignedDocumentRecord>[];
+    return <SignedDocumentRecord>[
+      for (final Object? row in body)
+        if (row is Map<String, Object?>)
+          if (SignedDocumentRecord.fromJson(row)
+              case final SignedDocumentRecord r)
+            r,
+    ];
+  }
 
   @override
   Future<CertifiedCopyRequest?> request({
@@ -188,6 +225,13 @@ class HttpCertifiedCopyClient implements CertifiedCopyClient {
 /// Used where the lifecycle must not be offered.
 class UnavailableCertifiedCopyClient implements CertifiedCopyClient {
   const UnavailableCertifiedCopyClient();
+
+  /// **Empty, not a throw.** The list is what decides whether the surface appears at all,
+  /// and "no rows" is the honest reading of a lifecycle that is not wired — an error
+  /// would put a failure panel on a document the user opened to read.
+  @override
+  Future<List<SignedDocumentRecord>> documents() async =>
+      const <SignedDocumentRecord>[];
 
   @override
   Future<CertifiedCopyRequest?> request({

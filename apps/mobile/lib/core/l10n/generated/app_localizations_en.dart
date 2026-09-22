@@ -1648,25 +1648,6 @@ class AppL10nEn extends AppL10n {
       'Downloading documents isn\'t finished in the app yet. Get help and we\'ll send you a copy.';
 
   @override
-  String get docRenameAction => 'Rename';
-
-  @override
-  String get docRenameTitle => 'What should we call this?';
-
-  @override
-  String get docRenameFieldLabel => 'Document name';
-
-  @override
-  String get docRenameSave => 'Save name';
-
-  @override
-  String get docRenameEmpty =>
-      'A document needs a name. Type one and we\'ll save it.';
-
-  @override
-  String get docRenameUnchanged => 'That\'s already its name.';
-
-  @override
   String get docDeleteAction => 'Withdraw this request';
 
   @override
@@ -2056,6 +2037,209 @@ class AppL10nEn extends AppL10n {
   @override
   String get voidStageUnknown =>
       'We can\'t tell where your void request has got to. Pull to refresh.';
+
+  @override
+  String get ctcAccessLockedTitle => 'Certified true copy needed';
+
+  @override
+  String get ctcAccessLocked =>
+      'You can open and download this document once your notary grants your certified true copy.';
+
+  @override
+  String get ctcSectionHeading => 'Certified true copy';
+
+  @override
+  String get ctcRequestAction => 'Request certified true copy';
+
+  @override
+  String get ctcRequestAgainAction => 'Submit a new request';
+
+  @override
+  String get ctcPayAction => 'Pay from wallet';
+
+  @override
+  String get ctcPaying => 'Paying…';
+
+  @override
+  String get ctcPaidConfirmation =>
+      'Payment received. Your notary has been told.';
+
+  @override
+  String get ctcRefreshing => 'Checking…';
+
+  @override
+  String ctcRefusalReason(String reason) {
+    return 'Your notary\'s reason: $reason';
+  }
+
+  @override
+  String ctcRequestSent(String enp) {
+    return 'Request sent to $enp.';
+  }
+
+  @override
+  String get ctcFormTitle => 'Request certified true copy';
+
+  @override
+  String ctcFormIntro(String enp) {
+    return '$enp reviews this request. Answer every question below, then sign as the requesting party.';
+  }
+
+  @override
+  String ctcFormDocument(String title) {
+    return 'Document: $title';
+  }
+
+  @override
+  String ctcFormEntry(String entry) {
+    return 'Registry entry: $entry';
+  }
+
+  @override
+  String get ctcFieldAddress => 'Your address';
+
+  @override
+  String get ctcFieldAddressHelper =>
+      'This goes on the record of your request.';
+
+  @override
+  String get ctcFieldRequester => 'Requesting party';
+
+  @override
+  String get ctcFieldIdentityCheck => 'How your identity was checked';
+
+  @override
+  String get ctcFieldActDate => 'Date of the notarial act';
+
+  @override
+  String get ctcFieldDocumentType => 'Type of notarial document';
+
+  @override
+  String get ctcFieldPrincipals => 'Name of principals';
+
+  @override
+  String get ctcFieldWitnesses => 'Name of witnesses (if any)';
+
+  @override
+  String get ctcFieldPurpose => 'Purpose of the request';
+
+  @override
+  String get ctcFieldEntry => 'Entry requested';
+
+  @override
+  String get ctcFieldEntryHint => 'Book 6 / Entry 103';
+
+  @override
+  String get ctcFieldEntryLocked =>
+      'Taken from the registry entry for this document.';
+
+  @override
+  String get ctcFieldPayment => 'How you will pay';
+
+  @override
+  String get ctcPaymentCash => 'Cash';
+
+  @override
+  String get ctcPaymentCashDetail => 'You settle the fee with your notary.';
+
+  @override
+  String get ctcPaymentOnline => 'Online';
+
+  @override
+  String get ctcPaymentOnlineDetail =>
+      'Pay from your wallet once your notary sends the fee.';
+
+  @override
+  String get ctcFieldCourtOrder =>
+      'I am law enforcement and a court order is attached';
+
+  @override
+  String get ctcFieldCourtOrderNotes => 'Describe the court order';
+
+  @override
+  String get ctcIdentityCheckDefault => 'E KYC (LIVENESS AND DETECTION)';
+
+  @override
+  String get ctcSignTapAlternative =>
+      'If drawing is hard, tap here to get help.';
+
+  @override
+  String get ctcSignatureHeading => 'Sign as the requesting party';
+
+  @override
+  String get ctcFormAddressMissing => 'Please give your address.';
+
+  @override
+  String get ctcFormIncomplete => 'Please answer every question above.';
+
+  @override
+  String get ctcFormCourtOrderMissing =>
+      'Please describe the court order you attached.';
+
+  @override
+  String get ctcFormSignatureMissing =>
+      'Draw your signature, then choose \"Use this signature\".';
+
+  @override
+  String get ctcFormSubmit => 'Send request';
+
+  @override
+  String get ctcFormSubmitting => 'Sending…';
+
+  @override
+  String get voidSectionHeading => 'Void this entry';
+
+  @override
+  String get voidRequestAction => 'Void request';
+
+  @override
+  String get voidRequestTitle => 'Ask your notary to void this entry?';
+
+  @override
+  String get voidRequestBody =>
+      'Your notary reads your reason and decides. The document itself is not deleted.';
+
+  @override
+  String get voidReasonLabel => 'Why should this entry be voided?';
+
+  @override
+  String get voidReasonHelper => 'Your notary reads this.';
+
+  @override
+  String get voidReasonMissing => 'Please say why this entry should be voided.';
+
+  @override
+  String get voidSubmitAction => 'Send void request';
+
+  @override
+  String get voidSubmitting => 'Sending…';
+
+  @override
+  String get voidRequestSent => 'Void request sent to your notary.';
+
+  @override
+  String voidYourReason(String reason) {
+    return 'Your reason: $reason';
+  }
+
+  @override
+  String voidEnpReason(String reason) {
+    return 'Your notary\'s reason: $reason';
+  }
+
+  @override
+  String get verifyOpenAction => 'Verify';
+
+  @override
+  String get verifyReferenceLabel => 'Verification reference';
+
+  @override
+  String get verifyReferenceHelper =>
+      'The reference printed on your notarized document.';
+
+  @override
+  String get verifyReferenceMissing =>
+      'Enter the reference from your document.';
 
   @override
   String get reqModeTitle => 'How would you like to meet your notary?';
@@ -5683,25 +5867,6 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ðôŵñļôáðîñğ ðôçûméñţš îšñ\'ţ fîñîšĥéð îñ ţĥé ápp ÿéţ. Ğéţ ĥéļp áñð ŵé\'ļļ šéñð ÿôû á çôpÿ. ng ang mga sa ay at ito para ng ang»';
 
   @override
-  String get docRenameAction => '«Řéñámé ng»';
-
-  @override
-  String get docRenameTitle => '«Ŵĥáţ šĥôûļð ŵé çáļļ ţĥîš? ng ang mga»';
-
-  @override
-  String get docRenameFieldLabel => '«Ðôçûméñţ ñámé ng ang»';
-
-  @override
-  String get docRenameSave => '«Šávé ñámé ng ang»';
-
-  @override
-  String get docRenameEmpty =>
-      '«Á ðôçûméñţ ñééðš á ñámé. Ţÿpé ôñé áñð ŵé\'ļļ šávé îţ. ng ang mga sa ay at ito»';
-
-  @override
-  String get docRenameUnchanged => '«Ţĥáţ\'š áļřéáðÿ îţš ñámé. ng ang mga»';
-
-  @override
   String get docDeleteAction => '«Ŵîţĥðřáŵ ţĥîš řéqûéšţ ng ang mga»';
 
   @override
@@ -6100,6 +6265,218 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get voidStageUnknown =>
       '«Ŵé çáñ\'ţ ţéļļ ŵĥéřé ÿôûř vôîð řéqûéšţ ĥáš ğôţ ţô. Pûļļ ţô řéfřéšĥ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ctcAccessLockedTitle => '«Çéřţîfîéð ţřûé çôpÿ ñééðéð ng ang mga»';
+
+  @override
+  String get ctcAccessLocked =>
+      '«Ÿôû çáñ ôpéñ áñð ðôŵñļôáð ţĥîš ðôçûméñţ ôñçé ÿôûř ñôţářÿ ğřáñţš ÿôûř çéřţîfîéð ţřûé çôpÿ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get ctcSectionHeading => '«Çéřţîfîéð ţřûé çôpÿ ng ang mga»';
+
+  @override
+  String get ctcRequestAction => '«Řéqûéšţ çéřţîfîéð ţřûé çôpÿ ng ang mga»';
+
+  @override
+  String get ctcRequestAgainAction => '«Šûbmîţ á ñéŵ řéqûéšţ ng ang mga»';
+
+  @override
+  String get ctcPayAction => '«Páÿ fřôm ŵáļļéţ ng ang»';
+
+  @override
+  String get ctcPaying => '«Páÿîñğ… ng»';
+
+  @override
+  String get ctcPaidConfirmation =>
+      '«Páÿméñţ řéçéîvéð. Ÿôûř ñôţářÿ ĥáš bééñ ţôļð. ng ang mga sa ay at»';
+
+  @override
+  String get ctcRefreshing => '«Çĥéçķîñğ… ng ang»';
+
+  @override
+  String ctcRefusalReason(String reason) {
+    return '«Ÿôûř ñôţářÿ\'š řéášôñ: $reason ng ang mga»';
+  }
+
+  @override
+  String ctcRequestSent(String enp) {
+    return '«Řéqûéšţ šéñţ ţô $enp. ng ang»';
+  }
+
+  @override
+  String get ctcFormTitle => '«Řéqûéšţ çéřţîfîéð ţřûé çôpÿ ng ang mga»';
+
+  @override
+  String ctcFormIntro(String enp) {
+    return '«$enp řévîéŵš ţĥîš řéqûéšţ. Áñšŵéř évéřÿ qûéšţîôñ béļôŵ, ţĥéñ šîğñ áš ţĥé řéqûéšţîñğ pářţÿ. ng ang mga sa ay at ito para ng ang»';
+  }
+
+  @override
+  String ctcFormDocument(String title) {
+    return '«Ðôçûméñţ: $title ng ang»';
+  }
+
+  @override
+  String ctcFormEntry(String entry) {
+    return '«Řéğîšţřÿ éñţřÿ: $entry ng ang»';
+  }
+
+  @override
+  String get ctcFieldAddress => '«Ÿôûř áððřéšš ng ang»';
+
+  @override
+  String get ctcFieldAddressHelper =>
+      '«Ţĥîš ğôéš ôñ ţĥé řéçôřð ôf ÿôûř řéqûéšţ. ng ang mga sa ay»';
+
+  @override
+  String get ctcFieldRequester => '«Řéqûéšţîñğ pářţÿ ng ang»';
+
+  @override
+  String get ctcFieldIdentityCheck =>
+      '«Ĥôŵ ÿôûř îðéñţîţÿ ŵáš çĥéçķéð ng ang mga sa»';
+
+  @override
+  String get ctcFieldActDate => '«Ðáţé ôf ţĥé ñôţářîáļ áçţ ng ang mga»';
+
+  @override
+  String get ctcFieldDocumentType => '«Ţÿpé ôf ñôţářîáļ ðôçûméñţ ng ang mga»';
+
+  @override
+  String get ctcFieldPrincipals => '«Ñámé ôf přîñçîpáļš ng ang mga»';
+
+  @override
+  String get ctcFieldWitnesses => '«Ñámé ôf ŵîţñéššéš (îf áñÿ) ng ang mga»';
+
+  @override
+  String get ctcFieldPurpose => '«Pûřpôšé ôf ţĥé řéqûéšţ ng ang mga»';
+
+  @override
+  String get ctcFieldEntry => '«Éñţřÿ řéqûéšţéð ng ang»';
+
+  @override
+  String get ctcFieldEntryHint => '«Bôôķ 6 / Éñţřÿ 103 ng ang mga»';
+
+  @override
+  String get ctcFieldEntryLocked =>
+      '«Ţáķéñ fřôm ţĥé řéğîšţřÿ éñţřÿ fôř ţĥîš ðôçûméñţ. ng ang mga sa ay at»';
+
+  @override
+  String get ctcFieldPayment => '«Ĥôŵ ÿôû ŵîļļ páÿ ng ang»';
+
+  @override
+  String get ctcPaymentCash => '«Çášĥ ng»';
+
+  @override
+  String get ctcPaymentCashDetail =>
+      '«Ÿôû šéţţļé ţĥé féé ŵîţĥ ÿôûř ñôţářÿ. ng ang mga sa ay»';
+
+  @override
+  String get ctcPaymentOnline => '«Ôñļîñé ng»';
+
+  @override
+  String get ctcPaymentOnlineDetail =>
+      '«Páÿ fřôm ÿôûř ŵáļļéţ ôñçé ÿôûř ñôţářÿ šéñðš ţĥé féé. ng ang mga sa ay at ito»';
+
+  @override
+  String get ctcFieldCourtOrder =>
+      '«Î ám ļáŵ éñfôřçéméñţ áñð á çôûřţ ôřðéř îš áţţáçĥéð ng ang mga sa ay at»';
+
+  @override
+  String get ctcFieldCourtOrderNotes => '«Ðéšçřîbé ţĥé çôûřţ ôřðéř ng ang mga»';
+
+  @override
+  String get ctcIdentityCheckDefault =>
+      '«É ĶŸÇ (ĻÎVÉÑÉŠŠ ÁÑÐ ÐÉŢÉÇŢÎÔÑ) ng ang mga sa»';
+
+  @override
+  String get ctcSignTapAlternative =>
+      '«Îf ðřáŵîñğ îš ĥářð, ţáp ĥéřé ţô ğéţ ĥéļp. ng ang mga sa ay»';
+
+  @override
+  String get ctcSignatureHeading =>
+      '«Šîğñ áš ţĥé řéqûéšţîñğ pářţÿ ng ang mga sa»';
+
+  @override
+  String get ctcFormAddressMissing => '«Pļéášé ğîvé ÿôûř áððřéšš. ng ang mga»';
+
+  @override
+  String get ctcFormIncomplete =>
+      '«Pļéášé áñšŵéř évéřÿ qûéšţîôñ ábôvé. ng ang mga sa»';
+
+  @override
+  String get ctcFormCourtOrderMissing =>
+      '«Pļéášé ðéšçřîbé ţĥé çôûřţ ôřðéř ÿôû áţţáçĥéð. ng ang mga sa ay at»';
+
+  @override
+  String get ctcFormSignatureMissing =>
+      '«Ðřáŵ ÿôûř šîğñáţûřé, ţĥéñ çĥôôšé \"Ûšé ţĥîš šîğñáţûřé\". ng ang mga sa ay at ito»';
+
+  @override
+  String get ctcFormSubmit => '«Šéñð řéqûéšţ ng ang»';
+
+  @override
+  String get ctcFormSubmitting => '«Šéñðîñğ… ng ang»';
+
+  @override
+  String get voidSectionHeading => '«Vôîð ţĥîš éñţřÿ ng ang»';
+
+  @override
+  String get voidRequestAction => '«Vôîð řéqûéšţ ng ang»';
+
+  @override
+  String get voidRequestTitle =>
+      '«Ášķ ÿôûř ñôţářÿ ţô vôîð ţĥîš éñţřÿ? ng ang mga sa»';
+
+  @override
+  String get voidRequestBody =>
+      '«Ÿôûř ñôţářÿ řéáðš ÿôûř řéášôñ áñð ðéçîðéš. Ţĥé ðôçûméñţ îţšéļf îš ñôţ ðéļéţéð. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get voidReasonLabel =>
+      '«Ŵĥÿ šĥôûļð ţĥîš éñţřÿ bé vôîðéð? ng ang mga sa»';
+
+  @override
+  String get voidReasonHelper => '«Ÿôûř ñôţářÿ řéáðš ţĥîš. ng ang mga»';
+
+  @override
+  String get voidReasonMissing =>
+      '«Pļéášé šáÿ ŵĥÿ ţĥîš éñţřÿ šĥôûļð bé vôîðéð. ng ang mga sa ay at»';
+
+  @override
+  String get voidSubmitAction => '«Šéñð vôîð řéqûéšţ ng ang»';
+
+  @override
+  String get voidSubmitting => '«Šéñðîñğ… ng ang»';
+
+  @override
+  String get voidRequestSent =>
+      '«Vôîð řéqûéšţ šéñţ ţô ÿôûř ñôţářÿ. ng ang mga sa»';
+
+  @override
+  String voidYourReason(String reason) {
+    return '«Ÿôûř řéášôñ: $reason ng ang»';
+  }
+
+  @override
+  String voidEnpReason(String reason) {
+    return '«Ÿôûř ñôţářÿ\'š řéášôñ: $reason ng ang mga»';
+  }
+
+  @override
+  String get verifyOpenAction => '«Véřîfÿ ng»';
+
+  @override
+  String get verifyReferenceLabel => '«Véřîfîçáţîôñ řéféřéñçé ng ang mga»';
+
+  @override
+  String get verifyReferenceHelper =>
+      '«Ţĥé řéféřéñçé přîñţéð ôñ ÿôûř ñôţářîžéð ðôçûméñţ. ng ang mga sa ay at»';
+
+  @override
+  String get verifyReferenceMissing =>
+      '«Éñţéř ţĥé řéféřéñçé fřôm ÿôûř ðôçûméñţ. ng ang mga sa ay»';
 
   @override
   String get reqModeTitle =>

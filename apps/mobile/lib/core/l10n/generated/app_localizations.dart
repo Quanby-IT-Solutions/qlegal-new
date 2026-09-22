@@ -2862,42 +2862,6 @@ abstract class AppL10n {
   /// **'Downloading documents isn\'t finished in the app yet. Get help and we\'ll send you a copy.'**
   String get docPreviewUnavailableBody;
 
-  /// DOC-3 / FR-DOC-08 — opens the rename field.
-  ///
-  /// In en, this message translates to:
-  /// **'Rename'**
-  String get docRenameAction;
-
-  /// DOC-3 — the rename prompt. Asks rather than instructs. Developer-authored pending the Copy Deck.
-  ///
-  /// In en, this message translates to:
-  /// **'What should we call this?'**
-  String get docRenameTitle;
-
-  /// DOC-3 — the rename field label.
-  ///
-  /// In en, this message translates to:
-  /// **'Document name'**
-  String get docRenameFieldLabel;
-
-  /// DOC-3 — names the outcome rather than saying Save (SF-19).
-  ///
-  /// In en, this message translates to:
-  /// **'Save name'**
-  String get docRenameSave;
-
-  /// DOC-3 — an empty name is refused before it is sent. A document called nothing is one the user cannot find again.
-  ///
-  /// In en, this message translates to:
-  /// **'A document needs a name. Type one and we\'ll save it.'**
-  String get docRenameEmpty;
-
-  /// DOC-3 — saving without changing anything says so rather than pretending something happened.
-  ///
-  /// In en, this message translates to:
-  /// **'That\'s already its name.'**
-  String get docRenameUnchanged;
-
   /// DOC-3 / SF-24 — the entry to the confirmation, never the action itself. DEVIATES from mock_doc_preview.png's 'Delete' (QA-DOC-2 F4): the server has no delete, only `document-review-requests/{id}/cancel`, so a button saying Delete described something the app has never been able to do.
   ///
   /// In en, this message translates to:
@@ -3533,6 +3497,360 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We can\'t tell where your void request has got to. Pull to refresh.'**
   String get voidStageUnknown;
+
+  /// WN-247 — the heading over a notarized document whose file is withheld until the certified-copy request is granted. Distinct from docPreviewUnavailable, which means the file could not be fetched at all.
+  ///
+  /// In en, this message translates to:
+  /// **'Certified true copy needed'**
+  String get ctcAccessLockedTitle;
+
+  /// WN-247 / SF-08 — why Open and Download are not on screen, and what makes them appear. The card below names which step the request is on.
+  ///
+  /// In en, this message translates to:
+  /// **'You can open and download this document once your notary grants your certified true copy.'**
+  String get ctcAccessLocked;
+
+  /// WN-246 — the post-notarization section on DOC-3's document screen. The same lifecycle web's Signed page offers.
+  ///
+  /// In en, this message translates to:
+  /// **'Certified true copy'**
+  String get ctcSectionHeading;
+
+  /// WN-246 — opens the ENB compliance form. Offered only where the server permits a request.
+  ///
+  /// In en, this message translates to:
+  /// **'Request certified true copy'**
+  String get ctcRequestAction;
+
+  /// WN-246 — after a refusal. A refusal with a fixable reason otherwise leaves the client with no way back.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit a new request'**
+  String get ctcRequestAgainAction;
+
+  /// WN-246 — settles the quoted fee. Offered only when the wallet covers it; see ctcStageInsufficientBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay from wallet'**
+  String get ctcPayAction;
+
+  /// WN-246 — the wallet debit is in flight. SF-30: a busy control says what it is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Paying…'**
+  String get ctcPaying;
+
+  /// WN-246 — announced after the debit succeeds, because paid is not granted and the screen otherwise looks unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment received. Your notary has been told.'**
+  String get ctcPaidConfirmation;
+
+  /// WN-249 / SF-30 — the certified-copy state is being re-read from the server. A busy control says what it is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get ctcRefreshing;
+
+  /// WN-246 — the ENP's own words, verbatim rather than paraphrased.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary\'s reason: {reason}'**
+  String ctcRefusalReason(String reason);
+
+  /// WN-246 — confirmation after the form is submitted. Names the person it went to, because it goes to a notary rather than into a queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Request sent to {enp}.'**
+  String ctcRequestSent(String enp);
+
+  /// WN-246 — the ENB compliance form screen's heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Request certified true copy'**
+  String get ctcFormTitle;
+
+  /// WN-246 — what the form is and who reads it.
+  ///
+  /// In en, this message translates to:
+  /// **'{enp} reviews this request. Answer every question below, then sign as the requesting party.'**
+  String ctcFormIntro(String enp);
+
+  /// WN-246 — which document is being asked about, restated on the form so it cannot be mistaken.
+  ///
+  /// In en, this message translates to:
+  /// **'Document: {title}'**
+  String ctcFormDocument(String title);
+
+  /// WN-246 — the notarial book entry the request names, from the server's own registryEntryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Registry entry: {entry}'**
+  String ctcFormEntry(String entry);
+
+  /// WN-246 — requesterAddress on the contract. Goes on the notarial record.
+  ///
+  /// In en, this message translates to:
+  /// **'Your address'**
+  String get ctcFieldAddress;
+
+  /// WN-246 — why the address is asked for, said before it is typed.
+  ///
+  /// In en, this message translates to:
+  /// **'This goes on the record of your request.'**
+  String get ctcFieldAddressHelper;
+
+  /// WN-246 — who is asking. Prefilled from the signed-in account.
+  ///
+  /// In en, this message translates to:
+  /// **'Requesting party'**
+  String get ctcFieldRequester;
+
+  /// WN-246 — requestingPartyIdentityCheck. Prefilled with the app's own check and editable.
+  ///
+  /// In en, this message translates to:
+  /// **'How your identity was checked'**
+  String get ctcFieldIdentityCheck;
+
+  /// WN-246 — notarialActDate. Free text, because the client may only know it as it is written on the document.
+  ///
+  /// In en, this message translates to:
+  /// **'Date of the notarial act'**
+  String get ctcFieldActDate;
+
+  /// WN-246 — documentType on the compliance form.
+  ///
+  /// In en, this message translates to:
+  /// **'Type of notarial document'**
+  String get ctcFieldDocumentType;
+
+  /// WN-246 — principalNames on the compliance form.
+  ///
+  /// In en, this message translates to:
+  /// **'Name of principals'**
+  String get ctcFieldPrincipals;
+
+  /// WN-246 — witnessNames. Optional on the contract, and left blank rather than sent empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Name of witnesses (if any)'**
+  String get ctcFieldWitnesses;
+
+  /// WN-246 — purposeOfRequest. The lawful purpose the rule requires.
+  ///
+  /// In en, this message translates to:
+  /// **'Purpose of the request'**
+  String get ctcFieldPurpose;
+
+  /// WN-246 — entryRequested. Locked to the server's hint where there is one.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry requested'**
+  String get ctcFieldEntry;
+
+  /// WN-246 — an example entry label, shown only where the server named none.
+  ///
+  /// In en, this message translates to:
+  /// **'Book 6 / Entry 103'**
+  String get ctcFieldEntryHint;
+
+  /// WN-246 / SF-08 — why the field cannot be edited: a client must not name an entry other than the one they opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Taken from the registry entry for this document.'**
+  String get ctcFieldEntryLocked;
+
+  /// WN-246 — paymentMethod on the compliance form. The fee itself is quoted later, by the notary.
+  ///
+  /// In en, this message translates to:
+  /// **'How you will pay'**
+  String get ctcFieldPayment;
+
+  /// WN-246 — CtcPaymentMethodEnum cash. Settled with the notary directly.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash'**
+  String get ctcPaymentCash;
+
+  /// WN-246 — what choosing cash means, said before it is chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'You settle the fee with your notary.'**
+  String get ctcPaymentCashDetail;
+
+  /// WN-246 — CtcPaymentMethodEnum online. Paid from the QLegal wallet once the notary sends a quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get ctcPaymentOnline;
+
+  /// WN-246 — what choosing online means. The fee is the notary's to set; nothing is owed yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay from your wallet once your notary sends the fee.'**
+  String get ctcPaymentOnlineDetail;
+
+  /// WN-246 — lawEnforcementCourtOrderAttached. Stated in the first person because it is the requester's own declaration.
+  ///
+  /// In en, this message translates to:
+  /// **'I am law enforcement and a court order is attached'**
+  String get ctcFieldCourtOrder;
+
+  /// WN-246 — lawEnforcementNotes. Required by the contract's own refine once the box is ticked.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe the court order'**
+  String get ctcFieldCourtOrderNotes;
+
+  /// WN-246 — the identity check this app performs, prefilled into the form exactly as web prefills it. Editable.
+  ///
+  /// In en, this message translates to:
+  /// **'E KYC (LIVENESS AND DETECTION)'**
+  String get ctcIdentityCheckDefault;
+
+  /// WN-246 / SF-14 / SF-35 — the signature pad's tap alternative on the certified-copy form. Not the session's copy: there is no notary on a call here to ask, so it goes to support.
+  ///
+  /// In en, this message translates to:
+  /// **'If drawing is hard, tap here to get help.'**
+  String get ctcSignTapAlternative;
+
+  /// WN-246 — the signature step of the form. The mark is filed with the request.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign as the requesting party'**
+  String get ctcSignatureHeading;
+
+  /// WN-246 / FR-GEN-05 — refused in the app, in words the person reading the form can act on.
+  ///
+  /// In en, this message translates to:
+  /// **'Please give your address.'**
+  String get ctcFormAddressMissing;
+
+  /// WN-246 — a blank required answer. Caught here so the server's field names never reach the user.
+  ///
+  /// In en, this message translates to:
+  /// **'Please answer every question above.'**
+  String get ctcFormIncomplete;
+
+  /// WN-246 — the contract's one cross-field rule, named as the field a person can find.
+  ///
+  /// In en, this message translates to:
+  /// **'Please describe the court order you attached.'**
+  String get ctcFormCourtOrderMissing;
+
+  /// WN-246 / SF-08 — why the send control is unavailable, naming the next thing to do.
+  ///
+  /// In en, this message translates to:
+  /// **'Draw your signature, then choose \"Use this signature\".'**
+  String get ctcFormSignatureMissing;
+
+  /// WN-246 — submits the compliance form and the signature together.
+  ///
+  /// In en, this message translates to:
+  /// **'Send request'**
+  String get ctcFormSubmit;
+
+  /// WN-246 — the request is in flight.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get ctcFormSubmitting;
+
+  /// WN-246 — the void half of the post-notarization section. Offered only where a registry entry exists to void.
+  ///
+  /// In en, this message translates to:
+  /// **'Void this entry'**
+  String get voidSectionHeading;
+
+  /// WN-246 — opens the reason form. The same control web puts on the Signed row.
+  ///
+  /// In en, this message translates to:
+  /// **'Void request'**
+  String get voidRequestAction;
+
+  /// WN-246 — the reason form's heading. A question, because the notary decides.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask your notary to void this entry?'**
+  String get voidRequestTitle;
+
+  /// WN-246 — what a void request does and does not do. A client who expects the file to disappear is owed this before they ask.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary reads your reason and decides. The document itself is not deleted.'**
+  String get voidRequestBody;
+
+  /// WN-246 — the reason the contract bounds at 1 to 2000 characters.
+  ///
+  /// In en, this message translates to:
+  /// **'Why should this entry be voided?'**
+  String get voidReasonLabel;
+
+  /// WN-246 — who sees the reason, said before it is written.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary reads this.'**
+  String get voidReasonHelper;
+
+  /// WN-246 — an empty or over-long reason, refused in the app rather than by the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Please say why this entry should be voided.'**
+  String get voidReasonMissing;
+
+  /// WN-246 / SF-24 — the control names the action it performs.
+  ///
+  /// In en, this message translates to:
+  /// **'Send void request'**
+  String get voidSubmitAction;
+
+  /// WN-246 — the void request is in flight.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get voidSubmitting;
+
+  /// WN-246 — announced after submission, because the row's own wording changes only on the next refresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Void request sent to your notary.'**
+  String get voidRequestSent;
+
+  /// WN-246 — the client's own reason, echoed back so a pending request shows what was asked.
+  ///
+  /// In en, this message translates to:
+  /// **'Your reason: {reason}'**
+  String voidYourReason(String reason);
+
+  /// WN-246 — the ENP's recorded reason once the entry is void.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary\'s reason: {reason}'**
+  String voidEnpReason(String reason);
+
+  /// WN-246 — opens the registry check from the document screen, the same control web puts beside a signed document.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get verifyOpenAction;
+
+  /// WN-246 — the DocOnChain code POST /verify/document takes. Typed, because the document screen holds no code of its own.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification reference'**
+  String get verifyReferenceLabel;
+
+  /// WN-246 — where to find the code, said before it is asked for.
+  ///
+  /// In en, this message translates to:
+  /// **'The reference printed on your notarized document.'**
+  String get verifyReferenceHelper;
+
+  /// WN-246 / SF-08 — why the check control is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the reference from your document.'**
+  String get verifyReferenceMissing;
 
   /// REQ-1 / FR-REQ-01 — the session-mode step.
   ///

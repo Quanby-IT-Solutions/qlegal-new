@@ -147,7 +147,8 @@ class UploadLimitStatus {
         if (options is List)
           for (final Object? row in options)
             if (row is Map<String, Object?>)
-              if (UploadLimitUpgrade.fromJson(row) case final UploadLimitUpgrade u)
+              if (UploadLimitUpgrade.fromJson(row)
+                  case final UploadLimitUpgrade u)
                 u,
       ],
       paid: json['paid'] == true,

@@ -30,7 +30,6 @@ void main() {
         pageCount: 1,
       ),
       onBack: () {},
-      onRename: (String _) {},
       onDelete: () async {},
       onGetHelp: () {},
       onOpen: onOpen,
