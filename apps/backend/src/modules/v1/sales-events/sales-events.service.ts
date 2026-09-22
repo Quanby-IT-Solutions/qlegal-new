@@ -340,7 +340,6 @@ export class SalesEventsService {
 		for (const row of rows) {
 			const startedAt = new Date(row.firstSignedInAt)
 			startedAt.setMinutes(0, 0, 0)
-			const label = startedAt.toISOString().slice(11, 16)
 			const existing = buckets.get(startedAt.toISOString()) ?? {
 				startedAt,
 				uniqueSignIns: 0,

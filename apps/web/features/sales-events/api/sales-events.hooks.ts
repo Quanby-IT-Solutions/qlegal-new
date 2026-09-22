@@ -201,6 +201,7 @@ export function usePublicSalesEventResolveQuery(token: string) {
 	}, [token])
 
 	return useQuery<PublicSalesEventResolve>({
+		// eslint-disable-next-line @tanstack/query/exhaustive-deps -- raw QR tokens must not be stored in query keys; tokenFingerprint safely separates cached public resolves.
 		queryKey: ["sales-event-public-resolve", tokenFingerprint ?? "pending"],
 		queryFn: async () => salesEventsClient().salesEvent.resolvePublic({ token }),
 		staleTime: 30 * 1000,

@@ -109,6 +109,38 @@ function arrange({
 describe("SalesEventDetailContent", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
+		vi.stubGlobal(
+			"ResizeObserver",
+			class ResizeObserver {
+				constructor(private readonly callback: ResizeObserverCallback) {}
+
+				disconnect() {}
+
+				observe(target: Element) {
+					this.callback(
+						[
+							{
+								target,
+								contentRect: {
+									width: 640,
+									height: 260,
+									x: 0,
+									y: 0,
+									top: 0,
+									right: 640,
+									bottom: 260,
+									left: 0,
+									toJSON: () => ({}),
+								},
+							} as ResizeObserverEntry,
+						],
+						this
+					)
+				}
+
+				unobserve(_target: Element) {}
+			}
+		)
 		Object.assign(navigator, {
 			clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
 		})

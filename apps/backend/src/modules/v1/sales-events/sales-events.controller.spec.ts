@@ -17,7 +17,8 @@ jest.mock("@thallesp/nestjs-better-auth", () => ({
 		() =>
 		(target: object, propertyKey?: string | symbol, descriptor?: PropertyDescriptor): void => {
 			if (propertyKey && descriptor?.value) {
-				Reflect.defineMetadata("PUBLIC", true, descriptor.value)
+				const handler = descriptor.value as object
+				Reflect.defineMetadata("PUBLIC", true, handler)
 				return
 			}
 			Reflect.defineMetadata("PUBLIC", true, target)
