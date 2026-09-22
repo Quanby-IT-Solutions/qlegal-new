@@ -19,15 +19,15 @@ describe("Footer", () => {
 		expect(screen.getByText(/Ortigas Center/i)).toBeInTheDocument()
 		expect(screen.getByText(/1605 Pasig City, Philippines/i)).toBeInTheDocument()
 		expect(screen.getByText(/people · documents · opportunities/i)).toBeInTheDocument()
-		expect(
-			screen.getByText(/Registered with the National Privacy Commission/i)
-		).toBeInTheDocument()
+		expect(screen.getByText(/Registered with the National Privacy Commission/i)).toBeInTheDocument()
 		expect(
 			screen.getByText(/DPO\/DPS registration under the Data Privacy Act of 2012/i)
 		).toBeInTheDocument()
-		expect(screen.getByText(/© 2026 NotarioPH by QLegal\. All rights reserved\./i)).toBeInTheDocument()
-		expect(screen.getAllByRole("button", { name: /View National Privacy Commission/i })).toHaveLength(
-			1
-		)
+		expect(
+			screen.getByText(/© 2026 NotarioPH by QLegal\. All rights reserved\./i)
+		).toBeInTheDocument()
+		expect(
+			screen.getAllByRole("button", { name: /View National Privacy Commission/i })
+		).toHaveLength(1)
 	})
 })

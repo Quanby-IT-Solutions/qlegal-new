@@ -1,7 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { Copy01Icon, Download01Icon, QrCodeIcon, RefreshIcon, Unlink01Icon } from "@hugeicons/core-free-icons"
+import {
+	Copy01Icon,
+	Download01Icon,
+	QrCodeIcon,
+	RefreshIcon,
+	Unlink01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import QRCode from "qrcode"
 import { toast } from "sonner"
@@ -154,7 +160,10 @@ export function EventQrCard({ event }: { event: SalesEventDetail }) {
 				)}
 
 				<div className="space-y-2">
-					<Label htmlFor="sales-event-qr-url" className="text-muted-foreground text-[11px] tracking-wide uppercase">
+					<Label
+						htmlFor="sales-event-qr-url"
+						className="text-muted-foreground text-[11px] tracking-wide uppercase"
+					>
 						Public event link
 					</Label>
 					<div className="flex gap-2">

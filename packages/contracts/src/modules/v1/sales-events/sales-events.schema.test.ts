@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest"
 
+import { salesEventContract } from "./sales-events.contract.js"
 import {
 	CreateSalesEventSchema,
 	PublicSalesEventSignInResultSchema,
-	SalesEventQrMetadataSchema,
 	SalesEventPublicTokenSchema,
+	SalesEventQrMetadataSchema,
 	SalesEventStatsSchema,
 	SalesEventTimeBucketSchema,
 	UpdateSalesEventSchema,
 } from "./sales-events.schema.js"
-import { salesEventContract } from "./sales-events.contract.js"
 
 describe("CreateSalesEventSchema", () => {
 	it("rejects blank event names", () => {

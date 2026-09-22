@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from "vitest"
 
 import TalkToSalesPage from "./page"
 
-const redirectMock = vi.hoisted(() => vi.fn((href: string) => {
-	throw new Error(`redirect:${href}`)
-}))
+const redirectMock = vi.hoisted(() =>
+	vi.fn((href: string) => {
+		throw new Error(`redirect:${href}`)
+	})
+)
 const resolveProtectedSessionMock = vi.hoisted(() => vi.fn())
 
 vi.mock("next/navigation", () => ({
@@ -31,9 +33,7 @@ describe("TalkToSalesPage", () => {
 			"redirect:/login?intent=signin&redirect=%2Ftalk-to-sales"
 		)
 
-		expect(redirectMock).toHaveBeenCalledWith(
-			"/login?intent=signin&redirect=%2Ftalk-to-sales"
-		)
+		expect(redirectMock).toHaveBeenCalledWith("/login?intent=signin&redirect=%2Ftalk-to-sales")
 	})
 
 	it("sends authenticated users to QChat with sales intent", async () => {

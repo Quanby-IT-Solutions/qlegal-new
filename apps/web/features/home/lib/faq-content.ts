@@ -338,7 +338,8 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "Electronic Notarization",
-		question: "Can I upload multiple documents or use batch eNotarization with NotarioPH by QLegal?",
+		question:
+			"Can I upload multiple documents or use batch eNotarization with NotarioPH by QLegal?",
 		blocks: [
 			{
 				type: "p",
@@ -762,7 +763,8 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "For Electronic Notaries Public (ENPs)",
-		question: "Do ENPs have the same reportorial obligation as those under the 2004 Notarial Rules?",
+		question:
+			"Do ENPs have the same reportorial obligation as those under the 2004 Notarial Rules?",
 		blocks: [
 			{
 				type: "p",

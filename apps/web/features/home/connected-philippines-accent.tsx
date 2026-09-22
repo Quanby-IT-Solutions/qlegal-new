@@ -12,7 +12,7 @@ export function ConnectedPhilippinesAccent({ className }: { className?: string }
 		<motion.p
 			aria-hidden
 			className={cn(
-				"pointer-events-none select-none font-[family-name:var(--font-script)] text-[1.85rem] leading-[1.2] font-semibold tracking-normal text-[var(--brand-navy)] sm:text-[2.15rem] lg:text-[2.35rem]",
+				"pointer-events-none font-[family-name:var(--font-script)] text-[1.85rem] leading-[1.2] font-semibold tracking-normal text-[var(--brand-navy)] select-none sm:text-[2.15rem] lg:text-[2.35rem]",
 				"rotate-[-12deg] dark:text-[var(--brand-royal-soft)]",
 				className
 			)}

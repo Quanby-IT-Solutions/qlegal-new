@@ -62,8 +62,6 @@ describe("EnsCommissionAnnouncement", () => {
 		expect(
 			screen.getByRole("img", { name: /five-step electronic notary public commissioning/i })
 		).toBeInTheDocument()
-		expect(
-			screen.getByRole("img", { name: /august 10, 2026/i })
-		).toBeInTheDocument()
+		expect(screen.getByRole("img", { name: /august 10, 2026/i })).toBeInTheDocument()
 	})
 })

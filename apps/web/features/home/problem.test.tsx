@@ -49,7 +49,9 @@ describe("Problem", () => {
 		expect(
 			screen.getByRole("heading", { name: "Built for High-Volume Notarization" })
 		).toBeInTheDocument()
-		expect(screen.getByRole("heading", { name: "Enterprise-Ready Integration" })).toBeInTheDocument()
+		expect(
+			screen.getByRole("heading", { name: "Enterprise-Ready Integration" })
+		).toBeInTheDocument()
 		expect(screen.getByRole("heading", { name: "Notarize in Minutes" })).toBeInTheDocument()
 		expect(screen.queryByText("Explore QLegal for Business")).not.toBeInTheDocument()
 		expect(screen.queryByText("Explore Quanby Legal for Business")).not.toBeInTheDocument()

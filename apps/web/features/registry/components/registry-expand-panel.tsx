@@ -408,10 +408,8 @@ export function RegistryExpandPanel({
 								<AlertDialogTitle>Mark this entry as void?</AlertDialogTitle>
 								<AlertDialogDescription>
 									This marks the notarial book entry as Void. Enter the void reason
-									{hasPendingVoidRequest
-										? " (use the same reason the client provided)."
-										: "."}{" "}
-									You cannot undo this from the book list.
+									{hasPendingVoidRequest ? " (use the same reason the client provided)." : "."} You
+									cannot undo this from the book list.
 								</AlertDialogDescription>
 							</AlertDialogHeader>
 							{hasPendingVoidRequest ? (

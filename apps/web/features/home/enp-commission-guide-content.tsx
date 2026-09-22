@@ -8,13 +8,13 @@ import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { env } from "@/env"
 import {
 	ENP_COMMISSION_GUIDE,
 	type EnpGuideBullet,
 	type EnpGuideCta,
 	type EnpGuideRichPart,
 } from "@/features/home/lib/enp-commission-guide-content"
+import { env } from "@/env"
 
 const appBase = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
 
@@ -195,7 +195,7 @@ export function EnpCommissionGuideContent() {
 							<span className="sr-only sm:not-sr-only">Home</span>
 						</Link>
 						<Logo href={"/" as Route} text="NotarioPH by QLegal" size="sm" />
-						</div>
+					</div>
 					<div className="flex items-center gap-2">
 						<Link
 							href={"/register" as Route}

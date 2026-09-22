@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest"
+
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
@@ -24,7 +25,9 @@ describe("HowItWorks", () => {
 		expect(
 			screen.getByRole("heading", { name: "Scan To Schedule With An ENP" })
 		).toBeInTheDocument()
-		expect(screen.getByRole("img", { name: /qr code to schedule with an enp/i })).toBeInTheDocument()
+		expect(
+			screen.getByRole("img", { name: /qr code to schedule with an enp/i })
+		).toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: /book an enp now/i })).not.toBeInTheDocument()
 		// Arrow connectors between steps 1→2 and 2→3 only
 		expect(document.querySelectorAll("#how-it-works ol > li .rotate-45")).toHaveLength(2)

@@ -29,6 +29,7 @@ import {
 } from "./lib/apply-liveness-from-hyperverge-output"
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
+import { markHypervergeTxnNotFound } from "./lib/hyperverge-txn-not-found"
 import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
@@ -36,7 +37,6 @@ import {
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
-import { markHypervergeTxnNotFound } from "./lib/hyperverge-txn-not-found"
 import {
 	assertHypervergeWebhookSignature,
 	HV_LEGACY_SIGNATURE_HEADER_DEFAULT,

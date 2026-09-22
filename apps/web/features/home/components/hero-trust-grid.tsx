@@ -58,10 +58,10 @@ export function HeroTrustGrid({ className }: { className?: string }) {
 						/>
 					</span>
 					<div className="flex min-w-0 flex-1 flex-col">
-						<span className="text-sm leading-snug font-bold tracking-tight break-words text-[var(--brand-navy)] hyphens-auto sm:text-[0.875rem] md:text-[0.95rem] dark:text-white">
+						<span className="text-sm leading-snug font-bold tracking-tight break-words hyphens-auto text-[var(--brand-navy)] sm:text-[0.875rem] md:text-[0.95rem] dark:text-white">
 							{item.title}
 						</span>
-						<span className="mt-1 text-xs leading-snug break-words text-[var(--brand-navy)]/70 hyphens-auto sm:text-[0.75rem] md:text-[0.8rem] dark:text-white/70">
+						<span className="mt-1 text-xs leading-snug break-words hyphens-auto text-[var(--brand-navy)]/70 sm:text-[0.75rem] md:text-[0.8rem] dark:text-white/70">
 							{item.subtitle}
 						</span>
 					</div>

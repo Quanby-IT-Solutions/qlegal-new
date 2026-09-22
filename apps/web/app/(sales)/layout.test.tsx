@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react"
 import { redirect } from "next/navigation"
+import { render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import SalesLayout from "./layout"
@@ -92,9 +92,7 @@ describe("SalesLayout", () => {
 	it("redirects unauthenticated users to sales sign-in", async () => {
 		authServer.resolveProtectedSession.mockResolvedValue({ kind: "unauthenticated" })
 
-		await expect(SalesLayout({ children: <main>Pipeline</main> })).rejects.toThrow(
-			"NEXT_REDIRECT"
-		)
+		await expect(SalesLayout({ children: <main>Pipeline</main> })).rejects.toThrow("NEXT_REDIRECT")
 
 		expect(redirect).toHaveBeenCalledWith("/sales/signin")
 	})

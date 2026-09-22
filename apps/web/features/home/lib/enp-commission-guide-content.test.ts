@@ -1,5 +1,5 @@
-import { env } from "@/env"
 import { ENP_COMMISSION_GUIDE } from "@/features/home/lib/enp-commission-guide-content"
+import { env } from "@/env"
 
 const appBase = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
 

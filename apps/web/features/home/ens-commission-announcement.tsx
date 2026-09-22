@@ -51,7 +51,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 			aria-labelledby="ens-announcement-title"
 		>
 			<div className="from-primary/8 via-background pointer-events-none absolute inset-0 bg-linear-to-br to-pink-500/8" />
-			<div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-8 xl:max-w-[88rem] 2xl:max-w-[100rem] 2xl:px-12 min-[1920px]:max-w-[112rem] min-[1920px]:px-14 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-16">
+			<div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 min-[1920px]:max-w-[112rem] min-[1920px]:px-14 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-16 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-8 xl:max-w-[88rem] 2xl:max-w-[100rem] 2xl:px-12">
 				<div>
 					<div className="text-primary border-primary/20 bg-primary/10 mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold tracking-wide uppercase">
 						<HugeiconsIcon icon={Calendar03Icon} className="size-4" strokeWidth={2} />
@@ -89,7 +89,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 							rel="noopener noreferrer"
 							className={cn(
 								buttonVariants({ variant: "outline", size: "lg" }),
-								"border-border h-11 bg-background px-6"
+								"border-border bg-background h-11 px-6"
 							)}
 						>
 							Original Facebook post

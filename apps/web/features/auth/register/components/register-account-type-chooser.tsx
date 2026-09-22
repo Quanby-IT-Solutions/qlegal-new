@@ -38,9 +38,7 @@ export function RegisterAccountTypeChooser({
 			className={cn("flex flex-col gap-3", className)}
 			data-testid="register-account-type-chooser"
 		>
-			<p className="text-sm leading-relaxed text-white/75">
-				Compare plans, then continue.
-			</p>
+			<p className="text-sm leading-relaxed text-white/75">Compare plans, then continue.</p>
 
 			<div className="grid gap-3">
 				{(

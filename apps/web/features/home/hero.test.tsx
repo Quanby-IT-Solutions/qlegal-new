@@ -14,10 +14,7 @@ describe("Hero", () => {
 			"href",
 			"/login"
 		)
-		expect(screen.getByRole("link", { name: /find an enp/i })).toHaveAttribute(
-			"href",
-			"/register"
-		)
+		expect(screen.getByRole("link", { name: /find an enp/i })).toHaveAttribute("href", "/register")
 	})
 
 	it("sends signed-in users to their dashboard from the hero CTA", () => {

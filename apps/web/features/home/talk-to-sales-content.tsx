@@ -201,12 +201,7 @@ export function TalkToSalesContent() {
 						<span className="hidden sm:inline">Back</span>
 					</button>
 					<div className="bg-border hidden h-4 w-px sm:block" />
-					<Logo
-						href={"/" as Route}
-						text="NotarioPH by QLegal"
-						size="sm"
-						className="truncate"
-					/>
+					<Logo href={"/" as Route} text="NotarioPH by QLegal" size="sm" className="truncate" />
 				</div>
 				<div className="flex shrink-0 items-center gap-2 sm:gap-3">
 					<Link
@@ -243,8 +238,8 @@ export function TalkToSalesContent() {
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
 								Looking for a tailored solution for your organization? Tell us about your
-								requirements and our team will help you explore NotarioPH by QLegal demos, enterprise plans,
-								integrations and customized solutions.
+								requirements and our team will help you explore NotarioPH by QLegal demos,
+								enterprise plans, integrations and customized solutions.
 							</motion.p>
 
 							{submitted ? (
@@ -252,9 +247,7 @@ export function TalkToSalesContent() {
 									className="border-border/70 bg-muted/40 mt-8 rounded-xl border p-6"
 									variants={shouldReduceMotion ? undefined : fadeUp}
 								>
-									<p className="text-foreground text-base font-semibold">
-										Request received
-									</p>
+									<p className="text-foreground text-base font-semibold">Request received</p>
 									<p className="text-muted-foreground mt-2 text-sm leading-relaxed">
 										Thanks for reaching out. Our sales team will review your details and follow up
 										soon.
@@ -503,7 +496,7 @@ export function TalkToSalesContent() {
 																	disabled={isSubmitting}
 																	placeholder="Describe your needs, timeline, or any questions…"
 																	rows={4}
-																	className="bg-background border-input min-h-24 w-full dark:bg-[var(--brand-midnight-elevated)] dark:border-[color-mix(in_srgb,var(--brand-royal)_28%,var(--brand-midnight-elevated))] dark:placeholder:text-muted-foreground"
+																	className="bg-background border-input dark:placeholder:text-muted-foreground min-h-24 w-full dark:border-[color-mix(in_srgb,var(--brand-royal)_28%,var(--brand-midnight-elevated))] dark:bg-[var(--brand-midnight-elevated)]"
 																/>
 																{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
 															</Field>

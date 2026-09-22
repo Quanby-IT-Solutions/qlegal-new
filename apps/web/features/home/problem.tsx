@@ -33,7 +33,11 @@ const pillars = [
 			"Whether you're an ENP handling daily transactions or an organization processing thousands of documents, NotarioPH by QLegal gives you the secure infrastructure to notarize with confidence, support compliance, and scale with ease.",
 		ctas: [
 			{ href: "/talk-to-sales", label: "Request an Enterprise Demo", external: true },
-			{ href: "/register/business", label: "Explore NotarioPH by QLegal for Enterprise", external: true },
+			{
+				href: "/register/business",
+				label: "Explore NotarioPH by QLegal for Enterprise",
+				external: true,
+			},
 		],
 	},
 	{
@@ -54,7 +58,7 @@ export function Problem() {
 		>
 			<div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-[var(--brand-red)]/50 to-transparent" />
 
-			<div className="relative z-10 mx-auto grid max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] 2xl:px-10 min-[1920px]:max-w-[112rem] min-[1920px]:px-12 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-16 gap-12 px-4 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-8">
+			<div className="relative z-10 mx-auto grid max-w-7xl gap-12 px-4 min-[1920px]:max-w-[112rem] min-[1920px]:px-12 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-16 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-8 xl:max-w-[88rem] 2xl:max-w-[100rem] 2xl:px-10">
 				<MotionEffect
 					inView
 					fade

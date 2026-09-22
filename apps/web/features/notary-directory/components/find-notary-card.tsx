@@ -24,13 +24,7 @@ interface FindNotaryCardProps {
 	onRate?: (notary: FindNotarySample) => void
 }
 
-function StatusBadges({
-	notary,
-	isRecent,
-}: {
-	notary: FindNotarySample
-	isRecent: boolean
-}) {
+function StatusBadges({ notary, isRecent }: { notary: FindNotarySample; isRecent: boolean }) {
 	return (
 		<div className="flex flex-wrap items-center gap-1.5">
 			<Badge
@@ -63,13 +57,7 @@ function StatusBadges({
 	)
 }
 
-function RateRows({
-	notary,
-	className,
-}: {
-	notary: FindNotarySample
-	className?: string
-}) {
+function RateRows({ notary, className }: { notary: FindNotarySample; className?: string }) {
 	return (
 		<div className={cn("bg-muted/45 space-y-1.5 rounded-lg px-3 py-2", className)}>
 			<p className="flex items-baseline justify-between gap-3">
@@ -191,7 +179,7 @@ export function FindNotaryCard({
 		return (
 			<article className="border-border/70 bg-card flex flex-col gap-3 rounded-xl border p-3.5 shadow-xs transition-shadow hover:shadow-sm sm:flex-row sm:items-center sm:gap-4 sm:p-4">
 				<div className="flex min-w-0 flex-1 items-start gap-3">
-					<Avatar className="size-12 shrink-0 ring-1 ring-border/60 after:hidden">
+					<Avatar className="ring-border/60 size-12 shrink-0 ring-1 after:hidden">
 						{notary.avatarUrl ? <AvatarImage src={notary.avatarUrl} alt="" /> : null}
 						<AvatarFallback className="bg-primary/10 text-primary text-sm font-semibold">
 							{notary.initials}
@@ -217,18 +205,13 @@ export function FindNotaryCard({
 							/>
 							<span className="tabular-nums">{notary.rating.toFixed(1)}</span>
 							<span className="text-muted-foreground font-normal">
-								{notary.reviewCount > 0
-									? `· ${notary.reviewCount} reviews`
-									: "· Lawyer"}
+								{notary.reviewCount > 0 ? `· ${notary.reviewCount} reviews` : "· Lawyer"}
 							</span>
 						</p>
 					</div>
 				</div>
 
-				<RateRows
-					notary={notary}
-					className="w-full shrink-0 sm:w-44"
-				/>
+				<RateRows notary={notary} className="w-full shrink-0 sm:w-44" />
 
 				<div className="flex w-full shrink-0 flex-col gap-1.5 sm:w-36">
 					<ActionButtons
@@ -248,7 +231,7 @@ export function FindNotaryCard({
 		<article className="border-border/70 bg-card flex flex-col overflow-hidden rounded-xl border shadow-xs transition-shadow hover:shadow-sm">
 			<div className="flex min-w-0 flex-1 flex-col gap-3.5 p-4 pb-3">
 				<div className="flex items-start gap-3">
-					<Avatar className="size-14 shrink-0 ring-1 ring-border/60 after:hidden">
+					<Avatar className="ring-border/60 size-14 shrink-0 ring-1 after:hidden">
 						{notary.avatarUrl ? <AvatarImage src={notary.avatarUrl} alt="" /> : null}
 						<AvatarFallback className="bg-primary/10 text-primary text-sm font-semibold">
 							{notary.initials}
@@ -274,9 +257,7 @@ export function FindNotaryCard({
 							/>
 							<span className="tabular-nums">{notary.rating.toFixed(1)}</span>
 							<span className="text-muted-foreground font-normal">
-								{notary.reviewCount > 0
-									? `· ${notary.reviewCount} reviews`
-									: "· Lawyer"}
+								{notary.reviewCount > 0 ? `· ${notary.reviewCount} reviews` : "· Lawyer"}
 							</span>
 						</p>
 					</div>

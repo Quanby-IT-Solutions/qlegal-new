@@ -21,8 +21,8 @@ import {
 	DialogTrigger,
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
-import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { BrandWave } from "@/features/home/brand-wave"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 import { env } from "@/env"
@@ -184,7 +184,7 @@ export function Footer() {
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
 			/>
 
-			<div className="relative z-10 mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 pt-14 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32 lg:pt-16">
+			<div className="relative z-10 mx-auto max-w-7xl px-6 pt-14 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 lg:pt-16 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
 				<MotionEffect
 					inView
 					fade
@@ -201,7 +201,12 @@ export function Footer() {
 						<div className="space-y-3 text-sm">
 							<p className="flex gap-2.5">
 								<span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]">
-									<HugeiconsIcon icon={Location01Icon} strokeWidth={2} className="size-4" aria-hidden />
+									<HugeiconsIcon
+										icon={Location01Icon}
+										strokeWidth={2}
+										className="size-4"
+										aria-hidden
+									/>
 								</span>
 								<span className="text-muted-foreground leading-relaxed">
 									<span className="sr-only">Office address: </span>
@@ -234,7 +239,7 @@ export function Footer() {
 								<Link
 									key={link.href}
 									href={link.href as Route}
-									className="text-muted-foreground hover:text-[var(--brand-navy)] text-sm font-medium transition-colors dark:hover:text-white"
+									className="text-muted-foreground text-sm font-medium transition-colors hover:text-[var(--brand-navy)] dark:hover:text-white"
 								>
 									{link.title}
 								</Link>
@@ -248,7 +253,8 @@ export function Footer() {
 							Connect
 						</p>
 						<p className="text-muted-foreground mt-4 max-w-xs text-sm leading-relaxed">
-							Follow NotarioPH by QLegal for updates on electronic notarization across the Philippines.
+							Follow NotarioPH by QLegal for updates on electronic notarization across the
+							Philippines.
 						</p>
 						<div className="mt-5 flex items-center gap-2.5">
 							{socialLinks.map(link => (
@@ -258,7 +264,7 @@ export function Footer() {
 									target="_blank"
 									rel="noopener noreferrer"
 									aria-label={link.label}
-									className="border-border/70 text-muted-foreground hover:border-[var(--brand-royal)]/35 hover:text-[var(--brand-royal)] flex size-10 items-center justify-center rounded-full border bg-white/70 transition-[transform,colors,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-sm dark:bg-white/5"
+									className="border-border/70 text-muted-foreground flex size-10 items-center justify-center rounded-full border bg-white/70 transition-[transform,colors,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-[var(--brand-royal)]/35 hover:text-[var(--brand-royal)] hover:shadow-sm dark:bg-white/5"
 								>
 									<HugeiconsIcon icon={link.icon} strokeWidth={2} className="size-4" aria-hidden />
 								</a>
@@ -277,7 +283,7 @@ export function Footer() {
 					delay={0.06}
 					transition={{ duration: 0.45, ease: "easeOut" }}
 				>
-					<div className="mt-12 flex flex-col gap-5 border-t border-[var(--brand-navy)]/10 pt-8 pb-10 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:pb-12">
+					<div className="mt-12 flex flex-col gap-5 border-t border-[var(--brand-navy)]/10 pt-8 pb-10 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:pb-12 dark:border-white/10">
 						<NpcRegistrationCard className="max-w-xl sm:max-w-lg lg:max-w-xl" />
 
 						<div className="flex flex-col gap-3 sm:items-end sm:text-right">
@@ -314,16 +320,8 @@ export function Footer() {
 
 			{/* Brand wave + pixel scatter anchored below footer content */}
 			<div className="relative h-[min(22vh,180px)] w-full overflow-hidden sm:h-[min(24vh,200px)]">
-				<BrandWave
-					tone="light"
-					idPrefix="footer-wave-light"
-					className="h-full dark:hidden"
-				/>
-				<BrandWave
-					tone="onDark"
-					idPrefix="footer-wave-dark"
-					className="hidden h-full dark:block"
-				/>
+				<BrandWave tone="light" idPrefix="footer-wave-light" className="h-full dark:hidden" />
+				<BrandWave tone="onDark" idPrefix="footer-wave-dark" className="hidden h-full dark:block" />
 			</div>
 		</footer>
 	)

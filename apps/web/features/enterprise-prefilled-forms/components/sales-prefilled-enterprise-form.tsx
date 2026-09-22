@@ -562,8 +562,8 @@ export function SalesPrefilledEnterpriseForm({
 							<div>
 								<p className="text-sm font-semibold">Customer link</p>
 								<p className="text-muted-foreground text-xs leading-relaxed">
-									Generate a secure one-time application link for your existing sales channel.
-									No email is sent automatically.
+									Generate a secure one-time application link for your existing sales channel. No
+									email is sent automatically.
 								</p>
 							</div>
 							<div className="flex flex-wrap gap-2">

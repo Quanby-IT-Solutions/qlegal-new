@@ -48,11 +48,11 @@ import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/h
 import { PrincipalDocumentApprovedNotifier } from "@/features/navigation/components/principal-document-approved-notifier"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
-import { siteRoleFromUserProfile } from "@/features/navigation/lib/site-role-from-profile"
 import {
 	isMeetingSessionPath,
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
+import { siteRoleFromUserProfile } from "@/features/navigation/lib/site-role-from-profile"
 import {
 	getNavItemsByRole,
 	isNavItemActive,
@@ -61,12 +61,12 @@ import {
 	type NavItem,
 	type SiteRole,
 } from "@/features/navigation/nav-config"
-import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import {
 	accountRoleBadgeLabel,
 	isLawyerAccount,
 	resolveProfileAccountRoleBadge,
 } from "@/features/profile/lib/account-role-badge"
+import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 const GuidedTourLaunchers = dynamic(
@@ -348,11 +348,7 @@ export function SiteNav({
 			meQ.isPending ||
 			meQ.isFetching)
 	const bootstrapFailed =
-		!resolvedRole &&
-		profileQ.isFetched &&
-		!profileQ.isFetching &&
-		meQ.isFetched &&
-		!meQ.isFetching
+		!resolvedRole && profileQ.isFetched && !profileQ.isFetching && meQ.isFetched && !meQ.isFetching
 	const { layout: navigationLayout } = useNavigationLayout()
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
 	const isClientRole = Boolean(resolvedRole) && activeRole === "client"
@@ -417,8 +413,8 @@ export function SiteNav({
 								We could not load your account role
 							</p>
 							<p className="text-muted-foreground max-w-sm text-sm">
-								The profile service timed out or was unreachable. Refreshing usually fixes this —
-								we will not assume you are a client.
+								The profile service timed out or was unreachable. Refreshing usually fixes this — we
+								will not assume you are a client.
 							</p>
 							<button
 								type="button"
@@ -724,7 +720,7 @@ export function SiteNav({
 							) : isLawyer ? (
 								<Badge
 									variant="outline"
-									className="border-amber-600/40 text-amber-800 hidden h-8 px-3 text-xs font-semibold sm:inline-flex dark:text-amber-300"
+									className="hidden h-8 border-amber-600/40 px-3 text-xs font-semibold text-amber-800 sm:inline-flex dark:text-amber-300"
 								>
 									Lawyer
 								</Badge>

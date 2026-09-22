@@ -131,8 +131,8 @@ export function AdminFirmBrandingContent() {
 				<CardContent className="space-y-5">
 					{brandingUnsaved ? (
 						<p className="text-muted-foreground text-sm leading-relaxed">
-							No custom colors or logo are saved yet. Members still see NotarioPH by QLegal until you choose
-							colors and click Save branding.
+							No custom colors or logo are saved yet. Members still see NotarioPH by QLegal until
+							you choose colors and click Save branding.
 						</p>
 					) : null}
 					<div className="grid gap-4 sm:grid-cols-2">

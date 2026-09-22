@@ -13,14 +13,10 @@ describe("FAQ", () => {
 	it("renders category tabs and the default General Information questions", () => {
 		render(<FAQ />)
 
-		expect(
-			screen.getByRole("heading", { name: "Frequently Asked Questions" })
-		).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Frequently Asked Questions" })).toBeInTheDocument()
 		expect(screen.getByRole("searchbox", { name: "Search FAQs" })).toBeInTheDocument()
 		expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true")
-		expect(
-			screen.getByRole("button", { name: "What is NotarioPH by QLegal?" })
-		).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "What is NotarioPH by QLegal?" })).toBeInTheDocument()
 	})
 
 	it("switches categories and shows matching questions", async () => {

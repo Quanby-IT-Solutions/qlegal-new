@@ -13,10 +13,9 @@ const SectionFallback = ({ className = "min-h-64", id }: { className?: string; i
  * Code-split below-fold sections, but keep SSR so crawlers get real HTML,
  * headings, internal links, and section JSON-LD in the first response.
  */
-const HelpPaths = dynamic(
-	() => import("@/features/home/help-paths").then(mod => mod.HelpPaths),
-	{ loading: () => <SectionFallback id="help-paths" className="min-h-[480px]" /> }
-)
+const HelpPaths = dynamic(() => import("@/features/home/help-paths").then(mod => mod.HelpPaths), {
+	loading: () => <SectionFallback id="help-paths" className="min-h-[480px]" />,
+})
 const ServicesGrid = dynamic(
 	() => import("@/features/home/services-grid").then(mod => mod.ServicesGrid),
 	{ loading: () => <SectionFallback id="services" className="min-h-[420px]" /> }

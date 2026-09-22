@@ -114,7 +114,7 @@ export function ServicesGrid({
 				/>
 			</div>
 
-			<div className="relative z-10 mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
+			<div className="relative z-10 mx-auto max-w-7xl px-6 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
 				<header className="mx-auto max-w-2xl min-w-0 text-center">
 					<MotionEffect
 						inView
@@ -129,8 +129,8 @@ export function ServicesGrid({
 							What do you need ENotarized?
 						</h2>
 						<p className="text-muted-foreground mt-2 text-sm leading-relaxed sm:mt-3 sm:text-base md:text-lg">
-							Choose a common document type to start electronic notarization with a verified ENP,
-							or continue to booking for the full list of notarial services.
+							Choose a common document type to start electronic notarization with a verified ENP, or
+							continue to booking for the full list of notarial services.
 						</p>
 					</MotionEffect>
 				</header>

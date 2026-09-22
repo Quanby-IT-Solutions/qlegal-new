@@ -67,7 +67,7 @@ export function NetworkSection() {
 				<div className="absolute inset-0 hidden bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-midnight)_72%,transparent)_0%,color-mix(in_srgb,var(--brand-midnight-muted)_55%,transparent)_38%,color-mix(in_srgb,var(--brand-midnight)_78%,transparent)_100%)] dark:block" />
 			</div>
 
-			<div className="relative z-10 mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
+			<div className="relative z-10 mx-auto max-w-7xl px-6 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
 				{/*
 				  Header grid keeps the script accent in its own column on xl+
 				  so it never overlaps the centered title/description.
@@ -88,8 +88,8 @@ export function NetworkSection() {
 							One Network. One Trusted Experience.
 						</h2>
 						<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
-							NotarioPH by QLegal connects the people who need notarization with the ENPs and institutions that
-							deliver it under one secure, Supreme Court–aligned platform.
+							NotarioPH by QLegal connects the people who need notarization with the ENPs and
+							institutions that deliver it under one secure, Supreme Court–aligned platform.
 						</p>
 					</MotionEffect>
 					<div className="flex justify-center xl:justify-end xl:pt-2">
@@ -105,7 +105,7 @@ export function NetworkSection() {
 									className="pointer-events-none absolute top-1/2 left-full z-20 hidden h-0.5 w-6 -translate-y-1/2 lg:block"
 									aria-hidden
 								>
-									<span className="absolute inset-y-0 left-0 right-2 my-auto h-0.5 rounded-full bg-[var(--brand-royal)] dark:bg-[var(--brand-royal-soft)]" />
+									<span className="absolute inset-y-0 right-2 left-0 my-auto h-0.5 rounded-full bg-[var(--brand-royal)] dark:bg-[var(--brand-royal-soft)]" />
 									<span className="absolute top-1/2 right-0 size-0 -translate-y-1/2 border-y-[7px] border-l-[11px] border-y-transparent border-l-[var(--brand-royal)] dark:border-l-[var(--brand-royal-soft)]" />
 								</span>
 							) : null}
@@ -126,12 +126,7 @@ export function NetworkSection() {
 								>
 									{"isBrand" in node && node.isBrand ? (
 										<div className="mb-2 aspect-square w-[7.5rem] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] sm:mb-3 sm:w-[8.75rem]">
-											<NotarioPhLogo
-												href={null}
-												size="lg"
-												variant="orbit"
-												className="size-full"
-											/>
+											<NotarioPhLogo href={null} size="lg" variant="orbit" className="size-full" />
 										</div>
 									) : (
 										<span className="mb-2 flex aspect-square w-[7.5rem] items-center justify-center text-[var(--brand-royal)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] sm:mb-3 sm:w-[8.75rem]">
@@ -246,8 +241,8 @@ export function NetworkSection() {
 									A More Accessible Legal Service
 								</h3>
 								<p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-									Save time. Reduce travel costs. Get the same legal validity with the convenience of
-									a digital experience.
+									Save time. Reduce travel costs. Get the same legal validity with the convenience
+									of a digital experience.
 								</p>
 							</div>
 						</div>

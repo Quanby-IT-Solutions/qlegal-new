@@ -113,7 +113,7 @@ export function NotarizeOptions({
 			className="bg-background relative overflow-x-clip border-t border-[var(--brand-navy)]/8 py-12 sm:py-16 lg:py-20 dark:border-white/8"
 			aria-labelledby="notarize-options-title"
 		>
-			<div className="mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
+			<div className="mx-auto max-w-7xl px-6 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
 				<MotionEffect
 					inView
 					fade
@@ -128,7 +128,8 @@ export function NotarizeOptions({
 						Choose how you want to notarize
 					</h2>
 					<p className="text-muted-foreground mt-2 text-sm leading-relaxed sm:mt-3 sm:text-base md:text-lg">
-						Both options use Supreme Court–aligned electronic notarization workflows on NotarioPH by QLegal.
+						Both options use Supreme Court–aligned electronic notarization workflows on NotarioPH by
+						QLegal.
 					</p>
 				</MotionEffect>
 
@@ -136,9 +137,7 @@ export function NotarizeOptions({
 					{options.map((option, index) => {
 						const tone = toneStyles[option.tone]
 						const href =
-							option.id === "find-enp"
-								? "/register"
-								: startEnotarizationHref(isLoggedIn, homeHref)
+							option.id === "find-enp" ? "/register" : startEnotarizationHref(isLoggedIn, homeHref)
 
 						return (
 							<MotionEffect
@@ -198,10 +197,7 @@ export function NotarizeOptions({
 											/>
 										</span>
 										<h3
-											className={cn(
-												"text-lg font-semibold tracking-tight sm:text-xl",
-												tone.title
-											)}
+											className={cn("text-lg font-semibold tracking-tight sm:text-xl", tone.title)}
 										>
 											{option.title}
 										</h3>

@@ -512,7 +512,9 @@ export function BusinessRegisterForm() {
 						</ul>
 					</div>
 
-					<p className="text-xs text-white/45">&copy; {new Date().getFullYear()} NotarioPH by QLegal</p>
+					<p className="text-xs text-white/45">
+						&copy; {new Date().getFullYear()} NotarioPH by QLegal
+					</p>
 				</div>
 			</aside>
 

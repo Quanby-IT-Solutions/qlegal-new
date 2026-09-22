@@ -125,11 +125,7 @@ export class HypervergeKycReconcileService {
 			// Local UUID minted before the SDK/webhook ever ran — HV has no Logs record.
 			if (neverStartedOnHyperverge(txn)) {
 				result.skipped += 1
-				await this.touchAttempt(
-					txn,
-					now,
-					permanentNotFoundSkip(now, "abandoned_before_hv_session")
-				)
+				await this.touchAttempt(txn, now, permanentNotFoundSkip(now, "abandoned_before_hv_session"))
 				this.log.warn(
 					`KYC reconcile skipped abandoned HyperVerge transaction ${transactionId} (no SDK/webhook)`
 				)
@@ -162,11 +158,7 @@ export class HypervergeKycReconcileService {
 				})
 				if (outcome?.transactionNotFound) {
 					result.skipped += 1
-					await this.touchAttempt(
-						txn,
-						now,
-						permanentNotFoundSkip(now, "transaction_not_found")
-					)
+					await this.touchAttempt(txn, now, permanentNotFoundSkip(now, "transaction_not_found"))
 					this.log.warn(
 						`KYC reconcile skipped missing HyperVerge transaction ${transactionId} after success side effects`
 					)
@@ -176,11 +168,7 @@ export class HypervergeKycReconcileService {
 			} catch (error) {
 				if (error instanceof HypervergeTransactionNotFoundError) {
 					result.skipped += 1
-					await this.touchAttempt(
-						txn,
-						now,
-						permanentNotFoundSkip(now, "transaction_not_found")
-					)
+					await this.touchAttempt(txn, now, permanentNotFoundSkip(now, "transaction_not_found"))
 					this.log.warn(`KYC reconcile skipped missing HyperVerge transaction ${transactionId}`)
 					continue
 				}

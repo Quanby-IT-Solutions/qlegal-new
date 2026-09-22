@@ -40,7 +40,9 @@ export function AdminNotarioPhTokensContent() {
 	const [amount, setAmount] = React.useState("")
 
 	if (inventoryQ.isPending) {
-		return <p className="text-muted-foreground text-sm">Loading NotarioPH by QLegal token inventory…</p>
+		return (
+			<p className="text-muted-foreground text-sm">Loading NotarioPH by QLegal token inventory…</p>
+		)
 	}
 	if (inventoryQ.isError) {
 		return (

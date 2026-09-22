@@ -309,7 +309,11 @@ function AuthBrandMark({ brand }: { brand: "notarioph" | "quanby" }) {
 	}
 
 	return (
-		<Link href={AUTH_HOME_HREF} aria-label="NotarioPH by QLegal home" className="inline-flex items-center">
+		<Link
+			href={AUTH_HOME_HREF}
+			aria-label="NotarioPH by QLegal home"
+			className="inline-flex items-center"
+		>
 			<Image
 				src="/notarioph-logo-light.png?v=19"
 				alt="NotarioPH by QLegal"
