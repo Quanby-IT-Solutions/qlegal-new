@@ -130,14 +130,19 @@ function arrange({
 	return { submit, upload }
 }
 
+async function goToStep(name: string | RegExp) {
+	await userEvent.click(screen.getByRole("button", { name }))
+}
+
 describe("CustomerEnterpriseForm", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 	})
 
-	it("renders the locked signatory full name without an editable control", () => {
+	it("renders the locked signatory full name without an editable control", async () => {
 		arrange()
 
+		await goToStep(/authorized signatory/i)
 		const signatoryField = screen.getByTestId("customer-field-signatoryFullName")
 
 		expect(signatoryField).toHaveTextContent("Ada Santos")
@@ -152,14 +157,18 @@ describe("CustomerEnterpriseForm", () => {
 
 		await userEvent.clear(screen.getByLabelText(/registered corporate name/i))
 		await userEvent.type(screen.getByLabelText(/registered corporate name/i), "Acme Holdings")
+		await goToStep(/scope/i)
 		await userEvent.clear(screen.getByLabelText(/primary objective/i))
 		await userEvent.type(screen.getByLabelText(/primary objective/i), "Expand notarization access")
+		await goToStep(/sign & terms/i)
 		await userEvent.click(screen.getByRole("checkbox", { name: /terms of use and privacy/i }))
-		await userEvent.click(screen.getByRole("button", { name: /review application/i }))
+		await goToStep(/review/i)
 
-		expect(screen.getByRole("heading", { name: /review and submit/i })).toBeInTheDocument()
-		expect(screen.getByText(/locked values/i)).toBeInTheDocument()
-		expect(screen.getByText(/customer-entered values/i)).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: /review/i })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: /^company$/i })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: /^scope$/i })).toBeInTheDocument()
+		expect(screen.getAllByText(/customer-entered/i).length).toBeGreaterThan(0)
+		expect(screen.getAllByText(/locked/i).length).toBeGreaterThan(0)
 
 		await userEvent.click(screen.getByRole("button", { name: /submit application/i }))
 
@@ -189,8 +198,9 @@ describe("CustomerEnterpriseForm", () => {
 			}),
 		})
 
+		await goToStep(/sign & terms/i)
 		await userEvent.click(screen.getByRole("checkbox", { name: /terms of use and privacy/i }))
-		await userEvent.click(screen.getByRole("button", { name: /review application/i }))
+		await goToStep(/review/i)
 		await userEvent.click(screen.getByRole("button", { name: /submit application/i }))
 
 		await waitFor(() => {
@@ -227,6 +237,7 @@ describe("CustomerEnterpriseForm", () => {
 			upload,
 		})
 
+		await goToStep(/documents/i)
 		const input = screen.getByLabelText(/upload sec \/ dti certificate/i)
 		const file = new File(["pdf body"], "certificate.pdf", { type: "application/pdf" })
 		fireEvent.change(input, { target: { files: [file] } })
@@ -246,8 +257,9 @@ describe("CustomerEnterpriseForm", () => {
 	it("shows a receipt after a successful submit", async () => {
 		arrange()
 
+		await goToStep(/sign & terms/i)
 		await userEvent.click(screen.getByRole("checkbox", { name: /terms of use and privacy/i }))
-		await userEvent.click(screen.getByRole("button", { name: /review application/i }))
+		await goToStep(/review/i)
 		await userEvent.click(screen.getByRole("button", { name: /submit application/i }))
 
 		expect(await screen.findByText(/application received/i)).toBeInTheDocument()
@@ -287,6 +299,7 @@ describe("CustomerEnterpriseForm", () => {
 			upload,
 		})
 
+		await goToStep(/documents/i)
 		fireEvent.change(screen.getByLabelText(/upload sec \/ dti certificate/i), {
 			target: {
 				files: [new File(["pdf body"], "certificate.pdf", { type: "application/pdf" })],
@@ -303,8 +316,9 @@ describe("CustomerEnterpriseForm", () => {
 		})
 		arrange({ submit })
 
+		await goToStep(/sign & terms/i)
 		await userEvent.click(screen.getByRole("checkbox", { name: /terms of use and privacy/i }))
-		await userEvent.click(screen.getByRole("button", { name: /review application/i }))
+		await goToStep(/review/i)
 		await userEvent.click(screen.getByRole("button", { name: /submit application/i }))
 
 		await waitFor(() => expect(submit.mutateAsync).toHaveBeenCalledTimes(1))
@@ -329,8 +343,9 @@ describe("CustomerEnterpriseForm", () => {
 		})
 		arrange({ submit })
 
+		await goToStep(/sign & terms/i)
 		await userEvent.click(screen.getByRole("checkbox", { name: /terms of use and privacy/i }))
-		await userEvent.click(screen.getByRole("button", { name: /review application/i }))
+		await goToStep(/review/i)
 		const button = screen.getByRole("button", { name: /submit application/i })
 		fireEvent.click(button)
 		fireEvent.click(button)
@@ -365,6 +380,7 @@ describe("CustomerEnterpriseForm", () => {
 			}),
 		})
 
+		await goToStep(/training/i)
 		expect(screen.getByText(/standard weekly slots/i)).toBeInTheDocument()
 		expect(screen.queryByText(/standard training schedule/i)).not.toBeInTheDocument()
 		expect(screen.queryByLabelText(/preferred date & time 1/i)).not.toBeInTheDocument()
@@ -391,7 +407,7 @@ describe("CustomerEnterpriseForm", () => {
 		)
 	})
 
-	it("uses mobile-friendly control types for editable contact and schedule fields", () => {
+	it("uses mobile-friendly control types for editable contact and schedule fields", async () => {
 		arrange({
 			resolve: resolvedForm({
 				values: {
@@ -410,10 +426,13 @@ describe("CustomerEnterpriseForm", () => {
 			}),
 		})
 
+		await goToStep(/authorized signatory/i)
 		expect(screen.getByLabelText(/signatory email/i)).toHaveAttribute("type", "email")
-		expect(screen.getByLabelText(/administrator email/i)).toHaveAttribute("type", "email")
 		expect(screen.getByLabelText(/signatory phone/i)).toHaveAttribute("type", "tel")
+		await goToStep(/company administrator/i)
+		expect(screen.getByLabelText(/administrator email/i)).toHaveAttribute("type", "email")
 		expect(screen.getByLabelText(/administrator phone/i)).toHaveAttribute("type", "tel")
+		await goToStep(/training/i)
 		expect(screen.getByLabelText(/preferred date & time 1/i)).toHaveTextContent(
 			/select date & time/i
 		)

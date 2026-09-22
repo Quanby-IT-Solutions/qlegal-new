@@ -29,15 +29,14 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import { Separator } from "@/core/components/ui/separator"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
-import { EnterpriseDateTimePicker } from "@/features/auth/register/components/enterprise-datetime-picker"
 import {
 	EnbSignaturePad,
 	type EnbSignaturePadHandle,
 } from "@/features/appointments/components/meeting/enb-signature-pad"
+import { EnterpriseDateTimePicker } from "@/features/auth/register/components/enterprise-datetime-picker"
 import {
 	useResolveEnterprisePrefilledFormQuery,
 	useSubmitEnterprisePrefilledFormMutation,
@@ -126,6 +125,19 @@ const CUSTOM_SCHEDULE_KEYS = [
 	"customSchedule3",
 ] as const satisfies readonly EnterprisePreparedEditableFieldKey[]
 
+type CustomerApplicationStep =
+	| (typeof ENTERPRISE_PREPARED_FORM_GROUPS)[number]
+	| "Documents"
+	| "Sign & terms"
+	| "Review"
+
+const CUSTOMER_APPLICATION_STEPS = [
+	...ENTERPRISE_PREPARED_FORM_GROUPS,
+	"Documents",
+	"Sign & terms",
+	"Review",
+] as const satisfies readonly CustomerApplicationStep[]
+
 function stringValue(value: unknown): string {
 	if (value === null || value === undefined) return ""
 	if (typeof value === "string") return value
@@ -148,7 +160,11 @@ function displayValue(value: unknown): string {
 	return next.trim() ? next : "Not provided"
 }
 
-function toLocalScheduleParts(value: unknown): { date: Date | undefined; dateValue: string; time: string } {
+function toLocalScheduleParts(value: unknown): {
+	date: Date | undefined
+	dateValue: string
+	time: string
+} {
 	const raw = stringValue(value).trim()
 	const match = raw.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/)
 	if (!match) return { date: undefined, dateValue: "", time: "" }
@@ -228,6 +244,23 @@ function fieldLabel(key: EnterprisePreparedFieldKey): string {
 	return ENTERPRISE_PREPARED_FORM_FIELDS.find(field => field.key === key)?.label ?? key
 }
 
+function customerStepDescription(step: CustomerApplicationStep): string | null {
+	switch (step) {
+		case "Training":
+			return "Choose how your team wants to schedule the complimentary onboarding walkthrough."
+		case "Authorized signatory":
+			return "The signatory full name is locked by verified sales documents."
+		case "Documents":
+			return "Upload any missing mandatory PDF documents before final review."
+		case "Sign & terms":
+			return "Draw the authorized signatory's signature and accept the required terms."
+		case "Review":
+			return "Confirm the grouped application details before final submission."
+		default:
+			return null
+	}
+}
+
 function validateCustomerValues(
 	values: CustomerValues,
 	resolved: PublicPreparedEnterpriseFormResolve,
@@ -303,6 +336,90 @@ function validateCustomerValues(
 	return errors
 }
 
+function CustomerApplicationStepper({
+	currentIndex,
+	onStepClick,
+}: {
+	currentIndex: number
+	onStepClick: (index: number) => void
+}) {
+	return (
+		<nav aria-label="Enterprise application progress" className="w-full">
+			<ol className="flex w-full items-start">
+				{CUSTOMER_APPLICATION_STEPS.map((step, index) => {
+					const isComplete = index < currentIndex
+					const isCurrent = index === currentIndex
+					return (
+						<li key={step} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+							<div className="flex w-full items-center">
+								<div
+									className={cn(
+										"h-px flex-1",
+										index === 0
+											? "bg-transparent"
+											: isComplete || isCurrent
+												? "bg-primary/50"
+												: "bg-border"
+									)}
+								/>
+								<button
+									type="button"
+									aria-label={step}
+									aria-current={isCurrent ? "step" : undefined}
+									onClick={() => onStepClick(index)}
+									className={cn(
+										"flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
+										isComplete || isCurrent
+											? "bg-primary text-primary-foreground"
+											: "bg-muted text-muted-foreground"
+									)}
+								>
+									{isComplete ? (
+										<svg
+											className="size-3.5"
+											fill="none"
+											viewBox="0 0 24 24"
+											strokeWidth={2.5}
+											stroke="currentColor"
+											aria-hidden
+										>
+											<path
+												strokeLinecap="round"
+												strokeLinejoin="round"
+												d="M4.5 12.75l6 6 9-13.5"
+											/>
+										</svg>
+									) : (
+										index + 1
+									)}
+								</button>
+								<div
+									className={cn(
+										"h-px flex-1",
+										index === CUSTOMER_APPLICATION_STEPS.length - 1
+											? "bg-transparent"
+											: isComplete
+												? "bg-primary/50"
+												: "bg-border"
+									)}
+								/>
+							</div>
+							<span
+								className={cn(
+									"max-w-full truncate px-0.5 text-center text-[11px] font-medium",
+									isCurrent ? "text-foreground" : "text-muted-foreground"
+								)}
+							>
+								{step}
+							</span>
+						</li>
+					)
+				})}
+			</ol>
+		</nav>
+	)
+}
+
 export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 	const resolveQuery = useResolveEnterprisePrefilledFormQuery(token)
 	const submitMutation = useSubmitEnterprisePrefilledFormMutation()
@@ -314,7 +431,7 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 		null
 	)
 	const [errors, setErrors] = React.useState<FieldErrors>({})
-	const [reviewing, setReviewing] = React.useState(false)
+	const [stepIndex, setStepIndex] = React.useState(0)
 	const [submitted, setSubmitted] = React.useState<PublicPreparedEnterpriseFormSubmitResult | null>(
 		null
 	)
@@ -330,7 +447,7 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 		hydratedSnapshot.current = resolveQuery.data
 		setValues(customerInitialValues(resolveQuery.data))
 		setErrors({})
-		setReviewing(false)
+		setStepIndex(0)
 		setLocalError(null)
 		setReviewedSignatureDataUrl(null)
 	}, [resolveQuery.data])
@@ -385,7 +502,30 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 
 	function handleReview() {
 		if (!validateForReview()) return
-		setReviewing(true)
+		setStepIndex(CUSTOMER_APPLICATION_STEPS.length - 1)
+	}
+
+	function goPreviousStep() {
+		setStepIndex(current => Math.max(0, current - 1))
+	}
+
+	function goNextStep() {
+		const nextIndex = Math.min(CUSTOMER_APPLICATION_STEPS.length - 1, stepIndex + 1)
+		const nextStep = CUSTOMER_APPLICATION_STEPS[nextIndex]
+		if (nextStep === "Review") {
+			handleReview()
+			return
+		}
+		setStepIndex(nextIndex)
+	}
+
+	function handleStepClick(index: number) {
+		const nextStep = CUSTOMER_APPLICATION_STEPS[index]
+		if (nextStep === "Review") {
+			handleReview()
+			return
+		}
+		setStepIndex(index)
 	}
 
 	async function handleSubmit() {
@@ -488,12 +628,15 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 	const allDocumentsPresent = resolved.documents.every(document => document.present)
 	const isBusy =
 		isSubmitting || submitMutation.isPending || uploadMutation.isPending || Boolean(uploadingType)
+	const activeStep = CUSTOMER_APPLICATION_STEPS[stepIndex] ?? CUSTOMER_APPLICATION_STEPS[0]
+	const isReviewStep = activeStep === "Review"
+	const activeStepDescription = customerStepDescription(activeStep)
 
 	return (
 		<main className="mx-auto w-full max-w-6xl px-4 py-8">
 			<Card>
 				<CardHeader className="space-y-2">
-					<CardTitle>Enterprise application review</CardTitle>
+					<CardTitle>Enterprise application</CardTitle>
 					<p className="text-muted-foreground text-sm leading-relaxed">
 						Review QLegal sales&apos; prepared values, complete the editable fields, upload any
 						missing PDFs, sign, and submit once.
@@ -506,166 +649,201 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 						</Alert>
 					) : null}
 
-					{reviewing ? (
-						<ReviewStep
-							resolved={resolved}
-							values={values}
-							onBack={() => setReviewing(false)}
-							onSubmit={() => void handleSubmit()}
-							disabled={isBusy}
-						/>
-					) : (
-						<>
-							{ENTERPRISE_PREPARED_FORM_GROUPS.map(group => (
-								<section key={group} className="space-y-4">
-									<div>
-										<h2 className="text-sm font-semibold">{group}</h2>
-										{group === "Training" ? (
-											<p className="text-muted-foreground text-xs leading-relaxed">
-												Choose how your team wants to schedule the complimentary onboarding
-												walkthrough.
-											</p>
-										) : null}
-										{group === "Authorized signatory" ? (
-											<p className="text-muted-foreground text-xs leading-relaxed">
-												The signatory full name is locked by verified sales documents.
-											</p>
-										) : null}
-									</div>
-									{group === "Training" ? (
-										<TrainingScheduleFields
-											values={values}
-											resolved={resolved}
-											editable={editable}
-											errors={errors}
-											disabled={isBusy}
-											onChange={setFieldValue}
-										/>
-									) : (
-										<div className="grid gap-4 md:grid-cols-2">
-											{ENTERPRISE_PREPARED_FORM_FIELDS.filter(field => field.group === group).map(
-												field => {
-													const canEdit =
-														editable.has(field.key) && field.key !== "signatoryFullName"
-													return (
-														<div
-															key={field.key}
-															data-testid={`customer-field-${field.key}`}
-															className={cn(
-																"space-y-2 rounded-md border p-3",
-																field.input === "textarea" && "md:col-span-2"
-															)}
-														>
-															<div className="flex items-start justify-between gap-3">
-																<div className="min-w-0 space-y-1">
-																	<Label htmlFor={`customer-${field.key}`}>
-																		{field.label}
-																	</Label>
-																	{field.description ? (
-																		<p className="text-muted-foreground text-xs leading-relaxed">
-																			{field.description}
-																		</p>
-																	) : null}
-																</div>
-																<Badge variant={canEdit ? "default" : "secondary"}>
-																	{canEdit ? "Customer-entered" : "Locked"}
-																</Badge>
-															</div>
-															{canEdit ? (
-																<CustomerFieldControl
-																	id={`customer-${field.key}`}
-																	field={field}
-																	value={values[field.key as EnterprisePreparedEditableFieldKey]}
-																	onChange={value =>
-																		setFieldValue(
-																			field.key as EnterprisePreparedEditableFieldKey,
-																			value
-																		)
-																	}
-																	disabled={isBusy}
-																/>
-															) : (
-																<div className="bg-muted/50 rounded-md border px-3 py-2 text-sm">
-																	{displayValue(resolved.values[field.key])}
-																	<p className="text-muted-foreground mt-1 text-xs">
-																		Locked by verified sales documents.
-																	</p>
-																</div>
-															)}
-															{errors[field.key as EnterprisePreparedEditableFieldKey] ? (
-																<p className="text-destructive text-xs">
-																	{errors[field.key as EnterprisePreparedEditableFieldKey]}
-																</p>
-															) : null}
-														</div>
-													)
-												}
-											)}
-										</div>
-									)}
-									<Separator />
-								</section>
-							))}
+					<CustomerApplicationStepper currentIndex={stepIndex} onStepClick={handleStepClick} />
 
+					<section className="space-y-4">
+						<div>
+							<h2 className="text-lg font-semibold">{activeStep}</h2>
+							{activeStepDescription ? (
+								<p className="text-muted-foreground text-sm leading-relaxed">
+									{activeStepDescription}
+								</p>
+							) : null}
+						</div>
+
+						{activeStep === "Documents" ? (
 							<DocumentStatus
 								documents={resolved.documents}
 								disabled={isBusy}
 								uploadingType={uploadingType}
 								onUpload={(documentType, file) => void handleUpload(documentType, file)}
 							/>
+						) : activeStep === "Sign & terms" ? (
+							<SignatureAndTermsStep
+								acceptedTerms={acceptedTerms}
+								disabled={isBusy}
+								errors={errors}
+								signatureRef={signatureRef}
+								onTermsChange={checked => {
+									setAcceptedTerms(checked)
+									setReviewedSignatureDataUrl(null)
+									setErrors(current => ({ ...current, terms: undefined }))
+								}}
+							/>
+						) : isReviewStep ? (
+							<ReviewStep
+								resolved={resolved}
+								values={values}
+								onSubmit={() => void handleSubmit()}
+								disabled={isBusy}
+							/>
+						) : (
+							<CustomerFormGroupStep
+								group={activeStep}
+								values={values}
+								resolved={resolved}
+								editable={editable}
+								errors={errors}
+								disabled={isBusy}
+								onChange={setFieldValue}
+							/>
+						)}
+					</section>
 
-							<section className="space-y-4">
-								<div>
-									<h2 className="text-sm font-semibold">Signature and terms</h2>
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										Your signature and active consent are required for final submission.
-									</p>
-								</div>
-								<EnbSignaturePad
-									ref={signatureRef}
-									disabled={isBusy}
-									layoutKey="enterprise-customer"
-								/>
-								{errors.signature ? (
-									<p className="text-destructive text-xs">{errors.signature}</p>
-								) : null}
-								<label className="flex items-start gap-2 text-sm">
-									<Checkbox
-										aria-label="Accept Terms of Use and Privacy Policy"
-										checked={acceptedTerms}
-										disabled={isBusy}
-										onCheckedChange={checked => {
-											setAcceptedTerms(checked === true)
-											setReviewedSignatureDataUrl(null)
-											setErrors(current => ({ ...current, terms: undefined }))
-										}}
-									/>
-									<span>
-										I accept the Terms of Use and Privacy Policy for this enterprise application.
-									</span>
-								</label>
-								{errors.terms ? <p className="text-destructive text-xs">{errors.terms}</p> : null}
-							</section>
-
-							<div className="flex justify-end">
+					<div className="flex flex-wrap justify-between gap-2 border-t pt-4">
+						<Button
+							type="button"
+							variant="outline"
+							disabled={stepIndex === 0 || isBusy}
+							onClick={goPreviousStep}
+						>
+							Previous
+						</Button>
+						{isReviewStep ? null : (
+							<div className="space-y-1 text-right">
 								<Button
 									type="button"
-									disabled={isBusy || !allDocumentsPresent}
-									onClick={handleReview}
+									disabled={isBusy || (activeStep === "Documents" && !allDocumentsPresent)}
+									onClick={goNextStep}
 								>
-									Review application
+									Next
 								</Button>
+								{activeStep === "Documents" && !allDocumentsPresent ? (
+									<p className="text-muted-foreground text-xs">
+										Upload all missing PDFs before reviewing the application.
+									</p>
+								) : null}
 							</div>
-							{!allDocumentsPresent ? (
-								<p className="text-muted-foreground text-right text-xs">
-									Upload all missing PDFs before reviewing the application.
-								</p>
-							) : null}
-						</>
-					)}
+						)}
+					</div>
 				</CardContent>
 			</Card>
 		</main>
+	)
+}
+
+function CustomerFormGroupStep({
+	group,
+	values,
+	resolved,
+	editable,
+	errors,
+	disabled,
+	onChange,
+}: {
+	group: (typeof ENTERPRISE_PREPARED_FORM_GROUPS)[number]
+	values: CustomerValues
+	resolved: PublicPreparedEnterpriseFormResolve
+	editable: Set<EnterprisePreparedFieldKey>
+	errors: FieldErrors
+	disabled: boolean
+	onChange: (key: EnterprisePreparedEditableFieldKey, value: unknown) => void
+}) {
+	if (group === "Training") {
+		return (
+			<TrainingScheduleFields
+				values={values}
+				resolved={resolved}
+				editable={editable}
+				errors={errors}
+				disabled={disabled}
+				onChange={onChange}
+			/>
+		)
+	}
+
+	return (
+		<div className="grid gap-4 md:grid-cols-2">
+			{ENTERPRISE_PREPARED_FORM_FIELDS.filter(field => field.group === group).map(field => {
+				const canEdit = editable.has(field.key) && field.key !== "signatoryFullName"
+				return (
+					<div
+						key={field.key}
+						data-testid={`customer-field-${field.key}`}
+						className={cn(
+							"space-y-2 rounded-md border p-3",
+							field.input === "textarea" && "md:col-span-2"
+						)}
+					>
+						<div className="flex items-start justify-between gap-3">
+							<div className="min-w-0 space-y-1">
+								<Label htmlFor={`customer-${field.key}`}>{field.label}</Label>
+								{field.description ? (
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										{field.description}
+									</p>
+								) : null}
+							</div>
+							<Badge variant={canEdit ? "default" : "secondary"}>
+								{canEdit ? "Customer-entered" : "Locked"}
+							</Badge>
+						</div>
+						{canEdit ? (
+							<CustomerFieldControl
+								id={`customer-${field.key}`}
+								field={field}
+								value={values[field.key as EnterprisePreparedEditableFieldKey]}
+								onChange={value => onChange(field.key as EnterprisePreparedEditableFieldKey, value)}
+								disabled={disabled}
+							/>
+						) : (
+							<div className="bg-muted/50 rounded-md border px-3 py-2 text-sm">
+								{displayValue(resolved.values[field.key])}
+								<p className="text-muted-foreground mt-1 text-xs">
+									Locked by verified sales documents.
+								</p>
+							</div>
+						)}
+						{errors[field.key as EnterprisePreparedEditableFieldKey] ? (
+							<p className="text-destructive text-xs">
+								{errors[field.key as EnterprisePreparedEditableFieldKey]}
+							</p>
+						) : null}
+					</div>
+				)
+			})}
+		</div>
+	)
+}
+
+function SignatureAndTermsStep({
+	acceptedTerms,
+	disabled,
+	errors,
+	signatureRef,
+	onTermsChange,
+}: {
+	acceptedTerms: boolean
+	disabled: boolean
+	errors: FieldErrors
+	signatureRef: React.RefObject<EnbSignaturePadHandle | null>
+	onTermsChange: (checked: boolean) => void
+}) {
+	return (
+		<div className="space-y-4">
+			<EnbSignaturePad ref={signatureRef} disabled={disabled} layoutKey="enterprise-customer" />
+			{errors.signature ? <p className="text-destructive text-xs">{errors.signature}</p> : null}
+			<label className="flex items-start gap-2 text-sm">
+				<Checkbox
+					aria-label="Accept Terms of Use and Privacy Policy"
+					checked={acceptedTerms}
+					disabled={disabled}
+					onCheckedChange={checked => onTermsChange(checked === true)}
+				/>
+				<span>I accept the Terms of Use and Privacy Policy for this enterprise application.</span>
+			</label>
+			{errors.terms ? <p className="text-destructive text-xs">{errors.terms}</p> : null}
+		</div>
 	)
 }
 
@@ -791,16 +969,17 @@ function TrainingScheduleFields({
 
 	if (!optionCanEdit) {
 		return (
-			<div data-testid="customer-field-trainingScheduleOption" className="space-y-2 rounded-md border p-3">
+			<div
+				data-testid="customer-field-trainingScheduleOption"
+				className="space-y-2 rounded-md border p-3"
+			>
 				<div className="flex items-start justify-between gap-3">
 					<Label>Training schedule option</Label>
 					<Badge variant="secondary">Locked</Badge>
 				</div>
 				<div className="bg-muted/50 rounded-md border px-3 py-2 text-sm">
 					{displayValue(resolved.values.trainingScheduleOption)}
-					<p className="text-muted-foreground mt-1 text-xs">
-						Locked by verified sales documents.
-					</p>
+					<p className="text-muted-foreground mt-1 text-xs">Locked by verified sales documents.</p>
 				</div>
 			</div>
 		)
@@ -1015,59 +1194,74 @@ function ReviewStep({
 	resolved,
 	values,
 	disabled,
-	onBack,
 	onSubmit,
 }: {
 	resolved: PublicPreparedEnterpriseFormResolve
 	values: CustomerValues
 	disabled: boolean
-	onBack: () => void
 	onSubmit: () => void
 }) {
 	const editable = new Set<EnterprisePreparedFieldKey>(resolved.editableFieldKeys)
-	const lockedFields = ENTERPRISE_PREPARED_FORM_FIELDS.filter(field => !editable.has(field.key))
-	const enteredFields = ENTERPRISE_PREPARED_FORM_FIELDS.filter(
-		field => editable.has(field.key) && field.key !== "signatoryFullName"
-	)
+	function finalValue(field: EnterprisePreparedFormField): unknown {
+		if (editable.has(field.key) && field.key !== "signatoryFullName") {
+			return values[field.key as EnterprisePreparedEditableFieldKey]
+		}
+		return resolved.values[field.key]
+	}
 
 	return (
 		<section className="space-y-5">
 			<div>
-				<h2 className="text-lg font-semibold">Review and submit</h2>
 				<p className="text-muted-foreground text-sm leading-relaxed">
-					Values locked by verified sales documents stay unchanged. Your entries are the only
-					business-field overrides sent with this submission.
+					Review each part of the enterprise application in the same structure as the form. Locked
+					values stay unchanged; customer-entered values are submitted as your final updates.
 				</p>
 			</div>
-			<div className="grid gap-4 lg:grid-cols-2">
-				<div className="space-y-3 rounded-md border p-3">
-					<h3 className="text-sm font-semibold">Locked values</h3>
-					{lockedFields.map(field => (
-						<div key={field.key} className="text-sm">
-							<p className="text-muted-foreground text-xs">{field.label}</p>
-							<p>{formatCustomerDisplayValue(field, resolved.values[field.key])}</p>
+			<div className="space-y-4">
+				{ENTERPRISE_PREPARED_FORM_GROUPS.map(group => (
+					<div key={group} className="space-y-3 rounded-xl border p-4">
+						<h3 className="text-sm font-semibold">{group}</h3>
+						<div className="grid gap-3 md:grid-cols-2">
+							{ENTERPRISE_PREPARED_FORM_FIELDS.filter(field => field.group === group).map(field => {
+								const isCustomerEntered =
+									editable.has(field.key) && field.key !== "signatoryFullName"
+								return (
+									<div key={field.key} className="bg-muted/30 rounded-md p-3 text-sm">
+										<div className="mb-1.5 flex items-start justify-between gap-3">
+											<p className="text-muted-foreground text-xs">{field.label}</p>
+											<Badge variant={isCustomerEntered ? "default" : "secondary"}>
+												{isCustomerEntered ? "Customer-entered" : "Locked"}
+											</Badge>
+										</div>
+										<p className="whitespace-pre-wrap">
+											{formatCustomerDisplayValue(field, finalValue(field))}
+										</p>
+									</div>
+								)
+							})}
 						</div>
-					))}
-				</div>
-				<div className="space-y-3 rounded-md border p-3">
-					<h3 className="text-sm font-semibold">Customer-entered values</h3>
-					{enteredFields.map(field => (
-						<div key={field.key} className="text-sm">
-							<p className="text-muted-foreground text-xs">{field.label}</p>
-							<p>
-								{formatCustomerDisplayValue(
-									field,
-									values[field.key as EnterprisePreparedEditableFieldKey]
-								)}
-							</p>
-						</div>
-					))}
+					</div>
+				))}
+				<div className="space-y-3 rounded-xl border p-4">
+					<h3 className="text-sm font-semibold">Required PDF documents</h3>
+					<div className="grid gap-3 md:grid-cols-2">
+						{resolved.documents.map(document => (
+							<div key={document.documentType} className="bg-muted/30 rounded-md p-3 text-sm">
+								<div className="mb-1.5 flex items-start justify-between gap-3">
+									<p className="text-muted-foreground text-xs">
+										{ENTERPRISE_APPLICATION_DOCUMENT_LABELS[document.documentType]}
+									</p>
+									<Badge variant={document.present ? "secondary" : "destructive"}>
+										{document.present ? "Received" : "Missing"}
+									</Badge>
+								</div>
+								<p>{document.fileName ?? "Not uploaded"}</p>
+							</div>
+						))}
+					</div>
 				</div>
 			</div>
 			<div className="flex flex-wrap justify-end gap-2">
-				<Button type="button" variant="outline" disabled={disabled} onClick={onBack}>
-					Back
-				</Button>
 				<Button type="button" disabled={disabled} onClick={onSubmit}>
 					{disabled ? "Submitting..." : "Submit application"}
 				</Button>
