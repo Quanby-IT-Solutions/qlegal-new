@@ -428,9 +428,10 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 			<div className="flex flex-col gap-2">
 				<RegisterAccountTypeBack onBack={onBack} />
 				<p className="text-muted-foreground text-xs leading-relaxed dark:text-white/55">
-					Complete the Enterprise Trial Application. Whitelisted domains must be corporate — public
-					domains like @gmail.com or @yahoo.com are restricted for Enterprise administrative layers.
-					No password is created here — sales and superadmin provision your firm.
+					Complete the Enterprise Trial Application. Add whitelisted domains only when a
+					corporate domain should be allowed for Enterprise administrative layers. Public
+					domains like @gmail.com or @yahoo.com do not need to be whitelisted. No password is
+					created here — sales and superadmin provision your firm.
 				</p>
 			</div>
 
@@ -595,7 +596,8 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 										<Field data-invalid={showError || undefined}>
 											<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 												<FieldLabel htmlFor={field.name} className={labelClassName}>
-													Whitelisted Email Domain(s)
+													Whitelisted Email Domain(s){" "}
+													<span className="text-muted-foreground font-normal">(optional)</span>
 												</FieldLabel>
 												{showError ? (
 													<p
@@ -615,12 +617,12 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 												onChange={e => field.handleChange(e.target.value)}
 												className={inputClassName}
 												disabled={isSubmitting}
-												placeholder="@yourcompany.com (comma-separated)"
+												placeholder="@yourcompany.com (only if whitelisting is needed)"
 												aria-invalid={showError || undefined}
 											/>
 											<p className="text-muted-foreground text-[11px] leading-snug">
-												Public domains like @gmail.com or @yahoo.com are restricted for Enterprise
-												administrative layers.
+												Leave blank for public email addresses like @gmail.com or @yahoo.com.
+												If provided, use corporate domains only.
 											</p>
 										</Field>
 									)

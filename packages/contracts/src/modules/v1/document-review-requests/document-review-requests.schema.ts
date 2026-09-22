@@ -166,6 +166,8 @@ export const DocumentReviewRequestSchema = z.object({
 	requiresQuoteAvailabilitySlots: z.boolean().default(false),
 	quoteScheduledAt: z.string().nullable(),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
+	/** Consultation-only fee quoted on the review row; file-fee quotes use per-file fees instead. */
+	quoteFeePhp: z.number().int().nonnegative().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
 	/** Staging appointment for Pay now / TLPE checkout while quote is open. */
 	quoteAppointmentId: z.string().nullable().optional(),

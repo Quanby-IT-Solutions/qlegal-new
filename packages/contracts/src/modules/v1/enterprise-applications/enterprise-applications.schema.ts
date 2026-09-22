@@ -163,15 +163,10 @@ export const EnterpriseApplicationCompanyStepSchema = z.object({
 		),
 	whitelistedEmailDomains: z
 		.string()
-		.min(1, "At least one email domain is required")
 		.max(500)
 		.superRefine((value, ctx) => {
 			const domains = parseEnterpriseEmailDomains(value)
 			if (domains.length === 0) {
-				ctx.addIssue({
-					code: "custom",
-					message: "At least one email domain is required",
-				})
 				return
 			}
 			const invalid = findInvalidEnterpriseEmailDomains(value)
@@ -186,10 +181,11 @@ export const EnterpriseApplicationCompanyStepSchema = z.object({
 			if (restricted.length > 0) {
 				ctx.addIssue({
 					code: "custom",
-					message: `Public domains like @${restricted[0]} are restricted for Enterprise administrative layers`,
+					message: `Public domains like @${restricted[0]} do not need whitelisting; leave this blank or enter corporate domains only`,
 				})
 			}
-		}),
+		})
+		.default(""),
 })
 
 export const EnterpriseApplicationRepresentativesStepSchema = z.object({

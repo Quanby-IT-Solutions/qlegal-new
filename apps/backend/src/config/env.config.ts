@@ -125,7 +125,7 @@ export const env = createEnv({
 		// Hyperverge (identity / KYC). Optional: without app id+key the start endpoint still creates DB rows but returns a null sdkToken for local-only flows.
 		HYPERVERGE_APP_ID: z.string().optional(),
 		HYPERVERGE_APP_KEY: z.string().optional(),
-		/** IDV host for `/v2/auth/token` (e.g. https://ind.idv.hyperverge.co). If unset or not an idv host, primary defaults to India IDV. */
+		/** IDV host for `/v2/auth/token` (e.g. https://sgp.idv.hyperverge.co for PH). If unset or not an idv host, primary defaults to Singapore IDV. */
 		HYPERVERGE_API_URL: z.string().url().optional(),
 		HYPERVERGE_AUTH_BASE_URL: z.string().url().optional(),
 		HYPERVERGE_WORKFLOW_ID: z.string().optional(),
@@ -484,6 +484,22 @@ export const env = createEnv({
 			.max(24 * 60 * 60_000)
 			.default(60 * 60_000),
 
+		/** Sales-prepared enterprise application links — public token validity window. */
+		ENTERPRISE_PREPARED_FORM_LINK_TTL_HOURS: z.coerce
+			.number()
+			.int()
+			.min(1)
+			.max(90 * 24)
+			.default(7 * 24),
+		/** Sales-prepared enterprise public token resolve/upload/submit rate-limit. */
+		ENTERPRISE_PREPARED_FORM_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
+		ENTERPRISE_PREPARED_FORM_RATE_LIMIT_WINDOW_MS: z.coerce
+			.number()
+			.int()
+			.min(60_000)
+			.max(24 * 60 * 60_000)
+			.default(60_000),
+
 		/**
 		 * Ver 1 "AI Compression Agent" — easy PDF bloat cleanup + image→PDF on upload.
 		 * When applied, the original is stored as `<s3Key>.original` and the optimized
@@ -608,6 +624,10 @@ export function publicAppUrl(): string {
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
 	return "http://localhost:3001"
+}
+
+export function enterprisePreparedFormLinkTtlMs(): number {
+	return env.ENTERPRISE_PREPARED_FORM_LINK_TTL_HOURS * 60 * 60 * 1000
 }
 
 function isLocalOrPrivateAppHost(hostname: string): boolean {

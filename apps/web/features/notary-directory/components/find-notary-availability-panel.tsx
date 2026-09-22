@@ -12,6 +12,11 @@ interface FindNotaryAvailabilityPanelProps {
 	notaryId: string
 	/** When false, time slots cannot be booked — dates remain browsable. */
 	interactive?: boolean
+	/**
+	 * Poll for ENP schedule changes while this panel is mounted (booking dialog open).
+	 * Defaults to true so clients see blocks without a full page refresh.
+	 */
+	live?: boolean
 	className?: string
 	onSelectedSlotChange?: (
 		slot: { dateKey: string; time: string; date: Date; scheduledAtIso: string } | null
@@ -50,10 +55,14 @@ function formatSlotTime(iso: string, timeZone: string): string {
 export function FindNotaryAvailabilityPanel({
 	notaryId,
 	interactive = true,
+	live = true,
 	className,
 	onSelectedSlotChange,
 }: FindNotaryAvailabilityPanelProps) {
-	const slotsQ = useEnpOpenSlotsQuery(notaryId, { enabled: Boolean(notaryId) })
+	const slotsQ = useEnpOpenSlotsQuery(notaryId, {
+		enabled: Boolean(notaryId),
+		live,
+	})
 	const timeZone = slotsQ.data?.timeZone ?? "Asia/Manila"
 	const slots = slotsQ.data?.slots ?? []
 	const durationMinutes = slotsQ.data?.slotDurationMinutes ?? 30
@@ -78,6 +87,7 @@ export function FindNotaryAvailabilityPanel({
 
 	const grouped = React.useMemo(() => groupSlotsByDay(slots, timeZone), [slots, timeZone])
 	const dayKeys = React.useMemo(() => [...grouped.keys()].toSorted(), [grouped])
+	const slotSet = React.useMemo(() => new Set(slots), [slots])
 
 	React.useEffect(() => {
 		if (dayKeys.length === 0) {
@@ -86,6 +96,14 @@ export function FindNotaryAvailabilityPanel({
 		}
 		setFocusedDateKey(prev => (prev && grouped.has(prev) ? prev : dayKeys[0]!))
 	}, [dayKeys, grouped])
+
+	/** Drop selection if ENP blocked that slot after we loaded it. */
+	React.useEffect(() => {
+		if (!selectedIso) return
+		if (slotSet.has(selectedIso)) return
+		setSelectedIso(null)
+		onSelectedSlotChangeRef.current?.(null)
+	}, [selectedIso, slotSet])
 
 	const focused = focusedDateKey ? grouped.get(focusedDateKey) : undefined
 	const focusedIsos = focused?.isos ?? []

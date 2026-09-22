@@ -76,9 +76,9 @@ const faqCoreEntries: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "Designed for law firms, ENPs, IBP Chapters, private enterprises, and government agencies that need team-based, scalable, and enterprise notarization solutions. Request Enterprise firm setup — our sales team and superadmin provision your firm.",
-				linkLabel: "Request Enterprise firm setup",
-				href: "/register?type=enterprise",
+				text: "Designed for law firms, ENPs, IBP Chapters, private enterprises, and government agencies that need team-based, scalable, and enterprise notarization solutions. Talk to Sales — our team reviews your inquiry and documents, prepares your enterprise application, and sends your organization a secure application link.",
+				linkLabel: "Talk to Sales",
+				href: "/talk-to-sales",
 			},
 			{
 				type: "h",

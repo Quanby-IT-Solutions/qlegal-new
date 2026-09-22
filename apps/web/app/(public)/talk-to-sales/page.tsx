@@ -1,6 +1,8 @@
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
 
-import { TalkToSalesContent } from "@/features/home/talk-to-sales-content"
+import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
+import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 
 export const metadata: Metadata = {
 	title: "Talk to Sales",
@@ -9,6 +11,22 @@ export const metadata: Metadata = {
 	alternates: { canonical: "/talk-to-sales" },
 }
 
-export default function TalkToSalesPage() {
-	return <TalkToSalesContent />
+export default async function TalkToSalesPage() {
+	const auth = await resolveProtectedSession()
+
+	if (auth.kind === "unauthenticated") {
+		redirect("/login?intent=signin&redirect=%2Ftalk-to-sales")
+	}
+
+	if (auth.kind === "recoverable") {
+		return (
+			<SessionRecoveryShell>
+				<div className="flex min-h-screen items-center justify-center p-8">
+					<p className="text-muted-foreground text-sm">Restoring your session…</p>
+				</div>
+			</SessionRecoveryShell>
+		)
+	}
+
+	redirect("/messages?support=sales")
 }

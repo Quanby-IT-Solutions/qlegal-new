@@ -36,6 +36,7 @@ import {
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
+import { markHypervergeTxnNotFound } from "./lib/hyperverge-txn-not-found"
 import {
 	assertHypervergeWebhookSignature,
 	HV_LEGACY_SIGNATURE_HEADER_DEFAULT,
@@ -94,7 +95,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 	 * Authoritative identity outcome: updates `hyperverge_transactions`, denormalizes identity on `enp_profiles` or
 	 * `client_profiles`, and increments `retake_count` on first-time failed processing per transaction row.
 	 */
-	async handleVerifiedJsonPayload(json: unknown): Promise<void> {
+	async handleVerifiedJsonPayload(json: unknown): Promise<{ transactionNotFound?: boolean }> {
 		if (!json || typeof json !== "object") {
 			throw new BadRequestException("Invalid JSON body")
 		}
@@ -144,15 +145,12 @@ export class HypervergeWebhookService implements OnModuleInit {
 						`Liveness Logs enrich failed for ${transactionId}: ${e instanceof Error ? e.message : String(e)}`
 					)
 				}
-				return
+				return {}
 			}
 			if (dbStatus === "success" && workflowKind !== "liveness") {
-				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
-				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
-				this.scheduleKycArtifactSync(txn, transactionId)
-				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+				return await this.runSuccessSideEffects(txn, transactionId)
 			}
-			return
+			return {}
 		}
 		const mergedRaw = mergeTxnRawWithWebhook(txn.rawResponseJson, o, workflowKind)
 
@@ -274,14 +272,41 @@ export class HypervergeWebhookService implements OnModuleInit {
 					)
 				}
 			}
-			return
+			return {}
 		}
 
 		if (dbStatus === "success") {
-			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
-			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
-			this.scheduleKycArtifactSync(txn, transactionId)
-			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			return await this.runSuccessSideEffects(txn, transactionId)
 		}
+		return {}
+	}
+
+	private async runSuccessSideEffects(
+		txn: { id: string; userId: string },
+		transactionId: string
+	): Promise<{ transactionNotFound?: boolean }> {
+		const govId = await syncGovernmentIdExpiryFromKyc(
+			this.hypervergeKycLogs,
+			txn.userId,
+			transactionId
+		)
+		const platformName = await syncPlatformNameFromKyc(
+			this.hypervergeKycLogs,
+			txn.userId,
+			transactionId
+		)
+		const transactionNotFound = Boolean(
+			govId.transactionNotFound || platformName.transactionNotFound
+		)
+		if (transactionNotFound) {
+			await markHypervergeTxnNotFound(transactionId)
+			this.log.warn(
+				`KYC success side effects permanently skipped missing HyperVerge transaction ${transactionId}`
+			)
+			return { transactionNotFound: true }
+		}
+		this.scheduleKycArtifactSync(txn, transactionId)
+		void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+		return {}
 	}
 }

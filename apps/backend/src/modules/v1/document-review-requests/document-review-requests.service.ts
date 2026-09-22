@@ -323,13 +323,13 @@ export class DocumentReviewRequestsService {
 		// Firm clients: stamp matches firm workspace. Personal clients booking a firm ENP
 		// (Find a Notary) stamp a personal / null workspace — those must still surface for
 		// the assigned ENP. So workspace filter applies only to client-owned rows.
-		const clientOwned =
+		const ownedWorkspaceFilter =
 			ctx.activeSubOrgId && ctx.activeContext === "firm"
-				? and(
-						eq(documentReviewRequests.clientUserId, ctx.userId),
-						eq(documentReviewRequests.workspaceSubOrgId, ctx.activeSubOrgId)
-					)
-				: eq(documentReviewRequests.clientUserId, ctx.userId)
+				? eq(documentReviewRequests.workspaceSubOrgId, ctx.activeSubOrgId)
+				: undefined
+		const clientOwned = ownedWorkspaceFilter
+			? and(eq(documentReviewRequests.clientUserId, ctx.userId), ownedWorkspaceFilter)
+			: eq(documentReviewRequests.clientUserId, ctx.userId)
 
 		const ownedVisibility = or(clientOwned, eq(documentReviewRequests.enpUserId, ctx.userId))
 
@@ -4425,6 +4425,7 @@ export class DocumentReviewRequestsService {
 					(row.appointmentPurpose ?? "notarization") === "notarization",
 				quoteScheduledAt: dateToIsoOrNull(row.quoteScheduledAt),
 				quoteDurationMinutes: row.quoteDurationMinutes,
+				quoteFeePhp: row.quoteFeePhp,
 				quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
 				quoteAppointmentId: row.quoteAppointmentId,
 				approvedAppointmentId,

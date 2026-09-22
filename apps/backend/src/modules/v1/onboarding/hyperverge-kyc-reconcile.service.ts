@@ -25,14 +25,33 @@ const REQUEST_GAP_MS = 400
 const STARTED_MIN_AGE_MS = 15 * 60_000
 const UNVERIFIED_IDENTITY = ["pending", "unverified", "failed"] as const
 
-/** Do not re-query HV for IDs it already said do not exist (or prior not-found errors). */
+/** Do not re-query HV for IDs it already said do not exist (or prior not-found / soft-fail). */
 const EXCLUDE_NOT_FOUND = sql`
 	coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') <> 'transaction_not_found'
+	AND coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') <> 'missing_application_status'
 	AND NOT (
 		coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') = 'error'
 		AND coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileError', '') ~* 'transaction[[:space:]]*id[[:space:]]*not[[:space:]]*found'
 	)
 `
+
+function neverStartedOnHyperverge(txn: {
+	status: string
+	sdkCallbackAt: Date | null
+	webhookReceivedAt: Date | null
+}): boolean {
+	return txn.status === "started" && !txn.sdkCallbackAt && !txn.webhookReceivedAt
+}
+
+function permanentNotFoundSkip(now: Date, lastReconcileError: string): Record<string, unknown> {
+	return {
+		lastReconcileSkip: "transaction_not_found",
+		lastReconcileSkipAt: now.toISOString(),
+		kycArtifactsUnavailable: "transaction_not_found",
+		kycArtifactsUnavailableAt: now.toISOString(),
+		lastReconcileError,
+	}
+}
 
 type HypervergeTxn = typeof hypervergeTransactions.$inferSelect
 
@@ -103,6 +122,19 @@ export class HypervergeKycReconcileService {
 				await this.touchAttempt(txn, now, { lastReconcileSkip: "liveness" })
 				continue
 			}
+			// Local UUID minted before the SDK/webhook ever ran — HV has no Logs record.
+			if (neverStartedOnHyperverge(txn)) {
+				result.skipped += 1
+				await this.touchAttempt(
+					txn,
+					now,
+					permanentNotFoundSkip(now, "abandoned_before_hv_session")
+				)
+				this.log.warn(
+					`KYC reconcile skipped abandoned HyperVerge transaction ${transactionId} (no SDK/webhook)`
+				)
+				continue
+			}
 
 			try {
 				if (pacedCalls > 0) await sleepMs(REQUEST_GAP_MS)
@@ -110,7 +142,11 @@ export class HypervergeKycReconcileService {
 				const hyperStatus = await this.resolveHyperStatus(txn, transactionId)
 				if (!hyperStatus) {
 					result.skipped += 1
-					await this.touchAttempt(txn, now, { lastReconcileSkip: "missing_application_status" })
+					await this.touchAttempt(
+						txn,
+						now,
+						permanentNotFoundSkip(now, "missing_application_status")
+					)
 					continue
 				}
 				const dbStatus = mapHypervergeStatusToDbStatus(hyperStatus)
@@ -119,16 +155,32 @@ export class HypervergeKycReconcileService {
 					continue
 				}
 
-				await this.webhook.handleVerifiedJsonPayload({
+				const outcome = await this.webhook.handleVerifiedJsonPayload({
 					transactionId,
 					applicationStatus: hyperStatus,
 					status: hyperStatus,
 				})
+				if (outcome?.transactionNotFound) {
+					result.skipped += 1
+					await this.touchAttempt(
+						txn,
+						now,
+						permanentNotFoundSkip(now, "transaction_not_found")
+					)
+					this.log.warn(
+						`KYC reconcile skipped missing HyperVerge transaction ${transactionId} after success side effects`
+					)
+					continue
+				}
 				result.applied += 1
 			} catch (error) {
 				if (error instanceof HypervergeTransactionNotFoundError) {
 					result.skipped += 1
-					await this.touchAttempt(txn, now, { lastReconcileSkip: "transaction_not_found" })
+					await this.touchAttempt(
+						txn,
+						now,
+						permanentNotFoundSkip(now, "transaction_not_found")
+					)
 					this.log.warn(`KYC reconcile skipped missing HyperVerge transaction ${transactionId}`)
 					continue
 				}
@@ -333,19 +385,28 @@ export class HypervergeKycReconcileService {
 		now: Date,
 		extra: Record<string, unknown>
 	): Promise<void> {
+		const [fresh] = await db
+			.select({ rawResponseJson: hypervergeTransactions.rawResponseJson })
+			.from(hypervergeTransactions)
+			.where(eq(hypervergeTransactions.id, txn.id))
+			.limit(1)
+		const priorRaw = fresh?.rawResponseJson ?? txn.rawResponseJson
 		const prior =
-			txn.rawResponseJson &&
-			typeof txn.rawResponseJson === "object" &&
-			!Array.isArray(txn.rawResponseJson)
-				? (txn.rawResponseJson as Record<string, unknown>)
+			priorRaw && typeof priorRaw === "object" && !Array.isArray(priorRaw)
+				? (priorRaw as Record<string, unknown>)
 				: {}
+		// Never let a concurrent reconcile overwrite an ops/permanent not-found mark.
+		const patch =
+			prior.lastReconcileSkip === "transaction_not_found" &&
+			extra.lastReconcileSkip !== "transaction_not_found"
+				? { lastReconcileAttemptAt: now.toISOString() }
+				: { lastReconcileAttemptAt: now.toISOString(), ...extra }
 		await db
 			.update(hypervergeTransactions)
 			.set({
 				rawResponseJson: {
 					...prior,
-					lastReconcileAttemptAt: now.toISOString(),
-					...extra,
+					...patch,
 				},
 				updatedAt: now,
 			})
