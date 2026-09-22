@@ -13,6 +13,7 @@ export type SalesEventStatus = "draft" | "active" | "ended" | "archived"
 export interface SalesEventQrMetadata {
 	id: string
 	eventId: string
+	url: string | null
 	expiresAt: Date | string | null
 	revokedAt: Date | string | null
 	createdAt: Date | string
@@ -82,6 +83,7 @@ interface SalesEventsClient {
 		stats: (input: { id: string }) => Promise<SalesEventStats>
 		create: (input: CreateSalesEventInput) => Promise<SalesEventDetail>
 		update: (input: { id: string } & Partial<CreateSalesEventInput>) => Promise<SalesEventDetail>
+		delete: (input: { id: string }) => Promise<{ id: string; deleted: true }>
 		createQr: (input: { id: string; expiresAt?: Date | string | null }) => Promise<{
 			eventId: string
 			qrCodeId: string
@@ -154,6 +156,14 @@ export function useUpdateSalesEventMutation() {
 	})
 }
 
+export function useDeleteSalesEventMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string }) => salesEventsClient().salesEvent.delete(input),
+		onSuccess: () => invalidateSalesEventQueries(queryClient),
+	})
+}
+
 export function useCreateSalesEventQrMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -171,7 +181,7 @@ export function useRevokeSalesEventQrMutation() {
 	})
 }
 
-export function usePublicSalesEventResolveQuery(token: string) {
+export function usePublicSalesEventResolveQuery(token: string, enabled = true) {
 	const [requestNonce, setRequestNonce] = React.useState(0)
 
 	React.useEffect(() => {
@@ -184,7 +194,7 @@ export function usePublicSalesEventResolveQuery(token: string) {
 		queryFn: async () => salesEventsClient().salesEvent.resolvePublic({ token }),
 		gcTime: 0,
 		staleTime: 0,
-		enabled: token.length > 0 && requestNonce > 0,
+		enabled: enabled && token.length > 0 && requestNonce > 0,
 		retry: false,
 	})
 }
