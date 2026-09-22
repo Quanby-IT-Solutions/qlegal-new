@@ -65,18 +65,23 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 			disablePointerDismissal
 			onOpenChange={next => !quoteMutation.isPending && onOpenChange(next)}
 		>
-			<DialogContent className="max-w-md" showCloseButton={!quoteMutation.isPending}>
+			<DialogContent className="sm:max-w-md" showCloseButton={!quoteMutation.isPending}>
 				<DialogHeader className="text-left">
 					<DialogTitle>Send CTC fee quote</DialogTitle>
 					<DialogDescription>
-						Set the certified true copy fee for{" "}
-						<span className="text-foreground font-medium">
-							{activeRequest.registryActTitle ?? "this document"}
-						</span>
-						. The client pays this amount from their QLegal Wallet before you can grant the
-						request.
+						Set the certified true copy fee. The client pays this amount from their QLegal Wallet
+						before you can grant the request.
 					</DialogDescription>
 				</DialogHeader>
+
+				{activeRequest.registryActTitle ? (
+					<p
+						className="bg-muted/40 text-foreground rounded-lg px-3 py-2 text-xs font-medium wrap-break-word [overflow-wrap:anywhere]"
+						title={activeRequest.registryActTitle}
+					>
+						{activeRequest.registryActTitle}
+					</p>
+				) : null}
 
 				<div className="space-y-2">
 					<Label htmlFor="ctc-quote-fee">Fee (PHP)</Label>
@@ -98,7 +103,7 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 					) : null}
 				</div>
 
-				<DialogFooter className="gap-2 sm:justify-end">
+				<DialogFooter>
 					<Button
 						type="button"
 						variant="outline"

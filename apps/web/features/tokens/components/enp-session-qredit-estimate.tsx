@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import {
+	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	estimateSessionTokenCharge,
 	sessionUsesVideoMeeting,
 	type SessionSignerRole,
@@ -24,8 +25,15 @@ function sessionSignerCountLabel(count: number, isEstimate: boolean): string {
 	return isEstimate ? base : `${base} Locked when you sent the quote.`
 }
 
-export function consultationQreditCountLabel(isEstimate: boolean): string {
-	const base = "2 participants (you and the client) for this consultation."
+export function consultationQreditCountLabel(
+	isEstimate: boolean,
+	durationMinutes: number = CONSULTATION_DEFAULT_DURATION_MINUTES
+): string {
+	const mins =
+		Number.isFinite(durationMinutes) && durationMinutes > 0
+			? Math.floor(durationMinutes)
+			: CONSULTATION_DEFAULT_DURATION_MINUTES
+	const base = `Estimated from a ${mins} min session (1 Qredit / 30 min).`
 	return isEstimate ? base : `${base} Locked when you sent the quote.`
 }
 
@@ -35,6 +43,7 @@ export type DocumentReviewQreditLiveDraft = {
 	documentCount: number
 	sessionMode: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
+	durationMinutes?: number | null
 	/** Client recording opt-in from upload (+1 Qredit on video/REN). */
 	clientRecordingRequested?: boolean
 	/** ENP recording opt-in from quote checkbox (+1 Qredit on video/REN). */
@@ -51,6 +60,7 @@ function mergeLiveDraftPreview(
 		documentCount: liveDraft.documentCount,
 		sessionMode: liveDraft.sessionMode,
 		appointmentPurpose: liveDraft.appointmentPurpose,
+		durationMinutes: liveDraft.durationMinutes,
 		clientRecordingRequested: Boolean(liveDraft.clientRecordingRequested),
 		enpRecordingRequested: Boolean(liveDraft.enpRecordingRequested),
 		enpUserId: "preview",
@@ -131,10 +141,12 @@ export function DocumentReviewQreditEstimate({
 		preview?.expectedSessionSignerCount ??
 		expectedSessionSignerCount
 	const isEstimate = preview?.isEstimate ?? true
+	const durationMinutes =
+		liveDraft?.durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
 	const resolvedSignerCountLabel =
 		signerCountLabel ??
 		(isConsultation
-			? consultationQreditCountLabel(isEstimate)
+			? consultationQreditCountLabel(isEstimate, durationMinutes)
 			: sessionSignerCountLabel(count, isEstimate))
 
 	return (
@@ -211,6 +223,7 @@ export function AppointmentQreditEstimate({
 	enpRecordingRequested,
 	sessionMode,
 	appointmentPurpose = "notarization",
+	durationMinutes,
 }: {
 	appointmentId: string
 	expectedSessionSignerCount?: number
@@ -224,6 +237,7 @@ export function AppointmentQreditEstimate({
 	enpRecordingRequested?: boolean
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
+	durationMinutes?: number | null
 }) {
 	const previewQ = useAppointmentQreditPreview(appointmentId, {
 		enabled,
@@ -236,6 +250,12 @@ export function AppointmentQreditEstimate({
 	const preview = previewQ.preview
 	const count = expectedSessionSignerCount ?? preview?.expectedSessionSignerCount ?? 2
 	const isEstimate = preview?.isEstimate ?? false
+	const isConsultation = appointmentPurpose === "consultation"
+	const resolvedDuration =
+		durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
+	const signerCountLabel = isConsultation
+		? consultationQreditCountLabel(isEstimate, resolvedDuration)
+		: sessionSignerCountLabel(count, isEstimate)
 
 	return (
 		<SessionQreditEstimateCard
@@ -243,7 +263,8 @@ export function AppointmentQreditEstimate({
 			preview={preview}
 			isLoading={previewQ.isLoading}
 			isError={previewQ.isError}
-			signerCountLabel={sessionSignerCountLabel(count, isEstimate)}
+			signerCountLabel={signerCountLabel}
+			isConsultation={isConsultation}
 		/>
 	)
 }

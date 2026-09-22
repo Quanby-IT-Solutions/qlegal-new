@@ -95,30 +95,27 @@ export function CtcPaymentPanel({
 	}
 
 	return (
-		<div className={cn("space-y-3", compact ? "text-xs" : "text-sm")}>
-			<p className="text-muted-foreground leading-relaxed">
-				Pay the quoted certified true copy fee from your QLegal Wallet. Your notary can grant the
-				request after payment succeeds.
-			</p>
-
+		<div className={cn("space-y-4", compact ? "text-xs" : "text-sm")}>
 			{status?.breakdown && status.breakdown.totalPhp > 0 ? (
-				<div className="space-y-2">
-					<p className="text-muted-foreground text-xs font-medium">Fee</p>
+				<div className="border-border/70 space-y-2 rounded-lg border p-3">
+					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						Fee
+					</p>
 					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
 				</div>
 			) : (
 				<p className="text-lg font-semibold tabular-nums">{formatFeePhp(feePhp)}</p>
 			)}
 
-			<p className="text-muted-foreground text-xs">
-				Wallet balance:{" "}
+			<div className="flex items-center justify-between gap-3 text-xs">
+				<span className="text-muted-foreground">Wallet balance</span>
 				<span className="text-foreground font-medium tabular-nums">
 					{formatFeePhp(walletBalance)}
 				</span>
-			</p>
+			</div>
 
 			{!canAfford ? (
-				<p className="text-destructive text-xs" role="alert">
+				<p className="text-destructive text-xs leading-relaxed" role="alert">
 					Insufficient wallet balance. Top up your QLegal Wallet, then pay this quote.
 				</p>
 			) : null}
@@ -126,11 +123,15 @@ export function CtcPaymentPanel({
 			<Button
 				type="button"
 				size="sm"
-				className="w-full sm:w-auto"
+				className="w-full"
 				disabled={!canAfford || payWallet.isPending}
 				onClick={() => void handlePay()}
 			>
-				{payWallet.isPending ? "Paying…" : `Pay ${formatFeePhp(feePhp)} from wallet`}
+				{payWallet.isPending
+					? "Paying…"
+					: !canAfford
+						? `Need ${formatFeePhp(feePhp)} to pay`
+						: `Pay ${formatFeePhp(feePhp)} from wallet`}
 			</Button>
 		</div>
 	)

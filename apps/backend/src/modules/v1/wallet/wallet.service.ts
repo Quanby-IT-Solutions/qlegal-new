@@ -1301,6 +1301,7 @@ export class WalletService {
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
 				enpUserId: appointments.enpUserId,
+				durationMinutes: appointments.durationMinutes,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -1311,6 +1312,7 @@ export class WalletService {
 					sessionSignerRoles: row.sessionSignerRoles,
 					sessionMode: row.sessionMode,
 					appointmentPurpose: row.appointmentPurpose,
+					durationMinutes: row.durationMinutes,
 					clientRecordingRequested: row.clientRecordingRequested,
 					enpRecordingRequested: row.enpRecordingRequested,
 					enpUserId: row.enpUserId,

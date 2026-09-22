@@ -36,6 +36,7 @@ export function estimateAppointmentQreditsConsumed(input: {
 	sessionSignerRoles?: SessionSignerRole[] | null
 	sessionMode: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation" | null
+	durationMinutes?: number | null
 	clientRecordingRequested?: boolean | null
 	enpRecordingRequested?: boolean | null
 	enpUserId?: string | null
@@ -48,6 +49,7 @@ export function estimateAppointmentQreditsConsumed(input: {
 		documentCount: Math.max(0, Math.floor(input.documentCount ?? 0)),
 		sessionMode: input.sessionMode,
 		appointmentPurpose: input.appointmentPurpose ?? "notarization",
+		durationMinutes: input.durationMinutes,
 		clientRecordingRequested: Boolean(input.clientRecordingRequested),
 		enpRecordingRequested: Boolean(input.enpRecordingRequested),
 		enpUserId: input.enpUserId?.trim() || "system",

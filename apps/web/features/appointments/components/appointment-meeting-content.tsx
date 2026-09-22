@@ -111,7 +111,7 @@ import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { env } from "@/env"
 
-import { isConsultationEndSessionBlocked } from "../lib/consultation-meeting-access"
+import { isConsultationEndSessionBlocked, sessionEndedPanelContent } from "../lib/consultation-meeting-access"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import {
 	canAccessMeetingLobby,
@@ -1292,8 +1292,9 @@ export function AppointmentMeetingContent({
 	if (sessionEndedByEnp || (isEnp && apt?.status === "ended")) {
 		return (
 			<EnpSessionEndedPanel
-				sessionTitle={apt?.title ?? "Notarization session"}
+				sessionTitle={apt?.title ?? (isConsultation ? "Consultation" : "Notarization session")}
 				appointmentsHref={appointmentsHomeHref}
+				isConsultation={isConsultation}
 			/>
 		)
 	}
@@ -2214,10 +2215,14 @@ function ClientNoShowEndedPanel({
 function EnpSessionEndedPanel({
 	sessionTitle,
 	appointmentsHref,
+	isConsultation = false,
 }: {
 	sessionTitle: string
 	appointmentsHref: Route
+	isConsultation?: boolean
 }) {
+	const { nextSteps, showNotarialBookCta } = sessionEndedPanelContent(isConsultation)
+
 	return (
 		<main className="bg-muted/20 relative isolate flex min-h-dvh items-center justify-center overflow-hidden px-4 py-12 sm:px-6">
 			<div
@@ -2257,21 +2262,12 @@ function EnpSessionEndedPanel({
 					<div className="bg-muted/50 rounded-2xl border p-5">
 						<h2 className="text-foreground text-sm font-semibold">What happens next</h2>
 						<ul className="text-muted-foreground mt-3 space-y-3 text-sm leading-5">
-							<li className="flex gap-3">
-								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
-								<span>Completed notarial acts are recorded in signing order.</span>
-							</li>
-							<li className="flex gap-3">
-								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
-								<span>
-									Fully signed instruments and available notarized PDFs are added to your notarial
-									registry.
-								</span>
-							</li>
-							<li className="flex gap-3">
-								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
-								<span>You can review this completed session from your appointments.</span>
-							</li>
+							{nextSteps.map(step => (
+								<li key={step} className="flex gap-3">
+									<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
+									<span>{step}</span>
+								</li>
+							))}
 						</ul>
 					</div>
 
@@ -2283,9 +2279,11 @@ function EnpSessionEndedPanel({
 							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
 							Back to appointments
 						</Link>
-						<Link href={"/registry" as Route} className={buttonVariants({ size: "lg" })}>
-							Open notarial book
-						</Link>
+						{showNotarialBookCta ? (
+							<Link href={"/registry" as Route} className={buttonVariants({ size: "lg" })}>
+								Open notarial book
+							</Link>
+						) : null}
 					</div>
 				</div>
 			</section>

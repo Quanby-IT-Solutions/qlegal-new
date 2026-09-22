@@ -104,6 +104,7 @@ export function DocumentReviewQuoteDialog({
 				expectedSessionSignerCount: request.expectedSessionSignerCount,
 				sessionSignerRoles: request.sessionSignerRoles,
 				documentCount: quotedLines.length,
+				durationMinutes: request.quoteDurationMinutes,
 				clientRecordingRequested: request.clientRecordingRequested,
 				enpRecordingRequested: request.enpRecordingRequested,
 				files: quotedLines,

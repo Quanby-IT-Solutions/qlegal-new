@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm"
 
 import {
+	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	nonEnpSessionSignerSlots,
 	rolesFromSessionSignerSlots,
 	type SessionSignerSlot,
@@ -82,7 +83,11 @@ export async function createRenChildMeetingsForSplitSchedules(
 
 	const childIds: string[] = []
 	const leadMinutes = env.APPOINTMENT_SESSION_LEAD_MINUTES
-	const durationMinutes = args.row.quoteDurationMinutes ?? 60
+	const durationMinutes =
+		args.row.quoteDurationMinutes ??
+		((args.row.appointmentPurpose ?? "notarization") === "consultation"
+			? CONSULTATION_DEFAULT_DURATION_MINUTES
+			: 60)
 
 	for (const slot of children) {
 		const childRoles: SessionSignerSlot[] = [

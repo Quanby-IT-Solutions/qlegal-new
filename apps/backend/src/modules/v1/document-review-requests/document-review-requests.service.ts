@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import {
 	clampPreSignedSessionSignerCount,
+	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	defaultSessionSignerRoles,
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
 	normalizeDocumentUploadLimitMb,
@@ -1031,6 +1032,10 @@ export class DocumentReviewRequestsService {
 			documentCount: fileLinks.length,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			durationMinutes:
+				input.durationMinutes ??
+				row.quoteDurationMinutes ??
+				(isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : 60),
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
@@ -1369,6 +1374,10 @@ export class DocumentReviewRequestsService {
 			documentCount: fileLinks.length,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			durationMinutes:
+				input.durationMinutes ??
+				row.quoteDurationMinutes ??
+				(isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : 60),
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
@@ -1700,11 +1709,16 @@ export class DocumentReviewRequestsService {
 			"acknowledgment"
 
 		const scheduledAt = resolveAcceptedQuoteSlot(row, input.selectedSlot)
+		const quoteDurationDefault =
+			(row.appointmentPurpose ?? "notarization") === "consultation"
+				? CONSULTATION_DEFAULT_DURATION_MINUTES
+				: 60
+		const quoteDurationMinutes = row.quoteDurationMinutes ?? quoteDurationDefault
 		if (!enpSubOrgId && normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0) {
 			await this.googleCalendar.assertSlotsAvailable(
 				enpUserId,
 				[scheduledAt.toISOString()],
-				row.quoteDurationMinutes ?? 60
+				quoteDurationMinutes
 			)
 		}
 
@@ -1885,14 +1899,14 @@ export class DocumentReviewRequestsService {
 			const result = shouldSplitRen
 				? await this.createRenMeetingFromReviewWithSplit(row, {
 						scheduledAt,
-						durationMinutes: row.quoteDurationMinutes ?? 60,
+						durationMinutes: quoteDurationMinutes,
 						notarizationType: primaryNotarizationType,
 						notes: row.quoteNotes,
 						slots,
 					})
 				: await this.createRenMeetingFromReview(row, {
 						scheduledAt,
-						durationMinutes: row.quoteDurationMinutes ?? 60,
+						durationMinutes: quoteDurationMinutes,
 						notarizationType: primaryNotarizationType,
 						notes: row.quoteNotes,
 					})
@@ -3620,7 +3634,11 @@ export class DocumentReviewRequestsService {
 				status: "quote_sent",
 				kind: "standard",
 				scheduledAt,
-				durationMinutes: row.quoteDurationMinutes ?? 60,
+				durationMinutes:
+					row.quoteDurationMinutes ??
+					((row.appointmentPurpose ?? "notarization") === "consultation"
+						? CONSULTATION_DEFAULT_DURATION_MINUTES
+						: 60),
 				notes: row.quoteNotes ?? null,
 				notarizationType: primaryNotarizationType,
 				sessionMode: row.sessionMode,
@@ -4067,7 +4085,11 @@ export class DocumentReviewRequestsService {
 
 		for (const row of approvedRows) {
 			const files = rawFilesByRequest.get(row.id) ?? []
-			if (!files.length) continue
+			/**
+			 * QuickSign always needs attached files/projects. Meeting-path reviews
+			 * (e.g. file-less consultations) can still complete when the appointment ends.
+			 */
+			if (!files.length && row.approvedPath !== "meeting") continue
 
 			const projectIds = files
 				.map(file => file.quicksignProjectId?.trim())
