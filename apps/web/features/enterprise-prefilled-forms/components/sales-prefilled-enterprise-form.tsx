@@ -554,19 +554,11 @@ export function SalesPrefilledEnterpriseForm({
 							<div>
 								<p className="text-sm font-semibold">Customer link</p>
 								<p className="text-muted-foreground text-xs leading-relaxed">
-									Generating a replacement revokes the prior active link. No email is sent
-									automatically.
+									Generate a secure one-time application link for your existing sales channel.
+									No email is sent automatically.
 								</p>
 							</div>
 							<div className="flex flex-wrap gap-2">
-								<Button
-									type="button"
-									variant="outline"
-									disabled={isBusy}
-									onClick={() => void handleSave()}
-								>
-									Save draft
-								</Button>
 								<Button
 									type="button"
 									disabled={isBusy || form?.status === "submitted"}
@@ -579,15 +571,17 @@ export function SalesPrefilledEnterpriseForm({
 									/>
 									{link ? "Generate replacement link" : "Generate link"}
 								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									disabled={!link || link.status !== "active" || isBusy}
-									onClick={() => void handleRevokeLink()}
-								>
-									<HugeiconsIcon icon={Unlink01Icon} className="size-4" strokeWidth={2} />
-									Revoke link
-								</Button>
+								{link?.status === "active" ? (
+									<Button
+										type="button"
+										variant="outline"
+										disabled={isBusy}
+										onClick={() => void handleRevokeLink()}
+									>
+										<HugeiconsIcon icon={Unlink01Icon} className="size-4" strokeWidth={2} />
+										Revoke link
+									</Button>
+								) : null}
 							</div>
 						</div>
 						{generatedUrl ? (
@@ -617,16 +611,14 @@ export function SalesPrefilledEnterpriseForm({
 						Previous
 					</Button>
 					<div className="flex flex-wrap gap-2">
-						{activeStep !== "Customer link" ? (
-							<Button
-								type="button"
-								variant="outline"
-								disabled={isBusy}
-								onClick={() => void handleSave()}
-							>
-								Save draft
-							</Button>
-						) : null}
+						<Button
+							type="button"
+							variant="outline"
+							disabled={isBusy}
+							onClick={() => void handleSave()}
+						>
+							Save draft
+						</Button>
 						<Button
 							type="button"
 							disabled={stepIndex === PREPARED_FORM_STEPS.length - 1 || isBusy}

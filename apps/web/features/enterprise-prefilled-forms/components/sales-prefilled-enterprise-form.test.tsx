@@ -180,7 +180,7 @@ describe("SalesPrefilledEnterpriseForm", () => {
 		expect(screen.getByRole("alert")).toHaveTextContent(/registered corporate name/i)
 	})
 
-	it("disables revoke when the latest link is not active", async () => {
+	it("hides revoke when the latest link is not active", async () => {
 		arrange({
 			form: preparedForm({
 				status: "sent",
@@ -202,7 +202,7 @@ describe("SalesPrefilledEnterpriseForm", () => {
 
 		await userEvent.click(screen.getByRole("button", { name: "Customer link" }))
 
-		expect(screen.getByRole("button", { name: /revoke link/i })).toBeDisabled()
+		expect(screen.queryByRole("button", { name: /revoke link/i })).not.toBeInTheDocument()
 		expect(screen.getByText(/revoked/i)).toBeInTheDocument()
 	})
 
