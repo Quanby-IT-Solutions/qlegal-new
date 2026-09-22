@@ -1464,6 +1464,9 @@
   "signInWithGoogleUnavailable": "We couldn't sign you in with Google just then. Please try again, or use your email.",
   "@signInWithGoogleUnavailable": { "description": "WIR-26 / SF-26 — names the alternative rather than leaving the user with a failed action and nothing else." },
 
+  "signInWithGoogleNotSupported": "Google sign-in isn't available for this app right now. Please sign in with your email address.",
+  "@signInWithGoogleNotSupported": { "description": "QA-AUTH-1 F2 / SF-26 — the server has no Google provider, so the failure is permanent rather than worth retrying. Names the path that does work, and the button is withdrawn alongside it so the dead end cannot be re-entered." },
+
   "signInThrottledTitle": "Too many attempts",
   "@signInThrottledTitle": { "description": "AUTH-1 — a 429 on sign-in. Distinguished from an outage by `retryAfter`, the same way AUTH-3's recovery screen tells the two apart (WN-123)." },
 

@@ -220,3 +220,33 @@ class HttpAuthClient implements AuthClient {
     return id is String && id.isNotEmpty ? id : '';
   }
 }
+
+/// Whether a failed social exchange means **this deployment has no such provider**,
+/// as opposed to a request that merely failed and could succeed on a retry.
+///
+/// `QA-AUTH-1 F2`. The Google button's visibility is decided by build config alone —
+/// `AppConfig.isGoogleSignInConfigured` asks only whether the client ids were compiled in,
+/// which says nothing about whether the server can honour the exchange. Against a backend
+/// with no `GOOGLE_CLIENT_ID` the user was told "Please try again, or use your email" and
+/// left looking at the control that had just failed, so the retry it invited could never
+/// succeed. SF-26 prohibits exactly that dead end.
+///
+/// **The two cases are distinguishable at the wire, and were being thrown away.** Measured
+/// against staging on 2026-09-22:
+///
+///     provider configured, junk token   ->  HTTP 500, empty body
+///     provider not configured           ->  HTTP 404  {"code":"PROVIDER_NOT_FOUND"}
+///
+/// So only a 404 is treated as permanent. A 500, a timeout and an offline failure all stay
+/// retryable, because they are.
+///
+/// A 404 from a route that does exist can only mean the provider is missing; a 404 because
+/// the route itself is absent — an older backend — means the same thing to the user, so both
+/// resolve to the same honest sentence rather than needing to be told apart.
+bool isSocialProviderUnavailable(Object error) {
+  // The shell replaces the raw error with a typed one and rejects, so callers see a
+  // `DioException` carrying a `QFailure`. A directly thrown `QFailure` is accepted too, for
+  // the paths that build one without going through the interceptor.
+  final Object? failure = error is DioException ? error.error : error;
+  return failure is QFailure && failure.kind == FailureKind.notFound;
+}

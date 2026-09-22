@@ -1015,6 +1015,10 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t sign you in with Google just then. Please try again, or use your email.';
 
   @override
+  String get signInWithGoogleNotSupported =>
+      'Google sign-in isn\'t available for this app right now. Please sign in with your email address.';
+
+  @override
   String get signInThrottledTitle => 'Too many attempts';
 
   @override
@@ -5219,6 +5223,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get signInWithGoogleUnavailable =>
       '«Ŵé çôûļðñ\'ţ šîğñ ÿôû îñ ŵîţĥ Ğôôğļé ĵûšţ ţĥéñ. Pļéášé ţřÿ áğáîñ, ôř ûšé ÿôûř émáîļ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get signInWithGoogleNotSupported =>
+      '«Ğôôğļé šîğñ-îñ îšñ\'ţ áváîļábļé fôř ţĥîš ápp řîğĥţ ñôŵ. Pļéášé šîğñ îñ ŵîţĥ ÿôûř émáîļ áððřéšš. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get signInThrottledTitle => '«Ţôô máñÿ áţţémpţš ng ang»';

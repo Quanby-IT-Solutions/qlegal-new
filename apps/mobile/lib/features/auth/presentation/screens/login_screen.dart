@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/auth/google_identity.dart';
+import 'package:mobile/core/auth/http_auth_client.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
@@ -41,6 +42,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _busyWithGoogle = false;
+
+  /// Set once the server has told us it has no Google provider (`QA-AUTH-1 F2`).
+  ///
+  /// Withdrawing the control matters as much as the sentence beside it: a message saying
+  /// the route is unavailable, printed under a button still offering that route, reads as a
+  /// transient error and invites the retry SF-26 forbids. Held for the session rather than
+  /// persisted, because the answer belongs to the deployment and can change under us.
+  bool _googleProviderMissing = false;
 
   /// Signs in with Google, or says nothing at all when the user backs out.
   ///
@@ -94,9 +103,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             '[google] Google issued a token and the server rejected it: $error',
           );
           if (!mounted) return;
-          setState(() => _busyWithGoogle = false);
+          // A server with no Google provider answers 404; a server that has one and
+          // refused this token answers 500. Only the first is permanent, so only the
+          // first withdraws the control and changes the sentence.
+          final bool permanent = isSocialProviderUnavailable(error);
+          setState(() {
+            _busyWithGoogle = false;
+            if (permanent) _googleProviderMissing = true;
+          });
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.signInWithGoogleUnavailable)),
+            SnackBar(
+              content: Text(
+                permanent
+                    ? context.l10n.signInWithGoogleNotSupported
+                    : context.l10n.signInWithGoogleUnavailable,
+              ),
+            ),
           );
         }
     }
@@ -383,7 +405,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     // guest this is the way in rather than a shortcut. An unconfigured build
                     // draws nothing — a control that cannot succeed is the defect `WN-089`
                     // removed from this same screen.
-                    if (AppConfig.isGoogleSignInConfigured) ...<Widget>[
+                    if (AppConfig.isGoogleSignInConfigured &&
+                        !_googleProviderMissing) ...<Widget>[
                       const SizedBox(height: AppSpacing.md),
                       // **Separated, because they are two different ways in and not two
                       // steps.** Stacked flush against each other the second control reads

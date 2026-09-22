@@ -297,6 +297,7 @@
   "signInOrDivider": "«ôř ng»",
   "signInWithGoogle": "«Çôñţîñûé ŵîţĥ Ğôôğļé ng ang mga»",
   "signInWithGoogleUnavailable": "«Ŵé çôûļðñ'ţ šîğñ ÿôû îñ ŵîţĥ Ğôôğļé ĵûšţ ţĥéñ. Pļéášé ţřÿ áğáîñ, ôř ûšé ÿôûř émáîļ. ng ang mga sa ay at ito para ng ang»",
+  "signInWithGoogleNotSupported": "«Ğôôğļé šîğñ-îñ îšñ'ţ áváîļábļé fôř ţĥîš ápp řîğĥţ ñôŵ. Pļéášé šîğñ îñ ŵîţĥ ÿôûř émáîļ áððřéšš. ng ang mga sa ay at ito para ng ang mga»",
   "signInThrottledTitle": "«Ţôô máñÿ áţţémpţš ng ang»",
   "signInThrottledBody": "«Fôř ÿôûř šéçûřîţÿ ŵé'vé páûšéð šîğñ-îñ fôř á môméñţ. Ŵáîţ á mîñûţé áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang»",
   "signInWrongCredentialsTitle": "«Ţĥáţ ðîðñ'ţ máţçĥ ng ang»",

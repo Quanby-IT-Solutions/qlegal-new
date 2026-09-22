@@ -1872,6 +1872,12 @@ abstract class AppL10n {
   /// **'We couldn\'t sign you in with Google just then. Please try again, or use your email.'**
   String get signInWithGoogleUnavailable;
 
+  /// QA-AUTH-1 F2 / SF-26 — the server has no Google provider, so the failure is permanent rather than worth retrying. Names the path that does work, and the button is withdrawn alongside it so the dead end cannot be re-entered.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in isn\'t available for this app right now. Please sign in with your email address.'**
+  String get signInWithGoogleNotSupported;
+
   /// AUTH-1 — a 429 on sign-in. Distinguished from an outage by `retryAfter`, the same way AUTH-3's recovery screen tells the two apart (WN-123).
   ///
   /// In en, this message translates to:
