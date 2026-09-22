@@ -458,6 +458,117 @@ void main() {
     });
   });
 
+  group('WN253 — a quote is payable, not a dead end', () {
+    /// The row exactly as `GET /signed/documents` sends it once the ENP sends a quote:
+    /// a fee, a `quoteSentAt`, unpaid — and **no wallet balance**, because
+    /// `SignedDocumentCtcRequestSchema` does not carry one.
+    SignedDocumentRecord justQuoted() => record(
+      ctc: CertifiedCopyRequest(
+        id: 'ctc-1',
+        outcome: CtcOutcome.pending,
+        quotedFeePhp: 250,
+        quoteSentAt: DateTime.utc(2026, 9, 22),
+        paymentRequired: true,
+      ),
+    );
+
+    test('a quote with no balance yet is not reported as unpayable', () {
+      expect(justQuoted().ctc!.paymentOutstanding, isTrue);
+      expect(
+        justQuoted().ctcStage,
+        CtcStage.insufficientBalance,
+        reason: 'NPR-6 refuses to call an unknown wallet an affordable one',
+      );
+    });
+
+    testWidgets('and the card does not claim a shortfall it cannot name', (
+      WidgetTester tester,
+    ) async {
+      await pumpComponent(tester, panel(justQuoted()));
+
+      // The defect: "Your certified copy costs PHP 250.00 and your wallet has . Top up to
+      // continue." — a blank where the figure should be, beside no way to pay.
+      expect(find.textContaining('your wallet has .'), findsNothing);
+      expect(find.textContaining('Checking your wallet'), findsOneWidget);
+    });
+
+    test('the payment route supplies the balance the list lacks', () {
+      // `GET /signed/ctc/{id}/payment` is the only route that reports one.
+      final CertifiedCopyRequest money = CertifiedCopyRequest(
+        id: 'ctc-1',
+        outcome: CtcOutcome.pending,
+        walletBalancePhp: 500,
+      );
+      final SignedDocumentRecord paid = justQuoted().withCtc(
+        justQuoted().ctc!.withMoney(money),
+      );
+
+      expect(paid.ctcStage, CtcStage.paymentDue);
+      expect(
+        paid.allowsCtcPayment,
+        isTrue,
+        reason: 'the control the client needs in order to pay at all',
+      );
+    });
+
+    test('a balance short of the fee names both figures', () {
+      final SignedDocumentRecord short = justQuoted().withCtc(
+        justQuoted().ctc!.withMoney(
+          const CertifiedCopyRequest(
+            id: 'ctc-1',
+            outcome: CtcOutcome.pending,
+            walletBalancePhp: 100,
+          ),
+        ),
+      );
+
+      expect(short.ctcStage, CtcStage.insufficientBalance);
+      expect(short.allowsCtcPayment, isFalse, reason: 'no doomed payment');
+      expect(short.ctc!.walletBalancePhp, 100);
+    });
+
+    test('the overlay keeps the ENP decision and never unpays a payment', () {
+      final CertifiedCopyRequest listRow = CertifiedCopyRequest(
+        id: 'ctc-1',
+        outcome: CtcOutcome.granted,
+        refusalReason: null,
+        quotedFeePhp: 250,
+        quoteSentAt: DateTime.utc(2026, 9, 22),
+        paymentRequired: true,
+        paymentPaid: true,
+      );
+      // A payment route that has not caught up must not drag the row backwards.
+      final CertifiedCopyRequest merged = listRow.withMoney(
+        const CertifiedCopyRequest(
+          id: 'ctc-1',
+          outcome: CtcOutcome.pending,
+          walletBalancePhp: 0,
+        ),
+      );
+
+      expect(merged.outcome, CtcOutcome.granted);
+      expect(merged.paymentPaid, isTrue);
+      expect(merged.walletBalancePhp, 0);
+    });
+
+    testWidgets('a paid, granted copy never shows a payment control', (
+      WidgetTester tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        panel(
+          record(ctc: ctc(outcome: CtcOutcome.granted, fee: 250, paid: true)),
+        ),
+      );
+
+      expect(find.text('Pay from wallet'), findsNothing);
+      expect(
+        find.textContaining('Your certified copy is ready'),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('WN249 — the phone is not told, so it asks', () {
     test(
       'a state somebody else still owes an answer to is worth re-reading',

@@ -2014,6 +2014,11 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String ctcStageCheckingBalance(String amount) {
+    return 'Your certified copy costs $amount. Checking your wallet…';
+  }
+
+  @override
   String get ctcStagePaidAwaitingGrant =>
       'Paid. Your notary is preparing the certified copy.';
 
@@ -2233,6 +2238,27 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get verifyOpenAction => 'Verify';
+
+  @override
+  String get verifyScanAction => 'Scan the QR code';
+
+  @override
+  String get verifyScanTitle => 'Scan the document\'s QR code';
+
+  @override
+  String get verifyScanInstruction =>
+      'Point your camera at the QR code on the notarized document.';
+
+  @override
+  String get verifyScanTypeInstead => 'Type the reference instead';
+
+  @override
+  String get verifyScanUnreadable =>
+      'That QR code isn\'t a QLegal document. Try the reference printed beside it.';
+
+  @override
+  String get verifyScanNoCamera =>
+      'We can\'t open the camera. Type the reference instead.';
 
   @override
   String get verifyReferenceLabel => 'Verification reference';
@@ -6245,6 +6271,11 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
+  String ctcStageCheckingBalance(String amount) {
+    return '«Ÿôûř çéřţîfîéð çôpÿ çôšţš $amount. Çĥéçķîñğ ÿôûř ŵáļļéţ… ng ang mga sa ay at»';
+  }
+
+  @override
   String get ctcStagePaidAwaitingGrant =>
       '«Páîð. Ÿôûř ñôţářÿ îš přépářîñğ ţĥé çéřţîfîéð çôpÿ. ng ang mga sa ay at»';
 
@@ -6474,6 +6505,27 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get verifyOpenAction => '«Véřîfÿ ng»';
+
+  @override
+  String get verifyScanAction => '«Šçáñ ţĥé QŘ çôðé ng ang»';
+
+  @override
+  String get verifyScanTitle => '«Šçáñ ţĥé ðôçûméñţ\'š QŘ çôðé ng ang mga»';
+
+  @override
+  String get verifyScanInstruction =>
+      '«Pôîñţ ÿôûř çáméřá áţ ţĥé QŘ çôðé ôñ ţĥé ñôţářîžéð ðôçûméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get verifyScanTypeInstead => '«Ţÿpé ţĥé řéféřéñçé îñšţéáð ng ang mga»';
+
+  @override
+  String get verifyScanUnreadable =>
+      '«Ţĥáţ QŘ çôðé îšñ\'ţ á QĻéğáļ ðôçûméñţ. Ţřÿ ţĥé řéféřéñçé přîñţéð béšîðé îţ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get verifyScanNoCamera =>
+      '«Ŵé çáñ\'ţ ôpéñ ţĥé çáméřá. Ţÿpé ţĥé řéféřéñçé îñšţéáð. ng ang mga sa ay at ito»';
 
   @override
   String get verifyReferenceLabel => '«Véřîfîçáţîôñ řéféřéñçé ng ang mga»';

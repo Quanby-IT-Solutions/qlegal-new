@@ -2381,6 +2381,12 @@
     }
   },
 
+  "ctcStageCheckingBalance": "Your certified copy costs {amount}. Checking your wallet…",
+  "@ctcStageCheckingBalance": {
+    "description": "WN-253 — a quote has arrived and the wallet balance has not. Distinct from insufficient balance, which is a figure we actually have; saying 'your wallet has' with a blank is how the quote state used to render.",
+    "placeholders": { "amount": { "type": "String", "example": "PHP 250" } }
+  },
+
   "ctcStagePaidAwaitingGrant": "Paid. Your notary is preparing the certified copy.",
   "@ctcStagePaidAwaitingGrant": { "description": "NPR-6 — paid is not granted. A second payment is refused by the server's partial unique index and is not offered." },
 
@@ -2593,6 +2599,24 @@
 
   "verifyOpenAction": "Verify",
   "@verifyOpenAction": { "description": "WN-246 — opens the registry check from the document screen, the same control web puts beside a signed document." },
+
+  "verifyScanAction": "Scan the QR code",
+  "@verifyScanAction": { "description": "WN-254 — opens the camera on the verification screen. The QR on the sealed PDF is the intended way to verify; typing the code is the fallback beneath it." },
+
+  "verifyScanTitle": "Scan the document's QR code",
+  "@verifyScanTitle": { "description": "WN-254 — the scanner screen's heading." },
+
+  "verifyScanInstruction": "Point your camera at the QR code on the notarized document.",
+  "@verifyScanInstruction": { "description": "WN-254 — what to do, said before the camera opens rather than left to be worked out." },
+
+  "verifyScanTypeInstead": "Type the reference instead",
+  "@verifyScanTypeInstead": { "description": "WN-254 / SF-14 / SF-30 — the non-visual alternative to a camera. A scan cannot be performed by someone who cannot aim a phone, and the typed field is the equivalent path rather than a lesser one." },
+
+  "verifyScanUnreadable": "That QR code isn't a QLegal document. Try the reference printed beside it.",
+  "@verifyScanUnreadable": { "description": "WN-254 — a QR that carries no document code. Deliberately not phrased as a failed verification: the document may be perfectly good and the wrong square was scanned." },
+
+  "verifyScanNoCamera": "We can't open the camera. Type the reference instead.",
+  "@verifyScanNoCamera": { "description": "WN-254 / SF-08 — the camera was refused or is unavailable, and the alternative is named in the same breath." },
 
   "verifyReferenceLabel": "Verification reference",
   "@verifyReferenceLabel": { "description": "WN-246 — the DocOnChain code POST /verify/document takes. Typed, because the document screen holds no code of its own." },

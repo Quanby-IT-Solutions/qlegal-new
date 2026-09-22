@@ -309,3 +309,134 @@ final class NotarizedDocumentPasswordFamily extends $Family
   @override
   String toString() => r'notarizedDocumentPasswordProvider';
 }
+
+/// The money behind one certified-copy request (`WN-253`).
+///
+/// **`GET /signed/ctc/{id}/payment` is the only route that reports a wallet balance.** The
+/// signed-documents list carries the fee and whether it is settled, and nothing about what
+/// the client can afford — so a quote read from the list alone could never resolve to
+/// "payment due", only to "insufficient balance" with no figure in it and no control to
+/// pay with. Web's payment panel reads this same route for the same reason.
+///
+/// Asked for only where there is something to pay: a granted, settled or unquoted request
+/// spends a round trip to be told nothing.
+
+@ProviderFor(ctcPaymentStatus)
+const ctcPaymentStatusProvider = CtcPaymentStatusFamily._();
+
+/// The money behind one certified-copy request (`WN-253`).
+///
+/// **`GET /signed/ctc/{id}/payment` is the only route that reports a wallet balance.** The
+/// signed-documents list carries the fee and whether it is settled, and nothing about what
+/// the client can afford — so a quote read from the list alone could never resolve to
+/// "payment due", only to "insufficient balance" with no figure in it and no control to
+/// pay with. Web's payment panel reads this same route for the same reason.
+///
+/// Asked for only where there is something to pay: a granted, settled or unquoted request
+/// spends a round trip to be told nothing.
+
+final class CtcPaymentStatusProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<CertifiedCopyRequest?>,
+          CertifiedCopyRequest?,
+          FutureOr<CertifiedCopyRequest?>
+        >
+    with
+        $FutureModifier<CertifiedCopyRequest?>,
+        $FutureProvider<CertifiedCopyRequest?> {
+  /// The money behind one certified-copy request (`WN-253`).
+  ///
+  /// **`GET /signed/ctc/{id}/payment` is the only route that reports a wallet balance.** The
+  /// signed-documents list carries the fee and whether it is settled, and nothing about what
+  /// the client can afford — so a quote read from the list alone could never resolve to
+  /// "payment due", only to "insufficient balance" with no figure in it and no control to
+  /// pay with. Web's payment panel reads this same route for the same reason.
+  ///
+  /// Asked for only where there is something to pay: a granted, settled or unquoted request
+  /// spends a round trip to be told nothing.
+  const CtcPaymentStatusProvider._({
+    required CtcPaymentStatusFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: null,
+         name: r'ctcPaymentStatusProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$ctcPaymentStatusHash();
+
+  @override
+  String toString() {
+    return r'ctcPaymentStatusProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<CertifiedCopyRequest?> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<CertifiedCopyRequest?> create(Ref ref) {
+    final argument = this.argument as String;
+    return ctcPaymentStatus(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is CtcPaymentStatusProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$ctcPaymentStatusHash() => r'a9d6f06ae1308fef42d94e57b6ed54ccb567c173';
+
+/// The money behind one certified-copy request (`WN-253`).
+///
+/// **`GET /signed/ctc/{id}/payment` is the only route that reports a wallet balance.** The
+/// signed-documents list carries the fee and whether it is settled, and nothing about what
+/// the client can afford — so a quote read from the list alone could never resolve to
+/// "payment due", only to "insufficient balance" with no figure in it and no control to
+/// pay with. Web's payment panel reads this same route for the same reason.
+///
+/// Asked for only where there is something to pay: a granted, settled or unquoted request
+/// spends a round trip to be told nothing.
+
+final class CtcPaymentStatusFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<CertifiedCopyRequest?>, String> {
+  const CtcPaymentStatusFamily._()
+    : super(
+        retry: null,
+        name: r'ctcPaymentStatusProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// The money behind one certified-copy request (`WN-253`).
+  ///
+  /// **`GET /signed/ctc/{id}/payment` is the only route that reports a wallet balance.** The
+  /// signed-documents list carries the fee and whether it is settled, and nothing about what
+  /// the client can afford — so a quote read from the list alone could never resolve to
+  /// "payment due", only to "insufficient balance" with no figure in it and no control to
+  /// pay with. Web's payment panel reads this same route for the same reason.
+  ///
+  /// Asked for only where there is something to pay: a granted, settled or unquoted request
+  /// spends a round trip to be told nothing.
+
+  CtcPaymentStatusProvider call(String requestId) =>
+      CtcPaymentStatusProvider._(argument: requestId, from: this);
+
+  @override
+  String toString() => r'ctcPaymentStatusProvider';
+}

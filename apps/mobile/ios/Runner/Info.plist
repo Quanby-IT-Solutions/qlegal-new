@@ -107,7 +107,7 @@
 		<string>audio</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>QLegal uses the camera to photograph your government ID and your face, so a notary can confirm who you are.</string>
+	<string>QLegal uses the camera to photograph your government ID and your face so a notary can confirm who you are, and to scan the QR code on a notarized document when you check that it is genuine.</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

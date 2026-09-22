@@ -22,6 +22,7 @@ class VerifyDocumentScreen extends StatefulWidget {
     super.key,
     required this.onCheck,
     required this.onBack,
+    this.onScan,
     this.result,
     this.isChecking = false,
     this.isOffline = false,
@@ -30,6 +31,19 @@ class VerifyDocumentScreen extends StatefulWidget {
   /// Runs the check. The parent owns the round trip and reports it back through
   /// [isChecking] and [result].
   final ValueChanged<String> onCheck;
+
+  /// Opens the camera and answers with the code read out of the QR, or null when the user
+  /// came back without one (`WN-254`).
+  ///
+  /// **The QR is the intended affordance.** It is printed on the sealed instrument exactly
+  /// so nobody has to transcribe a vault code, and this product's user is the one least
+  /// able to transcribe one accurately — a check that fails on a misread character says
+  /// something alarming about a document that is perfectly good. The typed field below
+  /// stays as the SF-14 equivalent, not as the primary path.
+  ///
+  /// Null where no camera is available, which leaves the typed field standing alone rather
+  /// than offering a control that cannot work.
+  final Future<String?> Function()? onScan;
 
   final VoidCallback onBack;
 
@@ -50,6 +64,20 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
   void dispose() {
     _reference.dispose();
     super.dispose();
+  }
+
+  /// Scans, then checks — **without a second tap**.
+  ///
+  /// A scanner that filled the field and waited would make the QR a slower way to type.
+  /// The code also lands in the field rather than only in the request, so what was checked
+  /// is visible, correctable, and readable aloud to somebody on the phone.
+  Future<void> _scan() async {
+    final Future<String?> Function()? scan = widget.onScan;
+    if (scan == null) return;
+    final String? code = await scan();
+    if (!mounted || code == null || code.isEmpty) return;
+    setState(() => _reference.text = code);
+    widget.onCheck(code);
   }
 
   @override
@@ -93,6 +121,19 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
                   style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: AppSpacing.md),
+
+                // The document's own affordance, above the fallback rather than beside it.
+                if (widget.onScan != null) ...<Widget>[
+                  QButton.primary(
+                    label: l10n.verifyScanAction,
+                    icon: Icons.qr_code_scanner_outlined,
+                    onPressed: widget.isChecking ? null : _scan,
+                    disabledReason: widget.isChecking ? l10n.delChecking : null,
+                    analyticsAction: 'verify_open_scanner',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+
                 QTextField(
                   label: l10n.verifyReferenceLabel,
                   helperText: l10n.verifyReferenceHelper,
@@ -107,7 +148,7 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
                   },
                 ),
                 const SizedBox(height: AppSpacing.md),
-                QButton.primary(
+                QButton.secondary(
                   label: l10n.delCheckNow,
                   icon: Icons.verified_outlined,
                   onPressed: blocked != null

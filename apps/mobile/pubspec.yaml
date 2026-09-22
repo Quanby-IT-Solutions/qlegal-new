@@ -110,6 +110,12 @@ dependencies:
   flutter_webrtc: ^1.6.0
   webview_flutter: ^4.14.1
   flutter_image_compress: ^2.5.1
+  # `WN-254` — the QR on the sealed PDF *is* the verification affordance. The document
+  # carries a code and a QR encoding the same code, and `POST /verify/document` accepts
+  # either (`qrCode` is a declared alias for `code`). Typing a vault code off a page is the
+  # fallback, not the flow — and it is the one this product's user is least able to do
+  # accurately. MLKit on Android, AVFoundation on iOS; no network of its own.
+  mobile_scanner: ^7.0.1
 
 dev_dependencies:
   flutter_test:

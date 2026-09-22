@@ -16,6 +16,7 @@ import 'package:mobile/features/delivery/domain/verification_outcome.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/request_certified_copy_screen.dart';
 import 'package:mobile/features/delivery/presentation/screens/request_void_screen.dart';
+import 'package:mobile/features/delivery/presentation/screens/scan_document_code_screen.dart';
 import 'package:mobile/features/delivery/presentation/screens/verify_document_screen.dart';
 import 'package:mobile/features/delivery/presentation/widgets/notarized_document_actions.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
@@ -127,6 +128,20 @@ Future<String?> notarizedDocumentPassword(
   if (!roster.notarizedPdfReady) return null;
   return roster.isPasswordProtected ? roster.documentPassword!.trim() : null;
 }
+
+/// The money behind one certified-copy request (`WN-253`).
+///
+/// **`GET /signed/ctc/{id}/payment` is the only route that reports a wallet balance.** The
+/// signed-documents list carries the fee and whether it is settled, and nothing about what
+/// the client can afford — so a quote read from the list alone could never resolve to
+/// "payment due", only to "insufficient balance" with no figure in it and no control to
+/// pay with. Web's payment panel reads this same route for the same reason.
+///
+/// Asked for only where there is something to pay: a granted, settled or unquoted request
+/// spends a round trip to be told nothing.
+@riverpod
+Future<CertifiedCopyRequest?> ctcPaymentStatus(Ref ref, String requestId) =>
+    ref.watch(certifiedCopyClientProvider).paymentStatus(requestId);
 
 /// The server's row for one document, or null when it has none.
 ///
@@ -286,17 +301,31 @@ class _NotarizedDocumentSectionState
         );
         _pollWhile(record?.awaitsDecision ?? false);
         if (record == null) return const SizedBox.shrink();
+
+        // **The balance the list does not carry.** Only fetched where a quote is actually
+        // outstanding; a failure or a pending answer leaves the row as the list gave it,
+        // which the card renders as "checking your wallet" rather than as a shortfall it
+        // cannot name.
+        final CertifiedCopyRequest? ctc = record.ctc;
+        SignedDocumentRecord resolved = record;
+        if (ctc != null && ctc.paymentOutstanding) {
+          final CertifiedCopyRequest? money = ref
+              .watch(ctcPaymentStatusProvider(ctc.id))
+              .value;
+          if (money != null) resolved = record.withCtc(ctc.withMoney(money));
+        }
+
         return Padding(
           padding: const EdgeInsets.only(top: AppSpacing.md),
           child: NotarizedDocumentActions(
-            record: record,
+            record: resolved,
             isPaying: _paying,
             isRefreshing: _refreshing,
             failure: _failure,
-            onRequestCertifiedCopy: () => _openRequestForm(record),
-            onPayFromWallet: () => _pay(record),
+            onRequestCertifiedCopy: () => _openRequestForm(resolved),
+            onPayFromWallet: () => _pay(resolved),
             onVerify: _openVerify,
-            onRequestVoid: () => _openVoidForm(record),
+            onRequestVoid: () => _openVoidForm(resolved),
             // **A control, as well as the poll.** Several stage sentences already tell the
             // user to refresh; until now the screen had no way for them to do it.
             onRefresh: () => unawaited(_refreshNow()),
@@ -329,6 +358,7 @@ class _NotarizedDocumentSectionState
           .payFromWallet(ctc.id);
       if (!mounted) return;
       ref.read(signedDocumentsProvider.notifier).applyCtc(record.id, paid);
+      ref.invalidate(ctcPaymentStatusProvider);
       QSemantics.announce(context, context.l10n.ctcPaidConfirmation);
       // The grant is the ENP's and may already have happened; the authoritative row is
       // the server's, so it is re-read rather than inferred from the payment reply.
@@ -358,6 +388,9 @@ class _NotarizedDocumentSectionState
         signedDocumentsProvider.notifier,
       );
       await (ifStale ? notifier.refreshIfStale() : notifier.refresh());
+      // The balance lives in its own provider, so refreshing the list alone would leave a
+      // stale wallet beside a fresh quote.
+      ref.invalidate(ctcPaymentStatusProvider);
     } on Object {
       return;
     }
@@ -374,6 +407,7 @@ class _NotarizedDocumentSectionState
     });
     try {
       await ref.read(signedDocumentsProvider.notifier).refresh();
+      ref.invalidate(ctcPaymentStatusProvider);
     } on Object catch (error) {
       if (!mounted) return;
       setState(
@@ -581,10 +615,31 @@ class _VerifyRouteState extends ConsumerState<_VerifyRoute> {
     );
     return VerifyDocumentScreen(
       isOffline: connectivity.isOffline,
+      onScan: () => _scan(context),
       isChecking: _checking,
       result: _result,
       onBack: () => Navigator.of(context).pop(),
       onCheck: (String reference) => unawaited(_check(reference)),
+    );
+  }
+
+  /// Opens the camera and answers with the code the QR carried.
+  ///
+  /// The scanner screen is pushed rather than sheeted: it owns a live camera feed and a
+  /// full viewport is what makes a QR on a page findable. It answers with a code and never
+  /// a verdict — the check that follows is the same one a typed reference runs.
+  Future<String?> _scan(BuildContext context) async {
+    final NavigatorState navigator = Navigator.of(context);
+    return navigator.push<String>(
+      MaterialPageRoute<String>(
+        builder: (BuildContext context) => ScanDocumentCodeScreen(
+          onCode: (String code) => Navigator.of(context).pop(code),
+          // Both leave with nothing and land back on the field, which already has focus
+          // and a keyboard waiting.
+          onTypeInstead: () => Navigator.of(context).pop(),
+          onBack: () => Navigator.of(context).pop(),
+        ),
+      ),
     );
   }
 

@@ -3456,6 +3456,12 @@ abstract class AppL10n {
   /// **'Your certified copy costs {amount} and your wallet has {balance}. Top up to continue.'**
   String ctcStageInsufficientBalance(String amount, String balance);
 
+  /// WN-253 — a quote has arrived and the wallet balance has not. Distinct from insufficient balance, which is a figure we actually have; saying 'your wallet has' with a blank is how the quote state used to render.
+  ///
+  /// In en, this message translates to:
+  /// **'Your certified copy costs {amount}. Checking your wallet…'**
+  String ctcStageCheckingBalance(String amount);
+
   /// NPR-6 — paid is not granted. A second payment is refused by the server's partial unique index and is not offered.
   ///
   /// In en, this message translates to:
@@ -3839,6 +3845,42 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Verify'**
   String get verifyOpenAction;
+
+  /// WN-254 — opens the camera on the verification screen. The QR on the sealed PDF is the intended way to verify; typing the code is the fallback beneath it.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the QR code'**
+  String get verifyScanAction;
+
+  /// WN-254 — the scanner screen's heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the document\'s QR code'**
+  String get verifyScanTitle;
+
+  /// WN-254 — what to do, said before the camera opens rather than left to be worked out.
+  ///
+  /// In en, this message translates to:
+  /// **'Point your camera at the QR code on the notarized document.'**
+  String get verifyScanInstruction;
+
+  /// WN-254 / SF-14 / SF-30 — the non-visual alternative to a camera. A scan cannot be performed by someone who cannot aim a phone, and the typed field is the equivalent path rather than a lesser one.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the reference instead'**
+  String get verifyScanTypeInstead;
+
+  /// WN-254 — a QR that carries no document code. Deliberately not phrased as a failed verification: the document may be perfectly good and the wrong square was scanned.
+  ///
+  /// In en, this message translates to:
+  /// **'That QR code isn\'t a QLegal document. Try the reference printed beside it.'**
+  String get verifyScanUnreadable;
+
+  /// WN-254 / SF-08 — the camera was refused or is unavailable, and the alternative is named in the same breath.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t open the camera. Type the reference instead.'**
+  String get verifyScanNoCamera;
 
   /// WN-246 — the DocOnChain code POST /verify/document takes. Typed, because the document screen holds no code of its own.
   ///
