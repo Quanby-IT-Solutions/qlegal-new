@@ -35,6 +35,7 @@ export const SalesEventSchema = z.object({
 export const SalesEventQrMetadataSchema = z.object({
 	id: z.string().min(1),
 	eventId: z.string().min(1),
+	url: z.string().url().nullable(),
 	expiresAt: z.union([DateLikeSchema, z.null()]),
 	revokedAt: z.union([DateLikeSchema, z.null()]),
 	createdAt: DateLikeSchema,
@@ -127,6 +128,11 @@ export const CreateSalesEventQrResultSchema = z.object({
 export const RevokeSalesEventQrResultSchema = z.object({
 	eventId: z.string().min(1),
 	revoked: z.literal(true),
+})
+
+export const DeleteSalesEventResultSchema = z.object({
+	id: z.string().min(1),
+	deleted: z.literal(true),
 })
 
 export const PublicSalesEventResolveSchema = z

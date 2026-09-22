@@ -5,6 +5,7 @@ import {
 	CreateSalesEventQrResultSchema,
 	CreateSalesEventQrSchema,
 	CreateSalesEventSchema,
+	DeleteSalesEventResultSchema,
 	ListSalesEventsInputSchema,
 	PublicSalesEventResolveSchema,
 	PublicSalesEventSignInResultSchema,
@@ -62,13 +63,25 @@ export const salesEventContract = {
 		.input(UpdateSalesEventSchema)
 		.output(SalesEventDetailSchema),
 
+	delete: oc
+		.route({
+			method: "DELETE",
+			path: "/sales-events/{id}",
+			summary: "Delete a sales event",
+			description:
+				"Sales operators and super-admin oversight only. Removes the event, its QR codes, and related sign-ins.",
+			tags: ["Sales Events"],
+		})
+		.input(SalesEventIdSchema)
+		.output(DeleteSalesEventResultSchema),
+
 	createQr: oc
 		.route({
 			method: "POST",
 			path: "/sales-events/{id}/qr",
 			summary: "Create or replace a sales event QR code",
 			description:
-				"Sales operators and super-admin oversight only. The raw public URL is returned once.",
+				"Sales operators and super-admin oversight only. The public URL is returned and can be reloaded while encrypted token material is available.",
 			tags: ["Sales Events"],
 		})
 		.input(CreateSalesEventQrSchema)

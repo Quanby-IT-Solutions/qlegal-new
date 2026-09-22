@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	CreateSalesEventSchema,
 	PublicSalesEventSignInResultSchema,
+	SalesEventQrMetadataSchema,
 	SalesEventPublicTokenSchema,
 	SalesEventStatsSchema,
 	SalesEventTimeBucketSchema,
@@ -37,6 +38,25 @@ describe("SalesEventPublicTokenSchema", () => {
 		expect(SalesEventPublicTokenSchema.safeParse("short").success).toBe(false)
 		expect(SalesEventPublicTokenSchema.safeParse("a".repeat(201)).success).toBe(false)
 		expect(SalesEventPublicTokenSchema.safeParse("a".repeat(32)).success).toBe(true)
+	})
+})
+
+describe("SalesEventQrMetadataSchema", () => {
+	it("carries a recoverable public URL when encrypted token material exists", () => {
+		const result = SalesEventQrMetadataSchema.safeParse({
+			id: "qr-1",
+			eventId: "event-1",
+			url: "https://stg-qlegal.quanbyit.com/event/raw-token",
+			expiresAt: null,
+			revokedAt: null,
+			createdAt: "2026-09-22T10:00:00.000Z",
+			updatedAt: "2026-09-22T10:00:00.000Z",
+		})
+
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.url).toBe("https://stg-qlegal.quanbyit.com/event/raw-token")
+		}
 	})
 })
 
