@@ -48,7 +48,9 @@ export function PlotConfirmDialog({
 						moving, either answer records plotting as complete.
 					</DialogDescription>
 				</DialogHeader>
-				<DialogFooter>					<Button
+				<DialogFooter>
+					{" "}
+					<Button
 						type="button"
 						variant="outline"
 						size="sm"

@@ -5,18 +5,13 @@ export const CONSULTATION_DURATION_STEP_MINUTES = 30 as const
 export const CONSULTATION_RATE_PHP_PER_STEP = 50 as const
 
 /** Allowed consultation lengths (30 min → 3 hours). */
-export const CONSULTATION_DURATION_OPTIONS_MINUTES = [
-	30, 60, 90, 120, 150, 180,
-] as const
+export const CONSULTATION_DURATION_OPTIONS_MINUTES = [30, 60, 90, 120, 150, 180] as const
 
-export type ConsultationDurationMinutes =
-	(typeof CONSULTATION_DURATION_OPTIONS_MINUTES)[number]
+export type ConsultationDurationMinutes = (typeof CONSULTATION_DURATION_OPTIONS_MINUTES)[number]
 
 export const DEFAULT_CONSULTATION_DURATION_MINUTES = 30 as const
 
-export function isConsultationDurationMinutes(
-	value: number
-): value is ConsultationDurationMinutes {
+export function isConsultationDurationMinutes(value: number): value is ConsultationDurationMinutes {
 	return (CONSULTATION_DURATION_OPTIONS_MINUTES as readonly number[]).includes(value)
 }
 

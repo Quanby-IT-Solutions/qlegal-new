@@ -38,9 +38,9 @@ export class LivekitUsageController {
 						role: qlegal!.role,
 						subOrgIds: qlegal?.subOrgIds ?? [],
 						complianceAuditAccess: qlegal?.complianceAuditAccess ?? false,
-					activeContext: "personal" as const,
-					activeSubOrgId: null,
-					availableContexts: { personal: true, firm: null },
+						activeContext: "personal" as const,
+						activeSubOrgId: null,
+						availableContexts: { personal: true, firm: null },
 					} satisfies QlegalSessionContext)
 				: await resolveEnpUsageContext(session, context, req)
 			return this.service.getAppointmentDetail(ctx, input, isAdmin)

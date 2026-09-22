@@ -12,8 +12,8 @@ import {
 	type ListMeetingDocumentSignersResult,
 	type MarkMeetingDocumentPlotCompleteResult,
 	type MarkSignedForCurrentUserResult,
-	type MeetingDocumentPlotLinkResult,
 	type MeetingClientKycId,
+	type MeetingDocumentPlotLinkResult,
 	type MeetingEnpKycId,
 	type MeetingSignerParticipant,
 } from "@repo/contracts"

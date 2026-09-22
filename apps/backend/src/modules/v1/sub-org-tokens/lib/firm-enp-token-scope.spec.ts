@@ -37,7 +37,9 @@ function mockEnpSelect(enp: { subOrgId: string; firmSubOrgId: string | null } | 
 }
 
 /** Chain: select → from → innerJoin → where → limit (firm owner role). */
-function mockFirmOwnerSelect(row: { ownerRole: string; kind: string; deletedAt: Date | null } | null) {
+function mockFirmOwnerSelect(
+	row: { ownerRole: string; kind: string; deletedAt: Date | null } | null
+) {
 	return {
 		from: jest.fn().mockReturnValue({
 			innerJoin: jest.fn().mockReturnValue({
@@ -56,9 +58,7 @@ describe("managedFirmSubOrgIdForEnp / isFirmEnpManagedBySubOrgAdmin", () => {
 
 	it("resolves firm via firmSubOrgId when owned by sub_org_admin", async () => {
 		dbMock.select
-			.mockReturnValueOnce(
-				mockEnpSelect({ subOrgId: "personal-1", firmSubOrgId: "firm-1" })
-			)
+			.mockReturnValueOnce(mockEnpSelect({ subOrgId: "personal-1", firmSubOrgId: "firm-1" }))
 			.mockReturnValueOnce(
 				mockFirmOwnerSelect({
 					ownerRole: "sub_org_admin",
@@ -71,9 +71,7 @@ describe("managedFirmSubOrgIdForEnp / isFirmEnpManagedBySubOrgAdmin", () => {
 
 	it("is true when managed firm resolves", async () => {
 		dbMock.select
-			.mockReturnValueOnce(
-				mockEnpSelect({ subOrgId: "personal-1", firmSubOrgId: "firm-1" })
-			)
+			.mockReturnValueOnce(mockEnpSelect({ subOrgId: "personal-1", firmSubOrgId: "firm-1" }))
 			.mockReturnValueOnce(
 				mockFirmOwnerSelect({
 					ownerRole: "sub_org_admin",
@@ -124,9 +122,7 @@ describe("assertFirmEnpCannotSelfPurchase", () => {
 
 	it("rejects self-purchase for firm ENPs in firm workspace", async () => {
 		dbMock.select
-			.mockReturnValueOnce(
-				mockEnpSelect({ subOrgId: "personal-1", firmSubOrgId: "firm-1" })
-			)
+			.mockReturnValueOnce(mockEnpSelect({ subOrgId: "personal-1", firmSubOrgId: "firm-1" }))
 			.mockReturnValueOnce(
 				mockFirmOwnerSelect({
 					ownerRole: "sub_org_admin",
@@ -141,9 +137,7 @@ describe("assertFirmEnpCannotSelfPurchase", () => {
 	})
 
 	it("allows self-purchase in personal workspace even for firm members", async () => {
-		await expect(
-			assertFirmEnpCannotSelfPurchase("firm-enp", "personal")
-		).resolves.toBeUndefined()
+		await expect(assertFirmEnpCannotSelfPurchase("firm-enp", "personal")).resolves.toBeUndefined()
 		expect(dbMock.select).not.toHaveBeenCalled()
 	})
 

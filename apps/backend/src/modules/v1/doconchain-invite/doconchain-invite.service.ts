@@ -275,7 +275,9 @@ export class DoconchainInviteService {
 		const [existing] = await tx
 			.select({ id: subOrgs.id })
 			.from(subOrgs)
-			.where(and(eq(subOrgs.ownerId, userId), eq(subOrgs.kind, "personal"), isNull(subOrgs.deletedAt)))
+			.where(
+				and(eq(subOrgs.ownerId, userId), eq(subOrgs.kind, "personal"), isNull(subOrgs.deletedAt))
+			)
 			.orderBy(desc(subOrgs.createdAt))
 			.limit(1)
 		if (existing) return existing.id
@@ -324,9 +326,7 @@ export class DoconchainInviteService {
 			.orderBy(desc(subOrgs.createdAt))
 			.limit(1)
 		const decision = decideDetachEnpFromFirm({
-			enp: enp
-				? { subOrgId: enp.firmSubOrgId ?? enp.subOrgId }
-				: null,
+			enp: enp ? { subOrgId: enp.firmSubOrgId ?? enp.subOrgId } : null,
 			firm: firm ? { id: firm.id, ownerId: firm.ownerId } : null,
 			personalSub,
 			userId,

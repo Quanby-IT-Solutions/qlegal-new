@@ -180,9 +180,7 @@ describe("estimateSessionTokenCharge", () => {
 		})
 
 		expect(estimate.totalTokens).toBe(1)
-		expect(estimate.breakdown).toEqual([
-			{ label: "1 × 30 min × 1 Qredit", tokens: 1 },
-		])
+		expect(estimate.breakdown).toEqual([{ label: "1 × 30 min × 1 Qredit", tokens: 1 }])
 		expect(estimate.meetingTimeNote).toBeNull()
 	})
 

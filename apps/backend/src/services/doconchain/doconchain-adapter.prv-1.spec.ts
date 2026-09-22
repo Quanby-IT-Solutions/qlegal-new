@@ -489,7 +489,10 @@ describe("DoconchainAdapterService sub-org member join", () => {
 			.mockImplementation(async (operation: (token: string) => Promise<unknown>) =>
 				operation("parent-token")
 			)
-		const add = jest.spyOn(service as never, "addMemberToDoconchainSubOrganizationWithToken" as never)
+		const add = jest.spyOn(
+			service as never,
+			"addMemberToDoconchainSubOrganizationWithToken" as never
+		)
 		const move = jest
 			.spyOn(service as never, "moveOrganizationMemberWithToken" as never)
 			.mockResolvedValue({

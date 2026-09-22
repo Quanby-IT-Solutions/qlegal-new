@@ -314,10 +314,7 @@ export class CtcPaymentService {
 		let walletBalancePhp = 0
 		try {
 			if (ctx.activeSubOrgId) {
-				walletBalancePhp = await this.wallet.loadAvailableBalancePhp(
-					ctx.userId,
-					ctx.activeSubOrgId
-				)
+				walletBalancePhp = await this.wallet.loadAvailableBalancePhp(ctx.userId, ctx.activeSubOrgId)
 			}
 		} catch {
 			walletBalancePhp = 0

@@ -3,9 +3,9 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { format, parseISO } from "date-fns"
 import { StarIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { format, parseISO } from "date-fns"
 
 import type { Appointment } from "@repo/contracts"
 
@@ -19,9 +19,7 @@ import {
 } from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
 import { RateNotaryDialog } from "@/features/notary-directory/components/rate-notary-dialog"
-import {
-	getClientNotaryRating,
-} from "@/features/notary-directory/lib/client-notary-ratings"
+import { getClientNotaryRating } from "@/features/notary-directory/lib/client-notary-ratings"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"

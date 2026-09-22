@@ -6,10 +6,17 @@ import {
 	mergeAvailabilityMaps,
 	normalizeAvailabilityMap,
 	resolveAvailabilityDaysForRange,
+	toDateKeyInTimeZone,
 } from "./enp-availability"
 import { generateEnpOpenSlots } from "./enp-open-slots"
 
 describe("enp availability", () => {
+	it("toDateKeyInTimeZone matches calendar date in zone", () => {
+		const instant = Date.parse("2026-09-21T18:00:00.000Z")
+		expect(toDateKeyInTimeZone(new Date(instant), "Asia/Manila")).toBe("2026-09-22")
+		expect(toDateKeyInTimeZone(new Date(instant), "UTC")).toBe("2026-09-21")
+	})
+
 	it("defaults weekdays to 09:00–16:30 business hours", () => {
 		const times = defaultBusinessHourTimes()
 		expect(times[0]).toBe("09:00")
@@ -36,15 +43,15 @@ describe("enp availability", () => {
 		expect(
 			normalizeAvailabilityMap({
 				"2026-09-22": ["09:00", "bad", "09:00", "09:30"],
-				nope: ["10:00"],
+				"nope": ["10:00"],
 			})
 		).toEqual({ "2026-09-22": ["09:00", "09:30"] })
 	})
 
 	it("mergeAvailabilityMaps overwrites dates", () => {
-		expect(
-			mergeAvailabilityMaps({ "2026-09-22": ["09:00"] }, { "2026-09-22": ["11:00"] })
-		).toEqual({ "2026-09-22": ["11:00"] })
+		expect(mergeAvailabilityMaps({ "2026-09-22": ["09:00"] }, { "2026-09-22": ["11:00"] })).toEqual(
+			{ "2026-09-22": ["11:00"] }
+		)
 	})
 
 	it("generateEnpOpenSlots respects custom availability", () => {
@@ -58,6 +65,13 @@ describe("enp availability", () => {
 			availableByDate: { "2026-09-22": ["10:00"] },
 		})
 		expect(slots).toHaveLength(1)
-		expect(new Date(slots[0]!).toLocaleString("en-US", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })).toContain("10:00")
+		expect(
+			new Date(slots[0]!).toLocaleString("en-US", {
+				timeZone: "Asia/Manila",
+				hour: "2-digit",
+				minute: "2-digit",
+				hourCycle: "h23",
+			})
+		).toContain("10:00")
 	})
 })

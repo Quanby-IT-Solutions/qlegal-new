@@ -45,7 +45,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(listFn).toContain('ctx.activeContext !== "firm"')
 		// Marketplace open rows still allowed without personal workspace equality
 		expect(listFn).toContain(
-			"and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, \"open\"))"
+			'and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, "open"))'
 		)
 		expect(listFn).toContain('eq(subOrgs.kind, "firm")')
 	})
@@ -57,7 +57,10 @@ describe("DocumentReviewRequestsService source contract", () => {
 	})
 
 	it("gates marketplace claim on active firm context, not mere firm membership", () => {
-		const claimFn = source.slice(source.indexOf("async claim("), source.indexOf("async claim(") + 2500)
+		const claimFn = source.slice(
+			source.indexOf("async claim("),
+			source.indexOf("async claim(") + 2500
+		)
 		expect(claimFn).toContain(
 			'if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId)))'
 		)
@@ -72,9 +75,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 			source.indexOf("async selectOffer(")
 		)
 		expect(applyFn).toContain("buildEnpSessionContext(offer.enpUserId)")
-		expect(applyFn).not.toMatch(
-			/const enpCtx:\s*QlegalSessionContext\s*=\s*\{\s*\.\.\.clientCtx/
-		)
+		expect(applyFn).not.toMatch(/const enpCtx:\s*QlegalSessionContext\s*=\s*\{\s*\.\.\.clientCtx/)
 		expect(applyFn).toContain(
 			"This notary no longer has enough Qredits for this session. Choose another offer or try again later."
 		)

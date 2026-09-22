@@ -318,8 +318,7 @@ export class DocumentReviewRequestsService {
 
 		const enpFirmId = await firmSubOrgIdForEnpUser(ctx.userId)
 		const inFirmContext = ctx.activeContext === "firm" && Boolean(enpFirmId)
-		const canBrowseOpenPool =
-			(await this.userIsCertifiedEnp(ctx.userId)) && !inFirmContext
+		const canBrowseOpenPool = (await this.userIsCertifiedEnp(ctx.userId)) && !inFirmContext
 
 		// Firm clients: stamp matches firm workspace. Personal clients booking a firm ENP
 		// (Find a Notary) stamp a personal / null workspace — those must still surface for
@@ -332,10 +331,7 @@ export class DocumentReviewRequestsService {
 					)
 				: eq(documentReviewRequests.clientUserId, ctx.userId)
 
-		const ownedVisibility = or(
-			clientOwned,
-			eq(documentReviewRequests.enpUserId, ctx.userId)
-		)
+		const ownedVisibility = or(clientOwned, eq(documentReviewRequests.enpUserId, ctx.userId))
 
 		const visibility = canBrowseOpenPool
 			? or(
@@ -582,7 +578,9 @@ export class DocumentReviewRequestsService {
 				throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 			}
 
-			await assertSameFirmOrIndependent(ctx.userId, targetEnpId, { clientActiveContext: ctx.activeContext })
+			await assertSameFirmOrIndependent(ctx.userId, targetEnpId, {
+				clientActiveContext: ctx.activeContext,
+			})
 
 			const documentTypeIds = input.documentTypeIds ?? []
 			selectedDocTypes = documentTypeIds.length
@@ -604,7 +602,10 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const consultationQuote = resolveClientConsultationQuote(appointmentPurpose, input.durationMinutes)
+		const consultationQuote = resolveClientConsultationQuote(
+			appointmentPurpose,
+			input.durationMinutes
+		)
 
 		await this.assertClientUploadFiles(
 			ctx.userId,
@@ -780,7 +781,10 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const consultationQuote = resolveClientConsultationQuote(appointmentPurpose, input.durationMinutes)
+		const consultationQuote = resolveClientConsultationQuote(
+			appointmentPurpose,
+			input.durationMinutes
+		)
 
 		await this.assertClientUploadFiles(
 			clientUserId,
@@ -3001,9 +3005,9 @@ export class DocumentReviewRequestsService {
 			role: "enp",
 			subOrgIds: [subOrgId],
 			complianceAuditAccess: false,
-		activeContext: "personal" as const,
-		activeSubOrgId: null,
-		availableContexts: { personal: true, firm: null },
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		}
 	}
 

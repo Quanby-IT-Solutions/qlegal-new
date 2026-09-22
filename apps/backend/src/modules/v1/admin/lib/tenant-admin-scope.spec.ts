@@ -9,9 +9,9 @@ describe("tenantSubOrgIds", () => {
 				role: "sub_org_admin",
 				subOrgIds: ["org-a"],
 				complianceAuditAccess: false,
-			activeContext: "personal" as const,
-			activeSubOrgId: null,
-			availableContexts: { personal: true, firm: null },
+				activeContext: "personal" as const,
+				activeSubOrgId: null,
+				availableContexts: { personal: true, firm: null },
 			})
 		).toEqual(["org-a"])
 	})
@@ -24,9 +24,9 @@ describe("tenantSubOrgIds", () => {
 				role: "super_admin",
 				subOrgIds: ["org-a"],
 				complianceAuditAccess: true,
-			activeContext: "personal" as const,
-			activeSubOrgId: null,
-			availableContexts: { personal: true, firm: null },
+				activeContext: "personal" as const,
+				activeSubOrgId: null,
+				availableContexts: { personal: true, firm: null },
 			})
 		).toBeNull()
 		expect(tenantSubOrgIds(null)).toBeNull()

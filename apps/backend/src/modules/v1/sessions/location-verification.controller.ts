@@ -32,9 +32,9 @@ function resolveQlegalContext(
 			role: "none",
 			subOrgIds: [],
 			complianceAuditAccess: false,
-		activeContext: "personal" as const,
-		activeSubOrgId: null,
-		availableContexts: { personal: true, firm: null },
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		}
 	}
 	if (qlegal.userId !== session.user!.id) {

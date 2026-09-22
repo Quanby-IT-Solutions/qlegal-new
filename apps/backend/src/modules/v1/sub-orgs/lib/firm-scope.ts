@@ -111,9 +111,8 @@ export async function firmSubOrgIdForDirectoryViewer(
 ): Promise<string | null> {
 	const id = userId.trim()
 	if (!id) return null
-	const { resolveUserWorkspace, effectiveFirmIdForWorkspace } = await import(
-		"@/common/session/resolve-user-workspace"
-	)
+	const { resolveUserWorkspace, effectiveFirmIdForWorkspace } =
+		await import("@/common/session/resolve-user-workspace")
 	const workspace = await resolveUserWorkspace(
 		id,
 		activeContext === "personal" || activeContext === "firm" ? activeContext : null
@@ -150,7 +149,9 @@ export async function hasActiveEnterpriseIntakeEngagement(
 }
 
 /** True when the sub-org is an active firm workspace (not personal / deleted). */
-async function isFirmWorkspaceSubOrgId(workspaceSubOrgId: string | null | undefined): Promise<boolean> {
+async function isFirmWorkspaceSubOrgId(
+	workspaceSubOrgId: string | null | undefined
+): Promise<boolean> {
 	const id = workspaceSubOrgId?.trim()
 	if (!id) return false
 	const [row] = await db
@@ -175,9 +176,8 @@ export async function assertSameFirmOrIndependent(
 		jobWorkspaceSubOrgId?: string | null
 	}
 ): Promise<void> {
-	const { resolveUserWorkspace, effectiveFirmIdForWorkspace } = await import(
-		"@/common/session/resolve-user-workspace"
-	)
+	const { resolveUserWorkspace, effectiveFirmIdForWorkspace } =
+		await import("@/common/session/resolve-user-workspace")
 	const clientWorkspace = await resolveUserWorkspace(
 		clientUserId,
 		opts?.clientActiveContext === "personal" || opts?.clientActiveContext === "firm"

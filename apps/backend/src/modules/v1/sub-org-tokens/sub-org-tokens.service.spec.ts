@@ -99,9 +99,9 @@ function adminCtx(subOrgId: string, userId = "admin-1"): QlegalSessionContext {
 		role: "sub_org_admin",
 		subOrgIds: [subOrgId],
 		complianceAuditAccess: false,
-	activeContext: "personal" as const,
-	activeSubOrgId: null,
-	availableContexts: { personal: true, firm: null },
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 	}
 }
 
