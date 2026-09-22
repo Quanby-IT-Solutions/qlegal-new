@@ -12,10 +12,14 @@ jest.mock("@/common/database/database.client", () => ({
 		insert: jest.fn(),
 		transaction: jest.fn(),
 		update: jest.fn(),
+		delete: jest.fn(),
 	},
 }))
 
 jest.mock("@/config/env.config", () => ({
+	env: {
+		DATA_ENCRYPTION_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+	},
 	publicAppUrl: () => "https://stg-qlegal.quanbyit.com",
 }))
 
@@ -147,8 +151,29 @@ describe("SalesEventsService", () => {
 				eventId: "event-1",
 				createdByUserId: "sales-1",
 				tokenHash: expect.not.stringContaining("/event/"),
+				tokenCiphertext: expect.stringMatching(/^qlegal:v1:aes-256-gcm:/),
 			})
 		)
+	})
+
+	it("returns the active QR public URL on event detail reload without exposing token hashes", async () => {
+		selectRowsOnce([createEvent()])
+		updateReturningOnce([])
+		insertReturningOnce([createQr({ tokenHash: "stored-hash" })])
+
+		const generated = await service.createQr({ id: "event-1" }, "sales-1")
+		const insertedQr = (db.insert as jest.Mock).mock.results[0]?.value.values.mock.calls[0]?.[0]
+
+		selectRowsOnce([createEvent()])
+		selectRowsOnce([createQr({ tokenCiphertext: insertedQr.tokenCiphertext })])
+		selectRowsOnce([])
+
+		const detail = await service.get({ id: "event-1" })
+
+		expect(generated.url).toMatch(/^https:\/\/stg-qlegal\.quanbyit\.com\/event\//)
+		expect(detail.activeQrCode?.url).toBe(generated.url)
+		expect(detail.activeQrCode?.url).not.toContain("stored-hash")
+		expect(detail.activeQrCode).not.toHaveProperty("tokenHash")
 	})
 
 	it("rejects QR generation for ended events and past expirations", async () => {
@@ -227,5 +252,23 @@ describe("SalesEventsService", () => {
 		expect(stats.todaySignIns).toBe(2)
 		expect(stats.last24HourSignIns).toBe(2)
 		expect(stats.buckets.length).toBeGreaterThan(0)
+	})
+
+	it("deletes an event with related QR codes and sign-ins", async () => {
+		selectRowsOnce([createEvent()])
+		const deleteWhere = jest.fn().mockResolvedValue(undefined)
+		const deleteFrom = jest.fn().mockReturnValue({ where: deleteWhere })
+		;(db.transaction as jest.Mock).mockImplementation(async callback =>
+			callback({
+				delete: jest.fn().mockReturnValue({ where: deleteWhere }),
+			})
+		)
+		;(db.delete as jest.Mock).mockReturnValue({ where: deleteWhere })
+
+		const result = await service.delete({ id: "event-1" })
+
+		expect(result).toEqual({ id: "event-1", deleted: true })
+		expect(db.transaction).toHaveBeenCalled()
+		expect(deleteFrom).not.toBeNull()
 	})
 })

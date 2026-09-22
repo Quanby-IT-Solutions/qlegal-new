@@ -53,6 +53,13 @@ export class SalesEventsController {
 		)
 	}
 
+	@Implement(v1.salesEvent.delete)
+	async delete() {
+		return implement(v1.salesEvent.delete).handler(({ input }) =>
+			runOrpcHandler(() => this.service.delete(input))
+		)
+	}
+
 	@Implement(v1.salesEvent.createQr)
 	async createQr(@Session() session: UserSession) {
 		return implement(v1.salesEvent.createQr).handler(({ input }) =>

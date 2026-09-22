@@ -11,8 +11,9 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm"
 import { salesEventQrCodes, salesEvents, salesEventSignIns } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { decryptEnvelopeString, encryptEnvelopeString } from "@/common/security/envelope-encryption"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
-import { publicAppUrl } from "@/config/env.config"
+import { env, publicAppUrl } from "@/config/env.config"
 
 import { generateEventQrToken, hashEventQrToken } from "./lib/event-qr-token"
 
@@ -115,6 +116,16 @@ export class SalesEventsService {
 		return this.toDetail(event, await this.getActiveQr(event.id), await this.getEventSignIns(event.id))
 	}
 
+	async delete(input: EventIdInput): Promise<V1Outputs["salesEvent"]["delete"]> {
+		await this.getEventOrThrow(input.id)
+		await db.transaction(async tx => {
+			await tx.delete(salesEventSignIns).where(eq(salesEventSignIns.eventId, input.id))
+			await tx.delete(salesEventQrCodes).where(eq(salesEventQrCodes.eventId, input.id))
+			await tx.delete(salesEvents).where(eq(salesEvents.id, input.id))
+		})
+		return { id: input.id, deleted: true }
+	}
+
 	async createQr(input: CreateQrInput, actorId: string): Promise<V1Outputs["salesEvent"]["createQr"]> {
 		const event = await this.getEventOrThrow(input.id)
 		if (event.status === "archived" || event.status === "ended") {
@@ -139,6 +150,7 @@ export class SalesEventsService {
 				.values({
 					eventId: event.id,
 					tokenHash: hashEventQrToken(token),
+					tokenCiphertext: encryptEnvelopeString(token, env.DATA_ENCRYPTION_KEY),
 					createdByUserId: actorId,
 					expiresAt,
 					updatedAt: now,
@@ -305,10 +317,21 @@ export class SalesEventsService {
 		return {
 			id: qr.id,
 			eventId: qr.eventId,
+			url: this.toQrPublicUrl(qr),
 			expiresAt: qr.expiresAt,
 			revokedAt: qr.revokedAt,
 			createdAt: qr.createdAt,
 			updatedAt: qr.updatedAt,
+		}
+	}
+
+	private toQrPublicUrl(qr: SalesEventQrRow): string | null {
+		if (!qr.tokenCiphertext) return null
+		try {
+			const token = decryptEnvelopeString(qr.tokenCiphertext, env.DATA_ENCRYPTION_KEY)
+			return `${publicAppUrl()}/event/${token}`
+		} catch {
+			return null
 		}
 	}
 
@@ -356,7 +379,7 @@ export class SalesEventsService {
 			buckets: Array.from(buckets.values())
 				.sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
 				.map(bucket => ({
-					label: bucket.startedAt.toISOString().slice(11, 16),
+					label: new Intl.DateTimeFormat("en", { hour: "numeric" }).format(bucket.startedAt),
 					startedAt: bucket.startedAt,
 					uniqueSignIns: bucket.uniqueSignIns,
 					scanCount: bucket.scanCount,
