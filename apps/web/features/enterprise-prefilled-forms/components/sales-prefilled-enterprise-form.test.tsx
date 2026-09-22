@@ -8,6 +8,7 @@ const hooks = vi.hoisted(() => ({
 	useCreateEnterprisePrefilledFormDraftMutation: vi.fn(),
 	useCreateEnterprisePrefilledFormLinkMutation: vi.fn(),
 	useEnterprisePrefilledFormByConversationQuery: vi.fn(),
+	useEnterprisePrefilledFormByIdQuery: vi.fn(),
 	useEnterprisePrefilledFormBySalesLeadQuery: vi.fn(),
 	useRevokeEnterprisePrefilledFormLinkMutation: vi.fn(),
 	useUpdateEnterprisePrefilledFormDraftMutation: vi.fn(),
@@ -94,6 +95,12 @@ function arrange({
 		error: null,
 	})
 	hooks.useEnterprisePrefilledFormByConversationQuery.mockReturnValue({
+		data: null,
+		isPending: false,
+		isError: false,
+		error: null,
+	})
+	hooks.useEnterprisePrefilledFormByIdQuery.mockReturnValue({
 		data: null,
 		isPending: false,
 		isError: false,
