@@ -8,23 +8,23 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>Update your browser | Quanby Legal</title>
+		<title>Update your browser | NotarioPH by QLegal</title>
 		<style>
 			:root {
 				color-scheme: light;
-				--bg: #f7f4fb;
-				--fg: #13091f;
-				--muted: #5d536b;
-				--soft: #7a718b;
+				--bg: #eef1f6;
+				--fg: #0b2a68;
+				--muted: #3a3f4b;
+				--soft: #5a6475;
 				--card: #ffffff;
-				--primary: #4a0173;
-				--primary-2: #8b30ec;
-				--accent: #d91f8c;
-				--gold: #d7ad4b;
-				--border: #e8e1f0;
-				--border-strong: #d7cbe3;
-				--ring: rgba(139, 48, 236, 0.35);
-				--shadow: 0 28px 70px rgba(31, 18, 48, 0.12);
+				--primary: #0b2a68;
+				--primary-2: #2f6bff;
+				--accent: #d71920;
+				--gold: #eef1f6;
+				--border: #d5dce8;
+				--border-strong: #b8c4d8;
+				--ring: rgba(47, 107, 255, 0.35);
+				--shadow: 0 28px 70px rgba(11, 42, 104, 0.12);
 			}
 			* {
 				box-sizing: border-box;
@@ -38,8 +38,8 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 				font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 				color: var(--fg);
 				background:
-					linear-gradient(135deg, rgba(74, 1, 115, 0.08) 0%, rgba(255, 255, 255, 0) 36%),
-					linear-gradient(180deg, #ffffff 0%, var(--bg) 48%, #f2edf8 100%);
+					linear-gradient(135deg, rgba(47, 107, 255, 0.08) 0%, rgba(255, 255, 255, 0) 36%),
+					linear-gradient(180deg, #ffffff 0%, var(--bg) 48%, #e8eef8 100%);
 			}
 			a {
 				color: inherit;
@@ -185,7 +185,7 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 			}
 			.button-primary {
 				color: #ffffff;
-				background: #4a0173;
+				background: #0b2a68;
 				box-shadow: 0 16px 34px rgba(74, 1, 115, 0.22);
 			}
 			.button-secondary {
@@ -233,7 +233,7 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 				padding: 24px 26px;
 				background:
 					linear-gradient(135deg, rgba(74, 1, 115, 0.96) 0%, rgba(139, 48, 236, 0.92) 72%),
-					#4a0173;
+					#0b2a68;
 				color: #ffffff;
 			}
 			.panel-kicker {
@@ -440,10 +440,10 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 	<body>
 		<div class="page">
 			<div class="shell">
-				<header class="nav" aria-label="Quanby Legal browser support notice">
+				<header class="nav" aria-label="NotarioPH by QLegal browser support notice">
 					<div class="logo">
-						<img class="logo-mark" src="/LOGO.png" alt="" />
-						<img class="logo-wordmark" src="/qlegal_long.png" alt="Quanby Legal" />
+						<img class="logo-mark" src="/notarioph-icon.png?v=primary-22" alt="" />
+						<img class="logo-wordmark" src="/notarioph-logo.png?v=19" alt="NotarioPH by QLegal" />
 					</div>
 					<p class="nav-note">Secure electronic notarization works best on a modern browser.</p>
 				</header>
@@ -451,7 +451,7 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 				<main class="hero">
 					<section aria-labelledby="page-title">
 						<p class="eyebrow">Browser update needed</p>
-						<h1 id="page-title">This browser cannot run Quanby Legal</h1>
+						<h1 id="page-title">This browser cannot run NotarioPH by QLegal</h1>
 						<p class="lede">
 							Your Safari version is too old for this site. Please use
 							<strong>Safari 15.1 or newer</strong>, or open the site in
@@ -488,7 +488,7 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 						<div class="status-card">
 							<p class="status-label">What happened</p>
 							<p class="status-copy">
-								Quanby Legal detected an outdated Safari browser. Updating your browser helps keep
+								NotarioPH by QLegal detected an outdated Safari browser. Updating your browser helps keep
 								document review, identity checks, signing, and notarization workflows reliable.
 							</p>
 						</div>
@@ -553,13 +553,13 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 						<ol class="steps">
 							<li>Open <strong>quanbylegal.com</strong> in Chrome, Edge, or Firefox.</li>
 							<li>Or update Safari / macOS / iOS, then try again.</li>
-							<li>Need help? Contact your Quanby Legal administrator.</li>
+							<li>Need help? Contact your NotarioPH by QLegal administrator.</li>
 						</ol>
 					</aside>
 				</main>
 
 				<footer class="footer">
-					<p>&copy; 2026 Quanby Legal. All rights reserved.</p>
+					<p>&copy; 2026 NotarioPH by QLegal. All rights reserved.</p>
 					<p><a href="https://www.google.com/chrome/">Chrome</a> / <a href="https://www.mozilla.org/firefox/">Firefox</a></p>
 				</footer>
 			</div>
