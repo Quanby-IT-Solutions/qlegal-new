@@ -19,6 +19,10 @@ describe("EnpProfileHero", () => {
 			name: "Karina Dotsok",
 			email: "karina.dotsok@eleken.co",
 			role: "enp",
+			hasEnpProfile: true,
+			accountRoleBadge: "enp",
+			rollNumber: "12345",
+			commissionNumber: "NPN-001",
 		} as UserProfile
 
 		render(<EnpProfileHero profile={profile} />)
