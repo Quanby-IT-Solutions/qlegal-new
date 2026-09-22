@@ -82,9 +82,7 @@ describe("EventSignInGate", () => {
 	it("records attendance once after a session exists", async () => {
 		const signIn = mutation({
 			mutateAsync: vi.fn().mockResolvedValue({
-				eventId: "event-1",
 				eventName: "QLegal Roadshow",
-				userId: "user-1",
 				signedInAt: new Date("2026-09-22T10:15:00.000Z"),
 				alreadySignedIn: false,
 				scanCount: 1,
@@ -102,9 +100,7 @@ describe("EventSignInGate", () => {
 	it("shows duplicate scans as a successful existing attendance state", async () => {
 		const signIn = mutation({
 			mutateAsync: vi.fn().mockResolvedValue({
-				eventId: "event-1",
 				eventName: "QLegal Roadshow",
-				userId: "user-1",
 				signedInAt: new Date("2026-09-22T10:15:00.000Z"),
 				alreadySignedIn: true,
 				scanCount: 3,

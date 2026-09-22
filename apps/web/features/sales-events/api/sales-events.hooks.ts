@@ -91,9 +91,7 @@ interface SalesEventsClient {
 		revokeQr: (input: { id: string }) => Promise<{ eventId: string; revoked: true }>
 		resolvePublic: (input: { token: string }) => Promise<PublicSalesEventResolve>
 		signInPublic: (input: { token: string }) => Promise<{
-			eventId: string
 			eventName: string
-			userId: string
 			signedInAt: Date | string
 			alreadySignedIn: boolean
 			scanCount: number
@@ -174,38 +172,19 @@ export function useRevokeSalesEventQrMutation() {
 }
 
 export function usePublicSalesEventResolveQuery(token: string) {
-	const [tokenFingerprint, setTokenFingerprint] = React.useState<string | null>(null)
+	const [requestNonce, setRequestNonce] = React.useState(0)
 
 	React.useEffect(() => {
-		let cancelled = false
-		setTokenFingerprint(null)
-		if (!token) return
-
-		async function fingerprintToken() {
-			if (typeof crypto === "undefined" || !crypto.subtle) {
-				if (!cancelled) setTokenFingerprint(`length:${token.length}`)
-				return
-			}
-			const bytes = new TextEncoder().encode(token)
-			const digest = await crypto.subtle.digest("SHA-256", bytes)
-			const hash = Array.from(new Uint8Array(digest))
-				.map(byte => byte.toString(16).padStart(2, "0"))
-				.join("")
-			if (!cancelled) setTokenFingerprint(hash)
-		}
-
-		void fingerprintToken()
-		return () => {
-			cancelled = true
-		}
+		setRequestNonce(nonce => nonce + 1)
 	}, [token])
 
 	return useQuery<PublicSalesEventResolve>({
-		// eslint-disable-next-line @tanstack/query/exhaustive-deps -- raw QR tokens must not be stored in query keys; tokenFingerprint safely separates cached public resolves.
-		queryKey: ["sales-event-public-resolve", tokenFingerprint ?? "pending"],
+		// eslint-disable-next-line @tanstack/query/exhaustive-deps -- QR tokens and token hashes must not be stored in query keys; requestNonce only separates local token changes.
+		queryKey: ["sales-event-public-resolve", requestNonce],
 		queryFn: async () => salesEventsClient().salesEvent.resolvePublic({ token }),
-		staleTime: 30 * 1000,
-		enabled: token.length > 0 && tokenFingerprint !== null,
+		gcTime: 0,
+		staleTime: 0,
+		enabled: token.length > 0 && requestNonce > 0,
 		retry: false,
 	})
 }

@@ -142,9 +142,7 @@ export const PublicSalesEventResolveSchema = z
 	.strict()
 
 export const PublicSalesEventSignInResultSchema = z.object({
-	eventId: z.string().min(1),
 	eventName: z.string().min(1),
-	userId: z.string().min(1),
 	signedInAt: DateLikeSchema,
 	alreadySignedIn: z.boolean(),
 	scanCount: z.number().int().positive(),

@@ -98,10 +98,11 @@ export const salesEventContract = {
 
 	resolvePublic: oc
 		.route({
-			method: "GET",
-			path: "/sales-events/qr/{token}",
+			method: "POST",
+			path: "/sales-events/qr/resolve",
 			summary: "Resolve a public sales event QR link",
-			description: "Anonymous token-only route returning sanitized event display data.",
+			description:
+				"Anonymous token-only route returning sanitized event display data. The token is accepted in the request body to avoid path/query logging.",
 			tags: ["Sales Event QR"],
 			spec: spec => ({ ...spec, security: [] }),
 		})
@@ -111,10 +112,10 @@ export const salesEventContract = {
 	signInPublic: oc
 		.route({
 			method: "POST",
-			path: "/sales-events/qr/{token}/sign-in",
+			path: "/sales-events/qr/sign-in",
 			summary: "Record an authenticated sales event QR sign-in",
 			description:
-				"Requires an authenticated QLegal session. Duplicate scans update metadata without increasing unique attendance.",
+				"Requires an authenticated QLegal session. Duplicate scans update metadata without increasing unique attendance. The token is accepted in the request body to avoid path/query logging.",
 			tags: ["Sales Event QR"],
 		})
 		.input(SalesEventPublicTokenInputSchema)

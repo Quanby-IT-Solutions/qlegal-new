@@ -1,4 +1,4 @@
-import { GoneException, NotFoundException } from "@nestjs/common"
+import { ConflictException, GoneException, NotFoundException } from "@nestjs/common"
 import { createHash } from "node:crypto"
 
 import { db } from "@/common/database/database.client"
@@ -10,6 +10,7 @@ jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
 		insert: jest.fn(),
+		transaction: jest.fn(),
 		update: jest.fn(),
 	},
 }))
@@ -36,6 +37,14 @@ function insertReturningOnce(rows: unknown[]) {
 	const values = jest.fn().mockReturnValue({ returning })
 	;(db.insert as jest.Mock).mockReturnValueOnce({ values })
 	return { values, returning }
+}
+
+function insertOnConflictReturningOnce(rows: unknown[]) {
+	const returning = jest.fn().mockResolvedValue(rows)
+	const onConflictDoUpdate = jest.fn().mockReturnValue({ returning })
+	const values = jest.fn().mockReturnValue({ onConflictDoUpdate })
+	;(db.insert as jest.Mock).mockReturnValueOnce({ values })
+	return { values, onConflictDoUpdate, returning }
 }
 
 function updateReturningOnce(rows: unknown[]) {
@@ -111,6 +120,9 @@ describe("SalesEventsService", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		;(db.transaction as jest.Mock).mockImplementation(async (callback: (tx: typeof db) => unknown) =>
+			callback(db)
+		)
 		jest.useFakeTimers().setSystemTime(now)
 		service = new SalesEventsService()
 	})
@@ -139,6 +151,18 @@ describe("SalesEventsService", () => {
 		)
 	})
 
+	it("rejects QR generation for ended events and past expirations", async () => {
+		selectRowsOnce([createEvent({ status: "ended" })])
+
+		await expect(service.createQr({ id: "event-1" }, "sales-1")).rejects.toThrow(ConflictException)
+
+		selectRowsOnce([createEvent()])
+
+		await expect(
+			service.createQr({ id: "event-1", expiresAt: new Date("2026-09-22T09:59:59.000Z") }, "sales-1")
+		).rejects.toThrow(ConflictException)
+	})
+
 	it("rejects an invalid public token without leaking lookup details", async () => {
 		selectRowsOnce([])
 
@@ -147,8 +171,7 @@ describe("SalesEventsService", () => {
 
 	it("records a first sign-in and updates duplicate scans without increasing unique attendance", async () => {
 		selectRowsOnce([{ qr: createQr(), event: createEvent() }])
-		selectRowsOnce([])
-		insertReturningOnce([createSignIn()])
+		const firstInsert = insertOnConflictReturningOnce([createSignIn()])
 
 		const first = await service.signInPublic(
 			{ token: "a".repeat(32) },
@@ -157,10 +180,12 @@ describe("SalesEventsService", () => {
 
 		expect(first.alreadySignedIn).toBe(false)
 		expect(first.scanCount).toBe(1)
+		expect(first).not.toHaveProperty("eventId")
+		expect(first).not.toHaveProperty("userId")
+		expect(firstInsert.onConflictDoUpdate).toHaveBeenCalled()
 
 		selectRowsOnce([{ qr: createQr(), event: createEvent() }])
-		selectRowsOnce([createSignIn({ scanCount: 1 })])
-		updateReturningOnce([createSignIn({ scanCount: 2 })])
+		const secondInsert = insertOnConflictReturningOnce([createSignIn({ scanCount: 2 })])
 
 		const second = await service.signInPublic(
 			{ token: "a".repeat(32) },
@@ -169,6 +194,7 @@ describe("SalesEventsService", () => {
 
 		expect(second.alreadySignedIn).toBe(true)
 		expect(second.scanCount).toBe(2)
+		expect(secondInsert.onConflictDoUpdate).toHaveBeenCalled()
 	})
 
 	it("rejects expired QR tokens", async () => {

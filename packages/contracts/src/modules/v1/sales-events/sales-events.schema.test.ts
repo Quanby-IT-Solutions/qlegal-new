@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest"
 
 import {
 	CreateSalesEventSchema,
+	PublicSalesEventSignInResultSchema,
 	SalesEventPublicTokenSchema,
 	SalesEventStatsSchema,
 	SalesEventTimeBucketSchema,
 	UpdateSalesEventSchema,
 } from "./sales-events.schema.js"
+import { salesEventContract } from "./sales-events.contract.js"
 
 describe("CreateSalesEventSchema", () => {
 	it("rejects blank event names", () => {
@@ -71,5 +73,27 @@ describe("SalesEventTimeBucketSchema", () => {
 				scanCount: 0,
 			}).success
 		).toBe(false)
+	})
+})
+
+describe("public sales event QR contracts", () => {
+	it("does not place QR tokens in backend API paths", () => {
+		expect(salesEventContract.resolvePublic["~orpc"].route.path).toBe("/sales-events/qr/resolve")
+		expect(salesEventContract.signInPublic["~orpc"].route.path).toBe("/sales-events/qr/sign-in")
+	})
+
+	it("does not expose internal identifiers in public sign-in results", () => {
+		const result = PublicSalesEventSignInResultSchema.safeParse({
+			eventName: "QLegal Roadshow",
+			signedInAt: "2026-09-22T10:00:00.000Z",
+			alreadySignedIn: false,
+			scanCount: 1,
+		})
+
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect("eventId" in result.data).toBe(false)
+			expect("userId" in result.data).toBe(false)
+		}
 	})
 })

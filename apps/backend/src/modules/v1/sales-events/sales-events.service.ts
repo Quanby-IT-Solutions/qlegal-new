@@ -117,28 +117,35 @@ export class SalesEventsService {
 
 	async createQr(input: CreateQrInput, actorId: string): Promise<V1Outputs["salesEvent"]["createQr"]> {
 		const event = await this.getEventOrThrow(input.id)
-		if (event.status === "archived") {
-			throw new ConflictException("Archived events cannot generate QR codes")
+		if (event.status === "archived" || event.status === "ended") {
+			throw new ConflictException("Inactive events cannot generate QR codes")
+		}
+		const expiresAt = toDateOrNull(input.expiresAt)
+		if (expiresAt && expiresAt.getTime() <= Date.now()) {
+			throw new ConflictException("QR expiration must be in the future")
 		}
 
 		const now = new Date()
-		await db
-			.update(salesEventQrCodes)
-			.set({ revokedAt: now, updatedAt: now })
-			.where(and(eq(salesEventQrCodes.eventId, event.id), isNull(salesEventQrCodes.revokedAt)))
-			.returning()
-
 		const token = generateEventQrToken()
-		const [qr] = await db
-			.insert(salesEventQrCodes)
-			.values({
-				eventId: event.id,
-				tokenHash: hashEventQrToken(token),
-				createdByUserId: actorId,
-				expiresAt: toDateOrNull(input.expiresAt),
-				updatedAt: now,
-			})
-			.returning()
+		const qr = await db.transaction(async tx => {
+			await tx
+				.update(salesEventQrCodes)
+				.set({ revokedAt: now, updatedAt: now })
+				.where(and(eq(salesEventQrCodes.eventId, event.id), isNull(salesEventQrCodes.revokedAt)))
+				.returning()
+
+			const [createdQr] = await tx
+				.insert(salesEventQrCodes)
+				.values({
+					eventId: event.id,
+					tokenHash: hashEventQrToken(token),
+					createdByUserId: actorId,
+					expiresAt,
+					updatedAt: now,
+				})
+				.returning()
+			return createdQr
+		})
 		if (!qr) throw new InternalServerErrorException("Sales event QR generation failed")
 
 		return {
@@ -174,30 +181,9 @@ export class SalesEventsService {
 
 	async signInPublic(input: TokenInput, actor: SalesEventSignInActor): Promise<PublicSignIn> {
 		const { qr, event } = await this.resolveActiveQr(input.token)
-		const [existing] = await db
-			.select()
-			.from(salesEventSignIns)
-			.where(and(eq(salesEventSignIns.eventId, event.id), eq(salesEventSignIns.userId, actor.userId)))
-			.limit(1)
-
 		const now = new Date()
-		if (existing) {
-			const [updated] = await db
-				.update(salesEventSignIns)
-				.set({
-					lastSeenAt: now,
-					lastIpAddress: actor.ipAddress ?? null,
-					lastUserAgent: actor.userAgent ?? null,
-					scanCount: sql<number>`${salesEventSignIns.scanCount} + 1`,
-					updatedAt: now,
-				})
-				.where(eq(salesEventSignIns.id, existing.id))
-				.returning()
-			const row = updated ?? { ...existing, scanCount: existing.scanCount + 1, lastSeenAt: now }
-			return this.toPublicSignIn(event, row, true)
-		}
 
-		const [created] = await db
+		const [row] = await db
 			.insert(salesEventSignIns)
 			.values({
 				eventId: event.id,
@@ -211,9 +197,19 @@ export class SalesEventsService {
 				lastUserAgent: actor.userAgent ?? null,
 				updatedAt: now,
 			})
+			.onConflictDoUpdate({
+				target: [salesEventSignIns.eventId, salesEventSignIns.userId],
+				set: {
+					lastSeenAt: now,
+					lastIpAddress: actor.ipAddress ?? null,
+					lastUserAgent: actor.userAgent ?? null,
+					scanCount: sql<number>`${salesEventSignIns.scanCount} + 1`,
+					updatedAt: now,
+				},
+			})
 			.returning()
-		if (!created) throw new InternalServerErrorException("Sales event sign-in failed")
-		return this.toPublicSignIn(event, created, false)
+		if (!row) throw new InternalServerErrorException("Sales event sign-in failed")
+		return this.toPublicSignIn(event, row, row.scanCount > 1)
 	}
 
 	async stats(input: EventIdInput): Promise<EventStats> {
@@ -318,13 +314,11 @@ export class SalesEventsService {
 
 	private toPublicSignIn(
 		event: SalesEventRow,
-		row: Pick<SalesEventSignInRow, "userId" | "firstSignedInAt" | "lastSeenAt" | "scanCount">,
+		row: Pick<SalesEventSignInRow, "firstSignedInAt" | "lastSeenAt" | "scanCount">,
 		alreadySignedIn: boolean
 	): PublicSignIn {
 		return {
-			eventId: event.id,
 			eventName: event.name,
-			userId: row.userId,
 			signedInAt: alreadySignedIn ? row.lastSeenAt : row.firstSignedInAt,
 			alreadySignedIn,
 			scanCount: row.scanCount,
