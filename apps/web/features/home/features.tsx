@@ -55,7 +55,7 @@ export function Features() {
 	return (
 		<section id="solutions" className="relative overflow-hidden py-20 lg:py-28">
 			<div className="from-primary/5 via-background absolute inset-0 bg-linear-to-br to-pink-500/5" />
-			<div className="relative z-10 mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
+			<div className="relative z-10 mx-auto max-w-7xl px-6 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
 				<MotionEffect
 					inView
 					fade

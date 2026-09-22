@@ -20,7 +20,9 @@ export function HeroAtmosphere() {
 				}}
 				initial={shouldReduceMotion ? false : { opacity: 0 }}
 				animate={{ opacity: 1 }}
-				transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+				transition={
+					shouldReduceMotion ? { duration: 0 } : { duration: 0.85, ease: [0.22, 1, 0.36, 1] }
+				}
 			/>
 			<motion.div
 				className="absolute inset-0 hidden dark:block"
@@ -30,7 +32,9 @@ export function HeroAtmosphere() {
 				}}
 				initial={shouldReduceMotion ? false : { opacity: 0 }}
 				animate={{ opacity: 1 }}
-				transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+				transition={
+					shouldReduceMotion ? { duration: 0 } : { duration: 0.85, ease: [0.22, 1, 0.36, 1] }
+				}
 			/>
 
 			{/* Gridlines only in bottom-left + upper-right — clear of the orbit */}

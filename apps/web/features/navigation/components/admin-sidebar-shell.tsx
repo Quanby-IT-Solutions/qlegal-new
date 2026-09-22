@@ -86,10 +86,13 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/intake": FileEditIcon,
 	"/admin/content-filter": Shield01FreeIcons,
 	"/admin/settings": Settings01FreeIcons,
+	"/admin/integration-api-keys": Settings01FreeIcons,
 	"/admin/sc-sync-monitor": Chart01Icon,
 	"/admin/identity-audit": Shield01FreeIcons,
 	"/audit-trails": BookOpen01Icon,
 	"/admin/compliance": Shield01FreeIcons,
+	"/admin/enb-access": BookOpen01Icon,
+	"/admin/ctc-requests": FileEditIcon,
 	"/admin/payments": CreditCardIcon,
 	"/admin/token-transactions": CreditCardIcon,
 	"/admin/token-allocations": Chart01Icon,
@@ -123,6 +126,7 @@ const adminNavGroups = [
 			"/admin/chatbot",
 			"/admin/content-filter",
 			"/admin/settings",
+			"/admin/integration-api-keys",
 		],
 	},
 	{
@@ -132,6 +136,8 @@ const adminNavGroups = [
 			"/admin/identity-audit",
 			"/audit-trails",
 			"/admin/compliance",
+			"/admin/enb-access",
+			"/admin/ctc-requests",
 		],
 	},
 	{
@@ -157,6 +163,8 @@ function roleLabel(role: SiteRole | null): string {
 			return "Super admin"
 		case "sub_org_admin":
 			return "Sub-org admin"
+		case "admin":
+			return "Electronic Notarial Admin"
 		default:
 			return "Admin"
 	}

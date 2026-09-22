@@ -31,13 +31,11 @@ function VerticalTagline({ className }: { className?: string }) {
 				<br />
 				Processes.
 				<br />
-				Greater
-				<br />
-				Possibilities.
+				Greater Possibilities.
 			</p>
 			<span
 				aria-hidden
-				className="ml-auto mt-2.5 block h-0.5 w-14 rounded-full bg-[var(--brand-red)]"
+				className="mt-2.5 ml-auto block h-0.5 w-14 rounded-full bg-[var(--brand-red)]"
 			/>
 		</div>
 	)
@@ -79,7 +77,7 @@ export function ForBusinesses() {
 				</div>
 			</div>
 
-			<div className="relative z-10 mx-auto grid max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] items-center gap-10 px-6 py-12 sm:px-10 sm:py-16 lg:min-h-[36rem] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-0 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32 lg:py-20 xl:min-h-[40rem]">
+			<div className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-6 pt-12 pb-0 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 sm:pt-16 lg:min-h-[36rem] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-0 lg:px-14 lg:py-20 xl:min-h-[40rem] xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
 				<MotionEffect
 					inView
 					fade
@@ -97,8 +95,8 @@ export function ForBusinesses() {
 						Notarization For A Faster Tomorrow.
 					</h2>
 					<p className="mt-4 max-w-lg text-base leading-relaxed text-[var(--brand-navy)]/80 sm:text-lg dark:text-white/75">
-						From individual documents to high-volume transactions, NotarioPH by QLegal gives organizations a
-						secure digital way to manage notarization.
+						From individual documents to high-volume transactions, NotarioPH by QLegal gives
+						organizations a secure digital way to manage notarization.
 					</p>
 
 					<ul className="mt-8 grid list-none gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0">
@@ -134,31 +132,26 @@ export function ForBusinesses() {
 						)}
 					>
 						Explore Business Solutions
-						<HugeiconsIcon
-							icon={ArrowRight01Icon}
-							strokeWidth={2}
-							className="size-4"
-							aria-hidden
-						/>
+						<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-4" aria-hidden />
 					</Link>
 				</MotionEffect>
 
-				{/* Mobile / tablet visual */}
+				{/* Mobile / tablet visual — full-bleed skyline with soft top fade into content */}
 				<MotionEffect
 					inView
 					fade
 					slide={{ direction: "up", offset: 22 }}
 					delay={0.08}
 					transition={{ duration: 0.5, ease: "easeOut" }}
-					className="relative min-h-[22rem] w-full overflow-hidden rounded-2xl sm:min-h-[26rem] lg:hidden"
+					className="relative -mx-6 min-h-[22rem] w-[calc(100%+3rem)] overflow-hidden sm:-mx-10 sm:min-h-[26rem] sm:w-[calc(100%+5rem)] lg:hidden"
 				>
 					<div
-						className="absolute inset-0 opacity-70"
+						className="absolute inset-0 opacity-80 dark:opacity-55"
 						style={{
 							WebkitMaskImage:
-								"linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.4) 16%, #000 48%)",
+								"linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.35) 12%, rgba(0,0,0,0.85) 32%, #000 48%)",
 							maskImage:
-								"linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.4) 16%, #000 48%)",
+								"linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.35) 12%, rgba(0,0,0,0.85) 32%, #000 48%)",
 						}}
 					>
 						<Image
@@ -167,10 +160,10 @@ export function ForBusinesses() {
 							fill
 							priority={false}
 							sizes="100vw"
-							className="object-cover object-center"
+							className="object-cover object-[center_35%]"
 						/>
 					</div>
-					<div className="absolute top-5 right-4 z-[1] sm:top-8 sm:right-8">
+					<div className="absolute top-6 right-5 z-[1] sm:top-8 sm:right-8">
 						<VerticalTagline />
 					</div>
 				</MotionEffect>

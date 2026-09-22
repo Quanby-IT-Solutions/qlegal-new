@@ -1,18 +1,22 @@
 import * as React from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
 	EnpDocumentTypeOverview,
 	MaintenanceWindow,
 	SessionBootstrap,
+	SwitchWorkspace,
 	UserProfile,
 } from "@repo/contracts"
 
-import { orpc } from "@/services/orpc/client"
+import { orpc, orpcClient } from "@/services/orpc/client"
+import { emitPresencePing } from "@/services/ws/ws-client"
 import { authProfileShouldPreferIncoming } from "@/features/dashboard/lib/auth-profile-cache"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- imperative client for typed mutation inputs
+const rpc = orpcClient as any
 
 export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
 	const queryClient = useQueryClient()
@@ -44,6 +48,33 @@ export function useSessionBootstrapQuery(initialBootstrap?: SessionBootstrap | n
 		...(initialBootstrap !== null && initialBootstrap !== undefined
 			? { initialData: initialBootstrap }
 			: {}),
+	})
+}
+
+export function useSwitchWorkspaceMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: SwitchWorkspace) =>
+			rpc.authProfile.switchWorkspace(input) as Promise<UserProfile>,
+		onSuccess: (profile: UserProfile) => {
+			const meKey = api.authProfile.me.queryOptions({}).queryKey as unknown[]
+			const bootstrapKey = api.authProfile.bootstrap.queryOptions({}).queryKey as unknown[]
+			queryClient.setQueryData(meKey, profile)
+			queryClient.setQueryData(bootstrapKey, (prev: SessionBootstrap | undefined) =>
+				prev
+					? {
+							...prev,
+							activeContext: profile.activeContext,
+							availableContexts: profile.availableContexts,
+							firmBranding: profile.firmBranding,
+						}
+					: prev
+			)
+			// Notarize / Appointments lists are workspace-scoped — drop stale caches.
+			void queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+			emitPresencePing()
+		},
 	})
 }
 

@@ -8,8 +8,19 @@ type ReassignmentDisplay = {
 }
 
 export function secretaryReassignmentDisplay(
-	row: Pick<SecretaryCancelledAppointment, "activeReassignmentProposal">
+	row: Pick<SecretaryCancelledAppointment, "activeReassignmentProposal"> & {
+		reassignmentClosedAt?: string | null
+	}
 ): ReassignmentDisplay {
+	if (row.reassignmentClosedAt) {
+		return {
+			assigned: true,
+			enpName: null,
+			label: "Cancelled completely",
+			badgeVariant: "outline",
+		}
+	}
+
 	const proposal = row.activeReassignmentProposal
 	if (!proposal) {
 		return {

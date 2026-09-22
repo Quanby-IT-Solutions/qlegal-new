@@ -72,7 +72,7 @@ function formatDate(value: string | null): string {
 	return new Date(value).toLocaleString()
 }
 
-function waitingOnHyperverge(status: AdminIdentityAudit["status"]): boolean {
+function waitingOnKycReview(status: AdminIdentityAudit["status"]): boolean {
 	return status === "needs_review" || status === "pending" || status === "in_progress"
 }
 
@@ -97,7 +97,7 @@ export function AdminIdentityAuditContent() {
 
 	const filtered = React.useMemo(() => {
 		return audits.filter(entry => {
-			if (queue === "waiting" && !waitingOnHyperverge(entry.status)) return false
+			if (queue === "waiting" && !waitingOnKycReview(entry.status)) return false
 			if (statusFilter !== "all" && entry.status !== statusFilter) return false
 			return matchesSearch(entry, searchQuery)
 		})
@@ -116,7 +116,7 @@ export function AdminIdentityAuditContent() {
 
 	React.useEffect(() => {
 		if (queue !== "waiting") return
-		if (statusFilter === "all" || waitingOnHyperverge(statusFilter)) return
+		if (statusFilter === "all" || waitingOnKycReview(statusFilter)) return
 		setStatusFilter("all")
 	}, [queue, statusFilter])
 
@@ -136,20 +136,19 @@ export function AdminIdentityAuditContent() {
 					<div className="space-y-1.5">
 						<CardTitle>KYC</CardTitle>
 						<CardDescription>
-							Decide pending cases in HyperVerge. QLegal updates after HyperVerge records the
-							result.
+							Review pending KYC cases. Status updates after verification is recorded.
 						</CardDescription>
 					</div>
 					<Tabs value={queue} onValueChange={value => setQueue(value as QueueFilter)}>
 						<TabsList>
-							<TabsTrigger value="waiting">Waiting on HyperVerge</TabsTrigger>
+							<TabsTrigger value="waiting">Awaiting review</TabsTrigger>
 							<TabsTrigger value="all">All</TabsTrigger>
 						</TabsList>
 					</Tabs>
 				</div>
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
 					<Input
-						placeholder="Search name, email, or HyperVerge ID…"
+						placeholder="Search name, email, or KYC ID…"
 						value={search}
 						onChange={e => setSearch(e.target.value)}
 						className="max-w-sm"
@@ -190,7 +189,7 @@ export function AdminIdentityAuditContent() {
 									<TableRow>
 										<TableHead>User</TableHead>
 										<TableHead>Email</TableHead>
-										<TableHead>HyperVerge ID</TableHead>
+										<TableHead>KYC ID</TableHead>
 										<TableHead>Document</TableHead>
 										<TableHead>Status</TableHead>
 										<TableHead>Submitted</TableHead>
@@ -202,7 +201,7 @@ export function AdminIdentityAuditContent() {
 										<TableRow>
 											<TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
 												{queue === "waiting" && !searchQuery && statusFilter === "all"
-													? "No KYC cases waiting on HyperVerge."
+													? "No KYC cases awaiting review."
 													: "No KYC records match the current filters."}
 											</TableCell>
 										</TableRow>

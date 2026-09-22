@@ -81,11 +81,15 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: false,
+		accountRoleBadge: "client",
 		ibpDate: null,
 		ibpNumber: null,
 		id: "user-1",
 		identityLastExpiredAt: null,
 		identityStatus: "unverified",
+		dailyLivenessRequired: false,
+		dailyLivenessComplete: true,
+		dailyLivenessValidForDate: null,
 		identityVerificationValidityDays: 365,
 		lmsCertificationEnabled: false,
 		commissionApplicationsModuleEnabled: false,
@@ -118,6 +122,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		updatedAt: "2026-01-01T00:00:00.000Z",
 		...profileOverrides,
 		firmBranding,
+		activeContext: "personal" as const,
+		availableContexts: { personal: true, firm: null },
 	}
 }
 

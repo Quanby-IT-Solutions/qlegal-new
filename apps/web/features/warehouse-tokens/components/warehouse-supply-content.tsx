@@ -148,7 +148,9 @@ export function WarehouseSupplyContent() {
 										{
 											onSuccess: () => {
 												setSupplyAmount("")
-												toast.success(`Supplied ${formatTokens(tokens)} tokens to NotarioPH by QLegal`)
+												toast.success(
+													`Supplied ${formatTokens(tokens)} tokens to NotarioPH by QLegal`
+												)
 											},
 											onError: error => toast.error(getOrpcMutationErrorMessage(error)),
 										}
@@ -209,7 +211,8 @@ export function WarehouseSupplyContent() {
 															approveM.mutate(
 																{ requestId: row.id },
 																{
-																	onSuccess: () => toast.success("Tokens supplied to NotarioPH by QLegal"),
+																	onSuccess: () =>
+																		toast.success("Tokens supplied to NotarioPH by QLegal"),
 																	onError: error => toast.error(getOrpcMutationErrorMessage(error)),
 																}
 															)

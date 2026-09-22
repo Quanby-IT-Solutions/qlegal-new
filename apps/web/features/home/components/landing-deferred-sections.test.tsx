@@ -24,7 +24,9 @@ vi.mock("@/features/home/network-section", () => ({
 vi.mock("@/features/home/enp-practice", () => ({
 	EnpPractice: () => <section data-testid="enp-practice" id="enp-practice" />,
 }))
-vi.mock("@/features/home/footer", () => ({ Footer: () => <footer data-testid="footer" id="contact" /> }))
+vi.mock("@/features/home/footer", () => ({
+	Footer: () => <footer data-testid="footer" id="contact" />,
+}))
 
 describe("LandingDeferredSections", () => {
 	it("renders landing hash targets", () => {

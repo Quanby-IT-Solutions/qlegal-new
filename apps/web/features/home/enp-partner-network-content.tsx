@@ -399,9 +399,9 @@ export function EnpPartnerNetworkContent() {
 						Application Form for Electronic Notary Public Partners
 					</h1>
 					<p className="text-foreground/80 text-justify text-sm leading-relaxed sm:text-base">
-						Thank you for your interest in joining the NotarioPH by QLegal ENP Partner Network. Complete the{" "}
-						{TOTAL_STEPS} short steps below. All applications are subject to verification,
-						accreditation, and compliance with applicable Supreme Court rules.
+						Thank you for your interest in joining the NotarioPH by QLegal ENP Partner Network.
+						Complete the {TOTAL_STEPS} short steps below. All applications are subject to
+						verification, accreditation, and compliance with applicable Supreme Court rules.
 					</p>
 				</header>
 
@@ -651,8 +651,9 @@ export function EnpPartnerNetworkContent() {
 									<li>
 										I understand that submission of this application does not automatically
 										constitute accreditation or appointment as a NotarioPH by QLegal ENP Partner. My
-										application is subject to verification, qualification, and approval by NotarioPH by QLegal
-										and compliance with applicable laws, regulations, and Supreme Court rules.
+										application is subject to verification, qualification, and approval by NotarioPH
+										by QLegal and compliance with applicable laws, regulations, and Supreme Court
+										rules.
 									</li>
 									<li>
 										I agree to comply with the applicable requirements, standards, policies,
@@ -660,9 +661,9 @@ export function EnpPartnerNetworkContent() {
 										requirements governing the NotarioPH by QLegal ENP Partner Network.
 									</li>
 									<li>
-										I authorize NotarioPH by QLegal to verify the information and documents submitted in
-										connection with this application for purposes of accreditation, onboarding, and
-										compliance.
+										I authorize NotarioPH by QLegal to verify the information and documents
+										submitted in connection with this application for purposes of accreditation,
+										onboarding, and compliance.
 									</li>
 								</ul>
 								<div className="grid gap-4 sm:grid-cols-2">

@@ -55,7 +55,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "Quanby Tokens shall be deducted only upon the successful completion or successful processing of the applicable Platform function or transaction for which the Tokens are allocated, as recorded by the QLegal Platform.",
+		text: "Quanby Tokens shall be deducted upon successful completion of a notarization session (or other designated Platform charge) as recorded by the QLegal Platform. For notarization sessions, consumption is one (1) Quanby Token per registered signer in the session, including the ENP.",
 	},
 	{
 		type: "p",
@@ -68,20 +68,10 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	{
 		type: "ul",
 		items: [
-			"Principal KYC verification;",
-			"Principal liveness verification;",
-			"Witness KYC verification;",
-			"Witness liveness verification;",
-			"ENP KYC verification;",
-			"ENP liveness verification;",
-			"REN recorded Live Session;",
-			"electronic signature or signing services;",
-			"document processing;",
-			"blockchain or document-integrity security;",
-			"secure document storage;",
-			"transaction communications;",
-			"authentication or verification services; and",
-			"other designated QLegal Platform functions expressly identified in the applicable Commercial Schedule.",
+			"notarization session fees at one (1) Quanby Token per registered signer (including the ENP);",
+			"ENP identity verification (KYC) onboarding;",
+			"registry / secure document storage upgrades;",
+			"and other designated QLegal Platform charges expressly identified in the applicable Commercial Schedule.",
 		],
 	},
 	{
@@ -190,7 +180,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "For example, where an IEN transaction successfully completes the applicable Principal KYC, Principal liveness verification, ENP KYC, ENP liveness verification, electronic signing, document processing, and blockchain/document-integrity security functions, the applicable Quanby Tokens for those successfully completed Platform functions shall be deducted from the ENP's or Partner's prepaid Token balance in accordance with the applicable Token Schedule.",
+		text: "For example, where an IEN or REN notarization session successfully completes with three registered signers (ENP, principal, and one witness), three (3) Quanby Tokens shall be deducted from the ENP's or Partner's prepaid Token balance — one Token per signer — in accordance with the applicable Token Schedule. When the client and/or ENP opts into session recording on a REN appointment, one (1) additional Token is charged per opt-in. Session length does not increase this session charge.",
 	},
 	{
 		type: "p",
@@ -610,25 +600,15 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "The Quanby Tokens may be consumed for designated QLegal Platform functions, including, where applicable:",
+		text: "The Quanby Tokens may be consumed for designated QLegal Platform charges, including, where applicable:",
 	},
 	{
 		type: "ul",
 		items: [
-			"Principal KYC;",
-			"Principal liveness verification;",
-			"Witness KYC;",
-			"Witness liveness verification;",
-			"ENP KYC;",
-			"ENP liveness verification;",
-			"REN recorded Live Session;",
-			"electronic signing;",
-			"document processing;",
-			"blockchain/document-integrity security;",
-			"secure document storage;",
-			"transaction processing;",
-			"communications; and",
-			"other Platform functions designated by QLegal.",
+			"notarization sessions at one (1) Quanby Token per registered signer (including the ENP);",
+			"ENP identity verification (KYC);",
+			"registry / secure document storage upgrades; and",
+			"other Platform charges designated by QLegal.",
 		],
 	},
 	{

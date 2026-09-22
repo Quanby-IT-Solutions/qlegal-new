@@ -36,16 +36,22 @@ import {
 	GetBookingQuotePaymentStatusInputSchema,
 	GetClientCancelPreviewInputSchema,
 	GetMeetingPaymentStatusInputSchema,
+	GetMyEnpAvailabilityInputSchema,
+	GetMyEnpAvailabilityResultSchema,
 	GetSigningScreenShareStatusSchema,
 	LinkMeetingDocumentInputSchema,
 	LinkMeetingRecordingInputSchema,
 	ListAppointmentsInputSchema,
+	ListEnpOpenSlotsInputSchema,
+	ListEnpOpenSlotsResultSchema,
 	ListPendingPrincipalIenQuicksignResponseSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingPaymentBrandsSchema,
 	MeetingPaymentStatusSchema,
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
+	RescheduleIenSignerSlotsSchema,
+	RescheduleRenSignerSlotsSchema,
 	ResolveBookingInviteInputSchema,
 	ResolvedBookingInviteSchema,
 	RotateBookingInviteResponseSchema,
@@ -53,6 +59,8 @@ import {
 	SigningScreenShareStatusSchema,
 	UpdateAppointmentStatusSchema,
 	UpdateMeetingDocumentFeeInputSchema,
+	UpdateMyEnpAvailabilityResultSchema,
+	UpdateMyEnpAvailabilitySchema,
 	VisaSrcCheckoutInputSchema,
 	VisaSrcCheckoutResultSchema,
 	VisaSrcCompleteValidationInputSchema,
@@ -77,6 +85,36 @@ export const appointmentsContract = {
 		})
 		.input(DirectorySearchSchema)
 		.output(z.array(NotaryDirectoryEntrySchema)),
+
+	listEnpOpenSlots: oc
+		.route({
+			method: "GET",
+			path: "/appointments/enp-open-slots",
+			summary: "List open booking slots for a same-firm ENP (firm clients)",
+			tags: ["Appointments"],
+		})
+		.input(ListEnpOpenSlotsInputSchema)
+		.output(ListEnpOpenSlotsResultSchema),
+
+	getMyEnpAvailability: oc
+		.route({
+			method: "GET",
+			path: "/appointments/my-enp-availability",
+			summary: "Get the signed-in ENP open availability for a date range",
+			tags: ["Appointments"],
+		})
+		.input(GetMyEnpAvailabilityInputSchema)
+		.output(GetMyEnpAvailabilityResultSchema),
+
+	updateMyEnpAvailability: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/my-enp-availability",
+			summary: "Save open availability days for the signed-in ENP",
+			tags: ["Appointments"],
+		})
+		.input(UpdateMyEnpAvailabilitySchema)
+		.output(UpdateMyEnpAvailabilityResultSchema),
 
 	resolveBookingInvite: oc
 		.route({
@@ -315,6 +353,26 @@ export const appointmentsContract = {
 			tags: ["Appointments"],
 		})
 		.input(UpdateAppointmentStatusSchema)
+		.output(AppointmentSchema),
+
+	rescheduleIenSignerSlots: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/ien-signer-slots",
+			summary: "ENP reschedules per-signer IEN signing windows (QuickSign in-person)",
+			tags: ["Appointments"],
+		})
+		.input(RescheduleIenSignerSlotsSchema)
+		.output(AppointmentSchema),
+
+	rescheduleRenSignerSlots: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/ren-signer-slots",
+			summary: "ENP reschedules Client/Witness meeting times on a REN appointment",
+			tags: ["Appointments"],
+		})
+		.input(RescheduleRenSignerSlotsSchema)
 		.output(AppointmentSchema),
 
 	sendBookingQuote: oc

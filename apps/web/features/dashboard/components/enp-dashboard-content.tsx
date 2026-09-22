@@ -78,6 +78,10 @@ import {
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
 import { isLmsOnboardingEnabled } from "@/features/onboarding/lib/lms-onboarding-enabled"
+import {
+	accountRoleBadgeLabel,
+	resolveProfileAccountRoleBadge,
+} from "@/features/profile/lib/account-role-badge"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { ClientTokenBalanceBanner } from "@/features/tokens/components/client-token-balance-banner"
 
@@ -116,19 +120,24 @@ function MaintenanceNoticesBanner({ notices }: { notices: MaintenanceWindow[] })
 
 type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 
-function roleDisplayLabel(role: UserProfile["role"]): string {
-	switch (role) {
-		case "enp":
-			return "ENP"
-		case "client":
-			return "Principal"
-		case "admin":
-			return "Administrator"
-		case "sub_org_admin":
-			return "Organization admin"
-		default:
-			return "User"
+function roleDisplayLabel(
+	profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">
+): string {
+	if (
+		profile.role === "admin" ||
+		profile.role === "super_admin" ||
+		profile.role === "sub_org_admin"
+	) {
+		switch (profile.role) {
+			case "admin":
+				return "Administrator"
+			case "sub_org_admin":
+				return "Organization admin"
+			default:
+				return "User"
+		}
 	}
+	return accountRoleBadgeLabel(resolveProfileAccountRoleBadge(profile))
 }
 
 function roleIcon(role: UserProfile["role"]): HugeIcon {
@@ -537,7 +546,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 					certTone={certTone}
 					kycTone={kycTone}
 					scTone={scTone}
-					roleLabel={roleDisplayLabel(profile.role)}
+					roleLabel={roleDisplayLabel(profile)}
 					organizationName={profile.subOrgName}
 					icons={{
 						onboarding: TaskDoneFreeIcons,

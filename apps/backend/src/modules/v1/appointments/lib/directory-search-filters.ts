@@ -1,4 +1,4 @@
-import { and, eq, ilike, isNull, lte, sql, type SQL } from "drizzle-orm"
+import { and, eq, ilike, isNull, lte, or, sql, type SQL } from "drizzle-orm"
 
 import type { DirectorySearchInput } from "@repo/contracts"
 import { enpProfiles, subOrgs, users } from "@repo/db/schema"
@@ -16,10 +16,13 @@ export function resolveDirectoryFirmAudience(
 
 export function buildDirectoryFirmScopeClause(audience: DirectoryFirmAudience): SQL {
 	if (audience.mode === "firm") {
+		// Dual membership (firm_sub_org_id) or legacy ENP still sitting on the firm org.
 		return (
 			and(
-				eq(enpProfiles.subOrgId, audience.subOrgId),
-				eq(subOrgs.kind, "firm"),
+				or(
+					eq(enpProfiles.firmSubOrgId, audience.subOrgId),
+					and(eq(enpProfiles.subOrgId, audience.subOrgId), eq(subOrgs.kind, "firm"))
+				),
 				isNull(subOrgs.deletedAt)
 			) ?? sql`true`
 		)
@@ -35,10 +38,29 @@ export function buildDirectorySearchSessionModeFilter(sessionMode: string): SQL 
 	return sql`(${enpProfiles.directoryOfferedModes} @> ARRAY[${sessionMode}]::text[])`
 }
 
+/**
+ * Lawyer directory: certified ENP applicants who cannot notarize yet —
+ * missing Roll Number / NPN, or expired / SC-blocked commission.
+ * Mirrors `resolveAccountRoleBadge` → `"lawyer"`.
+ */
+export function buildDirectoryLawyerOnlyFilter(): SQL {
+	return sql`(
+		coalesce(nullif(btrim(${enpProfiles.rollNo}), ''), null) is null
+		or coalesce(nullif(btrim(${enpProfiles.npnCommissionNo}), ''), null) is null
+		or ${enpProfiles.commissionValidUntil} is null
+		or ${enpProfiles.commissionValidUntil} < now()
+		or lower(coalesce(${enpProfiles.scCommissionStatus}, '')) in (
+			'inactive', 'cancelled', 'canceled', 'revoked', 'disqualified', 'suspended', 'unknown'
+		)
+	)`
+}
+
 export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL[] {
 	const conditions: SQL[] = [
 		eq(enpProfiles.certificateStatus, "certified"),
 		isNull(users.deletedAt),
+		/** Client "Find a Lawyer" lists consultation-capable lawyers, not commissioned ENPs. */
+		buildDirectoryLawyerOnlyFilter(),
 	]
 
 	if (input.city?.trim()) {

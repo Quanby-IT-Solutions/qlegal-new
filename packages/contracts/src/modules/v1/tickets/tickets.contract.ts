@@ -2,9 +2,13 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	CreateMyTicketSchema,
 	CreateTicketSchema,
 	ListMyTicketsInputSchema,
 	ListMyTicketsResultSchema,
+	MyTicketDetailSchema,
+	TicketAnalyticsInputSchema,
+	TicketAnalyticsMineResultSchema,
 	TicketIdSchema,
 	TicketSchema,
 } from "./tickets.schema.js"
@@ -35,6 +39,17 @@ export const ticketContract = {
 		.input(ListMyTicketsInputSchema)
 		.output(ListMyTicketsResultSchema),
 
+	analyticsMine: oc
+		.route({
+			method: "GET",
+			path: "/tickets/mine/analytics",
+			summary: "Get my support ticket analytics",
+			description: "Summarize support tickets submitted by the authenticated user",
+			tags: ["Tickets"],
+		})
+		.input(TicketAnalyticsInputSchema)
+		.output(TicketAnalyticsMineResultSchema),
+
 	getMine: oc
 		.route({
 			method: "GET",
@@ -44,7 +59,7 @@ export const ticketContract = {
 			tags: ["Tickets"],
 		})
 		.input(TicketIdSchema)
-		.output(TicketSchema),
+		.output(MyTicketDetailSchema),
 
 	submitMine: oc
 		.route({
@@ -54,7 +69,7 @@ export const ticketContract = {
 			description: "Submit a support ticket for the authenticated user",
 			tags: ["Tickets"],
 		})
-		.input(CreateTicketSchema)
+		.input(CreateMyTicketSchema)
 		.output(TicketSchema),
 
 	/**

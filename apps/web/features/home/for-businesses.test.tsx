@@ -8,7 +8,9 @@ describe("ForBusinesses", () => {
 		render(<ForBusinesses />)
 
 		expect(document.querySelector("#for-businesses")).toBeTruthy()
-		expect(screen.getByRole("heading", { name: /notarization for a faster tomorrow/i })).toBeTruthy()
+		expect(
+			screen.getByRole("heading", { name: /notarization for a faster tomorrow/i })
+		).toBeTruthy()
 		expect(screen.getByRole("link", { name: /explore business solutions/i })).toHaveAttribute(
 			"href",
 			"/register/business"

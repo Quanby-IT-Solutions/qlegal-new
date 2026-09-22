@@ -30,7 +30,8 @@ const paths = [
 		id: "explore-enps" as const,
 		icon: Briefcase01Icon,
 		title: "I'm an Electronic Notary Public / Lawyer",
-		description: "Take your notarial practice online and connect with clients through NotarioPH by QLegal.",
+		description:
+			"Take your notarial practice online and connect with clients through NotarioPH by QLegal.",
 		cta: "Explore for ENPs",
 		href: "/enp-commission-application" as Route,
 		tone: "rose" as const,
@@ -67,7 +68,7 @@ export function HelpPaths({
 			className="border-t border-[var(--brand-navy)]/8 py-12 sm:py-16 lg:py-20 dark:border-white/8"
 			aria-labelledby="help-paths-title"
 		>
-			<div className="mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
+			<div className="mx-auto max-w-7xl px-6 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
 				<MotionEffect
 					inView
 					fade
@@ -123,15 +124,15 @@ export function HelpPaths({
 										<p className="mt-3 min-h-[3.5lh] flex-1 text-sm leading-relaxed text-[var(--brand-navy)]/75 dark:text-white/70">
 											{path.description}
 										</p>
-										<div className="mt-auto w-full max-w-xs pt-8">
+										<div className="mt-auto w-full max-w-xs pt-4">
 											<Link
 												href={href}
 												className={cn(
 													buttonVariants({
 														variant: path.ctaVariant === "solid" ? "default" : "outline",
-														size: "default",
+														size: "lg",
 													}),
-													"w-full justify-center",
+													"h-12 w-full justify-center gap-2 px-5 text-base font-semibold sm:h-14 sm:text-[1.05rem]",
 													path.ctaVariant === "solid"
 														? "bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90 dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90"
 														: "border-[var(--brand-navy)]/30 bg-white text-[var(--brand-navy)] hover:bg-white/90 dark:border-white/25 dark:bg-transparent dark:text-white dark:hover:bg-white/5"
@@ -141,7 +142,7 @@ export function HelpPaths({
 												<HugeiconsIcon
 													icon={ArrowRight01Icon}
 													strokeWidth={2}
-													className="size-4"
+													className="size-5"
 													aria-hidden
 												/>
 											</Link>

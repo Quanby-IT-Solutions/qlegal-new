@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
+
 // import type { Route } from "next"
 // import Link from "next/link"
 
@@ -15,6 +16,7 @@ import { PageHeader } from "@/core/components/page-header"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { AppointmentsUploadsRedirect } from "@/features/appointments/components/appointments-uploads-redirect"
 import { NotarizationHubContent } from "@/features/appointments/components/notarization-hub-content"
+
 // import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {

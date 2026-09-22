@@ -32,7 +32,7 @@ export const clientDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.pen,
-			title: "Notarize",
+			title: "Upload",
 			content:
 				"Start a new notarization here. Upload documents, review quotes, and open the Appointments tab to view, join, and track your sessions.",
 			selector: `#${tourAnchors.bookNotarizationNav}`,
@@ -48,7 +48,7 @@ export const clientDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.signature,
-			title: "Registry",
+			title: "Notarized",
 			content:
 				"Find and download your finished, notarized documents along with their certificates once signing is complete.",
 			selector: `#${tourAnchors.sidebarSigned}`,
@@ -64,7 +64,7 @@ export const clientDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.chat,
-			title: "Messages",
+			title: "QChat",
 			content:
 				"Chat directly with your notary to ask questions and follow up on documents. Unread messages show a badge on this item.",
 			selector: `#${tourAnchors.sidebarMessages}`,

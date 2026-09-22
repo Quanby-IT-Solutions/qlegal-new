@@ -3,17 +3,22 @@ import { oc } from "@orpc/contract"
 import {
 	ApproveSubOrgTokenAllocationInputSchema,
 	CreateEnpTokenGrantRequestInputSchema,
+	CreateSubOrgRestockPurchaseInputSchema,
+	CreateSubOrgRestockPurchaseResultSchema,
 	CreateSubOrgTokenAllocationInputSchema,
 	CreditSubOrgTokensInputSchema,
 	CreditSubOrgTokensResultSchema,
 	DecideEnpTokenGrantInputSchema,
 	DirectEnpTokenGrantInputSchema,
 	EnpTokenGrantRequestSchema,
+	GetSubOrgRestockPurchaseStatusInputSchema,
 	ListEnpTokenGrantRequestsResultSchema,
 	ListSubOrgTokenAllocationsInputSchema,
 	ListSubOrgTokenAllocationsResultSchema,
 	ListSubOrgTokenMembersResultSchema,
 	RejectSubOrgTokenAllocationInputSchema,
+	SubOrgRestockPaymentBrandsSchema,
+	SubOrgRestockPurchaseStatusSchema,
 	SubOrgTokenAllocationRequestSchema,
 	SubOrgTokenGrantResultSchema,
 	SubOrgTokenPoolSchema,
@@ -75,11 +80,40 @@ export const subOrgTokensContract = {
 			method: "POST",
 			path: "/sub-org-tokens/allocations",
 			summary:
-				"Deprecated: firm admins no longer request tokens in-app (use bank transfer + superadmin credit)",
+				"Deprecated: firm admins no longer request tokens in-app (use bank transfer or AltPayNet restock)",
 			tags: ["Sub-org Tokens"],
 		})
 		.input(CreateSubOrgTokenAllocationInputSchema)
 		.output(SubOrgTokenAllocationRequestSchema),
+
+	listRestockPaymentBrands: oc
+		.route({
+			method: "GET",
+			path: "/sub-org-tokens/restock/payment-brands",
+			summary: "List AltPayNet TLPE brands for firm inventory restock",
+			tags: ["Sub-org Tokens"],
+		})
+		.output(SubOrgRestockPaymentBrandsSchema),
+
+	createRestockPurchase: oc
+		.route({
+			method: "POST",
+			path: "/sub-org-tokens/restock/purchase",
+			summary: "Start AltPayNet checkout to restock firm Qredit inventory",
+			tags: ["Sub-org Tokens"],
+		})
+		.input(CreateSubOrgRestockPurchaseInputSchema)
+		.output(CreateSubOrgRestockPurchaseResultSchema),
+
+	getRestockPurchaseStatus: oc
+		.route({
+			method: "GET",
+			path: "/sub-org-tokens/restock/purchase/{paymentIntentId}",
+			summary: "Get firm restock payment status (optional TLPE sync)",
+			tags: ["Sub-org Tokens"],
+		})
+		.input(GetSubOrgRestockPurchaseStatusInputSchema)
+		.output(SubOrgRestockPurchaseStatusSchema),
 
 	listGrantQueue: oc
 		.route({

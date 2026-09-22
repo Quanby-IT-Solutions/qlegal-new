@@ -49,13 +49,7 @@ const partners = [
 	},
 ] as const
 
-function PartnerCard({
-	partner,
-	index,
-}: {
-	partner: (typeof partners)[number]
-	index: number
-}) {
+function PartnerCard({ partner, index }: { partner: (typeof partners)[number]; index: number }) {
 	return (
 		<MotionEffect
 			inView
@@ -99,7 +93,7 @@ export function TrustedBy() {
 			className="bg-muted/25 relative overflow-x-clip border-y border-[var(--brand-navy)]/10 py-12 sm:py-16 dark:border-white/10"
 			aria-labelledby="partners-title"
 		>
-			<div className="mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
+			<div className="mx-auto max-w-7xl px-6 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
 				<MotionEffect
 					inView
 					fade

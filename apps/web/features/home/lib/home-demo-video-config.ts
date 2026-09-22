@@ -3,7 +3,7 @@ import { env } from "@/env"
 /** Optional YouTube override for the landing demo. Leave empty to use Mux. */
 export const YOUTUBE_DEMO_ID = ""
 
-export const MUX_ACCENT = "#8b30ec"
+export const MUX_ACCENT = "#2f6bff"
 
 /** Public Mux Playback ID (override with NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID). */
 export const DEFAULT_MUX_PLAYBACK_ID = "3s00E6D52qpBKKjtP02kEGrnKeVRfYTCCVx6qQwDDJwSo"

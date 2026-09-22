@@ -30,6 +30,7 @@ const PROFILE_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 2_500 : 8_000
 /**
  * Loads the current user profile on the server (RSC) using the browser Cookie header.
  * Deduped per request via React.cache — site layout previously hit `/profile/me` 3×.
+ * Prefer bootstrap in layouts; only call this where full profile fields are required.
  */
 export const loadDashboardProfile = cache(async (): Promise<UserProfile | null> => {
 	const cookie = await getCookieHeader()

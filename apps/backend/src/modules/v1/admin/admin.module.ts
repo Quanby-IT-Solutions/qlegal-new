@@ -5,6 +5,7 @@ import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { AuthProfileModule } from "../auth-profile/auth-profile.module"
 import { ChatbotModule } from "../chatbot/chatbot.module"
 import { DoconchainInviteModule } from "../doconchain-invite/doconchain-invite.module"
+import { ExternalApiModule } from "../external-api/external-api.module"
 import { FirmClientInviteModule } from "../firm-client-invite/firm-client-invite.module"
 import { PaymentsModule } from "../payments/payments.module"
 import { WalletModule } from "../wallet/wallet.module"
@@ -19,6 +20,7 @@ import { AdminService } from "./admin.service"
 		DoconchainInviteModule,
 		FirmClientInviteModule,
 		AuthProfileModule,
+		ExternalApiModule,
 	],
 	controllers: [AdminController],
 	providers: [AdminService, emailAdapterProvider],

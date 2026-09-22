@@ -32,6 +32,7 @@ jest.mock("@repo/db/schema", () => {
 		enpProfiles: table,
 		hypervergeTransactions: table,
 		livenessValidations: table,
+		dailyLivenessValidations: table,
 		sessionRoomGuests: table,
 		sessionRooms: table,
 		subOrgs: table,
@@ -54,6 +55,10 @@ jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => (
 
 jest.mock("@/modules/v1/sessions/lib/is-dev-session-liveness-bypass", () => ({
 	isDevSessionLivenessBypass: jest.fn().mockResolvedValue(false),
+}))
+
+jest.mock("@/modules/v1/sessions/lib/is-ien-quicksign-witness", () => ({
+	isIenQuicksignWitnessOnAppointment: jest.fn().mockResolvedValue(false),
 }))
 
 jest.mock("@/services/hyperverge/hyperverge-liveness.service", () => ({

@@ -30,6 +30,7 @@ export const metadata: Metadata = {
 
 export default async function BookAppointmentsPage() {
 	const initialProfile = await loadSessionBootstrap()
+	const bootstrapUnavailable = initialProfile === null
 	const moduleEnabled = initialProfile?.notarizeModuleEnabled === true
 
 	return (
@@ -39,10 +40,12 @@ export default async function BookAppointmentsPage() {
 				description={
 					moduleEnabled
 						? "Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN), in-person (IEN), or hybrid review — your notary validates the document and either sends a quote for a video session or approves it for an IEN session."
-						: "Notarization is temporarily paused on this platform."
+						: bootstrapUnavailable
+							? "We could not confirm notarization availability. Please try again."
+							: "Notarization is temporarily paused on this platform."
 				}
 				actions={
-					moduleEnabled ? undefined : (
+					moduleEnabled || bootstrapUnavailable ? undefined : (
 						<Link
 							href={"/dashboard" as Route}
 							className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -56,6 +59,24 @@ export default async function BookAppointmentsPage() {
 				<Suspense fallback={<BookNotarizationSkeleton />}>
 					<BookNotarizationContent />
 				</Suspense>
+			) : bootstrapUnavailable ? (
+				<Card>
+					<CardHeader>
+						<CardTitle>Notarization status unavailable</CardTitle>
+						<CardDescription>
+							We could not load your session status. This can happen if the profile service is slow
+							or temporarily unreachable.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="flex flex-wrap gap-2">
+						<a href="/book-appointments" className={buttonVariants({ variant: "default" })}>
+							Try again
+						</a>
+						<Link href={"/dashboard" as Route} className={buttonVariants({ variant: "outline" })}>
+							Return to dashboard
+						</Link>
+					</CardContent>
+				</Card>
 			) : (
 				<Card>
 					<CardHeader>

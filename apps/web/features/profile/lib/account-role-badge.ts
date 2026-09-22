@@ -1,0 +1,71 @@
+import type { AccountRoleBadge } from "@repo/contracts"
+
+/** Short UI label for the Client / Lawyer / ENP account badge. */
+export function accountRoleBadgeLabel(badge: AccountRoleBadge): string {
+	switch (badge) {
+		case "enp":
+			return "ENP"
+		case "lawyer":
+			return "Lawyer"
+		case "client":
+			return "Client"
+	}
+}
+
+/** Longer settings / profile copy for the account badge. */
+export function accountRoleBadgeLongLabel(badge: AccountRoleBadge): string {
+	switch (badge) {
+		case "enp":
+			return "Electronic Notary Public"
+		case "lawyer":
+			return "Lawyer"
+		case "client":
+			return "Client"
+	}
+}
+
+/**
+ * Prefer API `accountRoleBadge` when present; fall back for stale cached payloads.
+ * Lawyer = applied as ENP but cannot notarize (missing Roll/NPN or blocked commission).
+ */
+export function resolveProfileAccountRoleBadge(profile: {
+	accountRoleBadge?: AccountRoleBadge
+	role?: string
+	hasEnpProfile?: boolean
+	rollNumber?: string | null
+	commissionNumber?: string | null
+	commissionValidation?: { blocked?: boolean } | null
+	commissionExpiry?: string | null
+}): AccountRoleBadge {
+	if (profile.accountRoleBadge) return profile.accountRoleBadge
+	if (!profile.hasEnpProfile) return "client"
+	const hasRoll = Boolean(profile.rollNumber?.trim())
+	const hasNpn = Boolean(profile.commissionNumber?.trim())
+	if (!hasRoll || !hasNpn) return "lawyer"
+	if (profile.commissionValidation?.blocked) return "lawyer"
+	return "enp"
+}
+
+/** Lawyer accounts stay on the ENP shell but are consultation-only. */
+export function isLawyerAccount(
+	profile:
+		| {
+				accountRoleBadge?: AccountRoleBadge
+				role?: string
+				hasEnpProfile?: boolean
+				rollNumber?: string | null
+				commissionNumber?: string | null
+				commissionValidation?: { blocked?: boolean } | null
+		  }
+		| null
+		| undefined
+): boolean {
+	if (!profile) return false
+	return resolveProfileAccountRoleBadge(profile) === "lawyer"
+}
+
+export function isConsultationOnlyPurpose(
+	purpose: string | null | undefined
+): purpose is "consultation" {
+	return (purpose ?? "notarization") === "consultation"
+}

@@ -6,9 +6,12 @@ import { File01Icon, NoteIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import type { ConsultationDurationMinutes } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
@@ -21,6 +24,10 @@ import {
 	LANDING_PENDING_UPLOAD_RESUME_PATH,
 	saveLandingPendingUploadDraft,
 } from "../lib/landing-pending-upload-draft"
+import {
+	ConsultationDurationPicker,
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
+} from "./consultation-duration-picker"
 import {
 	DocumentsUploadStep,
 	type LocalPendingDocument,
@@ -62,10 +69,16 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	const [appointmentPurpose, setAppointmentPurpose] =
 		React.useState<WizardAppointmentPurpose>("notarization")
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
+	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
+	const [highlightRecording, setHighlightRecording] = React.useState(false)
+	const recordingNudgeShownRef = React.useRef(false)
+	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [note, setNote] = React.useState("")
 	const [localDocs, setLocalDocs] = React.useState<LocalPendingDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
 	const [isSaving, setIsSaving] = React.useState(false)
+	const [consultationDurationMinutes, setConsultationDurationMinutes] =
+		React.useState<ConsultationDurationMinutes>(DEFAULT_CONSULTATION_DURATION_MINUTES)
 
 	const uploadedDocsForTitle: UploadedDocument[] = localDocs.map(doc => ({
 		fileObjectId: doc.localId,
@@ -88,11 +101,30 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 		e.preventDefault()
 		if (!isValid || !sessionMode || docsUploading || isSaving) return
 
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode,
+				recordingRequested: clientRecordingRequested,
+				appointmentPurpose,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded.")
+			return
+		}
+
 		setIsSaving(true)
 		try {
 			await saveLandingPendingUploadDraft({
 				appointmentPurpose,
 				sessionMode,
+				clientRecordingRequested:
+					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
+				durationMinutes:
+					appointmentPurpose === "consultation" ? consultationDurationMinutes : undefined,
 				note: note.trim() || undefined,
 				files: localDocs.map(doc => ({
 					id: doc.localId,
@@ -120,9 +152,35 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 				<UploadModeSection
 					appointmentPurpose={appointmentPurpose}
 					sessionMode={sessionMode}
-					onAppointmentPurposeChange={setAppointmentPurpose}
-					onSessionModeChange={setSessionMode}
+					onAppointmentPurposeChange={purpose => {
+						setAppointmentPurpose(purpose)
+						setSessionMode(purpose === "consultation" ? "remote" : null)
+						setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					onSessionModeChange={mode => {
+						if (appointmentPurpose === "consultation" && mode !== "remote") return
+						setSessionMode(mode)
+						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					clientRecordingRequested={clientRecordingRequested}
+					onClientRecordingRequestedChange={checked => {
+						setClientRecordingRequested(checked)
+						if (checked) setHighlightRecording(false)
+					}}
+					recordingHighlighted={highlightRecording}
+					recordingCheckboxRef={recordingCheckboxRef}
 				/>
+
+				{isConsultation ? (
+					<ConsultationDurationPicker
+						value={consultationDurationMinutes}
+						onChange={setConsultationDurationMinutes}
+					/>
+				) : null}
 
 				<section className="space-y-3">
 					<SectionHeading

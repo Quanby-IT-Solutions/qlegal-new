@@ -289,6 +289,47 @@ html[data-tour-scroll-lock="true"] body {
 	}
 }
 
+/* FAQ expansion and arrow transitions. */
+#faqs [data-slot="accordion-content"] {
+	transition:
+		height 400ms ease,
+		opacity 300ms ease;
+}
+
+#faqs [data-slot="accordion-content"] > div {
+	transform: translateY(0);
+	transition: transform 400ms ease;
+}
+
+#faqs [data-slot="accordion-content"][data-starting-style] > div,
+#faqs [data-slot="accordion-content"][data-ending-style] > div {
+	transform: translateY(-8px);
+}
+
+#faqs [data-slot="accordion-trigger"] [data-slot="accordion-trigger-icon"]:first-of-type {
+	display: inline;
+	transition: transform 300ms ease;
+}
+
+#faqs
+	[data-slot="accordion-trigger"][aria-expanded="true"]
+	[data-slot="accordion-trigger-icon"]:first-of-type {
+	transform: rotate(180deg);
+}
+
+#faqs [data-slot="accordion-trigger"] [data-slot="accordion-trigger-icon"]:last-of-type {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#faqs [data-slot="accordion-content"],
+	#faqs [data-slot="accordion-content"] > div,
+	#faqs [data-slot="accordion-trigger"],
+	#faqs [data-slot="accordion-trigger"] [data-slot="accordion-trigger-icon"] {
+		transition: none;
+	}
+}
+
 /* Legal template preview: keep long unbroken values inside page width. */
 #legal-template-print-area,
 #legal-template-print-area * {

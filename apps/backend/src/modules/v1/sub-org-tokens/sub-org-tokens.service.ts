@@ -1,13 +1,16 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, inArray } from "drizzle-orm"
+import { and, count, desc, eq, inArray, or } from "drizzle-orm"
 
 import type {
+	CreateSubOrgRestockPurchaseResult,
 	CreditSubOrgTokensResult,
 	EnpTokenGrantRequest,
 	ListEnpTokenGrantRequestsResult,
 	ListSubOrgTokenAllocationsResult,
 	ListSubOrgTokenMembersResult,
+	MeetingPaymentBrands,
+	SubOrgRestockPurchaseStatus,
 	SubOrgTokenAllocationRequest,
 	SubOrgTokenGrantResult,
 	SubOrgTokenPool,
@@ -28,16 +31,39 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import {
+	isTlpeBrandUnavailableOnTestApi,
+	tlpeBrandUnavailableMessage,
+} from "@/services/tlpe/tlpe-brand-availability"
+import { tlpeSubOrgTokenAllocationCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
+import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
+import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
+import {
+	extractTlpeTransactionIdFromCheckoutUrl,
+	resolveTlpeCheckoutExternalId,
+} from "@/services/tlpe/tlpe-sync-transaction-ids"
+import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
+import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl, quanbyTokenBankTransferInstructions } from "@/config/env.config"
 import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
+import { meetingPaymentDevSkipConfigured } from "@/modules/v1/appointments/lib/meeting-payment-provider"
 import { atomicCreditTokenWalletAgainstDebt } from "@/modules/v1/payments/lib/atomic-balance"
-import { TOKEN_PHP_PER_TOKEN, TOKEN_SIGNUP_BONUS } from "@/modules/v1/tokens/lib/token-purchase"
+import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
+import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
+import {
+	isValidTokenPurchaseAmountPhp,
+	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_MAX_PHP,
+	TOKEN_PURCHASE_MIN_PHP,
+	tokensToCreditFromPurchaseAmount,
+} from "@/modules/v1/tokens/lib/token-purchase"
 
 import { EventsService } from "../events/events.service"
 import { atomicDebitPlatformTokenWallet } from "../warehouse-tokens/lib/token-supply-wallets"
-import { isFirmEnpManagedBySubOrgAdmin } from "./lib/firm-enp-token-scope"
+import { shouldCreditSubOrgTokenAllocation } from "./lib/allocation-credit"
+import { managedFirmSubOrgIdForEnp } from "./lib/firm-enp-token-scope"
 import {
 	atomicCreditSubOrgTokenWallet,
 	atomicDebitSubOrgTokenWallet,
@@ -48,6 +74,40 @@ type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
 type AllocationRow = typeof subOrgTokenAllocationRequests.$inferSelect
 type GrantRow = typeof enpTokenGrantRequests.$inferSelect
+
+const RESTOCK_PURPOSE = "sub_org_token_allocation" as const
+
+function paymentMetadata(row: PaymentIntentRow): {
+	checkoutUrl: string | null
+	qrCode: string | null
+	paymentBrandLabel: string | null
+	subOrgId: string | null
+	tokensToCredit: number | null
+} {
+	const meta =
+		typeof row.metadata === "object" && row.metadata
+			? (row.metadata as Record<string, unknown>)
+			: {}
+	const checkoutUrl = typeof meta.checkoutUrl === "string" ? meta.checkoutUrl.trim() || null : null
+	const qrCode = typeof meta.qrCode === "string" ? meta.qrCode.trim() || null : null
+	const paymentBrandLabel =
+		typeof meta.paymentBrandLabel === "string" ? meta.paymentBrandLabel.trim() || null : null
+	const subOrgId = typeof meta.subOrgId === "string" ? meta.subOrgId.trim() || null : null
+	const tokensRaw = meta.tokensToCredit
+	const tokensToCredit =
+		typeof tokensRaw === "number" && Number.isFinite(tokensRaw)
+			? Math.floor(tokensRaw)
+			: typeof tokensRaw === "string" && /^\d+$/.test(tokensRaw.trim())
+				? Number.parseInt(tokensRaw.trim(), 10)
+				: null
+	return {
+		checkoutUrl,
+		qrCode: qrCode ?? checkoutUrl,
+		paymentBrandLabel,
+		subOrgId,
+		tokensToCredit,
+	}
+}
 
 function shapeAllocation(
 	row: AllocationRow,
@@ -91,7 +151,8 @@ export class SubOrgTokensService {
 
 	constructor(
 		private readonly events: EventsService,
-		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
+		private readonly tlpe: TlpeService
 	) {}
 
 	private requireUser(ctx: QlegalSessionContext | null): string {
@@ -181,7 +242,7 @@ export class SubOrgTokensService {
 			if (!platform) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"NotarioPH does not have enough warehouse-supplied tokens to fulfill this request. Request more tokens from the warehouse first.",
+						"QLegal does not have enough Qredits in the warehouse to fulfill this request. Ask Quanby ops to restock the Qredit Warehouse first.",
 				})
 			}
 			const credited = await atomicCreditSubOrgTokenWallet(tx, {
@@ -359,7 +420,7 @@ export class SubOrgTokensService {
 			if (!platform) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"NotarioPH does not have enough warehouse-supplied tokens to fulfill this credit. Request more tokens from the warehouse first.",
+						"QLegal does not have enough Qredits in the warehouse to fulfill this credit. Ask Quanby ops to restock the Qredit Warehouse first.",
 				})
 			}
 			const wallet = await atomicCreditSubOrgTokenWallet(tx, {
@@ -416,16 +477,533 @@ export class SubOrgTokensService {
 		}
 	}
 
+	async listRestockPaymentBrands(ctx: QlegalSessionContext | null): Promise<MeetingPaymentBrands> {
+		this.requireTenantSubOrgId(ctx)
+
+		if (meetingPaymentDevSkipConfigured()) {
+			return {
+				integrationProcess: "easy_payment_link",
+				brands: [
+					{
+						code: "DEV_SKIP",
+						label: "Dev simulate (no charge)",
+						checkoutProcess: "easy_payment_link_selector",
+						processSummary:
+							"Development payment skip — firm Qredits are credited immediately without AltPayNet.",
+						clientSteps: [
+							"Confirm the restock amount",
+							"Qredits are credited to firm inventory instantly (MEETING_PAYMENT_DEV_SKIP)",
+						],
+					},
+				],
+			}
+		}
+
+		if (!tlpeConfigured()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "AltPayNet TLPE is not configured on this server",
+			})
+		}
+		try {
+			return await this.tlpe.listPaymentBrands()
+		} catch (e) {
+			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
+			throw new ORPCError("BAD_GATEWAY", { message })
+		}
+	}
+
+	async createRestockPurchase(
+		ctx: QlegalSessionContext | null,
+		input: { amountPhp: number; paymentOptionCode?: string }
+	): Promise<CreateSubOrgRestockPurchaseResult> {
+		const userId = this.requireUser(ctx)
+		const subOrgId = this.requireTenantSubOrgId(ctx)
+
+		const amountPhp = Math.floor(input.amountPhp)
+		if (!isValidTokenPurchaseAmountPhp(amountPhp)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Amount must be a multiple of ₱${TOKEN_PHP_PER_TOKEN} between ₱${TOKEN_PURCHASE_MIN_PHP} and ₱${TOKEN_PURCHASE_MAX_PHP.toLocaleString("en-PH")}`,
+			})
+		}
+		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp)
+		const devSkip = meetingPaymentDevSkipConfigured()
+
+		if (!devSkip && !tlpeConfigured()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "AltPayNet TLPE is not configured on this server",
+			})
+		}
+
+		if (devSkip) {
+			const now = new Date()
+			await db
+				.update(paymentIntents)
+				.set({ status: "cancelled", updatedAt: now })
+				.where(
+					and(
+						eq(paymentIntents.userId, userId),
+						eq(paymentIntents.purpose, RESTOCK_PURPOSE),
+						inArray(paymentIntents.status, ["pending", "processing"])
+					)
+				)
+
+			const [intent] = await db
+				.insert(paymentIntents)
+				.values({
+					userId,
+					amount: amountPhp,
+					currency: "PHP",
+					status: "succeeded",
+					description: `Firm inventory restock · ${tokensToCredit} Qredits (dev simulated)`,
+					purpose: RESTOCK_PURPOSE,
+					provider: "tlpe",
+					metadata: {
+						subOrgId,
+						tokensToCredit,
+						simulatedDev: true,
+						paymentOptionCode: "DEV_SKIP",
+						paymentBrandLabel: "Dev simulate (no charge)",
+					},
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+
+			if (!intent) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Could not create payment intent",
+				})
+			}
+
+			await this.creditFromSucceededAllocation(intent)
+			return {
+				paymentIntentId: intent.id,
+				checkoutUrl: null,
+				tokensToCredit,
+				amountPhp,
+				status: "succeeded",
+				qrCode: null,
+				selectedPaymentBrand: "Dev simulate (no charge)",
+				tlpeTestMode: true,
+			}
+		}
+
+		const explicitPreference = input.paymentOptionCode?.trim() || undefined
+		if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: tlpeBrandUnavailableMessage(explicitPreference),
+			})
+		}
+		const tlpeResolvedOption = explicitPreference
+			? await resolveTlpePaymentOption(explicitPreference)
+			: await resolveTlpePaymentOption()
+		if (explicitPreference && !tlpeResolvedOption) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
+			})
+		}
+
+		const now = new Date()
+		const [clientUser] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+
+		/** Cancel abandoned checkouts so status polls / balance sync cannot stampede TLPE. */
+		await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(
+				and(
+					eq(paymentIntents.userId, userId),
+					eq(paymentIntents.purpose, RESTOCK_PURPOSE),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+
+		const [intent] = await db
+			.insert(paymentIntents)
+			.values({
+				userId,
+				amount: amountPhp,
+				currency: "PHP",
+				status: "pending",
+				description: `Firm inventory restock · ${tokensToCredit} Qredits`,
+				purpose: RESTOCK_PURPOSE,
+				provider: "tlpe",
+				metadata: {
+					subOrgId,
+					tokensToCredit,
+				},
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+
+		if (!intent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create payment intent" })
+		}
+
+		try {
+			const tlpeResult = await this.tlpe.createEasyPaymentLink({
+				amountPhp,
+				transactionId: intent.id,
+				description: `QLegal firm inventory · ${tokensToCredit} Qredits`,
+				callbackUrl: tlpeSubOrgTokenAllocationCallbackUrl(intent.id),
+				customer: {
+					email: clientUser?.email,
+					name: clientUser?.name,
+				},
+				paymentOptionCode: tlpeResolvedOption?.value ?? explicitPreference,
+			})
+
+			const tlpeGatewayId =
+				tlpeResult.tlpeTransactionId ?? extractTlpeTransactionIdFromCheckoutUrl(tlpeResult.link)
+			const tlpeExternalId = resolveTlpeCheckoutExternalId(tlpeGatewayId, intent.id)
+			const [updated] = await db
+				.update(paymentIntents)
+				.set({
+					...(tlpeExternalId ? { externalId: tlpeExternalId } : {}),
+					status: "processing",
+					metadata: {
+						subOrgId,
+						tokensToCredit,
+						checkoutUrl: tlpeResult.link,
+						merchantReferenceId: intent.id,
+						...(tlpeGatewayId ? { tlpeTransactionId: tlpeGatewayId } : {}),
+						paymentOptionCode: tlpeResolvedOption?.code ?? null,
+						paymentBrandLabel: tlpeResolvedOption?.value ?? null,
+					},
+					updatedAt: new Date(),
+				})
+				.where(eq(paymentIntents.id, intent.id))
+				.returning()
+
+			const finalRow = updated ?? intent
+			const meta = paymentMetadata(finalRow)
+			return {
+				paymentIntentId: finalRow.id,
+				checkoutUrl: meta.checkoutUrl,
+				tokensToCredit,
+				amountPhp,
+				status: finalRow.status,
+				qrCode: meta.qrCode,
+				selectedPaymentBrand: meta.paymentBrandLabel,
+				tlpeTestMode: this.tlpe.isTestMode(),
+			}
+		} catch (e) {
+			await db
+				.update(paymentIntents)
+				.set({ status: "failed", updatedAt: new Date() })
+				.where(eq(paymentIntents.id, intent.id))
+			if (e instanceof ORPCError) throw e
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_GATEWAY", {
+				message: `AltPayNet payment request failed: ${msg}`,
+			})
+		}
+	}
+
+	async getRestockPurchaseStatus(
+		ctx: QlegalSessionContext | null,
+		paymentIntentId: string,
+		opts?: { syncFromRemote?: boolean; tlpeTransactionId?: string | null }
+	): Promise<SubOrgRestockPurchaseStatus> {
+		const userId = this.requireUser(ctx)
+		const subOrgId = this.requireTenantSubOrgId(ctx)
+
+		const [intent] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.id, paymentIntentId),
+					eq(paymentIntents.userId, userId),
+					eq(paymentIntents.purpose, RESTOCK_PURPOSE)
+				)
+			)
+			.limit(1)
+
+		if (!intent) {
+			throw new ORPCError("NOT_FOUND", { message: "Firm restock purchase not found" })
+		}
+
+		const intentMeta = paymentMetadata(intent)
+		if (intentMeta.subOrgId && intentMeta.subOrgId !== subOrgId) {
+			throw new ORPCError("NOT_FOUND", { message: "Firm restock purchase not found" })
+		}
+
+		let row = intent
+		if (row.status === "succeeded") {
+			await this.creditFromSucceededAllocation(row)
+		} else if ((row.status === "pending" || row.status === "processing") && opts?.syncFromRemote) {
+			const synced = await this.trySyncAndCreditRestock(row, {
+				force: true,
+				transactionIdHint: opts?.tlpeTransactionId,
+			})
+			if (synced) row = synced
+		}
+
+		const meta = paymentMetadata(row)
+		const amountPhp = Math.max(0, Math.floor(Number(row.amount) || 0))
+		const tokensToCredit =
+			meta.tokensToCredit && meta.tokensToCredit > 0
+				? meta.tokensToCredit
+				: tokensToCreditFromPurchaseAmount(amountPhp)
+
+		let availableTokens: number | undefined
+		if (row.status === "succeeded") {
+			const [wallet] = await db
+				.select({ availableTokens: subOrgTokenWallets.availableTokens })
+				.from(subOrgTokenWallets)
+				.where(eq(subOrgTokenWallets.subOrgId, subOrgId))
+				.limit(1)
+			availableTokens = wallet?.availableTokens ?? 0
+		}
+
+		return {
+			paymentIntentId: row.id,
+			status: row.status,
+			paid: row.status === "succeeded",
+			amountPhp,
+			tokensToCredit,
+			checkoutUrl: meta.checkoutUrl,
+			qrCode: meta.qrCode,
+			selectedPaymentBrand: meta.paymentBrandLabel,
+			availableTokens,
+		}
+	}
+
 	/**
-	 * @deprecated In-app TLPE payment for firm allocation is disabled. Superadmin credits manually.
+	 * Credits firm inventory from a succeeded AltPayNet restock payment.
+	 * Debits NotarioPH pool; idempotent via sub_org_token_ledger.paymentIntentId.
 	 */
 	async creditFromSucceededAllocation(
 		intent: PaymentIntentRow
 	): Promise<{ credited: boolean; availableTokens: number }> {
-		this.log.warn(
-			`Ignoring succeeded sub_org_token_allocation payment intent ${intent.id}; firm restock is offline bank transfer only`
-		)
-		return { credited: false, availableTokens: 0 }
+		const meta = paymentMetadata(intent)
+		const subOrgId = meta.subOrgId
+		const tokensToCredit =
+			meta.tokensToCredit && meta.tokensToCredit > 0
+				? meta.tokensToCredit
+				: tokensToCreditFromPurchaseAmount(Number(intent.amount))
+
+		const precheck = shouldCreditSubOrgTokenAllocation({
+			purpose: intent.purpose,
+			status: intent.status,
+			tokensToCredit,
+			existingLedgerForIntent: false,
+		})
+		if (!precheck.credit && precheck.reason !== "already_credited") {
+			if (!subOrgId) return { credited: false, availableTokens: 0 }
+			const [wallet] = await db
+				.select({ availableTokens: subOrgTokenWallets.availableTokens })
+				.from(subOrgTokenWallets)
+				.where(eq(subOrgTokenWallets.subOrgId, subOrgId))
+				.limit(1)
+			return { credited: false, availableTokens: wallet?.availableTokens ?? 0 }
+		}
+
+		if (!subOrgId) {
+			this.log.warn(
+				`Cannot credit sub_org_token_allocation ${intent.id}: missing subOrgId in metadata`
+			)
+			return { credited: false, availableTokens: 0 }
+		}
+
+		const [org] = await db
+			.select({ id: subOrgs.id, name: subOrgs.name, ownerId: subOrgs.ownerId })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, subOrgId))
+			.limit(1)
+		if (!org) {
+			this.log.warn(
+				`Cannot credit sub_org_token_allocation ${intent.id}: sub-org ${subOrgId} not found`
+			)
+			return { credited: false, availableTokens: 0 }
+		}
+
+		const result = await db
+			.transaction(async tx => {
+				const [existing] = await tx
+					.select({ id: subOrgTokenLedger.id })
+					.from(subOrgTokenLedger)
+					.where(eq(subOrgTokenLedger.paymentIntentId, intent.id))
+					.limit(1)
+				const gate = shouldCreditSubOrgTokenAllocation({
+					purpose: intent.purpose,
+					status: intent.status,
+					tokensToCredit,
+					existingLedgerForIntent: Boolean(existing),
+				})
+				if (!gate.credit) {
+					const [wallet] = await tx
+						.select({ availableTokens: subOrgTokenWallets.availableTokens })
+						.from(subOrgTokenWallets)
+						.where(eq(subOrgTokenWallets.subOrgId, subOrgId))
+						.limit(1)
+					return { credited: false, availableTokens: wallet?.availableTokens ?? 0 }
+				}
+
+				const now = new Date()
+				const platform = await atomicDebitPlatformTokenWallet(tx, {
+					tokens: tokensToCredit,
+					now,
+				})
+				if (!platform) {
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							"QLegal does not have enough Qredits in the warehouse to fulfill this restock. Ask Quanby ops to restock the Qredit Warehouse first.",
+					})
+				}
+				const credited = await atomicCreditSubOrgTokenWallet(tx, {
+					subOrgId,
+					tokens: tokensToCredit,
+					now,
+				})
+
+				try {
+					await tx.insert(subOrgTokenLedger).values({
+						subOrgId,
+						amountTokens: tokensToCredit,
+						balanceAfterTokens: credited.availableTokens,
+						entryType: "allocation_purchase",
+						paymentIntentId: intent.id,
+						actorUserId: intent.userId,
+						metadata: {
+							tokensToCredit,
+							amountPhp: Number(intent.amount),
+							phpPerToken: TOKEN_PHP_PER_TOKEN,
+							source: "tlpe",
+							provider: intent.provider,
+						},
+						createdAt: now,
+					})
+					await tx.insert(platformTokenLedger).values({
+						amountTokens: -tokensToCredit,
+						balanceAfterTokens: platform.availableTokens,
+						entryType: "sub_org_allocation",
+						actorUserId: intent.userId,
+						metadata: {
+							subOrgId,
+							tokensToCredit,
+							paymentIntentId: intent.id,
+							source: "tlpe",
+						},
+						createdAt: now,
+					})
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					if (msg.includes("sub_org_token_ledger_payment_intent_uidx") || msg.includes("unique")) {
+						throw new Error("SUB_ORG_ALLOCATION_ALREADY_CREDITED")
+					}
+					throw e
+				}
+
+				return { credited: true, availableTokens: credited.availableTokens }
+			})
+			.catch(async e => {
+				const msg = e instanceof Error ? e.message : String(e)
+				if (msg.includes("SUB_ORG_ALLOCATION_ALREADY_CREDITED") || msg.includes("unique")) {
+					const [wallet] = await db
+						.select({ availableTokens: subOrgTokenWallets.availableTokens })
+						.from(subOrgTokenWallets)
+						.where(eq(subOrgTokenWallets.subOrgId, subOrgId))
+						.limit(1)
+					return { credited: false, availableTokens: wallet?.availableTokens ?? 0 }
+				}
+				throw e
+			})
+
+		if (result.credited) {
+			void this.sendCreditedEmail({
+				subOrgId,
+				subOrgName: org.name,
+				ownerId: org.ownerId,
+				tokensCredited: tokensToCredit,
+			}).catch(err => {
+				this.log.warn(
+					`Failed to email firm restock credit for ${subOrgId}: ${err instanceof Error ? err.message : String(err)}`
+				)
+			})
+			this.events.emitToUser(intent.userId, "sub-org-tokens:pool-updated", {
+				subOrgId,
+				availableTokens: result.availableTokens,
+				paymentIntentId: intent.id,
+			})
+		}
+
+		return result
+	}
+
+	private async trySyncAndCreditRestock(
+		intent: PaymentIntentRow,
+		opts?: { force?: boolean; transactionIdHint?: string | null }
+	): Promise<PaymentIntentRow | null> {
+		if (!this.tlpe.isConfigured()) return null
+
+		const hint = opts?.transactionIdHint?.trim() || null
+
+		const remote = await trySyncPaymentIntentFromTlpe({
+			intentId: intent.id,
+			externalId: intent.externalId,
+			metadata: intent.metadata,
+			transactionIdHint: hint,
+			log: this.log,
+			logLabel: "TLPE firm restock sync failed",
+			force: opts?.force ?? false,
+		})
+		if (!remote) return null
+
+		if (!remote.paid) {
+			const [failed] = await db
+				.update(paymentIntents)
+				.set({ status: "failed", updatedAt: new Date() })
+				.where(
+					and(
+						eq(paymentIntents.id, intent.id),
+						inArray(paymentIntents.status, ["pending", "processing"])
+					)
+				)
+				.returning()
+			return failed ?? { ...intent, status: "failed" as const }
+		}
+
+		const owned = await verifyGatewayOwnsIntentOrReject({
+			intent,
+			remote: {
+				transactionId: remote.transactionId,
+				merchantReferenceId: remote.merchantReferenceId,
+				amountPhp: remote.amountPhp,
+			},
+			actorUserId: intent.userId,
+			source: "subOrgTokens.trySyncAndCreditRestock",
+		})
+		if (!owned) return null
+
+		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
+		const [updated] = await db
+			.update(paymentIntents)
+			.set({
+				...capture,
+				...(remote.transactionId && (!intent.externalId || intent.externalId === intent.id)
+					? { externalId: remote.transactionId }
+					: {}),
+			})
+			.where(
+				and(
+					eq(paymentIntents.id, intent.id),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+			.returning()
+
+		const finalRow = updated ?? { ...intent, status: "succeeded" as const }
+		if (finalRow.status === "succeeded") {
+			await this.creditFromSucceededAllocation(finalRow)
+		}
+		return finalRow
 	}
 
 	async listGrantQueue(ctx: QlegalSessionContext | null): Promise<ListEnpTokenGrantRequestsResult> {
@@ -461,8 +1039,14 @@ export class SubOrgTokensService {
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(enpProfiles.userId, users.id))
-			.leftJoin(clientTokenWallets, eq(clientTokenWallets.userId, users.id))
-			.where(eq(enpProfiles.subOrgId, subOrgId))
+			.leftJoin(
+				clientTokenWallets,
+				and(
+					eq(clientTokenWallets.userId, users.id),
+					eq(clientTokenWallets.workspaceSubOrgId, subOrgId)
+				)
+			)
+			.where(or(eq(enpProfiles.firmSubOrgId, subOrgId), eq(enpProfiles.subOrgId, subOrgId)))
 			.orderBy(users.name)
 		return {
 			items: rows.map(r => ({
@@ -563,7 +1147,12 @@ export class SubOrgTokensService {
 		const [member] = await db
 			.select({ userId: enpProfiles.userId })
 			.from(enpProfiles)
-			.where(and(eq(enpProfiles.userId, input.enpUserId), eq(enpProfiles.subOrgId, subOrgId)))
+			.where(
+				and(
+					eq(enpProfiles.userId, input.enpUserId),
+					or(eq(enpProfiles.firmSubOrgId, subOrgId), eq(enpProfiles.subOrgId, subOrgId))
+				)
+			)
 			.limit(1)
 		if (!member) {
 			throw new ORPCError("FORBIDDEN", {
@@ -601,25 +1190,23 @@ export class SubOrgTokensService {
 		input: { requestedTokens: number }
 	): Promise<EnpTokenGrantRequest> {
 		const userId = this.requireUser(ctx)
-		if (!(await isFirmEnpManagedBySubOrgAdmin(userId))) {
+		if (ctx?.activeContext !== "firm") {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Switch to your firm workspace to request Qredits from an admin",
+			})
+		}
+		const firmSubOrgId = await managedFirmSubOrgIdForEnp(userId)
+		if (!firmSubOrgId) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only ENPs in a firm sub-organization can request tokens from an admin",
 			})
-		}
-		const [enp] = await db
-			.select({ subOrgId: enpProfiles.subOrgId })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
-			.limit(1)
-		if (!enp) {
-			throw new ORPCError("FORBIDDEN", { message: "ENP profile not found" })
 		}
 		const requestedTokens = Math.floor(input.requestedTokens)
 		try {
 			const [row] = await db
 				.insert(enpTokenGrantRequests)
 				.values({
-					subOrgId: enp.subOrgId,
+					subOrgId: firmSubOrgId,
 					enpUserId: userId,
 					requestedTokens,
 					status: "pending",
@@ -677,6 +1264,8 @@ export class SubOrgTokensService {
 		if (tokens <= 0) {
 			throw new ORPCError("BAD_REQUEST", { message: "Token amount must be a positive integer" })
 		}
+		/** Grants always credit the firm workspace wallet (subOrgId is the firm). */
+		const workspaceSubOrgId = input.subOrgId
 		const result = await db.transaction(async tx => {
 			const now = new Date()
 			const pool = await atomicDebitSubOrgTokenWallet(tx, {
@@ -689,9 +1278,10 @@ export class SubOrgTokensService {
 					message: "Not enough tokens in the sub-organization inventory",
 				})
 			}
-			await this.ensureEnpWalletTx(tx, input.enpUserId)
+			await this.ensureEnpWalletTx(tx, input.enpUserId, workspaceSubOrgId)
 			const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
 				userId: input.enpUserId,
+				workspaceSubOrgId,
 				creditTokens: tokens,
 				now,
 			})
@@ -707,6 +1297,7 @@ export class SubOrgTokensService {
 			})
 			await tx.insert(clientTokenLedger).values({
 				userId: input.enpUserId,
+				workspaceSubOrgId,
 				amountTokens: tokens,
 				balanceAfterTokens: applied.availableTokens,
 				entryType: "sub_org_grant" satisfies ClientTokenLedgerEntryType,
@@ -730,26 +1321,23 @@ export class SubOrgTokensService {
 		return result
 	}
 
-	private async ensureEnpWalletTx(tx: DbTx, userId: string): Promise<void> {
-		const inserted = await tx
+	private async ensureEnpWalletTx(
+		tx: DbTx,
+		userId: string,
+		workspaceSubOrgId: string
+	): Promise<void> {
+		const now = new Date()
+		await tx
 			.insert(clientTokenWallets)
 			.values({
 				userId,
-				availableTokens: TOKEN_SIGNUP_BONUS,
+				workspaceSubOrgId,
+				availableTokens: 0,
 				tokenDebt: 0,
-				createdAt: new Date(),
-				updatedAt: new Date(),
+				createdAt: now,
+				updatedAt: now,
 			})
 			.onConflictDoNothing()
-			.returning({ userId: clientTokenWallets.userId })
-		if (inserted.length === 0) return
-		await tx.insert(clientTokenLedger).values({
-			userId,
-			amountTokens: TOKEN_SIGNUP_BONUS,
-			balanceAfterTokens: TOKEN_SIGNUP_BONUS,
-			entryType: "signup_bonus",
-			metadata: { reason: "new_user_welcome", tokens: TOKEN_SIGNUP_BONUS },
-		})
 	}
 
 	private async loadAllocation(id: string): Promise<SubOrgTokenAllocationRequest> {

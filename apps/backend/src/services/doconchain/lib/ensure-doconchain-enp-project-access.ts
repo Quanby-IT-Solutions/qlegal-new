@@ -1,13 +1,16 @@
 import { Logger } from "@nestjs/common"
 import { desc, eq } from "drizzle-orm"
 
-import { doconchainSubOrgInvites, enpProfiles } from "@repo/db/schema"
+import { doconchainSubOrgInvites } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import type { ActiveWorkspace } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 
 import type { DoconchainAdapterService } from "../doconchain-adapter.service"
+import { isDoconchainExistingOrganizationEmailError } from "./is-doconchain-existing-org-email-error"
 import { resolveDoconchainApiCredentialsForEmail } from "./resolve-doconchain-api-credentials"
+import { resolveDoconchainFirmQlegalSubOrgId } from "./resolve-doconchain-workspace-scope"
 
 const log = new Logger("DoconchainEnpProjectAccess")
 
@@ -19,25 +22,37 @@ export function isDoconchainUnauthorizedError(message: string): boolean {
 	)
 }
 
+/** DocOnChain `POST /generate/token` when the email is not a mintable DC user yet. */
+export function isDoconchainGenerateTokenUserNotFoundError(message: string): boolean {
+	return /user not found/i.test(message)
+}
+
 export type SubOrgJoinTarget = {
 	doconchainOrganizationId: string
 	subOrganizationUuid: string
 }
 
+/**
+ * Firm DocOnChain sub-org join target for the ENP's **active firm workspace**.
+ * Personal workspace returns null so projects mint under parent branding (no firm logo).
+ */
 export async function loadSubOrgJoinTargetForEnp(
-	enpUserId: string
+	enpUserId: string,
+	activeContext?: ActiveWorkspace | null
 ): Promise<SubOrgJoinTarget | null> {
+	const firmQlegalSubOrgId = await resolveDoconchainFirmQlegalSubOrgId({
+		enpUserId,
+		activeContext,
+	})
+	if (!firmQlegalSubOrgId) return null
+
 	const [row] = await db
 		.select({
 			doconchainOrganizationId: doconchainSubOrgInvites.doconchainOrganizationId,
 			subOrganizationUuid: doconchainSubOrgInvites.subOrganizationUuid,
 		})
-		.from(enpProfiles)
-		.innerJoin(
-			doconchainSubOrgInvites,
-			eq(doconchainSubOrgInvites.qlegalSubOrgId, enpProfiles.subOrgId)
-		)
-		.where(eq(enpProfiles.userId, enpUserId))
+		.from(doconchainSubOrgInvites)
+		.where(eq(doconchainSubOrgInvites.qlegalSubOrgId, firmQlegalSubOrgId))
 		.orderBy(desc(doconchainSubOrgInvites.updatedAt))
 		.limit(1)
 
@@ -54,48 +69,95 @@ export async function ensureDoconchainEnpMembershipForProjectCreate(
 		email: string
 		firstName: string
 		lastName: string
+		/** Skip "already a member" short-circuit and re-run auto-join / sub-org add. */
+		force?: boolean
+		/** Prefer session active workspace for firm vs personal DocOnChain branding. */
+		activeContext?: ActiveWorkspace | null
 	}
 ): Promise<void> {
 	const email = args.email.trim().toLowerCase()
 	if (!email) return
 
-	const credentials = await resolveDoconchainApiCredentialsForEmail(email)
-	const subOrgTarget = await loadSubOrgJoinTargetForEnp(args.enpUserId)
+	if (args.force) {
+		dc.invalidateOrganizationMemberCaches(args.email.trim())
+	}
 
+	const credentials = await resolveDoconchainApiCredentialsForEmail(email, {
+		activeContext: args.activeContext,
+	})
+	const subOrgTarget = await loadSubOrgJoinTargetForEnp(args.enpUserId, args.activeContext)
+
+	const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+	const orgEmail = doconchainOrgEmailFallback()?.trim()
+	const role = env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member"
+
+	const ensureParentOrgMembership = async (): Promise<string | null> => {
+		if (!organizationId || !orgEmail) {
+			log.debug(`DC skipping parent org join for ${email}: parent org not configured`)
+			return null
+		}
+
+		if (!args.force) {
+			const membership = await dc.isEmailMemberOfConfiguredParentOrganization(email)
+			if (membership === true) return null
+		}
+
+		log.log(`DC ensure parent org membership before create for ${email}`)
+		const token = await dc.getAccessToken(orgEmail, {
+			allowMock: false,
+			forceParentCredentials: true,
+		})
+		try {
+			const joined = await dc.autoJoinMemberInOrganization({
+				token,
+				email: args.email.trim(),
+				firstName: args.firstName.trim(),
+				lastName: args.lastName.trim(),
+				role,
+				organizationId,
+			})
+			return joined.memberId?.trim() || null
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			if (!isDoconchainExistingOrganizationEmailError(err)) {
+				throw err
+			}
+			// Email already lives in a firm/sibling org — move onto parent so parent
+			// credentials can mint a JWT (required for personal-workspace branding).
+			log.warn(
+				`DC parent auto-join conflict for ${email}; moving onto parent org ${organizationId}: ${message.slice(0, 180)}`
+			)
+			const moved = await dc.moveExistingOrganizationMemberToOrganization({
+				email: args.email.trim(),
+				organizationId,
+				role,
+			})
+			if (moved) {
+				log.log(`DC moved ${email} onto parent org ${organizationId}`)
+				return null
+			}
+			throw new Error(
+				`DocOnChain could not place ${email} on parent org ${organizationId} after auto-join conflict: ${message.slice(0, 200)}`
+			)
+		}
+	}
+
+	// Firm workspace: sub-org mint + firm branding. Personal: parent join only (no firm logo).
 	if (credentials?.source === "sub-org" && subOrgTarget) {
+		const knownMemberId = await ensureParentOrgMembership()
 		log.log(`DC ensure sub-org membership before create for ${email}`)
 		await dc.joinMemberToDoconchainSubOrganization({
 			email: args.email.trim(),
 			firstName: args.firstName.trim(),
 			lastName: args.lastName.trim(),
-			role: env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member",
+			role,
 			doconchainOrganizationId: subOrgTarget.doconchainOrganizationId,
 			subOrganizationUuid: subOrgTarget.subOrganizationUuid,
+			force: args.force,
+			knownMemberId: knownMemberId ?? undefined,
 		})
 		return
 	}
 
-	const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
-	const orgEmail = doconchainOrgEmailFallback()?.trim()
-	if (!organizationId || !orgEmail) {
-		log.debug(`DC skipping parent org join for ${email}: parent org not configured`)
-		return
-	}
-
-	const membership = await dc.isEmailMemberOfConfiguredParentOrganization(email)
-	if (membership === true) return
-
-	log.log(`DC ensure parent org membership before create for ${email}`)
-	const token = await dc.getAccessToken(orgEmail, {
-		allowMock: false,
-		forceParentCredentials: true,
-	})
-	await dc.autoJoinMemberInOrganization({
-		token,
-		email: args.email.trim(),
-		firstName: args.firstName.trim(),
-		lastName: args.lastName.trim(),
-		role: env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member",
-		organizationId,
-	})
+	await ensureParentOrgMembership()
 }

@@ -22,12 +22,22 @@ import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
 	IdentityStatusEnum,
+	PaymentIntentStatusEnum,
 	ScCommissionStatusEnum,
 	ScStatusEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
 import { BoundedJsonRecordSchema, HexColorSchema } from "../shared/schemas.js"
-import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
+import {
+	TicketAnalyticsRangeSchema,
+	TicketCategoryBreakdownSchema,
+	TicketCategorySchema,
+	TicketPrioritySchema,
+	TicketStatusBreakdownSchema,
+	TicketStatusGroupSchema,
+	TicketStatusSchema,
+	type TicketAnalyticsInputSchema,
+} from "../tickets/tickets.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
 	"enp",
@@ -542,6 +552,47 @@ export const AdminRegistryOversightEntrySchema = z.object({
 
 export type AdminRegistryOversightEntry = z.infer<typeof AdminRegistryOversightEntrySchema>
 
+/** System-wide certified true copy requests (client ↔ ENP) for Electronic Notarial Admin oversight. */
+export const AdminCtcRequestOutcomeEnum = z.enum(["pending", "granted", "refused"])
+
+export const AdminListCtcRequestsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(100).default(50),
+	offset: z.coerce.number().int().min(0).default(0),
+	outcome: AdminCtcRequestOutcomeEnum.optional(),
+})
+
+export const AdminCtcRequestSchema = z.object({
+	id: z.string(),
+	enpUserId: z.string(),
+	enpName: z.string(),
+	requesterUserId: z.string().nullable(),
+	requesterName: z.string(),
+	registryActId: z.string().nullable(),
+	registryActTitle: z.string().nullable(),
+	entryNumber: z.string().nullable(),
+	bookNo: z.string().nullable(),
+	appointmentId: z.string().nullable(),
+	requestType: z.enum(["inspect", "copy", "disposal"]),
+	lawfulPurpose: z.string(),
+	requesterPaymentMethod: z.enum(["cash", "online"]).nullable(),
+	ctcPaymentStatus: PaymentIntentStatusEnum.nullable(),
+	outcome: AdminCtcRequestOutcomeEnum,
+	refusalReason: z.string().nullable(),
+	requestedAt: z.string(),
+	decidedAt: z.string().nullable(),
+})
+
+export const AdminListCtcRequestsResultSchema = z.object({
+	items: z.array(AdminCtcRequestSchema),
+	total: z.number().int().nonnegative(),
+	limit: z.number().int().positive().max(100),
+	offset: z.number().int().nonnegative(),
+})
+
+export type AdminListCtcRequestsInput = z.infer<typeof AdminListCtcRequestsInputSchema>
+export type AdminCtcRequest = z.infer<typeof AdminCtcRequestSchema>
+export type AdminListCtcRequestsResult = z.infer<typeof AdminListCtcRequestsResultSchema>
+
 export const ChatbotKnowledgeKindSchema = z.enum(["chunk", "quick_answer"])
 export const ChatbotKnowledgeSourceSchema = z.enum(["manual", "ocr"])
 
@@ -740,6 +791,8 @@ export const AdminCancellationAnalyticsSchema = z.object({
 
 export const AdminTicketSchema = z.object({
 	id: z.number().int().positive(),
+	ticketCode: z.string(),
+	category: TicketCategorySchema,
 	name: z.string(),
 	email: z.string().email(),
 	subject: z.string(),
@@ -758,7 +811,9 @@ export const AdminListTicketsInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
 	offset: z.coerce.number().int().min(0).optional().default(0),
 	status: TicketStatusSchema.optional(),
+	statusGroup: TicketStatusGroupSchema.optional(),
 	priority: TicketPrioritySchema.optional(),
+	category: TicketCategorySchema.optional(),
 	readStatus: z.enum(["all", "unread", "viewed"]).optional().default("all"),
 	q: z.string().trim().max(255).optional(),
 })
@@ -766,6 +821,41 @@ export const AdminListTicketsInputSchema = z.object({
 export const AdminListTicketsResultSchema = z.object({
 	items: z.array(AdminTicketSchema),
 	total: z.number().int().nonnegative(),
+	statusCounts: z.object({
+		received: z.number().int().nonnegative(),
+		inProgress: z.number().int().nonnegative(),
+		resolved: z.number().int().nonnegative(),
+		closed: z.number().int().nonnegative(),
+	}),
+})
+
+export const AdminTicketAnalyticsResultSchema = z.object({
+	range: TicketAnalyticsRangeSchema,
+	totals: z.object({
+		submitted: z.number().int().nonnegative(),
+		unread: z.number().int().nonnegative(),
+		open: z.number().int().nonnegative(),
+		inProgress: z.number().int().nonnegative(),
+		resolved: z.number().int().nonnegative(),
+		closed: z.number().int().nonnegative(),
+	}),
+	timing: z.object({
+		/** Percent of submitted tickets with a linked superadmin response. */
+		responseRate: z.number().min(0).max(100),
+		/** Null when no linked support message exists in the selected cohort. */
+		averageFirstResponseMinutes: z.number().nonnegative().nullable(),
+		/** Null when no selected ticket has a resolved/closed status audit. */
+		averageResolutionMinutes: z.number().nonnegative().nullable(),
+	}),
+	categoryBreakdown: z.array(TicketCategoryBreakdownSchema),
+	statusBreakdown: z.array(TicketStatusBreakdownSchema),
+	trend: z.array(
+		z.object({
+			date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+			submitted: z.number().int().nonnegative(),
+			resolved: z.number().int().nonnegative(),
+		})
+	),
 })
 
 export const AdminTicketIdSchema = z.object({
@@ -809,6 +899,8 @@ export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecent
 export type AdminListTicketsInput = z.infer<typeof AdminListTicketsInputSchema>
 export type AdminListTicketsResult = z.infer<typeof AdminListTicketsResultSchema>
 export type AdminTicket = z.infer<typeof AdminTicketSchema>
+export type AdminTicketAnalyticsInput = z.infer<typeof TicketAnalyticsInputSchema>
+export type AdminTicketAnalyticsResult = z.infer<typeof AdminTicketAnalyticsResultSchema>
 export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>
 export type AdminUpdateTicketStatusInput = z.infer<typeof AdminUpdateTicketStatusSchema>
 export type AdminMarkTicketViewedInput = z.infer<typeof AdminMarkTicketViewedSchema>
@@ -824,8 +916,29 @@ export const AdminSalesLeadSchema = z.object({
 	helpTopic: SalesLeadHelpTopicSchema,
 	helpDetails: z.string().nullable(),
 	status: SalesLeadStatusSchema,
+	enterpriseApplicationId: z.string().nullable().optional(),
 	createdAt: z.string(),
 	updatedAt: z.string(),
+})
+
+export const AdminPreparedEnterpriseFormStatusSchema = z.enum([
+	"prepared",
+	"link_generated",
+	"submitted",
+])
+
+export const AdminPreparedEnterpriseFormSummarySchema = z.object({
+	id: z.string(),
+	salesLeadId: z.number().int().positive().nullable(),
+	conversationId: z.string().nullable(),
+	status: AdminPreparedEnterpriseFormStatusSchema,
+	companyName: z.string(),
+	signatoryName: z.string(),
+	email: z.string().nullable(),
+	submittedApplicationId: z.string().nullable().optional(),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+	submittedAt: z.string().nullable(),
 })
 
 export const AdminListSalesLeadsInputSchema = z.object({
@@ -838,6 +951,7 @@ export const AdminListSalesLeadsInputSchema = z.object({
 
 export const AdminListSalesLeadsResultSchema = z.object({
 	items: z.array(AdminSalesLeadSchema),
+	preparedEnterpriseForms: z.array(AdminPreparedEnterpriseFormSummarySchema).default([]),
 	total: z.number().int().nonnegative(),
 })
 
@@ -852,6 +966,9 @@ export const AdminUpdateSalesLeadStatusSchema = z.object({
 
 export type AdminListSalesLeadsInput = z.infer<typeof AdminListSalesLeadsInputSchema>
 export type AdminListSalesLeadsResult = z.infer<typeof AdminListSalesLeadsResultSchema>
+export type AdminPreparedEnterpriseFormSummary = z.infer<
+	typeof AdminPreparedEnterpriseFormSummarySchema
+>
 export type AdminSalesLead = z.infer<typeof AdminSalesLeadSchema>
 export type AdminUpdateSalesLeadStatusInput = z.infer<typeof AdminUpdateSalesLeadStatusSchema>
 
@@ -1004,6 +1121,7 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"hearing_apply",
 	"sub_org_grant",
 	"storage_upgrade",
+	"ren_reschedule",
 ])
 
 /** Admin list filter — session charges by kind (legacy session_fee still supported). */
@@ -1025,6 +1143,7 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"hearing_apply",
 	"sub_org_grant",
 	"storage_upgrade",
+	"ren_reschedule",
 ])
 
 export const AdminListTokenTransactionsInputSchema = z.object({
@@ -1122,4 +1241,72 @@ export type ChatbotDocumentUpload = z.infer<typeof ChatbotDocumentUploadSchema>
 export type AdminChatbotDocumentExtractInput = z.infer<typeof AdminChatbotDocumentExtractSchema>
 export type AdminApproveChatbotDocumentUploadInput = z.infer<
 	typeof AdminApproveChatbotDocumentUploadSchema
+>
+
+/** Integration API key scopes for external `/external/*` routes. */
+export const IntegrationApiKeyScopeEnum = z.enum(["enps:read"])
+
+export const AdminIntegrationApiKeySchema = z.object({
+	id: z.string().min(1),
+	name: z.string().min(1).max(120),
+	keyPrefix: z.string().min(1),
+	scopes: z.array(IntegrationApiKeyScopeEnum).min(1),
+	/** True when encrypted plaintext is stored and can be revealed. */
+	hasRevealableKey: z.boolean(),
+	createdByUserId: z.string().nullable(),
+	lastUsedAt: z.string().datetime({ offset: true }).nullable(),
+	expiresAt: z.string().datetime({ offset: true }).nullable(),
+	revokedAt: z.string().datetime({ offset: true }).nullable(),
+	createdAt: z.string().datetime({ offset: true }),
+	updatedAt: z.string().datetime({ offset: true }),
+})
+
+export const AdminCreateIntegrationApiKeyInputSchema = z.object({
+	name: z.string().trim().min(1).max(120),
+	scopes: z.array(IntegrationApiKeyScopeEnum).min(1).optional().default(["enps:read"]),
+	/** Optional ISO expiry; omit for non-expiring keys. */
+	expiresAt: z.string().datetime({ offset: true }).optional(),
+})
+
+export const AdminCreateIntegrationApiKeyResultSchema = AdminIntegrationApiKeySchema.extend({
+	/** Plaintext key — also returned on create for convenience. */
+	apiKey: z.string().min(16),
+})
+
+export const AdminListIntegrationApiKeysResultSchema = z.object({
+	items: z.array(AdminIntegrationApiKeySchema),
+})
+
+export const AdminRevokeIntegrationApiKeyInputSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminRevealIntegrationApiKeyInputSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminRevealIntegrationApiKeyResultSchema = z.object({
+	id: z.string().min(1),
+	name: z.string().min(1),
+	apiKey: z.string().min(16),
+})
+
+export type AdminIntegrationApiKey = z.infer<typeof AdminIntegrationApiKeySchema>
+export type AdminCreateIntegrationApiKeyInput = z.infer<
+	typeof AdminCreateIntegrationApiKeyInputSchema
+>
+export type AdminCreateIntegrationApiKeyResult = z.infer<
+	typeof AdminCreateIntegrationApiKeyResultSchema
+>
+export type AdminListIntegrationApiKeysResult = z.infer<
+	typeof AdminListIntegrationApiKeysResultSchema
+>
+export type AdminRevokeIntegrationApiKeyInput = z.infer<
+	typeof AdminRevokeIntegrationApiKeyInputSchema
+>
+export type AdminRevealIntegrationApiKeyInput = z.infer<
+	typeof AdminRevealIntegrationApiKeyInputSchema
+>
+export type AdminRevealIntegrationApiKeyResult = z.infer<
+	typeof AdminRevealIntegrationApiKeyResultSchema
 >

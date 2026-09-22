@@ -1,15 +1,22 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { AppointmentSchema } from "../appointments/appointments.schema.js"
 import {
+	CreateSecretaryDocumentReviewInputSchema,
 	CreateSecretaryReassignmentProposalInputSchema,
+	FinalizeSecretaryCancellationInputSchema,
 	SecretaryAssignedEnpSchema,
+	SecretaryDocumentReviewSchema,
+	SecretaryFirmClientSchema,
+	SecretaryFirmClientsInputSchema,
 	SecretaryOverviewSchema,
 	SecretaryPaginatedAppointmentsSchema,
 	SecretaryPaginatedCancelledAppointmentsSchema,
 	SecretaryPaginatedDocumentReviewsSchema,
 	SecretaryPaginatedEnbAccessRequestsSchema,
 	SecretaryPaginatedQuicksignProjectsSchema,
+	SecretaryPaginatedReassignmentsSchema,
 	SecretaryPaginatedRegistryActsSchema,
 	SecretaryReassignmentCandidateSchema,
 	SecretaryReportsSchema,
@@ -57,6 +64,16 @@ export const secretaryContract = {
 		.input(SecretaryScopedListInputSchema)
 		.output(SecretaryPaginatedCancelledAppointmentsSchema),
 
+	appointmentReassignments: oc
+		.route({
+			method: "GET",
+			path: "/secretary/appointment-reassignments",
+			summary: "List ENP reassignment proposals for active and history views",
+			tags: ["Secretary"],
+		})
+		.input(SecretaryScopedListInputSchema)
+		.output(SecretaryPaginatedReassignmentsSchema),
+
 	reassignmentCandidates: oc
 		.route({
 			method: "GET",
@@ -77,6 +94,26 @@ export const secretaryContract = {
 		.input(CreateSecretaryReassignmentProposalInputSchema)
 		.output(SecretaryPaginatedCancelledAppointmentsSchema.shape.items.element),
 
+	finalizeCancellation: oc
+		.route({
+			method: "POST",
+			path: "/secretary/appointments/{appointmentId}/finalize-cancellation",
+			summary: "Close an ENP-cancelled appointment without reassignment",
+			tags: ["Secretary"],
+		})
+		.input(FinalizeSecretaryCancellationInputSchema)
+		.output(AppointmentSchema),
+
+	firmClients: oc
+		.route({
+			method: "GET",
+			path: "/secretary/firm-clients",
+			summary: "List firm clients the secretary can upload documents for",
+			tags: ["Secretary"],
+		})
+		.input(SecretaryFirmClientsInputSchema)
+		.output(z.array(SecretaryFirmClientSchema)),
+
 	documentReviews: oc
 		.route({
 			method: "GET",
@@ -86,6 +123,16 @@ export const secretaryContract = {
 		})
 		.input(SecretaryScopedListInputSchema)
 		.output(SecretaryPaginatedDocumentReviewsSchema),
+
+	createDocumentReview: oc
+		.route({
+			method: "POST",
+			path: "/secretary/document-reviews",
+			summary: "Upload documents on behalf of a firm client and create a pending review",
+			tags: ["Secretary"],
+		})
+		.input(CreateSecretaryDocumentReviewInputSchema)
+		.output(SecretaryDocumentReviewSchema),
 
 	quicksignProjects: oc
 		.route({

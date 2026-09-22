@@ -49,6 +49,7 @@ import {
 	isMeetingSessionPath,
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
+import { siteRoleFromUserProfile } from "@/features/navigation/lib/site-role-from-profile"
 import {
 	getNavItemsByRole,
 	isNavItemActive,
@@ -57,6 +58,11 @@ import {
 	type NavItem,
 	type SiteRole,
 } from "@/features/navigation/nav-config"
+import {
+	accountRoleBadgeLabel,
+	isLawyerAccount,
+	resolveProfileAccountRoleBadge,
+} from "@/features/profile/lib/account-role-badge"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
@@ -322,10 +328,18 @@ export function SiteNav({
 		return () => mq.removeEventListener("change", closeMobileMenu)
 	}, [])
 
-	const activeRole: SiteRole = role || "client"
+	// Prefer live bootstrap over the SSR prop. Never treat a failed/pending bootstrap as
+	// "client" — that flips real ENPs into Client Portal. Keep bootstrap timeout short
+	// (PERF-5); resolve role via client refetch instead of blocking navigation for 10s+.
+	const roleFromBootstrap = siteRoleFromUserProfile(profile?.role)
+	const resolvedRole = roleFromBootstrap ?? role
+	const activeRole: SiteRole = resolvedRole ?? "client"
+	const roleUnresolved =
+		!resolvedRole && (profileQ.isPending || profileQ.isFetching || !profileQ.isFetched)
+	const bootstrapFailed = !resolvedRole && profileQ.isFetched && !profileQ.isFetching
 	const { layout: navigationLayout } = useNavigationLayout()
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
-	const isClientRole = activeRole === "client"
+	const isClientRole = Boolean(resolvedRole) && activeRole === "client"
 	const fullBleedContent = isMessagesPath(pathname)
 
 	function wrapGuidedTours(node: React.ReactNode) {
@@ -376,6 +390,42 @@ export function SiteNav({
 		)
 	}
 
+	if (roleUnresolved || bootstrapFailed) {
+		return (
+			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
+				<SiteRealtimeClient />
+				<main className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+					{bootstrapFailed ? (
+						<>
+							<p className="text-foreground text-sm font-medium">
+								We could not load your account role
+							</p>
+							<p className="text-muted-foreground max-w-sm text-sm">
+								The profile service timed out or was unreachable. Refreshing usually fixes this — we
+								will not assume you are a client.
+							</p>
+							<button
+								type="button"
+								className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-4 py-2 text-sm font-medium"
+								onClick={() => void profileQ.refetch()}
+							>
+								Try again
+							</button>
+						</>
+					) : (
+						<>
+							<div
+								className="border-muted-foreground/30 border-t-primary size-8 animate-spin rounded-full border-2"
+								aria-hidden
+							/>
+							<p className="text-muted-foreground text-sm">Loading your workspace…</p>
+						</>
+					)}
+				</main>
+			</div>
+		)
+	}
+
 	if (isEnpRole && navigationLayout === "sidebar") {
 		return wrapGuidedTours(
 			<EnpSidebarShell user={user} profile={profile}>
@@ -413,36 +463,31 @@ export function SiteNav({
 	const accountImage = profile?.avatarUrl ?? user?.image ?? null
 	const isKycVerified = profile?.identityStatus === "verified"
 	const kycStatusLabel = isKycVerified ? "KYC verified" : "KYC not verified"
-	const isCertifiedEnp = activeRole === "enp" || activeRole === "attorney_enp"
+	const isCertifiedEnp = resolveProfileAccountRoleBadge(profile ?? { role: activeRole }) === "enp"
+	const isLawyer = isLawyerAccount(profile)
+	const accountBadge = resolveProfileAccountRoleBadge(profile ?? { role: activeRole })
 
-	const getRoleGradientPill = (userRole: SiteRole) => {
-		switch (userRole) {
+	const getRoleGradientPill = (userRole: SiteRole, badge: string) => {
+		switch (badge) {
+			case "lawyer":
+				return "from-amber-600 to-orange-500 shadow-amber-500/10 text-white font-medium"
+			case "enp":
+				return "from-primary to-accent shadow-purple-500/10 text-white font-medium"
 			case "client":
 				return "from-pink-500 to-rose-400 shadow-pink-500/10 text-white font-medium"
-			case "enp":
-			case "attorney_enp":
-				return "from-primary to-accent shadow-purple-500/10 text-white font-medium"
-			case "admin":
-				return "bg-primary shadow-purple-950/20 text-white font-medium"
 			default:
+				if (userRole === "admin") return "bg-primary shadow-purple-950/20 text-white font-medium"
 				return "from-pink-500 to-rose-400 text-white"
 		}
 	}
 
-	const getRoleDisplay = (userRole: SiteRole) => {
-		switch (userRole) {
-			case "client":
-				return "Client"
-			case "enp":
-			case "attorney_enp":
-				return "ENP"
-			case "admin":
-				return "Admin"
-			case "witness":
-				return "Witness"
-			default:
-				return "Client"
-		}
+	const getRoleDisplay = (
+		userRole: SiteRole,
+		badge: ReturnType<typeof resolveProfileAccountRoleBadge>
+	) => {
+		if (userRole === "admin" || userRole === "super_admin") return "Admin"
+		if (userRole === "witness") return "Witness"
+		return accountRoleBadgeLabel(badge)
 	}
 
 	const accountLinks = [
@@ -657,6 +702,13 @@ export function SiteNav({
 								>
 									ENP Certified
 								</Badge>
+							) : isLawyer ? (
+								<Badge
+									variant="outline"
+									className="hidden h-8 border-amber-600/40 px-3 text-xs font-semibold text-amber-800 sm:inline-flex dark:text-amber-300"
+								>
+									Lawyer
+								</Badge>
 							) : (
 								<ApplyAsEnpButton profile={profile} />
 							)
@@ -708,10 +760,10 @@ export function SiteNav({
 														<Badge
 															className={cn(
 																"bg-gradient-to-tr text-[10px] font-semibold tracking-wide text-white uppercase shadow-sm",
-																getRoleGradientPill(activeRole)
+																getRoleGradientPill(activeRole, accountBadge)
 															)}
 														>
-															{getRoleDisplay(activeRole)}
+															{getRoleDisplay(activeRole, accountBadge)}
 														</Badge>
 														<Badge
 															variant={isKycVerified ? "secondary" : "outline"}

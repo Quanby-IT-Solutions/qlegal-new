@@ -1,8 +1,12 @@
 import { Injectable, Logger } from "@nestjs/common"
 
+import {
+	assertHypervergeResultsBudget,
+	HypervergeResultsRateLimitedError,
+} from "@/services/hyperverge/hyperverge-results-rate-limit"
 import { env } from "@/config/env.config"
 
-import { HYPERVERGE_IDV_FALLBACK, hypervergeIdvApiBase } from "./hyperverge-idv-base"
+import { hypervergeIdvApiBase, hypervergeIdvFallbackBase } from "./hyperverge-idv-base"
 
 export interface LivenessDecisionResult {
 	isLive: boolean
@@ -292,7 +296,7 @@ export class HypervergeLivenessService {
 
 		const idvBase = hypervergeIdvApiBase()
 		const primary = `${idvBase}/v1/link-kyc/start`
-		const fallback = `${HYPERVERGE_IDV_FALLBACK}/v1/link-kyc/start`
+		const fallback = `${hypervergeIdvFallbackBase(idvBase)}/v1/link-kyc/start`
 
 		let response: Response
 		try {
@@ -328,6 +332,7 @@ export class HypervergeLivenessService {
 
 	/** Full module results + flagsFound (what the HyperVerge QC dashboard shows). */
 	async getLinkKycResults(transactionId: string): Promise<unknown> {
+		assertHypervergeResultsBudget(1)
 		validateCredentials()
 		const appId = env.HYPERVERGE_APP_ID!.trim()
 		const appKey = env.HYPERVERGE_APP_KEY!.trim()
@@ -350,7 +355,7 @@ export class HypervergeLivenessService {
 
 		const idvBase = hypervergeIdvApiBase()
 		const primary = `${idvBase}/v1/link-kyc/results`
-		const fallback = `${HYPERVERGE_IDV_FALLBACK}/v1/link-kyc/results`
+		const fallback = `${hypervergeIdvFallbackBase(idvBase)}/v1/link-kyc/results`
 
 		let response: Response
 		try {
@@ -371,6 +376,7 @@ export class HypervergeLivenessService {
 	}
 
 	async getWorkflowOutput(transactionId: string): Promise<OutputAPIResponse> {
+		assertHypervergeResultsBudget(1)
 		validateCredentials()
 		const appId = env.HYPERVERGE_APP_ID!.trim()
 		const appKey = env.HYPERVERGE_APP_KEY!.trim()
@@ -385,7 +391,7 @@ export class HypervergeLivenessService {
 
 		const idvBase = hypervergeIdvApiBase()
 		const primary = `${idvBase}/v1/output`
-		const fallback = `${HYPERVERGE_IDV_FALLBACK}/v1/output`
+		const fallback = `${hypervergeIdvFallbackBase(idvBase)}/v1/output`
 
 		let response: Response
 		try {
@@ -438,9 +444,15 @@ export class HypervergeLivenessService {
 				if (enriched.summaryAction !== "unknown") finalAction = enriched.summaryAction
 			}
 		} catch (e) {
-			this.logger.warn(
-				`Could not enrich liveness decision from link-kyc/results: ${e instanceof Error ? e.message : String(e)}`
-			)
+			if (e instanceof HypervergeResultsRateLimitedError) {
+				this.logger.warn(
+					`Skipped link-kyc/results enrich for ${transactionId}: Results RPM budget exhausted`
+				)
+			} else {
+				this.logger.warn(
+					`Could not enrich liveness decision from link-kyc/results: ${e instanceof Error ? e.message : String(e)}`
+				)
+			}
 		}
 
 		const decision = makeLivenessDecision(liveFaceValue, finalAction, qualityChecks, workflowFlags)

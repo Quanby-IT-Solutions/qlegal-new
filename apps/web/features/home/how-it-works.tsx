@@ -1,10 +1,6 @@
 "use client"
 
-import {
-	IdentityCardIcon,
-	SignatureIcon,
-	Upload04Icon,
-} from "@hugeicons/core-free-icons"
+import { IdentityCardIcon, SignatureIcon, Upload04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { BookEnpQr } from "@/features/home/components/book-enp-qr"
@@ -15,8 +11,7 @@ const steps = [
 	{
 		icon: Upload04Icon,
 		title: "Upload your document",
-		description:
-			"Create an account, provide the required information, and upload your document.",
+		description: "Create an account, provide the required information, and upload your document.",
 	},
 	{
 		icon: IdentityCardIcon,
@@ -41,19 +36,13 @@ function StepConnector() {
 			className="pointer-events-none absolute top-1/2 left-full z-20 hidden h-0.5 w-8 -translate-y-1/2 md:block xl:w-10"
 			aria-hidden
 		>
-			<span className="absolute inset-y-0 left-0 right-1.5 my-auto h-0.5 rounded-full bg-[var(--brand-royal)]/80 dark:bg-[var(--brand-royal-soft)]/85" />
+			<span className="absolute inset-y-0 right-1.5 left-0 my-auto h-0.5 rounded-full bg-[var(--brand-royal)]/80 dark:bg-[var(--brand-royal-soft)]/85" />
 			<span className="absolute top-1/2 right-0 size-2.5 -translate-y-1/2 rotate-45 border-t-2 border-r-2 border-[var(--brand-royal)]/90 dark:border-[var(--brand-royal-soft)]" />
 		</span>
 	)
 }
 
-function StepCard({
-	step,
-	index,
-}: {
-	step: (typeof steps)[number]
-	index: number
-}) {
+function StepCard({ step, index }: { step: (typeof steps)[number]; index: number }) {
 	return (
 		<div className={cardShellClassName}>
 			<div className="inline-flex h-10 items-center justify-center rounded-full bg-[var(--brand-royal)] px-3.5 text-sm font-bold text-white shadow-sm">
@@ -84,7 +73,7 @@ export function HowItWorks() {
 				aria-hidden
 				className="pointer-events-none absolute inset-0 bg-[linear-gradient(105deg,color-mix(in_srgb,var(--brand-royal)_14%,#ffffff)_0%,color-mix(in_srgb,var(--brand-royal)_6%,#ffffff)_38%,color-mix(in_srgb,var(--brand-red)_7%,#ffffff)_72%,color-mix(in_srgb,var(--brand-red)_12%,#ffffff)_100%)] dark:bg-[linear-gradient(105deg,color-mix(in_srgb,var(--brand-royal)_28%,var(--brand-midnight))_0%,var(--brand-midnight-muted)_42%,color-mix(in_srgb,var(--brand-red)_18%,var(--brand-midnight))_100%)]"
 			/>
-			<div className="relative z-10 mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
+			<div className="relative z-10 mx-auto max-w-7xl px-6 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
 				<MotionEffect
 					inView
 					fade

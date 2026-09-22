@@ -3,12 +3,15 @@ import { z } from "zod"
 
 import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
 import { EnbAccessRequestSchema } from "../registry/enb-compliance.schema.js"
+import { RegistryActSchema } from "../registry/registry.schema.js"
 import {
 	CreateCtcPaymentInputSchema,
 	CreateCtcPaymentResultSchema,
 	CtcPaymentStatusSchema,
 	CtcRequestIdSchema,
+	PayCtcFromWalletResultSchema,
 	RequestCertifiedTrueCopySchema,
+	RequestVoidDocumentSchema,
 	SignedDocumentSchema,
 } from "./signed.schema.js"
 
@@ -31,6 +34,16 @@ export const signedContract = {
 		})
 		.input(RequestCertifiedTrueCopySchema)
 		.output(EnbAccessRequestSchema),
+
+	requestVoid: oc
+		.route({
+			method: "POST",
+			path: "/signed/documents/void-request",
+			summary: "Request that the ENP void a completed notarized document in the notarial registry",
+			tags: ["Signed"],
+		})
+		.input(RequestVoidDocumentSchema)
+		.output(RegistryActSchema),
 
 	getCtcPaymentStatus: oc
 		.route({
@@ -61,6 +74,16 @@ export const signedContract = {
 		})
 		.input(CreateCtcPaymentInputSchema)
 		.output(CreateCtcPaymentResultSchema),
+
+	payCtcFromWallet: oc
+		.route({
+			method: "POST",
+			path: "/signed/ctc/{requestId}/payment/wallet",
+			summary: "Pay a certified true copy quote from the client's QLegal Wallet",
+			tags: ["Signed"],
+		})
+		.input(CtcRequestIdSchema)
+		.output(PayCtcFromWalletResultSchema),
 
 	simulateCtcPayment: oc
 		.route({

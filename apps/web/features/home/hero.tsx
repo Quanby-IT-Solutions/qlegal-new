@@ -18,10 +18,10 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { HeroTrustGrid } from "@/features/home/components/hero-trust-grid"
-import type { LandingAccountUser } from "@/features/home/landing-account-menu"
-import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { HeroAtmosphere } from "@/features/home/hero-atmosphere"
+import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { startEnotarizationHref } from "@/features/home/lib/landing-cta-urls"
+import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const orbitItems = [
@@ -74,7 +74,7 @@ function AccessibleMinutesAccent({ className }: { className?: string }) {
 		<motion.p
 			aria-hidden
 			className={cn(
-				"pointer-events-none select-none font-[family-name:var(--font-script)] text-[1.25rem] leading-[1.2] font-semibold tracking-normal whitespace-nowrap text-[var(--brand-navy)] sm:text-[1.4rem] xl:text-[1.55rem]",
+				"pointer-events-none font-[family-name:var(--font-script)] text-[1.25rem] leading-[1.2] font-semibold tracking-normal whitespace-nowrap text-[var(--brand-navy)] select-none sm:text-[1.4rem] xl:text-[1.55rem]",
 				"origin-top-left rotate-[-8deg] dark:text-[var(--brand-royal-soft)]",
 				className
 			)}
@@ -120,7 +120,7 @@ function NotarizeFromAnywhereAccent({ className }: { className?: string }) {
 		<motion.div
 			aria-hidden
 			className={cn(
-				"pointer-events-none select-none text-[var(--brand-navy)] dark:text-white",
+				"pointer-events-none text-[var(--brand-navy)] select-none dark:text-white",
 				className
 			)}
 			animate={shouldReduceMotion ? undefined : { y: [0, -8, 0] }}
@@ -207,13 +207,7 @@ function HeroOrbit({
 								}
 					}
 				>
-					<NotarioPhLogo
-						href={null}
-						size="hero"
-						variant="orbit"
-						priority
-						className="size-full"
-					/>
+					<NotarioPhLogo href={null} size="hero" variant="orbit" priority className="size-full" />
 				</motion.div>
 
 				<div className="pointer-events-none absolute inset-0 z-20">
@@ -284,7 +278,7 @@ export function Hero({
 			className="relative isolate flex flex-col overflow-x-clip pt-14 sm:pt-16"
 		>
 			<HeroAtmosphere />
-			<div className="relative z-10 mx-auto flex w-full max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] flex-col overflow-x-visible px-4 pt-6 pb-6 sm:px-6 sm:pt-8 sm:pb-8 lg:px-8 lg:pt-10 lg:pb-10 xl:px-10 2xl:px-12">
+			<div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col overflow-x-visible px-4 pt-6 pb-6 min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] sm:px-6 sm:pt-8 sm:pb-8 lg:px-8 lg:pt-10 lg:pb-10 xl:max-w-[88rem] xl:px-10 2xl:max-w-[100rem] 2xl:px-12">
 				<div className="grid w-full items-center gap-8 overflow-x-visible sm:gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-6 xl:gap-8">
 					<MotionEffect
 						fade

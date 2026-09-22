@@ -20,6 +20,24 @@ describe("AppointmentsController source contract", () => {
 		expect(source).toContain("return readQlegal(context) ?? req.qlegalSessionContext ?? null")
 	})
 
+	it("resolves open slots with request session when oRPC qlegal is null", () => {
+		expect(source).toContain(
+			"async listEnpOpenSlots(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"this.service.listEnpOpenSlots(resolveQlegalContext(context, session, req), input)"
+		)
+		expect(source).toContain(
+			"async getMyEnpAvailability(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"async updateMyEnpAvailability(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"const qlegal = readQlegal(context) ?? req?.qlegalSessionContext ?? null"
+		)
+	})
+
 	it("resolves firm booking invites with the same optional session fallback", () => {
 		expect(source).toContain(
 			"this.service.resolveBookingInvite(input.token, readOptionalQlegal(context, req))"
@@ -34,5 +52,72 @@ describe("AppointmentsController source contract", () => {
 		const method = serviceSource.slice(start, end)
 
 		expect(method).toContain("await this.assertMeetingDocumentFeesEditable(row)")
+	})
+
+	it("repoints an approved upload to the replacement appointment after reassignment", () => {
+		const start = serviceSource.indexOf("async acceptEnpReassignment(")
+		const end = serviceSource.indexOf("async denyEnpReassignment(", start)
+		const method = serviceSource.slice(start, end)
+
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		expect(method).toContain("documentReviewRequests.approvedAppointmentId")
+		expect(method).toContain("approvedAppointmentId: replacement.id")
+		expect(method).toContain("enpUserId: replacement.enpUserId")
+		expect(method).toContain('"document-review:updated"')
+	})
+
+	it("resolves appointment list and pending IEN with request session when oRPC qlegal is null", () => {
+		expect(source).toContain("async list(@Req() req: Request, @Session() session: UserSession)")
+		expect(source).toContain(
+			"const qlegal = resolveQlegalContext(context, session, req)\n\t\t\treturn this.service.list(qlegal,"
+		)
+		expect(source).toContain(
+			"async listPendingPrincipalIenQuicksign(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"resolveQlegalContext(context, session, req)\n\t\t\t\treturn this.service.listPendingPrincipalIenQuicksign(qlegal)"
+		)
+	})
+
+	it("scopes appointment lists by firm exact workspace vs personal non-firm stamps", () => {
+		const helpers = serviceSource.slice(
+			serviceSource.indexOf("private firmSubOrgIdSubquery("),
+			serviceSource.indexOf("private excludeDocumentReviewStagingAppointments(")
+		)
+		expect(helpers).toContain("personalAppointmentWorkspaceScope")
+		expect(helpers).toContain('eq(subOrgs.kind, "firm")')
+		expect(helpers).toContain("notInArray(appointments.workspaceSubOrgId")
+		expect(helpers).toContain("isNull(appointments.workspaceSubOrgId)")
+		const scopeFn = serviceSource.slice(
+			serviceSource.indexOf("private appointmentsScopeWhere("),
+			serviceSource.indexOf("private appointmentWorkspaceScope(")
+		)
+		expect(scopeFn).toContain('ctx.activeContext === "firm"')
+		expect(scopeFn).toContain("eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId)")
+		expect(scopeFn).toContain("this.personalAppointmentWorkspaceScope()")
+		// Firm branch uses exact match; personal uses non-firm scope helper
+		expect(scopeFn).toMatch(
+			/ctx\.activeContext === "firm" && ctx\.activeSubOrgId[\s\S]*eq\(appointments\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/
+		)
+	})
+
+	it("scopes pending principal IEN quicksign by appointment workspace", () => {
+		const method = serviceSource.slice(
+			serviceSource.indexOf("async listPendingPrincipalIenQuicksign("),
+			serviceSource.indexOf("async listPendingPrincipalIenQuicksign(") + 2500
+		)
+		expect(method).toContain("this.appointmentWorkspaceScope(ctx)")
+	})
+
+	it("stamps reassignment replacement appointments with source workspace", () => {
+		const method = serviceSource.slice(
+			serviceSource.indexOf("async acceptEnpReassignment("),
+			serviceSource.indexOf(
+				"async denyEnpReassignment(",
+				serviceSource.indexOf("async acceptEnpReassignment(")
+			)
+		)
+		expect(method).toContain("workspaceSubOrgId: source.workspaceSubOrgId ?? null")
 	})
 })

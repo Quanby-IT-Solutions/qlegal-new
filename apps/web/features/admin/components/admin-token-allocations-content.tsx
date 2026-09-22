@@ -65,10 +65,11 @@ export function AdminTokenAllocationsContent() {
 		<div className="space-y-6">
 			<Card>
 				<CardHeader>
-					<CardTitle>Credit firm tokens</CardTitle>
+					<CardTitle>Credit firm Qredits</CardTitle>
 					<CardDescription>
-						After confirming an offline bank transfer to Quanby, credit tokens from the NotarioPH by QLegal
-						inventory to that firm ({formatPhp(TOKEN_PHP_PER_TOKEN)} per token reference rate).
+						After confirming an offline bank transfer to Quanby, credit Qredits from the NotarioPH
+						by QLegal inventory to that firm ({formatPhp(TOKEN_PHP_PER_TOKEN)} per Qredit reference
+						rate).
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -81,7 +82,7 @@ export function AdminTokenAllocationsContent() {
 								return
 							}
 							if (!tokensValid) {
-								toast.error("Enter a positive token amount")
+								toast.error("Enter a positive Qredit amount")
 								return
 							}
 							creditM.mutate(
@@ -89,7 +90,7 @@ export function AdminTokenAllocationsContent() {
 								{
 									onSuccess: result => {
 										toast.success(
-											`Credited ${result.tokensCredited.toLocaleString("en-PH")} tokens to ${result.subOrgName}`
+											`Credited ${result.tokensCredited.toLocaleString("en-PH")} Qredits to ${result.subOrgName}`
 										)
 										setTokens("100")
 									},
@@ -127,7 +128,7 @@ export function AdminTokenAllocationsContent() {
 							)}
 						</div>
 						<div className="space-y-2">
-							<Label htmlFor="credit-tokens">Tokens to credit</Label>
+							<Label htmlFor="credit-tokens">Qredits to credit</Label>
 							<Input
 								id="credit-tokens"
 								inputMode="numeric"
@@ -168,7 +169,7 @@ export function AdminTokenAllocationsContent() {
 									<TableRow>
 										<TableHead>Sub-org</TableHead>
 										<TableHead>Requested by</TableHead>
-										<TableHead className="text-right">Tokens</TableHead>
+										<TableHead className="text-right">Qredits</TableHead>
 										<TableHead className="text-right">Expected</TableHead>
 										<TableHead>Status</TableHead>
 										<TableHead className="text-right">Actions</TableHead>
@@ -201,7 +202,7 @@ export function AdminTokenAllocationsContent() {
 																{ requestId: row.id },
 																{
 																	onSuccess: () =>
-																		toast.success("Funds confirmed — tokens transferred"),
+																		toast.success("Funds confirmed — Qredits transferred"),
 																	onError: err => toast.error(getOrpcMutationErrorMessage(err)),
 																}
 															)

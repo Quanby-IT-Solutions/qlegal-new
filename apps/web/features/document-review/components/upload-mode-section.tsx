@@ -1,9 +1,11 @@
 "use client"
 
+import type { Ref } from "react"
 import { Building02Icon, Video01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import { cn } from "@/core/lib/utils"
+import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
@@ -72,13 +74,51 @@ export function UploadModeSection({
 	sessionMode,
 	onAppointmentPurposeChange,
 	onSessionModeChange,
+	clientRecordingRequested,
+	onClientRecordingRequestedChange,
+	recordingHighlighted = false,
+	recordingCheckboxRef,
+	/** Find a Lawyer consultation booking — purpose/mode are fixed. */
+	lockedToConsultationRen = false,
 }: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode | null
 	onAppointmentPurposeChange: (purpose: WizardAppointmentPurpose) => void
 	onSessionModeChange: (mode: WizardSessionMode) => void
+	clientRecordingRequested?: boolean
+	onClientRecordingRequestedChange?: (value: boolean) => void
+	recordingHighlighted?: boolean
+	recordingCheckboxRef?: Ref<HTMLDivElement>
+	lockedToConsultationRen?: boolean
 }) {
 	const sessionModeOptions = reviewSessionModesForPurpose(appointmentPurpose)
+	const showRecordingCheckbox =
+		(sessionMode === "remote" || sessionMode === "hybrid") &&
+		typeof onClientRecordingRequestedChange === "function"
+
+	if (lockedToConsultationRen) {
+		return (
+			<section id={tourAnchors.notarizationMode} className="space-y-3">
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Mode</p>
+				<div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border px-4 py-3">
+					<p className="text-sm font-semibold tracking-tight">Consultation · Remote (REN)</p>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						Find a Lawyer bookings are consultation-only video sessions. In-person (IEN) is not
+						available for consultations.
+					</p>
+				</div>
+				{showRecordingCheckbox ? (
+					<RenRecordingPreferenceCheckbox
+						id="upload-client-recording"
+						checked={Boolean(clientRecordingRequested)}
+						onCheckedChange={onClientRecordingRequestedChange}
+						highlighted={recordingHighlighted}
+						containerRef={recordingCheckboxRef}
+					/>
+				) : null}
+			</section>
+		)
+	}
 
 	return (
 		<section id={tourAnchors.notarizationMode} className="space-y-4">
@@ -93,7 +133,7 @@ export function UploadModeSection({
 							description={
 								option.value === "notarization"
 									? "Electronic notarization with an available notary."
-									: "Document review and legal consultation."
+									: "Document review and legal consultation (remote / REN only)."
 							}
 							onClick={() => onAppointmentPurposeChange(option.value)}
 						/>
@@ -111,6 +151,15 @@ export function UploadModeSection({
 						/>
 					))}
 				</div>
+				{showRecordingCheckbox ? (
+					<RenRecordingPreferenceCheckbox
+						id="upload-client-recording"
+						checked={Boolean(clientRecordingRequested)}
+						onCheckedChange={onClientRecordingRequestedChange}
+						highlighted={recordingHighlighted}
+						containerRef={recordingCheckboxRef}
+					/>
+				) : null}
 			</div>
 		</section>
 	)

@@ -1,9 +1,11 @@
+/// <reference types="@testing-library/jest-dom" />
+
 import { render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { DashboardHeader } from "@/features/dashboard/components/dashboard-header"
+import { DashboardHeader } from "./dashboard-header"
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({
@@ -55,11 +57,15 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: false,
+		accountRoleBadge: "client",
 		ibpDate: null,
 		ibpNumber: null,
 		id: "user-1",
 		identityLastExpiredAt: null,
 		identityStatus: "verified",
+		dailyLivenessRequired: false,
+		dailyLivenessComplete: true,
+		dailyLivenessValidForDate: null,
 		identityVerificationValidityDays: 365,
 		lmsCertificationEnabled: false,
 		commissionApplicationsModuleEnabled: false,
@@ -92,6 +98,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		updatedAt: "2026-01-01T00:00:00.000Z",
 		...profileOverrides,
 		firmBranding,
+		activeContext: "personal" as const,
+		availableContexts: { personal: true, firm: null },
 	}
 }
 
@@ -114,5 +122,20 @@ describe("DashboardHeader", () => {
 
 		expect(within(actions).getByRole("button", { name: "Apply as ENP" })).toBeInTheDocument()
 		expect(within(actions).getByText("Take a Tour")).toBeInTheDocument()
+	})
+
+	it("greets ENPs as Atty with their last name", () => {
+		render(
+			<DashboardHeader
+				initialProfile={profile({
+					role: "enp",
+					accountRoleBadge: "lawyer",
+					hasEnpProfile: true,
+					name: "Clarence Vega",
+				})}
+			/>
+		)
+
+		expect(screen.getByRole("heading", { name: "Welcome back, Atty Vega" })).toBeInTheDocument()
 	})
 })

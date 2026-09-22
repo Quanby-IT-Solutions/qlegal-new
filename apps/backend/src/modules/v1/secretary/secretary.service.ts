@@ -5,19 +5,38 @@ import {
 	Injectable,
 	NotFoundException,
 } from "@nestjs/common"
-import { and, count, desc, eq, gte, inArray, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm"
+import {
+	and,
+	count,
+	desc,
+	eq,
+	gte,
+	ilike,
+	inArray,
+	isNotNull,
+	isNull,
+	lte,
+	ne,
+	or,
+	sql,
+	type SQL,
+} from "drizzle-orm"
 
 import type {
 	AppointmentReassignmentProposal,
+	CreateSecretaryDocumentReviewInput,
 	CreateSecretaryReassignmentProposalInput,
 	SecretaryAppointment,
 	SecretaryAssignedEnp,
 	SecretaryCancelledAppointment,
 	SecretaryDocumentReview,
 	SecretaryEnbAccessRequest,
+	SecretaryFirmClient,
+	SecretaryFirmClientsInput,
 	SecretaryOverview,
 	SecretaryOverviewMetrics,
 	SecretaryQuicksignProject,
+	SecretaryReassignment,
 	SecretaryReassignmentCandidate,
 	SecretaryRegistryAct,
 	SecretaryReports,
@@ -29,6 +48,7 @@ import {
 	appointmentDocuments,
 	appointmentReassignmentProposals,
 	appointments,
+	clientProfiles,
 	clientTokenLedger,
 	documentReviewRequestFiles,
 	documentReviewRequests,
@@ -41,6 +61,8 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { parseSecretaryStatusFilter } from "@/modules/v1/secretary/lib/secretary-status-filter"
 
@@ -54,6 +76,13 @@ const EMPTY_METRICS: SecretaryOverviewMetrics = {
 	enbAccessRequests: 0,
 	registryActs: 0,
 	pendingScSyncs: 0,
+}
+
+const OVERVIEW_DATE_LABELS = {
+	appointments: "Scheduled on selected date",
+	documentReviews: "Created on selected date",
+	enbAccessRequests: "Requested on selected date",
+	registryActs: "Executed on selected date",
 }
 
 function statusCondition(
@@ -100,7 +129,10 @@ function emptyPage<T>(input: Pick<SecretaryScopedListInput, "limit" | "offset">)
 export class SecretaryService {
 	private readonly database: SecretaryDb = db
 
-	constructor(private readonly events: EventsService) {}
+	constructor(
+		private readonly events: EventsService,
+		private readonly documentReviews: DocumentReviewRequestsService
+	) {}
 
 	async listAssignedEnps(
 		secretaryUserId: string,
@@ -138,13 +170,107 @@ export class SecretaryService {
 			}))
 	}
 
+	async listFirmClients(
+		secretaryUserId: string,
+		input: SecretaryFirmClientsInput
+	): Promise<SecretaryFirmClient[]> {
+		const memberships = await this.database
+			.selectDistinct({ subOrgId: secretarySubOrgMemberships.subOrgId })
+			.from(secretarySubOrgMemberships)
+			.where(eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId))
+		const subOrgIds = memberships.map(row => row.subOrgId)
+		if (subOrgIds.length === 0) return []
+
+		const query = input.q?.trim() ?? ""
+		const pattern = query ? `%${query}%` : null
+		const search = pattern
+			? or(
+					ilike(users.name, pattern),
+					ilike(users.email, pattern),
+					ilike(clientProfiles.firstName, pattern),
+					ilike(clientProfiles.lastName, pattern),
+					sql`trim(coalesce(${clientProfiles.firstName}, '') || ' ' || coalesce(${clientProfiles.lastName}, '')) ilike ${pattern}`
+				)
+			: undefined
+
+		const rows = await this.database
+			.select({
+				id: users.id,
+				name: users.name,
+				email: users.email,
+				firstName: clientProfiles.firstName,
+				lastName: clientProfiles.lastName,
+			})
+			.from(clientProfiles)
+			.innerJoin(users, eq(users.id, clientProfiles.userId))
+			.where(and(inArray(clientProfiles.firmSubOrgId, subOrgIds), isNull(users.deletedAt), search))
+			.orderBy(users.name)
+			.limit(input.limit)
+
+		return rows.map(row => {
+			const profileName = [row.firstName, row.lastName].filter(Boolean).join(" ").trim()
+			return {
+				id: row.id,
+				name: profileName || row.name || row.email,
+				email: row.email,
+			}
+		})
+	}
+
+	async createDocumentReview(
+		ctx: QlegalSessionContext | null,
+		secretaryUserId: string,
+		input: CreateSecretaryDocumentReviewInput
+	): Promise<SecretaryDocumentReview> {
+		const created = await this.documentReviews.createOnBehalfOfClient(ctx, {
+			...input,
+			enpId: input.enpId,
+			clientUserId: input.clientUserId,
+		})
+		const assignedEnps = await this.listAssignedEnps(secretaryUserId, created.enpId ?? undefined)
+		const enpName = assignedEnps[0]?.name ?? "ENP"
+		const filesByReview = await this.reviewFilesById([created.id])
+		return {
+			id: created.id,
+			enpUserId: created.enpId,
+			enpName,
+			clientUserId: created.clientId,
+			title: created.title,
+			status: created.status,
+			notarizationType: created.notarizationType,
+			sessionMode: created.sessionMode,
+			signingMode: created.signingMode,
+			files: filesByReview.get(created.id) ?? [],
+			createdAt: created.createdAt,
+			updatedAt: created.updatedAt,
+		}
+	}
+
 	async getOverview(
 		secretaryUserId: string,
 		input: SecretaryScopedFilterInput
 	): Promise<SecretaryOverview> {
 		const assignedEnps = await this.listAssignedEnps(secretaryUserId, input.enpUserId)
 		const enpIds = assignedEnps.map(enp => enp.id)
-		if (enpIds.length === 0) return { assignedEnps: [], metrics: { ...EMPTY_METRICS } }
+		if (enpIds.length === 0) {
+			return {
+				selectedDate: this.selectedDateFromInput(input),
+				dateLabels: OVERVIEW_DATE_LABELS,
+				assignedEnps: [],
+				metrics: { ...EMPTY_METRICS },
+				currentAppointments: [],
+				upcomingAppointments: [],
+				actionQueue: {
+					needsQuote: 0,
+					quoteSent: 0,
+					needsReassignment: 0,
+					awaitingClientReassignment: 0,
+					pendingEnbAccess: 0,
+					pendingScSyncs: 0,
+				},
+				enpWorkload: [],
+			}
+		}
 
 		const [appointmentsTotal, reviewsTotal, quicksignTotal, enbTotal, registryTotal, pendingSc] =
 			await Promise.all([
@@ -155,8 +281,33 @@ export class SecretaryService {
 				this.countRegistryActs(enpIds, input),
 				this.countRegistryActs(enpIds, { ...input, status: "sync_failed" }),
 			])
+		const listInput = this.overviewListInput(input)
+		const [
+			overviewAppointments,
+			needsQuote,
+			quoteSent,
+			pendingEnbAccess,
+			cancelledStats,
+			documentReviewsByEnp,
+			appointmentsByEnp,
+			inSessionByEnp,
+		] = await Promise.all([
+			this.listOverviewAppointments(enpIds, assignedEnps, listInput),
+			this.countDocumentReviews(enpIds, { ...input, status: "pending" }),
+			this.countDocumentReviews(enpIds, { ...input, status: "quote_sent" }),
+			this.countEnbAccessRequests(enpIds, { ...input, status: "pending" }),
+			this.overviewCancelledStats(enpIds, input),
+			this.documentReviewCountsByEnp(assignedEnps, input),
+			this.appointmentCountsByEnp(assignedEnps, input),
+			this.appointmentCountsByEnp(assignedEnps, { ...input, status: "in_session" }),
+		])
+
+		const { currentAppointments, upcomingAppointments } =
+			this.splitOverviewAppointments(overviewAppointments)
 
 		return {
+			selectedDate: this.selectedDateFromInput(input),
+			dateLabels: OVERVIEW_DATE_LABELS,
 			assignedEnps,
 			metrics: {
 				appointments: appointmentsTotal,
@@ -166,7 +317,94 @@ export class SecretaryService {
 				registryActs: registryTotal,
 				pendingScSyncs: pendingSc,
 			},
+			currentAppointments,
+			upcomingAppointments,
+			actionQueue: {
+				needsQuote,
+				quoteSent,
+				needsReassignment: cancelledStats.needsReassignment,
+				awaitingClientReassignment: cancelledStats.awaitingClientReassignment,
+				pendingEnbAccess,
+				pendingScSyncs: pendingSc,
+			},
+			enpWorkload: assignedEnps.map(enp => ({
+				enpUserId: enp.id,
+				enpName: enp.name,
+				appointments: appointmentsByEnp.get(enp.id) ?? 0,
+				inSession: inSessionByEnp.get(enp.id) ?? 0,
+				documentReviews: documentReviewsByEnp.get(enp.id) ?? 0,
+				needsReassignment: cancelledStats.totalByEnp.get(enp.id) ?? 0,
+			})),
 		}
+	}
+
+	private selectedDateFromInput(input: SecretaryScopedFilterInput): string {
+		return input.from ?? input.to ?? new Date().toISOString().slice(0, 10)
+	}
+
+	private overviewListInput(input: SecretaryScopedFilterInput): SecretaryScopedListInput {
+		return {
+			...input,
+			limit: 100,
+			offset: 0,
+		}
+	}
+
+	private splitOverviewAppointments(rows: SecretaryAppointment[]): {
+		currentAppointments: SecretaryAppointment[]
+		upcomingAppointments: SecretaryAppointment[]
+	} {
+		const currentAppointments = rows
+			.filter(row => row.status === "in_session")
+			.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+		const upcomingAppointments = rows
+			.filter(row => row.status === "confirmed")
+			.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+			.slice(0, 12)
+		return { currentAppointments, upcomingAppointments }
+	}
+
+	private async listOverviewAppointments(
+		enpIds: string[],
+		assignedEnps: SecretaryAssignedEnp[],
+		input: SecretaryScopedListInput
+	): Promise<SecretaryAppointment[]> {
+		const names = new Map(assignedEnps.map(enp => [enp.id, enp.name]))
+		const selection = {
+			id: appointments.id,
+			enpUserId: appointments.enpUserId,
+			clientUserId: appointments.clientUserId,
+			title: appointments.title,
+			status: appointments.status,
+			scheduledAt: appointments.scheduledAt,
+			durationMinutes: appointments.durationMinutes,
+			sessionMode: appointments.sessionMode,
+			notarizationType: appointments.notarizationType,
+			createdAt: appointments.createdAt,
+		}
+		const [currentRows, upcomingRows] = await Promise.all([
+			this.database
+				.select(selection)
+				.from(appointments)
+				.where(this.appointmentWhere(enpIds, { ...input, status: "in_session" }))
+				.orderBy(appointments.scheduledAt),
+			this.database
+				.select(selection)
+				.from(appointments)
+				.where(this.appointmentWhere(enpIds, { ...input, status: "confirmed" }))
+				.orderBy(appointments.scheduledAt)
+				.limit(12),
+		])
+		const rows = [...currentRows, ...upcomingRows]
+		const filesByAppointment = await this.appointmentFilesById(rows.map(row => row.id))
+
+		return rows.map(row => ({
+			...row,
+			enpName: names.get(row.enpUserId) ?? "ENP",
+			scheduledAt: requiredIso(row.scheduledAt),
+			createdAt: requiredIso(row.createdAt),
+			files: filesByAppointment.get(row.id) ?? [],
+		}))
 	}
 
 	async listAppointments(
@@ -240,6 +478,7 @@ export class SecretaryService {
 					cancelledBy: appointments.cancelledBy,
 					cancelReasonCode: appointments.cancelReasonCode,
 					declineReason: appointments.declineReason,
+					reassignmentClosedAt: appointments.reassignmentClosedAt,
 					quoteSentAt: appointments.quoteSentAt,
 					bookingPaymentMethod: appointments.bookingPaymentMethod,
 					createdAt: appointments.createdAt,
@@ -277,6 +516,158 @@ export class SecretaryService {
 		}
 	}
 
+	async listAppointmentReassignments(
+		secretaryUserId: string,
+		input: SecretaryScopedListInput
+	): Promise<Page<SecretaryReassignment>> {
+		const assignedEnps = await this.listAssignedEnps(secretaryUserId, input.enpUserId)
+		const enpIds = assignedEnps.map(enp => enp.id)
+		if (!enpIds.length) return emptyPage(input)
+
+		const proposalRows = await this.database
+			.select()
+			.from(appointmentReassignmentProposals)
+			.where(
+				and(
+					inArray(
+						appointmentReassignmentProposals.status,
+						input.status === "denied" ? ["denied"] : ["pending", "accepted"]
+					),
+					or(
+						inArray(appointmentReassignmentProposals.originalEnpUserId, enpIds),
+						inArray(appointmentReassignmentProposals.proposedEnpUserId, enpIds)
+					) as SQL
+				)
+			)
+			.orderBy(desc(appointmentReassignmentProposals.updatedAt))
+
+		if (!proposalRows.length) return emptyPage(input)
+
+		const sourceIds = proposalRows.map(row => row.appointmentId)
+		const replacementIds = proposalRows
+			.map(row => row.acceptedReplacementAppointmentId)
+			.filter(Boolean) as string[]
+		const [sourceRows, replacementRows] = await Promise.all([
+			this.database
+				.select({
+					id: appointments.id,
+					enpUserId: appointments.enpUserId,
+					clientUserId: appointments.clientUserId,
+					title: appointments.title,
+					status: appointments.status,
+					scheduledAt: appointments.scheduledAt,
+					durationMinutes: appointments.durationMinutes,
+					sessionMode: appointments.sessionMode,
+					notarizationType: appointments.notarizationType,
+					cancelledBy: appointments.cancelledBy,
+					cancelReasonCode: appointments.cancelReasonCode,
+					declineReason: appointments.declineReason,
+					reassignmentClosedAt: appointments.reassignmentClosedAt,
+					quoteSentAt: appointments.quoteSentAt,
+					bookingPaymentMethod: appointments.bookingPaymentMethod,
+					createdAt: appointments.createdAt,
+				})
+				.from(appointments)
+				.where(inArray(appointments.id, sourceIds)),
+			replacementIds.length
+				? this.database
+						.select({
+							id: appointments.id,
+							enpUserId: appointments.enpUserId,
+							clientUserId: appointments.clientUserId,
+							title: appointments.title,
+							status: appointments.status,
+							scheduledAt: appointments.scheduledAt,
+							durationMinutes: appointments.durationMinutes,
+							sessionMode: appointments.sessionMode,
+							notarizationType: appointments.notarizationType,
+							createdAt: appointments.createdAt,
+						})
+						.from(appointments)
+						.where(inArray(appointments.id, replacementIds))
+				: [],
+		])
+
+		const sourceById = new Map(sourceRows.map(row => [row.id, row]))
+		const replacementById = new Map(replacementRows.map(row => [row.id, row]))
+		const allUserIds = [
+			...new Set(
+				proposalRows
+					.flatMap(row => [row.originalEnpUserId, row.proposedEnpUserId])
+					.concat(
+						sourceRows.flatMap(row => [row.enpUserId, row.clientUserId]),
+						replacementRows.flatMap(row => [row.enpUserId, row.clientUserId])
+					)
+			),
+		]
+		const nameRows = await this.database
+			.select({ id: users.id, name: users.name })
+			.from(users)
+			.where(inArray(users.id, allUserIds))
+		const names = new Map(nameRows.map(row => [row.id, row.name]))
+		const filesByAppointment = await this.appointmentFilesById([
+			...sourceRows.map(row => row.id),
+			...replacementRows.map(row => row.id),
+		])
+		const [creditMap, quoteTotals] = await Promise.all([
+			this.cancelCreditPhpByAppointmentId(sourceRows.map(row => row.id)),
+			this.appointmentQuoteTotalsById(sourceRows.map(row => row.id)),
+		])
+
+		const items = proposalRows.flatMap(row => {
+			const source = sourceById.get(row.appointmentId)
+			if (!source || source.status !== "cancelled" || source.cancelledBy !== "enp") return []
+			const scheduledMs = new Date(source.scheduledAt).getTime()
+			const from = fromYmd(input.from)?.getTime()
+			const to = throughYmd(input.to)?.getTime()
+			if ((from !== undefined && scheduledMs < from) || (to !== undefined && scheduledMs > to)) {
+				return []
+			}
+			const proposal = this.shapeReassignmentProposal(row, names)
+			const sourceAppointment = this.shapeCancelledAppointment({
+				row: source,
+				enpName: names.get(source.enpUserId) ?? "ENP",
+				files: filesByAppointment.get(source.id) ?? [],
+				proposal,
+				replacementStatusMap: new Map(),
+				quoteTotalPhp: source.quoteSentAt ? (quoteTotals.get(source.id) ?? 0) : null,
+				releasedPaymentCreditPhp: creditMap.get(source.id) ?? null,
+			})
+			const replacement = row.acceptedReplacementAppointmentId
+				? replacementById.get(row.acceptedReplacementAppointmentId)
+				: undefined
+			return [
+				{
+					proposal,
+					sourceAppointment,
+					replacementAppointment: replacement
+						? {
+								id: replacement.id,
+								enpUserId: replacement.enpUserId,
+								enpName: names.get(replacement.enpUserId) ?? "ENP",
+								clientUserId: replacement.clientUserId,
+								title: replacement.title,
+								status: replacement.status,
+								scheduledAt: requiredIso(replacement.scheduledAt),
+								durationMinutes: replacement.durationMinutes,
+								sessionMode: replacement.sessionMode,
+								notarizationType: replacement.notarizationType,
+								files: filesByAppointment.get(replacement.id) ?? [],
+								createdAt: requiredIso(replacement.createdAt),
+							}
+						: null,
+				},
+			] satisfies SecretaryReassignment[]
+		})
+
+		return {
+			items: items.slice(input.offset, input.offset + input.limit),
+			total: items.length,
+			limit: input.limit,
+			offset: input.offset,
+		}
+	}
+
 	private shapeCancelledAppointment(input: {
 		row: {
 			id: string
@@ -291,6 +682,7 @@ export class SecretaryService {
 			cancelledBy: (typeof appointments.$inferSelect)["cancelledBy"]
 			cancelReasonCode: string | null
 			declineReason: string | null
+			reassignmentClosedAt: Date | string | null
 			bookingPaymentMethod: (typeof appointments.$inferSelect)["bookingPaymentMethod"]
 			createdAt: Date | string
 		}
@@ -319,6 +711,7 @@ export class SecretaryService {
 			cancelledBy: row.cancelledBy ?? null,
 			cancelReasonCode: row.cancelReasonCode ?? null,
 			declineReason: row.declineReason ?? null,
+			reassignmentClosedAt: toIso(row.reassignmentClosedAt),
 			quoteTotalPhp: input.quoteTotalPhp,
 			bookingPaymentMethod: row.bookingPaymentMethod ?? null,
 			releasedPaymentCreditPhp: input.releasedPaymentCreditPhp,
@@ -646,9 +1039,13 @@ export class SecretaryService {
 	): SQL {
 		const conditions: SQL[] = [
 			inArray(appointments.enpUserId, enpIds),
-			or(ne(appointments.kind, "quicksign"), ne(appointments.sessionMode, "in_person")) as SQL,
 			this.notAcceptedReassignmentSource(),
 		]
+		if (!input.includeInPersonQuicksign) {
+			conditions.push(
+				or(ne(appointments.kind, "quicksign"), ne(appointments.sessionMode, "in_person")) as SQL
+			)
+		}
 		const statusSql = statusCondition(appointments.status, input.status)
 		if (statusSql) conditions.push(statusSql)
 		const from = fromYmd(input.from)
@@ -662,6 +1059,7 @@ export class SecretaryService {
 		enpIds: string[],
 		input: SecretaryScopedFilterInput & { status?: string }
 	): SQL {
+		const historyOnly = input.status === "history"
 		const conditions: SQL[] = [
 			inArray(appointments.enpUserId, enpIds),
 			sql`${appointments.updatedAt} >= (
@@ -672,12 +1070,19 @@ export class SecretaryService {
 			)`,
 			eq(appointments.status, "cancelled"),
 			eq(appointments.cancelledBy, "enp"),
-			or(
-				isNull(appointments.cancelReasonCode),
-				ne(appointments.cancelReasonCode, "client_unresponsive")
-			) as SQL,
+			historyOnly
+				? isNotNull(appointments.reassignmentClosedAt)
+				: isNull(appointments.reassignmentClosedAt),
 			this.notAcceptedReassignmentSource(),
 		]
+		if (!historyOnly) {
+			conditions.push(
+				or(
+					isNull(appointments.cancelReasonCode),
+					ne(appointments.cancelReasonCode, "client_unresponsive")
+				) as SQL
+			)
+		}
 		const from = fromYmd(input.from)
 		const to = throughYmd(input.to)
 		if (from) conditions.push(gte(appointments.scheduledAt, from))
@@ -719,6 +1124,7 @@ export class SecretaryService {
 				cancelledBy: appointments.cancelledBy,
 				cancelReasonCode: appointments.cancelReasonCode,
 				declineReason: appointments.declineReason,
+				reassignmentClosedAt: appointments.reassignmentClosedAt,
 				quoteSentAt: appointments.quoteSentAt,
 				bookingPaymentMethod: appointments.bookingPaymentMethod,
 				createdAt: appointments.createdAt,
@@ -796,6 +1202,28 @@ export class SecretaryService {
 			})
 		}
 		return map
+	}
+
+	private shapeReassignmentProposal(
+		row: typeof appointmentReassignmentProposals.$inferSelect,
+		names: Map<string, string>
+	): AppointmentReassignmentProposal {
+		return {
+			id: row.id,
+			appointmentId: row.appointmentId,
+			originalEnpUserId: row.originalEnpUserId,
+			originalEnpName: names.get(row.originalEnpUserId) ?? "Original ENP",
+			proposedEnpUserId: row.proposedEnpUserId,
+			proposedEnpName: names.get(row.proposedEnpUserId) ?? "Replacement ENP",
+			status: row.status,
+			secretaryNote: row.secretaryNote ?? null,
+			clientDecisionReason: row.clientDecisionReason ?? null,
+			acceptedReplacementAppointmentId: row.acceptedReplacementAppointmentId ?? null,
+			decidedAt: toIso(row.decidedAt),
+			expiresAt: toIso(row.expiresAt),
+			createdAt: requiredIso(row.createdAt),
+			updatedAt: requiredIso(row.updatedAt),
+		}
 	}
 
 	private async replacementAppointmentStatusMap(
@@ -893,10 +1321,13 @@ export class SecretaryService {
 
 	private quicksignWhere(enpIds: string[], input: SecretaryScopedFilterInput): SQL {
 		const conditions: SQL[] = [inArray(quicksignProjects.enpUserId, enpIds)]
-		if ("status" in input && input.status) {
-			conditions.push(
-				eq(quicksignProjects.status, input.status as typeof quicksignProjects.$inferSelect.status)
-			)
+		const status =
+			"status" in input && typeof (input as { status?: unknown }).status === "string"
+				? (input as { status?: string }).status
+				: undefined
+		if (status) {
+			const statusSql = statusCondition(quicksignProjects.status, status)
+			if (statusSql) conditions.push(statusSql)
 		}
 		const from = fromYmd(input.from)
 		const to = throughYmd(input.to)
@@ -990,6 +1421,18 @@ export class SecretaryService {
 		return Number(row?.total ?? 0)
 	}
 
+	private async appointmentCountsByEnp(
+		assignedEnps: SecretaryAssignedEnp[],
+		input: SecretaryScopedFilterInput & { status?: string }
+	): Promise<Map<string, number>> {
+		const entries = await Promise.all(
+			assignedEnps.map(
+				async enp => [enp.id, await this.countAppointments([enp.id], input)] as const
+			)
+		)
+		return new Map(entries)
+	}
+
 	private async countCancelledAppointments(
 		enpIds: string[],
 		input: SecretaryScopedFilterInput
@@ -1003,13 +1446,58 @@ export class SecretaryService {
 
 	private async countDocumentReviews(
 		enpIds: string[],
-		input: SecretaryScopedFilterInput
+		input: SecretaryScopedFilterInput & { status?: string }
 	): Promise<number> {
 		const [row] = await this.database
 			.select({ total: count() })
 			.from(documentReviewRequests)
 			.where(this.documentReviewWhere(enpIds, input))
 		return Number(row?.total ?? 0)
+	}
+
+	private async documentReviewCountsByEnp(
+		assignedEnps: SecretaryAssignedEnp[],
+		input: SecretaryScopedFilterInput & { status?: string }
+	): Promise<Map<string, number>> {
+		const entries = await Promise.all(
+			assignedEnps.map(
+				async enp => [enp.id, await this.countDocumentReviews([enp.id], input)] as const
+			)
+		)
+		return new Map(entries)
+	}
+
+	private async overviewCancelledStats(
+		enpIds: string[],
+		input: SecretaryScopedFilterInput
+	): Promise<{
+		needsReassignment: number
+		awaitingClientReassignment: number
+		totalByEnp: Map<string, number>
+	}> {
+		const rows = await this.database
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+			})
+			.from(appointments)
+			.where(this.cancelledAppointmentWhere(enpIds, input))
+		const proposalMap = await this.activeProposalMap(rows.map(row => row.id))
+		const totalByEnp = new Map<string, number>()
+		let needsReassignment = 0
+		let awaitingClientReassignment = 0
+
+		for (const row of rows) {
+			totalByEnp.set(row.enpUserId, (totalByEnp.get(row.enpUserId) ?? 0) + 1)
+			const proposal = proposalMap.get(row.id)
+			if (proposal?.status === "pending") {
+				awaitingClientReassignment += 1
+			} else {
+				needsReassignment += 1
+			}
+		}
+
+		return { needsReassignment, awaitingClientReassignment, totalByEnp }
 	}
 
 	private async countQuicksignProjects(
@@ -1025,7 +1513,7 @@ export class SecretaryService {
 
 	private async countEnbAccessRequests(
 		enpIds: string[],
-		input: SecretaryScopedFilterInput
+		input: SecretaryScopedFilterInput & { status?: string }
 	): Promise<number> {
 		const [row] = await this.database
 			.select({ total: count() })

@@ -73,7 +73,7 @@ export function Navbar({
 		>
 			<nav
 				className={cn(
-					"mx-auto flex h-14 w-full max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] items-center gap-2 px-4 transition-[height] duration-300 sm:h-16 sm:gap-3 sm:px-6 lg:px-8 xl:px-10 2xl:px-12",
+					"mx-auto flex h-14 w-full max-w-7xl items-center gap-2 px-4 transition-[height] duration-300 min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] sm:h-16 sm:gap-3 sm:px-6 lg:px-8 xl:max-w-[88rem] xl:px-10 2xl:max-w-[100rem] 2xl:px-12",
 					isScrolled && "h-12 sm:h-14"
 				)}
 			>
@@ -164,6 +164,7 @@ export function Navbar({
 									item.href.startsWith("#") ? (
 										<SheetClose
 											key={`${item.label}-${item.href}`}
+											nativeButton={false}
 											render={
 												<a
 													href={item.href}
@@ -179,6 +180,7 @@ export function Navbar({
 									) : (
 										<SheetClose
 											key={`${item.label}-${item.href}`}
+											nativeButton={false}
 											render={
 												<Link
 													href={item.href as Route}
@@ -197,6 +199,7 @@ export function Navbar({
 									<>
 										<div className="bg-border my-2 h-px" aria-hidden />
 										<SheetClose
+											nativeButton={false}
 											render={
 												<Link
 													href={"/login" as Route}
@@ -210,6 +213,7 @@ export function Navbar({
 											Sign In
 										</SheetClose>
 										<SheetClose
+											nativeButton={false}
 											render={
 												<Link
 													href={"/register" as Route}

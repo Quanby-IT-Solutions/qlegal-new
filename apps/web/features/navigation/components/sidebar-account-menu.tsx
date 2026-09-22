@@ -12,6 +12,7 @@ import {
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
@@ -30,7 +31,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/to
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
-import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	useSessionBootstrapQuery,
+	useSwitchWorkspaceMutation,
+} from "@/features/dashboard/api/dashboard.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
@@ -40,6 +44,11 @@ import {
 } from "@/features/navigation/components/apply-as-enp-button"
 import type { SiteRole } from "@/features/navigation/nav-config"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import {
+	accountRoleBadgeLabel,
+	isLawyerAccount,
+	resolveProfileAccountRoleBadge,
+} from "@/features/profile/lib/account-role-badge"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 
 interface SidebarAccountMenuProps {
@@ -48,8 +57,9 @@ interface SidebarAccountMenuProps {
 	role: Extract<SiteRole, "client" | "enp" | "attorney_enp">
 }
 
-function roleLabel(role: SidebarAccountMenuProps["role"]) {
-	return role === "client" ? "Client" : "ENP"
+function homePathForRole(role: SidebarAccountMenuProps["role"]): Route {
+	if (role === "client") return "/document-reviews" as Route
+	return "/appointments" as Route
 }
 
 const accountMenuItemClass =
@@ -62,7 +72,9 @@ export function SidebarAccountMenu({
 }: SidebarAccountMenuProps) {
 	const signOut = useSignOutMutation()
 	const router = useRouter()
+	const queryClient = useQueryClient()
 	const bootstrap = useBootstrapRoleMutation()
+	const switchWorkspace = useSwitchWorkspaceMutation()
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const profileQ = useSessionBootstrapQuery(initialProfile ?? undefined)
 	const profile = profileQ.data ?? initialProfile ?? null
@@ -70,9 +82,19 @@ export function SidebarAccountMenu({
 	const accountEmail = profile?.email ?? user.email
 	const accountImage = profile?.avatarUrl ?? user.image ?? null
 	const isKycVerified = profile?.identityStatus === "verified"
-	const isEnp = role === "enp" || role === "attorney_enp"
+	const profileSaysEnp = profile?.role === "enp"
+	const isEnp = profileSaysEnp || role === "enp" || role === "attorney_enp"
+	const isLawyer = isLawyerAccount(profile)
+	// Certified ENP chrome — never show "Apply as ENP" when the live profile is already ENP.
+	const showEnpCertified = isEnp && !isLawyer
+	const accountBadge = resolveProfileAccountRoleBadge(profile ?? { role: isEnp ? "enp" : role })
+	const accountBadgeLabel = accountRoleBadgeLabel(accountBadge)
+	const activeContext = profile?.activeContext ?? "personal"
+	const availableFirm = profile?.availableContexts?.firm ?? null
+	const showWorkspaceSwitcher = Boolean(availableFirm)
 
 	const enpSetupInProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
+	const hideApplyAsEnp = isEnp || (Boolean(profile?.hasEnpProfile) && !enpSetupInProgress)
 
 	const continueEnpOnboarding = React.useCallback(() => {
 		const run = enpSetupInProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
@@ -97,6 +119,29 @@ export function SidebarAccountMenu({
 			return
 		}
 		continueEnpOnboarding()
+	}
+
+	const onSwitchWorkspace = (context: "personal" | "firm") => {
+		if (context === activeContext || switchWorkspace.isPending) return
+		void switchWorkspace
+			.mutateAsync({ context })
+			.then(async () => {
+				await queryClient.invalidateQueries()
+				router.push(homePathForRole(role))
+				router.refresh()
+				toast.success(
+					context === "firm"
+						? `Switched to ${availableFirm?.name ?? "firm"} workspace`
+						: "Switched to Personal workspace"
+				)
+			})
+			.catch(e => {
+				const msg =
+					e && typeof e === "object" && "message" in e && typeof e.message === "string"
+						? e.message
+						: "Could not switch workspace"
+				toast.error(msg)
+			})
 	}
 
 	const accountLinks = [
@@ -125,14 +170,21 @@ export function SidebarAccountMenu({
 	return (
 		<>
 			<div className="flex shrink-0 items-center gap-2">
-				{isEnp ? (
+				{showEnpCertified ? (
 					<Badge
 						variant="outline"
 						className="border-primary/30 text-primary hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
 					>
 						ENP Certified
 					</Badge>
-				) : (
+				) : isLawyer ? (
+					<Badge
+						variant="outline"
+						className="hidden h-8 border-amber-600/40 px-3 text-xs font-semibold text-amber-800 sm:inline-flex dark:text-amber-300"
+					>
+						Lawyer
+					</Badge>
+				) : hideApplyAsEnp ? null : (
 					<Tooltip>
 						<TooltipTrigger
 							render={
@@ -212,7 +264,7 @@ export function SidebarAccountMenu({
 									<p className="text-muted-foreground truncate text-xs">{accountEmail}</p>
 									<div className="mt-2 flex flex-wrap gap-1.5">
 										<Badge className="bg-primary text-primary-foreground text-[10px] font-semibold tracking-wide uppercase">
-											{roleLabel(role)}
+											{accountBadgeLabel}
 										</Badge>
 										<Badge
 											variant={isKycVerified ? "secondary" : "outline"}
@@ -225,10 +277,46 @@ export function SidebarAccountMenu({
 										>
 											{isKycVerified ? "KYC verified" : "KYC not verified"}
 										</Badge>
+										{showWorkspaceSwitcher ? (
+											<Badge
+												variant="outline"
+												className="text-muted-foreground text-[10px] font-semibold"
+											>
+												{activeContext === "firm" ? (availableFirm?.name ?? "Firm") : "Personal"}
+											</Badge>
+										) : null}
 									</div>
 								</div>
 							</div>
 						</div>
+						{showWorkspaceSwitcher ? (
+							<>
+								<DropdownMenuSeparator />
+								<div className="text-muted-foreground px-2 py-1.5 text-[10px] font-semibold tracking-wide uppercase">
+									Workspace
+								</div>
+								<DropdownMenuItem
+									className={accountMenuItemClass}
+									disabled={switchWorkspace.isPending || activeContext === "personal"}
+									onClick={() => onSwitchWorkspace("personal")}
+								>
+									Personal
+									{activeContext === "personal" ? (
+										<span className="text-muted-foreground ml-auto text-[10px]">Active</span>
+									) : null}
+								</DropdownMenuItem>
+								<DropdownMenuItem
+									className={accountMenuItemClass}
+									disabled={switchWorkspace.isPending || activeContext === "firm"}
+									onClick={() => onSwitchWorkspace("firm")}
+								>
+									<span className="truncate">{availableFirm?.name ?? "Firm"}</span>
+									{activeContext === "firm" ? (
+										<span className="text-muted-foreground ml-auto text-[10px]">Active</span>
+									) : null}
+								</DropdownMenuItem>
+							</>
+						) : null}
 						<DropdownMenuSeparator />
 						{accountLinks.map(item => (
 							<DropdownMenuItem

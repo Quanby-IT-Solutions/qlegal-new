@@ -260,6 +260,16 @@ export class RegistryController {
 		})
 	}
 
+	@Implement(v1.registry.voidAct)
+	@AuditEvent({ eventType: "registry.act_voided", targetTable: "registry_acts" })
+	async voidAct(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.voidAct).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "Registry Act")
+			return runOrpcHandler(() => this.service.voidAct(enpUserId, input.id, input.reason))
+		})
+	}
+
 	@Implement(v1.registry.createEnbAccessRequest)
 	@AuditEvent({
 		eventType: "registry.enb_access_request_created",
@@ -283,6 +293,19 @@ export class RegistryController {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
 			applyCommonScenario(getMockScenario(req), "ENB Access Request")
 			return runOrpcHandler(() => this.service.decideEnbAccessRequest(enpUserId, input))
+		})
+	}
+
+	@Implement(v1.registry.sendCtcQuote)
+	@AuditEvent({
+		eventType: "registry.ctc_quote_sent",
+		targetTable: "enb_access_requests",
+	})
+	async sendCtcQuote(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.sendCtcQuote).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "CTC Quote")
+			return runOrpcHandler(() => this.service.sendCtcQuote(enpUserId, input))
 		})
 	}
 

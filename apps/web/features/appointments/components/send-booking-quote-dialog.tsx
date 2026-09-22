@@ -10,8 +10,9 @@ import {
 	EDST_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
 	parseQuotedFeePhp,
-	quotedFeePhpWithEdstFloor,
+	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
+	sessionUsesVideoMeeting,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
@@ -41,6 +42,10 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { AttestationTemplateEditorDialog } from "@/features/appointments/components/attestation-templates/attestation-template-editor-dialog"
 import { AttestationTemplateReadinessStatus } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
+import {
+	RenRecordingPreferenceCheckbox,
+	shouldNudgeRenRecordingPreference,
+} from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -49,7 +54,12 @@ import {
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
-import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
+import {
+	consultationQreditCountLabel,
+	useAppointmentQreditPreview,
+} from "@/features/tokens/components/enp-session-qredit-estimate"
+import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
+import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
 type NotarizationType = Appointment["notarizationType"]
 
@@ -85,6 +95,10 @@ export function SendBookingQuoteDialog({
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
+	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
+	const [highlightRecording, setHighlightRecording] = React.useState(false)
+	const recordingNudgeShownRef = React.useRef(false)
+	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
@@ -137,7 +151,10 @@ export function SendBookingQuoteDialog({
 			}))
 		)
 		setNotes("")
-	}, [open, attachmentsQ.data, bookedTypesQ.data, defaultAct])
+		setEnpRecordingRequested(Boolean(appointment?.enpRecordingRequested))
+		setHighlightRecording(false)
+		recordingNudgeShownRef.current = false
+	}, [open, attachmentsQ.data, bookedTypesQ.data, defaultAct, appointment?.enpRecordingRequested])
 
 	const bookedTypes = bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined
 
@@ -188,24 +205,40 @@ export function SendBookingQuoteDialog({
 
 		const lineItems = []
 		for (const line of lines) {
-			const feePhp = quotedFeePhpWithEdstFloor(parseQuotedFeePhp(line.feePhp), line.edstCount)
-			if (feePhp <= 0) {
-				toast.error(`Enter a valid PHP fee for ${line.label}`)
-				return
-			}
+			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(
+				parseQuotedFeePhp(line.feePhp),
+				line.edstCount
+			)
 			lineItems.push({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
-				edstCount: line.edstCount,
+				edstCount,
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
+		}
+
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode: appointment.sessionMode,
+				recordingRequested: enpRecordingRequested,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded.")
+			return
 		}
 
 		sendQuote.mutate(
 			{
 				id: appointment.id,
 				notes: notes.trim() || undefined,
+				enpRecordingRequested: sessionUsesVideoMeeting(appointment.sessionMode)
+					? enpRecordingRequested
+					: false,
 				lineItems,
 			},
 			{
@@ -226,6 +259,28 @@ export function SendBookingQuoteDialog({
 		const feePhp = Number.parseInt(line.feePhp, 10)
 		return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
 	}, 0)
+
+	const qreditPreviewQ = useAppointmentQreditPreview(appointment?.id, {
+		enabled: open && Boolean(appointment),
+		expectedSessionSignerCount: appointment?.expectedSessionSignerCount,
+		sessionMode: appointment?.sessionMode,
+		appointmentPurpose: appointment?.appointmentPurpose ?? "notarization",
+		clientRecordingRequested: Boolean(appointment?.clientRecordingRequested),
+		enpRecordingRequested,
+	})
+	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
+	const isConsultationQuote = (appointment?.appointmentPurpose ?? "notarization") === "consultation"
+	const qreditSignerCountLabel = isConsultationQuote
+		? consultationQreditCountLabel(
+				qreditPreviewQ.preview?.isEstimate ?? true,
+				appointment?.durationMinutes
+			)
+		: `${appointment?.expectedSessionSignerCount ?? qreditPreviewQ.preview?.expectedSessionSignerCount ?? 2} signers for this session (including you and the principal).`
+	const quotedClientTotalPhp = computeQuotationPesoPreview({
+		notarialFeePhp: totalPhp,
+		qreditsConsumed,
+	}).totalPhp
+	const showQreditQuotation = Boolean(appointment)
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -324,7 +379,7 @@ export function SendBookingQuoteDialog({
 													<Label className="text-xs">Fee (PHP)</Label>
 													<Input
 														type="number"
-														min={Math.max(1, edstInclusiveFeePhp(line.edstCount))}
+														min={0}
 														step={1}
 														inputMode="numeric"
 														placeholder="e.g. 1500"
@@ -333,8 +388,8 @@ export function SendBookingQuoteDialog({
 													/>
 													<p className="text-muted-foreground text-xs">
 														{edstInclusiveFeePhp(line.edstCount) > 0
-															? `Includes ${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} DST. You can enter a higher notarial fee.`
-															: "Set the notarial fee for this document."}
+															? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. A ₱0 fee is not charged to the client.`
+															: "Set the notarial fee for this document. ₱0 is allowed with or without DST stamps."}
 													</p>
 												</div>
 											</div>
@@ -365,6 +420,7 @@ export function SendBookingQuoteDialog({
 											<EdstQuoteAttach
 												editable
 												count={line.edstCount}
+												feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
 												documentType={selectedBookedType?.name ?? line.label}
 												onCountChange={edstCount =>
 													patchLine(line.fileObjectId, {
@@ -407,15 +463,39 @@ export function SendBookingQuoteDialog({
 								/>
 							</div>
 
-							{appointment ? (
-								<AppointmentQreditEstimate
-									appointmentId={appointment.id}
-									expectedSessionSignerCount={appointment.expectedSessionSignerCount}
-									enabled={open}
+							{appointment && sessionUsesVideoMeeting(appointment.sessionMode) ? (
+								<RenRecordingPreferenceCheckbox
+									id="booking-quote-enp-recording"
+									checked={enpRecordingRequested}
+									onCheckedChange={checked => {
+										setEnpRecordingRequested(checked)
+										if (checked) setHighlightRecording(false)
+									}}
+									disabled={sendQuote.isPending}
+									highlighted={highlightRecording}
+									containerRef={recordingCheckboxRef}
+									label="Record my screen in this session"
 								/>
 							) : null}
 
-							<p className="text-sm font-medium">Total quoted: {formatPhpLabel(totalPhp)}</p>
+							{showQreditQuotation ? (
+								<SessionQuotationBreakdown
+									qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
+									qreditsConsumed={qreditsConsumed}
+									notarialFeePhp={totalPhp}
+									isLoading={qreditPreviewQ.isLoading}
+									isError={qreditPreviewQ.isError}
+									availableTokens={qreditPreviewQ.preview?.availableTokens}
+									tokenDebt={qreditPreviewQ.preview?.tokenDebt}
+									isEstimate={qreditPreviewQ.preview?.isEstimate ?? false}
+									isConsultation={isConsultationQuote}
+									signerCountLabel={qreditSignerCountLabel}
+								/>
+							) : null}
+
+							<p className="text-sm font-medium">
+								Total quoted: {formatPhpLabel(quotedClientTotalPhp)}
+							</p>
 						</form>
 					)}
 				</div>

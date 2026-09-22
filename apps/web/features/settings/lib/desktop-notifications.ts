@@ -56,9 +56,9 @@ export async function requestDesktopNotificationPermission(): Promise<
 
 function notificationIconUrl(): string {
 	try {
-		return new URL("/LOGO.png", window.location.origin).href
+		return new URL("/notarioph-icon.png?v=primary-22", window.location.origin).href
 	} catch {
-		return "/LOGO.png"
+		return "/notarioph-icon.png?v=primary-22"
 	}
 }
 

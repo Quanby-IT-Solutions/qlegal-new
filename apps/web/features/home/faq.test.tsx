@@ -1,21 +1,22 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { FAQ } from "./faq"
+
+vi.mock("motion/react", async importOriginal => {
+	const actual = await importOriginal<typeof import("motion/react")>()
+	return { ...actual, useReducedMotion: () => true }
+})
 
 describe("FAQ", () => {
 	it("renders category tabs and the default General Information questions", () => {
 		render(<FAQ />)
 
-		expect(
-			screen.getByRole("heading", { name: "Frequently Asked Questions" })
-		).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Frequently Asked Questions" })).toBeInTheDocument()
 		expect(screen.getByRole("searchbox", { name: "Search FAQs" })).toBeInTheDocument()
 		expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true")
-		expect(
-			screen.getByRole("button", { name: "What is NotarioPH by QLegal?" })
-		).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "What is NotarioPH by QLegal?" })).toBeInTheDocument()
 	})
 
 	it("switches categories and shows matching questions", async () => {

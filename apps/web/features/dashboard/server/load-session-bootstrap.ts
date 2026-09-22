@@ -17,11 +17,19 @@ function nestApiBase(): string {
 	return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 }
 
+/**
+ * Short on purpose (PERF-5): site layout awaits this on every navigation.
+ * Do not raise to 8s+ — a slow Nest then blocks every page click.
+ * Role UI must not treat timeout/`null` as `client` (see SiteNav).
+ */
 const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 1_500 : 3_000
 
 /**
  * Slim session read for authenticated layouts. Deduped per request via React.cache.
  * Does not run `/profile/me` side effects.
+ *
+ * Returns `null` on missing cookie, non-OK response, or timeout/network error.
+ * Callers must NOT treat `null` as role=`client`.
  */
 export const loadSessionBootstrap = cache(async (): Promise<SessionBootstrap | null> => {
 	const cookie = await getCookieHeader()

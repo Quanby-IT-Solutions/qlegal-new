@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common"
 import { and, asc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
+import { allowedDefaultTemplateIds } from "@repo/contracts"
 import {
 	enpProfiles,
 	fileObjects,
@@ -23,6 +24,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { firmSubOrgIdForDirectoryViewer } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { DocumentConversionService } from "./document-conversion.service"
 import {
@@ -243,8 +245,12 @@ export class LegalTemplatesService {
 	) {}
 
 	async listForms({ userId, input }: { userId: string; input?: ListFormsInput }) {
+		const firmSubOrgId = await firmSubOrgIdForDirectoryViewer(userId)
+		const isFirmAccount = Boolean(firmSubOrgId)
+		const allowedTemplateIds = new Set(allowedDefaultTemplateIds(isFirmAccount))
+
 		const catalog = new Map<BuiltInTemplateId, LegalTemplateForm>(
-			BUILT_IN_FORMS.map(form => [
+			BUILT_IN_FORMS.filter(form => allowedTemplateIds.has(form.templateId)).map(form => [
 				form.templateId,
 				builtInDefaultForm({
 					templateId: form.templateId,
@@ -936,6 +942,9 @@ export class LegalTemplatesService {
 					role: "enp",
 					subOrgIds: [args.subOrgId],
 					complianceAuditAccess: false,
+					activeContext: "personal" as const,
+					activeSubOrgId: null,
+					availableContexts: { personal: true, firm: null },
 				}
 			)
 

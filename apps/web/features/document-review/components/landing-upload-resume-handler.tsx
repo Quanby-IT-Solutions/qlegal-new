@@ -4,7 +4,7 @@ import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import { DEFAULT_CONSULTATION_DURATION_MINUTES, type UserProfile } from "@repo/contracts"
 
 import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -91,12 +91,24 @@ export function LandingUploadResumeHandler() {
 			sessionMode: meta.sessionMode,
 			signingMode: "live",
 			appointmentPurpose: meta.appointmentPurpose,
+			clientRecordingRequested:
+				meta.sessionMode === "remote" || meta.sessionMode === "hybrid"
+					? Boolean(meta.clientRecordingRequested)
+					: false,
 			documentTypeIds: [],
 			documents: uploadedDocs.map(doc => ({
 				fileObjectId: doc.fileObjectId,
 				displayName: doc.displayName,
 			})),
 			proposedSlots: [],
+			...(meta.appointmentPurpose === "consultation"
+				? {
+						durationMinutes:
+							typeof meta.durationMinutes === "number"
+								? meta.durationMinutes
+								: DEFAULT_CONSULTATION_DURATION_MINUTES,
+					}
+				: {}),
 		})
 
 		await clearLandingPendingUploadDraft()

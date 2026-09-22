@@ -9,6 +9,7 @@ export const LANDING_BRAND = {
 	logoAlt: "NotarioPH by QLegal. Digital. Secure. Trusted.",
 	portalLabel: {
 		enp: "ENP Portal",
+		lawyer: "Lawyer Portal",
 		client: "Client Portal",
 	},
 	colors: {
