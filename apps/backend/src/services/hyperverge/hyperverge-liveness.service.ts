@@ -6,7 +6,7 @@ import {
 } from "@/services/hyperverge/hyperverge-results-rate-limit"
 import { env } from "@/config/env.config"
 
-import { HYPERVERGE_IDV_FALLBACK, hypervergeIdvApiBase } from "./hyperverge-idv-base"
+import { hypervergeIdvApiBase, hypervergeIdvFallbackBase } from "./hyperverge-idv-base"
 
 export interface LivenessDecisionResult {
 	isLive: boolean
@@ -296,7 +296,7 @@ export class HypervergeLivenessService {
 
 		const idvBase = hypervergeIdvApiBase()
 		const primary = `${idvBase}/v1/link-kyc/start`
-		const fallback = `${HYPERVERGE_IDV_FALLBACK}/v1/link-kyc/start`
+		const fallback = `${hypervergeIdvFallbackBase(idvBase)}/v1/link-kyc/start`
 
 		let response: Response
 		try {
@@ -355,7 +355,7 @@ export class HypervergeLivenessService {
 
 		const idvBase = hypervergeIdvApiBase()
 		const primary = `${idvBase}/v1/link-kyc/results`
-		const fallback = `${HYPERVERGE_IDV_FALLBACK}/v1/link-kyc/results`
+		const fallback = `${hypervergeIdvFallbackBase(idvBase)}/v1/link-kyc/results`
 
 		let response: Response
 		try {
@@ -391,7 +391,7 @@ export class HypervergeLivenessService {
 
 		const idvBase = hypervergeIdvApiBase()
 		const primary = `${idvBase}/v1/output`
-		const fallback = `${HYPERVERGE_IDV_FALLBACK}/v1/output`
+		const fallback = `${hypervergeIdvFallbackBase(idvBase)}/v1/output`
 
 		let response: Response
 		try {
