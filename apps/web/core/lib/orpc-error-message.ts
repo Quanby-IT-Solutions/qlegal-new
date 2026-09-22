@@ -2,6 +2,8 @@ const GENERIC_ORPC_MESSAGES = new Set([
 	"internal server error",
 	"internal server error.",
 	"something went wrong. please try again.",
+	"cannot parse response body, please check the response body and content-type.",
+	"cannot parse response body, please check the response body and content-type",
 ])
 
 function isGenericMessage(message: string): boolean {
