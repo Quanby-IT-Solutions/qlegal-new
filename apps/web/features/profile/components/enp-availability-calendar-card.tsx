@@ -56,7 +56,7 @@ function AppointmentChip({
 			className={cn(
 				"flex min-h-7 w-full min-w-0 flex-col justify-center rounded-sm px-1 py-0.5 text-left leading-tight",
 				selected
-					? "bg-primary-foreground/20 text-primary-foreground"
+					? "bg-primary-foreground/25 text-primary-foreground"
 					: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
 			)}
 		>
@@ -64,7 +64,7 @@ function AppointmentChip({
 			<span
 				className={cn(
 					"truncate text-[0.5rem]",
-					selected ? "text-primary-foreground/80" : "text-amber-800/80 dark:text-amber-200/80"
+					selected ? "text-primary-foreground/90" : "text-amber-800/80 dark:text-amber-200/80"
 				)}
 			>
 				{formatTimeAmPm(appointment.time)} · {appointment.sessionType}
@@ -79,7 +79,7 @@ function AppointmentEllipsisChip({ selected }: { selected?: boolean }) {
 			className={cn(
 				"flex h-5 w-full min-w-0 items-center justify-center rounded-sm text-[0.65rem] font-semibold leading-none",
 				selected
-					? "bg-primary-foreground/20 text-primary-foreground"
+					? "bg-primary-foreground/25 text-primary-foreground"
 					: "bg-muted text-muted-foreground"
 			)}
 			aria-hidden
@@ -108,7 +108,8 @@ function ScheduleCalendarDayButton({
 		: appointments.slice(0, MAX_VISIBLE_APPOINTMENT_CHIPS)
 
 	const buttonClassName = cn(
-		"group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-ring/50 relative isolate z-10 flex size-auto min-h-[6.5rem] w-full flex-col items-stretch gap-0.5 rounded-(--cell-radius) border-0 p-1 text-left leading-none font-normal outline-none transition-colors",
+		"group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-ring/50 relative isolate z-10 flex size-auto w-full flex-col border-0 leading-none font-normal outline-none transition-colors",
+		"min-h-9 items-center justify-center gap-0.5 rounded-(--cell-radius) p-0.5 text-center sm:min-h-[6.5rem] sm:items-stretch sm:justify-start sm:gap-0.5 sm:p-1 sm:text-left",
 		"hover:bg-muted/70",
 		modifiers.selected
 			? "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground"
@@ -116,7 +117,7 @@ function ScheduleCalendarDayButton({
 		modifiers.today && !modifiers.selected && "ring-primary ring-2 ring-inset",
 		modifiers.outside &&
 			!modifiers.selected &&
-			"!bg-border/80 text-muted-foreground hover:!bg-border",
+			"!bg-muted/40 text-muted-foreground hover:!bg-muted/60 sm:!bg-border/80 sm:hover:!bg-border",
 		dayUnavailable &&
 			!modifiers.selected &&
 			"!bg-rose-100/90 text-rose-800 hover:!bg-rose-100 dark:!bg-rose-500/20 dark:text-rose-100",
@@ -128,7 +129,7 @@ function ScheduleCalendarDayButton({
 		<>
 			<span
 				className={cn(
-					"self-start text-[0.7rem] font-semibold tabular-nums",
+					"text-[0.7rem] font-semibold tabular-nums sm:self-start",
 					modifiers.selected
 						? "text-primary-foreground"
 						: dayUnavailable
@@ -141,34 +142,65 @@ function ScheduleCalendarDayButton({
 				{day.date.getDate()}
 			</span>
 			{dayUnavailable ? (
-				<span
-					className={cn(
-						"mt-1 rounded-sm px-1 py-0.5 text-center text-[0.55rem] font-semibold tracking-wide uppercase",
-						modifiers.selected
-							? "bg-primary-foreground/20 text-primary-foreground"
-							: "bg-rose-200/80 text-rose-800 dark:bg-rose-500/30 dark:text-rose-100"
-					)}
-				>
-					Unavailable
-				</span>
+				<>
+					<span
+						className={cn(
+							"size-1.5 rounded-full sm:hidden",
+							modifiers.selected ? "bg-primary-foreground/80" : "bg-rose-500"
+						)}
+						aria-hidden
+					/>
+					<span
+						className={cn(
+							"mt-1 hidden rounded-sm px-1 py-0.5 text-center text-[0.55rem] font-semibold tracking-wide uppercase sm:block",
+							modifiers.selected
+								? "bg-primary-foreground/20 text-primary-foreground"
+								: "bg-rose-200/80 text-rose-800 dark:bg-rose-500/30 dark:text-rose-100"
+						)}
+					>
+						Unavailable
+					</span>
+				</>
 			) : hasAppointments ? (
-				<div
-					className={cn(
-						"mt-0.5 flex min-h-0 w-full flex-col gap-0.5",
-						modifiers.outside && !modifiers.selected && "opacity-50"
-					)}
-				>
-					{visibleAppointments.map(appointment => (
-						<AppointmentChip
-							key={appointment.id}
-							appointment={appointment}
-							selected={Boolean(modifiers.selected)}
+				<>
+					<span
+						className={cn(
+							"flex items-center gap-0.5 sm:hidden",
+							modifiers.selected ? "text-primary-foreground" : "text-amber-700 dark:text-amber-300"
+						)}
+						aria-label={`${appointments.length} appointment${appointments.length === 1 ? "" : "s"}`}
+					>
+						<span
+							className={cn(
+								"size-1.5 rounded-full",
+								modifiers.selected ? "bg-primary-foreground" : "bg-amber-500"
+							)}
+							aria-hidden
 						/>
-					))}
-					{showEllipsis ? (
-						<AppointmentEllipsisChip selected={Boolean(modifiers.selected)} />
-					) : null}
-				</div>
+						{appointments.length > 1 ? (
+							<span className="text-[0.55rem] font-semibold tabular-nums leading-none">
+								{appointments.length}
+							</span>
+						) : null}
+					</span>
+					<div
+						className={cn(
+							"mt-0.5 hidden min-h-0 w-full flex-col gap-0.5 sm:flex",
+							modifiers.outside && !modifiers.selected && "opacity-50"
+						)}
+					>
+						{visibleAppointments.map(appointment => (
+							<AppointmentChip
+								key={appointment.id}
+								appointment={appointment}
+								selected={Boolean(modifiers.selected)}
+							/>
+						))}
+						{showEllipsis ? (
+							<AppointmentEllipsisChip selected={Boolean(modifiers.selected)} />
+						) : null}
+					</div>
+				</>
 			) : null}
 		</>
 	)
@@ -402,7 +434,7 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 				</div>
 
 				<div className="flex flex-col gap-4">
-					<div className="border-border/70 bg-background w-full rounded-xl border p-2 sm:p-3">
+					<div className="border-border/70 bg-background w-full min-w-0 overflow-hidden rounded-xl border p-2 sm:p-3">
 						<p className="text-muted-foreground px-2 pt-1 pb-2 text-center text-[0.7rem] font-medium tracking-wide uppercase">
 							Pick a date
 						</p>
@@ -433,28 +465,31 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 									/>
 								),
 							}}
-							className="w-full bg-transparent [--cell-size:--spacing(20)]"
+							className="w-full min-w-0 bg-transparent [--cell-size:--spacing(9)] sm:[--cell-size:--spacing(20)]"
 							classNames={{
-								root: "w-full",
-								months: "relative w-full flex flex-col",
-								month: "w-full flex flex-col gap-4",
+								root: "w-full min-w-0",
+								months: "relative w-full min-w-0 flex flex-col",
+								month: "w-full min-w-0 flex flex-col gap-3 sm:gap-4",
 								nav: "absolute inset-x-0 top-0 z-10 flex w-full items-center justify-between",
 								button_previous: "size-8 rounded-md",
 								button_next: "size-8 rounded-md",
 								month_caption: "flex h-8 w-full items-center justify-center px-10",
 								caption_label: "text-sm font-medium",
-								table: "w-full border-collapse",
+								table: "w-full min-w-0 table-fixed border-collapse",
 								weekdays: "flex w-full",
 								weekday:
-									"flex-1 text-muted-foreground rounded-(--cell-radius) text-[0.8rem] font-normal select-none",
-								week: "mt-2 flex w-full",
-								day: "group/day relative h-auto min-h-[6.5rem] w-full flex-1 rounded-(--cell-radius) p-0.5 text-center select-none",
-								outside: "bg-border/70 text-muted-foreground",
+									"min-w-0 flex-1 truncate text-muted-foreground rounded-(--cell-radius) text-[0.65rem] font-normal select-none sm:text-[0.8rem]",
+								week: "mt-1 flex w-full sm:mt-2",
+								day: "group/day relative h-auto min-h-9 min-w-0 w-full flex-1 rounded-(--cell-radius) p-px text-center select-none sm:min-h-[6.5rem] sm:p-0.5",
+								outside: "bg-muted/30 text-muted-foreground sm:bg-border/70",
 							}}
 						/>
 						<div className="text-muted-foreground flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-2 pt-1 pb-2 text-center text-[0.65rem] leading-relaxed">
 							<span>Select a date to load that day’s times below.</span>
-							<span>Hover a date with appointment cells to see appointed clients.</span>
+							<span className="hidden sm:inline">
+								Hover a date with appointment cells to see appointed clients.
+							</span>
+							<span className="sm:hidden">Tap a date with a yellow dot to see appointments.</span>
 							<span>Red days are fully unavailable.</span>
 						</div>
 					</div>
