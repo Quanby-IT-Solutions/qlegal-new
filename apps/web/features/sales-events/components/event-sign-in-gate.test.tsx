@@ -12,9 +12,21 @@ const auth = vi.hoisted(() => ({
 	useSession: vi.fn(),
 }))
 
+const navigation = vi.hoisted(() => ({
+	replace: vi.fn(),
+}))
+
 vi.mock("../api/sales-events.hooks", () => hooks)
 vi.mock("@/services/better-auth/auth-client", () => ({
 	authClient: auth,
+}))
+vi.mock("@/env", () => ({
+	env: {
+		NEXT_PUBLIC_APP_URL: "https://stg-qlegal.quanbyit.com",
+	},
+}))
+vi.mock("next/navigation", () => ({
+	useRouter: () => navigation,
 }))
 
 function eventData(overrides: Record<string, unknown> = {}) {
@@ -66,17 +78,30 @@ describe("EventSignInGate", () => {
 		vi.clearAllMocks()
 	})
 
-	it("links unauthenticated scanners to the existing sign-in page with the event route preserved", () => {
-		arrange({ token: "abc123" })
+	it("redirects unauthenticated scanners to sign in with the event route preserved", async () => {
+		arrange({
+			resolve: { data: null, isPending: true, isError: false, error: null },
+			token: "abc123",
+		})
 
-		const link = screen.getByRole("link", { name: "Sign in to record attendance" })
-
-		expect(screen.getByRole("heading", { name: "QLegal Roadshow" })).toBeInTheDocument()
-		expect(link).toHaveAttribute(
-			"href",
-			"https://stg-qlegal.quanbyit.com/login?intent=signin&redirect=%2Fevent%2Fabc123"
-		)
+		await waitFor(() => {
+			expect(navigation.replace).toHaveBeenCalledWith(
+				"https://stg-qlegal.quanbyit.com/login?intent=signin&redirect=%2Fevent%2Fabc123"
+			)
+		})
+		expect(screen.queryByRole("heading", { name: "QLegal Roadshow" })).not.toBeInTheDocument()
 		expect(hooks.usePublicSalesEventSignInMutation().mutateAsync).not.toHaveBeenCalled()
+	})
+
+	it("waits for the session state before redirecting unauthenticated scanners", () => {
+		arrange({
+			resolve: { data: null, isPending: true, isError: false, error: null },
+			sessionPending: true,
+			token: "abc123",
+		})
+
+		expect(screen.getByText("Checking your sign-in status...")).toBeInTheDocument()
+		expect(navigation.replace).not.toHaveBeenCalled()
 	})
 
 	it("records attendance once after a session exists", async () => {
@@ -94,10 +119,12 @@ describe("EventSignInGate", () => {
 			expect(signIn.mutateAsync).toHaveBeenCalledTimes(1)
 			expect(signIn.mutateAsync).toHaveBeenCalledWith({ token: "raw-token" })
 		})
-		expect(await screen.findByText("Attendance recorded")).toBeInTheDocument()
+		await waitFor(() => {
+			expect(navigation.replace).toHaveBeenCalledWith("/dashboard?eventSignIn=recorded")
+		})
 	})
 
-	it("shows duplicate scans as a successful existing attendance state", async () => {
+	it("redirects duplicate scans to the dashboard as already recorded", async () => {
 		const signIn = mutation({
 			mutateAsync: vi.fn().mockResolvedValue({
 				eventName: "QLegal Roadshow",
@@ -108,8 +135,9 @@ describe("EventSignInGate", () => {
 		})
 		arrange({ session: { user: { id: "user-1" } }, signIn })
 
-		expect(await screen.findByText("Already signed in")).toBeInTheDocument()
-		expect(screen.getByText("Your attendance was already counted for this event.")).toBeInTheDocument()
+		await waitFor(() => {
+			expect(navigation.replace).toHaveBeenCalledWith("/dashboard?eventSignIn=already-recorded")
+		})
 	})
 
 	it("shows an invalid QR state without internal identifiers", () => {
@@ -120,6 +148,7 @@ describe("EventSignInGate", () => {
 				isError: true,
 				error: new Error("invalid token for event event-1"),
 			},
+			session: { user: { id: "user-1" } },
 		})
 
 		expect(screen.getByText("This event QR is no longer available.")).toBeInTheDocument()
