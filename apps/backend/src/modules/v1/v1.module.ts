@@ -42,6 +42,7 @@ import { PaymentsModule } from "./payments/payments.module"
 import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { RegistryModule } from "./registry/registry.module"
+import { SalesEventsModule } from "./sales-events/sales-events.module"
 import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
 import { SecretaryModule } from "./secretary/secretary.module"
 import { SessionsModule } from "./sessions/sessions.module"
@@ -64,6 +65,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		ExternalApiModule,
 		TicketsModule,
 		SalesLeadsModule,
+		SalesEventsModule,
 		EnterpriseApplicationsModule,
 		EnterprisePrefilledFormsModule,
 		SecretaryModule,

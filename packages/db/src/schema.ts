@@ -299,6 +299,114 @@ export const salesLeads = createTable("sales_leads", t => ({
 }))
 
 // ============================================================================
+// SALES EVENTS (event QR sign-ins)
+// ============================================================================
+
+export const salesEvents = createTable(
+	"sales_events",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		name: t.text("name").notNull(),
+		description: t.text("description"),
+		location: t.text("location"),
+		startsAt: t.timestamp("starts_at"),
+		endsAt: t.timestamp("ends_at"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("draft")
+			.$type<"draft" | "active" | "ended" | "archived">(),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("sales_events_status_idx").on(t.status),
+		index("sales_events_created_by_user_id_idx").on(t.createdByUserId),
+		index("sales_events_starts_at_idx").on(t.startsAt),
+		index("sales_events_created_at_idx").on(t.createdAt),
+	]
+)
+
+export const salesEventQrCodes = createTable(
+	"sales_event_qr_codes",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		eventId: t
+			.text("event_id")
+			.notNull()
+			.references(() => salesEvents.id, { onDelete: "cascade" }),
+		tokenHash: t.text("token_hash").notNull(),
+		tokenCiphertext: t.text("token_ciphertext"),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		revokedAt: t.timestamp("revoked_at"),
+		expiresAt: t.timestamp("expires_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("sales_event_qr_codes_token_hash_uidx").on(t.tokenHash),
+		index("sales_event_qr_codes_event_id_idx").on(t.eventId),
+		index("sales_event_qr_codes_expires_at_idx").on(t.expiresAt),
+		uniqueIndex("sales_event_qr_codes_one_active_uidx")
+			.on(t.eventId)
+			.where(sql`${t.revokedAt} is null`),
+	]
+)
+
+export const salesEventSignIns = createTable(
+	"sales_event_sign_ins",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		eventId: t
+			.text("event_id")
+			.notNull()
+			.references(() => salesEvents.id, { onDelete: "cascade" }),
+		qrCodeId: t
+			.text("qr_code_id")
+			.notNull()
+			.references(() => salesEventQrCodes.id, { onDelete: "restrict" }),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		firstSignedInAt: t.timestamp("first_signed_in_at").notNull().defaultNow(),
+		lastSeenAt: t.timestamp("last_seen_at").notNull().defaultNow(),
+		scanCount: t.integer("scan_count").notNull().default(1),
+		firstIpAddress: t.text("first_ip_address"),
+		lastIpAddress: t.text("last_ip_address"),
+		firstUserAgent: t.text("first_user_agent"),
+		lastUserAgent: t.text("last_user_agent"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("sales_event_sign_ins_event_user_uidx").on(t.eventId, t.userId),
+		index("sales_event_sign_ins_event_id_idx").on(t.eventId),
+		index("sales_event_sign_ins_user_id_idx").on(t.userId),
+		index("sales_event_sign_ins_first_signed_in_at_idx").on(t.firstSignedInAt),
+	]
+)
+
+// ============================================================================
 // ENTERPRISE APPLICATIONS (trial signup wizard)
 // ============================================================================
 
@@ -4675,6 +4783,9 @@ export const relations = defineRelations(
 		todos,
 		tickets,
 		salesLeads,
+		salesEvents,
+		salesEventQrCodes,
+		salesEventSignIns,
 		enterpriseApplications,
 		enterpriseApplicationDocuments,
 		salesPreparedEnterpriseForms,
@@ -4909,6 +5020,43 @@ export const relations = defineRelations(
 		},
 		salesLeads: {
 			preparedEnterpriseForms: r.many.salesPreparedEnterpriseForms(),
+		},
+		salesEvents: {
+			qrCodes: r.many.salesEventQrCodes(),
+			signIns: r.many.salesEventSignIns(),
+			createdByUser: r.one.users({
+				from: r.salesEvents.createdByUserId,
+				to: r.users.id,
+			}),
+			updatedByUser: r.one.users({
+				from: r.salesEvents.updatedByUserId,
+				to: r.users.id,
+			}),
+		},
+		salesEventQrCodes: {
+			event: r.one.salesEvents({
+				from: r.salesEventQrCodes.eventId,
+				to: r.salesEvents.id,
+			}),
+			signIns: r.many.salesEventSignIns(),
+			createdByUser: r.one.users({
+				from: r.salesEventQrCodes.createdByUserId,
+				to: r.users.id,
+			}),
+		},
+		salesEventSignIns: {
+			event: r.one.salesEvents({
+				from: r.salesEventSignIns.eventId,
+				to: r.salesEvents.id,
+			}),
+			qrCode: r.one.salesEventQrCodes({
+				from: r.salesEventSignIns.qrCodeId,
+				to: r.salesEventQrCodes.id,
+			}),
+			user: r.one.users({
+				from: r.salesEventSignIns.userId,
+				to: r.users.id,
+			}),
 		},
 		salesPreparedEnterpriseForms: {
 			salesLead: r.one.salesLeads({
@@ -5984,6 +6132,9 @@ export const schema: Record<string, unknown> = Object.assign(
 		todos,
 		tickets,
 		salesLeads,
+		salesEvents,
+		salesEventQrCodes,
+		salesEventSignIns,
 		enterpriseApplications,
 		enterpriseApplicationDocuments,
 		salesPreparedEnterpriseForms,
