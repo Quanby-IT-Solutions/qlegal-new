@@ -5676,6 +5676,30 @@ abstract class AppL10n {
   /// **'Saved to this phone on {date}'**
   String delDownloadedAt(String date);
 
+  /// DOC-3 / FR-DEL-02 — the sealed PDF is locked by DocOnChain and the system viewer asks for this. It was only ever visible in the notary's web registry, which a client cannot reach.
+  ///
+  /// In en, this message translates to:
+  /// **'Document password'**
+  String get docPreviewPasswordHeading;
+
+  /// DOC-3 — says what the password is for, in the words of the prompt the user is about to meet.
+  ///
+  /// In en, this message translates to:
+  /// **'Your document is locked. Use this password when your phone asks for one.'**
+  String get docPreviewPasswordBody;
+
+  /// DOC-3 / SF-08 — confirms the copy and names the next step, rather than a bare 'Copied'.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied. Paste it when your phone asks for a password.'**
+  String get docPreviewPasswordCopied;
+
+  /// DOC-3 / FR-DEL-04 — the copy control on the password panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy password'**
+  String get docPreviewPasswordCopy;
+
   /// DEL-1 / R-01 — the download needs an authenticated file stream, which no native client can hold today. Says the app cannot.
   ///
   /// In en, this message translates to:

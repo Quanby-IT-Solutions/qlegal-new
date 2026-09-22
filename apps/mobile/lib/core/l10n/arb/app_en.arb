@@ -3565,6 +3565,18 @@
     "placeholders": { "date": { "type": "String", "example": "Aug 26, 2026 · 10:30 AM" } }
   },
 
+  "docPreviewPasswordHeading": "Document password",
+  "@docPreviewPasswordHeading": { "description": "DOC-3 / FR-DEL-02 — the sealed PDF is locked by DocOnChain and the system viewer asks for this. It was only ever visible in the notary's web registry, which a client cannot reach." },
+
+  "docPreviewPasswordBody": "Your document is locked. Use this password when your phone asks for one.",
+  "@docPreviewPasswordBody": { "description": "DOC-3 — says what the password is for, in the words of the prompt the user is about to meet." },
+
+  "docPreviewPasswordCopied": "Copied. Paste it when your phone asks for a password.",
+  "@docPreviewPasswordCopied": { "description": "DOC-3 / SF-08 — confirms the copy and names the next step, rather than a bare 'Copied'." },
+
+  "docPreviewPasswordCopy": "Copy password",
+  "@docPreviewPasswordCopy": { "description": "DOC-3 / FR-DEL-04 — the copy control on the password panel." },
+
   "delDownloadUnavailableTitle": "We can't save it to your phone yet",
   "@delDownloadUnavailableTitle": { "description": "DEL-1 / R-01 — the download needs an authenticated file stream, which no native client can hold today. Says the app cannot." },
 

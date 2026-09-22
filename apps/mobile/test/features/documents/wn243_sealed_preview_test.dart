@@ -15,7 +15,7 @@ void main() {
   ).readAsStringSync();
 
   final String open = source.substring(
-    source.indexOf('static Future<void> _openDocumentFile'),
+    source.indexOf('static Future<String?> _openDocumentFile'),
     source.indexOf('static void _ignore'),
   );
 
