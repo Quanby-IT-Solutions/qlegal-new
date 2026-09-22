@@ -120,7 +120,14 @@ describe("SalesPrefilledEnterpriseForm", () => {
 		const signatoryField = screen.getByTestId("enterprise-field-signatoryFullName")
 
 		expect(signatoryField).toHaveTextContent("Permanently locked")
-		expect(signatoryField).not.toHaveRole("checkbox", { name: /customer can edit/i })
+		expect(signatoryField).not.toHaveRole("checkbox", { name: /customer can't edit/i })
+	})
+
+	it("does not include applicant training schedule in the sales preparation steps", () => {
+		arrange()
+
+		expect(screen.queryByRole("button", { name: "Training" })).not.toBeInTheDocument()
+		expect(screen.queryByTestId("enterprise-field-trainingScheduleOption")).not.toBeInTheDocument()
 	})
 
 	it("renders a generated customer link only after create-link succeeds", async () => {
@@ -168,7 +175,7 @@ describe("SalesPrefilledEnterpriseForm", () => {
 
 		expect(createLink.mutateAsync).not.toHaveBeenCalled()
 		expect(screen.getByRole("alert")).toHaveTextContent(
-			/fill these locked required fields or mark them customer-editable/i
+			/fill these locked required fields or uncheck "Customer can't edit" on them/i
 		)
 		expect(screen.getByRole("alert")).toHaveTextContent(/registered corporate name/i)
 	})

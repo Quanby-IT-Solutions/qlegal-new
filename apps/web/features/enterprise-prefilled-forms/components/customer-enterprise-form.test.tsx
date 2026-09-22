@@ -338,14 +338,72 @@ describe("CustomerEnterpriseForm", () => {
 		await waitFor(() => expect(submit.mutateAsync).toHaveBeenCalledTimes(1))
 	})
 
+	it("shows applicant training fields only after choosing a schedule option", async () => {
+		arrange({
+			resolve: resolvedForm({
+				values: {
+					...completeValues(),
+					trainingScheduleOption: undefined,
+					standardSlotTuesday: false,
+					standardSlotThursday: false,
+					standardSlotSaturday: false,
+					customSchedule1: "",
+					customSchedule2: "",
+					customSchedule3: "",
+					approximateAttendees: "",
+				},
+				editableFieldKeys: [
+					"trainingScheduleOption",
+					"standardSlotTuesday",
+					"standardSlotThursday",
+					"standardSlotSaturday",
+					"customSchedule1",
+					"customSchedule2",
+					"customSchedule3",
+					"approximateAttendees",
+				],
+			}),
+		})
+
+		expect(screen.getByText(/standard weekly slots/i)).toBeInTheDocument()
+		expect(screen.queryByText(/standard training schedule/i)).not.toBeInTheDocument()
+		expect(screen.queryByLabelText(/preferred date & time 1/i)).not.toBeInTheDocument()
+		expect(screen.queryByLabelText(/approximate attendees/i)).not.toBeInTheDocument()
+
+		await userEvent.click(screen.getByText(/standard weekly slots/i))
+
+		expect(screen.getByText(/standard training schedule/i)).toBeInTheDocument()
+		expect(screen.getByText(/tuesday/i)).toBeInTheDocument()
+		expect(screen.getByLabelText(/approximate attendees/i)).toHaveAttribute("type", "number")
+		expect(screen.queryByLabelText(/preferred date & time 1/i)).not.toBeInTheDocument()
+
+		await userEvent.click(screen.getByText(/propose custom schedule/i))
+
+		expect(screen.queryByText(/standard training schedule/i)).not.toBeInTheDocument()
+		expect(screen.getByLabelText(/preferred date & time 1/i)).toHaveTextContent(
+			/select date & time/i
+		)
+		expect(screen.getByLabelText(/preferred date & time 2/i)).toHaveTextContent(
+			/select date & time/i
+		)
+		expect(screen.getByLabelText(/preferred date & time 3/i)).toHaveTextContent(
+			/select date & time/i
+		)
+	})
+
 	it("uses mobile-friendly control types for editable contact and schedule fields", () => {
 		arrange({
 			resolve: resolvedForm({
+				values: {
+					...completeValues(),
+					trainingScheduleOption: "custom",
+				},
 				editableFieldKeys: [
 					"signatoryEmail",
 					"signatoryPhone",
 					"adminEmail",
 					"adminPhone",
+					"trainingScheduleOption",
 					"customSchedule1",
 					"approximateAttendees",
 				],
@@ -356,9 +414,8 @@ describe("CustomerEnterpriseForm", () => {
 		expect(screen.getByLabelText(/administrator email/i)).toHaveAttribute("type", "email")
 		expect(screen.getByLabelText(/signatory phone/i)).toHaveAttribute("type", "tel")
 		expect(screen.getByLabelText(/administrator phone/i)).toHaveAttribute("type", "tel")
-		expect(screen.getByLabelText(/custom schedule option 1/i)).toHaveAttribute(
-			"type",
-			"datetime-local"
+		expect(screen.getByLabelText(/preferred date & time 1/i)).toHaveTextContent(
+			/select date & time/i
 		)
 		expect(screen.getByLabelText(/approximate attendees/i)).toHaveAttribute("type", "number")
 	})

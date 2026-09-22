@@ -44,8 +44,6 @@ const REQUIRED_PREPARED_FIELD_KEYS = [
 	"estimatedMonthlyVolume",
 	"deploymentMethods",
 	"inHouseLegalTeamStatus",
-	"trainingScheduleOption",
-	"approximateAttendees",
 ] as const satisfies readonly EnterprisePreparedFieldKey[]
 
 export const ENTERPRISE_PREPARED_FORM_FIELDS: readonly EnterprisePreparedFormField[] = [
@@ -311,8 +309,19 @@ export const ENTERPRISE_PREPARED_FORM_GROUPS = [
 	"Training",
 ] as const
 
+export const ENTERPRISE_SALES_PREPARED_FORM_GROUPS = [
+	"Company",
+	"Authorized signatory",
+	"Company administrator",
+	"Scope",
+] as const satisfies readonly (typeof ENTERPRISE_PREPARED_FORM_GROUPS)[number][]
+
+/** All fields the customer may edit unless sales explicitly locks them. */
 export function defaultEditablePreparedEnterpriseFields(): EnterprisePreparedEditableFieldKey[] {
-	return []
+	return ENTERPRISE_PREPARED_FORM_FIELDS.filter(
+		(field): field is EnterprisePreparedFormField & { key: EnterprisePreparedEditableFieldKey } =>
+			field.customerEditable && isEnterprisePreparedEditableField(field.key)
+	).map(field => field.key)
 }
 
 export function isEnterprisePreparedEditableField(

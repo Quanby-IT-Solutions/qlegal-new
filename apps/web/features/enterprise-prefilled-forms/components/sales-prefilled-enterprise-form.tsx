@@ -41,7 +41,7 @@ import {
 import {
 	defaultEditablePreparedEnterpriseFields,
 	ENTERPRISE_PREPARED_FORM_FIELDS,
-	ENTERPRISE_PREPARED_FORM_GROUPS,
+	ENTERPRISE_SALES_PREPARED_FORM_GROUPS,
 	isEnterprisePreparedEditableField,
 	isEnterprisePreparedFieldRequired,
 	missingLockedRequiredPreparedEnterpriseFields,
@@ -50,10 +50,10 @@ import {
 type DraftValues = Partial<Record<EnterprisePreparedFieldKey, unknown>>
 type FieldValidationErrors = Partial<Record<EnterprisePreparedFieldKey, string>>
 type PreparedLink = PreparedEnterpriseFormManagement["links"][number]
-type PreparedFormStep = (typeof ENTERPRISE_PREPARED_FORM_GROUPS)[number] | "Customer link"
+type PreparedFormStep = (typeof ENTERPRISE_SALES_PREPARED_FORM_GROUPS)[number] | "Customer link"
 
 const PREPARED_FORM_STEPS = [
-	...ENTERPRISE_PREPARED_FORM_GROUPS,
+	...ENTERPRISE_SALES_PREPARED_FORM_GROUPS,
 	"Customer link",
 ] as const satisfies readonly PreparedFormStep[]
 
@@ -300,14 +300,15 @@ export function SalesPrefilledEnterpriseForm({
 		})
 	}
 
-	function toggleCustomerEditable(key: EnterprisePreparedFieldKey, checked: boolean) {
+	/** Checkbox is "Customer can't edit": checked → lock (remove from editable set). */
+	function toggleCustomerCantEdit(key: EnterprisePreparedFieldKey, locked: boolean) {
 		if (!isEnterprisePreparedEditableField(key)) return
 		setEditableFieldKeys(current => {
 			const set = new Set(current)
-			if (checked) {
-				set.add(key)
-			} else {
+			if (locked) {
 				set.delete(key)
+			} else {
+				set.add(key)
 			}
 			return ENTERPRISE_PREPARED_FORM_FIELDS.map(field => field.key).filter(
 				(fieldKey): fieldKey is EnterprisePreparedEditableFieldKey =>
@@ -366,7 +367,7 @@ export function SalesPrefilledEnterpriseForm({
 		)
 		if (missingLockedFields.length > 0) {
 			setLocalError(
-				`Before generating a link, fill these locked required fields or mark them customer-editable: ${missingLockedFields.join(", ")}.`
+				`Before generating a link, fill these locked required fields or uncheck "Customer can't edit" on them: ${missingLockedFields.join(", ")}.`
 			)
 			return false
 		}
@@ -523,14 +524,16 @@ export function SalesPrefilledEnterpriseForm({
 										) : (
 											<label className="flex shrink-0 items-center gap-2 text-xs">
 												<Checkbox
-													checked={editableFieldKeys.includes(
-														field.key as EnterprisePreparedEditableFieldKey
-													)}
+													checked={
+														!editableFieldKeys.includes(
+															field.key as EnterprisePreparedEditableFieldKey
+														)
+													}
 													onCheckedChange={checked =>
-														toggleCustomerEditable(field.key, checked === true)
+														toggleCustomerCantEdit(field.key, checked === true)
 													}
 												/>
-												Customer can edit
+												Customer can&apos;t edit
 											</label>
 										)}
 									</div>

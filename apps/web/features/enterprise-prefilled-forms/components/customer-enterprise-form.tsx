@@ -21,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/c
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import {
 	Select,
 	SelectContent,
@@ -32,6 +33,7 @@ import { Separator } from "@/core/components/ui/separator"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
+import { EnterpriseDateTimePicker } from "@/features/auth/register/components/enterprise-datetime-picker"
 import {
 	EnbSignaturePad,
 	type EnbSignaturePadHandle,
@@ -89,11 +91,40 @@ const INPUT_TYPES_BY_FIELD: Partial<
 	adminEmail: "email",
 	signatoryPhone: "tel",
 	adminPhone: "tel",
-	customSchedule1: "datetime-local",
-	customSchedule2: "datetime-local",
-	customSchedule3: "datetime-local",
 	approximateAttendees: "number",
 } as const
+
+const STANDARD_TRAINING_SLOTS = [
+	{
+		key: "standardSlotTuesday",
+		value: "tuesday",
+		label: "Tuesday",
+		time: "10:00 AM - 11:00 AM PHT",
+	},
+	{
+		key: "standardSlotThursday",
+		value: "thursday",
+		label: "Thursday",
+		time: "2:00 PM - 3:00 PM PHT",
+	},
+	{
+		key: "standardSlotSaturday",
+		value: "saturday",
+		label: "Saturday",
+		time: "1:00 PM - 3:00 PM PHT",
+	},
+] as const satisfies readonly {
+	key: "standardSlotTuesday" | "standardSlotThursday" | "standardSlotSaturday"
+	value: string
+	label: string
+	time: string
+}[]
+
+const CUSTOM_SCHEDULE_KEYS = [
+	"customSchedule1",
+	"customSchedule2",
+	"customSchedule3",
+] as const satisfies readonly EnterprisePreparedEditableFieldKey[]
 
 function stringValue(value: unknown): string {
 	if (value === null || value === undefined) return ""
@@ -115,6 +146,43 @@ function displayValue(value: unknown): string {
 	if (typeof value === "boolean") return value ? "Yes" : "No"
 	const next = stringValue(value)
 	return next.trim() ? next : "Not provided"
+}
+
+function toLocalScheduleParts(value: unknown): { date: Date | undefined; dateValue: string; time: string } {
+	const raw = stringValue(value).trim()
+	const match = raw.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/)
+	if (!match) return { date: undefined, dateValue: "", time: "" }
+	const [, dateValue = "", time = ""] = match
+	const date = new Date(`${dateValue}T00:00:00`)
+	return { date, dateValue, time }
+}
+
+function formatCalendarDate(value: string): string {
+	if (!value) return "Select date"
+	const date = new Date(`${value}T00:00:00`)
+	if (Number.isNaN(date.getTime())) return "Select date"
+	return date.toLocaleDateString(undefined, {
+		year: "numeric",
+		month: "short",
+		day: "numeric",
+	})
+}
+
+function formatCustomScheduleValue(value: string): string {
+	const { dateValue, time } = toLocalScheduleParts(value)
+	if (!dateValue || !time) return displayValue(value)
+	return `${formatCalendarDate(dateValue)} at ${time} PHT`
+}
+
+function formatCustomerDisplayValue(field: EnterprisePreparedFormField, value: unknown): string {
+	if (
+		field.key === "customSchedule1" ||
+		field.key === "customSchedule2" ||
+		field.key === "customSchedule3"
+	) {
+		return formatCustomScheduleValue(stringValue(value))
+	}
+	return displayValue(value)
 }
 
 function toggleArrayValue(current: unknown, value: string, checked: boolean): string[] {
@@ -452,69 +520,89 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 								<section key={group} className="space-y-4">
 									<div>
 										<h2 className="text-sm font-semibold">{group}</h2>
+										{group === "Training" ? (
+											<p className="text-muted-foreground text-xs leading-relaxed">
+												Choose how your team wants to schedule the complimentary onboarding
+												walkthrough.
+											</p>
+										) : null}
 										{group === "Authorized signatory" ? (
 											<p className="text-muted-foreground text-xs leading-relaxed">
 												The signatory full name is locked by verified sales documents.
 											</p>
 										) : null}
 									</div>
-									<div className="grid gap-4 md:grid-cols-2">
-										{ENTERPRISE_PREPARED_FORM_FIELDS.filter(field => field.group === group).map(
-											field => {
-												const canEdit = editable.has(field.key) && field.key !== "signatoryFullName"
-												return (
-													<div
-														key={field.key}
-														data-testid={`customer-field-${field.key}`}
-														className={cn(
-															"space-y-2 rounded-md border p-3",
-															field.input === "textarea" && "md:col-span-2"
-														)}
-													>
-														<div className="flex items-start justify-between gap-3">
-															<div className="min-w-0 space-y-1">
-																<Label htmlFor={`customer-${field.key}`}>{field.label}</Label>
-																{field.description ? (
-																	<p className="text-muted-foreground text-xs leading-relaxed">
-																		{field.description}
+									{group === "Training" ? (
+										<TrainingScheduleFields
+											values={values}
+											resolved={resolved}
+											editable={editable}
+											errors={errors}
+											disabled={isBusy}
+											onChange={setFieldValue}
+										/>
+									) : (
+										<div className="grid gap-4 md:grid-cols-2">
+											{ENTERPRISE_PREPARED_FORM_FIELDS.filter(field => field.group === group).map(
+												field => {
+													const canEdit =
+														editable.has(field.key) && field.key !== "signatoryFullName"
+													return (
+														<div
+															key={field.key}
+															data-testid={`customer-field-${field.key}`}
+															className={cn(
+																"space-y-2 rounded-md border p-3",
+																field.input === "textarea" && "md:col-span-2"
+															)}
+														>
+															<div className="flex items-start justify-between gap-3">
+																<div className="min-w-0 space-y-1">
+																	<Label htmlFor={`customer-${field.key}`}>
+																		{field.label}
+																	</Label>
+																	{field.description ? (
+																		<p className="text-muted-foreground text-xs leading-relaxed">
+																			{field.description}
+																		</p>
+																	) : null}
+																</div>
+																<Badge variant={canEdit ? "default" : "secondary"}>
+																	{canEdit ? "Customer-entered" : "Locked"}
+																</Badge>
+															</div>
+															{canEdit ? (
+																<CustomerFieldControl
+																	id={`customer-${field.key}`}
+																	field={field}
+																	value={values[field.key as EnterprisePreparedEditableFieldKey]}
+																	onChange={value =>
+																		setFieldValue(
+																			field.key as EnterprisePreparedEditableFieldKey,
+																			value
+																		)
+																	}
+																	disabled={isBusy}
+																/>
+															) : (
+																<div className="bg-muted/50 rounded-md border px-3 py-2 text-sm">
+																	{displayValue(resolved.values[field.key])}
+																	<p className="text-muted-foreground mt-1 text-xs">
+																		Locked by verified sales documents.
 																	</p>
-																) : null}
-															</div>
-															<Badge variant={canEdit ? "default" : "secondary"}>
-																{canEdit ? "Customer-entered" : "Locked"}
-															</Badge>
-														</div>
-														{canEdit ? (
-															<CustomerFieldControl
-																id={`customer-${field.key}`}
-																field={field}
-																value={values[field.key as EnterprisePreparedEditableFieldKey]}
-																onChange={value =>
-																	setFieldValue(
-																		field.key as EnterprisePreparedEditableFieldKey,
-																		value
-																	)
-																}
-																disabled={isBusy}
-															/>
-														) : (
-															<div className="bg-muted/50 rounded-md border px-3 py-2 text-sm">
-																{displayValue(resolved.values[field.key])}
-																<p className="text-muted-foreground mt-1 text-xs">
-																	Locked by verified sales documents.
+																</div>
+															)}
+															{errors[field.key as EnterprisePreparedEditableFieldKey] ? (
+																<p className="text-destructive text-xs">
+																	{errors[field.key as EnterprisePreparedEditableFieldKey]}
 																</p>
-															</div>
-														)}
-														{errors[field.key as EnterprisePreparedEditableFieldKey] ? (
-															<p className="text-destructive text-xs">
-																{errors[field.key as EnterprisePreparedEditableFieldKey]}
-															</p>
-														) : null}
-													</div>
-												)
-											}
-										)}
-									</div>
+															) : null}
+														</div>
+													)
+												}
+											)}
+										</div>
+									)}
 									<Separator />
 								</section>
 							))}
@@ -659,6 +747,204 @@ function CustomerFieldControl({
 	)
 }
 
+function TrainingScheduleFields({
+	values,
+	resolved,
+	editable,
+	errors,
+	disabled,
+	onChange,
+}: {
+	values: CustomerValues
+	resolved: PublicPreparedEnterpriseFormResolve
+	editable: Set<EnterprisePreparedFieldKey>
+	errors: FieldErrors
+	disabled: boolean
+	onChange: (key: EnterprisePreparedEditableFieldKey, value: unknown) => void
+}) {
+	const optionCanEdit = editable.has("trainingScheduleOption")
+	const selectedOption = optionCanEdit
+		? stringValue(values.trainingScheduleOption)
+		: stringValue(resolved.values.trainingScheduleOption)
+	function effectiveValue(key: EnterprisePreparedFieldKey): unknown {
+		return Object.prototype.hasOwnProperty.call(values, key)
+			? values[key as EnterprisePreparedEditableFieldKey]
+			: resolved.values[key]
+	}
+	const selectedStandardSlot = STANDARD_TRAINING_SLOTS.find(
+		slot => effectiveValue(slot.key) === true
+	)?.value
+	const approximateAttendeesCanEdit = editable.has("approximateAttendees")
+
+	function setTrainingOption(value: unknown) {
+		const nextValue = stringValue(value)
+		if (nextValue !== "standard" && nextValue !== "custom") return
+		onChange("trainingScheduleOption", nextValue)
+		for (const slot of STANDARD_TRAINING_SLOTS) onChange(slot.key, false)
+		for (const key of CUSTOM_SCHEDULE_KEYS) onChange(key, "")
+	}
+
+	function setStandardSlot(value: unknown) {
+		const nextValue = stringValue(value)
+		for (const slot of STANDARD_TRAINING_SLOTS) onChange(slot.key, slot.value === nextValue)
+	}
+
+	if (!optionCanEdit) {
+		return (
+			<div data-testid="customer-field-trainingScheduleOption" className="space-y-2 rounded-md border p-3">
+				<div className="flex items-start justify-between gap-3">
+					<Label>Training schedule option</Label>
+					<Badge variant="secondary">Locked</Badge>
+				</div>
+				<div className="bg-muted/50 rounded-md border px-3 py-2 text-sm">
+					{displayValue(resolved.values.trainingScheduleOption)}
+					<p className="text-muted-foreground mt-1 text-xs">
+						Locked by verified sales documents.
+					</p>
+				</div>
+			</div>
+		)
+	}
+
+	return (
+		<div className="space-y-4">
+			<div data-testid="customer-field-trainingScheduleOption" className="space-y-2">
+				<div className="flex items-center justify-center">
+					<RadioGroup
+						value={selectedOption}
+						onValueChange={setTrainingOption}
+						disabled={disabled}
+						className="mx-auto grid w-full max-w-3xl gap-3 sm:grid-cols-2"
+					>
+						{[
+							{
+								value: "standard",
+								title: "Standard weekly slots",
+								description: "Choose one fixed onboarding window.",
+							},
+							{
+								value: "custom",
+								title: "Propose custom schedule",
+								description: "Provide three preferred business date/time options.",
+							},
+						].map(option => {
+							const selected = selectedOption === option.value
+							return (
+								<label
+									key={option.value}
+									className={cn(
+										"flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 text-left transition-colors",
+										selected
+											? "border-primary bg-primary/5 ring-primary/20 ring-2"
+											: "border-border hover:bg-muted/50"
+									)}
+								>
+									<RadioGroupItem value={option.value} className="mt-0.5" />
+									<span className="min-w-0 flex-1 space-y-1">
+										<span className="block text-sm font-medium">{option.title}</span>
+										<span className="text-muted-foreground block text-xs leading-relaxed">
+											{option.description}
+										</span>
+									</span>
+								</label>
+							)
+						})}
+					</RadioGroup>
+				</div>
+				{errors.trainingScheduleOption ? (
+					<p className="text-destructive text-center text-xs">{errors.trainingScheduleOption}</p>
+				) : null}
+			</div>
+
+			{selectedOption === "standard" ? (
+				<div data-testid="customer-field-standardSlotTuesday" className="space-y-2">
+					<Label>Standard training schedule</Label>
+					<RadioGroup
+						value={selectedStandardSlot ?? ""}
+						onValueChange={setStandardSlot}
+						disabled={disabled}
+						className="grid gap-2 md:grid-cols-3"
+					>
+						{STANDARD_TRAINING_SLOTS.map(slot => {
+							const selected = selectedStandardSlot === slot.value
+							return (
+								<label
+									key={slot.value}
+									className={cn(
+										"flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition-colors",
+										selected
+											? "border-primary bg-primary/5 ring-primary/20 ring-2"
+											: "border-border hover:bg-muted/50"
+									)}
+								>
+									<RadioGroupItem value={slot.value} className="mt-0.5" />
+									<span className="space-y-0.5">
+										<span className="block text-sm font-medium">{slot.label}</span>
+										<span className="text-muted-foreground block text-xs">{slot.time}</span>
+									</span>
+								</label>
+							)
+						})}
+					</RadioGroup>
+					{errors.standardSlotTuesday ? (
+						<p className="text-destructive text-xs">{errors.standardSlotTuesday}</p>
+					) : null}
+				</div>
+			) : null}
+
+			{selectedOption === "custom" ? (
+				<div className="grid gap-4 md:grid-cols-3">
+					{CUSTOM_SCHEDULE_KEYS.map((key, index) => (
+						<div key={key} data-testid={`customer-field-${key}`} className="space-y-2">
+							<Label htmlFor={`customer-${key}`}>Preferred date & time {index + 1}</Label>
+							<EnterpriseDateTimePicker
+								id={`customer-${key}`}
+								value={stringValue(values[key])}
+								onChange={next => onChange(key, next)}
+								disabled={disabled}
+								placeholder="Select date & time (PHT)"
+							/>
+							{errors[key] ? <p className="text-destructive text-xs">{errors[key]}</p> : null}
+						</div>
+					))}
+				</div>
+			) : null}
+
+			{selectedOption ? (
+				<div data-testid="customer-field-approximateAttendees" className="space-y-2">
+					<div className="flex items-start justify-between gap-3">
+						<Label htmlFor="customer-approximateAttendees">Approximate attendees</Label>
+						<Badge variant={approximateAttendeesCanEdit ? "default" : "secondary"}>
+							{approximateAttendeesCanEdit ? "Customer-entered" : "Locked"}
+						</Badge>
+					</div>
+					{approximateAttendeesCanEdit ? (
+						<Input
+							id="customer-approximateAttendees"
+							type="number"
+							min={1}
+							inputMode="numeric"
+							value={stringValue(values.approximateAttendees)}
+							disabled={disabled}
+							onChange={event => onChange("approximateAttendees", event.target.value)}
+						/>
+					) : (
+						<div className="bg-muted/50 rounded-md border px-3 py-2 text-sm">
+							{displayValue(resolved.values.approximateAttendees)}
+							<p className="text-muted-foreground mt-1 text-xs">
+								Locked by verified sales documents.
+							</p>
+						</div>
+					)}
+					{errors.approximateAttendees ? (
+						<p className="text-destructive text-xs">{errors.approximateAttendees}</p>
+					) : null}
+				</div>
+			) : null}
+		</div>
+	)
+}
+
 function DocumentStatus({
 	documents,
 	disabled,
@@ -759,7 +1045,7 @@ function ReviewStep({
 					{lockedFields.map(field => (
 						<div key={field.key} className="text-sm">
 							<p className="text-muted-foreground text-xs">{field.label}</p>
-							<p>{displayValue(resolved.values[field.key])}</p>
+							<p>{formatCustomerDisplayValue(field, resolved.values[field.key])}</p>
 						</div>
 					))}
 				</div>
@@ -768,7 +1054,12 @@ function ReviewStep({
 					{enteredFields.map(field => (
 						<div key={field.key} className="text-sm">
 							<p className="text-muted-foreground text-xs">{field.label}</p>
-							<p>{displayValue(values[field.key as EnterprisePreparedEditableFieldKey])}</p>
+							<p>
+								{formatCustomerDisplayValue(
+									field,
+									values[field.key as EnterprisePreparedEditableFieldKey]
+								)}
+							</p>
 						</div>
 					))}
 				</div>
