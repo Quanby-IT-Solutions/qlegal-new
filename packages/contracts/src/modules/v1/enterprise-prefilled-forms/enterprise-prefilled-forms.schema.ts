@@ -120,6 +120,16 @@ export const PreparedEnterpriseFormManagementSchema = z.object({
 	links: z.array(PreparedEnterpriseFormLinkSchema),
 })
 
+export const ListPreparedEnterpriseFormsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(50).optional().default(10),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+})
+
+export const ListPreparedEnterpriseFormsResultSchema = z.object({
+	items: z.array(PreparedEnterpriseFormManagementSchema),
+	total: z.number().int().nonnegative(),
+})
+
 export const SalesLeadPreparedEnterpriseFormInputSchema = z.object({
 	salesLeadId: z.coerce.number().int().positive(),
 })
@@ -254,6 +264,12 @@ export type EnterprisePreparedEditableFieldKey = z.infer<
 export type PreparedEnterpriseFormValues = z.infer<typeof PreparedEnterpriseFormValuesSchema>
 export type PreparedEnterpriseFormManagement = z.infer<
 	typeof PreparedEnterpriseFormManagementSchema
+>
+export type ListPreparedEnterpriseFormsInput = z.infer<
+	typeof ListPreparedEnterpriseFormsInputSchema
+>
+export type ListPreparedEnterpriseFormsResult = z.infer<
+	typeof ListPreparedEnterpriseFormsResultSchema
 >
 export type PublicPreparedEnterpriseFormResolve = z.infer<
 	typeof PublicPreparedEnterpriseFormResolveSchema

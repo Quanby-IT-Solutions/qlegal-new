@@ -40,6 +40,16 @@ export interface CreatePreparedEnterpriseLinkResult {
 	link: PreparedEnterpriseFormManagement["links"][number]
 }
 
+export interface ListPreparedEnterpriseFormsInput {
+	limit?: number
+	offset?: number
+}
+
+export interface ListPreparedEnterpriseFormsResult {
+	items: PreparedEnterpriseFormManagement[]
+	total: number
+}
+
 export interface RevokePreparedEnterpriseLinkInput {
 	id: string
 	linkId: string
@@ -52,6 +62,7 @@ export interface RevokePreparedEnterpriseLinkResult {
 
 interface EnterprisePrefilledFormsClient {
 	enterprisePrefilledForms: {
+		list: (input: ListPreparedEnterpriseFormsInput) => Promise<ListPreparedEnterpriseFormsResult>
 		createDraft: (
 			input: CreatePreparedEnterpriseFormInput
 		) => Promise<PreparedEnterpriseFormManagement>
@@ -93,6 +104,9 @@ function invalidatePreparedFormQueries(
 	void queryClient.invalidateQueries({
 		queryKey: api.enterprisePrefilledForms.getByConversation.key(),
 	})
+	void queryClient.invalidateQueries({
+		queryKey: api.enterprisePrefilledForms.list.key(),
+	})
 	if (api.admin?.getSalesLead?.key) {
 		void queryClient.invalidateQueries({ queryKey: api.admin.getSalesLead.key() })
 	}
@@ -113,6 +127,17 @@ function invalidatePreparedFormQueries(
 			}).queryKey,
 		})
 	}
+}
+
+export function useEnterprisePrefilledFormsListQuery(
+	input: ListPreparedEnterpriseFormsInput = { limit: 10, offset: 0 }
+) {
+	return useQuery<ListPreparedEnterpriseFormsResult>({
+		...api.enterprisePrefilledForms.list.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
 }
 
 export function useEnterprisePrefilledFormBySalesLeadQuery(salesLeadId: number | null) {

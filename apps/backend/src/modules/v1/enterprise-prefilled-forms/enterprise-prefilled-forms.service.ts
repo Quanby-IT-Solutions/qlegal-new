@@ -10,7 +10,7 @@ import {
 } from "@nestjs/common"
 import { createHash, randomBytes } from "node:crypto"
 import { inflateSync } from "node:zlib"
-import { and, eq, inArray, isNull } from "drizzle-orm"
+import { and, count, desc, eq, inArray, isNull } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
 import { ZodError } from "zod"
 
@@ -57,12 +57,14 @@ type CreateDraftInput =
 	| V1Inputs["enterprisePrefilledForms"]["createDraft"]
 	| V1Inputs["enterprisePrefilledForms"]["createDraftForConversation"]
 	| V1Inputs["enterprisePrefilledForms"]["createStandaloneDraft"]
+type ListPreparedFormsInput = V1Inputs["enterprisePrefilledForms"]["list"]
 type UpdateDraftInput = V1Inputs["enterprisePrefilledForms"]["updateDraft"]
 type PublicDocumentUploadInput = V1Inputs["enterprisePrefilledForms"]["uploadDocument"]
 type PublicSubmitInput = V1Inputs["enterprisePrefilledForms"]["submit"]
 type PreparedEnterpriseFormManagement = NonNullable<
 	V1Outputs["enterprisePrefilledForms"]["getBySalesLead"]
 >
+type ListPreparedFormsResult = V1Outputs["enterprisePrefilledForms"]["list"]
 type PreparedEditableFieldKeys = PreparedEnterpriseFormManagement["editableFieldKeys"]
 type PublicPreparedEnterpriseResolve = V1Outputs["enterprisePrefilledForms"]["resolve"]
 type PublicPreparedEnterpriseDocumentUploadResult =
@@ -136,6 +138,21 @@ function crc32(content: Buffer): number {
 @Injectable()
 export class EnterprisePrefilledFormsService {
 	private readonly logger = new Logger(EnterprisePrefilledFormsService.name)
+
+	async list(input: ListPreparedFormsInput): Promise<ListPreparedFormsResult> {
+		const [countRow] = await db.select({ n: count() }).from(salesPreparedEnterpriseForms)
+		const rows = await db
+			.select()
+			.from(salesPreparedEnterpriseForms)
+			.orderBy(desc(salesPreparedEnterpriseForms.updatedAt))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: await Promise.all(rows.map(row => this.toManagementForm(row))),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
 
 	async getBySalesLead(salesLeadId: number): Promise<PreparedEnterpriseFormManagement | null> {
 		const [form] = await db

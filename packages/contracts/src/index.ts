@@ -56,6 +56,8 @@ export {
 	PreparedEnterpriseFormStatusSchema,
 	PreparedEnterpriseLinkStatusSchema,
 	PreparedEnterpriseFormValuesSchema,
+	ListPreparedEnterpriseFormsInputSchema,
+	ListPreparedEnterpriseFormsResultSchema,
 	PublicPreparedEnterpriseDocumentUploadResultSchema,
 	PublicPreparedEnterpriseDocumentUploadSchema,
 	PublicPreparedEnterpriseFormResolveSchema,
@@ -65,6 +67,8 @@ export {
 export type {
 	EnterprisePreparedEditableFieldKey,
 	EnterprisePreparedFieldKey,
+	ListPreparedEnterpriseFormsInput,
+	ListPreparedEnterpriseFormsResult,
 	PreparedEnterpriseFormManagement,
 	PreparedEnterpriseFormValues,
 	PublicPreparedEnterpriseFormResolve,
