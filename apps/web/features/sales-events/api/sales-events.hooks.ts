@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -55,6 +56,16 @@ export interface SalesEventStats {
 	buckets: SalesEventTimeBucket[]
 }
 
+export interface PublicSalesEventResolve {
+	eventName: string
+	description: string | null
+	location: string | null
+	startsAt: Date | string | null
+	endsAt: Date | string | null
+	status: SalesEventStatus
+	requiresAuth: true
+}
+
 export interface CreateSalesEventInput {
 	name: string
 	description?: string | null
@@ -78,6 +89,7 @@ interface SalesEventsClient {
 			expiresAt: Date | string | null
 		}>
 		revokeQr: (input: { id: string }) => Promise<{ eventId: string; revoked: true }>
+		resolvePublic: (input: { token: string }) => Promise<PublicSalesEventResolve>
 		signInPublic: (input: { token: string }) => Promise<{
 			eventId: string
 			eventName: string
@@ -158,6 +170,42 @@ export function useRevokeSalesEventQrMutation() {
 	return useMutation({
 		mutationFn: async (input: { id: string }) => salesEventsClient().salesEvent.revokeQr(input),
 		onSuccess: () => invalidateSalesEventQueries(queryClient),
+	})
+}
+
+export function usePublicSalesEventResolveQuery(token: string) {
+	const [tokenFingerprint, setTokenFingerprint] = React.useState<string | null>(null)
+
+	React.useEffect(() => {
+		let cancelled = false
+		setTokenFingerprint(null)
+		if (!token) return
+
+		async function fingerprintToken() {
+			if (typeof crypto === "undefined" || !crypto.subtle) {
+				if (!cancelled) setTokenFingerprint(`length:${token.length}`)
+				return
+			}
+			const bytes = new TextEncoder().encode(token)
+			const digest = await crypto.subtle.digest("SHA-256", bytes)
+			const hash = Array.from(new Uint8Array(digest))
+				.map(byte => byte.toString(16).padStart(2, "0"))
+				.join("")
+			if (!cancelled) setTokenFingerprint(hash)
+		}
+
+		void fingerprintToken()
+		return () => {
+			cancelled = true
+		}
+	}, [token])
+
+	return useQuery<PublicSalesEventResolve>({
+		queryKey: ["sales-event-public-resolve", tokenFingerprint ?? "pending"],
+		queryFn: async () => salesEventsClient().salesEvent.resolvePublic({ token }),
+		staleTime: 30 * 1000,
+		enabled: token.length > 0 && tokenFingerprint !== null,
+		retry: false,
 	})
 }
 
