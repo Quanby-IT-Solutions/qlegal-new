@@ -1,20 +1,29 @@
 "use client"
 
+import * as React from "react"
 import Link from "next/link"
 import type { Route } from "next"
-import { toast } from "sonner"
+import {
+	ArrowDown01Icon,
+	ArrowLeft01Icon,
+	Calendar03Icon,
+	Location01Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,
-	CardDescription,
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { Label } from "@/core/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/core/components/ui/native-select"
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@/core/components/ui/collapsible"
 import { cn } from "@/core/lib/utils"
 import { EventAnalyticsCards } from "@/features/sales-events/components/event-analytics-cards"
 import { EventQrCard } from "@/features/sales-events/components/event-qr-card"
@@ -22,11 +31,8 @@ import { EventSignInChart } from "@/features/sales-events/components/event-sign-
 import {
 	useSalesEventQuery,
 	useSalesEventStatsQuery,
-	useUpdateSalesEventMutation,
 	type SalesEventStatus,
 } from "@/features/sales-events/api/sales-events.hooks"
-
-const statuses: SalesEventStatus[] = ["draft", "active", "ended", "archived"]
 
 function formatDate(value: Date | string | null): string {
 	if (!value) return "Not scheduled"
@@ -41,6 +47,13 @@ function formatDate(value: Date | string | null): string {
 	}).format(date)
 }
 
+function formatDateRange(startsAt: Date | string | null, endsAt: Date | string | null): string {
+	if (!startsAt && !endsAt) return "Not scheduled"
+	if (startsAt && endsAt) return `${formatDate(startsAt)} – ${formatDate(endsAt)}`
+	if (startsAt) return `Starts ${formatDate(startsAt)}`
+	return `Ends ${formatDate(endsAt)}`
+}
+
 function statusVariant(status: SalesEventStatus): "default" | "secondary" | "outline" {
 	if (status === "active") return "default"
 	if (status === "ended" || status === "archived") return "secondary"
@@ -50,18 +63,7 @@ function statusVariant(status: SalesEventStatus): "default" | "secondary" | "out
 export function SalesEventDetailContent({ eventId }: { eventId: string }) {
 	const eventQ = useSalesEventQuery(eventId)
 	const statsQ = useSalesEventStatsQuery(eventId)
-	const updateEvent = useUpdateSalesEventMutation()
 	const event = eventQ.data
-
-	async function updateStatus(status: SalesEventStatus) {
-		if (!event || status === event.status) return
-		try {
-			await updateEvent.mutateAsync({ id: event.id, status })
-			toast.success("Event status updated")
-		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Could not update status")
-		}
-	}
 
 	if (eventQ.isPending) {
 		return <p className="text-muted-foreground text-sm">Loading event...</p>
@@ -88,63 +90,132 @@ export function SalesEventDetailContent({ eventId }: { eventId: string }) {
 
 	return (
 		<div className="space-y-4">
-			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-				<div className="space-y-2">
-					<Link
-						className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
-						href={"/sales/events" as Route}
-					>
-						Back to events
-					</Link>
-					<div>
-						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl font-semibold">{event.name}</h1>
-							<Badge variant={statusVariant(event.status)}>{event.status}</Badge>
-						</div>
-						<p className="text-muted-foreground text-sm">
-							{event.description || "No description provided."}
-						</p>
+			<header className="flex min-h-10 items-center gap-3">
+				<Link
+					className={cn(
+						buttonVariants({ variant: "ghost", size: "sm" }),
+						"text-muted-foreground h-8 shrink-0 gap-1.5 px-2"
+					)}
+					href={"/sales/events" as Route}
+				>
+					<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
+					Back to events
+				</Link>
+				<div className="bg-border hidden h-5 w-px sm:block" aria-hidden />
+				<div className="min-w-0 flex-1">
+					<div className="flex flex-wrap items-center gap-2">
+						<h1 className="truncate text-lg font-semibold tracking-tight">{event.name}</h1>
+						<Badge variant={statusVariant(event.status)} className="uppercase">
+							{event.status}
+						</Badge>
 					</div>
+					{event.description ? (
+						<p className="text-muted-foreground truncate text-xs">{event.description}</p>
+					) : null}
 				</div>
-				<div className="space-y-2">
-					<Label htmlFor="sales-event-status">Event status</Label>
-					<NativeSelect
-						id="sales-event-status"
-						aria-label="Event status"
-						value={event.status}
-						disabled={updateEvent.isPending}
-						onChange={changeEvent => void updateStatus(changeEvent.target.value as SalesEventStatus)}
-					>
-						{statuses.map(status => (
-							<NativeSelectOption key={status} value={status}>
-								{status}
-							</NativeSelectOption>
-						))}
-					</NativeSelect>
+			</header>
+
+			<div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(280px,1fr)]">
+				<div className="space-y-4">
+					<EventAnalyticsCards stats={stats} />
+					<EventSignInChart
+						buckets={stats?.buckets ?? []}
+						startsAt={event.startsAt}
+						endsAt={event.endsAt}
+					/>
+				</div>
+
+				<div className="space-y-4">
+					<EventQrCard event={event} />
+
+					<Card size="sm">
+						<CardHeader>
+							<CardTitle>Event info</CardTitle>
+						</CardHeader>
+						<CardContent className="space-y-3">
+							<div className="flex items-start gap-3">
+								<HugeiconsIcon
+									icon={Location01Icon}
+									className="text-muted-foreground mt-0.5 size-4 shrink-0"
+									strokeWidth={2}
+								/>
+								<div className="min-w-0">
+									<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+										Location
+									</p>
+									<p className="text-sm font-medium break-words">
+										{event.location || "No location"}
+									</p>
+								</div>
+							</div>
+							<div className="flex items-start gap-3">
+								<HugeiconsIcon
+									icon={Calendar03Icon}
+									className="text-muted-foreground mt-0.5 size-4 shrink-0"
+									strokeWidth={2}
+								/>
+								<div className="min-w-0">
+									<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+										Dates
+									</p>
+									<p className="text-sm font-medium break-words">
+										{formatDateRange(event.startsAt, event.endsAt)}
+									</p>
+								</div>
+							</div>
+						</CardContent>
+					</Card>
+
+					<AuditMetadata
+						createdAt={event.createdAt}
+						updatedAt={event.updatedAt}
+						createdByUserId={event.createdByUserId}
+						updatedByUserId={event.updatedByUserId}
+						hasActiveQr={Boolean(event.activeQrCode)}
+					/>
 				</div>
 			</div>
-
-			<Card>
-				<CardHeader>
-					<CardTitle>Event details</CardTitle>
-					<CardDescription>Schedule, location, and audit timestamps</CardDescription>
-				</CardHeader>
-				<CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-					<DetailItem label="Location" value={event.location || "No location"} />
-					<DetailItem label="Starts" value={formatDate(event.startsAt)} />
-					<DetailItem label="Ends" value={formatDate(event.endsAt)} />
-					<DetailItem label="Active QR" value={event.activeQrCode ? "Yes" : "No"} />
-					<DetailItem label="Created" value={formatDate(event.createdAt)} />
-					<DetailItem label="Updated" value={formatDate(event.updatedAt)} />
-					<DetailItem label="Created by" value={event.createdByUserId} />
-					<DetailItem label="Updated by" value={event.updatedByUserId || "Not updated"} />
-				</CardContent>
-			</Card>
-
-			<EventQrCard event={event} />
-			<EventAnalyticsCards stats={stats} />
-			<EventSignInChart buckets={stats?.buckets ?? []} />
 		</div>
+	)
+}
+
+function AuditMetadata({
+	createdAt,
+	updatedAt,
+	createdByUserId,
+	updatedByUserId,
+	hasActiveQr,
+}: {
+	createdAt: Date | string
+	updatedAt: Date | string
+	createdByUserId: string
+	updatedByUserId: string | null
+	hasActiveQr: boolean
+}) {
+	const [open, setOpen] = React.useState(false)
+
+	return (
+		<Collapsible open={open} onOpenChange={setOpen}>
+			<Card size="sm">
+				<CollapsibleTrigger className="hover:bg-muted/40 flex w-full items-center justify-between gap-3 px-3 py-3 text-left transition-colors">
+					<span className="text-sm font-medium">Audit metadata</span>
+					<HugeiconsIcon
+						icon={ArrowDown01Icon}
+						className={cn("text-muted-foreground size-4 transition-transform", open && "rotate-180")}
+						strokeWidth={2}
+					/>
+				</CollapsibleTrigger>
+				<CollapsibleContent>
+					<CardContent className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+						<DetailItem label="Created" value={formatDate(createdAt)} />
+						<DetailItem label="Updated" value={formatDate(updatedAt)} />
+						<DetailItem label="Created by" value={createdByUserId} />
+						<DetailItem label="Updated by" value={updatedByUserId || "Not updated"} />
+						<DetailItem label="Active QR" value={hasActiveQr ? "Yes" : "No"} />
+					</CardContent>
+				</CollapsibleContent>
+			</Card>
+		</Collapsible>
 	)
 }
 

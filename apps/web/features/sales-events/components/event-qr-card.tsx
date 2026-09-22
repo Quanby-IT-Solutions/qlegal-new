@@ -10,6 +10,7 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { Separator } from "@/core/components/ui/separator"
 import { MeetingPaymentQrCanvas } from "@/features/appointments/components/meeting/meeting-payment-qr"
 import {
 	useCreateSalesEventQrMutation,
@@ -44,20 +45,51 @@ async function downloadQrPng(url: string, eventName: string): Promise<void> {
 	link.remove()
 }
 
+async function downloadQrSvg(url: string, eventName: string): Promise<void> {
+	const svg = await QRCode.toString(url.trim(), {
+		type: "svg",
+		margin: 2,
+		errorCorrectionLevel: "H",
+	})
+	const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" })
+	const objectUrl = URL.createObjectURL(blob)
+	const link = document.createElement("a")
+	link.href = objectUrl
+	link.download = `qlegal-event-${slugifyFilePart(eventName)}.svg`
+	link.rel = "noopener"
+	document.body.appendChild(link)
+	link.click()
+	link.remove()
+	URL.revokeObjectURL(objectUrl)
+}
+
 export function EventQrCard({ event }: { event: SalesEventDetail }) {
 	const createQr = useCreateSalesEventQrMutation()
 	const revokeQr = useRevokeSalesEventQrMutation()
-	const [qrUrl, setQrUrl] = React.useState("")
-	const [downloading, setDownloading] = React.useState(false)
+	const [generatedQrUrl, setGeneratedQrUrl] = React.useState("")
+	const [downloading, setDownloading] = React.useState<"png" | "svg" | null>(null)
+	const qrUrl = generatedQrUrl || event.activeQrCode?.url || ""
 	const locked = event.status === "ended" || event.status === "archived"
 	const hasActiveQr = Boolean(event.activeQrCode)
-	const generateLabel = hasActiveQr ? "Regenerate QR" : "Generate QR"
+	const generateLabel = hasActiveQr ? "Regenerate" : "Generate QR"
+	const previousEventIdRef = React.useRef(event.id)
+
+	React.useEffect(() => {
+		if (previousEventIdRef.current !== event.id) {
+			previousEventIdRef.current = event.id
+			setGeneratedQrUrl("")
+			return
+		}
+		if (!event.activeQrCode) {
+			setGeneratedQrUrl("")
+		}
+	}, [event.id, event.activeQrCode])
 
 	async function generateQr() {
 		if (locked) return
 		try {
 			const result = await createQr.mutateAsync({ id: event.id })
-			setQrUrl(result.url)
+			setGeneratedQrUrl(result.url)
 			toast.success("Event QR generated")
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not generate QR")
@@ -68,7 +100,7 @@ export function EventQrCard({ event }: { event: SalesEventDetail }) {
 		if (locked || !hasActiveQr) return
 		try {
 			await revokeQr.mutateAsync({ id: event.id })
-			setQrUrl("")
+			setGeneratedQrUrl("")
 			toast.success("Event QR revoked")
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not revoke QR")
@@ -85,92 +117,119 @@ export function EventQrCard({ event }: { event: SalesEventDetail }) {
 		}
 	}
 
-	async function downloadQr() {
+	async function downloadQr(format: "png" | "svg") {
 		if (!qrUrl || downloading) return
-		setDownloading(true)
+		setDownloading(format)
 		try {
-			await downloadQrPng(qrUrl, event.name)
-			toast.success("Event QR saved")
+			if (format === "png") await downloadQrPng(qrUrl, event.name)
+			else await downloadQrSvg(qrUrl, event.name)
+			toast.success(`Event QR saved as ${format.toUpperCase()}`)
 		} catch {
 			toast.error("Could not download QR")
 		} finally {
-			setDownloading(false)
+			setDownloading(null)
 		}
 	}
 
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle>Event QR</CardTitle>
+				<CardTitle>Public event access</CardTitle>
 			</CardHeader>
 			<CardContent className="space-y-4">
-				<div className="flex flex-wrap gap-2">
-					<Button
-						type="button"
-						onClick={() => void generateQr()}
-						disabled={locked || createQr.isPending}
-					>
-						<HugeiconsIcon icon={hasActiveQr ? RefreshIcon : QrCodeIcon} className="size-4" />
-						{generateLabel}
-					</Button>
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => void revokeActiveQr()}
-						disabled={locked || !hasActiveQr || revokeQr.isPending}
-					>
-						<HugeiconsIcon icon={Unlink01Icon} className="size-4" />
-						Revoke QR
-					</Button>
-				</div>
-
-				{locked ? (
-					<p className="text-muted-foreground text-sm">
-						QR actions are disabled once an event is ended or archived.
-					</p>
-				) : null}
-
 				{qrUrl ? (
-					<div className="grid gap-4 lg:grid-cols-[auto_1fr] lg:items-center">
+					<div className="bg-muted/40 flex justify-center rounded-lg p-4">
 						<MeetingPaymentQrCanvas
 							payload={qrUrl}
 							label={`QR sign-in for ${event.name}`}
 							width={180}
 						/>
-						<div className="min-w-0 space-y-3">
-							<div className="space-y-2">
-								<Label htmlFor="sales-event-qr-url">Public QR link</Label>
-								<Input
-									id="sales-event-qr-url"
-									readOnly
-									value={qrUrl}
-									className="font-mono text-xs"
-								/>
-							</div>
-							<div className="flex flex-wrap gap-2">
-								<Button type="button" variant="outline" onClick={() => void copyLink()}>
-									<HugeiconsIcon icon={Copy01Icon} className="size-4" />
-									Copy link
-								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									onClick={() => void downloadQr()}
-									disabled={downloading}
-								>
-									<HugeiconsIcon icon={Download01Icon} className="size-4" />
-									Download QR
-								</Button>
-							</div>
-						</div>
 					</div>
 				) : (
-					<p className="text-muted-foreground text-sm">
+					<div className="bg-muted/40 text-muted-foreground flex min-h-[180px] items-center justify-center rounded-lg p-4 text-center text-sm">
 						{hasActiveQr
 							? "An active QR exists. Regenerate to reveal a fresh public URL."
 							: "Generate a QR when the booth is ready to display it."}
-					</p>
+					</div>
 				)}
+
+				<div className="space-y-2">
+					<Label htmlFor="sales-event-qr-url" className="text-muted-foreground text-[11px] tracking-wide uppercase">
+						Public event link
+					</Label>
+					<div className="flex gap-2">
+						<Input
+							id="sales-event-qr-url"
+							readOnly
+							value={qrUrl || "No active public link"}
+							className="font-mono text-xs"
+						/>
+						<Button
+							type="button"
+							variant="outline"
+							size="icon"
+							aria-label="Copy link"
+							onClick={() => void copyLink()}
+							disabled={!qrUrl}
+						>
+							<HugeiconsIcon icon={Copy01Icon} className="size-4" />
+						</Button>
+					</div>
+				</div>
+
+				<div className="grid grid-cols-2 gap-2">
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => void downloadQr("png")}
+						disabled={!qrUrl || downloading !== null}
+					>
+						<HugeiconsIcon icon={Download01Icon} className="size-4" />
+						PNG
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => void downloadQr("svg")}
+						disabled={!qrUrl || downloading !== null}
+					>
+						<HugeiconsIcon icon={Download01Icon} className="size-4" />
+						SVG
+					</Button>
+				</div>
+
+				<Separator />
+
+				<div className="space-y-2">
+					<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+						Sensitive actions
+					</p>
+					{locked ? (
+						<p className="text-muted-foreground text-sm">
+							QR actions are disabled once an event is ended or archived.
+						</p>
+					) : null}
+					<div className="grid grid-cols-2 gap-2">
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => void generateQr()}
+							disabled={locked || createQr.isPending}
+						>
+							<HugeiconsIcon icon={hasActiveQr ? RefreshIcon : QrCodeIcon} className="size-4" />
+							{generateLabel}
+						</Button>
+						<Button
+							type="button"
+							variant="destructive"
+							onClick={() => void revokeActiveQr()}
+							disabled={locked || !hasActiveQr || revokeQr.isPending}
+						>
+							<HugeiconsIcon icon={Unlink01Icon} className="size-4" />
+							Revoke QR
+						</Button>
+					</div>
+				</div>
 			</CardContent>
 		</Card>
 	)
