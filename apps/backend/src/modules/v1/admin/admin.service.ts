@@ -56,6 +56,7 @@ import {
 	type AdminListUsersInput,
 	type AdminListUsersResult,
 	type AdminPartnerOrder,
+	type AdminPreparedEnterpriseFormSummary,
 	type AdminSalesLead,
 	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
@@ -86,13 +87,14 @@ import {
 	doconchainSubOrgInvites,
 	enpPartnerApplications,
 	enpProfiles,
+	enterpriseApplications,
 	fileObjects,
 	hypervergeTransactions,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
-	enterpriseApplications,
 	salesLeads,
+	salesPreparedEnterpriseForms,
 	secretarySubOrgMemberships,
 	subOrgAdminInvites,
 	subOrgs,
@@ -1235,7 +1237,7 @@ export class AdminService {
 			.where(inArray(enpProfiles.subOrgId, subOrgIds))
 		const [clientTotal] = await db
 			.select({ n: count() })
-				.from(clientProfiles)
+			.from(clientProfiles)
 			.where(inArray(clientProfiles.firmSubOrgId, subOrgIds))
 		const [hvPending] =
 			tenantUserIds.length === 0
@@ -1473,42 +1475,42 @@ export class AdminService {
 		subOrgName: string | null
 	}): AdminUser {
 		const { user: u, enp, client } = row
-			const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
+		const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
 		const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
 
 		let identityStatus: AdminUser["identityStatus"] = "unverified"
 		let certificateStatus: AdminUser["certificateStatus"] = "none"
-			if (enp) {
-				if (enp.identityStatus === "pending") identityStatus = "pending"
-				else if (enp.identityStatus === "verified") identityStatus = "verified"
-				else if (enp.identityStatus === "failed") identityStatus = "rejected"
+		if (enp) {
+			if (enp.identityStatus === "pending") identityStatus = "pending"
+			else if (enp.identityStatus === "verified") identityStatus = "verified"
+			else if (enp.identityStatus === "failed") identityStatus = "rejected"
 
-				if (enp.certificateStatus === "none") certificateStatus = "none"
-				else if (enp.certificateStatus === "certified") certificateStatus = "active"
-				else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
-			}
+			if (enp.certificateStatus === "none") certificateStatus = "none"
+			else if (enp.certificateStatus === "certified") certificateStatus = "active"
+			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
+		}
 
 		return {
-				id: u.id,
-				email: u.email,
-				name: u.name,
+			id: u.id,
+			email: u.email,
+			name: u.name,
 			phone,
-				role,
-				complianceAuditAccess: u.complianceAuditAccess ?? false,
-				identityStatus,
-				certificateStatus,
-				...(enp
-					? {
-							certificateId: enp.certificateId,
+			role,
+			complianceAuditAccess: u.complianceAuditAccess ?? false,
+			identityStatus,
+			certificateStatus,
+			...(enp
+				? {
+						certificateId: enp.certificateId,
 						hasQlearnCertificate: isQlearnCertificateNumber(enp.certificateId),
-							certificateFileObjectId: enp.certificateFileObjectId,
+						certificateFileObjectId: enp.certificateFileObjectId,
 						courseCompletedAt: enp.courseCompletedAt?.toISOString() ?? null,
-							scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
-							scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
-						}
-					: {}),
-				isActive: u.deletedAt === null,
-				createdAt: u.createdAt.toISOString(),
+						scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
+						scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
+					}
+				: {}),
+			isActive: u.deletedAt === null,
+			createdAt: u.createdAt.toISOString(),
 			subOrgName: enp ? row.subOrgName : null,
 		}
 	}
@@ -2700,6 +2702,47 @@ export class AdminService {
 		}
 	}
 
+	private preparedEnterpriseStatus(
+		status: typeof salesPreparedEnterpriseForms.$inferSelect.status
+	): AdminPreparedEnterpriseFormSummary["status"] {
+		if (status === "submitted") return "submitted"
+		if (status === "sent") return "link_generated"
+		return "prepared"
+	}
+
+	private preparedEnterpriseValue(
+		values: Record<string, unknown>,
+		key: string,
+		fallback = ""
+	): string {
+		const value = values[key]
+		return typeof value === "string" && value.trim() ? value.trim() : fallback
+	}
+
+	private toAdminPreparedEnterpriseFormSummary(
+		form: typeof salesPreparedEnterpriseForms.$inferSelect
+	): AdminPreparedEnterpriseFormSummary {
+		const values = form.valuesJson
+
+		return {
+			id: form.id,
+			salesLeadId: form.salesLeadId,
+			conversationId: form.conversationId,
+			status: this.preparedEnterpriseStatus(form.status),
+			companyName: this.preparedEnterpriseValue(
+				values,
+				"registeredCorporateName",
+				"Unnamed enterprise form"
+			),
+			signatoryName: this.preparedEnterpriseValue(values, "signatoryFullName", "Signatory not set"),
+			email: this.preparedEnterpriseValue(values, "signatoryEmail") || null,
+			submittedApplicationId: form.submittedApplicationId,
+			createdAt: form.createdAt.toISOString(),
+			updatedAt: form.updatedAt.toISOString(),
+			submittedAt: form.submittedAt?.toISOString() ?? null,
+		}
+	}
+
 	async listSalesLeads(input: AdminListSalesLeadsInput) {
 		const filters: SQL[] = []
 
@@ -2729,8 +2772,7 @@ export class AdminService {
 
 		const where = filters.length > 0 ? and(...filters) : undefined
 
-		const [countRow] = await db.select({ n: count() }).from(salesLeads).where(where)
-		const rows = await db
+		const leadRows = await db
 			.select()
 			.from(salesLeads)
 			.where(where)
@@ -2738,9 +2780,31 @@ export class AdminService {
 			.limit(input.limit)
 			.offset(input.offset)
 
+		const [countRow] = await db.select({ n: count() }).from(salesLeads).where(where)
+
+		const shouldIncludePreparedForms =
+			input.offset === 0 && !input.status && (!input.helpTopic || input.helpTopic === "enterprise")
+		const preparedFormRows = shouldIncludePreparedForms
+			? await db
+					.select()
+					.from(salesPreparedEnterpriseForms)
+					.orderBy(desc(salesPreparedEnterpriseForms.updatedAt))
+					.limit(50)
+			: []
+		const preparedEnterpriseForms = preparedFormRows
+			.map(form => this.toAdminPreparedEnterpriseFormSummary(form))
+			.filter(form => {
+				if (!q) return true
+				const haystack = [form.companyName, form.signatoryName, form.email ?? ""]
+					.join(" ")
+					.toLowerCase()
+				return haystack.includes(q.toLowerCase())
+			})
+
 		return {
-			items: rows.map(row => this.toAdminSalesLead(row)),
-			total: Number(countRow?.n ?? 0),
+			items: leadRows.map(row => this.toAdminSalesLead(row)),
+			preparedEnterpriseForms,
+			total: Number(countRow?.n ?? 0) + preparedEnterpriseForms.length,
 		}
 	}
 

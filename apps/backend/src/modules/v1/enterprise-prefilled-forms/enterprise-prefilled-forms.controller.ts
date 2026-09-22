@@ -30,13 +30,6 @@ function requireActorId(session: UserSession): string {
 export class EnterprisePrefilledFormsController {
 	constructor(private readonly service: EnterprisePrefilledFormsService) {}
 
-	@Implement(v1.enterprisePrefilledForms.list)
-	async list() {
-		return implement(v1.enterprisePrefilledForms.list).handler(({ input }) =>
-			runOrpcHandler(() => this.service.list(input))
-		)
-	}
-
 	@Implement(v1.enterprisePrefilledForms.getBySalesLead)
 	async getBySalesLead() {
 		return implement(v1.enterprisePrefilledForms.getBySalesLead).handler(({ input }) =>

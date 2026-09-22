@@ -252,51 +252,6 @@ describe("EnterprisePrefilledFormsService", () => {
 		expect(db.insert).not.toHaveBeenCalled()
 	})
 
-	it("lists prepared forms in latest-updated order", async () => {
-		;(db.select as jest.Mock)
-			.mockReturnValueOnce({
-				from: jest.fn().mockResolvedValue([{ n: 1 }]),
-			})
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					orderBy: jest.fn().mockReturnValue({
-						limit: jest.fn().mockReturnValue({
-							offset: jest.fn().mockResolvedValue([
-								{
-									id: "form-standalone",
-									salesLeadId: null,
-									conversationId: null,
-									customerUserId: null,
-									valuesJson: { registeredCorporateName: "Acme, Inc." },
-									editableFieldKeysJson: [],
-									status: "draft",
-									submittedApplicationId: null,
-									createdByUserId: "sales-user",
-									updatedByUserId: "sales-user",
-									submittedAt: null,
-									createdAt: new Date("2026-09-21T00:00:00.000Z"),
-									updatedAt: new Date("2026-09-21T00:00:00.000Z"),
-								},
-							]),
-						}),
-					}),
-				}),
-			})
-		selectRows([])
-
-		await expect(service.list({ limit: 10, offset: 0 })).resolves.toEqual({
-			items: [
-				expect.objectContaining({
-					id: "form-standalone",
-					status: "draft",
-					salesLeadId: null,
-					conversationId: null,
-				}),
-			],
-			total: 1,
-		})
-	})
-
 	it("creates a draft from a QChat conversation and stores the peer as customer", async () => {
 		selectRows([
 			{

@@ -7,8 +7,6 @@ import {
 	CreatePreparedEnterpriseLinkResultSchema,
 	CreatePreparedEnterpriseLinkSchema,
 	CreateStandalonePreparedEnterpriseFormSchema,
-	ListPreparedEnterpriseFormsInputSchema,
-	ListPreparedEnterpriseFormsResultSchema,
 	PreparedEnterpriseFormManagementSchema,
 	PublicPreparedEnterpriseDocumentUploadResultSchema,
 	PublicPreparedEnterpriseDocumentUploadSchema,
@@ -27,17 +25,6 @@ import {
  * guard in the backend. Anonymous routes are deliberately token-only.
  */
 export const enterprisePrefilledFormsContract = {
-	list: oc
-		.route({
-			method: "GET",
-			path: "/prepared-enterprise-forms",
-			summary: "List sales-prepared enterprise forms",
-			description: "Sales operators and super-admin oversight only.",
-			tags: ["Sales Prepared Enterprise Forms"],
-		})
-		.input(ListPreparedEnterpriseFormsInputSchema)
-		.output(ListPreparedEnterpriseFormsResultSchema),
-
 	getBySalesLead: oc
 		.route({
 			method: "GET",

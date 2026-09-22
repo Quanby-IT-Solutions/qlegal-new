@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { Link04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { AdminSalesLead, PreparedEnterpriseFormManagement } from "@repo/contracts"
+import type { AdminPreparedEnterpriseFormSummary, AdminSalesLead } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -36,7 +36,6 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { useAdminSalesLeadsQuery } from "@/features/admin/api/admin.hooks"
-import { useEnterprisePrefilledFormsListQuery } from "@/features/enterprise-prefilled-forms/api/enterprise-prefilled-forms.hooks"
 import { SalesPrefilledEnterpriseForm } from "@/features/enterprise-prefilled-forms/components/sales-prefilled-enterprise-form"
 
 const PAGE_SIZE = 20
@@ -84,36 +83,30 @@ function statusBadgeVariant(
 }
 
 function preparedFormStatusLabel(
-	form: PreparedEnterpriseFormManagement
+	form: AdminPreparedEnterpriseFormSummary
 ): "Prepared" | "Link generated" | "Submitted" {
 	if (form.status === "submitted") return "Submitted"
-	if (form.status === "sent") return "Link generated"
+	if (form.status === "link_generated") return "Link generated"
 	return "Prepared"
 }
 
 function preparedFormStatusVariant(
-	form: PreparedEnterpriseFormManagement
+	form: AdminPreparedEnterpriseFormSummary
 ): "default" | "secondary" | "outline" {
 	if (form.status === "submitted") return "default"
-	if (form.status === "sent") return "secondary"
+	if (form.status === "link_generated") return "secondary"
 	return "outline"
 }
 
-function preparedFormCompany(form: PreparedEnterpriseFormManagement): string {
-	const value = form.values.registeredCorporateName
-	return typeof value === "string" && value.trim() ? value : "Unnamed enterprise form"
-}
-
-function preparedFormSignatory(form: PreparedEnterpriseFormManagement): string {
-	const value = form.values.signatoryFullName
-	return typeof value === "string" && value.trim() ? value : "Signatory not set"
-}
-
-function preparedFormSource(form: PreparedEnterpriseFormManagement): string {
+function preparedFormSource(form: AdminPreparedEnterpriseFormSummary): string {
 	if (form.salesLeadId) return `Sales inquiry #${form.salesLeadId}`
 	if (form.conversationId) return "QChat conversation"
 	return "Standalone form"
 }
+
+type SalesInquiryTableRow =
+	| { kind: "sales_lead"; createdAt: string; lead: AdminSalesLead }
+	| { kind: "prepared_form"; createdAt: string; form: AdminPreparedEnterpriseFormSummary }
 
 export function AdminSalesLeadsContent({
 	leadsBasePath = "/admin/sales-leads",
@@ -144,15 +137,30 @@ export function AdminSalesLeadsContent({
 		...(status !== "all" ? { status } : {}),
 		...(helpTopic !== "all" ? { helpTopic } : {}),
 	})
-	const preparedFormsQ = useEnterprisePrefilledFormsListQuery({ limit: 10, offset: 0 })
 
 	const items = leadsQ.data?.items ?? []
-	const preparedForms = preparedFormsQ.data?.items ?? []
+	const preparedForms = leadsQ.data?.preparedEnterpriseForms ?? []
+	const tableRows = React.useMemo<SalesInquiryTableRow[]>(
+		() =>
+			[
+				...items.map(lead => ({
+					kind: "sales_lead" as const,
+					createdAt: lead.createdAt,
+					lead,
+				})),
+				...preparedForms.map(form => ({
+					kind: "prepared_form" as const,
+					createdAt: form.createdAt,
+					form,
+				})),
+			].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+		[items, preparedForms]
+	)
 	const total = leadsQ.data?.total ?? 0
 	const canPrev = page > 0
 	const canNext = offset + PAGE_SIZE < total
 	const rangeStart = total > 0 ? offset + 1 : 0
-	const rangeEnd = Math.min(offset + items.length, total)
+	const rangeEnd = Math.min(offset + tableRows.length, total)
 
 	return (
 		<div className="space-y-4">
@@ -172,7 +180,7 @@ export function AdminSalesLeadsContent({
 								Create enterprise form
 							</DialogTrigger>
 							<DialogContent className="max-h-[92vh] w-[min(94vw,56rem)] max-w-[min(94vw,56rem)] overflow-y-auto p-0 sm:max-w-none">
-								<DialogHeader className="px-4 pt-4 pr-12">
+								<DialogHeader className="px-4 pr-12 pt-4">
 									<DialogTitle>Create enterprise form</DialogTitle>
 									<DialogDescription>
 										Prefill the enterprise application, lock any fields the customer can&apos;t
@@ -245,7 +253,7 @@ export function AdminSalesLeadsContent({
 								? leadsQ.error.message
 								: "Could not load sales inquiries."}
 						</p>
-					) : items.length === 0 ? (
+					) : tableRows.length === 0 ? (
 						<p className="text-muted-foreground text-sm">No sales inquiries found.</p>
 					) : (
 						<>
@@ -261,48 +269,90 @@ export function AdminSalesLeadsContent({
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{items.map(lead => (
-										<TableRow key={lead.id}>
-											<TableCell className="text-sm whitespace-nowrap">
-												{new Date(lead.createdAt).toLocaleString()}
-											</TableCell>
-											<TableCell className="max-w-[18rem]">
-												<p className="truncate text-sm font-medium">
-													{lead.firstName} {lead.lastName}
-												</p>
-												<p className="text-muted-foreground truncate text-xs">{lead.email}</p>
-											</TableCell>
-											<TableCell className="max-w-[16rem]">
-												<p className="truncate text-sm">{lead.companyName}</p>
-												<p className="text-muted-foreground truncate text-xs">{lead.title}</p>
-											</TableCell>
-											<TableCell>
-												<div className="max-w-[14rem]">
-													<Badge variant="secondary">{helpTopicLabel(lead.helpTopic)}</Badge>
-													{lead.helpDetails?.trim() ? (
-														<p className="text-muted-foreground mt-1 line-clamp-2 text-xs">
-															{lead.helpDetails}
+									{tableRows.map(row => {
+										if (row.kind === "prepared_form") {
+											const form = row.form
+											return (
+												<TableRow key={`prepared-form-${form.id}`}>
+													<TableCell className="whitespace-nowrap text-sm">
+														{new Date(form.createdAt).toLocaleString()}
+													</TableCell>
+													<TableCell className="max-w-[18rem]">
+														<p className="truncate text-sm font-medium">{form.signatoryName}</p>
+														<p className="text-muted-foreground truncate text-xs">
+															{form.email ?? "No email provided"}
 														</p>
-													) : null}
-												</div>
-											</TableCell>
-											<TableCell>
-												<Badge variant={statusBadgeVariant(lead.status)}>
-													{prettyLabel(lead.status)}
-												</Badge>
-											</TableCell>
-											<TableCell className="text-right">
-												<Button
-													type="button"
-													variant="outline"
-													size="sm"
-													onClick={() => router.push(`${leadsBasePath}/${lead.id}`)}
-												>
-													View
-												</Button>
-											</TableCell>
-										</TableRow>
-									))}
+													</TableCell>
+													<TableCell className="max-w-[16rem]">
+														<p className="truncate text-sm">{form.companyName}</p>
+														<p className="text-muted-foreground truncate text-xs">
+															{preparedFormSource(form)}
+														</p>
+													</TableCell>
+													<TableCell>
+														<div className="max-w-[14rem]">
+															<Badge variant="secondary">Enterprise firm setup</Badge>
+															<p className="text-muted-foreground mt-1 line-clamp-2 text-xs">
+																Generated enterprise application form
+															</p>
+														</div>
+													</TableCell>
+													<TableCell>
+														<Badge variant={preparedFormStatusVariant(form)}>
+															{preparedFormStatusLabel(form)}
+														</Badge>
+													</TableCell>
+													<TableCell className="text-muted-foreground text-right text-xs">
+														Prepared form
+													</TableCell>
+												</TableRow>
+											)
+										}
+
+										const lead = row.lead
+										return (
+											<TableRow key={`sales-lead-${lead.id}`}>
+												<TableCell className="whitespace-nowrap text-sm">
+													{new Date(lead.createdAt).toLocaleString()}
+												</TableCell>
+												<TableCell className="max-w-[18rem]">
+													<p className="truncate text-sm font-medium">
+														{lead.firstName} {lead.lastName}
+													</p>
+													<p className="text-muted-foreground truncate text-xs">{lead.email}</p>
+												</TableCell>
+												<TableCell className="max-w-[16rem]">
+													<p className="truncate text-sm">{lead.companyName}</p>
+													<p className="text-muted-foreground truncate text-xs">{lead.title}</p>
+												</TableCell>
+												<TableCell>
+													<div className="max-w-[14rem]">
+														<Badge variant="secondary">{helpTopicLabel(lead.helpTopic)}</Badge>
+														{lead.helpDetails?.trim() ? (
+															<p className="text-muted-foreground mt-1 line-clamp-2 text-xs">
+																{lead.helpDetails}
+															</p>
+														) : null}
+													</div>
+												</TableCell>
+												<TableCell>
+													<Badge variant={statusBadgeVariant(lead.status)}>
+														{prettyLabel(lead.status)}
+													</Badge>
+												</TableCell>
+												<TableCell className="text-right">
+													<Button
+														type="button"
+														variant="outline"
+														size="sm"
+														onClick={() => router.push(`${leadsBasePath}/${lead.id}`)}
+													>
+														View
+													</Button>
+												</TableCell>
+											</TableRow>
+										)
+									})}
 								</TableBody>
 							</Table>
 							<div className="mt-4 flex flex-wrap items-center justify-between gap-2">
@@ -331,76 +381,6 @@ export function AdminSalesLeadsContent({
 								</div>
 							</div>
 						</>
-					)}
-				</CardContent>
-			</Card>
-			<Card>
-				<CardHeader>
-					<CardTitle>Generated enterprise forms</CardTitle>
-					<p className="text-muted-foreground mt-1 text-sm">
-						Track prepared enterprise application links created by sales and whether the applicant
-						has submitted them.
-					</p>
-				</CardHeader>
-				<CardContent>
-					{preparedFormsQ.isPending ? (
-						<div className="space-y-2">
-							<Skeleton className="h-10 w-full" />
-							<Skeleton className="h-10 w-full" />
-						</div>
-					) : preparedFormsQ.isError ? (
-						<p className="text-destructive text-sm" role="alert">
-							{preparedFormsQ.error instanceof Error
-								? preparedFormsQ.error.message
-								: "Could not load generated enterprise forms."}
-						</p>
-					) : preparedForms.length === 0 ? (
-						<p className="text-muted-foreground text-sm">
-							No generated enterprise forms yet. Create one when sales has enough verified
-							information to prepare the application.
-						</p>
-					) : (
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Created</TableHead>
-									<TableHead>Company</TableHead>
-									<TableHead>Signatory</TableHead>
-									<TableHead>Source</TableHead>
-									<TableHead>Status</TableHead>
-									<TableHead>Updated</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{preparedForms.map(form => (
-									<TableRow key={form.id}>
-										<TableCell className="text-sm whitespace-nowrap">
-											{new Date(form.createdAt).toLocaleString()}
-										</TableCell>
-										<TableCell className="max-w-[18rem]">
-											<p className="truncate text-sm font-medium">{preparedFormCompany(form)}</p>
-											<p className="text-muted-foreground truncate text-xs">{form.id}</p>
-										</TableCell>
-										<TableCell className="max-w-[14rem]">
-											<p className="truncate text-sm">{preparedFormSignatory(form)}</p>
-										</TableCell>
-										<TableCell>
-											<span className="text-muted-foreground text-sm">
-												{preparedFormSource(form)}
-											</span>
-										</TableCell>
-										<TableCell>
-											<Badge variant={preparedFormStatusVariant(form)}>
-												{preparedFormStatusLabel(form)}
-											</Badge>
-										</TableCell>
-										<TableCell className="text-sm whitespace-nowrap">
-											{new Date(form.updatedAt).toLocaleString()}
-										</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
 					)}
 				</CardContent>
 			</Card>
