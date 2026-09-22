@@ -114,12 +114,14 @@ export class VerifyService {
 		}
 
 		const devMock = doconchainDevMockOnFailure()
+		const tokenOpts = {
+			allowOrgFallback: true,
+			allowMock: devMock || !this.dc.isConfigured(),
+		} as const
+
 		let token: string
 		try {
-			token = await this.dc.getAccessToken(tokenEmail, {
-				allowOrgFallback: true,
-				allowMock: devMock || !this.dc.isConfigured(),
-			})
+			token = await this.dc.getAccessToken(tokenEmail, tokenOpts)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`Verify: DocOnChain token failed for ${tokenEmail}: ${msg.slice(0, 200)}`)
@@ -133,7 +135,34 @@ export class VerifyService {
 			})
 		}
 
-		const userUuid = await this.dc.resolveDoconchainVerifyUserUuid(token)
+		let resolved = await this.dc.resolveDoconchainVerifyUserUuid(token)
+		// Memory-cached opaque tokens skip auth/verify; another remint can revoke them while this
+		// process still serves the dead Bearer. Remint once on 401 from GET /my/profile.
+		if (!resolved.uuid && resolved.unauthorized) {
+			this.log.warn(
+				`Verify: DocOnChain /my/profile 401 for ${tokenEmail}; clearing token cache and reminting once`
+			)
+			await this.dc.clearTokenCacheForEmail(tokenEmail)
+			try {
+				token = await this.dc.getAccessToken(tokenEmail, tokenOpts)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Verify: DocOnChain remint after profile 401 failed for ${tokenEmail}: ${msg.slice(0, 200)}`
+				)
+				return this.failureResult({
+					now,
+					nowIso,
+					verificationStatus: "unavailable",
+					reason: "Could not connect to DocOnChain verification.",
+					message: msg.slice(0, 240),
+					registryContext,
+				})
+			}
+			resolved = await this.dc.resolveDoconchainVerifyUserUuid(token)
+		}
+
+		const userUuid = resolved.uuid
 		if (!userUuid) {
 			return this.failureResult({
 				now,
