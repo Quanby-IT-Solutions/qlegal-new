@@ -7,7 +7,9 @@ import {
 	CreatePreparedEnterpriseLinkResultSchema,
 	CreatePreparedEnterpriseLinkSchema,
 	CreateStandalonePreparedEnterpriseFormSchema,
+	DeletePreparedEnterpriseDraftResultSchema,
 	PreparedEnterpriseFormManagementSchema,
+	PreparedEnterpriseFormIdSchema,
 	PublicPreparedEnterpriseDocumentUploadResultSchema,
 	PublicPreparedEnterpriseDocumentUploadSchema,
 	PublicPreparedEnterpriseFormResolveSchema,
@@ -80,6 +82,17 @@ export const enterprisePrefilledFormsContract = {
 		.input(CreateStandalonePreparedEnterpriseFormSchema)
 		.output(PreparedEnterpriseFormManagementSchema),
 
+	getById: oc
+		.route({
+			method: "GET",
+			path: "/prepared-enterprise-forms/{id}",
+			summary: "Get a sales-prepared enterprise form by id",
+			description: "Sales operators and super-admin oversight only.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(PreparedEnterpriseFormIdSchema)
+		.output(PreparedEnterpriseFormManagementSchema),
+
 	updateDraft: oc
 		.route({
 			method: "PATCH",
@@ -90,6 +103,17 @@ export const enterprisePrefilledFormsContract = {
 		})
 		.input(UpdatePreparedEnterpriseFormSchema)
 		.output(PreparedEnterpriseFormManagementSchema),
+
+	deleteDraft: oc
+		.route({
+			method: "DELETE",
+			path: "/prepared-enterprise-forms/{id}",
+			summary: "Delete a sales-prepared enterprise form draft",
+			description: "Only draft prepared forms can be deleted.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(PreparedEnterpriseFormIdSchema)
+		.output(DeletePreparedEnterpriseDraftResultSchema),
 
 	createLink: oc
 		.route({

@@ -24,6 +24,7 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
+		delete: jest.fn(),
 		transaction: jest.fn(),
 	},
 }))
@@ -380,6 +381,45 @@ describe("EnterprisePrefilledFormsService", () => {
 			)
 		).rejects.toBeInstanceOf(ConflictException)
 		expect(db.update).not.toHaveBeenCalled()
+	})
+
+	it("deletes a draft prepared enterprise form", async () => {
+		selectRows([
+			{
+				id: "form-1",
+				status: "draft",
+				salesLeadId: null,
+				conversationId: null,
+			},
+		])
+		const returning = jest.fn().mockResolvedValue([{ id: "form-1" }])
+		const where = jest.fn().mockReturnValue({ returning })
+		;(db.delete as jest.Mock).mockReturnValue({ where })
+		;(db.insert as jest.Mock).mockReturnValue({
+			values: jest.fn().mockResolvedValue(undefined),
+		})
+
+		await expect(service.deleteDraft({ id: "form-1" }, "sales-user")).resolves.toEqual({
+			ok: true,
+			id: "form-1",
+		})
+		expect(db.delete).toHaveBeenCalledTimes(1)
+	})
+
+	it("rejects deleting a non-draft prepared enterprise form", async () => {
+		selectRows([
+			{
+				id: "form-1",
+				status: "sent",
+				salesLeadId: null,
+				conversationId: null,
+			},
+		])
+
+		await expect(service.deleteDraft({ id: "form-1" }, "sales-user")).rejects.toBeInstanceOf(
+			ConflictException
+		)
+		expect(db.delete).not.toHaveBeenCalled()
 	})
 
 	it("looks up public links by the SHA-256 token hash and returns no internal link data", async () => {

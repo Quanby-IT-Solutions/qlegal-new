@@ -174,6 +174,11 @@ export const RevokePreparedEnterpriseLinkResultSchema = z.object({
 	link: PreparedEnterpriseFormLinkSchema,
 })
 
+export const DeletePreparedEnterpriseDraftResultSchema = z.object({
+	ok: z.literal(true),
+	id: z.string().min(1),
+})
+
 export const PublicPreparedEnterpriseTokenSchema = z.string().min(8).max(200)
 
 export const PublicPreparedEnterpriseTokenInputSchema = z.object({

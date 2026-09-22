@@ -4,9 +4,20 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { Link04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import type { AdminPreparedEnterpriseFormSummary, AdminSalesLead } from "@repo/contracts"
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -36,6 +47,7 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { useAdminSalesLeadsQuery } from "@/features/admin/api/admin.hooks"
+import { useDeleteEnterprisePrefilledFormDraftMutation } from "@/features/enterprise-prefilled-forms/api/enterprise-prefilled-forms.hooks"
 import { SalesPrefilledEnterpriseForm } from "@/features/enterprise-prefilled-forms/components/sales-prefilled-enterprise-form"
 
 const PAGE_SIZE = 20
@@ -120,6 +132,10 @@ export function AdminSalesLeadsContent({
 	const [status, setStatus] = React.useState<StatusFilter>("all")
 	const [helpTopic, setHelpTopic] = React.useState<HelpTopicFilter>("all")
 	const [enterpriseFormOpen, setEnterpriseFormOpen] = React.useState(false)
+	const [editingPreparedFormId, setEditingPreparedFormId] = React.useState<string | null>(null)
+	const [draftToDelete, setDraftToDelete] =
+		React.useState<AdminPreparedEnterpriseFormSummary | null>(null)
+	const deletePreparedDraft = useDeleteEnterprisePrefilledFormDraftMutation()
 
 	React.useEffect(() => {
 		const timer = window.setTimeout(() => {
@@ -161,6 +177,20 @@ export function AdminSalesLeadsContent({
 	const canNext = offset + PAGE_SIZE < total
 	const rangeStart = total > 0 ? offset + 1 : 0
 	const rangeEnd = Math.min(offset + tableRows.length, total)
+	const applicationBasePath = leadsBasePath.startsWith("/sales")
+		? "/sales/enterprise-applications"
+		: "/admin/enterprise-applications"
+
+	async function handleDeletePreparedDraft() {
+		if (!draftToDelete) return
+		try {
+			await deletePreparedDraft.mutateAsync({ id: draftToDelete.id })
+			toast.success("Draft enterprise form deleted")
+			setDraftToDelete(null)
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not delete draft")
+		}
+	}
 
 	return (
 		<div className="space-y-4">
@@ -189,6 +219,27 @@ export function AdminSalesLeadsContent({
 								</DialogHeader>
 								<div className="px-4 pb-6">
 									<SalesPrefilledEnterpriseForm />
+								</div>
+							</DialogContent>
+						</Dialog>
+						<Dialog
+							open={Boolean(editingPreparedFormId)}
+							onOpenChange={open => {
+								if (!open) setEditingPreparedFormId(null)
+							}}
+						>
+							<DialogContent className="max-h-[92vh] w-[min(94vw,56rem)] max-w-[min(94vw,56rem)] overflow-y-auto p-0 sm:max-w-none">
+								<DialogHeader className="px-4 pr-12 pt-4">
+									<DialogTitle>Edit enterprise form draft</DialogTitle>
+									<DialogDescription>
+										Update the prepared values and customer-editable fields before generating a
+										customer link.
+									</DialogDescription>
+								</DialogHeader>
+								<div className="px-4 pb-6">
+									{editingPreparedFormId ? (
+										<SalesPrefilledEnterpriseForm preparedFormId={editingPreparedFormId} />
+									) : null}
 								</div>
 							</DialogContent>
 						</Dialog>
@@ -303,7 +354,42 @@ export function AdminSalesLeadsContent({
 														</Badge>
 													</TableCell>
 													<TableCell className="text-muted-foreground text-right text-xs">
-														Prepared form
+														{form.status === "prepared" ? (
+															<div className="flex justify-end gap-2">
+																<Button
+																	type="button"
+																	variant="outline"
+																	size="sm"
+																	onClick={() => setEditingPreparedFormId(form.id)}
+																>
+																	Edit draft
+																</Button>
+												<Button
+													type="button"
+													variant="outline"
+													size="sm"
+													disabled={deletePreparedDraft.isPending}
+													onClick={() => setDraftToDelete(form)}
+												>
+													Delete
+												</Button>
+															</div>
+														) : form.status === "submitted" && form.submittedApplicationId ? (
+															<Button
+																type="button"
+																variant="outline"
+																size="sm"
+																onClick={() =>
+																	router.push(
+																		`${applicationBasePath}/${form.submittedApplicationId}`
+																	)
+																}
+															>
+																View
+															</Button>
+														) : (
+															<span>Waiting for customer</span>
+														)}
 													</TableCell>
 												</TableRow>
 											)
@@ -384,6 +470,37 @@ export function AdminSalesLeadsContent({
 					)}
 				</CardContent>
 			</Card>
+			<AlertDialog
+				open={Boolean(draftToDelete)}
+				onOpenChange={open => {
+					if (!open && !deletePreparedDraft.isPending) setDraftToDelete(null)
+				}}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Delete draft enterprise form?</AlertDialogTitle>
+						<AlertDialogDescription>
+							This will permanently delete the prepared draft for{" "}
+							<span className="text-foreground font-medium">
+								{draftToDelete?.companyName ?? "this company"}
+							</span>
+							. This action can&apos;t be undone. Submitted applications and generated-link forms
+							can&apos;t be deleted here.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={deletePreparedDraft.isPending}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							type="button"
+							variant="destructive"
+							disabled={deletePreparedDraft.isPending}
+							onClick={() => void handleDeletePreparedDraft()}
+						>
+							{deletePreparedDraft.isPending ? "Deleting…" : "Delete draft"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</div>
 	)
 }

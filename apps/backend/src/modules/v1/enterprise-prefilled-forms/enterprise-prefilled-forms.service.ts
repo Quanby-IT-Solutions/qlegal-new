@@ -72,6 +72,7 @@ type CreatePreparedEnterpriseLinkResult = V1Outputs["enterprisePrefilledForms"][
 type PreparedFormAuditEventType =
 	| "enterprise_prepared_form.draft_created"
 	| "enterprise_prepared_form.draft_updated"
+	| "enterprise_prepared_form.draft_deleted"
 	| "enterprise_prepared_form.link_generated"
 	| "enterprise_prepared_form.link_revoked"
 	| "enterprise_prepared_form.link_resolved"
@@ -158,6 +159,16 @@ export class EnterprisePrefilledFormsService {
 			.where(eq(salesPreparedEnterpriseForms.conversationId, conversationId))
 			.limit(1)
 		if (!form) return null
+		return this.toManagementForm(form)
+	}
+
+	async getById(id: string): Promise<PreparedEnterpriseFormManagement> {
+		const [form] = await db
+			.select()
+			.from(salesPreparedEnterpriseForms)
+			.where(eq(salesPreparedEnterpriseForms.id, id))
+			.limit(1)
+		if (!form) throw new NotFoundException("Prepared enterprise form not found")
 		return this.toManagementForm(form)
 	}
 
@@ -255,6 +266,45 @@ export class EnterprisePrefilledFormsService {
 			status: form.status,
 		})
 		return this.toManagementForm(form)
+	}
+
+	async deleteDraft(input: { id: string }, actorId: string): Promise<{ ok: true; id: string }> {
+		const [existing] = await db
+			.select({
+				id: salesPreparedEnterpriseForms.id,
+				status: salesPreparedEnterpriseForms.status,
+				salesLeadId: salesPreparedEnterpriseForms.salesLeadId,
+				conversationId: salesPreparedEnterpriseForms.conversationId,
+			})
+			.from(salesPreparedEnterpriseForms)
+			.where(eq(salesPreparedEnterpriseForms.id, input.id))
+			.limit(1)
+		if (!existing) throw new NotFoundException("Prepared enterprise form not found")
+		if (existing.status !== "draft") {
+			throw new ConflictException("Only draft prepared enterprise forms can be deleted")
+		}
+
+		const [deleted] = await db
+			.delete(salesPreparedEnterpriseForms)
+			.where(
+				and(
+					eq(salesPreparedEnterpriseForms.id, input.id),
+					eq(salesPreparedEnterpriseForms.status, "draft")
+				)
+			)
+			.returning({ id: salesPreparedEnterpriseForms.id })
+		if (!deleted) throw new ConflictException("Only draft prepared enterprise forms can be deleted")
+
+		await this.recordAuditEvent({
+			eventType: "enterprise_prepared_form.draft_deleted",
+			actorUserId: actorId,
+			targetId: deleted.id,
+			preparedFormId: deleted.id,
+			salesLeadId: existing.salesLeadId,
+			conversationId: existing.conversationId,
+			status: "draft",
+		})
+		return { ok: true, id: deleted.id }
 	}
 
 	async createLink(

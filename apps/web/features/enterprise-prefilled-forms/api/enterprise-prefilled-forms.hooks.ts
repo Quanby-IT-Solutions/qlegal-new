@@ -31,6 +31,15 @@ export interface UpdatePreparedEnterpriseFormInput {
 	editableFieldKeys?: EnterprisePreparedEditableFieldKey[]
 }
 
+export interface DeletePreparedEnterpriseFormDraftInput {
+	id: string
+}
+
+export interface DeletePreparedEnterpriseFormDraftResult {
+	ok: true
+	id: string
+}
+
 export interface CreatePreparedEnterpriseLinkInput {
 	id: string
 }
@@ -64,6 +73,10 @@ interface EnterprisePrefilledFormsClient {
 		updateDraft: (
 			input: UpdatePreparedEnterpriseFormInput
 		) => Promise<PreparedEnterpriseFormManagement>
+		getById: (input: { id: string }) => Promise<PreparedEnterpriseFormManagement>
+		deleteDraft: (
+			input: DeletePreparedEnterpriseFormDraftInput
+		) => Promise<DeletePreparedEnterpriseFormDraftResult>
 		createLink: (
 			input: CreatePreparedEnterpriseLinkInput
 		) => Promise<CreatePreparedEnterpriseLinkResult>
@@ -92,6 +105,9 @@ function invalidatePreparedFormQueries(
 	})
 	void queryClient.invalidateQueries({
 		queryKey: api.enterprisePrefilledForms.getByConversation.key(),
+	})
+	void queryClient.invalidateQueries({
+		queryKey: api.enterprisePrefilledForms.getById.key(),
 	})
 	if (api.admin?.getSalesLead?.key) {
 		void queryClient.invalidateQueries({ queryKey: api.admin.getSalesLead.key() })
@@ -135,6 +151,16 @@ export function useEnterprisePrefilledFormByConversationQuery(conversationId: st
 	})
 }
 
+export function useEnterprisePrefilledFormByIdQuery(preparedFormId: string | null) {
+	return useQuery<PreparedEnterpriseFormManagement>({
+		...api.enterprisePrefilledForms.getById.queryOptions({
+			input: { id: preparedFormId ?? "__none__" },
+			enabled: Boolean(preparedFormId),
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
 export function useCreateEnterprisePrefilledFormDraftMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -163,6 +189,17 @@ export function useUpdateEnterprisePrefilledFormDraftMutation() {
 				salesLeadId: form.salesLeadId,
 				conversationId: form.conversationId,
 			})
+		},
+	})
+}
+
+export function useDeleteEnterprisePrefilledFormDraftMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DeletePreparedEnterpriseFormDraftInput) =>
+			enterprisePreparedFormsClient().enterprisePrefilledForms.deleteDraft(input),
+		onSuccess: () => {
+			invalidatePreparedFormQueries(queryClient)
 		},
 	})
 }

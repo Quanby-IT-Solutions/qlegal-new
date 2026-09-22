@@ -34,6 +34,7 @@ import {
 	useCreateEnterprisePrefilledFormDraftMutation,
 	useCreateEnterprisePrefilledFormLinkMutation,
 	useEnterprisePrefilledFormByConversationQuery,
+	useEnterprisePrefilledFormByIdQuery,
 	useEnterprisePrefilledFormBySalesLeadQuery,
 	useRevokeEnterprisePrefilledFormLinkMutation,
 	useUpdateEnterprisePrefilledFormDraftMutation,
@@ -60,6 +61,7 @@ const PREPARED_FORM_STEPS = [
 interface SalesPrefilledEnterpriseFormProps {
 	salesLeadId?: number
 	conversationId?: string
+	preparedFormId?: string
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -241,13 +243,19 @@ function PreparedFormStepper({
 export function SalesPrefilledEnterpriseForm({
 	salesLeadId,
 	conversationId,
+	preparedFormId,
 }: SalesPrefilledEnterpriseFormProps) {
-	const hasFormContext = Boolean(salesLeadId || conversationId)
+	const hasFormContext = Boolean(salesLeadId || conversationId || preparedFormId)
 	const leadFormQuery = useEnterprisePrefilledFormBySalesLeadQuery(salesLeadId ?? null)
 	const conversationFormQuery = useEnterprisePrefilledFormByConversationQuery(
 		conversationId ?? null
 	)
-	const formQuery = conversationId ? conversationFormQuery : leadFormQuery
+	const preparedFormQuery = useEnterprisePrefilledFormByIdQuery(preparedFormId ?? null)
+	const formQuery = preparedFormId
+		? preparedFormQuery
+		: conversationId
+			? conversationFormQuery
+			: leadFormQuery
 	const createDraft = useCreateEnterprisePrefilledFormDraftMutation()
 	const updateDraft = useUpdateEnterprisePrefilledFormDraftMutation()
 	const createLink = useCreateEnterprisePrefilledFormLinkMutation()

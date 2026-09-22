@@ -67,10 +67,24 @@ export class EnterprisePrefilledFormsController {
 		)
 	}
 
+	@Implement(v1.enterprisePrefilledForms.getById)
+	async getById() {
+		return implement(v1.enterprisePrefilledForms.getById).handler(({ input }) =>
+			runOrpcHandler(() => this.service.getById(input.id))
+		)
+	}
+
 	@Implement(v1.enterprisePrefilledForms.updateDraft)
 	async updateDraft(@Session() session: UserSession) {
 		return implement(v1.enterprisePrefilledForms.updateDraft).handler(({ input }) =>
 			runOrpcHandler(() => this.service.updateDraft(input, requireActorId(session)))
+		)
+	}
+
+	@Implement(v1.enterprisePrefilledForms.deleteDraft)
+	async deleteDraft(@Session() session: UserSession) {
+		return implement(v1.enterprisePrefilledForms.deleteDraft).handler(({ input }) =>
+			runOrpcHandler(() => this.service.deleteDraft(input, requireActorId(session)))
 		)
 	}
 
