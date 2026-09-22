@@ -425,7 +425,7 @@ export const salesPreparedEnterpriseForms = createTable(
 			.notNull()
 			.default(sql`'{}'::jsonb`)
 			.$type<Record<string, unknown>>(),
-		/** Explicit customer-editable business-field keys; defaults to none. */
+		/** Customer-editable business-field keys; UI defaults to all except permanently locked. */
 		editableFieldKeysJson: t
 			.jsonb("editable_field_keys_json")
 			.notNull()
