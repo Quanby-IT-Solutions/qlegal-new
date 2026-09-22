@@ -377,6 +377,10 @@ export const enterpriseApplicationDocuments = createTable(
 		applicationId: t
 			.text("application_id")
 			.references(() => enterpriseApplications.id, { onDelete: "cascade" }),
+		/** Bound before conversion when a customer uploads through a prepared-form link. */
+		preparedFormId: t
+			.text("prepared_form_id")
+			.references(() => salesPreparedEnterpriseForms.id, { onDelete: "cascade" }),
 		documentType: t
 			.text("document_type")
 			.notNull()
@@ -398,7 +402,117 @@ export const enterpriseApplicationDocuments = createTable(
 	}),
 	t => [
 		index("enterprise_application_documents_application_id_idx").on(t.applicationId),
+		index("enterprise_application_documents_prepared_form_id_idx").on(t.preparedFormId),
+		uniqueIndex("enterprise_application_documents_prepared_form_type_uidx")
+			.on(t.preparedFormId, t.documentType)
+			.where(sql`${t.preparedFormId} is not null`),
 		index("enterprise_application_documents_expires_at_idx").on(t.expiresAt),
+	]
+)
+
+// ============================================================================
+// SALES-PREPARED ENTERPRISE FORMS
+// ============================================================================
+
+/**
+ * A sales-owned draft for an enterprise prospect. New drafts are created from
+ * QChat conversations; sales-lead linkage stays nullable for historical/public
+ * inquiry records.
+ */
+export const salesPreparedEnterpriseForms = createTable(
+	"sales_prepared_enterprise_forms",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		salesLeadId: t
+			.integer("sales_lead_id")
+			.references(() => salesLeads.id, { onDelete: "cascade" }),
+		conversationId: t.text("conversation_id").references(() => dmConversations.id, {
+			onDelete: "cascade",
+		}),
+		customerUserId: t.text("customer_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		/** Normalized, document-derived application business values. */
+		valuesJson: t
+			.jsonb("values_json")
+			.notNull()
+			.default(sql`'{}'::jsonb`)
+			.$type<Record<string, unknown>>(),
+		/** Customer-editable business-field keys; UI defaults to all except permanently locked. */
+		editableFieldKeysJson: t
+			.jsonb("editable_field_keys_json")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		status: t.text("status").notNull().default("draft").$type<"draft" | "sent" | "submitted">(),
+		submittedApplicationId: t
+			.text("submitted_application_id")
+			.references(() => enterpriseApplications.id, { onDelete: "set null" }),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		updatedByUserId: t
+			.text("updated_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		submittedAt: t.timestamp("submitted_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("sales_prepared_enterprise_forms_sales_lead_id_uidx")
+			.on(t.salesLeadId)
+			.where(sql`${t.salesLeadId} is not null`),
+		uniqueIndex("sales_prepared_enterprise_forms_conversation_id_uidx")
+			.on(t.conversationId)
+			.where(sql`${t.conversationId} is not null`),
+		index("sales_prepared_enterprise_forms_customer_user_id_idx").on(t.customerUserId),
+		index("sales_prepared_enterprise_forms_status_idx").on(t.status),
+		index("sales_prepared_enterprise_forms_submitted_application_id_idx").on(
+			t.submittedApplicationId
+		),
+	]
+)
+
+/**
+ * Opaque customer-link metadata. Only `tokenHash` is stored; raw tokens are
+ * generated and returned once by the application layer.
+ */
+export const salesPreparedEnterpriseLinks = createTable(
+	"sales_prepared_enterprise_links",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		preparedFormId: t
+			.text("prepared_form_id")
+			.notNull()
+			.references(() => salesPreparedEnterpriseForms.id, { onDelete: "cascade" }),
+		tokenHash: t.text("token_hash").notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		revokedAt: t.timestamp("revoked_at"),
+		lastOpenedAt: t.timestamp("last_opened_at"),
+		submittedAt: t.timestamp("submitted_at"),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("sales_prepared_enterprise_links_token_hash_uidx").on(t.tokenHash),
+		index("sales_prepared_enterprise_links_prepared_form_id_idx").on(t.preparedFormId),
+		index("sales_prepared_enterprise_links_expires_at_idx").on(t.expiresAt),
+		/** Services revoke any prior link before replacement; this is the DB backstop. */
+		uniqueIndex("sales_prepared_enterprise_links_one_pending_uidx")
+			.on(t.preparedFormId)
+			.where(sql`${t.revokedAt} is null and ${t.submittedAt} is null`),
 	]
 )
 
@@ -4563,6 +4677,8 @@ export const relations = defineRelations(
 		salesLeads,
 		enterpriseApplications,
 		enterpriseApplicationDocuments,
+		salesPreparedEnterpriseForms,
+		salesPreparedEnterpriseLinks,
 		partnerOrders,
 		onboardingPartners,
 		enpPartnerApplications,
@@ -4789,6 +4905,46 @@ export const relations = defineRelations(
 			legalTemplateRenderJobs: r.many.legalTemplateRenderJobs({
 				from: r.users.id,
 				to: r.legalTemplateRenderJobs.userId,
+			}),
+		},
+		salesLeads: {
+			preparedEnterpriseForms: r.many.salesPreparedEnterpriseForms(),
+		},
+		salesPreparedEnterpriseForms: {
+			salesLead: r.one.salesLeads({
+				from: r.salesPreparedEnterpriseForms.salesLeadId,
+				to: r.salesLeads.id,
+			}),
+			conversation: r.one.dmConversations({
+				from: r.salesPreparedEnterpriseForms.conversationId,
+				to: r.dmConversations.id,
+			}),
+			customerUser: r.one.users({
+				from: r.salesPreparedEnterpriseForms.customerUserId,
+				to: r.users.id,
+			}),
+			submittedApplication: r.one.enterpriseApplications({
+				from: r.salesPreparedEnterpriseForms.submittedApplicationId,
+				to: r.enterpriseApplications.id,
+			}),
+			links: r.many.salesPreparedEnterpriseLinks(),
+			createdByUser: r.one.users({
+				from: r.salesPreparedEnterpriseForms.createdByUserId,
+				to: r.users.id,
+			}),
+			updatedByUser: r.one.users({
+				from: r.salesPreparedEnterpriseForms.updatedByUserId,
+				to: r.users.id,
+			}),
+		},
+		salesPreparedEnterpriseLinks: {
+			preparedForm: r.one.salesPreparedEnterpriseForms({
+				from: r.salesPreparedEnterpriseLinks.preparedFormId,
+				to: r.salesPreparedEnterpriseForms.id,
+			}),
+			createdByUser: r.one.users({
+				from: r.salesPreparedEnterpriseLinks.createdByUserId,
+				to: r.users.id,
 			}),
 		},
 		sessions: {
@@ -5830,6 +5986,8 @@ export const schema: Record<string, unknown> = Object.assign(
 		salesLeads,
 		enterpriseApplications,
 		enterpriseApplicationDocuments,
+		salesPreparedEnterpriseForms,
+		salesPreparedEnterpriseLinks,
 		partnerOrders,
 		onboardingPartners,
 		enpPartnerApplications,

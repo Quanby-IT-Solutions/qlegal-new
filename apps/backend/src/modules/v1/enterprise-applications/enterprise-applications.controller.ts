@@ -1,74 +1,25 @@
-import {
-	BadRequestException,
-	Controller,
-	Get,
-	Param,
-	Post,
-	Res,
-	UploadedFile,
-	UseGuards,
-	UseInterceptors,
-} from "@nestjs/common"
-import { FileInterceptor } from "@nestjs/platform-express"
+import { Controller, Get, GoneException, Param, Post, Res, UseGuards } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement } from "@orpc/server"
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
-import type { Express, Response } from "express"
-import { memoryStorage } from "multer"
+import type { Response } from "express"
 
-import { EnterpriseApplicationDocumentTypeSchema } from "@repo/contracts"
-
-import { getClientIp } from "@/common/http/client-ip"
-import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { v1 } from "@/config/api-versions.config"
-import { env } from "@/config/env.config"
 import { Roles } from "@/shared/decorators/roles.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
-import { EnterpriseApplicationsService } from "./enterprise-applications.service"
-
-const multerOptions = {
-	storage: memoryStorage(),
-	limits: { fileSize: 8 * 1024 * 1024 },
-}
+import {
+	EnterpriseApplicationsService,
+	LEGACY_ENTERPRISE_APPLICATION_DISABLED_MESSAGE,
+} from "./enterprise-applications.service"
 
 @Controller({ path: "enterprise-applications", version: "1" })
 export class EnterpriseApplicationsUploadController {
-	constructor(
-		private readonly enterpriseApplicationsService: EnterpriseApplicationsService,
-		private readonly rateLimit: SlidingWindowRateLimitService
-	) {}
-
 	@Post("documents")
 	@AllowAnonymous()
-	@UseInterceptors(FileInterceptor("file", multerOptions))
-	async uploadDocument(
-		@UploadedFile() file: Express.Multer.File | undefined,
-		@Res({ passthrough: true }) res: Response
-	) {
-		const req = res.req
-		const ip = getClientIp(req) || "unknown"
-		await this.rateLimit.check(`enterprise-app-upload:${ip}`, {
-			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
-			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
-			message: "Document upload rate limit exceeded. Try again later.",
-		})
-
-		if (!file) {
-			throw new BadRequestException("Multipart field `file` is required")
-		}
-
-		const body = req.body as Record<string, unknown>
-		const parsedType = EnterpriseApplicationDocumentTypeSchema.safeParse(body["documentType"])
-		if (!parsedType.success) {
-			throw new BadRequestException("Valid documentType is required")
-		}
-
-		return this.enterpriseApplicationsService.uploadDocument({
-			documentType: parsedType.data,
-			file,
-		})
+	async uploadDocument() {
+		throw new GoneException(LEGACY_ENTERPRISE_APPLICATION_DISABLED_MESSAGE)
 	}
 }
 

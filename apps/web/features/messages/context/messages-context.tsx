@@ -22,7 +22,9 @@ import {
 	useMarkConversationReadMutation,
 	useOpenDmConversationMutation,
 	useSendMessageMutation,
+	useSupportPeersQuery,
 	type Conversation,
+	type DmPeer,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import {
@@ -35,6 +37,7 @@ import {
 	pendingTicketHandoffFromRoute,
 	sendTextWithTicketHandoff,
 } from "@/features/messages/lib/ticket-message-handoff"
+import { findSalesSupportPeer } from "@/features/messages/lib/support-peer-display"
 import {
 	dmFileUrlFromObjectId,
 	uploadDmAttachmentFile,
@@ -86,6 +89,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const searchParams = useSearchParams()
 	const conversationParam = searchParams.get("conversation")
 	const draftParam = searchParams.get("draft")
+	const supportParam = searchParams.get("support")
 	const ticketIdParam = searchParams.get("ticketId")
 	const statusTicketIdParam = searchParams.get("statusTicketId")
 	const ticketStatusParam = searchParams.get("ticketStatus")
@@ -120,8 +124,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const send = useSendMessageMutation()
 	const markRead = useMarkConversationReadMutation()
 	const openConversation = useOpenDmConversationMutation()
+	const supportPeers = useSupportPeersQuery(supportParam === "sales")
 	const markReadRef = React.useRef(markRead)
 	const consumedDraftParamRef = React.useRef("")
+	const consumedSupportIntentRef = React.useRef("")
 	React.useEffect(() => {
 		markReadRef.current = markRead
 	}, [markRead])
@@ -408,6 +414,23 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		},
 		[openConversation]
 	)
+
+	React.useEffect(() => {
+		if (supportParam !== "sales" || selectedId || supportPeers.isLoading) return
+		if (consumedSupportIntentRef.current === "sales") return
+
+		const peer = findSalesSupportPeer((supportPeers.data as DmPeer[] | undefined) ?? [])
+		if (!peer) return
+
+		consumedSupportIntentRef.current = "sales"
+		void startConversationWithPeer(peer.id, peer.existingConversationId)
+	}, [
+		selectedId,
+		startConversationWithPeer,
+		supportParam,
+		supportPeers.data,
+		supportPeers.isLoading,
+	])
 
 	const setTyping = React.useCallback(
 		(isTyping: boolean) => {

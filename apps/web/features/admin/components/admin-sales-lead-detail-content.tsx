@@ -45,6 +45,7 @@ import {
 	useUpdateAdminSalesLeadStatusMutation,
 } from "@/features/admin/api/admin.hooks"
 import { isEnterpriseFirmInterestLead } from "@/features/auth/register/lib/register-account-type"
+import { SalesPrefilledEnterpriseForm } from "@/features/enterprise-prefilled-forms/components/sales-prefilled-enterprise-form"
 import { env } from "@/env"
 
 type SalesLeadStatus = AdminSalesLead["status"]
@@ -260,6 +261,7 @@ export function AdminSalesLeadDetailContent({
 	const lead = leadQ.data
 	const statusChanged = nextStatus !== null && nextStatus !== lead.status
 	const enterpriseFirmSetup = isEnterpriseFirmInterestLead(lead)
+	const isAdminRoute = leadsBasePath.startsWith("/admin")
 	const application = applicationQ.data
 	const trainingSlots = application ? trainingSlotLabels(application) : []
 	const submittedDocs = application?.documents.length ?? 0
@@ -309,18 +311,22 @@ export function AdminSalesLeadDetailContent({
 								{lead.lastName}&quot;, and admin email &quot;{lead.email}&quot;.
 							</p>
 						</div>
-						<Link
-							href={"/admin/sub-orgs" as Route}
-							className={cn(buttonVariants(), "shrink-0 whitespace-nowrap")}
-						>
-							Create firm in ENP Onboarding
-						</Link>
+						{isAdminRoute ? (
+							<Link
+								href={"/admin/sub-orgs" as Route}
+								className={cn(buttonVariants(), "shrink-0 whitespace-nowrap")}
+							>
+								Create firm in ENP Onboarding
+							</Link>
+						) : null}
 					</CardContent>
 				</Card>
 			) : null}
 
 			<div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
 				<div className="min-w-0 space-y-6">
+					{enterpriseFirmSetup ? <SalesPrefilledEnterpriseForm salesLeadId={lead.id} /> : null}
+
 					{applicationId ? (
 						<Card>
 							<CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">

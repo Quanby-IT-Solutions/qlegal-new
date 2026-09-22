@@ -22,6 +22,7 @@ import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.
 import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
 import { EnterpriseApplicationsModule } from "./enterprise-applications/enterprise-applications.module"
 import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
+import { EnterprisePrefilledFormsModule } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.module"
 import { EventsModule } from "./events/events.module"
 import { ExternalApiModule } from "./external-api/external-api.module"
 import { FilesModule } from "./files/files.module"
@@ -64,6 +65,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		TicketsModule,
 		SalesLeadsModule,
 		EnterpriseApplicationsModule,
+		EnterprisePrefilledFormsModule,
 		SecretaryModule,
 		PartnerOrdersModule,
 		EnpPartnerApplicationsModule,
