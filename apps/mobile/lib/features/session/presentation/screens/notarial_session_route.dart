@@ -394,6 +394,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   String? _signingNotice;
   bool _signingNoticeIsError = false;
 
+  /// Whether the sealed PDF's password is already on the clipboard (`WN-244`).
+  bool _passwordCopied = false;
+
   /// True between the signing page closing and the server confirming.
   bool _reconciling = false;
 
@@ -755,6 +758,15 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       await file.writeAsBytes(bytes, flush: true);
 
       if (!mounted) return;
+      // Before the sheet, so the viewer's password prompt can be pasted into rather than
+      // sending the signer back here to read it off the panel.
+      final String? password = _roster?.isPasswordProtected == true
+          ? _roster!.documentPassword!.trim()
+          : null;
+      if (password != null) {
+        await ref.read(clipboardWriterProvider).copy(password);
+        if (mounted) setState(() => _passwordCopied = true);
+      }
       await ref
           .read(shareSheetProvider)
           .shareFile(file.path, title: l10n.delViewDocument);
@@ -1180,6 +1192,19 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           _journey.stage == SigningStage.complete && _journey.notarizedPdfReady
           ? () => unawaited(_shareNotarizedDocument())
           : null,
+      // Shown once the sealed PDF exists — the same moment the control appears, and the
+      // same condition, so a document that can be opened is never one whose key is hidden.
+      documentPassword:
+          _journey.stage == SigningStage.complete &&
+              _journey.notarizedPdfReady &&
+              _roster?.isPasswordProtected == true
+          ? _roster!.documentPassword!.trim()
+          : null,
+      documentPasswordCopied: _passwordCopied,
+      onCopyDocumentPassword: (String password) async {
+        await ref.read(clipboardWriterProvider).copy(password);
+        if (mounted) setState(() => _passwordCopied = true);
+      },
       signingStatus: _signingStatusLine(context.l10n).text,
       signingStatusIsError: _signingStatusLine(context.l10n).isError,
       signing: _attestationOpen
