@@ -281,9 +281,9 @@ const ctx = {
 	role: "enp" as const,
 	subOrgIds: ["sub-1"],
 	complianceAuditAccess: false,
-activeContext: "personal" as const,
-activeSubOrgId: null,
-availableContexts: { personal: true, firm: null },
+	activeContext: "personal" as const,
+	activeSubOrgId: null,
+	availableContexts: { personal: true, firm: null },
 }
 
 const baseProject = {

@@ -5,8 +5,10 @@ import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
 import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { qlegalSessionFallback } from "@/common/session/qlegal-session.types"
+import {
+	qlegalSessionFallback,
+	type QlegalSessionContext,
+} from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
 import { WalletTopUpService } from "./wallet-topup.service"
@@ -40,9 +42,9 @@ function resolveQlegalAuth(
 		role: "none",
 		subOrgIds: [],
 		complianceAuditAccess: false,
-	activeContext: "personal" as const,
-	activeSubOrgId: null,
-	availableContexts: { personal: true, firm: null },
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 	})
 }
 

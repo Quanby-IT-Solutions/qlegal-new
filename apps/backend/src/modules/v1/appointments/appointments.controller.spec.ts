@@ -21,12 +21,18 @@ describe("AppointmentsController source contract", () => {
 	})
 
 	it("resolves open slots with request session when oRPC qlegal is null", () => {
-		expect(source).toContain("async listEnpOpenSlots(@Req() req: Request, @Session() session: UserSession)")
+		expect(source).toContain(
+			"async listEnpOpenSlots(@Req() req: Request, @Session() session: UserSession)"
+		)
 		expect(source).toContain(
 			"this.service.listEnpOpenSlots(resolveQlegalContext(context, session, req), input)"
 		)
-		expect(source).toContain("async getMyEnpAvailability(@Req() req: Request, @Session() session: UserSession)")
-		expect(source).toContain("async updateMyEnpAvailability(@Req() req: Request, @Session() session: UserSession)")
+		expect(source).toContain(
+			"async getMyEnpAvailability(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"async updateMyEnpAvailability(@Req() req: Request, @Session() session: UserSession)"
+		)
 		expect(source).toContain(
 			"const qlegal = readQlegal(context) ?? req?.qlegalSessionContext ?? null"
 		)
@@ -107,7 +113,10 @@ describe("AppointmentsController source contract", () => {
 	it("stamps reassignment replacement appointments with source workspace", () => {
 		const method = serviceSource.slice(
 			serviceSource.indexOf("async acceptEnpReassignment("),
-			serviceSource.indexOf("async denyEnpReassignment(", serviceSource.indexOf("async acceptEnpReassignment("))
+			serviceSource.indexOf(
+				"async denyEnpReassignment(",
+				serviceSource.indexOf("async acceptEnpReassignment(")
+			)
 		)
 		expect(method).toContain("workspaceSubOrgId: source.workspaceSubOrgId ?? null")
 	})

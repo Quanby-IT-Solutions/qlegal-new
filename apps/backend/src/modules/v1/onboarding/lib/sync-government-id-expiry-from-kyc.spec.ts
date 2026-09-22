@@ -1,3 +1,5 @@
+import { HypervergeTransactionNotFoundError } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+
 import { syncGovernmentIdExpiryFromKyc } from "./sync-government-id-expiry-from-kyc"
 
 const mockUpdateSet = jest.fn()
@@ -51,8 +53,6 @@ jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => {
 	}
 	return { HypervergeTransactionNotFoundError }
 })
-
-import { HypervergeTransactionNotFoundError } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 
 describe("syncGovernmentIdExpiryFromKyc", () => {
 	beforeEach(() => {
@@ -133,11 +133,7 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 			throw new HypervergeTransactionNotFoundError("txn-missing", 404, "transaction id not found")
 		})
 
-		const result = await syncGovernmentIdExpiryFromKyc(
-			{ getKycLogs } as never,
-			"u1",
-			"txn-missing"
-		)
+		const result = await syncGovernmentIdExpiryFromKyc({ getKycLogs } as never, "u1", "txn-missing")
 		expect(getKycLogs).toHaveBeenCalledTimes(1)
 		expect(result.saved).toBe(false)
 	})

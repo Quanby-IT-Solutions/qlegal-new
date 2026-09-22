@@ -47,7 +47,6 @@ import {
 	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
 	type AdminIntegrationApiKey,
-	type AdminRevealIntegrationApiKeyResult,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
 	type AdminListCtcRequestsInput,
@@ -62,6 +61,7 @@ import {
 	type AdminListUsersInput,
 	type AdminListUsersResult,
 	type AdminPartnerOrder,
+	type AdminRevealIntegrationApiKeyResult,
 	type AdminSalesLead,
 	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
@@ -123,11 +123,6 @@ import {
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 import {
-	generateIntegrationApiKeyPlaintext,
-	hashIntegrationApiKey,
-	integrationApiKeyPrefix,
-} from "@/modules/v1/external-api/lib/integration-api-key"
-import {
 	canonicalizeCreatedDoconchainOrg,
 	credentialNeedsIdentityRepair,
 	doconchainOrgLookupKeys,
@@ -148,6 +143,11 @@ import {
 import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-index.service"
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
+import {
+	generateIntegrationApiKeyPlaintext,
+	hashIntegrationApiKey,
+	integrationApiKeyPrefix,
+} from "@/modules/v1/external-api/lib/integration-api-key"
 import { firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
@@ -5231,10 +5231,7 @@ export class AdminService {
 		}
 	}
 
-	async revokeIntegrationApiKey(
-		id: string,
-		actorUserId: string
-	): Promise<AdminIntegrationApiKey> {
+	async revokeIntegrationApiKey(id: string, actorUserId: string): Promise<AdminIntegrationApiKey> {
 		const [existing] = await db
 			.select()
 			.from(integrationApiKeys)
@@ -5269,9 +5266,7 @@ export class AdminService {
 		return this.toIntegrationApiKey(updated)
 	}
 
-	private toIntegrationApiKey(
-		row: typeof integrationApiKeys.$inferSelect
-	): AdminIntegrationApiKey {
+	private toIntegrationApiKey(row: typeof integrationApiKeys.$inferSelect): AdminIntegrationApiKey {
 		return {
 			id: row.id,
 			name: row.name,

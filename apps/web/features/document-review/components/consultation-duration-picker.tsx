@@ -4,8 +4,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
 	CONSULTATION_RATE_PHP_PER_STEP,
-	DEFAULT_CONSULTATION_DURATION_MINUTES,
 	consultationFeePhpForDuration,
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
 	formatConsultationDurationLabel,
 	type ConsultationDurationMinutes,
 } from "@repo/contracts"
@@ -42,9 +42,7 @@ export function ConsultationDurationPicker({
 				value={String(value)}
 				onValueChange={next => {
 					const minutes = Number(next)
-					if (
-						(CONSULTATION_DURATION_OPTIONS_MINUTES as readonly number[]).includes(minutes)
-					) {
+					if ((CONSULTATION_DURATION_OPTIONS_MINUTES as readonly number[]).includes(minutes)) {
 						onChange(minutes as ConsultationDurationMinutes)
 					}
 				}}
@@ -63,9 +61,7 @@ export function ConsultationDurationPicker({
 			</Select>
 			<p className="text-muted-foreground text-xs leading-relaxed">
 				₱{CONSULTATION_RATE_PHP_PER_STEP} per 30 minutes · Total{" "}
-				<span className="text-foreground font-medium">
-					₱{feePhp.toLocaleString("en-PH")}
-				</span>
+				<span className="text-foreground font-medium">₱{feePhp.toLocaleString("en-PH")}</span>
 			</p>
 		</div>
 	)

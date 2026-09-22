@@ -63,9 +63,8 @@ export async function resolveDoconchainApiCredentialsForEmail(
 	if (!normalized) return parent
 
 	try {
-		const { resolveDoconchainFirmQlegalSubOrgIdForEmail } = await import(
-			"./resolve-doconchain-workspace-scope"
-		)
+		const { resolveDoconchainFirmQlegalSubOrgIdForEmail } =
+			await import("./resolve-doconchain-workspace-scope")
 		const firmQlegalSubOrgId = await resolveDoconchainFirmQlegalSubOrgIdForEmail(
 			normalized,
 			options?.activeContext

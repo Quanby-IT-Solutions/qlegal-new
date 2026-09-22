@@ -1046,9 +1046,7 @@ export class SubOrgTokensService {
 					eq(clientTokenWallets.workspaceSubOrgId, subOrgId)
 				)
 			)
-			.where(
-				or(eq(enpProfiles.firmSubOrgId, subOrgId), eq(enpProfiles.subOrgId, subOrgId))
-			)
+			.where(or(eq(enpProfiles.firmSubOrgId, subOrgId), eq(enpProfiles.subOrgId, subOrgId)))
 			.orderBy(users.name)
 		return {
 			items: rows.map(r => ({

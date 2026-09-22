@@ -90,7 +90,10 @@ export class AppointmentsController {
 	async updateMyEnpAvailability(@Req() req: Request, @Session() session: UserSession) {
 		requireAuthSession(session)
 		return implement(v1.appointment.updateMyEnpAvailability).handler(async ({ input, context }) => {
-			return this.service.updateMyEnpAvailability(resolveQlegalContext(context, session, req), input)
+			return this.service.updateMyEnpAvailability(
+				resolveQlegalContext(context, session, req),
+				input
+			)
 		})
 	}
 

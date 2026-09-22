@@ -63,6 +63,7 @@ import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-
 import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
+import { resolveEnpSessionWalletWorkspace } from "./lib/resolve-enp-session-wallet-workspace"
 import {
 	defaultSessionSignerRoles,
 	pickSessionSignerRolesForEstimate,
@@ -84,7 +85,6 @@ import {
 	tokensToCreditFromPurchaseAmount,
 	type SessionTokenDebit,
 } from "./lib/token-purchase"
-import { resolveEnpSessionWalletWorkspace } from "./lib/resolve-enp-session-wallet-workspace"
 import { assertAndRecordTokenPurchaseSupplementAcknowledgement } from "./lib/token-purchase-supplement"
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -779,7 +779,10 @@ export class TokensService {
 			.catch(async e => {
 				const msg = e instanceof Error ? e.message : String(e)
 				if (msg.includes("TOKEN_PURCHASE_ALREADY_CREDITED") || msg.includes("unique")) {
-					return { credited: false, ...(await this.loadWalletState(intent.userId, workspaceSubOrgId)) }
+					return {
+						credited: false,
+						...(await this.loadWalletState(intent.userId, workspaceSubOrgId)),
+					}
 				}
 				throw e
 			})
@@ -809,8 +812,7 @@ export class TokensService {
 		const enpUserId = input.enpUserId.trim()
 		if (!enpUserId) return
 		const workspaceSubOrgId =
-			input.workspaceSubOrgId?.trim() ||
-			(await this.resolvePersonalWorkspaceSubOrgId(enpUserId))
+			input.workspaceSubOrgId?.trim() || (await this.resolvePersonalWorkspaceSubOrgId(enpUserId))
 
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
@@ -851,10 +853,7 @@ export class TokensService {
 		if (!appointmentId) {
 			throw new ORPCError("BAD_REQUEST", { message: "Appointment is required" })
 		}
-		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
-			appointmentId,
-			input.userId
-		)
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(appointmentId, input.userId)
 
 		try {
 			const result = await db.transaction(async tx => {
@@ -887,7 +886,12 @@ export class TokensService {
 						tokenDebt: applied.tokenDebt,
 						updatedAt: now,
 					})
-					.where(and(eq(clientTokenWallets.userId, input.userId), eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)))
+					.where(
+						and(
+							eq(clientTokenWallets.userId, input.userId),
+							eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+						)
+					)
 
 				await tx.insert(clientTokenLedger).values({
 					userId: input.userId,
@@ -924,8 +928,7 @@ export class TokensService {
 	}
 
 	async assertNoTokenDebt(enpUserId: string, workspaceSubOrgId?: string | null): Promise<void> {
-		const ws =
-			workspaceSubOrgId?.trim() || (await this.resolvePersonalWorkspaceSubOrgId(enpUserId))
+		const ws = workspaceSubOrgId?.trim() || (await this.resolvePersonalWorkspaceSubOrgId(enpUserId))
 		const wallet = await this.loadWalletState(enpUserId, ws)
 		if (wallet.tokenDebt > 0) {
 			throw new ORPCError("FORBIDDEN", {
@@ -986,10 +989,7 @@ export class TokensService {
 			enpUserId: row.enpUserId,
 		})
 		const walletUserId = row.enpUserId === ctx.userId ? ctx.userId : row.enpUserId
-		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
-			appointmentId,
-			walletUserId
-		)
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(appointmentId, walletUserId)
 		const wallet = await this.loadWalletState(walletUserId, workspaceSubOrgId)
 
 		return {
@@ -1241,7 +1241,10 @@ export class TokensService {
 				return {
 					charged: false,
 					totalTokens: computed.summary.totalTokens,
-					...(await this.loadWalletState(row.enpUserId, await this.resolveWorkspaceForAppointment(appointmentId, row.enpUserId))),
+					...(await this.loadWalletState(
+						row.enpUserId,
+						await this.resolveWorkspaceForAppointment(appointmentId, row.enpUserId)
+					)),
 				}
 			}
 			throw e
@@ -1252,7 +1255,11 @@ export class TokensService {
 		}
 
 		const enpWallet =
-			balanceUpdates.get(row.enpUserId) ?? (await this.loadWalletState(row.enpUserId, await this.resolveWorkspaceForAppointment(appointmentId, row.enpUserId)))
+			balanceUpdates.get(row.enpUserId) ??
+			(await this.loadWalletState(
+				row.enpUserId,
+				await this.resolveWorkspaceForAppointment(appointmentId, row.enpUserId)
+			))
 		return {
 			charged: chargedAny,
 			totalTokens: chargedTokens,
@@ -1290,7 +1297,10 @@ export class TokensService {
 			.limit(1)
 
 		const wallet = row?.enpUserId
-			? await this.loadWalletState(row.enpUserId, await this.resolveWorkspaceForAppointment(appointmentId, row.enpUserId))
+			? await this.loadWalletState(
+					row.enpUserId,
+					await this.resolveWorkspaceForAppointment(appointmentId, row.enpUserId)
+				)
 			: { availableTokens: 0, tokenDebt: 0 }
 
 		return {
@@ -1355,11 +1365,11 @@ export class TokensService {
 			if (existing) {
 				const wallet = await this.loadWalletStateTx(tx, input.userId, workspaceSubOrgId)
 				const fromCancellationTokens = await this.loadFromCancellationTokensTx(
-				tx,
-				input.userId,
-				workspaceSubOrgId,
-				wallet.availableTokens
-			)
+					tx,
+					input.userId,
+					workspaceSubOrgId,
+					wallet.availableTokens
+				)
 				return {
 					creditedPhp: 0,
 					creditedTokens: 0,
@@ -2229,11 +2239,7 @@ export class TokensService {
 		}
 	}
 
-	private async ensureWalletTx(
-		tx: DbTx,
-		userId: string,
-		workspaceSubOrgId: string
-	): Promise<void> {
+	private async ensureWalletTx(tx: DbTx, userId: string, workspaceSubOrgId: string): Promise<void> {
 		const now = new Date()
 		await tx
 			.insert(clientTokenWallets)
@@ -2249,9 +2255,7 @@ export class TokensService {
 	}
 
 	private async resolvePersonalWorkspaceSubOrgId(userId: string): Promise<string> {
-		const { ensureClientPersonalSubOrgId } = await import(
-			"@/common/session/resolve-user-workspace"
-		)
+		const { ensureClientPersonalSubOrgId } = await import("@/common/session/resolve-user-workspace")
 		return ensureClientPersonalSubOrgId(userId)
 	}
 
@@ -2277,7 +2281,10 @@ export class TokensService {
 					kind: subOrgs.kind,
 				})
 				.from(appointments)
-				.leftJoin(subOrgs, and(eq(subOrgs.id, appointments.workspaceSubOrgId), isNull(subOrgs.deletedAt)))
+				.leftJoin(
+					subOrgs,
+					and(eq(subOrgs.id, appointments.workspaceSubOrgId), isNull(subOrgs.deletedAt))
+				)
 				.where(eq(appointments.id, appointmentId))
 				.limit(1)
 			stampedWorkspaceSubOrgId = row?.workspaceSubOrgId?.trim() || null

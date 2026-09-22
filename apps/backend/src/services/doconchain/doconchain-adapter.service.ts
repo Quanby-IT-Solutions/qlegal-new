@@ -54,6 +54,7 @@ import {
 	isDoconchainVaultItemUuidShape,
 	shouldSkipDoconchainProjectHttp,
 } from "./lib/doconchain-project-uuid-shape.js"
+import { isDoconchainExistingOrganizationEmailError } from "./lib/is-doconchain-existing-org-email-error.js"
 import {
 	collectMemberListCandidates,
 	collectMemberRows,
@@ -69,7 +70,6 @@ import {
 	resolveDoconchainApiCredentialsForEmail,
 	resolveDoconchainApiCredentialsForSubOrganization,
 } from "./lib/resolve-doconchain-api-credentials.js"
-import { isDoconchainExistingOrganizationEmailError } from "./lib/is-doconchain-existing-org-email-error.js"
 import {
 	deleteNotarizedPdfBytesCache,
 	readNotarizedPdfBytesCache,

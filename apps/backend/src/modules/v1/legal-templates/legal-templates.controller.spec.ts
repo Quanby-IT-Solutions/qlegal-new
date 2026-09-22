@@ -221,9 +221,9 @@ describe("LegalTemplatesController", () => {
 			role: "enp",
 			subOrgIds: ["sub-org-id"],
 			complianceAuditAccess: false,
-		activeContext: "personal" as const,
-		activeSubOrgId: null,
-		availableContexts: { personal: true, firm: null },
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		}
 
 		await validateHandler({ input: { uploadId: "upload-id" }, context: { qlegal } })
@@ -258,9 +258,9 @@ describe("LegalTemplatesController", () => {
 						role: "enp",
 						subOrgIds: [],
 						complianceAuditAccess: false,
-					activeContext: "personal" as const,
-					activeSubOrgId: null,
-					availableContexts: { personal: true, firm: null },
+						activeContext: "personal" as const,
+						activeSubOrgId: null,
+						availableContexts: { personal: true, firm: null },
 					},
 				},
 			})
@@ -296,9 +296,9 @@ describe("LegalTemplatesController", () => {
 				role: "none",
 				subOrgIds: [],
 				complianceAuditAccess: false,
-			activeContext: "personal" as const,
-			activeSubOrgId: null,
-			availableContexts: { personal: true, firm: null },
+				activeContext: "personal" as const,
+				activeSubOrgId: null,
+				availableContexts: { personal: true, firm: null },
 			}
 		)
 		expect(response.setHeader).toHaveBeenNthCalledWith(1, "Content-Type", rendered.mimeType)

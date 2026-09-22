@@ -600,8 +600,7 @@ export function AppointmentLobbyContent({
 			!renOutsideStartWindow &&
 			(isEnpForAppointment ||
 				(isClientForAppointment && meetingApt?.status === "in_session" && meetingApt.canRejoin)))
-	const isConsultation =
-		(meetingApt?.appointmentPurpose ?? "notarization") === "consultation"
+	const isConsultation = (meetingApt?.appointmentPurpose ?? "notarization") === "consultation"
 	const enterButtonLabel = busy
 		? "Preparing meeting…"
 		: isEnaHost && meetingApt?.status === "confirmed"

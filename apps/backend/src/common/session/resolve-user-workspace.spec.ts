@@ -1,11 +1,8 @@
+import { effectiveFirmIdForWorkspace, type ResolvedWorkspace } from "./resolve-user-workspace"
+
 jest.mock("@/common/database/database.client", () => ({
 	db: { select: jest.fn(), insert: jest.fn(), update: jest.fn() },
 }))
-
-import {
-	effectiveFirmIdForWorkspace,
-	type ResolvedWorkspace,
-} from "./resolve-user-workspace"
 
 describe("effectiveFirmIdForWorkspace", () => {
 	const base: ResolvedWorkspace = {

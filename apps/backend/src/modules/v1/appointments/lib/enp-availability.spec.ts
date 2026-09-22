@@ -43,15 +43,15 @@ describe("enp availability", () => {
 		expect(
 			normalizeAvailabilityMap({
 				"2026-09-22": ["09:00", "bad", "09:00", "09:30"],
-				nope: ["10:00"],
+				"nope": ["10:00"],
 			})
 		).toEqual({ "2026-09-22": ["09:00", "09:30"] })
 	})
 
 	it("mergeAvailabilityMaps overwrites dates", () => {
-		expect(
-			mergeAvailabilityMaps({ "2026-09-22": ["09:00"] }, { "2026-09-22": ["11:00"] })
-		).toEqual({ "2026-09-22": ["11:00"] })
+		expect(mergeAvailabilityMaps({ "2026-09-22": ["09:00"] }, { "2026-09-22": ["11:00"] })).toEqual(
+			{ "2026-09-22": ["11:00"] }
+		)
 	})
 
 	it("generateEnpOpenSlots respects custom availability", () => {
@@ -65,6 +65,13 @@ describe("enp availability", () => {
 			availableByDate: { "2026-09-22": ["10:00"] },
 		})
 		expect(slots).toHaveLength(1)
-		expect(new Date(slots[0]!).toLocaleString("en-US", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })).toContain("10:00")
+		expect(
+			new Date(slots[0]!).toLocaleString("en-US", {
+				timeZone: "Asia/Manila",
+				hour: "2-digit",
+				minute: "2-digit",
+				hourCycle: "h23",
+			})
+		).toContain("10:00")
 	})
 })

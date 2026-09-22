@@ -165,10 +165,9 @@ export function PrincipalUploadDocumentForm({
 		closeNextStep()
 	}, [closeNextStep, currentTour, isNextStepVisible, kycVerified, profile])
 
-	const [appointmentPurpose, setAppointmentPurpose] =
-		React.useState<WizardAppointmentPurpose>(
-			lockConsultationRen ? "consultation" : "notarization"
-		)
+	const [appointmentPurpose, setAppointmentPurpose] = React.useState<WizardAppointmentPurpose>(
+		lockConsultationRen ? "consultation" : "notarization"
+	)
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(
 		lockConsultationRen ? "remote" : null
 	)

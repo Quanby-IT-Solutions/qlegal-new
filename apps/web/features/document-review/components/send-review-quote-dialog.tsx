@@ -56,7 +56,10 @@ import {
 	isDocumentInstrumentSelectionValid,
 	resolveDocumentInstrumentTitle,
 } from "@/features/legal-templates/lib/document-instrument-options"
-import { useDocumentReviewQreditPreview, consultationQreditCountLabel } from "@/features/tokens/components/enp-session-qredit-estimate"
+import {
+	consultationQreditCountLabel,
+	useDocumentReviewQreditPreview,
+} from "@/features/tokens/components/enp-session-qredit-estimate"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
@@ -65,13 +68,13 @@ import {
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
+import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
 import {
 	clampConsultationDurationMinutes,
 	CONSULTATION_DURATION_MAX_MINUTES,
 	formatConsultationDurationLabel,
 	stepConsultationDurationMinutes,
 } from "../lib/consultation-duration"
-import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { QuoteSigningModeField } from "./quote-signing-mode-field"
@@ -169,9 +172,7 @@ export function SendReviewQuoteDialog({
 				? String(request.quoteFeePhp)
 				: ""
 		)
-		setConsultationDurationMinutes(
-			clampConsultationDurationMinutes(request.quoteDurationMinutes)
-		)
+		setConsultationDurationMinutes(clampConsultationDurationMinutes(request.quoteDurationMinutes))
 		setNotes("")
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		setHighlightRecording(false)

@@ -74,9 +74,9 @@ describe("ComplianceExportService", () => {
 				role: "client",
 				subOrgIds: [],
 				complianceAuditAccess: true,
-			activeContext: "personal" as const,
-			activeSubOrgId: null,
-			availableContexts: { personal: true, firm: null },
+				activeContext: "personal" as const,
+				activeSubOrgId: null,
+				availableContexts: { personal: true, firm: null },
 			}
 		)
 

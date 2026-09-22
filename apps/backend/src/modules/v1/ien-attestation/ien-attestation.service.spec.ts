@@ -89,9 +89,9 @@ const ctx: QlegalSessionContext = {
 	role: "enp",
 	subOrgIds: [],
 	complianceAuditAccess: false,
-activeContext: "personal" as const,
-activeSubOrgId: null,
-availableContexts: { personal: true, firm: null },
+	activeContext: "personal" as const,
+	activeSubOrgId: null,
+	availableContexts: { personal: true, firm: null },
 }
 
 function createService() {
@@ -251,9 +251,9 @@ describe("IenAttestationService attestation templates", () => {
 			role: "client",
 			subOrgIds: [],
 			complianceAuditAccess: false,
-		activeContext: "personal" as const,
-		activeSubOrgId: null,
-		availableContexts: { personal: true, firm: null },
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		}
 		const appointment = {
 			id: "apt-1",
@@ -360,9 +360,9 @@ describe("IenAttestationService attestation templates", () => {
 					role: "client",
 					subOrgIds: [],
 					complianceAuditAccess: false,
-				activeContext: "personal" as const,
-				activeSubOrgId: null,
-				availableContexts: { personal: true, firm: null },
+					activeContext: "personal" as const,
+					activeSubOrgId: null,
+					availableContexts: { personal: true, firm: null },
 				},
 				{
 					id: "apt-1",

@@ -16,9 +16,7 @@ export async function resolveDoconchainFirmQlegalSubOrgId(args: {
 }): Promise<string | null> {
 	const workspace = await resolveUserWorkspace(
 		args.enpUserId,
-		args.activeContext === "personal" || args.activeContext === "firm"
-			? args.activeContext
-			: null
+		args.activeContext === "personal" || args.activeContext === "firm" ? args.activeContext : null
 	)
 	if (workspace.activeContext !== "firm") return null
 
