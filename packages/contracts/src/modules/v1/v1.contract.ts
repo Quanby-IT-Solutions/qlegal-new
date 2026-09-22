@@ -41,6 +41,7 @@ import { paymentsContract } from "./payments/payments.contract.js"
 import { platformModulesContract } from "./platform-modules/platform-modules.contract.js"
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
 import { registryContract } from "./registry/registry.contract.js"
+import { salesEventContract } from "./sales-events/sales-events.contract.js"
 import { salesLeadContract } from "./sales-leads/sales-leads.contract.js"
 import { secretaryContract } from "./secretary/secretary.contract.js"
 import { sessionsContract } from "./sessions/sessions.contract.js"
@@ -65,6 +66,7 @@ export type V1Contract = {
 	example: typeof v1Example
 	ticket: typeof ticketContract
 	salesLead: typeof salesLeadContract
+	salesEvent: typeof salesEventContract
 	enterpriseApplication: typeof enterpriseApplicationContract
 	enterprisePrefilledForms: typeof enterprisePrefilledFormsContract
 	secretary: typeof secretaryContract
@@ -122,6 +124,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		example: v1Example,
 		ticket: ticketContract,
 		salesLead: salesLeadContract,
+		salesEvent: salesEventContract,
 		enterpriseApplication: enterpriseApplicationContract,
 		enterprisePrefilledForms: enterprisePrefilledFormsContract,
 		secretary: secretaryContract,

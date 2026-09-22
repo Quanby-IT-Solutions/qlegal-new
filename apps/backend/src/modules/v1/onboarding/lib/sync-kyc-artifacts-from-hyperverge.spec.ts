@@ -11,7 +11,7 @@ jest.mock("@/config/env.config", () => ({
 	env: {
 		HYPERVERGE_APP_ID: "test-app-id",
 		HYPERVERGE_APP_KEY: "test-app-key",
-		HYPERVERGE_API_URL: "https://ind.idv.hyperverge.co",
+		HYPERVERGE_API_URL: "https://sgp.idv.hyperverge.co",
 	},
 }))
 
@@ -171,9 +171,32 @@ describe("syncKycArtifactsFromHyperverge", () => {
 			expect.objectContaining({
 				rawResponseJson: expect.objectContaining({
 					workflowKind: "onboarding",
+					lastReconcileSkip: "transaction_not_found",
 					kycArtifactsUnavailable: "transaction_not_found",
 				}),
 			})
 		)
+	})
+
+	it("does not call Logs when lastReconcileSkip is already transaction_not_found", async () => {
+		mockDb.select.mockReturnValueOnce(
+			chainSelect([
+				{
+					id: "txn-1",
+					idImageFileId: null,
+					idImageBackFileId: null,
+					ocrJson: null,
+					rawResponseJson: { lastReconcileSkip: "transaction_not_found" },
+				},
+			]) as never
+		)
+
+		const result = await syncKycArtifactsFromHyperverge(
+			{ kycLogs, files },
+			{ txnId: "txn-1", userId: "u1", hvTransactionId: "hv-1" }
+		)
+
+		expect(result).toEqual({ synced: false, skipReason: "transaction_not_found" })
+		expect(kycLogs.getKycLogs).not.toHaveBeenCalled()
 	})
 })

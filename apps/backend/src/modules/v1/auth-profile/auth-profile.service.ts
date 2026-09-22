@@ -48,6 +48,7 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
 import { enpIdentitySeedFromClient } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
@@ -1610,6 +1611,7 @@ export class AuthProfileService {
 		for (const row of rows) {
 			if (workflowKindFromTxnRaw(row.rawResponseJson) === "liveness") continue
 			if (row.status !== "fail" && row.status !== "needs_review") continue
+			if (isHypervergeTxnPermanentlySkipped(row.rawResponseJson)) continue
 
 			const transactionId = row.hvTransactionId?.trim()
 			if (!transactionId) continue

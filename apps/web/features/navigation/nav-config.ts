@@ -240,6 +240,7 @@ export const accountingNavItems: NavItem[] = [
 
 export const salesNavItems: NavItem[] = [
 	{ label: "Sales inquiries", href: "/sales/leads" as Route },
+	{ label: "Events", href: "/sales/events" as Route },
 	{ label: "Orders", href: "/sales/orders" as Route },
 	{ label: "ENP partner applications", href: "/sales/enp-partner-applications" as Route },
 	{ label: "QChat", href: "/sales/messages" as Route },

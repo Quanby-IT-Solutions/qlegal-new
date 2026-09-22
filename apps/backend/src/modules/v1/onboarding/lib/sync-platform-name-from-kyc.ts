@@ -19,15 +19,32 @@ import {
 } from "@/services/hyperverge/hyperverge-kyc-ocr"
 import { db } from "@/common/database/database.client"
 
+import { isHypervergeTxnPermanentlySkippedByHvId } from "./hyperverge-txn-not-found"
+
 const log = new Logger("SyncPlatformNameFromKyc")
 
 const sleep = sleepMs
+
+export type SyncPlatformNameResult = {
+	saved: boolean
+	displayName: string | null
+	transactionNotFound?: boolean
+}
+
+type ResolvedLegalNameFromLogs = {
+	legalName: LegalNameFromOcr | null
+	transactionNotFound?: boolean
+}
 
 async function resolveLegalNameFromLogs(
 	kycLogs: HypervergeKycLogsService,
 	hvTransactionId: string,
 	userId: string
-): Promise<LegalNameFromOcr | null> {
+): Promise<ResolvedLegalNameFromLogs> {
+	if (await isHypervergeTxnPermanentlySkippedByHvId(hvTransactionId)) {
+		return { legalName: null, transactionNotFound: true }
+	}
+
 	let lastHadOcr = false
 
 	for (const [attempt, delay] of HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS.entries()) {
@@ -45,21 +62,21 @@ async function resolveLegalNameFromLogs(
 						`PLATFORM_NAME_OCR_READY_AFTER_RETRY userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}`
 					)
 				}
-				return legalName
+				return { legalName }
 			}
 
 			if (lastHadOcr) {
 				log.warn(
 					`PLATFORM_NAME_NOT_IN_OCR userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}`
 				)
-				return null
+				return { legalName: null }
 			}
 		} catch (error) {
 			if (error instanceof HypervergeTransactionNotFoundError) {
 				log.warn(
 					`PLATFORM_NAME_TRANSACTION_NOT_FOUND userId=${userId} transactionId=${hvTransactionId}`
 				)
-				return null
+				return { legalName: null, transactionNotFound: true }
 			}
 			log.warn(
 				`PLATFORM_NAME_LOGS_ATTEMPT_FAILED userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}: ${error instanceof Error ? error.message : String(error)}`
@@ -68,7 +85,7 @@ async function resolveLegalNameFromLogs(
 	}
 
 	log.warn(`PLATFORM_NAME_NO_OCR userId=${userId} transactionId=${hvTransactionId}`)
-	return null
+	return { legalName: null }
 }
 
 function namesMatch(previous: string, next: string): boolean {
@@ -86,9 +103,13 @@ export async function syncPlatformNameFromKyc(
 	kycLogs: HypervergeKycLogsService,
 	userId: string,
 	hvTransactionId: string
-): Promise<{ saved: boolean; displayName: string | null }> {
+): Promise<SyncPlatformNameResult> {
 	try {
-		const legalName = await resolveLegalNameFromLogs(kycLogs, hvTransactionId, userId)
+		const resolved = await resolveLegalNameFromLogs(kycLogs, hvTransactionId, userId)
+		if (resolved.transactionNotFound) {
+			return { saved: false, displayName: null, transactionNotFound: true }
+		}
+		const legalName = resolved.legalName
 		if (!legalName) {
 			return { saved: false, displayName: null }
 		}

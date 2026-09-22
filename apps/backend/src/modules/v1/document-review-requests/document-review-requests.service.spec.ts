@@ -35,11 +35,15 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(listFn).toContain('ctx.activeContext === "firm"')
 		expect(listFn).toContain("inFirmContext")
 		expect(listFn).toContain("canBrowseOpenPool")
-		expect(listFn).toContain("ownedWorkspaceFilter")
 		expect(listFn).toContain("ownedVisibility")
-		// Firm owned: exact workspace. Personal owned: no viewer personal-id equality.
+		expect(listFn).toContain("clientOwned")
+		expect(listFn).toContain("ownedWorkspaceFilter")
+		// Firm owned: exact workspace via ownedWorkspaceFilter; personal owned: clientUserId only.
 		expect(listFn).toMatch(
 			/ctx\.activeSubOrgId && ctx\.activeContext === "firm"\s*\?\s*eq\(documentReviewRequests\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/
+		)
+		expect(listFn).toMatch(
+			/ownedWorkspaceFilter\s*\?\s*and\(eq\(documentReviewRequests\.clientUserId,\s*ctx\.userId\),\s*ownedWorkspaceFilter\)/
 		)
 		expect(listFn).toContain("isVisibleInPersonalWorkspace")
 		expect(listFn).toContain('ctx.activeContext !== "firm"')
