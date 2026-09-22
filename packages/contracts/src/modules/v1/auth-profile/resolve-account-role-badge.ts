@@ -25,7 +25,7 @@ function isCommissionBlockedForBadge(input: {
 	}
 
 	const raw = input.commissionValidUntil
-	if (raw == null || raw === "") return false
+	if (raw === null || raw === undefined || raw === "") return false
 	const end = raw instanceof Date ? raw : new Date(raw)
 	if (Number.isNaN(end.getTime())) return false
 	const now = input.now ?? new Date()
