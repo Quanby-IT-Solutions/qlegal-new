@@ -455,4 +455,36 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.getByRole("button", { name: "Accept Change" })).toBeVisible()
 		expect(screen.getByRole("button", { name: "Deny Change" })).toBeVisible()
 	})
+
+	it("shows consultation duration on appointment details", () => {
+		appointmentData = {
+			...appointmentFixture,
+			title: "Consultation",
+			appointmentPurpose: "consultation",
+			status: "confirmed",
+			durationMinutes: 60,
+			documentsCount: 0,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByText("Duration")).toBeVisible()
+		expect(screen.getByText("1 hour")).toBeVisible()
+	})
+
+	it("shows 30 minutes for shorter consultation appointments", () => {
+		appointmentData = {
+			...appointmentFixture,
+			title: "Consultation",
+			appointmentPurpose: "consultation",
+			status: "confirmed",
+			durationMinutes: 30,
+			documentsCount: 0,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByText("Duration")).toBeVisible()
+		expect(screen.getByText("30 minutes")).toBeVisible()
+	})
 })

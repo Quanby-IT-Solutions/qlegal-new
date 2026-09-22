@@ -373,16 +373,60 @@ export function setSampleDayFullyUnavailable(
 	}
 }
 
-/** Restore a day to the sample weekday availability template. */
-export function restoreSampleDayAvailability(
+/** Restore a day to default Mon–Fri 09:00–17:00 (weekends empty). */
+export function restoreDefaultBusinessDayAvailability(
 	schedule: EnpSampleWeekSchedule,
 	dateKey: string
 ): EnpSampleWeekSchedule {
 	const weekday = weekdayFromDateKey(dateKey)
+	const times =
+		weekday === 0 || weekday === 6
+			? []
+			: Array.from({ length: 16 }, (_, i) => {
+					const total = 9 * 60 + i * 30
+					const hours = Math.floor(total / 60)
+					const minutes = total % 60
+					return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`
+				})
 	return {
 		...schedule,
-		[dateKey]: buildDaySlotTemplate(sampleAvailableTimesForWeekday(weekday)),
+		[dateKey]: buildDaySlotTemplate(times),
 	}
+}
+
+/** Convert API availability days → local week schedule grid. */
+export function scheduleFromAvailabilityDays(
+	days: Record<string, string[]>
+): EnpSampleWeekSchedule {
+	const schedule: EnpSampleWeekSchedule = {}
+	for (const [dateKey, times] of Object.entries(days)) {
+		schedule[dateKey] = buildDaySlotTemplate(times)
+	}
+	return schedule
+}
+
+/** Extract available HH:mm times for the given date keys from a local schedule. */
+export function availabilityDaysFromSchedule(
+	schedule: EnpSampleWeekSchedule,
+	dateKeys: string[]
+): Record<string, string[]> {
+	const days: Record<string, string[]> = {}
+	for (const dateKey of dateKeys) {
+		days[dateKey] = getAvailableSlotsForDate(schedule, dateKey).map(slot => slot.time)
+	}
+	return days
+}
+
+/** Merge API days into an existing schedule without wiping prior edits outside the window. */
+export function ensureAvailabilityDaysInSchedule(
+	schedule: EnpSampleWeekSchedule,
+	days: Record<string, string[]>
+): EnpSampleWeekSchedule {
+	const next = { ...schedule }
+	for (const [dateKey, times] of Object.entries(days)) {
+		next[dateKey] = buildDaySlotTemplate(times)
+	}
+	return next
 }
 
 export function countAvailableSlots(schedule: EnpSampleWeekSchedule): number {

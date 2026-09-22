@@ -9,6 +9,8 @@ import { toast } from "sonner"
 
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
+	isConsultationDurationMinutes,
+	type ConsultationDurationMinutes,
 	type DocumentUploadLimitMb,
 	type NotaryDirectoryEntry,
 	type UserProfile,
@@ -37,6 +39,10 @@ import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
+import {
+	ConsultationDurationPicker,
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
+} from "./consultation-duration-picker"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import { FirmEnpScheduleSlots } from "./firm-enp-schedule-slots"
 import { NotaryPickerStep } from "./notary-picker-step"
@@ -61,6 +67,8 @@ interface PrincipalUploadDocumentFormProps {
 	initialScheduledAtIso?: string | null
 	/** Find a Notary booking — lock to consultation + remote (REN). */
 	lockConsultationRen?: boolean
+	/** Prefill consultation length (minutes) from Find a Notary. */
+	initialDurationMinutes?: number | null
 }
 
 function SectionHeading({
@@ -93,6 +101,7 @@ export function PrincipalUploadDocumentForm({
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
+	initialDurationMinutes = null,
 }: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
 	const { currentTour, isNextStepVisible, closeNextStep } = useNextStep()
@@ -104,6 +113,13 @@ export function PrincipalUploadDocumentForm({
 	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(() =>
 		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
 	)
+	const [consultationDurationMinutes, setConsultationDurationMinutes] =
+		React.useState<ConsultationDurationMinutes>(() =>
+			typeof initialDurationMinutes === "number" &&
+			isConsultationDurationMinutes(initialDurationMinutes)
+				? initialDurationMinutes
+				: DEFAULT_CONSULTATION_DURATION_MINUTES
+		)
 
 	const targetEnpId = lockedEnp?.id ?? notary?.id ?? null
 	const requiresNotaryPick = isFirmClient && !lockedEnp
@@ -114,6 +130,15 @@ export function PrincipalUploadDocumentForm({
 		const next = initialScheduledAtIso?.trim() || null
 		setScheduledSlotIso(next)
 	}, [initialScheduledAtIso, lockedEnp?.id])
+
+	React.useEffect(() => {
+		if (
+			typeof initialDurationMinutes === "number" &&
+			isConsultationDurationMinutes(initialDurationMinutes)
+		) {
+			setConsultationDurationMinutes(initialDurationMinutes)
+		}
+	}, [initialDurationMinutes])
 
 	React.useEffect(() => {
 		if (lockedEnp) return
@@ -262,6 +287,9 @@ export function PrincipalUploadDocumentForm({
 					displayName: doc.displayName,
 				})),
 				proposedSlots: scheduledSlotIso ? [scheduledSlotIso] : [],
+				...(appointmentPurpose === "consultation"
+					? { durationMinutes: consultationDurationMinutes }
+					: {}),
 				...(uploadLimitPaymentIntentId ? { uploadLimitPaymentIntentId } : {}),
 			})
 			// Close immediately after create resolves — do not wait on navigation compile.
@@ -359,6 +387,13 @@ export function PrincipalUploadDocumentForm({
 					recordingHighlighted={highlightRecording}
 					recordingCheckboxRef={recordingCheckboxRef}
 				/>
+
+				{isConsultation ? (
+					<ConsultationDurationPicker
+						value={consultationDurationMinutes}
+						onChange={setConsultationDurationMinutes}
+					/>
+				) : null}
 
 				<section className="space-y-3">
 					<SectionHeading

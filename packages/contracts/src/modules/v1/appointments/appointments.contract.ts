@@ -42,6 +42,8 @@ import {
 	ListAppointmentsInputSchema,
 	ListEnpOpenSlotsInputSchema,
 	ListEnpOpenSlotsResultSchema,
+	GetMyEnpAvailabilityInputSchema,
+	GetMyEnpAvailabilityResultSchema,
 	ListPendingPrincipalIenQuicksignResponseSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingPaymentBrandsSchema,
@@ -57,6 +59,8 @@ import {
 	SigningScreenShareStatusSchema,
 	UpdateAppointmentStatusSchema,
 	UpdateMeetingDocumentFeeInputSchema,
+	UpdateMyEnpAvailabilityResultSchema,
+	UpdateMyEnpAvailabilitySchema,
 	VisaSrcCheckoutInputSchema,
 	VisaSrcCheckoutResultSchema,
 	VisaSrcCompleteValidationInputSchema,
@@ -91,6 +95,26 @@ export const appointmentsContract = {
 		})
 		.input(ListEnpOpenSlotsInputSchema)
 		.output(ListEnpOpenSlotsResultSchema),
+
+	getMyEnpAvailability: oc
+		.route({
+			method: "GET",
+			path: "/appointments/my-enp-availability",
+			summary: "Get the signed-in ENP open availability for a date range",
+			tags: ["Appointments"],
+		})
+		.input(GetMyEnpAvailabilityInputSchema)
+		.output(GetMyEnpAvailabilityResultSchema),
+
+	updateMyEnpAvailability: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/my-enp-availability",
+			summary: "Save open availability days for the signed-in ENP",
+			tags: ["Appointments"],
+		})
+		.input(UpdateMyEnpAvailabilitySchema)
+		.output(UpdateMyEnpAvailabilityResultSchema),
 
 	resolveBookingInvite: oc
 		.route({

@@ -25,6 +25,8 @@ describe("AppointmentsController source contract", () => {
 		expect(source).toContain(
 			"this.service.listEnpOpenSlots(resolveQlegalContext(context, session, req), input)"
 		)
+		expect(source).toContain("async getMyEnpAvailability(@Req() req: Request, @Session() session: UserSession)")
+		expect(source).toContain("async updateMyEnpAvailability(@Req() req: Request, @Session() session: UserSession)")
 		expect(source).toContain(
 			"const qlegal = readQlegal(context) ?? req?.qlegalSessionContext ?? null"
 		)

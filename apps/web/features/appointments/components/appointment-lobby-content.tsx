@@ -600,6 +600,8 @@ export function AppointmentLobbyContent({
 			!renOutsideStartWindow &&
 			(isEnpForAppointment ||
 				(isClientForAppointment && meetingApt?.status === "in_session" && meetingApt.canRejoin)))
+	const isConsultation =
+		(meetingApt?.appointmentPurpose ?? "notarization") === "consultation"
 	const enterButtonLabel = busy
 		? "Preparing meeting…"
 		: isEnaHost && meetingApt?.status === "confirmed"
@@ -607,8 +609,12 @@ export function AppointmentLobbyContent({
 			: isEnaHost && meetingApt?.status === "in_session"
 				? "Enter hearing"
 				: isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing
-					? "Start REN"
-					: "Enter REN"
+					? isConsultation
+						? "Start Consultation"
+						: "Start REN"
+					: isConsultation
+						? "Enter Consultation"
+						: "Enter REN"
 	const attestationGateActive =
 		Boolean(meetingApt) &&
 		!isCommissionHearing &&

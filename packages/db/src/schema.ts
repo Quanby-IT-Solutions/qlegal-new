@@ -1534,6 +1534,14 @@ export const enpProfiles = createTable(
 	courseCompletedAt: t.timestamp("course_completed_at"),
 	/** When the ENP acknowledged the QLegal Supplement before their first Qredit purchase. */
 	tokenPurchaseSupplementAcknowledgedAt: t.timestamp("token_purchase_supplement_acknowledged_at"),
+	/**
+	 * Bookable open times by local date (`YYYY-MM-DD` → `HH:mm` strings, 30-min steps).
+	 * Null = never configured (clients see default Mon–Fri 09:00–17:00).
+	 * Empty array for a date = whole day unavailable.
+	 */
+	openAvailabilityJson: t
+		.jsonb("open_availability_json")
+		.$type<Record<string, string[]> | null>(),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }),

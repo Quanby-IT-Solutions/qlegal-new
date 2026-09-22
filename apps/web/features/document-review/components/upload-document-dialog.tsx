@@ -29,6 +29,8 @@ interface UploadDocumentDialogProps {
 	initialScheduledAtIso?: string | null
 	/** Find a Notary booking — lock to consultation + remote (REN). */
 	lockConsultationRen?: boolean
+	/** Prefill consultation length from Find a Notary (minutes). */
+	initialDurationMinutes?: number | null
 }
 
 const MARKETPLACE_TRUST_POINTS = [
@@ -56,6 +58,7 @@ export function UploadDocumentDialog({
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
+	initialDurationMinutes = null,
 }: UploadDocumentDialogProps) {
 	if (guestMode) {
 		return (
@@ -67,6 +70,7 @@ export function UploadDocumentDialog({
 				lockedEnp={null}
 				initialScheduledAtIso={null}
 				lockConsultationRen={false}
+				initialDurationMinutes={null}
 				trustPoints={MARKETPLACE_TRUST_POINTS}
 			/>
 		)
@@ -79,6 +83,7 @@ export function UploadDocumentDialog({
 			lockedEnp={lockedEnp}
 			initialScheduledAtIso={initialScheduledAtIso}
 			lockConsultationRen={lockConsultationRen}
+			initialDurationMinutes={initialDurationMinutes}
 		/>
 	)
 }
@@ -89,9 +94,15 @@ function AuthenticatedUploadDocumentDialog({
 	lockedEnp,
 	initialScheduledAtIso,
 	lockConsultationRen,
+	initialDurationMinutes,
 }: Pick<
 	UploadDocumentDialogProps,
-	"open" | "onOpenChange" | "lockedEnp" | "initialScheduledAtIso" | "lockConsultationRen"
+	| "open"
+	| "onOpenChange"
+	| "lockedEnp"
+	| "initialScheduledAtIso"
+	| "lockConsultationRen"
+	| "initialDurationMinutes"
 >) {
 	const profileQ = useAuthProfileMeQuery()
 	const isFirmClient = Boolean(profileQ.data?.firmBranding)
@@ -109,6 +120,7 @@ function AuthenticatedUploadDocumentDialog({
 			lockedEnp={lockedEnp}
 			initialScheduledAtIso={initialScheduledAtIso}
 			lockConsultationRen={lockConsultationRen}
+			initialDurationMinutes={initialDurationMinutes}
 			trustPoints={trustPoints}
 		/>
 	)
@@ -122,6 +134,7 @@ function UploadDocumentDialogShell({
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
+	initialDurationMinutes = null,
 	trustPoints,
 }: UploadDocumentDialogProps & {
 	isFirmClient: boolean
@@ -195,6 +208,7 @@ function UploadDocumentDialogShell({
 							lockedEnp={lockedEnp}
 							initialScheduledAtIso={initialScheduledAtIso}
 							lockConsultationRen={lockConsultationRen}
+							initialDurationMinutes={initialDurationMinutes}
 							onCancel={() => onOpenChange(false)}
 							onSubmitted={() => onOpenChange(false)}
 						/>
