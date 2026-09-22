@@ -88,12 +88,35 @@ class QPageBackdrop extends StatelessWidget {
   /// The ornament for this particular screen. Empty draws the waves alone.
   final List<QMotifPlacement> motifs;
 
-  /// How strongly the wave bands read against the page.
+  /// How strongly the wave bands read against the **light** page.
   ///
   /// The SVG is authored at its intended weight, so this stays at full strength; it exists
   /// as a named constant rather than a bare `1.0` so the intent is legible next to
   /// [_motifOpacity], which is very much not full strength.
   static const double _waveOpacity = 1;
+
+  /// The same bands on the **dark** page (`WN-008`'s warning, made real).
+  ///
+  /// `onboarding-waves.svg` is authored in fixed near-white lavenders (`#EFE9F7` to
+  /// `#F6F2FC`), chosen as a contrast budget *against the light lavender page*. Dark mode
+  /// flips the page and the text but cannot flip a baked-in asset, so at full strength the
+  /// shapes stayed near-white: opaque blobs over the headline, and a pale band under the
+  /// reassurance footer where `onSurfaceMuted` #CDBEDB then measured **1.59:1**.
+  ///
+  /// Fading rather than recolouring, because these shapes convey nothing — the same reason
+  /// [_motifOpacity] sits far below any contrast floor. Composited over
+  /// `AppDarkColors.surface` #2C0D46, the lightest tint costs the *weaker* of the two dark
+  /// foregrounds this much:
+  ///
+  ///     alpha   page      onSurfaceMuted   onSurface
+  ///     0.10    #402458     7.44:1          11.72:1
+  ///     0.20    #543B6A     5.42:1           8.54:1
+  ///     0.255   --          4.50:1          --          <- the floor
+  ///     1.00    #F6F2FC     1.59:1           1.01:1      <- what shipped
+  ///
+  /// 0.10 keeps the composition legible as texture with 2.6x headroom to that cliff.
+  /// **Light mode is untouched**, so the tint ratios the asset header pins still hold.
+  static const double _waveOpacityDark = 0.10;
 
   /// How strongly a motif reads against the page.
   ///
@@ -116,7 +139,9 @@ class QPageBackdrop extends StatelessWidget {
                 fit: StackFit.expand,
                 children: <Widget>[
                   Opacity(
-                    opacity: _waveOpacity,
+                    opacity: theme.brightness == Brightness.dark
+                        ? _waveOpacityDark
+                        : _waveOpacity,
                     child: SvgPicture.asset(
                       BrandAssets.onboardingWaves,
                       // Cover, so the bands keep their shape on a tall or a short screen
