@@ -9,6 +9,7 @@ export const LANDING_BRAND = {
 	logoAlt: "Quanby Legal",
 	portalLabel: {
 		enp: "ENP Portal",
+		lawyer: "Lawyer Portal",
 		client: "Client Portal",
 	},
 	colors: {

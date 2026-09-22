@@ -57,6 +57,10 @@ import {
 	buildSampleEndedAppointments,
 	mergeSampleEndedAppointments,
 } from "@/features/notary-directory/lib/sample-ended-sessions"
+import {
+	isConsultationOnlyPurpose,
+	isLawyerAccount,
+} from "@/features/profile/lib/account-role-badge"
 import { env } from "@/env"
 
 import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
@@ -185,6 +189,8 @@ export function AppointmentsContent() {
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isClientView = profile?.role !== "enp"
+	const consultationsOnly = isLawyerAccount(profile)
+	const commissionBlocked = isEnpCommissionBlocked(profile) && !consultationsOnly
 	const isMobile = useIsMobile()
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const updateStatus = useAppointmentStatusMutation()
@@ -209,7 +215,6 @@ export function AppointmentsContent() {
 	const [enpEndedDialogOpen, setEnpEndedDialogOpen] = React.useState(false)
 	const [commissionGateContext, setCommissionGateContext] =
 		React.useState<EnpCommissionGateContext>("generic")
-	const commissionBlocked = isEnpCommissionBlocked(profile)
 	const requestedCalendarDate = React.useMemo(
 		() => parseCalendarDateParam(searchParams.get("date")),
 		[searchParams]
@@ -240,9 +245,13 @@ export function AppointmentsContent() {
 	}, [isClientView, directoryQuery.data])
 	const appointments: Appointment[] = React.useMemo(() => {
 		const real = appointmentsForSessionList(listResponse?.items ?? [])
-		if (!isClientView) return real
-		return mergeSampleEndedAppointments(real, sampleEndedAppointments)
-	}, [isClientView, listResponse?.items, sampleEndedAppointments])
+		const scoped =
+			consultationsOnly && !isClientView
+				? real.filter(a => isConsultationOnlyPurpose(a.appointmentPurpose))
+				: real
+		if (!isClientView) return scoped
+		return mergeSampleEndedAppointments(scoped, sampleEndedAppointments)
+	}, [isClientView, consultationsOnly, listResponse?.items, sampleEndedAppointments])
 	const meta = listResponse?.meta
 	const pendingCancellationFee = listResponse?.pendingCancellationFee
 

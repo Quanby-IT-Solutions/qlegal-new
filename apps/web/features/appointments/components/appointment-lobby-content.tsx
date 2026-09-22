@@ -216,7 +216,6 @@ export function AppointmentLobbyContent({
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
 	const [meetErr, setMeetErr] = React.useState<string | null>(null)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
-	const commissionBlocked = isEnpCommissionBlocked(profile)
 	const [lobbyCheck, setLobbyCheck] = React.useState<LobbyCheckResult | null>(null)
 	const [lobbyCheckPending, setLobbyCheckPending] = React.useState(isGuestInvite)
 	const [lobbyCheckErr, setLobbyCheckErr] = React.useState<string | null>(null)
@@ -601,6 +600,7 @@ export function AppointmentLobbyContent({
 			(isEnpForAppointment ||
 				(isClientForAppointment && meetingApt?.status === "in_session" && meetingApt.canRejoin)))
 	const isConsultation = (meetingApt?.appointmentPurpose ?? "notarization") === "consultation"
+	const commissionBlocked = isEnpCommissionBlocked(profile) && !isConsultation
 	const enterButtonLabel = busy
 		? "Preparing meeting…"
 		: isEnaHost && meetingApt?.status === "confirmed"
@@ -617,6 +617,7 @@ export function AppointmentLobbyContent({
 	const attestationGateActive =
 		Boolean(meetingApt) &&
 		!isCommissionHearing &&
+		!isConsultation &&
 		renSessionAttestationRequired(meetingApt!) &&
 		roleNeedsRenAttestation({
 			role: lobbyAttestationRole,
@@ -624,7 +625,10 @@ export function AppointmentLobbyContent({
 		})
 	const attestationOk = !attestationGateActive || attestationAcknowledged
 	const enpTemplateMissing =
-		isEnpForAppointment && !isCommissionHearing && templateReadiness?.ready === false
+		isEnpForAppointment &&
+		!isCommissionHearing &&
+		!isConsultation &&
+		templateReadiness?.ready === false
 
 	const enterBlockedReason = !identityOk
 		? "Complete today's liveness check on your Profile before entering this session."
@@ -637,7 +641,9 @@ export function AppointmentLobbyContent({
 					: hearingOutsideStartWindow
 						? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
 						: renOutsideStartWindow
-							? "This meeting is not open yet. Start activates shortly before the scheduled signing time."
+							? isConsultation
+								? "This consultation's scheduled window has ended. Reschedule to continue."
+								: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
 							: isGuestInvite && !guestPrejoinReady
 								? "Complete the guest pre-join checks before entering this session."
 								: isEnpForAppointment && commissionBlocked && !isCommissionHearing

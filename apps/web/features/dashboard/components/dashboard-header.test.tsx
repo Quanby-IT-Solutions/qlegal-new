@@ -57,6 +57,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: false,
+		accountRoleBadge: "client",
 		ibpDate: null,
 		ibpNumber: null,
 		id: "user-1",
@@ -128,6 +129,7 @@ describe("DashboardHeader", () => {
 			<DashboardHeader
 				initialProfile={profile({
 					role: "enp",
+					accountRoleBadge: "lawyer",
 					hasEnpProfile: true,
 					name: "Clarence Vega",
 				})}

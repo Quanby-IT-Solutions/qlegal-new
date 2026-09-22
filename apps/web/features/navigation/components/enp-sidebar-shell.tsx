@@ -73,6 +73,9 @@ import {
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
 import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
+import {
+	isLawyerAccount,
+} from "@/features/profile/lib/account-role-badge"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 interface EnpSidebarShellProps {
@@ -100,6 +103,16 @@ const enpNavGroups = [
 		hrefs: ["/appointments", "/recordings", "/registry", "/enb-access", "/legal-templates"],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
+	{ label: "Tools", hrefs: ["/messages"] },
+] as const
+
+/** Lawyer portal: consultations only — hide notarial book / ENB tools. */
+const lawyerNavGroups = [
+	{ label: "Overview", hrefs: ["/dashboard"] },
+	{
+		label: "Work",
+		hrefs: ["/appointments", "/recordings", "/legal-templates"],
+	},
 	{ label: "Tools", hrefs: ["/messages"] },
 ] as const
 
@@ -180,9 +193,11 @@ function EnpNavLink({
 function EnpSidebarNav({
 	unreadMsgCount,
 	appointmentsEnabled,
+	consultationsOnly = false,
 }: {
 	unreadMsgCount: number
 	appointmentsEnabled: boolean
+	consultationsOnly?: boolean
 }) {
 	const pathname = usePathname()
 	const { setOpenMobile, isMobile } = useSidebar()
@@ -191,9 +206,11 @@ function EnpSidebarNav({
 		if (isMobile) setOpenMobile(false)
 	}, [isMobile, setOpenMobile])
 
+	const navGroups = consultationsOnly ? lawyerNavGroups : enpNavGroups
+
 	return (
 		<>
-			{enpNavGroups.map((group, index) => {
+			{navGroups.map((group, index) => {
 				const items = group.hrefs
 					.map(href => enpNavItemsByHref.get(href as Route))
 					.filter((item): item is NavItem => item !== undefined)
@@ -321,6 +338,10 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 	const fullBleedContent = isMessagesPath(pathname)
+	const consultationsOnly = isLawyerAccount(profile)
+	const portalLabel = consultationsOnly
+		? LANDING_BRAND.portalLabel.lawyer
+		: LANDING_BRAND.portalLabel.enp
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
@@ -349,7 +370,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
 						<SidebarBrandLink
 							href={"/dashboard" as Route}
-							portalLabel={LANDING_BRAND.portalLabel.enp}
+							portalLabel={portalLabel}
 							brandName={profile?.firmBranding?.name}
 							logoUrl={profile?.firmBranding?.logoUrl}
 						/>
@@ -359,6 +380,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 						<EnpSidebarNav
 							unreadMsgCount={unreadMsgCount}
 							appointmentsEnabled={profile?.appointmentsModuleEnabled === true}
+							consultationsOnly={consultationsOnly}
 						/>
 					</SidebarContent>
 

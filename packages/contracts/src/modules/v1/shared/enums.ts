@@ -109,6 +109,17 @@ export const UserRoleEnum = z.enum([
 
 export type UserRole = z.infer<typeof UserRoleEnum>
 
+/**
+ * Public account badge (Client / Lawyer / ENP). Separate from API `role`.
+ *
+ * - `client` — no ENP application started
+ * - `lawyer` — applied as ENP but cannot notarize (missing Roll/NPN or blocked/expired commission)
+ * - `enp` — applied as ENP with Roll + NPN and a non-blocked commission window
+ */
+export const AccountRoleBadgeEnum = z.enum(["client", "lawyer", "enp"])
+
+export type AccountRoleBadge = z.infer<typeof AccountRoleBadgeEnum>
+
 export const OnboardingStepEnum = z.enum([
 	"profile",
 	"client_profile",

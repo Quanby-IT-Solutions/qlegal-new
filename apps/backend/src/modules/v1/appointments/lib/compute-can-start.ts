@@ -5,12 +5,18 @@ export function computeCanStart(args: {
 	durationMinutes: number
 	now: Date
 	leadMinutes: number
+	/** Consultation can start any time after confirm until the scheduled window ends. */
+	appointmentPurpose?: "notarization" | "consultation" | null
 }): boolean {
 	if (args.status !== "confirmed") return false
-	const startMs = args.scheduledAt.getTime() - args.leadMinutes * 60_000
 	const endMs = args.scheduledAt.getTime() + args.durationMinutes * 60_000
 	const t = args.now.getTime()
-	return t >= startMs && t < endMs
+	if (t >= endMs) return false
+	if ((args.appointmentPurpose ?? "notarization") === "consultation") {
+		return true
+	}
+	const startMs = args.scheduledAt.getTime() - args.leadMinutes * 60_000
+	return t >= startMs
 }
 
 /** Earliest time ENP may start (scheduledAt − lead). */
@@ -23,14 +29,21 @@ export function formatRenMeetingStartBlockedMessage(args: {
 	durationMinutes: number
 	now: Date
 	leadMinutes: number
+	appointmentPurpose?: "notarization" | "consultation" | null
 }): string {
-	const opensAt = meetingStartWindowOpensAt(args.scheduledAt, args.leadMinutes)
 	const closesAt = new Date(args.scheduledAt.getTime() + args.durationMinutes * 60_000)
 	const label = (d: Date) =>
 		d.toLocaleString(undefined, {
 			dateStyle: "medium",
 			timeStyle: "short",
 		})
+	if ((args.appointmentPurpose ?? "notarization") === "consultation") {
+		if (args.now.getTime() >= closesAt.getTime()) {
+			return `This consultation’s scheduled window ended at ${label(closesAt)}. Reschedule to continue.`
+		}
+		return "This consultation is outside its scheduled window."
+	}
+	const opensAt = meetingStartWindowOpensAt(args.scheduledAt, args.leadMinutes)
 	if (args.now.getTime() < opensAt.getTime()) {
 		return `This meeting opens at ${label(opensAt)}. You can start shortly before the scheduled signing time.`
 	}

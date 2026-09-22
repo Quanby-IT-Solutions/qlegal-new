@@ -27,6 +27,11 @@ import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 import {
+	accountRoleBadgeLabel,
+	isLawyerAccount,
+	resolveProfileAccountRoleBadge,
+} from "@/features/profile/lib/account-role-badge"
+import {
 	getNotarialFormFieldErrors,
 	NOTARIAL_FIELD_DOM_IDS,
 } from "@/features/profile/lib/validate-notarial-credentials"
@@ -40,25 +45,34 @@ import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { EnpProfileHero } from "./enp-profile-hero"
 import { EnpReviewsCard } from "./enp-reviews-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
+import { LawyerProfileBento } from "./lawyer-profile-bento"
+import { LawyerUnlockEnpCta } from "./lawyer-unlock-enp-cta"
 import { NotarialCredentialField } from "./notarial-credential-field"
 import { ProfileDatePicker } from "./profile-date-picker"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
-function roleDisplayLabel(role: string): string {
-	switch (role) {
-		case "enp":
-			return "ENP"
-		case "client":
-			return "Principal"
-		case "admin":
-			return "Platform admin"
-		case "sub_org_admin":
-			return "Organization admin"
-		default:
-			return role
+function roleDisplayLabel(profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">): string {
+	if (
+		profile.role === "admin" ||
+		profile.role === "super_admin" ||
+		profile.role === "sub_org_admin" ||
+		profile.role === "secretary" ||
+		profile.role === "warehouse" ||
+		profile.role === "accounting" ||
+		profile.role === "sales"
+	) {
+		switch (profile.role) {
+			case "admin":
+				return "Platform admin"
+			case "sub_org_admin":
+				return "Organization admin"
+			default:
+				return profile.role
+		}
 	}
+	return accountRoleBadgeLabel(resolveProfileAccountRoleBadge(profile))
 }
 
 function ReadOnlyField({ label, value, id }: { label: string; value: string; id?: string }) {
@@ -429,13 +443,15 @@ export function ProfilePageContent({
 	}
 
 	const isEnp = profile.role === "enp"
+	const isLawyer = isLawyerAccount(profile)
 	const isClient = profile.role === "client"
 	const isEnpLike =
 		profile.role === "enp" ||
 		profile.role === "admin" ||
 		profile.role === "super_admin" ||
-		profile.role === "sub_org_admin"
-	const showPersonalAddress = isClient || isEnp
+		profile.role === "sub_org_admin" ||
+		isLawyer
+	const showPersonalAddress = isClient || isEnp || isLawyer
 
 	const accountTypeCard = (
 		<Card
@@ -451,7 +467,7 @@ export function ProfilePageContent({
 						<div className="space-y-2">
 							<p className="text-muted-foreground text-xs font-medium">Role</p>
 							<Badge variant="secondary" className="h-7 px-3 text-sm font-semibold">
-								{roleDisplayLabel(profile.role)}
+								{roleDisplayLabel(profile)}
 							</Badge>
 						</div>
 						{profile.subOrgName ? (
@@ -469,7 +485,7 @@ export function ProfilePageContent({
 					</>
 				) : (
 					<>
-						<ReadOnlyField label="Role" value={roleDisplayLabel(profile.role)} />
+						<ReadOnlyField label="Role" value={roleDisplayLabel(profile)} />
 						{isClient && (profile.firmBranding?.name || profile.subOrgName) ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs font-medium">Organization</p>
@@ -921,6 +937,40 @@ export function ProfilePageContent({
 			</TooltipProvider>
 		</div>
 	) : null
+
+	if (isLawyer) {
+		return (
+			<LawyerProfileBento
+				profile={profile}
+				upgradeCta={
+					<LawyerUnlockEnpCta profile={profile} onStartEditing={openNotarialCredentials} />
+				}
+				identityCard={
+					<div className="flex h-full flex-col gap-4">
+						<IdentityVerificationCard
+							profile={profile}
+							onRefetch={refetchProfile}
+							className="flex h-full flex-col"
+						/>
+						{profile.dailyLivenessRequired ? (
+							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
+						) : null}
+					</div>
+				}
+				scheduleCard={
+					<EnpAvailabilityCalendarCard
+						title="Consultation schedule"
+						description="Open times appear on Find a Lawyer. Block days you're unavailable for consultations."
+					/>
+				}
+				personalInformationCard={personalInformationCard}
+				credentialsCard={notarialCredentialsCard}
+				reviewsCard={
+					<EnpReviewsCard blurb="consultation reviews · filters stay in this browser session." />
+				}
+			/>
+		)
+	}
 
 	if (isEnp) {
 		return (

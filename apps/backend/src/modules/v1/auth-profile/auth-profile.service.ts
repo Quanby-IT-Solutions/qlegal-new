@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
+import { resolveAccountRoleBadge } from "@repo/contracts"
 import {
 	accounts,
 	clientProfiles,
@@ -663,6 +664,13 @@ export class AuthProfileService {
 			Number.isFinite(parsedValidity) && parsedValidity > 0 ? Math.trunc(parsedValidity) : 14
 		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
 		const hasEnpProfile = Boolean(enpRow)
+		const accountRoleBadge = resolveAccountRoleBadge({
+			hasEnpProfile,
+			rollNumber: enpRow?.rollNo ?? null,
+			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
+			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+		})
 		const lmsCertificationEnabled = isLmsCertificationPath()
 		const [
 			commissionApplicationsModuleEnabled,
@@ -710,6 +718,7 @@ export class AuthProfileService {
 				middleName: enpRow.middleName,
 				lastName: enpRow.lastName,
 				role,
+				accountRoleBadge,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
 				phone: enpRow.phoneE164 ?? null,
@@ -789,6 +798,7 @@ export class AuthProfileService {
 				middleName: clientRow.middleName,
 				lastName: clientRow.lastName,
 				role,
+				accountRoleBadge,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
 				phone: clientRow.phoneE164 ?? null,
@@ -858,6 +868,7 @@ export class AuthProfileService {
 			middleName: fallbackNameParts.middleName,
 			lastName: fallbackNameParts.lastName,
 			role,
+			accountRoleBadge,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
 			phone: null,
@@ -959,6 +970,14 @@ export class AuthProfileService {
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
+		const hasEnpProfile = Boolean(enpRow)
+		const accountRoleBadge = resolveAccountRoleBadge({
+			hasEnpProfile,
+			rollNumber: enpRow?.rollNo ?? null,
+			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
+			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+		})
 		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
 		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
 		const firmBranding =
@@ -980,9 +999,10 @@ export class AuthProfileService {
 			email: userRow.email,
 			name: userRow.name,
 			role,
+			accountRoleBadge,
 			avatarUrl: userRow.image ?? null,
 			termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
-			hasEnpProfile: Boolean(enpRow),
+			hasEnpProfile,
 			onboardingStep: deriveOnboardingStep(enpRow, clientRow),
 			identityStatus,
 			...dailyLiveness,

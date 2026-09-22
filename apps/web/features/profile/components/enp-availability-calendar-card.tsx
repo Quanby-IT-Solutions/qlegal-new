@@ -213,7 +213,16 @@ function ScheduleCalendarDayButton({
 	)
 }
 
-export function EnpAvailabilityCalendarCard({ className }: { className?: string }) {
+export function EnpAvailabilityCalendarCard({
+	className,
+	title = "Schedule & Availability",
+	description,
+}: {
+	className?: string
+	title?: string
+	/** Optional helper under the week controls / above the footer. */
+	description?: string
+}) {
 	const [weekStart, setWeekStart] = React.useState(() => new Date())
 	const [focusedDate, setFocusedDate] = React.useState(() => new Date())
 	const [calendarMonth, setCalendarMonth] = React.useState(() => new Date())
@@ -341,7 +350,7 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 		const days = availabilityDaysFromSchedule(schedule, dateKeys)
 		try {
 			await saveMutation.mutateAsync({ days })
-			toast.success("Schedule saved — clients will see these times on Find a Notary")
+			toast.success("Schedule saved — clients will see these times on Find a Lawyer")
 			setDirty(false)
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not save schedule")
@@ -368,7 +377,7 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 						className="text-primary size-4.5"
 						aria-hidden
 					/>
-					Schedule & Availability
+					{title}
 				</CardTitle>
 				<CardAction className="flex items-center gap-2">
 					{dirty ? (
@@ -694,7 +703,8 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 				<p className="text-muted-foreground mx-auto max-w-md text-center text-[0.7rem] leading-relaxed">
 					{dirty
 						? "Green = open · Rose = blocked · Amber = client booking. Press Save schedule when finished."
-						: "Tap any green or rose time to toggle it. Amber chips are real client bookings and stay locked."}
+						: (description ??
+							"Tap any green or rose time to toggle it. Amber chips are real client bookings and stay locked.")}
 				</p>
 			</CardContent>
 		</Card>

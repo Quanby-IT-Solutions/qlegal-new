@@ -881,11 +881,6 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-		if (!commission.ok) {
-			throw new ORPCError("FORBIDDEN", { message: commission.detail })
-		}
-
 		if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId))) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Firm notaries cannot claim marketplace uploads",
@@ -909,6 +904,15 @@ export class DocumentReviewRequestsService {
 		if (!openRow) {
 			throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 		}
+
+		const isConsultation = (openRow.appointmentPurpose ?? "notarization") === "consultation"
+		if (!isConsultation) {
+			const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+			if (!commission.ok) {
+				throw new ORPCError("FORBIDDEN", { message: commission.detail })
+			}
+		}
+
 		{
 			const firmId = await firmSubOrgIdForClientUser(openRow.clientUserId)
 			if (firmId && openRow.workspaceSubOrgId === firmId) {
@@ -923,7 +927,6 @@ export class DocumentReviewRequestsService {
 			.from(documentReviewRequestFiles)
 			.where(eq(documentReviewRequestFiles.reviewRequestId, id))
 		const declaredCount = Math.max(2, openRow.expectedSessionSignerCount ?? 2)
-		const isConsultation = (openRow.appointmentPurpose ?? "notarization") === "consultation"
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
 			expectedSessionSignerCount: isConsultation ? 2 : declaredCount,
@@ -1011,13 +1014,14 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-		if (!commission.ok) {
-			throw new ORPCError("FORBIDDEN", { message: commission.detail })
-		}
-
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		if (!isConsultation) {
+			const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+			if (!commission.ok) {
+				throw new ORPCError("FORBIDDEN", { message: commission.detail })
+			}
+		}
 		const resolvedDurationMinutes =
 			input.durationMinutes ??
 			(isConsultation && typeof row.quoteDurationMinutes === "number"
@@ -2841,8 +2845,11 @@ export class DocumentReviewRequestsService {
 		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 		const enpGovId = await assertGovernmentIdAllowsNotarialActs(enpUserId)
 		if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
-		const enpCommission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
-		if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		if (!isConsultation) {
+			const enpCommission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
+			if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+		}
 
 		return row
 	}
