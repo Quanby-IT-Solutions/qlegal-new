@@ -57,22 +57,25 @@ export function SessionQreditEstimateCard({
 			: 0
 
 	return (
-		<Card className={cn("border-border/80", className)}>
-			<CardHeader className="space-y-1 pb-2">
+		<Card className={cn("border-border/80 overflow-hidden", className)}>
+			<CardHeader className="space-y-1 px-3 pb-2 sm:px-4">
 				<CardTitle className="text-sm">
 					{preview.isEstimate ? "Estimated session Qredits" : "Session Qredits"}
 				</CardTitle>
-				<CardDescription className="text-xs leading-relaxed">
+				<CardDescription className="text-xs leading-relaxed break-words">
 					{signerCountLabel ??
 						`${preview.expectedSessionSignerCount} signer${preview.expectedSessionSignerCount === 1 ? "" : "s"} for this session (includes notary).`}
 					{preview.isEstimate ? " This is an estimate before the quote is finalized." : null}
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="space-y-3 text-sm">
+			<CardContent className="space-y-3 px-3 text-sm sm:px-4">
 				<ul className="space-y-1.5">
-					{preview.breakdown.map(line => (
-						<li key={line.label} className="flex items-start justify-between gap-3 text-xs">
-							<span className="text-muted-foreground">{line.label}</span>
+					{preview.breakdown.map((line, index) => (
+						<li
+							key={`${index}-${line.label}`}
+							className="flex items-start justify-between gap-3 text-xs"
+						>
+							<span className="text-muted-foreground min-w-0 break-words">{line.label}</span>
 							<span className="shrink-0 font-medium tabular-nums">
 								{formatQreditsLabel(line.tokens)}
 							</span>
@@ -89,13 +92,14 @@ export function SessionQreditEstimateCard({
 				{preview.isEstimate ? (
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{isConsultation
-							? "Consultation sessions do not include notarization, signing, or blockchain charges."
-							: "Final Qredits may change when you send the quote with signer counts per document."}
+							? "Consultation sessions charge 1 Qredit for every 30 minutes. Final total uses the actual meeting length when the session ends."
+							: "1 Qredit per signer (including you). Final total uses the signer count on the quote."}
 					</p>
 				) : (
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Based on signer counts you set when sending the quote. Additional participants cannot be
-						added during the session.
+						{isConsultation
+							? "Based on session length (1 Qredit / 30 min). Final charge uses actual meeting length when the session ends."
+							: "Based on signer counts you set when sending the quote. Additional participants cannot be added during the session."}
 					</p>
 				)}
 				<p className="text-muted-foreground text-xs">

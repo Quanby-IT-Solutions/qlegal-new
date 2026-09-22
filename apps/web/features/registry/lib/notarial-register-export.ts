@@ -1,6 +1,6 @@
 import type { UserProfile } from "@repo/contracts"
 
-import { displayEntryNumber, type RegistryAct } from "./fixtures"
+import { displayEntryNumber, formatNotCompletedReasons, type RegistryAct } from "./fixtures"
 import { formatScEntryNo } from "./sc-entry-number"
 import { scNotarialActLabel, scNotarizationMode } from "./sc-notarial-act-labels"
 
@@ -22,13 +22,17 @@ export type NotarialRegisterExportContext = {
 }
 
 const REGISTER_ASSET_PATHS = {
-	scSeal: "/registry/sc-seal.svg",
+	scSeal: "/registry/supreme-court-seal.png",
+	ensSeal: "/registry/ens-seal.png",
 	enfLogo: "/LOGO.png",
 } as const
 
+/** Bump when seal/logo assets change so blob/print HTML does not keep stale images. */
+const REGISTER_ASSET_VERSION = "3"
+
 function registerAssetUrl(origin: string, path: string): string {
 	const base = origin.replace(/\/$/, "")
-	return `${base}${path}`
+	return `${base}${path}?v=${REGISTER_ASSET_VERSION}`
 }
 
 function escapeHtml(value: string): string {
@@ -117,21 +121,7 @@ function resolveNotarizationModeColumn(act: RegistryAct): string {
 
 /** Col. 10 — reasons and circumstances for not completing the electronic notarial act. */
 function resolveIncompleteColumn(act: RegistryAct): string {
-	if (act.completionStatus === "incomplete") {
-		const reason = act.incompleteReason?.trim()
-		const circumstances = act.incompleteCircumstances?.trim()
-		if (reason && circumstances) return `${reason}. Circumstances: ${circumstances}`
-		if (reason) return reason
-		if (circumstances) return circumstances
-		return "Electronic notarial act not completed"
-	}
-	if (act.scSync === "failed" && act.scFailureReason?.trim()) {
-		return `Not completed for registry purposes: ${act.scFailureReason.trim()}`
-	}
-	if (act.pdfUploadPending) {
-		return "Not completed: notarized electronic document pending upload to ENF"
-	}
-	return "Act completed"
+	return formatNotCompletedReasons(act)
 }
 
 /** Col. 11 — inspect/copy (and CTC) requests; separate ENB transactions when fees apply. */
@@ -211,7 +201,8 @@ function buildRegisterBodyRows(acts: RegistryAct[], profile: UserProfile): strin
 	const minRows = 3
 	const rows = acts.map(act => {
 		const cells = registerRowCells(act, profile)
-		return `<tr>${cells.map(c => `<td>${c}</td>`).join("")}</tr>`
+		const voidClass = act.completionStatus === "void" ? ' class="void-entry"' : ""
+		return `<tr${voidClass}>${cells.map(c => `<td>${c}</td>`).join("")}</tr>`
 	})
 	for (let i = rows.length; i < minRows; i++) {
 		rows.push(
@@ -252,6 +243,7 @@ export function buildNotarialRegisterHtml(
 	const { pageNo, monthNo, yearNo } = footerPageMeta(acts)
 	const bodyRows = buildRegisterBodyRows(acts, profile)
 	const scSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.scSeal)
+	const ensSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.ensSeal)
 	const enfLogoUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.enfLogo)
 
 	return `<!DOCTYPE html>
@@ -293,13 +285,20 @@ export function buildNotarialRegisterHtml(
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 10px;
   }
   .title-seals .seal-img {
-    width: 44px;
-    height: 44px;
+    width: 56px;
+    height: 56px;
+    min-width: 56px;
+    min-height: 56px;
+    max-width: 56px;
+    max-height: 56px;
     object-fit: contain;
+    object-position: center;
     flex-shrink: 0;
+    display: block;
+    background: transparent;
   }
   .title-seals .title-text { flex: 1; min-width: 0; }
   .enf-logo-wrap {
@@ -365,6 +364,9 @@ export function buildNotarialRegisterHtml(
     line-height: 1.15;
     background: #f5f5f5;
   }
+  table.register tr.void-entry td {
+    background: #fff5f5;
+  }
   .auto { color: #0d6b0d; }
   .manual { color: #0a0a8a; }
   .footer {
@@ -428,7 +430,7 @@ export function buildNotarialRegisterHtml(
           <p>Electronic Notary Services</p>
           <h2>NOTARIAL REGISTER</h2>
         </div>
-        <img class="seal-img" src="${escapeHtml(scSealUrl)}" alt="Electronic Notary Services" />
+        <img class="seal-img" src="${escapeHtml(ensSealUrl)}" alt="Electronic Notary Services" />
       </div>
     </div>
     <div>

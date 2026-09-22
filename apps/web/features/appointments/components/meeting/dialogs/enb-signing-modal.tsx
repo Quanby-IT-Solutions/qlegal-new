@@ -89,7 +89,7 @@ export function EnbSigningModal({
 	onOpenChange,
 	pending,
 	signingRequestId,
-	/** Kept for call-site compatibility; ENB no longer reuses act attestation text. */
+	/** Kept for call-site compatibility; ENB no longer reuses act attestation template. */
 	attestationRequired: _attestationRequired,
 	notarizationType,
 	sessionMode: _sessionMode,

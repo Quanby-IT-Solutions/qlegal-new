@@ -69,7 +69,13 @@ interface AuthBrandShellProps {
 	children: React.ReactNode
 	footer?: React.ReactNode
 	desktopAlign?: "start" | "center"
-	formWidth?: "narrow" | "wide"
+	/** Signup needs extra width for terms; compare is for account-type cards. */
+	formWidth?: "narrow" | "wide" | "compare"
+	/**
+	 * `card` — standard sign-in / sign-up dialog chrome.
+	 * `plain` — no dialog card (e.g. account-type chooser before auth).
+	 */
+	contentVariant?: "card" | "plain"
 	/** NotarioPH by QLegal by default. Warehouse sign-in uses Quanby Legal. */
 	brand?: "notarioph" | "quanby"
 }
@@ -330,6 +336,7 @@ export function AuthBrandShell({
 	children,
 	footer,
 	formWidth = "narrow",
+	contentVariant = "card",
 	brand = "notarioph",
 }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
@@ -337,6 +344,27 @@ export function AuthBrandShell({
 		? { initial: false as const, animate: undefined }
 		: { initial: "hidden" as const, animate: "visible" as const }
 	const quanby = brand === "quanby"
+	const formColumnMaxWidth =
+		formWidth === "compare"
+			? "max-w-5xl"
+			: formWidth === "wide"
+				? "max-w-xl lg:max-w-2xl"
+				: "max-w-md"
+	const useWideGrid = formWidth === "wide" || formWidth === "compare"
+
+	const formBody = (
+		<>
+			{contentVariant === "card" ? <AuthBrandMark brand={brand} /> : null}
+
+			{React.Children.map(children, (child, index) => (
+				<div key={index} className="w-full min-w-0">
+					{child}
+				</div>
+			))}
+
+			{footer ? <div className="w-full pt-0.5">{footer}</div> : null}
+		</>
+	)
 
 	const shell = (
 		<div className="fixed inset-0 z-0 flex w-full flex-col overflow-hidden">
@@ -353,8 +381,10 @@ export function AuthBrandShell({
 						"mx-auto flex min-h-full w-full items-center justify-center",
 						"flex-col gap-4 px-4 pt-10 pb-6",
 						"sm:gap-5 sm:px-6 sm:pt-12 sm:pb-8",
-						"max-lg:max-w-lg max-lg:portrait:pt-12 max-lg:portrait:pb-10",
-						formWidth === "wide"
+						formWidth === "compare"
+							? "max-lg:max-w-5xl"
+							: "max-lg:max-w-lg max-lg:portrait:pt-12 max-lg:portrait:pb-10",
+						useWideGrid
 							? "lg:grid lg:max-w-6xl lg:grid-cols-[minmax(22rem,34rem)_minmax(0,1fr)] lg:items-center lg:gap-10 lg:px-10 lg:pt-12 lg:pb-12"
 							: "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-10 lg:pt-12 lg:pb-12",
 						"xl:gap-14",
@@ -365,33 +395,34 @@ export function AuthBrandShell({
 					<motion.div
 						className={cn(
 							"mx-auto w-full min-w-0",
-							formWidth === "wide" ? "max-w-xl lg:max-w-2xl" : "max-w-md",
+							formColumnMaxWidth,
 							"lg:mx-0 lg:justify-self-end"
 						)}
 						variants={shouldReduceMotion ? undefined : stagger}
 						{...motionProps}
 					>
-						<motion.div
-							variants={shouldReduceMotion ? undefined : fadeUp}
-							className={cn(
-								"relative rounded-2xl border border-white/25 bg-white",
-								quanby
-									? "shadow-[0_24px_70px_-20px_rgba(74,1,115,0.55)] dark:border-white/10 dark:bg-[#1d0d2e]/95 dark:shadow-[0_24px_70px_-20px_rgba(0,0,0,0.65)]"
-									: "shadow-[0_24px_70px_-20px_rgba(2,26,74,0.55)] dark:border-white/10 dark:bg-[#0a1a3d]/95 dark:shadow-[0_24px_70px_-20px_rgba(0,0,0,0.65)]"
-							)}
-						>
-							<div className="flex flex-col gap-3 p-4 sm:gap-4 sm:p-5 [@media(max-height:700px)]:gap-2.5 [@media(max-height:700px)]:p-3.5 [@media(min-height:740px)]:sm:p-6">
-								<AuthBrandMark brand={brand} />
-
-								{React.Children.map(children, (child, index) => (
-									<div key={index} className="w-full min-w-0">
-										{child}
-									</div>
-								))}
-
-								{footer ? <div className="w-full pt-0.5">{footer}</div> : null}
-							</div>
-						</motion.div>
+						{contentVariant === "plain" ? (
+							<motion.div
+								variants={shouldReduceMotion ? undefined : fadeUp}
+								className="relative flex flex-col gap-3 sm:gap-4"
+							>
+								{formBody}
+							</motion.div>
+						) : (
+							<motion.div
+								variants={shouldReduceMotion ? undefined : fadeUp}
+								className={cn(
+									"relative rounded-2xl border border-white/25 bg-white",
+									quanby
+										? "shadow-[0_24px_70px_-20px_rgba(74,1,115,0.55)] dark:border-white/10 dark:bg-[#1d0d2e]/95 dark:shadow-[0_24px_70px_-20px_rgba(0,0,0,0.65)]"
+										: "shadow-[0_24px_70px_-20px_rgba(2,26,74,0.55)] dark:border-white/10 dark:bg-[#0a1a3d]/95 dark:shadow-[0_24px_70px_-20px_rgba(0,0,0,0.65)]"
+								)}
+							>
+								<div className="flex flex-col gap-3 p-4 sm:gap-4 sm:p-5 [@media(max-height:700px)]:gap-2.5 [@media(max-height:700px)]:p-3.5 [@media(min-height:740px)]:sm:p-6">
+									{formBody}
+								</div>
+							</motion.div>
+						)}
 
 						<div className="mt-4 hidden px-0.5 sm:block lg:hidden">
 							<BrandPillars compact brand={brand} />

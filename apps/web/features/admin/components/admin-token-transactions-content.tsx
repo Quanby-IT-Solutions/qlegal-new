@@ -1,7 +1,10 @@
 "use client"
 
 import * as React from "react"
+import { Csv01Icon, Loading03Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useQuery } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type {
 	AdminListTokenTransactionsResult,
@@ -32,6 +35,10 @@ import {
 } from "@/core/components/ui/table"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
+import {
+	downloadAdminTokenTransactionsCsv,
+	downloadAdminTokenTransactionsPdf,
+} from "@/features/admin/lib/export-admin-token-transactions"
 
 const PAGE_SIZE = 25
 
@@ -56,6 +63,7 @@ const FILTER_LABELS: Record<EntryTypeFilter, string> = {
 	hearing_apply: "Hearing apply",
 	sub_org_grant: "Sub-org grant",
 	storage_upgrade: "Storage upgrade",
+	ren_reschedule: "REN reschedule",
 }
 
 function typeLabel(row: AdminTokenTransaction): string {
@@ -73,7 +81,7 @@ function typeLabel(row: AdminTokenTransaction): string {
 	if (row.entryType === "session_livekit") return "Recorded Live Session"
 	if (row.entryType === "session_kyc") return "Session KYC"
 	if (row.entryType === "session_time") return "Meeting time"
-	if (row.entryType === "session_fee") return "Session fee"
+	if (row.entryType === "session_fee") return "Session (1 Qredit per signer)"
 	if (row.entryType === "cancel_credit") return "Cancel credit"
 	if (row.entryType === "cancel_credit_migration") return "Cancel credit migration"
 	if (row.entryType === "quote_apply") return "Quote apply"
@@ -81,11 +89,19 @@ function typeLabel(row: AdminTokenTransaction): string {
 	if (row.entryType === "hearing_apply") return "Hearing apply"
 	if (row.entryType === "sub_org_grant") return "Sub-org grant"
 	if (row.entryType === "storage_upgrade") return "Storage upgrade"
+	if (row.entryType === "ren_reschedule") return "REN reschedule"
 	return row.entryType
 }
 
 function formatDateTime(value: string): string {
-	return new Date(value).toLocaleString()
+	return new Date(value).toLocaleString("en-PH", {
+		year: "numeric",
+		month: "numeric",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+		second: "2-digit",
+	})
 }
 
 function formatTokens(n: number): string {
@@ -98,6 +114,7 @@ export function AdminTokenTransactionsContent() {
 	const [entryType, setEntryType] = React.useState<EntryTypeFilter>("all")
 	const [searchInput, setSearchInput] = React.useState("")
 	const [q, setQ] = React.useState("")
+	const [exporting, setExporting] = React.useState<"csv" | "pdf" | null>(null)
 
 	React.useEffect(() => {
 		const t = window.setTimeout(() => {
@@ -139,16 +156,98 @@ export function AdminTokenTransactionsContent() {
 	const canPrev = page > 0
 	const canNext = offset + PAGE_SIZE < total
 
+	const exportMeta = React.useMemo(
+		() => ({
+			typeLabel: FILTER_LABELS[entryType],
+			search: q,
+		}),
+		[entryType, q]
+	)
+
+	function handleExportCsv() {
+		if (items.length === 0) {
+			toast.error("No loaded token transactions to export.")
+			return
+		}
+		setExporting("csv")
+		try {
+			downloadAdminTokenTransactionsCsv(items, exportMeta)
+			toast.success(`Exported ${items.length} transaction${items.length === 1 ? "" : "s"} as CSV.`)
+		} catch {
+			toast.error("Could not generate CSV.")
+		} finally {
+			setExporting(null)
+		}
+	}
+
+	async function handleExportPdf() {
+		if (items.length === 0) {
+			toast.error("No loaded token transactions to export.")
+			return
+		}
+		setExporting("pdf")
+		try {
+			await downloadAdminTokenTransactionsPdf(items, exportMeta)
+			toast.success(`Exported ${items.length} transaction${items.length === 1 ? "" : "s"} as PDF.`)
+		} catch {
+			toast.error("Could not generate PDF.")
+		} finally {
+			setExporting(null)
+		}
+	}
+
 	return (
 		<div className="space-y-4">
 			<Card>
 				<CardHeader className="gap-4">
-					<div>
-						<CardTitle>Token transactions</CardTitle>
-						<p className="text-muted-foreground mt-1 text-sm">
-							Ledger credits and debits across client and ENP wallets. Session charges appear as
-							liveness, LiveKit, and document rows per user.
-						</p>
+					<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+						<div>
+							<CardTitle>Token transactions</CardTitle>
+							<p className="text-muted-foreground mt-1 text-sm">
+								Ledger credits and debits across client and ENP wallets. Session charges appear as
+								liveness, LiveKit, and document rows per user.
+							</p>
+						</div>
+						<div className="flex flex-wrap gap-2">
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={exporting !== null || listQ.isLoading || items.length === 0}
+								onClick={handleExportCsv}
+								aria-label="Export loaded token transactions page as CSV"
+							>
+								{exporting === "csv" ? (
+									<HugeiconsIcon
+										icon={Loading03Icon}
+										className="size-3.5 animate-spin"
+										strokeWidth={2}
+									/>
+								) : (
+									<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
+								)}
+								Save as CSV
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={exporting !== null || listQ.isLoading || items.length === 0}
+								onClick={() => void handleExportPdf()}
+								aria-label="Export loaded token transactions page as PDF"
+							>
+								{exporting === "pdf" ? (
+									<HugeiconsIcon
+										icon={Loading03Icon}
+										className="size-3.5 animate-spin"
+										strokeWidth={2}
+									/>
+								) : (
+									<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
+								)}
+								Save as PDF
+							</Button>
+						</div>
 					</div>
 					<div className="grid grid-cols-1 gap-3 sm:max-w-xl sm:grid-cols-2">
 						<div className="flex flex-col gap-1.5">

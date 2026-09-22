@@ -22,6 +22,7 @@ const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	sub_org_token_allocation_approved: "Tokens were added to your sub-organization inventory",
 	enp_token_grant_approved: "Your token request was approved",
 	enp_token_grant_rejected: "Your token request was not approved",
+	ticket_status_updated: "Your support ticket status was updated",
 }
 
 @Injectable()

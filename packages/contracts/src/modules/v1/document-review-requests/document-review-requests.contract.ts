@@ -8,15 +8,21 @@ import {
 	ApproveDocumentReviewRequestResponseSchema,
 	ApproveDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
+	CreateUploadLimitPaymentResultSchema,
 	DeclineDocumentReviewQuoteSchema,
+	DocumentReviewClientKycIdSchema,
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
 	EnsureDocumentReviewQuoteAppointmentResponseSchema,
 	EnsureDocumentReviewQuoteAppointmentSchema,
+	GetUploadLimitPaymentStatusInputSchema,
+	PayUploadLimitWithWalletInputSchema,
 	PrepareDocumentReviewQuicksignSigningResponseSchema,
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
+	SelectDocumentReviewOfferSchema,
 	SendDocumentReviewQuoteSchema,
+	UploadLimitPaymentStatusSchema,
 } from "./document-review-requests.schema.js"
 
 export const documentReviewRequestsContract = {
@@ -78,6 +84,17 @@ export const documentReviewRequestsContract = {
 		})
 		.input(AcceptDocumentReviewQuoteSchema)
 		.output(AcceptDocumentReviewQuoteResponseSchema),
+
+	selectOffer: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/select-offer",
+			summary:
+				"Client selects one open-pool marketplace offer; assigns the ENP and materializes the quote for pay/accept",
+			tags: ["Document Review Requests"],
+		})
+		.input(SelectDocumentReviewOfferSchema)
+		.output(DocumentReviewRequestSchema),
 
 	ensureQuoteAppointment: oc
 		.route({
@@ -150,4 +167,36 @@ export const documentReviewRequestsContract = {
 		})
 		.input(DocumentReviewRequestIdSchema)
 		.output(DocumentReviewRequestSchema),
+
+	getClientKycId: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/{id}/client-kyc-id",
+			summary:
+				"ENP (or secretary) loads the client's stored KYC ID image(s) for in-app document review",
+			tags: ["Document Review Requests"],
+		})
+		.input(DocumentReviewRequestIdSchema)
+		.output(DocumentReviewClientKycIdSchema),
+
+	getUploadLimitPaymentStatus: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/upload-limit/payment-status",
+			summary:
+				"Client upload-limit upgrade status, tiers, and wallet balance (wallet-only upgrades)",
+			tags: ["Document Review Requests"],
+		})
+		.input(GetUploadLimitPaymentStatusInputSchema)
+		.output(UploadLimitPaymentStatusSchema),
+
+	payUploadLimitWithWallet: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/upload-limit/pay-with-wallet",
+			summary: "Pay for an upload-limit upgrade using peso QLegal Wallet balance",
+			tags: ["Document Review Requests"],
+		})
+		.input(PayUploadLimitWithWalletInputSchema)
+		.output(CreateUploadLimitPaymentResultSchema),
 }

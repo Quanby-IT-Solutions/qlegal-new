@@ -27,14 +27,13 @@ export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Templates", href: "/legal-templates" as Route },
 	{
-		label: "Notarize",
+		label: "Upload",
 		href: "/book-appointments" as Route,
 	},
 	{ label: "Recordings", href: "/recordings" as Route },
-	{ label: "Registry", href: "/signed" as Route },
-	// ENB Access is for ENA — hidden from principal/client sidebar for now.
-	// { label: "Request ENB", shortLabel: "ENB", href: "/enb-access" as Route },
-	{ label: "Messages", href: "/messages" as Route },
+	{ label: "Notarized", href: "/signed" as Route },
+	// ENB Access lives under admin (ENA) — not principal/client nav.
+	{ label: "QChat", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
@@ -44,10 +43,9 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Notarial Book (ENB)", shortLabel: "Notarial Book (ENB)", href: "/registry" as Route },
-	// ENB Access is for ENA — hidden from ENP sidebar for now.
-	// { label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
+	// ENB Access lives under admin (ENA) — ENP reviews pending requests from Registry.
 	{ label: "Templates", href: "/legal-templates" as Route },
-	{ label: "Messages", href: "/messages" as Route },
+	{ label: "QChat", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
@@ -59,7 +57,7 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
-		label: "Messages",
+		label: "QChat",
 		href: "/admin/messages" as Route,
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
@@ -117,6 +115,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "Integration API keys",
+		shortLabel: "API keys",
+		href: "/admin/integration-api-keys" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Compliance",
 		href: "/admin/sc-sync-monitor" as Route,
 		roles: ["admin", "super_admin"],
@@ -140,6 +144,18 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "ENB Access",
+		shortLabel: "ENB",
+		href: "/admin/enb-access" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "CTC Requests",
+		shortLabel: "CTC",
+		href: "/admin/ctc-requests" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Reports",
 		href: "/admin/payments" as Route,
 		roles: ["admin", "super_admin", "sub_org_admin"],
@@ -157,8 +173,8 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
-		label: "Sub-org tokens",
-		shortLabel: "Tokens",
+		label: "Sub-org Qredits",
+		shortLabel: "Qredits",
 		href: "/admin/tokens" as Route,
 		roles: ["sub_org_admin"],
 	},
@@ -187,8 +203,8 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
-		label: "DocOnChain Parent Sync",
-		shortLabel: "DC Prelive",
+		label: "Document Vault Sync",
+		shortLabel: "Vault Sync",
 		href: "/admin/doconchain-parent-org" as Route,
 		roles: ["super_admin"],
 	},
@@ -212,7 +228,7 @@ export const secretaryNavItems: NavItem[] = [
 	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
 	{ label: "Registry", href: "/secretary/registry" as Route },
 	{ label: "Reports", href: "/secretary/reports" as Route },
-	{ label: "Messages", href: "/secretary/messages" as Route },
+	{ label: "QChat", href: "/secretary/messages" as Route },
 ]
 
 export const warehouseNavItems: NavItem[] = [{ label: "Token supply", href: "/warehouse" as Route }]
@@ -224,15 +240,17 @@ export const accountingNavItems: NavItem[] = [
 
 export const salesNavItems: NavItem[] = [
 	{ label: "Sales inquiries", href: "/sales/leads" as Route },
+	{ label: "Events", href: "/sales/events" as Route },
 	{ label: "Orders", href: "/sales/orders" as Route },
 	{ label: "ENP partner applications", href: "/sales/enp-partner-applications" as Route },
+	{ label: "QChat", href: "/sales/messages" as Route },
 ]
 
 export const witnessNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Sessions", href: "/appointments" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
-	{ label: "Messages", href: "/messages" as Route },
+	{ label: "QChat", href: "/messages" as Route },
 ]
 
 export const siteNavItems: NavItem[] = clientNavItems

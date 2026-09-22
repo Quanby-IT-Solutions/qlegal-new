@@ -45,6 +45,10 @@ import { NavigationLayoutSwitcher } from "@/features/navigation/components/navig
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import {
+	accountRoleBadgeLongLabel,
+	resolveProfileAccountRoleBadge,
+} from "@/features/profile/lib/account-role-badge"
+import {
 	useChangePasswordMutation,
 	useEmailMfaPreferenceQuery,
 	useEmailMfaStatusQuery,
@@ -53,6 +57,7 @@ import {
 	useRevokeOtherSessionsMutation,
 	useSetEmailMfaPreferenceMutation,
 } from "@/features/settings/api/settings.hooks"
+import { GoogleCalendarCard } from "@/features/settings/components/google-calendar-card"
 import {
 	getDesktopNotificationPermission,
 	requestDesktopNotificationPermission,
@@ -115,23 +120,30 @@ function validateAccountForm({ name, phone }: { name: string; phone: string }) {
 	return errors
 }
 
-function roleLabel(role: UserProfile["role"]): string {
-	switch (role) {
-		case "enp":
-			return "Electronic Notary Public"
-		case "client":
-			return "Client"
-		case "admin":
-			return "Electronic Notary Administrator"
-		case "super_admin":
-			return "Super Admin"
-		case "sub_org_admin":
-			return "Organization Admin"
-		case "warehouse":
-			return "Token Warehouse"
-		default:
-			return role
+function roleLabel(profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">): string {
+	if (
+		profile.role === "admin" ||
+		profile.role === "super_admin" ||
+		profile.role === "sub_org_admin" ||
+		profile.role === "warehouse" ||
+		profile.role === "secretary" ||
+		profile.role === "accounting" ||
+		profile.role === "sales"
+	) {
+		switch (profile.role) {
+			case "admin":
+				return "Electronic Notary Administrator"
+			case "super_admin":
+				return "Super Admin"
+			case "sub_org_admin":
+				return "Organization Admin"
+			case "warehouse":
+				return "Token Warehouse"
+			default:
+				return profile.role
+		}
 	}
+	return accountRoleBadgeLongLabel(resolveProfileAccountRoleBadge(profile))
 }
 
 function SettingsNavLink({
@@ -518,7 +530,7 @@ export function SettingsPageContent() {
 								</div>
 								<div className="space-y-2">
 									<Label>Account type</Label>
-									<Input value={roleLabel(profile.role)} readOnly className="bg-muted/50" />
+									<Input value={roleLabel(profile)} readOnly className="bg-muted/50" />
 								</div>
 								{profile.role === "client" ? (
 									<>
@@ -586,6 +598,11 @@ export function SettingsPageContent() {
 						</CardContent>
 					</Card>
 				)}
+
+				{activeSection === "account" &&
+				(profile?.role === "enp" || profile?.role === "secretary") ? (
+					<GoogleCalendarCard />
+				) : null}
 
 				{activeSection === "security" && (
 					<div className="space-y-6">

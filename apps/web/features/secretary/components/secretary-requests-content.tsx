@@ -1,13 +1,15 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
 	ArrowDown01Icon,
 	Download04FreeIcons,
+	MoreHorizontalCircle01Icon,
 	Search01Icon,
 	Tick02Icon,
-	UserGroupIcon,
 	ViewFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -20,11 +22,12 @@ import type {
 	SecretaryCancelledAppointment,
 	SecretaryDocumentReview,
 	SecretaryQuicksignProject,
+	SecretaryReassignment,
 	SecretaryRequestFile,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import {
 	Command,
@@ -34,6 +37,12 @@ import {
 	CommandItem,
 	CommandList,
 } from "@/core/components/ui/command"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
 import { Input } from "@/core/components/ui/input"
 import {
 	Select,
@@ -42,14 +51,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/core/components/ui/table"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
@@ -65,21 +67,24 @@ import {
 } from "@/features/document-review/lib/review-file-actions"
 import type { SecretaryComposeAttachment } from "@/features/messages/lib/secretary-compose-draft"
 import {
+	useSecretaryAppointmentReassignmentsQuery,
 	useSecretaryAppointmentsQuery,
 	useSecretaryAssignedEnpsQuery,
 	useSecretaryCancelledAppointmentsQuery,
 	useSecretaryDocumentReviewsQuery,
 	useSecretaryQuicksignProjectsQuery,
 } from "@/features/secretary/api/secretary.hooks"
+import { SecretaryFinalizeCancellationButton } from "@/features/secretary/components/secretary-finalize-cancellation-button"
 import { SecretaryMessageClientButton } from "@/features/secretary/components/secretary-message-client-button"
 import { SecretaryReassignEnpDialog } from "@/features/secretary/components/secretary-reassign-enp-dialog"
+import { SecretaryUploadForClientDialog } from "@/features/secretary/components/secretary-upload-for-client-dialog"
 import { secretaryReassignmentDisplay } from "@/features/secretary/lib/reassignment-display"
 import {
 	appointmentStatusLabel,
 	isSecretaryUploadsView,
 	partitionSecretaryAppointments,
+	SECRETARY_ACTIVE_QUICKSIGN_STATUSES,
 	SECRETARY_BOOKED_APPOINTMENT_STATUSES,
-	SECRETARY_CLOSED_UPLOAD_STATUSES,
 	SECRETARY_REQUEST_VIEWS,
 	secretaryAppointmentsWhenFromParam,
 	secretaryRequestsSearchParams,
@@ -136,8 +141,8 @@ const PAGE_INPUT = { limit: 50, offset: 0 }
 const EMPTY_COPY: Record<SecretaryRequestsView, string> = {
 	needs_quote: "No documents waiting for a quote.",
 	quote_sent: "No quotes waiting on the client.",
-	closed: "No closed uploads.",
 	cancelled: "No ENP-cancelled appointments need reassignment.",
+	reassigned: "No pending or accepted ENP reassignments.",
 	appointments: "No booked appointments in this view.",
 	quicksign: "No IEN sessions found.",
 }
@@ -148,6 +153,14 @@ function formatDateTime(value: string): string {
 	return d.toLocaleString()
 }
 
+function reassignmentStatusLabel(status: SecretaryReassignment["proposal"]["status"]): string {
+	if (status === "accepted") return "Reassigned"
+	if (status === "denied") return "Client denied"
+	if (status === "withdrawn") return "Cancelled"
+	if (status === "expired") return "Expired"
+	return "Awaiting client"
+}
+
 function listItems<T>(data: { items?: T[] } | undefined): T[] {
 	return data?.items ?? []
 }
@@ -156,7 +169,7 @@ function pageTotal(data: { total?: number } | undefined): number | undefined {
 	return typeof data?.total === "number" ? data.total : undefined
 }
 
-function matchesSearch(row: Record<string, unknown>, query: string): boolean {
+export function matchesSearch(row: Record<string, unknown>, query: string): boolean {
 	const normalizedQuery = query.trim().toLowerCase()
 	if (!normalizedQuery) return true
 
@@ -182,21 +195,20 @@ export function SecretaryRequestsContent() {
 		status: "quote_sent",
 	})
 	const cancelledQ = useSecretaryCancelledAppointmentsQuery(scopedInput)
-	const closedUploadsQ = useSecretaryDocumentReviewsQuery({
+	const reassignedQ = useSecretaryAppointmentReassignmentsQuery(scopedInput, {
+		enabled: view === "reassigned",
+	})
+	const appointmentsQ = useSecretaryAppointmentsQuery({
 		...scopedInput,
-		status: secretaryStatusListParam(SECRETARY_CLOSED_UPLOAD_STATUSES),
+		status: secretaryStatusListParam(SECRETARY_BOOKED_APPOINTMENT_STATUSES),
 	})
-	const appointmentsQ = useSecretaryAppointmentsQuery(
-		{ ...scopedInput, status: secretaryStatusListParam(SECRETARY_BOOKED_APPOINTMENT_STATUSES) },
-		{ enabled: view === "appointments" }
+	const quicksignQ = useSecretaryQuicksignProjectsQuery(
+		{ ...scopedInput, status: secretaryStatusListParam(SECRETARY_ACTIVE_QUICKSIGN_STATUSES) },
+		{ enabled: view === "quicksign" }
 	)
-	const quicksignQ = useSecretaryQuicksignProjectsQuery(scopedInput, {
-		enabled: view === "quicksign",
-	})
 	const uploadQueries = {
 		needs_quote: needsQuoteQ,
 		quote_sent: quoteSentQ,
-		closed: closedUploadsQ,
 	} as const
 	const activeUploadsQ = isSecretaryUploadsView(view) ? uploadQueries[view] : needsQuoteQ
 	const reviews = listItems<SecretaryDocumentReview>(
@@ -208,8 +220,7 @@ export function SecretaryRequestsContent() {
 	const cancelledAppointments = listItems<SecretaryCancelledAppointment>(
 		cancelledQ.data as { items?: SecretaryCancelledAppointment[] } | undefined
 	)
-	const [nowMs] = React.useState(() => Date.now())
-	const appointmentBuckets = partitionSecretaryAppointments(bookedAppointments, nowMs)
+	const appointmentBuckets = partitionSecretaryAppointments(bookedAppointments)
 	const appointments = appointmentBuckets[appointmentsWhen]
 	const projects = listItems<SecretaryQuicksignProject>(
 		quicksignQ.data as { items?: SecretaryQuicksignProject[] } | undefined
@@ -218,13 +229,20 @@ export function SecretaryRequestsContent() {
 	const filteredCancelledAppointments = cancelledAppointments.filter(row =>
 		matchesSearch(row, searchQuery)
 	)
+	const reassignmentRows = listItems<SecretaryReassignment>(
+		reassignedQ.data as { items?: SecretaryReassignment[] } | undefined
+	)
+	const filteredReassignmentRows = reassignmentRows.filter(row =>
+		JSON.stringify(row).toLowerCase().includes(searchQuery.trim().toLowerCase())
+	)
 	const filteredAppointments = appointments.filter(row => matchesSearch(row, searchQuery))
 	const filteredProjects = projects.filter(row => matchesSearch(row, searchQuery))
 	const viewCounts: Partial<Record<SecretaryRequestsView, number | undefined>> = {
 		needs_quote: pageTotal(needsQuoteQ.data as { total?: number } | undefined),
 		quote_sent: pageTotal(quoteSentQ.data as { total?: number } | undefined),
 		cancelled: pageTotal(cancelledQ.data as { total?: number } | undefined),
-		closed: pageTotal(closedUploadsQ.data as { total?: number } | undefined),
+		reassigned: pageTotal(reassignedQ.data as { total?: number } | undefined),
+		appointments: pageTotal(appointmentsQ.data as { total?: number } | undefined),
 	}
 	const awaitingClientCount = cancelledAppointments.filter(
 		row => row.activeReassignmentProposal?.status === "pending"
@@ -242,200 +260,248 @@ export function SecretaryRequestsContent() {
 	}
 
 	return (
-		<div className="space-y-4">
+		<div className="mx-auto w-full max-w-[1440px] space-y-5">
 			<div className="grid gap-3 md:grid-cols-3">
-				<QueueSummary label="Cancelled" value={pageTotal(cancelledQ.data) ?? 0} helper="All time" />
+				<QueueSummary
+					label="Cancelled"
+					value={pageTotal(cancelledQ.data) ?? 0}
+					helper="All time"
+					loading={cancelledQ.isPending}
+				/>
 				<QueueSummary
 					label="Needs Reassignment"
 					value={needsReassignmentCount}
 					helper="Ready to assign"
+					loading={cancelledQ.isPending}
 				/>
 				<QueueSummary
 					label="Awaiting Client"
 					value={awaitingClientCount}
 					helper="Pending confirmation"
+					loading={cancelledQ.isPending}
 				/>
 			</div>
 
-			<Card>
-				<CardContent className="p-4">
-					<div className="grid items-end gap-3 lg:grid-cols-[minmax(280px,1fr)_minmax(240px,320px)_auto]">
-						<div className="space-y-1.5">
-							<label
-								htmlFor="secretary-requests-search"
-								className="text-muted-foreground text-xs font-medium"
-							>
-								Search
-							</label>
-							<div className="relative">
-								<HugeiconsIcon
-									icon={Search01Icon}
-									className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
-									strokeWidth={2}
-								/>
-								<Input
-									id="secretary-requests-search"
-									value={searchQuery}
-									onChange={event => setSearchQuery(event.target.value)}
-									placeholder="Search by title, ENP, status, or reference..."
-									className="h-9 pl-8"
-								/>
-							</div>
-						</div>
+			<div className="flex flex-col gap-3">
+				<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+					<div className="relative min-w-0 flex-1 sm:min-w-[16rem]">
+						<label htmlFor="secretary-requests-search" className="sr-only">
+							Search
+						</label>
+						<HugeiconsIcon
+							icon={Search01Icon}
+							className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+							strokeWidth={2}
+						/>
+						<Input
+							id="secretary-requests-search"
+							value={searchQuery}
+							onChange={event => setSearchQuery(event.target.value)}
+							placeholder="Search title, client, or ENP..."
+							className="border-border/80 bg-card h-10 rounded-xl pl-9"
+						/>
+					</div>
 
+					<div className="w-full sm:w-56 sm:shrink-0">
 						<EnpFilter
 							enps={enpsQ.data ?? []}
 							value={enpUserId}
 							loading={enpsQ.isPending}
 							onValueChange={setEnpUserId}
 						/>
-
-						<div className="flex lg:justify-end">
-							<Button
-								type="button"
-								variant="outline"
-								size="lg"
-								className="min-w-20"
-								onClick={() => {
-									setEnpUserId("all")
-									setSearchQuery("")
-								}}
-							>
-								Reset
-							</Button>
-						</div>
 					</div>
-				</CardContent>
-			</Card>
 
-			<Card>
-				<CardContent className="space-y-4 p-4">
-					<div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-						<nav
-							className="border-border flex min-w-0 flex-wrap gap-1 border-b"
-							aria-label="Request views"
+					<div className="flex flex-wrap items-center gap-2">
+						<Button
+							type="button"
+							variant="outline"
+							size="lg"
+							className="bg-background/70 h-10 shrink-0 rounded-xl"
+							onClick={() => {
+								setEnpUserId("all")
+								setSearchQuery("")
+							}}
 						>
-							{SECRETARY_REQUEST_VIEWS.map(item => {
-								const selected = view === item.id
-								const count = viewCounts[item.id]
-								return (
-									<button
-										key={item.id}
-										type="button"
-										aria-current={selected ? "page" : undefined}
-										className={cn(
-											"-mb-px flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm transition-colors",
-											selected
-												? "border-primary text-primary font-medium"
-												: "text-muted-foreground hover:text-foreground border-transparent"
-										)}
-										onClick={() =>
-											replaceView({
-												view: item.id,
-												appointmentsWhen,
-											})
-										}
-									>
-										{item.label}
-										{typeof count === "number" ? (
-											<span
-												className={cn(
-													"rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums",
-													selected ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-												)}
-											>
-												{count}
-											</span>
-										) : null}
-									</button>
-								)
-							})}
-						</nav>
-
-						{view === "appointments" ? (
-							<div className="space-y-1.5">
-								<label className="text-muted-foreground text-xs font-medium">
-									Appointment timing
-								</label>
-								<Select
-									value={appointmentsWhen}
-									onValueChange={value =>
-										replaceView({
-											view: "appointments",
-											appointmentsWhen: secretaryAppointmentsWhenFromParam(value),
-										})
-									}
-								>
-									<SelectTrigger
-										className="h-9 w-full min-w-44 sm:w-48"
-										aria-label="Appointment timing"
-									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="upcoming">Upcoming</SelectItem>
-										<SelectItem value="in_session">In session</SelectItem>
-										<SelectItem value="past">Past</SelectItem>
-									</SelectContent>
-								</Select>
-							</div>
-						) : null}
+							Reset
+						</Button>
+						{view === "needs_quote" ? <SecretaryUploadForClientDialog /> : null}
 					</div>
+				</div>
 
-					{isSecretaryUploadsView(view) ? (
-						<DocumentReviewsTable
-							rows={filteredReviews}
-							loading={activeUploadsQ.isPending}
-							empty={EMPTY_COPY[view]}
-						/>
-					) : null}
-					{view === "cancelled" ? (
-						<CancelledAppointmentsTable
-							rows={filteredCancelledAppointments}
-							loading={cancelledQ.isPending}
-							empty={EMPTY_COPY.cancelled}
-						/>
-					) : null}
-					{view === "appointments" ? (
-						<AppointmentsTable
-							rows={filteredAppointments}
-							loading={appointmentsQ.isPending}
-							empty={
-								appointmentsWhen === "upcoming"
-									? "No upcoming appointments."
-									: appointmentsWhen === "in_session"
-										? "No sessions in progress."
-										: "No past appointments."
-							}
-						/>
-					) : null}
-					{view === "quicksign" ? (
-						<QuicksignTable rows={filteredProjects} loading={quicksignQ.isPending} />
-					) : null}
-				</CardContent>
-			</Card>
+				<nav
+					className="border-border/80 bg-card hidden gap-0.5 overflow-x-auto rounded-xl border p-1 backdrop-blur-sm md:flex"
+					aria-label="Request views"
+				>
+					{SECRETARY_REQUEST_VIEWS.map(item => {
+						const selected = view === item.id
+						const count = viewCounts[item.id]
+						return (
+							<button
+								key={item.id}
+								type="button"
+								aria-current={selected ? "page" : undefined}
+								className={cn(
+									"flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap transition-colors",
+									selected
+										? "bg-card text-foreground font-medium shadow-sm"
+										: "text-muted-foreground hover:bg-background/70 hover:text-foreground"
+								)}
+								onClick={() =>
+									replaceView({
+										view: item.id,
+										appointmentsWhen,
+									})
+								}
+							>
+								{item.label}
+								{typeof count === "number" ? (
+									<span
+										className={cn(
+											"rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums",
+											selected ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+										)}
+									>
+										{count}
+									</span>
+								) : null}
+							</button>
+						)
+					})}
+				</nav>
+
+				<div className="md:hidden">
+					<label htmlFor="secretary-request-view" className="sr-only">
+						Request view
+					</label>
+					<Select
+						value={view}
+						onValueChange={value => {
+							const nextView = SECRETARY_REQUEST_VIEWS.find(item => item.id === value)?.id
+							if (nextView) replaceView({ view: nextView, appointmentsWhen })
+						}}
+					>
+						<SelectTrigger
+							id="secretary-request-view"
+							className="border-border/80 bg-card h-10 w-full rounded-xl"
+							aria-label="Request view"
+						>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{SECRETARY_REQUEST_VIEWS.map(item => (
+								<SelectItem key={item.id} value={item.id}>
+									{item.label}
+									{typeof viewCounts[item.id] === "number" ? ` (${viewCounts[item.id]})` : ""}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+			</div>
+
+			{view === "appointments" ? (
+				<div className="flex justify-end">
+					<Select
+						value={appointmentsWhen}
+						onValueChange={value =>
+							replaceView({
+								view: "appointments",
+								appointmentsWhen: secretaryAppointmentsWhenFromParam(value),
+							})
+						}
+					>
+						<SelectTrigger
+							className="h-9 w-full min-w-44 rounded-xl sm:w-48"
+							aria-label="Appointment timing"
+						>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="upcoming">Upcoming</SelectItem>
+							<SelectItem value="in_session">In session</SelectItem>
+							<SelectItem value="past">Past</SelectItem>
+						</SelectContent>
+					</Select>
+				</div>
+			) : null}
+
+			{isSecretaryUploadsView(view) ? (
+				<DocumentReviewsTable
+					rows={filteredReviews}
+					loading={activeUploadsQ.isPending}
+					empty={EMPTY_COPY[view]}
+				/>
+			) : null}
+			{view === "cancelled" ? (
+				<CancelledAppointmentsTable
+					rows={filteredCancelledAppointments}
+					loading={cancelledQ.isPending}
+					empty={EMPTY_COPY.cancelled}
+				/>
+			) : null}
+			{view === "reassigned" ? (
+				<ReassignmentsTable
+					rows={filteredReassignmentRows}
+					loading={reassignedQ.isPending}
+					empty={EMPTY_COPY.reassigned}
+				/>
+			) : null}
+			{view === "appointments" ? (
+				<AppointmentsTable
+					rows={filteredAppointments}
+					loading={appointmentsQ.isPending}
+					empty={
+						appointmentsWhen === "upcoming"
+							? "No upcoming appointments."
+							: appointmentsWhen === "in_session"
+								? "No sessions in progress."
+								: "No past appointments."
+					}
+				/>
+			) : null}
+			{view === "quicksign" ? (
+				<QuicksignTable rows={filteredProjects} loading={quicksignQ.isPending} />
+			) : null}
 		</div>
 	)
 }
 
-function QueueSummary({ label, value, helper }: { label: string; value: number; helper: string }) {
+function QueueSummary({
+	label,
+	value,
+	helper,
+	loading,
+}: {
+	label: string
+	value: number
+	helper: string
+	loading: boolean
+}) {
 	return (
-		<Card>
-			<CardContent className="flex items-center gap-3 p-4">
-				<div className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
-					<HugeiconsIcon icon={UserGroupIcon} className="size-5" strokeWidth={2} />
-				</div>
-				<div className="min-w-0">
-					<p className="text-muted-foreground truncate text-xs font-medium">{label}</p>
-					<p className="text-2xl leading-tight font-semibold tabular-nums">{value}</p>
-					<p className="text-muted-foreground truncate text-xs">{helper}</p>
+		<Card className="border-border/70 bg-card rounded-2xl backdrop-blur-sm">
+			<CardContent className="p-4 sm:p-5">
+				<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+					{label}
+				</p>
+				<div className="mt-1 flex items-baseline gap-2">
+					{loading ? (
+						<>
+							<Skeleton className="h-9 w-14" />
+							<Skeleton className="h-4 w-24" />
+						</>
+					) : (
+						<>
+							<p className="text-3xl leading-none font-semibold tabular-nums">{value}</p>
+							<p className="text-muted-foreground truncate text-sm">{helper}</p>
+						</>
+					)}
 				</div>
 			</CardContent>
 		</Card>
 	)
 }
 
-function EnpFilter({
+export function EnpFilter({
 	enps,
 	value,
 	loading,
@@ -515,14 +581,14 @@ function EnpFilter({
 	}, [open, updateDropdownRect])
 
 	return (
-		<div ref={rootRef} className="space-y-1.5">
-			<label className="text-muted-foreground text-xs font-medium">ENP</label>
+		<div ref={rootRef}>
+			<label className="sr-only">ENP</label>
 			<div ref={triggerRef}>
 				<Button
 					type="button"
 					variant="outline"
 					size="lg"
-					className="h-9 w-full justify-between gap-3 px-3 active:translate-y-0"
+					className="border-border/80 bg-card h-10 w-full justify-between gap-3 rounded-xl px-3 active:translate-y-0"
 					aria-controls={listboxId}
 					aria-expanded={open}
 					aria-haspopup="listbox"
@@ -621,7 +687,7 @@ function formatPhp(amount: number | null | undefined): string {
 	}).format(amount)
 }
 
-function CancelledAppointmentsTable({
+export function CancelledAppointmentsTable({
 	rows,
 	loading,
 	empty,
@@ -631,13 +697,13 @@ function CancelledAppointmentsTable({
 	empty: string
 }) {
 	return (
-		<ReadonlyTable
+		<RequestCardList
 			loading={loading}
 			empty={empty}
-			headers={["Appointment", "Cancelled By", "Client Wallet", "Reassignment", "Actions"]}
+			headers={["Appointment", "Cancelled By", "Price", "Reassignment", "Actions"]}
 			rows={rows.map(row => {
 				const reassignment = secretaryReassignmentDisplay(row)
-				const walletCredit = row.releasedPaymentCreditPhp ?? row.quoteTotalPhp
+				const price = row.releasedPaymentCreditPhp ?? row.quoteTotalPhp
 				return [
 					<div key="appointment" className="min-w-0 space-y-1">
 						<p className="max-w-56 truncate font-medium">{row.title}</p>
@@ -649,18 +715,8 @@ function CancelledAppointmentsTable({
 							<p className="text-muted-foreground max-w-48 truncate text-xs">{row.declineReason}</p>
 						) : null}
 					</div>,
-					<div key="wallet" className="min-w-44 space-y-1.5">
-						<p className="text-sm font-semibold tabular-nums">{formatPhp(walletCredit)}</p>
-						<div className="flex flex-wrap items-center gap-1.5">
-							<Badge variant={row.bookingPaymentMethod === "online" ? "secondary" : "outline"}>
-								{row.bookingPaymentMethod === "online" ? "Credited to client" : "No online payment"}
-							</Badge>
-							{typeof row.quoteTotalPhp === "number" && row.quoteTotalPhp > 0 ? (
-								<span className="text-muted-foreground text-xs tabular-nums">
-									from {formatPhp(row.quoteTotalPhp)}
-								</span>
-							) : null}
-						</div>
+					<div key="price" className="min-w-32">
+						<p className="text-sm font-semibold tabular-nums">{formatPhp(price)}</p>
 					</div>,
 					<div key="reassignment" className="min-w-0 space-y-1">
 						<Badge variant={reassignment.badgeVariant}>{reassignment.label}</Badge>
@@ -670,22 +726,113 @@ function CancelledAppointmentsTable({
 							</p>
 						) : null}
 					</div>,
-					<RequestActions key="actions">
-						<SecretaryReviewFilesButton files={row.files} />
-						<SecretaryMessageClientButton
-							clientUserId={row.clientUserId}
-							sourceLabel={row.title}
-							attachments={appointmentComposeAttachments(row)}
-						/>
-						{reassignment.assigned ? null : <SecretaryReassignEnpDialog appointment={row} />}
-					</RequestActions>,
+					<SecretaryCancelledAppointmentActions key="actions" appointment={row} />,
 				]
 			})}
 		/>
 	)
 }
 
-function AppointmentsTable({
+function SecretaryCancelledAppointmentActions({
+	appointment,
+}: {
+	appointment: SecretaryCancelledAppointment
+}) {
+	const reassignment = secretaryReassignmentDisplay(appointment)
+
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				render={
+					<Button
+						type="button"
+						variant="outline"
+						size="icon"
+						className="size-8 rounded-lg"
+						aria-label={`Open actions for ${appointment.title}`}
+					/>
+				}
+			>
+				<HugeiconsIcon icon={MoreHorizontalCircle01Icon} className="size-4" strokeWidth={2} />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="w-52">
+				<SecretaryReviewFilesButton files={appointment.files} menuItem />
+				<SecretaryMessageClientButton
+					clientUserId={appointment.clientUserId}
+					sourceLabel={appointment.title}
+					attachments={appointmentComposeAttachments(appointment)}
+					menuItem
+				/>
+				{appointment.reassignmentClosedAt ? null : reassignment.assigned ? null : (
+					<SecretaryReassignEnpDialog appointment={appointment} menuItem />
+				)}
+				{appointment.reassignmentClosedAt ? null : (
+					<SecretaryFinalizeCancellationButton appointment={appointment} menuItem />
+				)}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	)
+}
+
+export function ReassignmentsTable({
+	rows,
+	loading,
+	empty,
+}: {
+	rows: SecretaryReassignment[]
+	loading: boolean
+	empty: string
+}) {
+	return (
+		<RequestCardList
+			loading={loading}
+			empty={empty}
+			headers={["Appointment", "Original ENP", "Proposed ENP", "Status", "Replacement"]}
+			rows={rows.map(row => [
+				<div key="appointment" className="min-w-0 space-y-1">
+					<p className="max-w-56 truncate font-medium">{row.sourceAppointment.title}</p>
+					<p className="text-muted-foreground text-xs">
+						{formatDateTime(row.sourceAppointment.scheduledAt)}
+					</p>
+				</div>,
+				row.proposal.originalEnpName,
+				<div key="proposed" className="min-w-0 space-y-1">
+					<p>{row.proposal.proposedEnpName}</p>
+					{row.proposal.secretaryNote ? (
+						<p className="text-muted-foreground max-w-48 truncate text-xs">
+							{row.proposal.secretaryNote}
+						</p>
+					) : null}
+				</div>,
+				<Badge key="status" variant={row.proposal.status === "accepted" ? "secondary" : "outline"}>
+					{reassignmentStatusLabel(row.proposal.status)}
+				</Badge>,
+				row.replacementAppointment ? (
+					<div key="replacement" className="space-y-1">
+						<Badge variant="secondary">
+							{appointmentStatusLabel(row.replacementAppointment.status)}
+						</Badge>
+						<p className="text-muted-foreground text-xs">
+							{formatDateTime(row.replacementAppointment.scheduledAt)}
+						</p>
+					</div>
+				) : (
+					<span key="replacement-unavailable" className="text-muted-foreground text-xs">
+						{row.proposal.status === "accepted"
+							? "Replacement unavailable"
+							: row.proposal.status === "denied"
+								? "Client declined the ENP change"
+								: row.proposal.status === "withdrawn"
+									? "Cancelled without reassignment"
+									: "Pending client decision"}
+					</span>
+				),
+			])}
+		/>
+	)
+}
+
+export function AppointmentsTable({
 	rows,
 	loading,
 	empty,
@@ -695,7 +842,7 @@ function AppointmentsTable({
 	empty: string
 }) {
 	return (
-		<ReadonlyTable
+		<RequestCardList
 			loading={loading}
 			empty={empty}
 			headers={["Title", "ENP", "Status", "Scheduled", "Actions"]}
@@ -707,6 +854,14 @@ function AppointmentsTable({
 				</Badge>,
 				formatDateTime(row.scheduledAt),
 				<RequestActions key="actions">
+					{row.status === "in_session" || row.status === "confirmed" ? (
+						<Link
+							href={`/secretary/appointments/${row.id}/signing` as Route}
+							className={cn(buttonVariants({ variant: "default", size: "sm" }))}
+						>
+							Signers & plot
+						</Link>
+					) : null}
 					<SecretaryReviewFilesButton files={row.files} />
 					<SecretaryMessageClientButton
 						clientUserId={row.clientUserId}
@@ -719,7 +874,7 @@ function AppointmentsTable({
 	)
 }
 
-function DocumentReviewsTable({
+export function DocumentReviewsTable({
 	rows,
 	loading,
 	empty,
@@ -729,7 +884,7 @@ function DocumentReviewsTable({
 	empty: string
 }) {
 	return (
-		<ReadonlyTable
+		<RequestCardList
 			loading={loading}
 			empty={empty}
 			headers={["Title", "ENP", "Status", "Created", "Actions"]}
@@ -754,7 +909,7 @@ function DocumentReviewsTable({
 	)
 }
 
-function QuicksignTable({
+export function QuicksignTable({
 	rows,
 	loading,
 }: {
@@ -762,7 +917,7 @@ function QuicksignTable({
 	loading: boolean
 }) {
 	return (
-		<ReadonlyTable
+		<RequestCardList
 			loading={loading}
 			empty="No QuickSign projects found."
 			headers={["Title", "ENP", "Status", "Signing mode", "Actions"]}
@@ -799,7 +954,13 @@ function RequestActions({ children }: { children: React.ReactNode }) {
 	return <div className="flex flex-wrap items-center gap-2">{children}</div>
 }
 
-function SecretaryReviewFilesButton({ files }: { files: SecretaryRequestFile[] }) {
+function SecretaryReviewFilesButton({
+	files,
+	menuItem = false,
+}: {
+	files: SecretaryRequestFile[]
+	menuItem?: boolean
+}) {
 	const target = files[0]
 	const [busy, setBusy] = React.useState<"view" | "download" | null>(null)
 
@@ -827,6 +988,21 @@ function SecretaryReviewFilesButton({ files }: { files: SecretaryRequestFile[] }
 		} finally {
 			setBusy(null)
 		}
+	}
+
+	if (menuItem) {
+		return (
+			<>
+				<DropdownMenuItem disabled={busy !== null} onClick={() => void handleView()}>
+					<HugeiconsIcon icon={ViewFreeIcons} className="size-4" />
+					{busy === "view" ? "Opening…" : "Review document"}
+				</DropdownMenuItem>
+				<DropdownMenuItem disabled={busy !== null} onClick={() => void handleDownload()}>
+					<HugeiconsIcon icon={Download04FreeIcons} className="size-4" />
+					{busy === "download" ? "Saving…" : "Save document"}
+				</DropdownMenuItem>
+			</>
+		)
 	}
 
 	return (
@@ -878,14 +1054,13 @@ function SecretarySendQuoteButton({ reviewId }: { reviewId: string }) {
 			<SendReviewQuoteDialog
 				request={reviewQ.data ?? null}
 				open={open && Boolean(reviewQ.data)}
-				requireAvailabilitySlots
 				onOpenChange={next => setOpen(next)}
 			/>
 		</>
 	)
 }
 
-function ReadonlyTable({
+function RequestCardList({
 	headers,
 	rows,
 	empty,
@@ -896,48 +1071,92 @@ function ReadonlyTable({
 	empty: string
 	loading: boolean
 }) {
+	if (loading) {
+		return (
+			<div className="space-y-2.5" aria-label={`${headers[0]} list`} aria-busy="true">
+				{Array.from({ length: 3 }, (_, index) => (
+					<RequestCardSkeleton key={index} />
+				))}
+			</div>
+		)
+	}
+
+	if (rows.length === 0) {
+		return (
+			<div className="text-muted-foreground rounded-xl border border-dashed py-10 text-center text-sm">
+				{empty}
+			</div>
+		)
+	}
+
 	return (
-		<div className="overflow-x-auto rounded-lg border">
-			<Table>
-				<TableHeader>
-					<TableRow className="hover:bg-transparent">
-						{headers.map(header => (
-							<TableHead key={header}>{header}</TableHead>
-						))}
-					</TableRow>
-				</TableHeader>
-				<TableBody>
-					{loading ? (
-						<TableRow>
-							<TableCell
-								colSpan={headers.length}
-								className="text-muted-foreground py-8 text-center"
-							>
-								Loading...
-							</TableCell>
-						</TableRow>
-					) : rows.length > 0 ? (
-						rows.map((cells, index) => (
-							<TableRow key={index}>
-								{cells.map((cell, cellIndex) => (
-									<TableCell key={cellIndex} className="text-sm">
-										{cell}
-									</TableCell>
-								))}
-							</TableRow>
-						))
-					) : (
-						<TableRow>
-							<TableCell
-								colSpan={headers.length}
-								className="text-muted-foreground py-8 text-center"
-							>
-								{empty}
-							</TableCell>
-						</TableRow>
-					)}
-				</TableBody>
-			</Table>
+		<div className="space-y-2.5" aria-label={`${headers[0]} list`}>
+			{rows.map((cells, index) => {
+				const primary = cells[0]
+				const actions = cells[cells.length - 1]
+				const details = cells.slice(1, -1)
+
+				return (
+					<article
+						key={index}
+						className="border-border/70 bg-card hover:border-primary/30 rounded-2xl border transition-colors"
+					>
+						<div className="flex items-start gap-3 p-3 sm:gap-3.5 sm:p-4">
+							<div className="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-medium tabular-nums sm:size-8">
+								{String(index + 1).padStart(2, "0")}
+							</div>
+							<div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+								<div className="min-w-0 space-y-2">
+									<div className="text-sm font-medium wrap-break-word">{primary}</div>
+									{details.length > 0 ? (
+										<dl className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+											{details.map((cell, detailIndex) => (
+												<div
+													key={detailIndex}
+													className="flex min-w-0 items-center gap-1.5 text-sm"
+												>
+													<dt className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+														{headers[detailIndex + 1]}
+													</dt>
+													<dd className="text-foreground/90 min-w-0">{cell}</dd>
+												</div>
+											))}
+										</dl>
+									) : null}
+								</div>
+								<div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+									{actions}
+								</div>
+							</div>
+						</div>
+					</article>
+				)
+			})}
 		</div>
+	)
+}
+
+function RequestCardSkeleton() {
+	return (
+		<article className="border-border/70 bg-card rounded-2xl border" aria-hidden="true">
+			<div className="flex items-start gap-3 p-3 sm:gap-3.5 sm:p-4">
+				<Skeleton className="size-7 shrink-0 rounded-full sm:size-8" />
+				<div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+					<div className="min-w-0 flex-1 space-y-2">
+						<Skeleton className="h-5 w-48 max-w-full" />
+						<div className="flex flex-wrap gap-3">
+							<Skeleton className="h-4 w-36" />
+							<Skeleton className="h-4 w-24" />
+							<Skeleton className="h-4 w-32" />
+						</div>
+					</div>
+					<div className="flex flex-wrap items-center gap-2">
+						<Skeleton className="h-8 w-16" />
+						<Skeleton className="h-8 w-16" />
+						<Skeleton className="h-8 w-24" />
+					</div>
+				</div>
+			</div>
+		</article>
 	)
 }

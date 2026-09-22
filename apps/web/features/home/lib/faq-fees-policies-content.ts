@@ -23,7 +23,7 @@ export const feeFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "There is also no subscription fee. However, to perform notarization transactions through QLegal, certified ENPs must purchase Quanby Tokens, a non-monetary consumption unit used to access QLegal notarization functions. One (1) Quanby Token is priced at ₱50 and is used for the functions involving notarization.",
+				text: "There is also no subscription fee. However, to perform notarization transactions through QLegal, certified ENPs must purchase Quanby Tokens (Qredits), a non-monetary consumption unit used for notarization sessions. One (1) Quanby Token is priced at ₱50. Session consumption is 1 Qredit per signer (including the ENP).",
 			},
 			{
 				type: "p",

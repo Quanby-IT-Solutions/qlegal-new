@@ -23,7 +23,7 @@ const contentSecurityPolicyReportOnly = [
 	"frame-src 'self' https:",
 	"worker-src 'self' blob:",
 	"manifest-src 'self'",
-	"upgrade-insecure-requests",
+	// upgrade-insecure-requests is ignored (and console-errors) in Report-Only CSP.
 ].join("; ")
 
 const securityHeaders = [
@@ -100,6 +100,12 @@ const config: NextConfig = {
 			"recharts",
 			"motion",
 		],
+		/**
+		 * Next's TypeScript CLI parser can receive empty stdout from `tsc --showConfig`
+		 * under this workspace's Node/TypeScript combination even though `pnpm exec tsc`
+		 * succeeds. Use the TypeScript compiler API path for production builds.
+		 */
+		useTypeScriptCli: false,
 		/**
 		 * Persist Turbopack artifacts across restarts… except on long-lived Mac
 		 * sessions the on-disk cache can grow to multiple GB and busy-spin the

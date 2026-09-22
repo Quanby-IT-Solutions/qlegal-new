@@ -51,6 +51,7 @@ export function EnbAccessRequestContent() {
 	const isClient = profile?.role === "client"
 
 	const pathname = usePathname()
+	const paymentReturnPath = pathname.startsWith("/admin/") ? "/admin/enb-access" : "/enb-access"
 	const paymentCompleteToastedRef = React.useRef<string | null>(null)
 	const myRequestsQ = useEnbAccessMyRequestsQuery(!profileQ.isPending)
 
@@ -69,12 +70,12 @@ export function EnbAccessRequestContent() {
 	const [paymentOpen, setPaymentOpen] = React.useState(false)
 
 	const myRequests = React.useMemo(
-		() => (Array.isArray(myRequestsQ.data) ? myRequestsQ.data : []),
+		() => (Array.isArray(myRequestsQ.data) ? (myRequestsQ.data as EnbAccessRequest[]) : []),
 		[myRequestsQ.data]
 	)
 	const virtualRequests = myRequests.filter(r => !r.certifiedTrueCopy)
 
-	const { returnRequestId } = useEnbAccessPaymentReturnFromAltPayNet()
+	const { returnRequestId } = useEnbAccessPaymentReturnFromAltPayNet(undefined, paymentReturnPath)
 
 	function openPaymentFor(row: EnbAccessRequest) {
 		setPayTarget(row)
@@ -143,10 +144,20 @@ export function EnbAccessRequestContent() {
 
 			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
-					Under ENB Rule (c), you may virtually or physically request to inspect or copy entries in
-					an Electronic Notarial Book. Your notary reviews and grants or refuses each request.
-					Certified true copy requests from Signed documents are handled separately on your
-					notary&apos;s registry.
+					{pathname.startsWith("/admin/") ? (
+						<>
+							As Electronic Notary Administrator, you may virtually or physically request to inspect
+							or copy entries in an Electronic Notarial Book. The assigned notary reviews and grants
+							or refuses each request.
+						</>
+					) : (
+						<>
+							Under ENB Rule (c), you may virtually or physically request to inspect or copy entries
+							in an Electronic Notarial Book. Your notary reviews and grants or refuses each
+							request. Certified true copy requests from Signed documents are handled separately on
+							your notary&apos;s registry.
+						</>
+					)}
 				</p>
 			</div>
 

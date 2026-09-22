@@ -87,10 +87,10 @@ export function AdminDoconchainParentOrgSyncContent() {
 			const joined = response.results.filter(r => r.status === "joined").length
 			const failed = response.results.filter(r => r.status === "failed").length
 			toast.success(
-				`DocOnChain sync finished: ${joined} joined, ${failed} failed, ${response.results.length} total`
+				`Document Vault sync finished: ${joined} joined, ${failed} failed, ${response.results.length} total`
 			)
 		} catch (error) {
-			toast.error(getOrpcMutationErrorMessage(error, "DocOnChain parent-org sync failed"))
+			toast.error(getOrpcMutationErrorMessage(error, "Document Vault parent-org sync failed"))
 		}
 	}
 
@@ -109,7 +109,7 @@ export function AdminDoconchainParentOrgSyncContent() {
 					{parentOrgQ.isLoading ? (
 						<Skeleton className="h-16 w-full" />
 					) : parentOrgQ.isError ? (
-						<p className="text-destructive text-sm">Could not load DocOnChain parent org.</p>
+						<p className="text-destructive text-sm">Could not load Document Vault parent org.</p>
 					) : (
 						<div className="grid gap-2 text-sm sm:grid-cols-2">
 							<p>
@@ -139,7 +139,7 @@ export function AdminDoconchainParentOrgSyncContent() {
 					<CardHeader>
 						<CardTitle>Sync one user</CardTitle>
 						<CardDescription>
-							Auto-join a QLegal account into the configured DocOnChain parent org (prelive
+							Auto-join a QLegal account into the configured Document Vault parent org (prelive
 							backfill).
 						</CardDescription>
 					</CardHeader>
@@ -248,8 +248,8 @@ export function AdminDoconchainParentOrgSyncContent() {
 					<AlertDialogHeader>
 						<AlertDialogTitle>Sync all active users?</AlertDialogTitle>
 						<AlertDialogDescription>
-							This will attempt to auto-join up to 100 non-deleted QLegal users into DocOnChain org{" "}
-							{configuredOrgId}. Failures may occur if prelive seats are exhausted.
+							This will attempt to auto-join up to 100 non-deleted QLegal users into Document Vault
+							org {configuredOrgId}. Failures may occur if prelive seats are exhausted.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

@@ -3,11 +3,7 @@ import { randomUUID } from "node:crypto"
 
 import { env } from "@/config/env.config"
 
-import {
-	HYPERVERGE_IDV_DEFAULT,
-	HYPERVERGE_IDV_FALLBACK,
-	hypervergeIdvApiBase,
-} from "./hyperverge-idv-base"
+import { hypervergeIdvApiBase, hypervergeIdvFallbackBase } from "./hyperverge-idv-base"
 import type { HypervergeWorkflowKind } from "./hyperverge-workflow"
 
 const DEFAULT_ONBOARDING_WORKFLOW = "workflow_onboarding"
@@ -73,7 +69,7 @@ export class HypervergeClient {
 		}
 
 		const primary = `${idvPrimaryBase()}/v2/auth/token`
-		const fallback = `${HYPERVERGE_IDV_FALLBACK}/v2/auth/token`
+		const fallback = `${hypervergeIdvFallbackBase()}/v2/auth/token`
 
 		const body = JSON.stringify({
 			appId,

@@ -5,6 +5,8 @@ import { appointments } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
+import { computeCanStart } from "./compute-can-start"
+
 export type AppointmentStatusBeforeCancel = "pending" | "quote_sent" | "confirmed"
 
 const RESTORABLE_STATUSES = new Set<AppointmentStatusBeforeCancel>([
@@ -12,14 +14,6 @@ const RESTORABLE_STATUSES = new Set<AppointmentStatusBeforeCancel>([
 	"quote_sent",
 	"confirmed",
 ])
-
-function computeCanStartForConfirmed(row: typeof appointments.$inferSelect, now: Date): boolean {
-	const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
-	const startMs = row.scheduledAt.getTime() - lead * 60_000
-	const endMs = row.scheduledAt.getTime() + row.durationMinutes * 60_000
-	const t = now.getTime()
-	return t >= startMs && t < endMs
-}
 
 /** Put a client-cancelled appointment back when admin denies the refund request. */
 export async function restoreAppointmentAfterRefundRejection(input: {
@@ -42,7 +36,16 @@ export async function restoreAppointmentAfterRefundRejection(input: {
 	if (!row || row.status !== "cancelled") return null
 
 	const now = new Date()
-	const canStart = previousStatus === "confirmed" ? computeCanStartForConfirmed(row, now) : false
+	const canStart =
+		previousStatus === "confirmed"
+			? computeCanStart({
+					status: "confirmed",
+					scheduledAt: row.scheduledAt,
+					durationMinutes: row.durationMinutes,
+					now,
+					leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+				})
+			: false
 
 	await db
 		.update(appointments)

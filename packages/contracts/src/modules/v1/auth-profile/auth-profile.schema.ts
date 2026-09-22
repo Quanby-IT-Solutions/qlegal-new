@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import {
+	AccountRoleBadgeEnum,
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
 	IdentityStatusEnum,
@@ -20,6 +21,11 @@ export const UserProfileSchema = z.object({
 	middleName: z.string().optional(),
 	lastName: z.string().optional(),
 	role: UserRoleEnum,
+	/**
+	 * Display badge: Client | Lawyer | ENP.
+	 * Lawyer = applied as ENP but cannot notarize (missing Roll/NPN or blocked commission).
+	 */
+	accountRoleBadge: AccountRoleBadgeEnum,
 	complianceAuditAccess: z.boolean(),
 	avatarUrl: z.string().nullable(),
 	phone: z.string().nullable(),
@@ -37,6 +43,15 @@ export const UserProfileSchema = z.object({
 	/** Full office address for notarial practice (ENP) */
 	officeAddress: z.string().nullable(),
 	identityStatus: IdentityStatusEnum,
+	/**
+	 * True for enp/client when identity is verified — UI should prompt for today's
+	 * HyperVerge liveness if `dailyLivenessComplete` is false.
+	 */
+	dailyLivenessRequired: z.boolean(),
+	/** True when a pass exists for today's Asia/Manila calendar date (or not required). */
+	dailyLivenessComplete: z.boolean(),
+	/** Today's YMD when complete; otherwise null (or today when required but incomplete). */
+	dailyLivenessValidForDate: z.string().nullable(),
 	certificateStatus: CertificateStatusEnum,
 	onboardingStep: OnboardingStepEnum,
 	commissionNumber: z.string().nullable(),
@@ -101,8 +116,9 @@ export const UserProfileSchema = z.object({
 	 */
 	tokenPurchaseModuleEnabled: z.boolean(),
 	/**
-	 * True when this ENP belongs to a firm whose owner is a sub-org admin.
-	 * Those ENPs request tokens from the admin instead of buying at ₱50.
+	 * True when this ENP is in firm workspace and belongs to a firm owned by a
+	 * sub-org admin. Those ENPs request tokens from the admin instead of buying.
+	 * False in personal workspace (solo-style purchase / available-soon UI).
 	 */
 	tokenGrantFromSubOrg: z.boolean().default(false),
 	/**
@@ -111,8 +127,8 @@ export const UserProfileSchema = z.object({
 	 */
 	requiresTokenPurchaseSupplementAcknowledgement: z.boolean().optional(),
 	/**
-	 * White-label colors and logo when this user belongs to a firm (`kind = firm`).
-	 * Null for independent ENPs/clients and platform admins without a firm.
+	 * White-label colors and logo when this user is in a firm workspace (`kind = firm`).
+	 * Null in personal workspace, for independent ENPs/clients, and platform admins without a firm.
 	 */
 	firmBranding: z
 		.object({
@@ -124,6 +140,20 @@ export const UserProfileSchema = z.object({
 		})
 		.nullable()
 		.default(null),
+	/**
+	 * Active Personal vs Firm workspace for this session.
+	 * Firm branding and firm-scoped data apply only when `activeContext` is `firm`.
+	 */
+	activeContext: z.enum(["personal", "firm"]),
+	availableContexts: z.object({
+		personal: z.boolean(),
+		firm: z
+			.object({
+				subOrgId: z.string(),
+				name: z.string(),
+			})
+			.nullable(),
+	}),
 	/**
 	 * Whether online session/booking payments are enabled platform-wide.
 	 * When false, payment UIs show Coming soon and payment create APIs reject.
@@ -327,11 +357,19 @@ export const SessionBootstrapSchema = z.object({
 	email: z.string().email(),
 	name: z.string(),
 	role: UserRoleEnum,
+	/**
+	 * Display badge: Client | Lawyer | ENP.
+	 * Lawyer = applied as ENP but cannot notarize (missing Roll/NPN or blocked commission).
+	 */
+	accountRoleBadge: AccountRoleBadgeEnum,
 	avatarUrl: z.string().nullable(),
 	termsAcceptedAt: z.string().nullable(),
 	hasEnpProfile: z.boolean(),
 	onboardingStep: OnboardingStepEnum,
 	identityStatus: IdentityStatusEnum,
+	dailyLivenessRequired: z.boolean(),
+	dailyLivenessComplete: z.boolean(),
+	dailyLivenessValidForDate: z.string().nullable(),
 	complianceAuditAccess: z.boolean(),
 	commissionApplicationsModuleEnabled: z.boolean(),
 	notarizeModuleEnabled: z.boolean(),
@@ -348,10 +386,25 @@ export const SessionBootstrapSchema = z.object({
 		})
 		.nullable()
 		.default(null),
+	activeContext: z.enum(["personal", "firm"]),
+	availableContexts: z.object({
+		personal: z.boolean(),
+		firm: z
+			.object({
+				subOrgId: z.string(),
+				name: z.string(),
+			})
+			.nullable(),
+	}),
+})
+
+export const SwitchWorkspaceSchema = z.object({
+	context: z.enum(["personal", "firm"]),
 })
 
 export type UserProfile = z.infer<typeof UserProfileSchema>
 export type SessionBootstrap = z.infer<typeof SessionBootstrapSchema>
+export type SwitchWorkspace = z.infer<typeof SwitchWorkspaceSchema>
 export type UpdateProfile = z.infer<typeof UpdateProfileSchema>
 export type BootstrapRole = z.infer<typeof BootstrapRoleSchema>
 export type HypervergeTransaction = z.infer<typeof HypervergeTransactionSchema>

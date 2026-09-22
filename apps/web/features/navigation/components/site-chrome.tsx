@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation"
 
+import { DailyLivenessNotice } from "@/features/dashboard/components/daily-liveness-notice"
 import { EnpCommissionExpiryNotice } from "@/features/dashboard/components/enp-commission-expiry-notice"
 import { IdentityVerificationRenewalNotice } from "@/features/dashboard/components/identity-verification-renewal-notice"
 import {
@@ -30,6 +31,7 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
 			{showTopStrip ? <HeaderExpiryWarningStrip /> : null}
 			{!hideNotices ? <EnpCommissionExpiryNotice hideInlineBanner /> : null}
 			{!hideNotices ? <IdentityVerificationRenewalNotice /> : null}
+			{!hideNotices ? <DailyLivenessNotice /> : null}
 			{children}
 		</HeaderExpiryWarningsProvider>
 	)

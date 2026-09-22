@@ -29,28 +29,24 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/Signature fields were already sent/)
 	})
 
-	it("logs sanitized signer link diagnostics for both meeting signing entrypoints", () => {
+	it("does not require LiveKit meeting participants for in-person IEN signer assignment", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
-		const helperStart = source.indexOf("private logMeetingSignLink(")
-		expect(helperStart).toBeGreaterThan(-1)
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async listMeetingDocumentSigners(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
 
-		const initiateStart = source.indexOf("async initiateMeetingSigning(")
-		const fallbackStart = source.indexOf("async generateMeetingDocumentSignLink(")
-		const plotStart = source.indexOf("async generateMeetingDocumentPlotLink(")
-		expect(initiateStart).toBeGreaterThan(-1)
-		expect(fallbackStart).toBeGreaterThan(initiateStart)
-		expect(plotStart).toBeGreaterThan(fallbackStart)
+		expect(method).toMatch(/sessionUsesVideoMeeting\(apt\.sessionMode\)/)
+		expect(method).toMatch(/requireLiveParticipants && !participantIds\.has/)
+	})
 
-		const initiateMethod = source.slice(initiateStart, fallbackStart)
-		const fallbackMethod = source.slice(fallbackStart, plotStart)
-
-		expect(initiateMethod).toMatch(/logMeetingSignLink/)
-		expect(fallbackMethod).toMatch(/logMeetingSignLink/)
-		expect(source).toMatch(/DC sign link \(meeting\) project=/)
-		expect(source).toMatch(/hasApiTrue=/)
-		expect(source).toMatch(/hasToken=/)
-		expect(source).toMatch(/searchParams\.delete\("token"\)/)
-		expect(source).toMatch(/searchParams\.delete\("api_token"\)/)
-		expect(source).toMatch(/searchParams\.delete\("apiToken"\)/)
+	it("allows assigned secretaries to manage meeting signing", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		expect(source).toMatch(/assertCanManageMeetingSigning/)
+		expect(source).toMatch(/secretaryCanActForEnp/)
+		expect(source).toMatch(
+			/Only the ENP or an assigned secretary may manage signing for this meeting/
+		)
 	})
 })

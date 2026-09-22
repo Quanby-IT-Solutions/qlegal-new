@@ -1,10 +1,13 @@
-import type { Conversation } from "@/features/messages/api/messages.hooks"
+import type { Conversation, DmPeer } from "@repo/contracts"
 
 export const ENA_SUPPORT_DISPLAY_NAME = "Electronic Notarial Admin"
 export const ENA_SUPPORT_TAG = "Legal / notarial issues"
 
 export const QUANBY_TECH_SUPPORT_DISPLAY_NAME = "Quanby Legal Tech Team"
 export const QUANBY_TECH_SUPPORT_TAG = "Tech issues"
+
+export const SALES_SUPPORT_DISPLAY_NAME = "QLegal Sales"
+export const SALES_SUPPORT_TAG = "Sales & enterprise"
 
 export function getPeerSupportTag(
 	conversation: Conversation,
@@ -21,4 +24,12 @@ export function isTechSupportTag(tag: string | null | undefined): boolean {
 
 export function isLegalSupportTag(tag: string | null | undefined): boolean {
 	return tag === ENA_SUPPORT_TAG
+}
+
+export function isSalesSupportTag(tag: string | null | undefined): boolean {
+	return tag === SALES_SUPPORT_TAG
+}
+
+export function findSalesSupportPeer(peers: DmPeer[]): DmPeer | null {
+	return peers.find(peer => isSalesSupportTag(peer.supportTag)) ?? null
 }

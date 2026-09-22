@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
+import { resolveAccountRoleBadge } from "@repo/contracts"
 import {
 	accounts,
 	clientProfiles,
@@ -20,7 +21,8 @@ import {
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
-import type { QlegalRole } from "@/common/session/qlegal-session.types"
+import type { ActiveWorkspace, QlegalRole } from "@/common/session/qlegal-session.types"
+import { resolveUserWorkspace, switchUserWorkspace } from "@/common/session/resolve-user-workspace"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { resolveEnpCommissionValidation } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
@@ -47,6 +49,8 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
+import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
 import { enpIdentitySeedFromClient } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
@@ -61,12 +65,7 @@ import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notar
 import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 import { isTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
-import {
-	firmSubOrgIdForClientUser,
-	firmSubOrgIdForEnpUser,
-	firmSubOrgIdForOwner,
-	loadFirmBranding,
-} from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { firmSubOrgIdForOwner, loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { enpRequiresTokenPurchaseSupplementAcknowledgement } from "@/modules/v1/tokens/lib/token-purchase-supplement"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
@@ -77,6 +76,7 @@ type HypervergeTransactionDto = V1Outputs["authProfile"]["identityHistory"][numb
 
 type UpdateProfileInput = V1Inputs["authProfile"]["update"]
 type BootstrapRoleInput = V1Inputs["authProfile"]["bootstrapRole"]
+type SwitchWorkspaceInput = V1Inputs["authProfile"]["switchWorkspace"]
 type DismissCommissionExpiryWarningInput = V1Inputs["authProfile"]["dismissCommissionExpiryWarning"]
 
 type IdentityStatusApi = UserProfileDto["identityStatus"]
@@ -507,7 +507,6 @@ export class AuthProfileService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		const identitySeed = enpIdentitySeedFromClient(clientBeforeEnp ?? null, now)
-		const chargeSeededKyc = clientBeforeEnp?.identityStatus === "verified"
 		const firmClaim = await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
 
 		const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(input.enpOnboardingSubOrgId)
@@ -554,12 +553,8 @@ export class AuthProfileService {
 			await this.doconchainInvites.markClaimClaimed(firmClaim.claimId, userId)
 		}
 
-		if (chargeSeededKyc) {
-			await this.tokens.chargeEnpBootstrapKycToken({
-				userId,
-				hypervergeTransactionId: clientBeforeEnp?.latestHypervergeTxnId,
-			})
-		}
+		/** Profile KYC is free — never charge on ENP bootstrap; grant welcome Qredits if missing. */
+		await this.tokens.ensurePersonalSignupBonus(userId)
 
 		await this.tryAutoJoinDoconchainOrganization(userRow)
 		const [enpAfter] = await db
@@ -625,7 +620,11 @@ export class AuthProfileService {
 		)
 	}
 
-	async getProfile(userId: string, _qlegalRole: QlegalRole): Promise<UserProfileDto> {
+	async getProfile(
+		userId: string,
+		_qlegalRole: QlegalRole,
+		sessionActiveWorkspace?: ActiveWorkspace | null
+	): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
@@ -651,9 +650,10 @@ export class AuthProfileService {
 			}
 		}
 
-		const [[enpRow], [clientRow]] = await Promise.all([
+		const [[enpRow], [clientRow], workspace] = await Promise.all([
 			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
 			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+			resolveUserWorkspace(userId, sessionActiveWorkspace),
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
@@ -664,6 +664,13 @@ export class AuthProfileService {
 			Number.isFinite(parsedValidity) && parsedValidity > 0 ? Math.trunc(parsedValidity) : 14
 		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
 		const hasEnpProfile = Boolean(enpRow)
+		const accountRoleBadge = resolveAccountRoleBadge({
+			hasEnpProfile,
+			rollNumber: enpRow?.rollNo ?? null,
+			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
+			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+		})
 		const lmsCertificationEnabled = isLmsCertificationPath()
 		const [
 			commissionApplicationsModuleEnabled,
@@ -678,23 +685,30 @@ export class AuthProfileService {
 			isTokenPurchaseModuleEnabled(),
 			isPaymentsModuleEnabled(),
 		])
-		const tokenGrantFromSubOrg = enpRow ? await isFirmEnpManagedBySubOrgAdmin(userId) : false
+		const firmManaged = Boolean(enpRow) && (await isFirmEnpManagedBySubOrgAdmin(userId))
+		const tokenGrantFromSubOrg = firmManaged && workspace.activeContext === "firm"
 		const requiresTokenPurchaseSupplementAcknowledgement =
 			enpRow && !tokenGrantFromSubOrg
 				? await enpRequiresTokenPurchaseSupplementAcknowledgement(userId)
 				: false
-		const brandingOrgId =
-			role === "sub_org_admin"
-				? await firmSubOrgIdForOwner(userId)
-				: role === "enp" && enpRow
-					? await firmSubOrgIdForEnpUser(userId)
-					: clientRow
-						? await firmSubOrgIdForClientUser(userId)
-						: null
-		const firmBranding = await loadFirmBranding(brandingOrgId)
-		const subOrgName = firmBranding?.name ?? null
+
+		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
+		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
+		const firmBranding =
+			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
+		const subOrgName = firmBranding?.name ?? workspace.availableContexts.firm?.name ?? null
+		const workspaceFields = {
+			activeContext: workspace.activeContext,
+			availableContexts: workspace.availableContexts,
+		}
 
 		if (role === "enp" && enpRow) {
+			const identityStatus = mapIdentityFromEnp(enpRow.identityStatus)
+			const dailyLiveness = await resolveDailyLivenessProfileFields({
+				userId,
+				role,
+				identityStatus,
+			})
 			return {
 				id: userRow.id,
 				email: userRow.email,
@@ -704,6 +718,7 @@ export class AuthProfileService {
 				middleName: enpRow.middleName,
 				lastName: enpRow.lastName,
 				role,
+				accountRoleBadge,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
 				phone: enpRow.phoneE164 ?? null,
@@ -719,7 +734,8 @@ export class AuthProfileService {
 				mcleNumber: enpRow.mcleNo ?? null,
 				residentialAddress: enpRow.homeStreet ?? null,
 				commissionArea: enpRow.cityProvince ?? null,
-				identityStatus: mapIdentityFromEnp(enpRow.identityStatus),
+				identityStatus,
+				...dailyLiveness,
 				certificateStatus: mapCertificateFromEnp(enpRow.certificateStatus),
 				onboardingStep,
 				commissionNumber: enpRow.npnCommissionNo ?? null,
@@ -741,6 +757,7 @@ export class AuthProfileService {
 				tokenGrantFromSubOrg,
 				requiresTokenPurchaseSupplementAcknowledgement,
 				firmBranding,
+				...workspaceFields,
 				paymentsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
@@ -766,6 +783,12 @@ export class AuthProfileService {
 							mclePeriod: null,
 							mcleDate: null,
 						}
+			const identityStatus = mapIdentityFromEnp(clientRow.identityStatus)
+			const dailyLiveness = await resolveDailyLivenessProfileFields({
+				userId,
+				role,
+				identityStatus,
+			})
 			return {
 				id: userRow.id,
 				email: userRow.email,
@@ -775,6 +798,7 @@ export class AuthProfileService {
 				middleName: clientRow.middleName,
 				lastName: clientRow.lastName,
 				role,
+				accountRoleBadge,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
 				phone: clientRow.phoneE164 ?? null,
@@ -795,7 +819,8 @@ export class AuthProfileService {
 				// Always surface the client workspace KYC while role is still `client`.
 				// ENP onboarding KYC lives on the ENP profile and is checked in onboarding,
 				// not via this badge / client booking gates.
-				identityStatus: mapIdentityFromEnp(clientRow.identityStatus),
+				identityStatus,
+				...dailyLiveness,
 				certificateStatus:
 					enpInProgress && enpRow ? mapCertificateFromEnp(enpRow.certificateStatus) : "none",
 				onboardingStep,
@@ -814,6 +839,7 @@ export class AuthProfileService {
 				tokenPurchaseModuleEnabled,
 				tokenGrantFromSubOrg,
 				firmBranding,
+				...workspaceFields,
 				paymentsModuleEnabled,
 				commissionValidation:
 					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
@@ -828,6 +854,11 @@ export class AuthProfileService {
 		}
 
 		const fallbackNameParts = splitDisplayName(userRow.name)
+		const dailyLiveness = await resolveDailyLivenessProfileFields({
+			userId,
+			role,
+			identityStatus: "unverified",
+		})
 		return {
 			id: userRow.id,
 			email: userRow.email,
@@ -837,6 +868,7 @@ export class AuthProfileService {
 			middleName: fallbackNameParts.middleName,
 			lastName: fallbackNameParts.lastName,
 			role,
+			accountRoleBadge,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
 			phone: null,
@@ -858,12 +890,13 @@ export class AuthProfileService {
 			residentialAddress: null,
 			commissionArea: null,
 			identityStatus: "unverified",
+			...dailyLiveness,
 			certificateStatus: "none",
 			onboardingStep: "complete",
 			commissionNumber: null,
 			commissionExpiry: null,
 			certificateId: null,
-			subOrgId: brandingOrgId,
+			subOrgId: membershipFirmId,
 			subOrgName,
 			identityLastExpiredAt: null,
 			identityVerificationValidityDays: validityDays,
@@ -875,6 +908,7 @@ export class AuthProfileService {
 			tokenPurchaseModuleEnabled,
 			tokenGrantFromSubOrg,
 			firmBranding,
+			...workspaceFields,
 			paymentsModuleEnabled,
 			commissionValidation: null,
 			governmentIdExpiry: null,
@@ -888,7 +922,10 @@ export class AuthProfileService {
 	}
 
 	/** Read-only shell payload — no invite claims, SC sync, or schema mutations. */
-	async getBootstrap(userId: string): Promise<SessionBootstrapDto> {
+	async getBootstrap(
+		userId: string,
+		sessionActiveWorkspace?: ActiveWorkspace | null
+	): Promise<SessionBootstrapDto> {
 		const [userRow] = await db
 			.select({
 				id: users.id,
@@ -915,6 +952,7 @@ export class AuthProfileService {
 		const [
 			[enpRow],
 			[clientRow],
+			workspace,
 			commissionApplicationsModuleEnabled,
 			notarizeModuleEnabled,
 			appointmentsModuleEnabled,
@@ -923,6 +961,7 @@ export class AuthProfileService {
 		] = await Promise.all([
 			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
 			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+			resolveUserWorkspace(userId, sessionActiveWorkspace),
 			isCommissionApplicationsModuleEnabled(),
 			isNotarizeModuleEnabled(),
 			isAppointmentsModuleEnabled(),
@@ -931,32 +970,42 @@ export class AuthProfileService {
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
-		const brandingOrgId =
-			role === "sub_org_admin"
-				? await firmSubOrgIdForOwner(userId)
-				: role === "enp" && enpRow
-					? await firmSubOrgIdForEnpUser(userId)
-					: clientRow
-						? await firmSubOrgIdForClientUser(userId)
-						: null
-		const firmBranding = await loadFirmBranding(brandingOrgId)
+		const hasEnpProfile = Boolean(enpRow)
+		const accountRoleBadge = resolveAccountRoleBadge({
+			hasEnpProfile,
+			rollNumber: enpRow?.rollNo ?? null,
+			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
+			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+		})
+		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
+		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
+		const firmBranding =
+			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
 		const identityStatus =
 			role === "enp" && enpRow
 				? mapIdentityFromEnp(enpRow.identityStatus)
 				: clientRow
 					? mapIdentityFromEnp(clientRow.identityStatus)
 					: "unverified"
+		const dailyLiveness = await resolveDailyLivenessProfileFields({
+			userId,
+			role,
+			identityStatus,
+		})
 
 		return {
 			id: userRow.id,
 			email: userRow.email,
 			name: userRow.name,
 			role,
+			accountRoleBadge,
 			avatarUrl: userRow.image ?? null,
 			termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
-			hasEnpProfile: Boolean(enpRow),
+			hasEnpProfile,
 			onboardingStep: deriveOnboardingStep(enpRow, clientRow),
 			identityStatus,
+			...dailyLiveness,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			commissionApplicationsModuleEnabled,
 			notarizeModuleEnabled,
@@ -964,7 +1013,18 @@ export class AuthProfileService {
 			tokenPurchaseModuleEnabled,
 			paymentsModuleEnabled,
 			firmBranding,
+			activeContext: workspace.activeContext,
+			availableContexts: workspace.availableContexts,
 		}
+	}
+
+	async switchWorkspace(
+		userId: string,
+		sessionId: string,
+		input: SwitchWorkspaceInput
+	): Promise<UserProfileDto> {
+		await switchUserWorkspace(userId, sessionId, input.context)
+		return this.getProfile(userId, "none", input.context)
 	}
 
 	private async firmSubOrgNameFor(subOrgId: string | null | undefined): Promise<string | null> {
@@ -1571,6 +1631,7 @@ export class AuthProfileService {
 		for (const row of rows) {
 			if (workflowKindFromTxnRaw(row.rawResponseJson) === "liveness") continue
 			if (row.status !== "fail" && row.status !== "needs_review") continue
+			if (isHypervergeTxnPermanentlySkipped(row.rawResponseJson)) continue
 
 			const transactionId = row.hvTransactionId?.trim()
 			if (!transactionId) continue

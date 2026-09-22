@@ -24,7 +24,7 @@ export default async function AuditTrailsPage({
 		<div className="space-y-6">
 			<PageHeader
 				title="Audit Trails"
-				description="Review DocOnChain transaction audit trails and integrated notarized document bundles."
+				description="Review Document Vault transaction audit trails and integrated notarized document bundles."
 			/>
 			<NotarizedDocumentsContent
 				title="Audit Trail Documents"

@@ -10,6 +10,10 @@ export const QUANBY_TECH_SUPPORT_DISPLAY_NAME = "Quanby Legal Tech Team"
 /** Shown in chat UI — what this contact is for. */
 export const QUANBY_TECH_SUPPORT_TAG = "Tech issues"
 
+export const SALES_SUPPORT_DISPLAY_NAME = "QLegal Sales"
+/** Shown in chat UI — what this contact is for. */
+export const SALES_SUPPORT_TAG = "Sales & enterprise"
+
 export function supportPeerPresentation(platformRole: PlatformRole | null | undefined): {
 	displayName: string
 	supportTag: string
@@ -19,6 +23,9 @@ export function supportPeerPresentation(platformRole: PlatformRole | null | unde
 	}
 	if (platformRole === "super_admin") {
 		return { displayName: QUANBY_TECH_SUPPORT_DISPLAY_NAME, supportTag: QUANBY_TECH_SUPPORT_TAG }
+	}
+	if (platformRole === "sales") {
+		return { displayName: SALES_SUPPORT_DISPLAY_NAME, supportTag: SALES_SUPPORT_TAG }
 	}
 	return null
 }

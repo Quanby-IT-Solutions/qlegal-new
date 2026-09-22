@@ -11,6 +11,7 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { FilesService } from "@/modules/v1/files/files.service"
+import { firmSubOrgIdForDirectoryViewer } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { type DocumentConversionService } from "./document-conversion.service"
 import { LegalTemplatesService } from "./legal-templates.service"
@@ -24,6 +25,29 @@ jest.mock("drizzle-orm", () => {
 		or: jest.fn(actual.or),
 	}
 })
+
+jest.mock("@repo/contracts", () => ({
+	canAccessRenSessionRecording: jest.fn().mockReturnValue(true),
+	allowedDefaultTemplateIds: (isFirmAccount: boolean) =>
+		isFirmAccount
+			? [
+					"affidavit-of-loss",
+					"affidavit-of-discrepancy",
+					"sworn-affidavit-name-discrepancy",
+					"judicial-affidavit",
+					"affidavit-of-desistance",
+					"special-power-of-attorney",
+					"deed-of-absolute-sale",
+					"deed-of-donation",
+					"contract-of-lease",
+					"copy-certification",
+				]
+			: ["affidavit-of-loss", "affidavit-of-discrepancy", "special-power-of-attorney"],
+}))
+
+jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => ({
+	firmSubOrgIdForDirectoryViewer: jest.fn().mockResolvedValue(null),
+}))
 
 jest.mock("@repo/db/schema", () => {
 	const table = new Proxy(
@@ -113,6 +137,9 @@ function createEnpContext(userId: string): QlegalSessionContext {
 		role: "enp",
 		subOrgIds: ["sub-org-id"],
 		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 	}
 }
 
@@ -152,6 +179,7 @@ describe("LegalTemplatesService", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		jest.mocked(firmSubOrgIdForDirectoryViewer).mockResolvedValue(null)
 		mockDb.transaction.mockImplementation(async (callback: (tx: typeof mockDb) => unknown) =>
 			callback(mockDb)
 		)
@@ -274,6 +302,34 @@ describe("LegalTemplatesService", () => {
 		expect(enpBForms.find(form => form.templateId === "affidavit-of-loss")).not.toHaveProperty(
 			"fileObjectId"
 		)
+	})
+
+	it("limits default templates to 3 for basic accounts and 10 for firm accounts", async () => {
+		enqueueSelectWhere([])
+		enqueueSelectLimit([])
+
+		const basicForms = await service.listForms({ userId: "client-basic" })
+		expect(basicForms.filter(form => form.source === "default")).toHaveLength(3)
+		expect(basicForms.map(form => form.templateId)).toEqual(
+			expect.arrayContaining([
+				"affidavit-of-loss",
+				"affidavit-of-discrepancy",
+				"special-power-of-attorney",
+			])
+		)
+		expect(basicForms.find(form => form.templateId === "contract-of-services")).toBeUndefined()
+
+		jest.mocked(firmSubOrgIdForDirectoryViewer).mockResolvedValue("firm-sub-org")
+		enqueueSelectWhere([])
+		enqueueSelectLimit([{ userId: "enp-firm" }])
+		enqueueJoinedWhere([])
+
+		const firmForms = await service.listForms({ userId: "enp-firm" })
+		expect(firmForms.filter(form => form.source === "default")).toHaveLength(10)
+		expect(firmForms.find(form => form.templateId === "contract-of-lease")).toMatchObject({
+			source: "default",
+		})
+		expect(firmForms.find(form => form.templateId === "contract-of-services")).toBeUndefined()
 	})
 
 	it("lists ENP custom forms only for the owning ENP", async () => {

@@ -20,10 +20,14 @@ import { EnpClientInviteModule } from "./enp-client-invite/enp-client-invite.mod
 import { EnpCommissionApplicationsModule } from "./enp-commission-applications/enp-commission-applications.module"
 import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
 import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
+import { EnterpriseApplicationsModule } from "./enterprise-applications/enterprise-applications.module"
 import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
+import { EnterprisePrefilledFormsModule } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.module"
 import { EventsModule } from "./events/events.module"
+import { ExternalApiModule } from "./external-api/external-api.module"
 import { FilesModule } from "./files/files.module"
 import { FirmClientInviteModule } from "./firm-client-invite/firm-client-invite.module"
+import { GoogleCalendarModule } from "./google-calendar/google-calendar.module"
 import { HealthModule } from "./health/health.module"
 import { HomeModule } from "./home/home.module"
 import { IntegrationModule } from "./integration/integration.module"
@@ -38,6 +42,7 @@ import { PaymentsModule } from "./payments/payments.module"
 import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { RegistryModule } from "./registry/registry.module"
+import { SalesEventsModule } from "./sales-events/sales-events.module"
 import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
 import { SecretaryModule } from "./secretary/secretary.module"
 import { SessionsModule } from "./sessions/sessions.module"
@@ -54,10 +59,15 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 @Module({
 	imports: [
 		HealthModule,
+		GoogleCalendarModule,
 		HomeModule,
 		IntegrationModule,
+		ExternalApiModule,
 		TicketsModule,
 		SalesLeadsModule,
+		SalesEventsModule,
+		EnterpriseApplicationsModule,
+		EnterprisePrefilledFormsModule,
 		SecretaryModule,
 		PartnerOrdersModule,
 		EnpPartnerApplicationsModule,

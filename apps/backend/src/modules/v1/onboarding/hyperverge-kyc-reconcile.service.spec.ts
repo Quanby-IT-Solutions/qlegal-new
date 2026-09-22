@@ -1,13 +1,43 @@
+import {
+	HypervergeRateLimitError,
+	HypervergeTransactionNotFoundError,
+} from "@/services/hyperverge/hyperverge-kyc-logs.service"
+
 import { HypervergeKycReconcileService } from "./hyperverge-kyc-reconcile.service"
 
 jest.mock("@/config/env.config", () => ({
 	env: {},
 }))
 
-jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
-	__esModule: true,
-	HypervergeKycLogsService: class HypervergeKycLogsService {},
+jest.mock("@/services/hyperverge/hyperverge-kyc-logs-retry", () => ({
+	sleepMs: jest.fn(async () => undefined),
 }))
+
+jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => {
+	class HypervergeTransactionNotFoundError extends Error {
+		readonly transactionId: string
+		readonly status: number
+		constructor(transactionId: string, status: number, body: string) {
+			super(`HyperVerge Logs API error: ${status} - ${body}`)
+			this.name = "HypervergeTransactionNotFoundError"
+			this.transactionId = transactionId
+			this.status = status
+		}
+	}
+	class HypervergeRateLimitError extends Error {
+		readonly status = 429
+		constructor(body: string) {
+			super(`HyperVerge Logs API error: 429 - ${body}`)
+			this.name = "HypervergeRateLimitError"
+		}
+	}
+	return {
+		__esModule: true,
+		HypervergeKycLogsService: class HypervergeKycLogsService {},
+		HypervergeTransactionNotFoundError,
+		HypervergeRateLimitError,
+	}
+})
 
 jest.mock("./hyperverge-webhook.service", () => ({
 	__esModule: true,
@@ -90,7 +120,7 @@ describe("HypervergeKycReconcileService", () => {
 		)
 	})
 
-	it("skips liveness, still-review, and missing application status", async () => {
+	it("skips liveness and still-review; never Logs-polls abandoned started rows", async () => {
 		mockSelectBatches(
 			[
 				{
@@ -98,12 +128,16 @@ describe("HypervergeKycReconcileService", () => {
 					hvTransactionId: "live-1",
 					status: "needs_review",
 					rawResponseJson: { workflowKind: "liveness" },
+					sdkCallbackAt: null,
+					webhookReceivedAt: null,
 				},
 				{
 					id: "review-row",
 					hvTransactionId: "review-1",
 					status: "needs_review",
 					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 			],
 			[],
@@ -113,6 +147,8 @@ describe("HypervergeKycReconcileService", () => {
 					hvTransactionId: "empty-1",
 					status: "started",
 					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: null,
+					webhookReceivedAt: null,
 				},
 			]
 		)
@@ -123,9 +159,32 @@ describe("HypervergeKycReconcileService", () => {
 		})
 
 		const result = await service.reconcileStuckTransactions()
-		expect(getKycLogs).toHaveBeenCalledTimes(2)
+		expect(getKycLogs).toHaveBeenCalledTimes(1)
+		expect(getKycLogs).toHaveBeenCalledWith("review-1")
 		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
 		expect(result).toEqual({ scanned: 3, applied: 0, skipped: 3, failed: 0 })
+	})
+
+	it("permanently skips abandoned started rows without calling Logs", async () => {
+		mockSelectBatches(
+			[],
+			[],
+			[
+				{
+					id: "abandoned-row",
+					hvTransactionId: "abandoned-1",
+					status: "started",
+					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: null,
+					webhookReceivedAt: null,
+				},
+			]
+		)
+
+		const result = await service.reconcileStuckTransactions()
+		expect(getKycLogs).not.toHaveBeenCalled()
+		expect(result).toEqual({ scanned: 1, applied: 0, skipped: 1, failed: 0 })
+		expect(mockDb.update).toHaveBeenCalled()
 	})
 
 	it("applies dashboard approve/decline and backfills unverified success profiles", async () => {
@@ -136,12 +195,16 @@ describe("HypervergeKycReconcileService", () => {
 					hvTransactionId: "approve-1",
 					status: "needs_review",
 					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 				{
 					id: "decline-row",
 					hvTransactionId: "decline-1",
 					status: "needs_review",
 					rawResponseJson: {},
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 			],
 			[
@@ -153,6 +216,8 @@ describe("HypervergeKycReconcileService", () => {
 						workflowKind: "onboarding",
 						sdkCallback: { status: "auto_approved" },
 					},
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 			],
 			[
@@ -161,6 +226,8 @@ describe("HypervergeKycReconcileService", () => {
 					hvTransactionId: "started-1",
 					status: "started",
 					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 			]
 		)
@@ -170,6 +237,9 @@ describe("HypervergeKycReconcileService", () => {
 			}
 			if (id === "decline-1") {
 				return { applicationStatus: "manually_declined" }
+			}
+			if (id === "started-1") {
+				return { status: "success", result: { applicationStatus: "auto_approved" } }
 			}
 			return { status: "success", result: {} }
 		})
@@ -190,7 +260,112 @@ describe("HypervergeKycReconcileService", () => {
 			applicationStatus: "auto_approved",
 			status: "auto_approved",
 		})
-		expect(handleVerifiedJsonPayload).toHaveBeenCalledTimes(3)
-		expect(result).toEqual({ scanned: 4, applied: 3, skipped: 1, failed: 0 })
+		expect(handleVerifiedJsonPayload).toHaveBeenCalledTimes(4)
+		expect(result).toEqual({ scanned: 4, applied: 4, skipped: 0, failed: 0 })
+	})
+
+	it("skips HyperVerge transaction-not-found without counting as failed", async () => {
+		mockSelectBatches([
+			{
+				id: "missing-row",
+				hvTransactionId: "missing-1",
+				status: "needs_review",
+				rawResponseJson: { workflowKind: "onboarding" },
+				sdkCallbackAt: new Date("2026-01-01"),
+				webhookReceivedAt: null,
+			},
+		])
+		getKycLogs.mockRejectedValue(
+			new HypervergeTransactionNotFoundError(
+				"missing-1",
+				400,
+				'{"error":"TransactionId not found"}'
+			)
+		)
+
+		const result = await service.reconcileStuckTransactions()
+		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
+		expect(result).toEqual({ scanned: 1, applied: 0, skipped: 1, failed: 0 })
+		expect(mockDb.update).toHaveBeenCalled()
+	})
+
+	it("aborts the batch on HyperVerge rate limit and skips artifact reconcile", async () => {
+		const { syncKycArtifactsFromHyperverge } = require("./lib/sync-kyc-artifacts-from-hyperverge")
+		mockSelectBatches(
+			[
+				{
+					id: "rl-row",
+					hvTransactionId: "rl-1",
+					status: "needs_review",
+					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
+				},
+				{
+					id: "next-row",
+					hvTransactionId: "next-1",
+					status: "needs_review",
+					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
+				},
+			],
+			[],
+			[],
+			[
+				{
+					id: "artifact-row",
+					hvTransactionId: "art-1",
+					userId: "u1",
+					status: "success",
+					rawResponseJson: { workflowKind: "onboarding" },
+				},
+			]
+		)
+		getKycLogs.mockRejectedValue(
+			new HypervergeRateLimitError('{"message":"Requests rate limit exceeded"}')
+		)
+
+		const result = await service.reconcileStuckTransactions()
+		expect(getKycLogs).toHaveBeenCalledTimes(1)
+		expect(getKycLogs).toHaveBeenCalledWith("rl-1")
+		expect(syncKycArtifactsFromHyperverge).not.toHaveBeenCalled()
+		expect(result).toEqual({
+			scanned: 2,
+			applied: 0,
+			skipped: 0,
+			failed: 1,
+			abortedForRateLimit: true,
+		})
+	})
+
+	it("permanently skips when success side effects report transactionNotFound", async () => {
+		mockSelectBatches(
+			[],
+			[
+				{
+					id: "stale-success",
+					hvTransactionId: "success-missing",
+					status: "success",
+					rawResponseJson: {
+						workflowKind: "onboarding",
+						sdkCallback: { status: "auto_approved" },
+					},
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
+				},
+			]
+		)
+		handleVerifiedJsonPayload.mockResolvedValue({ transactionNotFound: true })
+
+		const result = await service.reconcileStuckTransactions()
+		expect(getKycLogs).not.toHaveBeenCalled()
+		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith({
+			transactionId: "success-missing",
+			applicationStatus: "auto_approved",
+			status: "auto_approved",
+		})
+		expect(result).toEqual({ scanned: 1, applied: 0, skipped: 1, failed: 0 })
+		expect(mockDb.update).toHaveBeenCalled()
 	})
 })

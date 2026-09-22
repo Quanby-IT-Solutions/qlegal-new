@@ -13,6 +13,10 @@ describe("isClientEnaDmPair", () => {
 		["ena", "ena", false],
 		["ena", "tech", false],
 		["client", "client", false],
+		["client", "sales", false],
+		["sales", "client", false],
+		["enp", "sales", false],
+		["sales", "ena", false],
 		["client", "other", false],
 		["other", "ena", false],
 	]

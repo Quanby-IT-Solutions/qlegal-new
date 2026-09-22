@@ -19,6 +19,7 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
 
+import { sortAppointmentsEarliestFirst } from "../lib/appointment-sorting"
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
 import { NOTARIZATION_TYPE_LABELS, SESSION_MODE_LABELS, STATUS_LABELS } from "../lib/labels"
 import { AppointmentsListPagination } from "./appointments-list-pagination"
@@ -125,7 +126,8 @@ export function ClientAppointmentsCalendar({
 			}
 		}
 		for (const list of map.values()) {
-			list.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+			const sorted = sortAppointmentsEarliestFirst(list)
+			list.splice(0, list.length, ...sorted)
 		}
 		return map
 	}, [appointments])

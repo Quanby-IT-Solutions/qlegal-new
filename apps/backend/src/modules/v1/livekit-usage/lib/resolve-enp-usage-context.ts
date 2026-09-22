@@ -62,6 +62,9 @@ export async function resolveEnpUsageContext(
 		role: "enp",
 		subOrgIds: qlegal?.subOrgIds ?? [],
 		complianceAuditAccess: qlegal?.complianceAuditAccess ?? false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 	}
 }
 

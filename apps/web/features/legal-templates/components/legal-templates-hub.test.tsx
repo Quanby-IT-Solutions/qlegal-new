@@ -109,7 +109,24 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		renderHub()
 
 		expect(screen.getByRole("button", { name: /affidavit of loss/i })).toBeInTheDocument()
-		expect(screen.getAllByText("Default").length).toBeGreaterThan(0)
+		expect(screen.getAllByText("Default")).toHaveLength(3)
+		expect(screen.queryByRole("button", { name: /contract of services/i })).not.toBeInTheDocument()
+	})
+
+	it("shows 10 default templates for firm / sub-org accounts", () => {
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: {
+				role: "enp",
+				firmBranding: { subOrgId: "firm-1", name: "Acme Law" },
+			},
+			isPending: false,
+		})
+
+		renderHub()
+
+		expect(screen.getAllByText("Default")).toHaveLength(10)
+		expect(screen.getByRole("button", { name: /contract of lease/i })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /contract of services/i })).not.toBeInTheDocument()
 	})
 
 	it("marks ENP-uploaded built-in forms as my template", () => {

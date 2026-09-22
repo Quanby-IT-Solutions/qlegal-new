@@ -1,16 +1,24 @@
 import {
 	HypervergeKycLogsService,
+	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
 	isHypervergeTransactionNotFound,
 	logsHaveKycPayload,
 } from "./hyperverge-kyc-logs.service"
+import { resetHypervergeResultsRateLimitForTests } from "./hyperverge-results-rate-limit"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
 		HYPERVERGE_APP_ID: "test-app-id",
 		HYPERVERGE_APP_KEY: "test-app-key",
-		HYPERVERGE_API_URL: "https://ind.idv.hyperverge.co",
+		HYPERVERGE_API_URL: "https://sgp.idv.hyperverge.co",
 	},
+}))
+
+const mockIsPermanentlySkippedByHvId = jest.fn(async () => false)
+jest.mock("@/modules/v1/onboarding/lib/hyperverge-txn-not-found", () => ({
+	isHypervergeTxnPermanentlySkippedByHvId: (...args: unknown[]) =>
+		mockIsPermanentlySkippedByHvId(...args),
 }))
 
 function jsonResponse(status: number, body: unknown) {
@@ -68,10 +76,20 @@ describe("isHypervergeTransactionNotFound", () => {
 describe("HypervergeKycLogsService.getKycLogs", () => {
 	const originalFetch = global.fetch
 	const service = new HypervergeKycLogsService()
+	const prevRpm = process.env.HYPERVERGE_RESULTS_MAX_RPM
+
+	beforeEach(() => {
+		mockIsPermanentlySkippedByHvId.mockResolvedValue(false)
+		resetHypervergeResultsRateLimitForTests()
+		delete process.env.HYPERVERGE_RESULTS_MAX_RPM
+	})
 
 	afterEach(() => {
 		global.fetch = originalFetch
 		jest.restoreAllMocks()
+		resetHypervergeResultsRateLimitForTests()
+		if (prevRpm === undefined) delete process.env.HYPERVERGE_RESULTS_MAX_RPM
+		else process.env.HYPERVERGE_RESULTS_MAX_RPM = prevRpm
 	})
 
 	it("returns Link KYC results when the transaction exists there", async () => {
@@ -82,7 +100,9 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 
 		await expect(service.getKycLogs("tid-link")).resolves.toEqual(payload)
 		expect(global.fetch).toHaveBeenCalledTimes(1)
-		expect(String((global.fetch as jest.Mock).mock.calls[0]?.[0])).toContain("/v1/link-kyc/results")
+		const url = String((global.fetch as jest.Mock).mock.calls[0]?.[0])
+		expect(url).toContain("sgp.idv.hyperverge.co")
+		expect(url).toContain("/v1/link-kyc/results")
 	})
 
 	it("falls back to /v1/output for Web SDK transaction IDs missing from Link KYC", async () => {
@@ -163,5 +183,67 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 		const urls = (global.fetch as jest.Mock).mock.calls.map(call => String(call[0]))
 		expect(urls.some(url => url.includes("/v1/link-kyc/results"))).toBe(true)
 		expect(urls.some(url => url.includes("/v1/output"))).toBe(true)
+	})
+
+	it("throws HypervergeTransactionNotFoundError when link is missing and output has no KYC payload", async () => {
+		global.fetch = jest.fn(async (url: string | URL) => {
+			const href = String(url)
+			if (href.includes("/v1/link-kyc/results")) {
+				return jsonResponse(422, {
+					status: "failure",
+					statusCode: 422,
+					result: { error: "TransactionId not found" },
+				})
+			}
+			if (href.includes("/v1/output")) {
+				return jsonResponse(200, { status: "success", result: {} })
+			}
+			throw new Error(`unexpected url ${href}`)
+		}) as unknown as typeof fetch
+
+		await expect(service.getKycLogs("empty-output-tid")).rejects.toBeInstanceOf(
+			HypervergeTransactionNotFoundError
+		)
+	})
+
+	it("does not call HyperVerge when the transaction is permanently skipped", async () => {
+		mockIsPermanentlySkippedByHvId.mockResolvedValue(true)
+		global.fetch = jest.fn() as unknown as typeof fetch
+
+		await expect(service.getKycLogs("skipped-tid")).rejects.toBeInstanceOf(
+			HypervergeTransactionNotFoundError
+		)
+		expect(global.fetch).not.toHaveBeenCalled()
+	})
+
+	it("throws HypervergeRateLimitError when the local Results RPM budget is exhausted", async () => {
+		process.env.HYPERVERGE_RESULTS_MAX_RPM = "1"
+		resetHypervergeResultsRateLimitForTests()
+		global.fetch = jest.fn() as unknown as typeof fetch
+
+		// Consume the single budget slot with a successful call first.
+		global.fetch = jest
+			.fn()
+			.mockResolvedValue(
+				jsonResponse(200, { status: "success", result: { results: [{ module: "id" }] } })
+			) as unknown as typeof fetch
+		await service.getKycLogs("tid-budget-1")
+
+		global.fetch = jest.fn() as unknown as typeof fetch
+		await expect(service.getKycLogs("tid-budget-2")).rejects.toBeInstanceOf(HypervergeRateLimitError)
+		expect(global.fetch).not.toHaveBeenCalled()
+	})
+
+	it("throws HypervergeRateLimitError on 429 without falling back", async () => {
+		global.fetch = jest.fn(async () =>
+			jsonResponse(429, {
+				statusCode: 429,
+				status: "failure",
+				message: "Requests rate limit exceeded",
+			})
+		) as unknown as typeof fetch
+
+		await expect(service.getKycLogs("tid-rl")).rejects.toBeInstanceOf(HypervergeRateLimitError)
+		expect(global.fetch).toHaveBeenCalledTimes(1)
 	})
 })

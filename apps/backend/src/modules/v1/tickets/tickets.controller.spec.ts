@@ -24,6 +24,7 @@ jest.mock("@/config/api-versions.config", () => ({
 			listMine: {},
 			getMine: {},
 			submitMine: {},
+			analyticsMine: {},
 		},
 	},
 }))
@@ -73,7 +74,7 @@ describe("TicketsController read authorization", () => {
 		expect(() => guard.canActivate(context)).toThrow(UnauthorizedException)
 	})
 
-	it.each(["listMyTickets", "getMyTicket", "submitMyTicket"] as const)(
+	it.each(["listMyTickets", "getMyTicket", "submitMyTicket", "analyticsMine"] as const)(
 		"protects %s with the session guard",
 		handlerName => {
 			const handler = TicketsController.prototype[handlerName]

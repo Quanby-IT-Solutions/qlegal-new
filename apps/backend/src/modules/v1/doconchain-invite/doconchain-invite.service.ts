@@ -207,7 +207,7 @@ export class DoconchainInviteService {
 			? await db.select().from(subOrgs).where(eq(subOrgs.id, enp.subOrgId)).limit(1)
 			: [null]
 		const decision = decideAttachEnpToFirm({
-			enp: enp ? { subOrgId: enp.subOrgId } : null,
+			enp: enp ? { subOrgId: enp.subOrgId, firmSubOrgId: enp.firmSubOrgId } : null,
 			currentSub: currentSub
 				? {
 						id: currentSub.id,
@@ -223,25 +223,78 @@ export class DoconchainInviteService {
 
 		const now = new Date()
 		if (decision.action === "already-member") {
+			// Heal legacy rows still sitting on the firm org without firmSubOrgId
+			if (enp && enp.subOrgId === firmSubOrgId && !enp.firmSubOrgId) {
+				const personalId = await this.ensurePersonalOrgForEnp(userId, enp, now)
+				await db
+					.update(enpProfiles)
+					.set({
+						subOrgId: personalId,
+						firmSubOrgId,
+						subOrgJoinedAt: now,
+						updatedAt: now,
+					})
+					.where(eq(enpProfiles.userId, userId))
+			}
 			await this.markPendingClaimsClaimed(userId, firmSubOrgId)
 			return true
 		}
 
 		await db.transaction(async tx => {
+			let personalId = enp!.subOrgId
+			const [personalOrg] = await tx
+				.select({ id: subOrgs.id, kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
+				.from(subOrgs)
+				.where(eq(subOrgs.id, personalId))
+				.limit(1)
+
+			if (!personalOrg || personalOrg.kind !== "personal" || personalOrg.deletedAt) {
+				personalId = await this.ensurePersonalOrgForEnp(userId, enp!, now, tx)
+			}
+
 			await tx
 				.update(enpProfiles)
-				.set({ subOrgId: firmSubOrgId, updatedAt: now })
+				.set({
+					subOrgId: personalId,
+					firmSubOrgId,
+					subOrgJoinedAt: now,
+					updatedAt: now,
+				})
 				.where(eq(enpProfiles.userId, userId))
-
-			if (decision.softDeletePersonalId) {
-				await tx
-					.update(subOrgs)
-					.set({ deletedAt: now, updatedAt: now })
-					.where(eq(subOrgs.id, decision.softDeletePersonalId))
-			}
 		})
 		await this.markPendingClaimsClaimed(userId, firmSubOrgId)
 		return true
+	}
+
+	private async ensurePersonalOrgForEnp(
+		userId: string,
+		enp: { firstName?: string | null; lastName?: string | null },
+		now: Date,
+		tx: typeof db = db
+	): Promise<string> {
+		const [existing] = await tx
+			.select({ id: subOrgs.id })
+			.from(subOrgs)
+			.where(
+				and(eq(subOrgs.ownerId, userId), eq(subOrgs.kind, "personal"), isNull(subOrgs.deletedAt))
+			)
+			.orderBy(desc(subOrgs.createdAt))
+			.limit(1)
+		if (existing) return existing.id
+
+		const name = `${enp.firstName ?? ""} ${enp.lastName ?? ""}`.trim() || "ENP workspace"
+		const [created] = await tx
+			.insert(subOrgs)
+			.values({
+				ownerId: userId,
+				name: `${name} (Personal)`,
+				kind: "personal",
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning({ id: subOrgs.id })
+		if (!created) throw new Error("Failed to create personal ENP workspace")
+		return created.id
 	}
 
 	/**
@@ -273,7 +326,7 @@ export class DoconchainInviteService {
 			.orderBy(desc(subOrgs.createdAt))
 			.limit(1)
 		const decision = decideDetachEnpFromFirm({
-			enp: enp ? { subOrgId: enp.subOrgId } : null,
+			enp: enp ? { subOrgId: enp.firmSubOrgId ?? enp.subOrgId } : null,
 			firm: firm ? { id: firm.id, ownerId: firm.ownerId } : null,
 			personalSub,
 			userId,
@@ -316,6 +369,7 @@ export class DoconchainInviteService {
 				.update(enpProfiles)
 				.set({
 					subOrgId: personalId,
+					firmSubOrgId: null,
 					clientJoinToken: null,
 					updatedAt: now,
 				})

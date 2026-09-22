@@ -7,25 +7,44 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
-import type { NotaryDirectoryEntry, UserProfile } from "@repo/contracts"
+import {
+	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
+	isConsultationDurationMinutes,
+	type ConsultationDurationMinutes,
+	type DocumentUploadLimitMb,
+	type NotaryDirectoryEntry,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
+import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
-import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
+import {
+	useCreateDocumentReviewRequestMutation,
+	useUploadLimitPaymentRealtimeSync,
+	useUploadLimitPaymentStatusQuery,
+} from "../api/document-review.hooks"
 import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
+import { canSubmitDocumentUploadWithOfflineSchedule } from "../lib/firm-offline-schedule-gate"
 import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
+import {
+	ConsultationDurationPicker,
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
+} from "./consultation-duration-picker"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
+import { FirmEnpScheduleSlots } from "./firm-enp-schedule-slots"
 import { NotaryPickerStep } from "./notary-picker-step"
 import { UploadModeSection } from "./upload-mode-section"
 
@@ -44,6 +63,12 @@ interface PrincipalUploadDocumentFormProps {
 	onSubmitted?: () => void
 	/** When set (e.g. from an independent ENP invite QR), uploads go only to this notary. */
 	lockedEnp?: { id: string; displayName: string } | null
+	/** Prefill from Find a Notary open-slot selection (ISO datetime). */
+	initialScheduledAtIso?: string | null
+	/** Find a Notary booking — lock to consultation + remote (REN). */
+	lockConsultationRen?: boolean
+	/** Prefill consultation length (minutes) from Find a Notary. */
+	initialDurationMinutes?: number | null
 }
 
 function SectionHeading({
@@ -74,6 +99,9 @@ export function PrincipalUploadDocumentForm({
 	onCancel,
 	onSubmitted,
 	lockedEnp = null,
+	initialScheduledAtIso = null,
+	lockConsultationRen = false,
+	initialDurationMinutes = null,
 }: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
 	const { currentTour, isNextStepVisible, closeNextStep } = useNextStep()
@@ -82,9 +110,50 @@ export function PrincipalUploadDocumentForm({
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const isFirmClient = Boolean(profile?.firmBranding)
 	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
+	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(() =>
+		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
+	)
+	const [consultationDurationMinutes, setConsultationDurationMinutes] =
+		React.useState<ConsultationDurationMinutes>(() =>
+			typeof initialDurationMinutes === "number" &&
+			isConsultationDurationMinutes(initialDurationMinutes)
+				? initialDurationMinutes
+				: DEFAULT_CONSULTATION_DURATION_MINUTES
+		)
 
 	const targetEnpId = lockedEnp?.id ?? notary?.id ?? null
 	const requiresNotaryPick = isFirmClient && !lockedEnp
+	const selectedEnpOffline = Boolean(requiresNotaryPick && notary && !notary.isOnline)
+	const requiresOfflineSchedule = selectedEnpOffline
+
+	React.useEffect(() => {
+		const next = initialScheduledAtIso?.trim() || null
+		setScheduledSlotIso(next)
+	}, [initialScheduledAtIso, lockedEnp?.id])
+
+	React.useEffect(() => {
+		if (
+			typeof initialDurationMinutes === "number" &&
+			isConsultationDurationMinutes(initialDurationMinutes)
+		) {
+			setConsultationDurationMinutes(initialDurationMinutes)
+		}
+	}, [initialDurationMinutes])
+
+	React.useEffect(() => {
+		if (lockedEnp) return
+		setScheduledSlotIso(null)
+	}, [notary?.id, notary?.isOnline, lockedEnp])
+
+	/** Keep selected notary presence in sync with directory polls. */
+	const directoryQ = useNotaryDirectoryQuery({})
+	React.useEffect(() => {
+		if (!notary?.id || !directoryQ.data) return
+		const fresh = directoryQ.data.find(n => n.id === notary.id)
+		if (!fresh) return
+		if (fresh.isOnline === notary.isOnline) return
+		setNotary(fresh)
+	}, [directoryQ.data, notary])
 
 	// Tour walks upload-form anchors that don't exist behind the KYC gate — dismiss
 	// it so the identity-verification dialog is the only overlay.
@@ -96,18 +165,66 @@ export function PrincipalUploadDocumentForm({
 		closeNextStep()
 	}, [closeNextStep, currentTour, isNextStepVisible, kycVerified, profile])
 
-	const [appointmentPurpose, setAppointmentPurpose] =
-		React.useState<WizardAppointmentPurpose>("notarization")
-	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
+	const [appointmentPurpose, setAppointmentPurpose] = React.useState<WizardAppointmentPurpose>(
+		lockConsultationRen ? "consultation" : "notarization"
+	)
+	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(
+		lockConsultationRen ? "remote" : null
+	)
+
+	React.useEffect(() => {
+		if (!lockConsultationRen) return
+		setAppointmentPurpose("consultation")
+		setSessionMode("remote")
+	}, [lockConsultationRen])
+
+	/** Consultation is REN-only — keep session mode in sync when purpose changes. */
+	React.useEffect(() => {
+		if (appointmentPurpose !== "consultation") return
+		if (sessionMode !== "remote") setSessionMode("remote")
+	}, [appointmentPurpose, sessionMode])
+
+	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
+	const [highlightRecording, setHighlightRecording] = React.useState(false)
+	const recordingNudgeShownRef = React.useRef(false)
+	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
+	const [uploadLimitMb, setUploadLimitMb] = React.useState<DocumentUploadLimitMb>(
+		DOCUMENT_UPLOAD_LIMIT_BASE_MB
+	)
+	const [uploadLimitPaymentIntentId, setUploadLimitPaymentIntentId] = React.useState<string | null>(
+		null
+	)
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
+	const uploadLimitStatusQ = useUploadLimitPaymentStatusQuery({
+		enabled: kycVerified,
+		pollWhileUnpaid: kycVerified,
+	})
+	useUploadLimitPaymentRealtimeSync(kycVerified)
+
+	React.useEffect(() => {
+		const status = uploadLimitStatusQ.data
+		if (!status) return
+		if (status.currentLimitMb > uploadLimitMb) {
+			setUploadLimitMb(status.currentLimitMb)
+		} else if (
+			status.paid &&
+			status.targetLimitMb != null &&
+			status.targetLimitMb > uploadLimitMb
+		) {
+			setUploadLimitMb(status.targetLimitMb)
+		}
+		if (status.paid && status.paymentIntentId) {
+			setUploadLimitPaymentIntentId(status.paymentIntentId)
+		}
+	}, [uploadLimitMb, uploadLimitStatusQ.data])
 
 	const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
 	const isConsultation = appointmentPurpose === "consultation"
-	const isValid =
+	const baseValid =
 		sessionMode !== null &&
 		canSubmitDocumentUpload({
 			appointmentPurpose,
@@ -117,6 +234,11 @@ export function PrincipalUploadDocumentForm({
 		Boolean(title) &&
 		(!requiresNotaryPick || Boolean(notary)) &&
 		(!lockedEnp || Boolean(lockedEnp.id))
+	const isValid = canSubmitDocumentUploadWithOfflineSchedule({
+		baseValid,
+		requiresOfflineSchedule,
+		scheduledSlotIso,
+	})
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -128,9 +250,25 @@ export function PrincipalUploadDocumentForm({
 			createMutation.isPending ||
 			docsUploading ||
 			(requiresNotaryPick && !notary) ||
-			(lockedEnp && !lockedEnp.id)
+			(lockedEnp && !lockedEnp.id) ||
+			(requiresOfflineSchedule && !scheduledSlotIso)
 		)
 			return
+
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode,
+				recordingRequested: clientRecordingRequested,
+				appointmentPurpose,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded.")
+			return
+		}
 
 		try {
 			const created = await createMutation.mutateAsync({
@@ -139,29 +277,36 @@ export function PrincipalUploadDocumentForm({
 				sessionMode,
 				signingMode: "live",
 				appointmentPurpose,
+				clientRecordingRequested:
+					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				documentTypeIds: [],
 				enpId: targetEnpId ?? undefined,
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
 				})),
-				proposedSlots: [],
+				proposedSlots: scheduledSlotIso ? [scheduledSlotIso] : [],
+				...(appointmentPurpose === "consultation"
+					? { durationMinutes: consultationDurationMinutes }
+					: {}),
+				...(uploadLimitPaymentIntentId ? { uploadLimitPaymentIntentId } : {}),
 			})
+			// Close immediately after create resolves — do not wait on navigation compile.
+			onSubmitted?.()
 			toast.success(
 				lockedEnp
 					? `Document sent to ${lockedEnp.displayName}.`
 					: isFirmClient
-						? "Document sent to your firm’s notary."
+						? requiresOfflineSchedule
+							? "Document sent. Your firm’s notary will review it for the scheduled time."
+							: "Document sent to your firm’s notary."
 						: appointmentPurpose === "consultation"
 							? uploadedDocs.length > 0
 								? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
 								: "Consultation request submitted. A certified lawyer will contact you through Quanby Legal."
 							: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
 			)
-			if (onSubmitted) {
-				onSubmitted()
-			}
-			router.push(resolveCreatedDocumentReviewRedirectHref(created))
+			void router.push(resolveCreatedDocumentReviewRedirectHref(created))
 		} catch (error) {
 			toast.error(mutationErrorMessage(error))
 		}
@@ -203,15 +348,51 @@ export function PrincipalUploadDocumentForm({
 							title="Your firm’s notaries"
 							description="Choose a notary from your law firm. Marketplace notaries cannot receive this upload."
 						/>
-						<NotaryPickerStep selectedId={notary?.id ?? null} onSelect={setNotary} />
+						<NotaryPickerStep selectedId={notary?.id ?? null} onSelect={setNotary} pollPresence />
+						{requiresOfflineSchedule && notary ? (
+							<FirmEnpScheduleSlots
+								enpId={notary.id}
+								selectedSlotIso={scheduledSlotIso}
+								onSelectSlot={setScheduledSlotIso}
+							/>
+						) : null}
 					</section>
 				) : null}
 				<UploadModeSection
 					appointmentPurpose={appointmentPurpose}
 					sessionMode={sessionMode}
-					onAppointmentPurposeChange={setAppointmentPurpose}
-					onSessionModeChange={setSessionMode}
+					lockedToConsultationRen={lockConsultationRen}
+					onAppointmentPurposeChange={purpose => {
+						if (lockConsultationRen) return
+						setAppointmentPurpose(purpose)
+						setSessionMode(purpose === "consultation" ? "remote" : null)
+						setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					onSessionModeChange={mode => {
+						if (lockConsultationRen) return
+						if (appointmentPurpose === "consultation" && mode !== "remote") return
+						setSessionMode(mode)
+						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					clientRecordingRequested={clientRecordingRequested}
+					onClientRecordingRequestedChange={checked => {
+						setClientRecordingRequested(checked)
+						if (checked) setHighlightRecording(false)
+					}}
+					recordingHighlighted={highlightRecording}
+					recordingCheckboxRef={recordingCheckboxRef}
 				/>
+
+				{isConsultation ? (
+					<ConsultationDurationPicker
+						value={consultationDurationMinutes}
+						onChange={setConsultationDurationMinutes}
+					/>
+				) : null}
 
 				<section className="space-y-3">
 					<SectionHeading
@@ -263,6 +444,12 @@ export function PrincipalUploadDocumentForm({
 							onChange={setUploadedDocs}
 							onUploadingChange={setDocsUploading}
 							skipTotalUploadLimit={isConsultation}
+							uploadLimitMb={uploadLimitMb}
+							allowUploadLimitUpgrade={!isConsultation}
+							onUploadLimitChange={({ limitMb, paymentIntentId }) => {
+								setUploadLimitMb(limitMb)
+								setUploadLimitPaymentIntentId(paymentIntentId)
+							}}
 						/>
 					)}
 				</section>

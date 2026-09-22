@@ -23,11 +23,15 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: false,
+		accountRoleBadge: "client",
 		ibpDate: null,
 		ibpNumber: null,
 		id: "user-1",
 		identityLastExpiredAt: null,
 		identityStatus: "verified",
+		dailyLivenessRequired: false,
+		dailyLivenessComplete: true,
+		dailyLivenessValidForDate: null,
 		identityVerificationValidityDays: 14,
 		lastName: "Santos",
 		lmsCertificationEnabled: false,
@@ -63,6 +67,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		tokenPurchaseModuleEnabled: false,
 		updatedAt: "2026-01-01T00:00:00.000Z",
 		firmBranding: null,
+		activeContext: "personal",
+		availableContexts: { personal: true, firm: null },
 		...overrides,
 	}
 }
@@ -89,6 +95,7 @@ describe("collectExpiryHeaderBannerItems", () => {
 		const items = collectExpiryHeaderBannerItems(
 			profile({
 				role: "admin",
+				accountRoleBadge: "client",
 				identityStatus: "unverified",
 				identityLastExpiredAt: "2026-08-08T00:00:00.000Z",
 			})

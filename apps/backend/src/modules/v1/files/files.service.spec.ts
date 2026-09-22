@@ -47,6 +47,15 @@ jest.mock("@repo/db/schema", () => {
 	}
 })
 
+jest.mock("@repo/contracts", () => {
+	const ren = jest.requireActual(
+		"../../../../../../packages/contracts/src/modules/v1/appointments/ren-recording-preference.ts"
+	)
+	return {
+		canAccessRenSessionRecording: ren.canAccessRenSessionRecording,
+	}
+})
+
 jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn().mockResolvedValue(false),
 }))
@@ -90,7 +99,12 @@ describe("FilesService", () => {
 			orgName: "Test Firm",
 			personName: "Atty. Test Enp",
 		})
-		service = new FilesService(storage)
+		service = new FilesService(storage, {
+			optimizeUpload: jest.fn().mockResolvedValue(null),
+			cleanupOutput: jest.fn().mockResolvedValue(undefined),
+			shouldRun: jest.fn().mockReturnValue(false),
+			isEnabled: jest.fn().mockReturnValue(true),
+		} as never)
 		mockDb.transaction.mockImplementation(async (callback: (tx: typeof mockDb) => unknown) =>
 			callback(mockDb)
 		)

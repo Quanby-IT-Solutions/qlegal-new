@@ -13,13 +13,13 @@ vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 }))
 
 describe("RecordingsContent", () => {
-	it("explains the recording duration, consent notice, and extension cost", () => {
+	it("explains recording opt-in Qredit charges", () => {
 		render(<RecordingsContent />)
 
 		expect(screen.getByRole("heading", { name: "Recordings" })).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"Each REN appointment includes up to 30 minutes of continuous recording, automatically saved when the ENP ends the session. At the start, all signers are informed by the ENP that video recording and screen sharing will begin. Additional 30-minute recording extensions are available for 1 QRedits each."
+				"Each REN appointment can include continuous recording, automatically saved when the ENP ends the session. At the start, all signers are informed by the ENP that video recording and screen sharing will begin. Session Qredits are charged at 1 Qredit per signer, plus 1 Qredit when the client opts into recording and 1 Qredit when the ENP opts into recording. Recording length does not change the fee."
 			)
 		).toBeInTheDocument()
 	})

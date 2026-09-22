@@ -28,7 +28,7 @@ function safeLobbyRedirect(redirectUrl: string | null, appointmentId: string | n
 		if (redirectUrl.startsWith("/")) return redirectUrl
 	}
 	if (appointmentId) return `/appointments/${appointmentId}/lobby`
-	return "/appointments"
+	return "/profile?focus=liveness"
 }
 
 export default function AppointmentLivenessCallbackPage() {
@@ -38,38 +38,50 @@ export default function AppointmentLivenessCallbackPage() {
 		searchParams.get("transactionId")?.trim() || searchParams.get("transaction_id")?.trim() || null
 	const redirectUrl = searchParams.get("redirect")
 	const appointmentId = searchParams.get("appointmentId")
+	const daily =
+		searchParams.get("daily") === "1" || searchParams.get("daily") === "true" || !appointmentId
 	const hypervergeStatus = searchParams.get("status")?.trim().toLowerCase() ?? null
 	const guestInviteToken =
 		readGuestInviteTokenFromSearchParams(searchParams) ?? readGuestInviteTokenFromUrl(redirectUrl)
 	const toastShownRef = useRef(false)
 	const hypervergeFailed = hypervergeStatus === "error" || hypervergeStatus === "failed"
+	const canComplete =
+		Boolean(transactionId) && (daily || Boolean(appointmentId)) && !hypervergeFailed
 
-	const { data, isLoading, error } = useSessionLivenessResult({
+	const { data, isLoading, error, timedOut } = useSessionLivenessResult({
 		appointmentId,
 		transactionId,
 		guestInviteToken,
-		enabled: Boolean(transactionId && appointmentId) && !hypervergeFailed,
+		daily: daily && !guestInviteToken,
+		enabled: canComplete,
 	})
 
 	useEffect(() => {
 		if (!hypervergeFailed || toastShownRef.current) return
 		toastShownRef.current = true
 		toast.error(
-			"Liveness verification did not complete. Return to the lobby and try again. If you are a hearing host without Profile identity verification, re-run the check so we can confirm your session."
+			daily
+				? "Liveness verification did not complete. Return to your Profile and try today's check again."
+				: "Liveness verification did not complete. Return to the lobby and try again. If you are a hearing host without Profile identity verification, re-run the check so we can confirm your session."
 		)
 		router.replace(safeLobbyRedirect(redirectUrl, appointmentId) as Route)
-	}, [hypervergeFailed, redirectUrl, appointmentId, router])
+	}, [hypervergeFailed, redirectUrl, appointmentId, router, daily])
 
 	useEffect(() => {
 		if (!data || toastShownRef.current) return
+		if (data.status === "PENDING" || !data.decision) return
 		toastShownRef.current = true
 
 		if (data.decision.isApproved) {
-			toast.success("Liveness verification complete")
+			toast.success(
+				daily ? "Today's liveness verification complete" : "Liveness verification complete"
+			)
 			if (redirectUrl) {
 				globalThis.location.href = redirectUrl
 			} else if (appointmentId) {
 				router.replace(`/appointments/${appointmentId}/lobby` as Route)
+			} else {
+				router.replace("/profile?focus=liveness" as Route)
 			}
 		} else {
 			toast.error(data.decision.message || "Liveness verification failed")
@@ -77,15 +89,19 @@ export default function AppointmentLivenessCallbackPage() {
 				globalThis.location.href = redirectUrl
 			} else if (appointmentId) {
 				router.replace(`/appointments/${appointmentId}/lobby` as Route)
+			} else {
+				router.replace("/profile?focus=liveness" as Route)
 			}
 		}
-	}, [data, redirectUrl, appointmentId, router])
+	}, [data, redirectUrl, appointmentId, router, daily])
 
 	if (hypervergeFailed) {
 		return (
 			<div className="flex min-h-[40vh] flex-col items-center justify-center gap-3">
 				<Spinner className="text-primary size-10" />
-				<p className="text-muted-foreground text-sm">Returning to lobby…</p>
+				<p className="text-muted-foreground text-sm">
+					{daily ? "Returning to profile…" : "Returning to lobby…"}
+				</p>
 			</div>
 		)
 	}
@@ -106,7 +122,24 @@ export default function AppointmentLivenessCallbackPage() {
 		)
 	}
 
-	if (isLoading) {
+	if (timedOut) {
+		return (
+			<div className="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
+				<p className="text-destructive text-sm">
+					Liveness result is not ready yet from HyperVerge. Try again in a moment, or return and
+					re-run the check.
+				</p>
+				<Link
+					href={safeLobbyRedirect(redirectUrl, appointmentId) as Route}
+					className={cn(buttonVariants({ variant: "outline" }))}
+				>
+					{daily ? "Back to profile" : "Back to lobby"}
+				</Link>
+			</div>
+		)
+	}
+
+	if (isLoading || data?.status === "PENDING" || (data && !data.decision)) {
 		return (
 			<div className="flex min-h-[40vh] flex-col items-center justify-center gap-3">
 				<Spinner className="text-primary size-10" />
@@ -121,14 +154,12 @@ export default function AppointmentLivenessCallbackPage() {
 				<p className="text-destructive text-sm">
 					{error instanceof Error ? error.message : "Failed to load verification results"}
 				</p>
-				{appointmentId && (
-					<Link
-						href={safeLobbyRedirect(redirectUrl, appointmentId) as Route}
-						className={cn(buttonVariants({ variant: "outline" }))}
-					>
-						Back to lobby
-					</Link>
-				)}
+				<Link
+					href={safeLobbyRedirect(redirectUrl, appointmentId) as Route}
+					className={cn(buttonVariants({ variant: "outline" }))}
+				>
+					{daily ? "Back to profile" : "Back to lobby"}
+				</Link>
 			</div>
 		)
 	}

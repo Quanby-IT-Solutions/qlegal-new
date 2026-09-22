@@ -12,23 +12,20 @@ vi.mock("@/features/tokens/api/session-token-estimate.hooks", () => ({
 			expectedSessionSignerCount: 2,
 			participantCount: 2,
 			documentCount: 1,
-			livenessTokens: 3,
-			documentTokens: 2,
-			livekitTokens: 2,
+			livenessTokens: 0,
+			documentTokens: 0,
+			livekitTokens: 0,
 			kycTokens: 0,
-			totalTokens: 7,
+			totalTokens: 2,
 			availableTokens: 20,
 			tokenDebt: 0,
 			isEstimate: true,
 			alreadyCharged: false,
 			breakdown: [
-				{ label: "1 Principal Liveness + KYC & ID Verification", tokens: 1.5 },
-				{ label: "ENP Liveness + KYC & ID Verification", tokens: 1.5 },
-				{ label: "1 Principal Recorded Live Session", tokens: 1 },
-				{ label: "ENP Recorded Live Session", tokens: 1 },
-				{ label: "1 Principal Blockchain doc storage & security", tokens: 1 },
-				{ label: "ENP Blockchain doc storage & security", tokens: 1 },
+				{ label: "1 Principal × 1 Qredit", tokens: 1 },
+				{ label: "ENP × 1 Qredit", tokens: 1 },
 			],
+			meetingTimeNote: null,
 		} satisfies SessionTokenChargePreview,
 		isLoading: false,
 		isError: false,
@@ -52,19 +49,44 @@ describe("DocumentReviewQreditEstimate live draft", () => {
 					documentCount: 1,
 					sessionMode: "remote",
 					appointmentPurpose: "notarization",
+					clientRecordingRequested: false,
+					enpRecordingRequested: false,
 				}}
 			/>
 		)
 
 		expect(screen.getByText("Estimated session Qredits")).toBeInTheDocument()
-		expect(screen.getByText("1 Principal Liveness + KYC & ID Verification")).toBeInTheDocument()
-		expect(screen.getByText("1 Witness Liveness + KYC & ID Verification")).toBeInTheDocument()
-		expect(screen.getByText("ENP Recorded Live Session")).toBeInTheDocument()
-		expect(screen.getByText("1 Witness Blockchain doc storage & security")).toBeInTheDocument()
-		expect(screen.getByText("10.5 Qredits")).toBeInTheDocument()
+		expect(screen.getByText("1 Principal × 1 Qredit")).toBeInTheDocument()
+		expect(screen.getByText("1 Witness × 1 Qredit")).toBeInTheDocument()
+		expect(screen.getByText("ENP × 1 Qredit")).toBeInTheDocument()
+		expect(screen.getByText("3 Qredits")).toBeInTheDocument()
 	})
 
-	it("shows consultation live-session breakdown only", () => {
+	it("adds recording opt-in lines when liveDraft flags are set", () => {
+		render(
+			<DocumentReviewQreditEstimate
+				reviewRequestId="rev_1"
+				expectedSessionSignerCount={2}
+				liveDraft={{
+					expectedSessionSignerCount: 2,
+					sessionSignerRoles: ["enp", "principal"],
+					documentCount: 1,
+					sessionMode: "remote",
+					appointmentPurpose: "notarization",
+					clientRecordingRequested: true,
+					enpRecordingRequested: true,
+				}}
+			/>
+		)
+
+		expect(screen.getByText("1 Principal × 1 Qredit")).toBeInTheDocument()
+		expect(screen.getByText("ENP × 1 Qredit")).toBeInTheDocument()
+		expect(screen.getByText("Client recording × 1 Qredit")).toBeInTheDocument()
+		expect(screen.getByText("ENP recording × 1 Qredit")).toBeInTheDocument()
+		expect(screen.getByText("4 Qredits")).toBeInTheDocument()
+	})
+
+	it("shows consultation time-block breakdown (1 Qredit / 30 min)", () => {
 		render(
 			<DocumentReviewQreditEstimate
 				reviewRequestId="rev_1"
@@ -76,18 +98,16 @@ describe("DocumentReviewQreditEstimate live draft", () => {
 					documentCount: 1,
 					sessionMode: "remote",
 					appointmentPurpose: "consultation",
+					durationMinutes: 30,
 				}}
 			/>
 		)
 
-		expect(screen.getByText("1 Client Live Session")).toBeInTheDocument()
-		expect(screen.getByText("ENP Live Session")).toBeInTheDocument()
-		expect(screen.getByText("2 Qredits")).toBeInTheDocument()
+		expect(screen.getByText("1 × 30 min × 1 Qredit")).toBeInTheDocument()
+		expect(screen.getAllByText("1 Qredit").length).toBeGreaterThanOrEqual(1)
 		expect(
-			screen.getByText(/2 participants \(you and the client\) for this consultation\./)
+			screen.getByText(/Estimated from a 30 min session \(1 Qredit \/ 30 min\)\./)
 		).toBeInTheDocument()
-		expect(screen.queryByText(/Liveness \+ KYC/i)).not.toBeInTheDocument()
-		expect(screen.queryByText(/Blockchain doc storage/i)).not.toBeInTheDocument()
 	})
 
 	it("hides estimate for in-person consultation", () => {

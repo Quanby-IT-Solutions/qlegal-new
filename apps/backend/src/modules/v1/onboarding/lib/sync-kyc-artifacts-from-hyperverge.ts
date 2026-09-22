@@ -14,11 +14,14 @@ import {
 	sleepMs,
 } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import {
+	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
 	type HypervergeKycLogsService,
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
 import type { FilesService } from "@/modules/v1/files/files.service"
+
+import { isHypervergeTxnPermanentlySkipped } from "./hyperverge-txn-not-found"
 
 const log = new Logger("SyncKycArtifactsFromHyperverge")
 
@@ -90,12 +93,7 @@ export async function syncKycArtifactsFromHyperverge(
 		}
 	}
 
-	const alreadyUnavailable =
-		txn.rawResponseJson &&
-		typeof txn.rawResponseJson === "object" &&
-		!Array.isArray(txn.rawResponseJson) &&
-		typeof (txn.rawResponseJson as Record<string, unknown>).kycArtifactsUnavailable === "string"
-	if (alreadyUnavailable) {
+	if (isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)) {
 		return { synced: false, skipReason: "transaction_not_found" }
 	}
 
@@ -130,12 +128,17 @@ export async function syncKycArtifactsFromHyperverge(
 				break
 			}
 		} catch (error) {
+			if (error instanceof HypervergeRateLimitError) {
+				throw error
+			}
 			if (error instanceof HypervergeTransactionNotFoundError) {
 				const now = new Date()
 				await db
 					.update(hypervergeTransactions)
 					.set({
 						rawResponseJson: mergeTxnRaw(txn.rawResponseJson, {
+							lastReconcileSkip: "transaction_not_found",
+							lastReconcileSkipAt: now.toISOString(),
 							kycArtifactsUnavailable: "transaction_not_found",
 							kycArtifactsUnavailableAt: now.toISOString(),
 						}),

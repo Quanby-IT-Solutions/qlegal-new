@@ -119,7 +119,7 @@ async function fetchKycLogs(transactionId: string): Promise<HyperVergeLogsApiRes
 	const appKey = process.env.HYPERVERGE_APP_KEY?.trim()
 	if (!appId || !appKey) throw new Error("HYPERVERGE_APP_ID / HYPERVERGE_APP_KEY not configured")
 
-	const configured = (process.env.HYPERVERGE_API_URL?.trim() || "https://ind.idv.hyperverge.co").replace(
+	const configured = (process.env.HYPERVERGE_API_URL?.trim() || "https://sgp.idv.hyperverge.co").replace(
 		/\/$/,
 		""
 	)
@@ -127,7 +127,10 @@ async function fetchKycLogs(transactionId: string): Promise<HyperVergeLogsApiRes
 		? configured === "https://staging.ind.idv.hyperverge.co"
 			? "https://ind.idv.hyperverge.co"
 			: configured
-		: "https://ind.idv.hyperverge.co"
+		: "https://sgp.idv.hyperverge.co"
+	const idvFallback = idvBase.includes("ind.idv")
+		? "https://ind-state.idv.hyperverge.co"
+		: "https://sgp-state.idv.hyperverge.co"
 	const post = (url: string, body: unknown) =>
 		fetch(url, {
 			method: "POST",
@@ -148,7 +151,7 @@ async function fetchKycLogs(transactionId: string): Promise<HyperVergeLogsApiRes
 
 	const linkKyc = await read(
 		`${idvBase}/v1/link-kyc/results`,
-		"https://ind-state.idv.hyperverge.co/v1/link-kyc/results",
+		`${idvFallback}/v1/link-kyc/results`,
 		{
 			transactionId,
 			sendUserDetails: "yes",
@@ -162,11 +165,7 @@ async function fetchKycLogs(transactionId: string): Promise<HyperVergeLogsApiRes
 		throw new Error(`HyperVerge transaction not found: ${transactionId}`)
 	}
 
-	const output = await read(
-		`${idvBase}/v1/output`,
-		"https://ind-state.idv.hyperverge.co/v1/output",
-		{ transactionId }
-	)
+	const output = await read(`${idvBase}/v1/output`, `${idvFallback}/v1/output`, { transactionId })
 	if (!output.ok) {
 		throw new Error(`HyperVerge logs failed (${output.status}): ${output.text.slice(0, 200)}`)
 	}

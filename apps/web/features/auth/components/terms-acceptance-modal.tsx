@@ -253,7 +253,16 @@ export function TermsAcceptanceModal({
 	const [activeStep, setActiveStep] = React.useState(() =>
 		termsAlreadyAccepted ? TABS.length - 1 : 0
 	)
-	const [checked, setChecked] = React.useState(false)
+	const [checked, setChecked] = React.useState(() => {
+		if (termsAlreadyAccepted || typeof window === "undefined") return false
+		try {
+			const consented = sessionStorage.getItem("ql-terms-consented") === "1"
+			if (consented) sessionStorage.removeItem("ql-terms-consented")
+			return consented
+		} catch {
+			return false
+		}
+	})
 	const [liveIdentityStatus, setLiveIdentityStatus] =
 		React.useState<IdentityStatus>(initialIdentityStatus)
 	const [isCancelConfirmOpen, setIsCancelConfirmOpen] = React.useState(false)

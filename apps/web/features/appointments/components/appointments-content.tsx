@@ -42,6 +42,7 @@ import {
 	useAppointmentsQuery,
 	useAppointmentStatusMutation,
 	useCancelAppointmentMutation,
+	useNotaryDirectoryQuery,
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -52,9 +53,18 @@ import {
 } from "@/features/dashboard/lib/enp-commission-gate"
 import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import {
+	buildSampleEndedAppointments,
+	mergeSampleEndedAppointments,
+} from "@/features/notary-directory/lib/sample-ended-sessions"
+import {
+	isConsultationOnlyPurpose,
+	isLawyerAccount,
+} from "@/features/profile/lib/account-role-badge"
 import { env } from "@/env"
 
 import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
+import { appointmentsForSessionList } from "../lib/appointments-for-session-list"
 import {
 	getClientAppointmentsListClassName,
 	readClientAppointmentsLayout,
@@ -75,6 +85,7 @@ import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-tog
 import { ClientPendingCancellationFeeBanner } from "./client-pending-cancellation-fee-banner"
 import { DeclineDialog } from "./decline-dialog"
 import { EnpAppointmentsCalendar } from "./enp-appointments-calendar"
+import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -178,6 +189,8 @@ export function AppointmentsContent() {
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isClientView = profile?.role !== "enp"
+	const consultationsOnly = isLawyerAccount(profile)
+	const commissionBlocked = isEnpCommissionBlocked(profile) && !consultationsOnly
 	const isMobile = useIsMobile()
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const updateStatus = useAppointmentStatusMutation()
@@ -196,12 +209,12 @@ export function AppointmentsContent() {
 	const [page, setPage] = React.useState(1)
 	const [cancelTarget, setCancelTarget] = React.useState<string | null>(null)
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
+	const [rescheduleTarget, setRescheduleTarget] = React.useState<Appointment | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
 	const [enpEndedDialogOpen, setEnpEndedDialogOpen] = React.useState(false)
 	const [commissionGateContext, setCommissionGateContext] =
 		React.useState<EnpCommissionGateContext>("generic")
-	const commissionBlocked = isEnpCommissionBlocked(profile)
 	const requestedCalendarDate = React.useMemo(
 		() => parseCalendarDateParam(searchParams.get("date")),
 		[searchParams]
@@ -220,8 +233,25 @@ export function AppointmentsContent() {
 		status: isClientView ? undefined : listStatus,
 		excludeInPersonQuicksign: !isClientView,
 	})
+	const directoryQuery = useNotaryDirectoryQuery({})
 	const listResponse = selectAppointmentList(listQuery.data)
-	const appointments: Appointment[] = listResponse?.items ?? []
+	const sampleEndedAppointments = React.useMemo(() => {
+		if (!isClientView) return []
+		const notaries = (directoryQuery.data ?? []).slice(0, 3).map(entry => ({
+			id: entry.id,
+			displayName: `Atty. ${entry.firstName} ${entry.lastName}`.trim(),
+		}))
+		return buildSampleEndedAppointments(notaries)
+	}, [isClientView, directoryQuery.data])
+	const appointments: Appointment[] = React.useMemo(() => {
+		const real = appointmentsForSessionList(listResponse?.items ?? [])
+		const scoped =
+			consultationsOnly && !isClientView
+				? real.filter(a => isConsultationOnlyPurpose(a.appointmentPurpose))
+				: real
+		if (!isClientView) return scoped
+		return mergeSampleEndedAppointments(scoped, sampleEndedAppointments)
+	}, [isClientView, consultationsOnly, listResponse?.items, sampleEndedAppointments])
 	const meta = listResponse?.meta
 	const pendingCancellationFee = listResponse?.pendingCancellationFee
 
@@ -352,6 +382,10 @@ export function AppointmentsContent() {
 			return
 		}
 		router.push(`/appointments/${id}/lobby` as Route)
+	}
+
+	function handleReschedule(appointment: AppointmentRowModel) {
+		setRescheduleTarget(appointment)
 	}
 
 	function handleCancelConfirm(payload: { reason: string; reasonCode: string }) {
@@ -529,6 +563,7 @@ export function AppointmentsContent() {
 							onSendQuote={handleSendQuote}
 							onCancel={handleCancelRequest}
 							onJoinLobby={handleJoinLobby}
+							onReschedule={handleReschedule}
 							kycVerified={kycVerified}
 							commissionBlocked={commissionBlocked}
 						/>
@@ -542,6 +577,7 @@ export function AppointmentsContent() {
 									onSendQuote={handleSendQuote}
 									onCancel={handleCancelRequest}
 									onJoinLobby={handleJoinLobby}
+									onReschedule={handleReschedule}
 									kycVerified={kycVerified}
 									commissionBlocked={commissionBlocked}
 								/>
@@ -580,6 +616,14 @@ export function AppointmentsContent() {
 					if (!open) setQuoteTarget(null)
 				}}
 				onSent={() => setActiveTab("quote_sent")}
+			/>
+
+			<RenRescheduleDialog
+				open={rescheduleTarget !== null}
+				onOpenChange={open => {
+					if (!open) setRescheduleTarget(null)
+				}}
+				appointment={rescheduleTarget}
 			/>
 
 			{profile ? (

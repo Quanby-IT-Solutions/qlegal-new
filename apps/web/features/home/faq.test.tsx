@@ -1,8 +1,13 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { FAQ } from "./faq"
+
+vi.mock("motion/react", async importOriginal => {
+	const actual = await importOriginal<typeof import("motion/react")>()
+	return { ...actual, useReducedMotion: () => true }
+})
 
 describe("FAQ", () => {
 	it("renders category tabs and the default General Information questions", () => {
