@@ -4328,5 +4328,20 @@
   "@onbHowItWorksStepNumber": {
     "description": "Annex A screen 2 — spoken label for a numbered step badge. The numeral is drawn; this is what a screen reader says in its place, so the badge is not announced as a bare digit with no context.",
     "placeholders": { "number": { "type": "int" } }
+  },
+
+  "vidWeakConnectionTitle": "Your connection is weak",
+  "@vidWeakConnectionTitle": {
+    "description": "VID-2 AC3 - shown when this device's own link to the session has been poor for several seconds. The session keeps running; this offers a way to steady it rather than acting on the user's behalf."
+  },
+
+  "vidWeakConnectionBody": "Video may freeze or drop. You can switch to audio only to keep this session steady - your notary will still hear you.",
+  "@vidWeakConnectionBody": {
+    "description": "VID-2 AC3 - explains the offer. Names what is kept, not only what is given up, because the notary being able to see the principal is part of what a notarial act is."
+  },
+
+  "vidWeakConnectionAction": "Switch to audio only",
+  "@vidWeakConnectionAction": {
+    "description": "VID-2 AC3 - turns this device's camera off for the rest of the session. The camera control turns it back on."
   }
 }

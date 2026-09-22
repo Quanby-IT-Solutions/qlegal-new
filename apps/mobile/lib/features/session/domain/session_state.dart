@@ -83,6 +83,7 @@ class NotarialSessionState {
     this.elapsed = Duration.zero,
     this.reconnectAttempt = 0,
     this.reconnectAttemptLimit,
+    this.isConnectionWeak = false,
     this.isBatteryLow = false,
     this.hasAcknowledgedRecording = false,
   });
@@ -107,6 +108,14 @@ class NotarialSessionState {
   /// screen promising three tries while the client makes ten is lying in the direction
   /// that makes people leave an appointment that was still coming back.
   final int? reconnectAttemptLimit;
+
+  /// Whether this device's link has been poor for long enough to offer a way through it
+  /// (VID-2 AC3, `QA-SESS-2` F2).
+  ///
+  /// **Offered, never applied automatically.** A notarial act is a proceeding in which the
+  /// notary must be able to see the principal; dropping that without being asked changes
+  /// what the act is. So this makes the screen say something, and the user decides.
+  final bool isConnectionWeak;
 
   /// The denominator the reconnecting overlay should actually draw.
   int get reconnectAttemptsShown =>
@@ -185,6 +194,7 @@ class NotarialSessionState {
     Duration? elapsed,
     int? reconnectAttempt,
     int? reconnectAttemptLimit,
+    bool? isConnectionWeak,
     bool? isBatteryLow,
     bool? hasAcknowledgedRecording,
   }) => NotarialSessionState(
@@ -196,6 +206,7 @@ class NotarialSessionState {
     elapsed: elapsed ?? this.elapsed,
     reconnectAttempt: reconnectAttempt ?? this.reconnectAttempt,
     reconnectAttemptLimit: reconnectAttemptLimit ?? this.reconnectAttemptLimit,
+    isConnectionWeak: isConnectionWeak ?? this.isConnectionWeak,
     isBatteryLow: isBatteryLow ?? this.isBatteryLow,
     hasAcknowledgedRecording:
         hasAcknowledgedRecording ?? this.hasAcknowledgedRecording,

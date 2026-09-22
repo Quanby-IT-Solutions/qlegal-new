@@ -48,10 +48,17 @@ class NotarialSessionScreen extends StatelessWidget {
     this.documentPassword,
     this.documentPasswordCopied = false,
     this.onCopyDocumentPassword,
+    this.onSwitchToAudioOnly,
   });
 
   final NotarialSessionState state;
   final String notaryName;
+
+  /// Turns this device's camera off for the rest of the session (VID-2 AC3).
+  ///
+  /// Null when there is no camera to give up, which is also when the offer would be
+  /// meaningless: an audio-only session cannot fall back to audio only.
+  final VoidCallback? onSwitchToAudioOnly;
 
   final void Function(SessionControl control) onToggle;
   final VoidCallback onHelp;
@@ -371,6 +378,26 @@ class NotarialSessionScreen extends StatelessWidget {
                       right: AppSpacing.md,
                       child: _ScreenShareNotice(
                         label: l10n.vidOwnScreenShareNotice,
+                      ),
+                    ),
+                  // VID-2 AC3 — the weak-connection offer (`QA-SESS-2` F2).
+                  //
+                  // **A banner, not an overlay, and not an action.** The session is still
+                  // running: the notary is still there and the act is still proceeding, so
+                  // this must not cover the video the way an interruption does. It also
+                  // must not switch anything by itself — the notary being able to see the
+                  // principal is part of what a notarial act *is*, and dropping that is the
+                  // user's call to make. Suppressed while a real interruption is on screen,
+                  // where it would be advice about a session that is not currently running.
+                  if (state.isConnectionWeak &&
+                      onSwitchToAudioOnly != null &&
+                      !state.showsStatusOverlay)
+                    Positioned(
+                      left: AppSpacing.md,
+                      right: AppSpacing.md,
+                      bottom: AppSpacing.md,
+                      child: _WeakConnectionNotice(
+                        onSwitchToAudioOnly: onSwitchToAudioOnly!,
                       ),
                     ),
                   // FR-VID-07 — the interruption covers the video, because a frozen frame
@@ -933,6 +960,69 @@ class _ControlButton extends StatelessWidget {
 }
 
 /// States that the main view is a shared screen (`WN-204`).
+/// VID-2 AC3 — the offer made when this device's link has been poor for a while.
+///
+/// **The criterion's word is "fallback", and this is deliberately not an automatic one.**
+/// A remote notarial act requires the notary to see the principal; a client whose video
+/// disappears on its own has had the nature of the proceeding changed for them without
+/// being asked. So the app measures, says so, and offers — and the camera control turns
+/// video back on afterwards, because this is a choice rather than a verdict about the
+/// hardware.
+class _WeakConnectionNotice extends StatelessWidget {
+  const _WeakConnectionNotice({required this.onSwitchToAudioOnly});
+
+  final VoidCallback onSwitchToAudioOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        // Same treatment as the screen-share notice: readable over whatever the video
+        // happens to be showing, which on this screen is often a white document.
+        color: theme.colorScheme.inverseSurface.withValues(alpha: 0.92),
+        borderRadius: AppRadius.smAll,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        child: Semantics(
+          // Announced when it appears, because the user it is written for is the one who
+          // cannot see the screen freeze for themselves.
+          liveRegion: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                l10n.vidWeakConnectionTitle,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.onInverseSurface,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                l10n.vidWeakConnectionBody,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onInverseSurface,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              QButton.secondary(
+                label: l10n.vidWeakConnectionAction,
+                onPressed: onSwitchToAudioOnly,
+                analyticsAction: 'switch_to_audio_only',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ScreenShareNotice extends StatelessWidget {
   const _ScreenShareNotice({required this.label});
 

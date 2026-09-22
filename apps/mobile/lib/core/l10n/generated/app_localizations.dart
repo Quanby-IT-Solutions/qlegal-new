@@ -7187,6 +7187,24 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Step {number}'**
   String onbHowItWorksStepNumber(int number);
+
+  /// VID-2 AC3 - shown when this device's own link to the session has been poor for several seconds. The session keeps running; this offers a way to steady it rather than acting on the user's behalf.
+  ///
+  /// In en, this message translates to:
+  /// **'Your connection is weak'**
+  String get vidWeakConnectionTitle;
+
+  /// VID-2 AC3 - explains the offer. Names what is kept, not only what is given up, because the notary being able to see the principal is part of what a notarial act is.
+  ///
+  /// In en, this message translates to:
+  /// **'Video may freeze or drop. You can switch to audio only to keep this session steady - your notary will still hear you.'**
+  String get vidWeakConnectionBody;
+
+  /// VID-2 AC3 - turns this device's camera off for the rest of the session. The camera control turns it back on.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to audio only'**
+  String get vidWeakConnectionAction;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -70,6 +70,7 @@ class VideoRoomState {
     this.hasSeenAnyone = false,
     this.reconnectAttempt = 0,
     this.reconnectAttemptLimit,
+    this.isConnectionWeak = false,
   });
 
   final VideoPhase phase;
@@ -90,6 +91,13 @@ class VideoRoomState {
   /// Null until the first attempt is reported, because the limit belongs to the SDK's
   /// policy and is not ours to assume.
   final int? reconnectAttemptLimit;
+
+  /// Whether this device's link to the server has been bad for long enough to say so.
+  ///
+  /// **Sustained, never instantaneous** (`QA-SESS-2` F2, VID-2 AC3). Connection quality
+  /// flaps constantly on mobile networks; a banner that appeared on every dip would train
+  /// people to ignore the one that mattered. See [LiveKitSessionVideo.weakConnectionGrace].
+  final bool isConnectionWeak;
 
   /// Whether **this** device is publishing its screen (`WN-229`). Distinct from
   /// [sharingScreen], which is whoever in the room is sharing — usually the notary.
@@ -150,6 +158,7 @@ class VideoRoomState {
     bool? hasSeenAnyone,
     int? reconnectAttempt,
     int? reconnectAttemptLimit,
+    bool? isConnectionWeak,
   }) => VideoRoomState(
     phase: phase ?? this.phase,
     participants: participants ?? this.participants,
@@ -162,6 +171,7 @@ class VideoRoomState {
     hasSeenAnyone: hasSeenAnyone ?? this.hasSeenAnyone,
     reconnectAttempt: reconnectAttempt ?? this.reconnectAttempt,
     reconnectAttemptLimit: reconnectAttemptLimit ?? this.reconnectAttemptLimit,
+    isConnectionWeak: isConnectionWeak ?? this.isConnectionWeak,
   );
 }
 
@@ -275,6 +285,45 @@ class LiveKitSessionVideo implements SessionVideo {
     if (!_changes.isClosed) _changes.add(next);
   }
 
+  /// How long the link must stay bad before the screen says anything (`QA-SESS-2` F2).
+  ///
+  /// **Eight seconds, and the delay is the feature.** `ConnectionQuality` on a mobile
+  /// network dips to `poor` for a second or two routinely — walking past a lift shaft does
+  /// it — and a banner offering to drop the user's camera every time would be noise during
+  /// a legal proceeding, and would be ignored by the time it was true. Long enough that a
+  /// blip passes; short enough that someone whose act has genuinely become unwatchable is
+  /// offered a way to keep going.
+  static const Duration weakConnectionGrace = Duration(seconds: 8);
+
+  Timer? _weakLink;
+
+  /// Turns a stream of quality readings into one sustained verdict.
+  ///
+  /// Recovery is immediate and the warning is not: the moment the link is good again the
+  /// banner goes, because a stale warning about a problem that has passed is the thing
+  /// that makes the next one unbelievable.
+  void _onQuality(ConnectionQuality quality) {
+    final bool bad =
+        quality == ConnectionQuality.poor || quality == ConnectionQuality.lost;
+    if (!bad) {
+      _weakLink?.cancel();
+      _weakLink = null;
+      if (_state.isConnectionWeak) {
+        _emit(_state.copyWith(isConnectionWeak: false));
+      }
+      return;
+    }
+    // Already bad, already counting, or already said so: nothing to restart.
+    if (_state.isConnectionWeak || _weakLink != null) return;
+    _weakLink = Timer(weakConnectionGrace, () {
+      _weakLink = null;
+      QDiagnostics.debugPrint(
+        '[session] connection weak for ${weakConnectionGrace.inSeconds}s',
+      );
+      _emit(_state.copyWith(isConnectionWeak: true));
+    });
+  }
+
   @override
   Future<void> connect(JoinTicket ticket, {bool publishCamera = true}) async {
     _emit(_state.copyWith(phase: VideoPhase.connecting));
@@ -331,6 +380,22 @@ class LiveKitSessionVideo implements SessionVideo {
             _state.copyWith(phase: VideoPhase.connected, reconnectAttempt: 0),
           );
           _refresh();
+        })
+        // **VID-2 AC3's trigger, which never existed** (`QA-SESS-2` F2). The criterion asks
+        // for an audio-only fallback when the connection degrades; the only thing that
+        // could ask for one keyed on `CheckFailure.connectionWeak`, which
+        // `ConnectionCheck.measure()` has never returned. So the fallback was unreachable
+        // by any route. This is the measurement it was missing, taken from the only party
+        // that can see the link: the server's own view of this participant.
+        //
+        // Only **our own** quality counts. The notary's bad line is not something this
+        // device can fix by dropping its camera, and offering that would be telling the
+        // user to give up their video for somebody else's problem.
+        ..on<ParticipantConnectionQualityUpdatedEvent>((
+          ParticipantConnectionQualityUpdatedEvent event,
+        ) {
+          if (event.participant.sid != room.localParticipant?.sid) return;
+          _onQuality(event.connectionQuality);
         })
         ..on<RoomDisconnectedEvent>((RoomDisconnectedEvent event) {
           // Says why, before deciding what it means — the reason is the diagnosis, and it
@@ -645,6 +710,8 @@ class LiveKitSessionVideo implements SessionVideo {
   Future<void> disconnect() async {
     // Order matters: stop listening before tearing the room down, or a disconnect event
     // arrives at a handler reading a room that is already gone.
+    _weakLink?.cancel();
+    _weakLink = null;
     await _events?.dispose();
     _events = null;
     await _room?.disconnect();

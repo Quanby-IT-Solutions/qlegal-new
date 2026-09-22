@@ -384,6 +384,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         // count and drew "Attempt 0 of 3" for the whole reconnect.
         reconnectAttempt: room.reconnectAttempt,
         reconnectAttemptLimit: room.reconnectAttemptLimit,
+        // VID-2 AC3's trigger, measured at last (`QA-SESS-2` F2).
+        isConnectionWeak: room.isConnectionWeak,
         // Read back from the room, never from the tap (`WN-229`): the system consent
         // dialog decides, and a control drawn as "Stop sharing" over a share the user
         // declined would be the app claiming their screen is exposed when it is not.
@@ -1359,6 +1361,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           : null,
       hasCamera: _room.hasCamera,
       hasMicrophone: _room.hasMicrophone,
+      // Offered only when there is video to give up: an audio-only session cannot fall
+      // back to audio only, and a camera this device does not have is not a lever.
+      onSwitchToAudioOnly: _room.hasCamera && _state.isCameraOn
+          ? () => unawaited(_videoRoom.setCamera(on: false))
+          : null,
       // **Absent, never disabled, where the platform cannot do it** (`WN-229`, `WN-089`).
       canShareScreen: ScreenShareSupport.isAvailable,
     ),

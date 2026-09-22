@@ -1182,5 +1182,8 @@
   "docListOpenProfile": "«Ÿôûř přôfîļé ng ang»",
   "onbTrustSecurity": "«Ÿôûř îñfôřmáţîôñ îš šéçûřé ŵîţĥ QĻéğáļ. ng ang mga sa ay»",
   "onbTrustPersonality": "«Fřîéñðļÿ. Ķñôŵļéðğéábļé. Ţřûšţŵôřţĥÿ. ng ang mga sa ay»",
-  "onbHowItWorksStepNumber": "«Šţép {number} ng»"
+  "onbHowItWorksStepNumber": "«Šţép {number} ng»",
+  "vidWeakConnectionTitle": "«Ÿôûř çôññéçţîôñ îš ŵéáķ ng ang mga»",
+  "vidWeakConnectionBody": "«Vîðéô máÿ fřééžé ôř ðřôp. Ÿôû çáñ šŵîţçĥ ţô áûðîô ôñļÿ ţô ķéép ţĥîš šéššîôñ šţéáðÿ - ÿôûř ñôţářÿ ŵîļļ šţîļļ ĥéář ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at»",
+  "vidWeakConnectionAction": "«Šŵîţçĥ ţô áûðîô ôñļÿ ng ang mga»"
 }

@@ -4193,6 +4193,16 @@ class AppL10nEn extends AppL10n {
   String onbHowItWorksStepNumber(int number) {
     return 'Step $number';
   }
+
+  @override
+  String get vidWeakConnectionTitle => 'Your connection is weak';
+
+  @override
+  String get vidWeakConnectionBody =>
+      'Video may freeze or drop. You can switch to audio only to keep this session steady - your notary will still hear you.';
+
+  @override
+  String get vidWeakConnectionAction => 'Switch to audio only';
 }
 
 /// The translations for English (`en_XA`).
@@ -8525,4 +8535,14 @@ class AppL10nEnXa extends AppL10nEn {
   String onbHowItWorksStepNumber(int number) {
     return '«Šţép $number ng»';
   }
+
+  @override
+  String get vidWeakConnectionTitle => '«Ÿôûř çôññéçţîôñ îš ŵéáķ ng ang mga»';
+
+  @override
+  String get vidWeakConnectionBody =>
+      '«Vîðéô máÿ fřééžé ôř ðřôp. Ÿôû çáñ šŵîţçĥ ţô áûðîô ôñļÿ ţô ķéép ţĥîš šéššîôñ šţéáðÿ - ÿôûř ñôţářÿ ŵîļļ šţîļļ ĥéář ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get vidWeakConnectionAction => '«Šŵîţçĥ ţô áûðîô ôñļÿ ng ang mga»';
 }
