@@ -86,10 +86,12 @@ export function useRecordIncompleteActMutation() {
 export function useVoidRegistryActMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (actId: string) => (orpcClient as any).registry.voidAct({ id: actId }),
+		mutationFn: async (input: { actId: string; reason: string }) =>
+			(orpcClient as any).registry.voidAct({ id: input.actId, reason: input.reason }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
 			await queryClient.invalidateQueries({ queryKey: api.registry.stats.key() })
+			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
 		},
 	})
 }
@@ -138,6 +140,20 @@ export function useDecideEnbAccessRequestMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
 			await queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() })
+			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
+		},
+	})
+}
+
+export function useSendCtcQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string; feePhp: number }) =>
+			(orpcClient as any).registry.sendCtcQuote(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() })
+			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
+			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
 		},
 	})
 }

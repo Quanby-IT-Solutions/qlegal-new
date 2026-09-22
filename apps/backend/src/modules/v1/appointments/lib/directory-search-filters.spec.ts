@@ -123,6 +123,8 @@ describe("directory firm audience", () => {
 		})
 		const firm = render(buildDirectoryFirmScopeClause({ mode: "firm", subOrgId: "firm-1" }))
 		expect(firm.params).toContain("firm-1")
+		expect(firm.inlined).toContain("firm_sub_org_id")
+		expect(firm.inlined).toContain("sub_org_id")
 		expect(firm.inlined).toContain("firm")
 	})
 })

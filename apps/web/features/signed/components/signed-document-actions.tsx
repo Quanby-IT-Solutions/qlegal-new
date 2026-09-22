@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { SignedDocumentCtcRequest } from "@repo/contracts"
+import type { SignedDocumentCtcRequest, SignedDocumentVoidRequest } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -29,15 +29,38 @@ interface SignedDocumentActionsProps {
 	documentFileId: string
 	documentTitle: string
 	ctcRequest: SignedDocumentCtcRequest | null
+	voidRequest: SignedDocumentVoidRequest | null
+	canRequestVoid: boolean
 	onRequestCertifiedTrueCopy: () => void
+	onRequestVoid: () => void
 }
 
 export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 	if (ctc.outcome === "pending") {
+		if (!ctc.quoteSentAt) {
+			return (
+				<Badge
+					variant="outline"
+					className="border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-200"
+				>
+					CTC · awaiting quote
+				</Badge>
+			)
+		}
+		if (!ctc.paymentPaid) {
+			return (
+				<Badge
+					variant="outline"
+					className="border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-200"
+				>
+					CTC · payment due
+				</Badge>
+			)
+		}
 		return (
 			<Badge
 				variant="outline"
-				className="border-amber-500/50 bg-amber-500/15 text-[10px] font-medium text-amber-100"
+				className="border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-200"
 			>
 				CTC pending
 			</Badge>
@@ -48,7 +71,7 @@ export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 			return (
 				<Badge
 					variant="outline"
-					className="border-amber-500/50 bg-amber-500/15 text-[10px] font-medium text-amber-100"
+					className="border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-200"
 				>
 					CTC approved · payment due
 				</Badge>
@@ -56,7 +79,7 @@ export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 		}
 		return (
 			<Badge className="text-[10px] font-medium" title="Certified true copy request approved">
-				CTC approved
+				Request approved
 			</Badge>
 		)
 	}
@@ -67,12 +90,46 @@ export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 	)
 }
 
+export function VoidRequestStatusBadge({ voidRequest }: { voidRequest: SignedDocumentVoidRequest }) {
+	if (voidRequest.status === "pending") {
+		return (
+			<Badge
+				variant="outline"
+				className="border-destructive/40 bg-destructive/5 text-destructive text-[10px] font-medium"
+				title={voidRequest.reason}
+			>
+				Void request pending
+			</Badge>
+		)
+	}
+	return (
+		<Badge
+			variant="outline"
+			className="border-destructive/40 bg-destructive/5 text-destructive text-[10px] font-medium"
+			title={voidRequest.voidReason ?? voidRequest.reason}
+		>
+			Voided
+		</Badge>
+	)
+}
+
+function StatusNote({ children }: { children: React.ReactNode }) {
+	return (
+		<p className="text-muted-foreground max-w-xl text-[11px] leading-relaxed lg:text-right">
+			{children}
+		</p>
+	)
+}
+
 export function SignedDocumentActions({
 	appointmentId,
 	documentFileId,
 	documentTitle,
 	ctcRequest,
+	voidRequest,
+	canRequestVoid,
 	onRequestCertifiedTrueCopy,
+	onRequestVoid,
 }: SignedDocumentActionsProps) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const notarizedPdfBase = `${apiBase}/v1/sessions/meetings/${appointmentId}/documents/${documentFileId}/notarized-pdf`
@@ -86,9 +143,13 @@ export function SignedDocumentActions({
 	const [payOpen, setPayOpen] = React.useState(false)
 	const ctcPending = ctcRequest?.outcome === "pending"
 	const ctcGranted = ctcRequest?.outcome === "granted"
-	const paymentDue = Boolean(ctcRequest?.paymentRequired && !ctcRequest?.paymentPaid)
+	const quoteReady = Boolean(ctcRequest?.quoteSentAt)
+	const paymentDue = Boolean(quoteReady && !ctcRequest?.paymentPaid)
+	const awaitingQuote = Boolean(ctcPending && !quoteReady)
 	const canRequestCtc = !ctcPending && !ctcGranted
 	const canViewNotarizedPdf = ctcGranted && !paymentDue
+	const isVoided = voidRequest?.status === "voided"
+	const voidPending = voidRequest?.status === "pending"
 
 	async function handleViewNotarizedPdf() {
 		setOpening(true)
@@ -116,10 +177,54 @@ export function SignedDocumentActions({
 		}
 	}
 
+	const statusNotes: React.ReactNode[] = []
+	if (voidRequest?.status === "pending") {
+		statusNotes.push(
+			<StatusNote key="void-pending">Void request sent. Reason: {voidRequest.reason}</StatusNote>
+		)
+	}
+	if (voidRequest?.status === "voided") {
+		statusNotes.push(
+			<StatusNote key="voided">
+				This document was voided
+				{voidRequest.voidReason ? `: ${voidRequest.voidReason}` : "."}
+			</StatusNote>
+		)
+	}
+	if (ctcRequest?.outcome === "granted" && paymentDue) {
+		statusNotes.push(
+			<StatusNote key="ctc-pay">
+				Your notary approved this request. Pay the certified true copy fee to unlock view and
+				download.
+			</StatusNote>
+		)
+	}
+	if (ctcRequest?.outcome === "granted" && !paymentDue) {
+		statusNotes.push(
+			<StatusNote key="ctc-ok">
+				Your notary approved this request. View and download are now available.
+			</StatusNote>
+		)
+	}
+	if (ctcRequest?.outcome === "pending") {
+		statusNotes.push(
+			<StatusNote key="ctc-pending">
+				{awaitingQuote
+					? "Certified true copy request sent. Waiting for your notary to send a fee quote."
+					: paymentDue
+						? "Your notary sent a fee quote. Pay from your QLegal Wallet so they can grant the certified true copy."
+						: "Payment received. Waiting for your notary to grant the certified true copy."}
+			</StatusNote>
+		)
+	}
+	if (ctcRequest?.outcome === "refused" && ctcRequest.refusalReason) {
+		statusNotes.push(<StatusNote key="ctc-refused">Reason: {ctcRequest.refusalReason}</StatusNote>)
+	}
+
 	return (
-		<div className="flex w-full flex-col items-start gap-2 sm:items-end">
-			<div className="flex flex-wrap items-center gap-2">
-				{canViewNotarizedPdf ? (
+		<div className="flex w-full flex-col gap-2.5 lg:items-end">
+			<div className="flex flex-wrap items-center gap-2 lg:justify-end">
+				{canViewNotarizedPdf && !isVoided ? (
 					<>
 						<Button
 							type="button"
@@ -142,74 +247,69 @@ export function SignedDocumentActions({
 						</Button>
 					</>
 				) : null}
-				<VerifyDocumentLink variant="ghost" size="sm">
-					Verify
-				</VerifyDocumentLink>
 				{paymentDue && ctcRequest ? (
 					<Button type="button" size="sm" onClick={() => setPayOpen(true)}>
-						Pay CTC fee
+						Pay from wallet
 					</Button>
 				) : null}
-				{canRequestCtc ? (
+				{canRequestCtc && !isVoided ? (
 					<Button
 						type="button"
-						variant="secondary"
 						size="sm"
 						onClick={onRequestCertifiedTrueCopy}
-						title="Request a certified true copy from your notary"
+						title="Request a copy of this document from your notary"
 					>
-						Request certified true copy
+						Copy request
+					</Button>
+				) : null}
+				<VerifyDocumentLink variant="outline" size="sm">
+					Verify
+				</VerifyDocumentLink>
+				{canRequestVoid && !voidPending && !isVoided ? (
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+						onClick={onRequestVoid}
+						title="Request that your notary void this registry entry"
+					>
+						Void request
+					</Button>
+				) : null}
+				{ctcRequest?.outcome === "refused" ? (
+					<Button
+						type="button"
+						variant="link"
+						size="sm"
+						className="h-8 px-2 text-xs"
+						onClick={onRequestCertifiedTrueCopy}
+					>
+						Submit a new request
 					</Button>
 				) : null}
 			</div>
-			{ctcRequest ? (
-				<div className="flex flex-col items-start gap-1 sm:items-end">
-					{ctcRequest.outcome === "granted" && paymentDue ? (
-						<p className="text-muted-foreground max-w-sm text-right text-[11px] leading-relaxed">
-							Your notary approved this request. Pay the certified true copy fee to unlock view and
-							download.
-						</p>
-					) : null}
-					{ctcRequest.outcome === "granted" && !paymentDue ? (
-						<p className="text-muted-foreground max-w-sm text-right text-[11px] leading-relaxed">
-							Your notary approved this request. View and download are now available.
-						</p>
-					) : null}
-					{ctcRequest.outcome === "pending" ? (
-						<p className="text-muted-foreground max-w-sm text-right text-[11px] leading-relaxed">
-							Your certified true copy request is pending notary approval. View and download unlock
-							after approval
-							{ctcRequest.paymentRequired ? " and online payment" : ""}.
-						</p>
-					) : null}
-					{ctcRequest.outcome === "refused" && ctcRequest.refusalReason ? (
-						<p className="text-muted-foreground max-w-sm text-right text-[11px] leading-relaxed">
-							Reason: {ctcRequest.refusalReason}
-						</p>
-					) : null}
-					{ctcRequest.outcome === "refused" ? (
-						<Button
-							type="button"
-							variant="link"
-							size="sm"
-							className="h-auto px-0 text-xs"
-							onClick={onRequestCertifiedTrueCopy}
-						>
-							Submit a new request
-						</Button>
-					) : null}
-				</div>
-			) : null}
+
+			{statusNotes.length > 0 ? <div className="space-y-1">{statusNotes}</div> : null}
 
 			{ctcRequest && paymentDue ? (
 				<Dialog open={payOpen} onOpenChange={setPayOpen}>
-					<DialogContent className="max-w-lg gap-4 sm:max-w-xl">
+					<DialogContent className="sm:max-w-md">
 						<DialogHeader className="text-left">
-							<DialogTitle className="text-sm">Pay certified true copy fee</DialogTitle>
-							<DialogDescription className="text-xs">
-								Complete payment through AltPayNet for {documentTitle}.
+							<DialogTitle>Pay certified true copy fee</DialogTitle>
+							<DialogDescription>
+								Pay the quoted fee from your QLegal Wallet. Your notary can grant the request after
+								payment succeeds.
 							</DialogDescription>
 						</DialogHeader>
+						{docName ? (
+							<p
+								className="bg-muted/40 text-foreground truncate rounded-lg px-3 py-2 text-xs font-medium"
+								title={docName}
+							>
+								{docName}
+							</p>
+						) : null}
 						<CtcPaymentPanel requestId={ctcRequest.id} onPaid={() => setPayOpen(false)} />
 					</DialogContent>
 				</Dialog>

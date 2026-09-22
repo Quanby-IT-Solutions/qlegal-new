@@ -40,6 +40,8 @@ const requestFixture: DocumentReviewRequest = {
 	sessionSignerSlots: [],
 	childAppointmentIds: [],
 	uploadLimitMb: 15,
+	offersOpenUntil: null,
+	offers: [],
 	respondedAt: null,
 	files: [
 		{
@@ -75,7 +77,6 @@ const socketHandlers = new Map<string, (payload: never) => void>()
 
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-	useClaimDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDocumentReviewRequestQuery: () => ({
 		data: requestData,
 		isPending: requestPending,
@@ -128,6 +129,11 @@ vi.mock("next/navigation", () => ({
 vi.mock("./document-review-quote-dialog", () => ({
 	DocumentReviewQuoteDialog: ({ open }: { open: boolean }) =>
 		open ? <div role="dialog">Quote dialog</div> : null,
+}))
+
+vi.mock("./document-review-offers-dialog", () => ({
+	DocumentReviewOffersDialog: ({ open }: { open: boolean }) =>
+		open ? <div role="dialog">Offers dialog</div> : null,
 }))
 
 vi.mock("./send-review-quote-dialog", () => ({
@@ -337,6 +343,60 @@ describe("DocumentReviewDetailPageContent", () => {
 		)
 		expect(screen.queryByRole("link", { name: "View appointment" })).not.toBeInTheDocument()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
+	})
+
+	it("shows consultation duration as 30 minutes when quoted", () => {
+		requestData = {
+			...requestFixture,
+			title: "Consultation",
+			appointmentPurpose: "consultation",
+			status: "quote_sent",
+			quoteDurationMinutes: 30,
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Duration")).toBeVisible()
+		expect(screen.getByText("30 minutes")).toBeVisible()
+	})
+
+	it("shows consultation duration as 1 hour when quoted", () => {
+		requestData = {
+			...requestFixture,
+			title: "Consultation",
+			appointmentPurpose: "consultation",
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+			quoteDurationMinutes: 60,
+			quoteScheduledAt: "2026-09-10T06:00:00.000Z",
+			files: [],
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			scheduledAt: "2026-09-10T06:00:00.000Z",
+			canStart: true,
+			canRejoin: false,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Duration")).toBeVisible()
+		expect(screen.getByText("1 hour")).toBeVisible()
+	})
+
+	it("does not show Duration for notarization reviews", () => {
+		requestData = {
+			...requestFixture,
+			appointmentPurpose: "notarization",
+			quoteDurationMinutes: 60,
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByText("Duration")).not.toBeInTheDocument()
 	})
 
 	it("disables start meeting until the scheduled window opens", () => {

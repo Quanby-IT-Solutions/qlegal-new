@@ -20,7 +20,11 @@ import {
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
-import type { QlegalRole } from "@/common/session/qlegal-session.types"
+import type { ActiveWorkspace, QlegalRole } from "@/common/session/qlegal-session.types"
+import {
+	resolveUserWorkspace,
+	switchUserWorkspace,
+} from "@/common/session/resolve-user-workspace"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { resolveEnpCommissionValidation } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
@@ -63,8 +67,6 @@ import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payme
 import { isTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import {
-	firmSubOrgIdForClientUser,
-	firmSubOrgIdForEnpUser,
 	firmSubOrgIdForOwner,
 	loadFirmBranding,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
@@ -78,6 +80,7 @@ type HypervergeTransactionDto = V1Outputs["authProfile"]["identityHistory"][numb
 
 type UpdateProfileInput = V1Inputs["authProfile"]["update"]
 type BootstrapRoleInput = V1Inputs["authProfile"]["bootstrapRole"]
+type SwitchWorkspaceInput = V1Inputs["authProfile"]["switchWorkspace"]
 type DismissCommissionExpiryWarningInput = V1Inputs["authProfile"]["dismissCommissionExpiryWarning"]
 
 type IdentityStatusApi = UserProfileDto["identityStatus"]
@@ -508,7 +511,6 @@ export class AuthProfileService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		const identitySeed = enpIdentitySeedFromClient(clientBeforeEnp ?? null, now)
-		const chargeSeededKyc = clientBeforeEnp?.identityStatus === "verified"
 		const firmClaim = await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
 
 		const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(input.enpOnboardingSubOrgId)
@@ -555,12 +557,8 @@ export class AuthProfileService {
 			await this.doconchainInvites.markClaimClaimed(firmClaim.claimId, userId)
 		}
 
-		if (chargeSeededKyc) {
-			await this.tokens.chargeEnpBootstrapKycToken({
-				userId,
-				hypervergeTransactionId: clientBeforeEnp?.latestHypervergeTxnId,
-			})
-		}
+		/** Profile KYC is free — never charge on ENP bootstrap; grant welcome Qredits if missing. */
+		await this.tokens.ensurePersonalSignupBonus(userId)
 
 		await this.tryAutoJoinDoconchainOrganization(userRow)
 		const [enpAfter] = await db
@@ -626,7 +624,11 @@ export class AuthProfileService {
 		)
 	}
 
-	async getProfile(userId: string, _qlegalRole: QlegalRole): Promise<UserProfileDto> {
+	async getProfile(
+		userId: string,
+		_qlegalRole: QlegalRole,
+		sessionActiveWorkspace?: ActiveWorkspace | null
+	): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
@@ -652,9 +654,10 @@ export class AuthProfileService {
 			}
 		}
 
-		const [[enpRow], [clientRow]] = await Promise.all([
+		const [[enpRow], [clientRow], workspace] = await Promise.all([
 			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
 			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+			resolveUserWorkspace(userId, sessionActiveWorkspace),
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
@@ -679,21 +682,28 @@ export class AuthProfileService {
 			isTokenPurchaseModuleEnabled(),
 			isPaymentsModuleEnabled(),
 		])
-		const tokenGrantFromSubOrg = enpRow ? await isFirmEnpManagedBySubOrgAdmin(userId) : false
+		const firmManaged =
+			Boolean(enpRow) && (await isFirmEnpManagedBySubOrgAdmin(userId))
+		const tokenGrantFromSubOrg =
+			firmManaged && workspace.activeContext === "firm"
 		const requiresTokenPurchaseSupplementAcknowledgement =
 			enpRow && !tokenGrantFromSubOrg
 				? await enpRequiresTokenPurchaseSupplementAcknowledgement(userId)
 				: false
-		const brandingOrgId =
-			role === "sub_org_admin"
-				? await firmSubOrgIdForOwner(userId)
-				: role === "enp" && enpRow
-					? await firmSubOrgIdForEnpUser(userId)
-					: clientRow
-						? await firmSubOrgIdForClientUser(userId)
-						: null
-		const firmBranding = await loadFirmBranding(brandingOrgId)
-		const subOrgName = firmBranding?.name ?? null
+
+		const ownedFirmId =
+			role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
+		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
+		const firmBranding =
+			workspace.activeContext === "firm"
+				? await loadFirmBranding(membershipFirmId)
+				: null
+		const subOrgName =
+			firmBranding?.name ?? workspace.availableContexts.firm?.name ?? null
+		const workspaceFields = {
+			activeContext: workspace.activeContext,
+			availableContexts: workspace.availableContexts,
+		}
 
 		if (role === "enp" && enpRow) {
 			const identityStatus = mapIdentityFromEnp(enpRow.identityStatus)
@@ -749,6 +759,7 @@ export class AuthProfileService {
 				tokenGrantFromSubOrg,
 				requiresTokenPurchaseSupplementAcknowledgement,
 				firmBranding,
+				...workspaceFields,
 				paymentsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
@@ -829,6 +840,7 @@ export class AuthProfileService {
 				tokenPurchaseModuleEnabled,
 				tokenGrantFromSubOrg,
 				firmBranding,
+				...workspaceFields,
 				paymentsModuleEnabled,
 				commissionValidation:
 					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
@@ -884,7 +896,7 @@ export class AuthProfileService {
 			commissionNumber: null,
 			commissionExpiry: null,
 			certificateId: null,
-			subOrgId: brandingOrgId,
+			subOrgId: membershipFirmId,
 			subOrgName,
 			identityLastExpiredAt: null,
 			identityVerificationValidityDays: validityDays,
@@ -896,6 +908,7 @@ export class AuthProfileService {
 			tokenPurchaseModuleEnabled,
 			tokenGrantFromSubOrg,
 			firmBranding,
+			...workspaceFields,
 			paymentsModuleEnabled,
 			commissionValidation: null,
 			governmentIdExpiry: null,
@@ -909,7 +922,10 @@ export class AuthProfileService {
 	}
 
 	/** Read-only shell payload — no invite claims, SC sync, or schema mutations. */
-	async getBootstrap(userId: string): Promise<SessionBootstrapDto> {
+	async getBootstrap(
+		userId: string,
+		sessionActiveWorkspace?: ActiveWorkspace | null
+	): Promise<SessionBootstrapDto> {
 		const [userRow] = await db
 			.select({
 				id: users.id,
@@ -936,6 +952,7 @@ export class AuthProfileService {
 		const [
 			[enpRow],
 			[clientRow],
+			workspace,
 			commissionApplicationsModuleEnabled,
 			notarizeModuleEnabled,
 			appointmentsModuleEnabled,
@@ -944,6 +961,7 @@ export class AuthProfileService {
 		] = await Promise.all([
 			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
 			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+			resolveUserWorkspace(userId, sessionActiveWorkspace),
 			isCommissionApplicationsModuleEnabled(),
 			isNotarizeModuleEnabled(),
 			isAppointmentsModuleEnabled(),
@@ -952,15 +970,13 @@ export class AuthProfileService {
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
-		const brandingOrgId =
-			role === "sub_org_admin"
-				? await firmSubOrgIdForOwner(userId)
-				: role === "enp" && enpRow
-					? await firmSubOrgIdForEnpUser(userId)
-					: clientRow
-						? await firmSubOrgIdForClientUser(userId)
-						: null
-		const firmBranding = await loadFirmBranding(brandingOrgId)
+		const ownedFirmId =
+			role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
+		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
+		const firmBranding =
+			workspace.activeContext === "firm"
+				? await loadFirmBranding(membershipFirmId)
+				: null
 		const identityStatus =
 			role === "enp" && enpRow
 				? mapIdentityFromEnp(enpRow.identityStatus)
@@ -991,7 +1007,18 @@ export class AuthProfileService {
 			tokenPurchaseModuleEnabled,
 			paymentsModuleEnabled,
 			firmBranding,
+			activeContext: workspace.activeContext,
+			availableContexts: workspace.availableContexts,
 		}
+	}
+
+	async switchWorkspace(
+		userId: string,
+		sessionId: string,
+		input: SwitchWorkspaceInput
+	): Promise<UserProfileDto> {
+		await switchUserWorkspace(userId, sessionId, input.context)
+		return this.getProfile(userId, "none", input.context)
 	}
 
 	private async firmSubOrgNameFor(subOrgId: string | null | undefined): Promise<string | null> {

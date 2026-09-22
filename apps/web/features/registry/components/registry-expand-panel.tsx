@@ -7,7 +7,6 @@ import { toast } from "sonner"
 
 import { IEN_ATTESTATION_ROLE_LABELS, type EnbAccessRequest } from "@repo/contracts"
 
-import { Badge } from "@/core/components/ui/badge"
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -18,11 +17,15 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/core/components/ui/alert-dialog"
+import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
+import { Label } from "@/core/components/ui/label"
+import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
+	registryNotarizedPdfFetchOptions,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { env } from "@/env"
@@ -144,10 +147,16 @@ export function RegistryExpandPanel({
 	const [documentCode, setDocumentCode] = useState<string | null>(act.documentCode)
 	const [openingPdf, setOpeningPdf] = useState(false)
 	const [voidConfirmOpen, setVoidConfirmOpen] = useState(false)
+	const [voidReason, setVoidReason] = useState("")
 
 	useEffect(() => {
 		setDocumentCode(act.documentCode)
 	}, [act.id, act.documentCode])
+
+	useEffect(() => {
+		if (!voidConfirmOpen) return
+		setVoidReason(act.voidRequestReason?.trim() || act.voidReason?.trim() || "")
+	}, [voidConfirmOpen, act.voidRequestReason, act.voidReason])
 
 	const scActLabel = scNotarialActLabel(act.actType)
 	const scMode = scNotarizationMode(act.sessionMode)
@@ -166,6 +175,11 @@ export function RegistryExpandPanel({
 	const hasEnbSignatures = act.principalEnbSignatures.length > 0
 	const hasIenAttestations = act.ienNotarialAttestations.length > 0
 	const isVoid = act.completionStatus === "void"
+	const hasPendingVoidRequest = Boolean(
+		!isVoid && act.voidRequestReason?.trim() && act.voidRequestedAt
+	)
+	const trimmedVoidReason = voidReason.trim()
+	const canConfirmVoid = trimmedVoidReason.length > 0 && !voidActMutation.isPending
 
 	const meetingDocId = act.documentFileObjectId?.trim() || ""
 	const canProxyNotarizedPdf = Boolean(meetingDocId)
@@ -176,9 +190,9 @@ export function RegistryExpandPanel({
 	const downloadName = notarizedPdfDownloadFilename(act)
 
 	const handleVoidAct = async () => {
-		if (isVoid || voidActMutation.isPending) return
+		if (isVoid || !canConfirmVoid) return
 		try {
-			await voidActMutation.mutateAsync(act.id)
+			await voidActMutation.mutateAsync({ actId: act.id, reason: trimmedVoidReason })
 			setVoidConfirmOpen(false)
 			toast.success("Entry marked as void")
 		} catch (error) {
@@ -209,7 +223,7 @@ export function RegistryExpandPanel({
 		if (canProxyNotarizedPdf) {
 			setOpeningPdf(true)
 			try {
-				await viewNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
+				await viewNotarizedPdfFromApiUrl(viewHref, registryNotarizedPdfFetchOptions)
 			} catch (e) {
 				const message = notarizedPdfOpenErrorMessage(e)
 				if (message) toast.error(message)
@@ -227,7 +241,11 @@ export function RegistryExpandPanel({
 		if (canProxyNotarizedPdf) {
 			setOpeningPdf(true)
 			try {
-				await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName, { bypassCache: true })
+				await downloadNotarizedPdfFromApiUrl(
+					downloadHref,
+					downloadName,
+					registryNotarizedPdfFetchOptions
+				)
 			} catch (e) {
 				const message = notarizedPdfOpenErrorMessage(e)
 				if (message) toast.error(message)
@@ -279,11 +297,13 @@ export function RegistryExpandPanel({
 							</Badge>
 						) : null}
 						{isVoid ? (
-							<Badge
-								variant="outline"
-								className="border-destructive/40 text-destructive text-xs"
-							>
+							<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
 								Void
+							</Badge>
+						) : null}
+						{hasPendingVoidRequest ? (
+							<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
+								Void request
 							</Badge>
 						) : null}
 						<RegistryStorageStatusBadge act={act} />
@@ -308,11 +328,13 @@ export function RegistryExpandPanel({
 						</Badge>
 					) : null}
 					{isVoid ? (
-						<Badge
-							variant="outline"
-							className="border-destructive/40 text-destructive text-xs"
-						>
+						<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
 							Void
+						</Badge>
+					) : null}
+					{hasPendingVoidRequest ? (
+						<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
+							Void request
 						</Badge>
 					) : null}
 					<RegistryStorageStatusBadge act={act} />
@@ -334,9 +356,33 @@ export function RegistryExpandPanel({
 				</div>
 			) : null}
 
+			{hasPendingVoidRequest ? (
+				<div className="border-destructive/30 bg-destructive/5 rounded-lg border p-4 text-sm">
+					<p className="font-medium">Client void request</p>
+					<p className="mt-1">
+						<span className="font-medium">Reason:</span> {act.voidRequestReason}
+					</p>
+					{act.voidRequestedAt ? (
+						<p className="text-muted-foreground mt-1 text-xs">
+							Requested {formatRegistryDateTime(act.voidRequestedAt)}
+						</p>
+					) : null}
+				</div>
+			) : null}
+
 			{isVoid ? (
 				<div className="border-destructive/30 bg-destructive/5 rounded-lg border p-4 text-sm">
 					<p className="font-medium">This notarial book entry is void.</p>
+					{act.voidReason ? (
+						<p className="mt-1">
+							<span className="font-medium">Reason:</span> {act.voidReason}
+						</p>
+					) : null}
+					{act.voidRequestReason && act.voidRequestReason !== act.voidReason ? (
+						<p className="text-muted-foreground mt-1 text-xs">
+							Client request: {act.voidRequestReason}
+						</p>
+					) : null}
 				</div>
 			) : (
 				<div className="flex flex-wrap gap-2">
@@ -348,22 +394,51 @@ export function RegistryExpandPanel({
 						disabled={voidActMutation.isPending}
 						onClick={() => setVoidConfirmOpen(true)}
 					>
-						Mark as void
+						{hasPendingVoidRequest ? "Review & mark void" : "Mark as void"}
 					</Button>
-					<AlertDialog open={voidConfirmOpen} onOpenChange={setVoidConfirmOpen}>
+					<AlertDialog
+						open={voidConfirmOpen}
+						onOpenChange={open => {
+							setVoidConfirmOpen(open)
+							if (!open) setVoidReason("")
+						}}
+					>
 						<AlertDialogContent size="sm">
 							<AlertDialogHeader>
 								<AlertDialogTitle>Mark this entry as void?</AlertDialogTitle>
 								<AlertDialogDescription>
-									This marks the notarial book entry as Void. You cannot undo this from the book
-									list.
+									This marks the notarial book entry as Void. Enter the void reason
+									{hasPendingVoidRequest
+										? " (use the same reason the client provided)."
+										: "."}{" "}
+									You cannot undo this from the book list.
 								</AlertDialogDescription>
 							</AlertDialogHeader>
+							{hasPendingVoidRequest ? (
+								<div className="bg-muted/40 rounded-md border px-3 py-2 text-sm">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Client reason
+									</p>
+									<p className="mt-1">{act.voidRequestReason}</p>
+								</div>
+							) : null}
+							<div className="space-y-2">
+								<Label htmlFor={`void-reason-${act.id}`}>Void reason</Label>
+								<Textarea
+									id={`void-reason-${act.id}`}
+									value={voidReason}
+									onChange={e => setVoidReason(e.target.value)}
+									placeholder="Enter the void reason…"
+									rows={3}
+									maxLength={2000}
+									disabled={voidActMutation.isPending}
+								/>
+							</div>
 							<AlertDialogFooter>
 								<AlertDialogCancel disabled={voidActMutation.isPending}>Cancel</AlertDialogCancel>
 								<AlertDialogAction
 									variant="destructive"
-									disabled={voidActMutation.isPending}
+									disabled={!canConfirmVoid}
 									onClick={event => {
 										event.preventDefault()
 										void handleVoidAct()

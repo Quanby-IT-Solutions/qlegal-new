@@ -31,7 +31,7 @@ import { RoleGuard } from "@/shared/guards/role.guard"
 import { TenancyGuard } from "@/shared/guards/tenancy.guard"
 
 import { SESSION_RECORDING_MAX_BYTES } from "./file-buckets"
-import { FilesService } from "./files.service"
+import { FilesService, type FileUploadResult } from "./files.service"
 
 const uploadLimitsBytes = SESSION_RECORDING_MAX_BYTES
 
@@ -64,7 +64,7 @@ export class FilesController {
 	async upload(
 		@UploadedFile() file: Express.Multer.File | undefined,
 		@Req() req: Request
-	): Promise<{ fileObjectId: string }> {
+	): Promise<FileUploadResult> {
 		if (!file) {
 			throw new BadRequestException("Multipart field `file` is required")
 		}
@@ -103,7 +103,7 @@ export class FilesController {
 	async uploadForNotary(
 		@UploadedFile() file: Express.Multer.File | undefined,
 		@Req() req: Request
-	): Promise<{ fileObjectId: string }> {
+	): Promise<FileUploadResult> {
 		if (!file) {
 			throw new BadRequestException("Multipart field `file` is required")
 		}
@@ -189,6 +189,7 @@ export class FilesController {
 		})
 		return this.filesService.uploadOpenDocumentForClient({
 			userId: q.userId,
+			activeContext: q.activeContext,
 			file,
 		})
 	}

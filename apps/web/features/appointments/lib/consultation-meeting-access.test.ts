@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	canUploadMeetingDocuments,
 	isConsultationEndSessionBlocked,
+	sessionEndedPanelContent,
 } from "./consultation-meeting-access"
 
 describe("canUploadMeetingDocuments", () => {
@@ -84,5 +85,26 @@ describe("isConsultationEndSessionBlocked", () => {
 				enbSigningBlocked: false,
 			})
 		).toBe(false)
+	})
+})
+
+describe("sessionEndedPanelContent", () => {
+	it("uses consultation copy without notarial-book CTA", () => {
+		const content = sessionEndedPanelContent(true)
+		expect(content.showNotarialBookCta).toBe(false)
+		expect(content.nextSteps).toEqual([
+			"This consultation session is complete.",
+			"Receipt and session details stay available on the appointment.",
+			"You can review this completed session from your appointments.",
+		])
+		expect(content.nextSteps.join(" ")).not.toMatch(/notariz/i)
+		expect(content.nextSteps.join(" ")).not.toMatch(/notarial book/i)
+	})
+
+	it("keeps notarization copy and notarial-book CTA", () => {
+		const content = sessionEndedPanelContent(false)
+		expect(content.showNotarialBookCta).toBe(true)
+		expect(content.nextSteps.join(" ")).toMatch(/notarial acts/)
+		expect(content.nextSteps.join(" ")).toMatch(/notarized PDFs/)
 	})
 })

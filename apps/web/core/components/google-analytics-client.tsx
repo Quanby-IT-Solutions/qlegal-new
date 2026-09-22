@@ -20,9 +20,15 @@ export function GoogleAnalyticsClient({
 }) {
 	const pathname = usePathname()
 	const isFirstPath = React.useRef(true)
+	const [mounted, setMounted] = React.useState(false)
 	const loaderId = measurementId ?? adsConversionId
 
 	React.useEffect(() => {
+		setMounted(true)
+	}, [])
+
+	React.useEffect(() => {
+		if (!mounted) return
 		if (isFirstPath.current) {
 			isFirstPath.current = false
 			return
@@ -30,9 +36,10 @@ export function GoogleAnalyticsClient({
 		if (!measurementId) return
 		if (typeof window.gtag !== "function") return
 		window.gtag("config", measurementId, { page_path: pathname })
-	}, [measurementId, pathname])
+	}, [measurementId, mounted, pathname])
 
-	if (!loaderId) return null
+	// Defer Script until after mount so next/script never schedules updates during SSR/pre-mount.
+	if (!mounted || !loaderId) return null
 
 	return (
 		<>

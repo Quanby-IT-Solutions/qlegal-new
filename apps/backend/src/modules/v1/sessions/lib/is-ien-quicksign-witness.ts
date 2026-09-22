@@ -1,6 +1,12 @@
-import { and, eq } from "drizzle-orm"
+import { and, desc, eq, sql } from "drizzle-orm"
 
-import { appointments, meetingSignatureRequests } from "@repo/db/schema"
+import {
+	appointments,
+	meetingSignatureRequests,
+	quicksignProjects,
+	quicksignSigners,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -29,10 +35,194 @@ async function isAssignedWitness(appointmentId: string, userId: string): Promise
 	return !!row
 }
 
+async function loadUserEmail(userId: string): Promise<string | null> {
+	const [row] = await db
+		.select({ email: users.email })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+	const email = row?.email?.trim().toLowerCase()
+	return email || null
+}
+
+/** True when a QuickSign project on this appointment lists the user's email as a witness signer. */
+async function isWitnessOnQuicksignProjectByEmail(
+	appointmentId: string,
+	userId: string
+): Promise<boolean> {
+	const email = await loadUserEmail(userId)
+	if (!email) return false
+
+	const [row] = await db
+		.select({ id: quicksignSigners.id })
+		.from(quicksignSigners)
+		.innerJoin(quicksignProjects, eq(quicksignProjects.id, quicksignSigners.projectId))
+		.where(
+			and(
+				eq(quicksignProjects.appointmentId, appointmentId),
+				eq(quicksignSigners.role, "witness"),
+				sql`lower(${quicksignSigners.email}) = ${email}`
+			)
+		)
+		.limit(1)
+	return !!row
+}
+
+/**
+ * When a registered user matches a project witness email but has no MSR row yet
+ * (invite sent before account existed, or finalize skipped the assignment), create
+ * pending witness MSR rows for each matching document.
+ */
+export async function linkIenWitnessMeetingSignatureRequestsIfNeeded(
+	appointmentId: string,
+	userId: string
+): Promise<void> {
+	const email = await loadUserEmail(userId)
+	if (!email) return
+
+	const projectDocs = await db
+		.select({
+			documentFileObjectId: quicksignProjects.documentFileObjectId,
+		})
+		.from(quicksignSigners)
+		.innerJoin(quicksignProjects, eq(quicksignProjects.id, quicksignSigners.projectId))
+		.where(
+			and(
+				eq(quicksignProjects.appointmentId, appointmentId),
+				eq(quicksignSigners.role, "witness"),
+				sql`lower(${quicksignSigners.email}) = ${email}`
+			)
+		)
+
+	const documentIds = [
+		...new Set(
+			projectDocs.map(r => r.documentFileObjectId?.trim()).filter((id): id is string => Boolean(id))
+		),
+	]
+	if (!documentIds.length) return
+
+	const [apt] = await db
+		.select({
+			scheduledAt: appointments.scheduledAt,
+		})
+		.from(appointments)
+		.where(eq(appointments.id, appointmentId))
+		.limit(1)
+
+	const now = new Date()
+	const fallbackSchedule = apt?.scheduledAt ?? null
+
+	for (const documentFileObjectId of documentIds) {
+		const [existing] = await db
+			.select({ id: meetingSignatureRequests.id })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId),
+					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+			.limit(1)
+		if (existing) continue
+
+		const [maxOrder] = await db
+			.select({
+				signingOrder: meetingSignatureRequests.signingOrder,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId)
+				)
+			)
+			.orderBy(desc(meetingSignatureRequests.signingOrder))
+			.limit(1)
+
+		await db
+			.insert(meetingSignatureRequests)
+			.values({
+				appointmentId,
+				documentFileObjectId,
+				signerUserId: userId,
+				signerRole: "witness",
+				signingOrder: (maxOrder?.signingOrder ?? 0) + 1,
+				status: "pending",
+				scheduledAt: fallbackSchedule,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.onConflictDoNothing()
+	}
+}
+
+/**
+ * Ensure a witness MSR row exists for a known platform user on one document
+ * (called when sending IEN witness invite emails).
+ */
+export async function ensureIenWitnessMeetingSignatureRequest(args: {
+	appointmentId: string
+	documentFileObjectId: string
+	userId: string
+}): Promise<void> {
+	const [existing] = await db
+		.select({ id: meetingSignatureRequests.id })
+		.from(meetingSignatureRequests)
+		.where(
+			and(
+				eq(meetingSignatureRequests.appointmentId, args.appointmentId),
+				eq(meetingSignatureRequests.documentFileObjectId, args.documentFileObjectId),
+				eq(meetingSignatureRequests.signerUserId, args.userId)
+			)
+		)
+		.limit(1)
+	if (existing) return
+
+	const [apt] = await db
+		.select({ scheduledAt: appointments.scheduledAt })
+		.from(appointments)
+		.where(eq(appointments.id, args.appointmentId))
+		.limit(1)
+
+	const [maxOrder] = await db
+		.select({
+			signingOrder: meetingSignatureRequests.signingOrder,
+		})
+		.from(meetingSignatureRequests)
+		.where(
+			and(
+				eq(meetingSignatureRequests.appointmentId, args.appointmentId),
+				eq(meetingSignatureRequests.documentFileObjectId, args.documentFileObjectId)
+			)
+		)
+		.orderBy(desc(meetingSignatureRequests.signingOrder))
+		.limit(1)
+
+	const now = new Date()
+	await db
+		.insert(meetingSignatureRequests)
+		.values({
+			appointmentId: args.appointmentId,
+			documentFileObjectId: args.documentFileObjectId,
+			signerUserId: args.userId,
+			signerRole: "witness",
+			signingOrder: (maxOrder?.signingOrder ?? 0) + 1,
+			status: "pending",
+			scheduledAt: apt?.scheduledAt ?? null,
+			createdAt: now,
+			updatedAt: now,
+		})
+		.onConflictDoNothing()
+}
+
 /**
  * True when the user is an assigned witness on an in-person QuickSign (IEN) appointment.
  * IEN witnesses often never join a LiveKit room, so session-room guest checks alone
  * are insufficient for appointment / lobby / presence access.
+ *
+ * Also true when the user's email matches a QuickSign project witness signer (late
+ * registration after invite), after lazily linking MSR rows when needed.
  */
 export async function isIenQuicksignWitness(
 	appointmentId: string,
@@ -49,7 +239,7 @@ export async function isIenQuicksignWitness(
 		.limit(1)
 
 	if (!apt || !isInPersonQuicksign(apt)) return false
-	return isAssignedWitness(appointmentId, userId)
+	return isIenQuicksignWitnessOnAppointment(apt, userId)
 }
 
 /** Same check when the appointment row is already loaded (avoids a second appointments query). */
@@ -58,5 +248,10 @@ export async function isIenQuicksignWitnessOnAppointment(
 	userId: string
 ): Promise<boolean> {
 	if (!isInPersonQuicksign(apt)) return false
-	return isAssignedWitness(apt.id, userId)
+	if (await isAssignedWitness(apt.id, userId)) return true
+
+	if (!(await isWitnessOnQuicksignProjectByEmail(apt.id, userId))) return false
+
+	await linkIenWitnessMeetingSignatureRequestsIfNeeded(apt.id, userId)
+	return isAssignedWitness(apt.id, userId) || isWitnessOnQuicksignProjectByEmail(apt.id, userId)
 }

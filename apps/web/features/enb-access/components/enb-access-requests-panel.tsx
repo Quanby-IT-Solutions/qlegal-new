@@ -16,6 +16,7 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { SendCtcQuoteDialog } from "@/features/registry/components/send-ctc-quote-dialog"
 import { useDecideEnbAccessRequestMutation } from "@/features/registry/api/registry.hooks"
 
 import { EnbAccessDecideDialog } from "./enb-access-decide-dialog"
@@ -98,6 +99,7 @@ export function EnbAccessRequestsPanel({
 }: EnbAccessRequestsPanelProps) {
 	const decideMutation = useDecideEnbAccessRequestMutation()
 	const [decideTarget, setDecideTarget] = React.useState<EnbAccessRequest | null>(null)
+	const [quoteTarget, setQuoteTarget] = React.useState<EnbAccessRequest | null>(null)
 
 	const rows = requests
 	const pendingCtcCount = rows.filter(r => r.certifiedTrueCopy && r.outcome === "pending").length
@@ -228,8 +230,32 @@ export function EnbAccessRequestsPanel({
 								<TableCell>
 									{row.outcome === "pending" ? (
 										<div className="flex flex-col items-end gap-1">
-											<Button size="sm" variant="outline" onClick={() => setDecideTarget(row)}>
-												Decide
+											{row.certifiedTrueCopy ? (
+												<Button
+													size="sm"
+													variant="outline"
+													onClick={() => setQuoteTarget(row)}
+												>
+													{row.quotedFeePhp ? "Update quote" : "Send quote"}
+												</Button>
+											) : null}
+											<Button
+												size="sm"
+												variant="outline"
+												disabled={
+													row.certifiedTrueCopy &&
+													(row.quotedFeePhp == null || row.ctcPaymentStatus !== "succeeded")
+												}
+												title={
+													row.certifiedTrueCopy && row.quotedFeePhp == null
+														? "Send a fee quote first"
+														: row.certifiedTrueCopy && row.ctcPaymentStatus !== "succeeded"
+															? "Client must pay from their wallet before you can grant"
+															: undefined
+												}
+												onClick={() => setDecideTarget(row)}
+											>
+												{row.certifiedTrueCopy ? "Review & sign" : "Decide"}
 											</Button>
 										</div>
 									) : row.refusalReason ? (
@@ -241,6 +267,14 @@ export function EnbAccessRequestsPanel({
 					</TableBody>
 				</Table>
 			)}
+
+			<SendCtcQuoteDialog
+				open={Boolean(quoteTarget)}
+				onOpenChange={open => {
+					if (!open) setQuoteTarget(null)
+				}}
+				request={quoteTarget}
+			/>
 
 			<EnbAccessDecideDialog
 				open={Boolean(decideTarget)}

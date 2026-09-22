@@ -12,6 +12,8 @@ import type {
 	DeclineBookingQuote,
 	DirectorySearchInput,
 	ListAppointmentsInput,
+	ListEnpOpenSlotsInput,
+	ListEnpOpenSlotsResult,
 	ListPendingPrincipalIenQuicksignResponse,
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
@@ -96,6 +98,63 @@ export function useNotaryDirectoryQuery(input: DirectorySearchInput) {
 			input,
 		}),
 		staleTime: 30 * 1000,
+	})
+}
+
+export function useEnpOpenSlotsQuery(
+	enpId: string | null | undefined,
+	opts?: { enabled?: boolean }
+) {
+	const id = enpId?.trim() || ""
+	return useQuery<ListEnpOpenSlotsResult>({
+		queryKey: ["appointments", "enp-open-slots", id],
+		enabled: Boolean(id) && (opts?.enabled ?? true),
+		staleTime: 60 * 1000,
+		retry: 1,
+		queryFn: async () => {
+			const input: ListEnpOpenSlotsInput = { enpId: id }
+			return (orpcClient as any).appointment.listEnpOpenSlots(
+				input
+			) as Promise<ListEnpOpenSlotsResult>
+		},
+	})
+}
+
+export function useMyEnpAvailabilityQuery(input: {
+	fromDate: string
+	toDate: string
+	enabled?: boolean
+}) {
+	return useQuery({
+		queryKey: ["appointments", "my-enp-availability", input.fromDate, input.toDate],
+		enabled: Boolean(input.fromDate && input.toDate) && (input.enabled ?? true),
+		staleTime: 30_000,
+		queryFn: async () =>
+			(orpcClient as any).appointment.getMyEnpAvailability({
+				fromDate: input.fromDate,
+				toDate: input.toDate,
+			}) as Promise<{
+				configured: boolean
+				timeZone: string
+				slotDurationMinutes: number
+				days: Record<string, string[]>
+			}>,
+	})
+}
+
+export function useUpdateMyEnpAvailabilityMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { days: Record<string, string[]> }) =>
+			(orpcClient as any).appointment.updateMyEnpAvailability(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: ["appointments", "my-enp-availability"],
+			})
+			await queryClient.invalidateQueries({
+				queryKey: ["appointments", "enp-open-slots"],
+			})
+		},
 	})
 }
 

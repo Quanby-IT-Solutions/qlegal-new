@@ -157,6 +157,11 @@ export function RegistryTable({
 								const pendingCtc = actAccessRequests.find(
 									r => r.certifiedTrueCopy && r.outcome === "pending"
 								)
+								const pendingVoidRequest = Boolean(
+									act.completionStatus !== "void" &&
+										act.voidRequestReason?.trim() &&
+										act.voidRequestedAt
+								)
 								const isSelected = selectedId === act.id
 								const storageExpired = act.storageStatus === "expired"
 
@@ -228,6 +233,15 @@ export function RegistryTable({
 													className="border-destructive/40 text-destructive mt-1 text-[9px]"
 												>
 													Void
+												</Badge>
+											) : null}
+											{pendingVoidRequest ? (
+												<Badge
+													variant="outline"
+													className="border-destructive/40 text-destructive mt-1 text-[9px]"
+													title={act.voidRequestReason ?? undefined}
+												>
+													Void request
 												</Badge>
 											) : null}
 											{act.signingMode === "pre_signed" ? (

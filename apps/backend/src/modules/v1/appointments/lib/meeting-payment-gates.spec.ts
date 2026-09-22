@@ -20,6 +20,11 @@ jest.mock("@repo/db/schema", () => ({
 		feePhp: "feePhp",
 		fileObjectId: "fileObjectId",
 	},
+	clientWalletLedger: {
+		appointmentId: "appointmentId",
+		amountPhp: "amountPhp",
+		entryType: "entryType",
+	},
 	enbAccessRequests: {
 		id: "id",
 		requesterUserId: "requesterUserId",
@@ -96,11 +101,37 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 	it("blocks non-cash viewers when fees exist and payment has not succeeded", async () => {
 		mockSelectResolved([{ feePhp: 100 }])
 		mockSelectLimit([], { withOrderBy: true })
+		mockSelectResolved([]) // no wallet quote_apply
 
 		await expect(
 			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
 				bookingPaymentMethod: "online",
 			})
+		).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: "Complete session fee payment before viewing or downloading notarized documents",
+		})
+	})
+
+	it("allows non-ENP when wallet credit fully covers fees without a card intent", async () => {
+		mockSelectResolved([{ feePhp: 100 }])
+		mockSelectLimit([], { withOrderBy: true })
+		mockSelectResolved([{ amountPhp: 100, entryType: "quote_apply" }])
+
+		await expect(
+			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
+				bookingPaymentMethod: "online",
+			})
+		).resolves.toBeUndefined()
+	})
+
+	it("blocks when wallet credit only partially covers fees", async () => {
+		mockSelectResolved([{ feePhp: 100 }])
+		mockSelectLimit([], { withOrderBy: true })
+		mockSelectResolved([{ amountPhp: 40, entryType: "quote_apply" }])
+
+		await expect(
+			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1")
 		).rejects.toMatchObject({
 			code: "FORBIDDEN",
 			message: "Complete session fee payment before viewing or downloading notarized documents",
@@ -220,6 +251,7 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 	it("throws ORPCError instances for payment blocks", async () => {
 		mockSelectResolved([{ feePhp: 10 }])
 		mockSelectLimit([], { withOrderBy: true })
+		mockSelectResolved([])
 
 		await expect(
 			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1")

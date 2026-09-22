@@ -1,4 +1,7 @@
-import { canEnpRescheduleRenAppointment, renRescheduleTargetAppointmentId } from "./can-enp-reschedule-ren"
+import {
+	canEnpRescheduleRenAppointment,
+	renRescheduleTargetAppointmentId,
+} from "./can-enp-reschedule-ren"
 
 describe("canEnpRescheduleRenAppointment", () => {
 	it("allows confirmed and in_session REN notarization", () => {

@@ -30,6 +30,45 @@ export const BuiltInTemplateIdSchema = TemplateIdSchema
 export type TemplateId = z.infer<typeof TemplateIdSchema>
 export type BuiltInTemplateId = z.infer<typeof BuiltInTemplateIdSchema>
 
+/** Built-in defaults for basic / non-firm clients and ENPs. */
+export const BASIC_DEFAULT_TEMPLATE_IDS = [
+	"affidavit-of-loss",
+	"affidavit-of-discrepancy",
+	"special-power-of-attorney",
+] as const satisfies readonly TemplateId[]
+
+/** Built-in defaults for firm / sub-org clients and ENPs. */
+export const FIRM_DEFAULT_TEMPLATE_IDS = [
+	"affidavit-of-loss",
+	"affidavit-of-discrepancy",
+	"sworn-affidavit-name-discrepancy",
+	"judicial-affidavit",
+	"affidavit-of-desistance",
+	"special-power-of-attorney",
+	"deed-of-absolute-sale",
+	"deed-of-donation",
+	"contract-of-lease",
+	"copy-certification",
+] as const satisfies readonly TemplateId[]
+
+export const BASIC_DEFAULT_TEMPLATE_LIMIT = BASIC_DEFAULT_TEMPLATE_IDS.length
+export const FIRM_DEFAULT_TEMPLATE_LIMIT = FIRM_DEFAULT_TEMPLATE_IDS.length
+
+export function defaultTemplateLimit(isFirmAccount: boolean): number {
+	return isFirmAccount ? FIRM_DEFAULT_TEMPLATE_LIMIT : BASIC_DEFAULT_TEMPLATE_LIMIT
+}
+
+export function allowedDefaultTemplateIds(isFirmAccount: boolean): readonly TemplateId[] {
+	return isFirmAccount ? FIRM_DEFAULT_TEMPLATE_IDS : BASIC_DEFAULT_TEMPLATE_IDS
+}
+
+export function isAllowedDefaultTemplateId(
+	templateId: TemplateId,
+	isFirmAccount: boolean
+): boolean {
+	return (allowedDefaultTemplateIds(isFirmAccount) as readonly string[]).includes(templateId)
+}
+
 export const LegalTemplateFormSourceSchema = z.enum(["default", "enp_upload", "custom"])
 
 export type LegalTemplateFormSource = z.infer<typeof LegalTemplateFormSourceSchema>

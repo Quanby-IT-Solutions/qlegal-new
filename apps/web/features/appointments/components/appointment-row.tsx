@@ -73,8 +73,7 @@ export function AppointmentRow({
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
 	const canReschedule = Boolean(onReschedule) && canEnpRescheduleRenAppointment(a)
 	const showStartOrJoin =
-		canAccessMeetingLobby(a as Appointment) &&
-		(a.status !== "confirmed" || a.canStart === true)
+		canAccessMeetingLobby(a as Appointment) && (a.status !== "confirmed" || a.canStart === true)
 	const timeLabel = displayTime(a)
 	const note = a.purpose?.trim() && a.purpose.trim() !== a.title.trim() ? a.purpose.trim() : null
 

@@ -162,11 +162,9 @@ export function FullPageSocialAuth({
 	const [isPending, setIsPending] = React.useState(false)
 	const [errorDetails, setErrorDetails] = React.useState<SSOErrorDetails | null>(null)
 
-	const wantsSignInDialog =
-		mode === "login" && searchParams.get("intent") === "signin"
+	const wantsSignInDialog = mode === "login" && searchParams.get("intent") === "signin"
 	const accountType = parseRegisterAccountType(searchParams.get("type"))
-	const showAccountTypeChooser =
-		!wantsSignInDialog && !(mode === "register" && accountType)
+	const showAccountTypeChooser = !wantsSignInDialog && !(mode === "register" && accountType)
 
 	const setAccountType = React.useCallback(
 		(next: RegisterAccountType | null) => {
@@ -233,9 +231,7 @@ export function FullPageSocialAuth({
 	}
 
 	if (showAccountTypeChooser) {
-		return (
-			<AccountTypeChooserScreen onSelect={setAccountType} onSignIn={openSignInDialog} />
-		)
+		return <AccountTypeChooserScreen onSelect={setAccountType} onSignIn={openSignInDialog} />
 	}
 
 	const showingEnterprise = accountType === "enterprise"
@@ -279,9 +275,7 @@ export function FullPageSocialAuth({
 			footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}
 		>
 			<AuthColumnHeading
-				headingKey={
-					showingLogin ? "login" : showingEnterprise ? "enterprise" : "basic"
-				}
+				headingKey={showingLogin ? "login" : showingEnterprise ? "enterprise" : "basic"}
 				title={dialogTitle}
 				subtitle={dialogSubtitle}
 			/>

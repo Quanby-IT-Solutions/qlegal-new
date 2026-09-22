@@ -89,7 +89,7 @@ export function EnbSigningModal({
 	onOpenChange,
 	pending,
 	signingRequestId,
-	/** Kept for call-site compatibility; ENB no longer reuses act attestation text. */
+	/** Kept for call-site compatibility; ENB no longer reuses act attestation template. */
 	attestationRequired: _attestationRequired,
 	notarizationType,
 	sessionMode: _sessionMode,
@@ -158,7 +158,9 @@ export function EnbSigningModal({
 				showCloseButton={false}
 			>
 				<DialogHeader className="text-left">
-					<DialogTitle>{recordFromDoconchain ? "Confirm notarial book" : enbSignLabel}</DialogTitle>
+					<DialogTitle>
+						{recordFromDoconchain ? "Confirm notarial book" : enbSignLabel}
+					</DialogTitle>
 					<DialogDescription className="text-sm leading-relaxed">
 						{recordFromDoconchain
 							? coversAllDocs
