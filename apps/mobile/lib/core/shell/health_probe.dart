@@ -77,7 +77,12 @@ class HealthConnectivityProbe implements ConnectivityProbe {
       return Reachability.deviceOffline;
     } on DioException catch (error) {
       return switch (error.type) {
-        DioExceptionType.connectionError => Reachability.deviceOffline,
+        // `connectionError` covers two different truths and Dio does not tell them
+        // apart itself: "the device has no route anywhere" and "the host answered and
+        // said no" both arrive with this same [DioExceptionType]. The network check on
+        // line 49 has already confirmed the device is online by the time this branch is
+        // reached, so a refusal here is ours to own, not the user's signal (QA-FND-1 F6).
+        DioExceptionType.connectionError => _classifyConnectionError(error),
         _ => Reachability.serviceUnavailable,
       };
     } on Object {
@@ -86,5 +91,55 @@ class HealthConnectivityProbe implements ConnectivityProbe {
       // report.
       return Reachability.serviceUnavailable;
     }
+  }
+
+  /// Reads *why* the socket failed out of [DioException.error], almost always the
+  /// [SocketException] the platform raised, to tell "no route to the host" from
+  /// "the host answered and refused/reset the connection".
+  ///
+  /// The device is already known reachable by the time this runs (line 49), so the
+  /// question this answers is narrower than a general connectivity check: does the
+  /// underlying errno describe a device-side routing failure, or a TCP-level answer from
+  /// a host that exists? Errno numbers are **not portable** — Darwin (iOS/macOS) and
+  /// Linux/Android disagree on every value used here, which is why both are listed rather
+  /// than assumed from one platform's testing.
+  static Reachability _classifyConnectionError(DioException error) {
+    final Object? underlying = error.error;
+    if (underlying is SocketException) {
+      final int? code = underlying.osError?.errorCode;
+
+      // No route to the host at all, or the name would not resolve — a device/network
+      // problem regardless of platform.
+      // Darwin:        ENETUNREACH 51, EHOSTUNREACH 65, EAI_NONAME ("nodename nor
+      //                 servname provided, or not known") 8.
+      // Linux/Android:  ENETUNREACH 101, EHOSTUNREACH 113.
+      if (code == 51 || code == 65 || code == 8 || code == 101 || code == 113) {
+        return Reachability.deviceOffline;
+      }
+
+      // The host resolved and TCP itself answered — refused the connection or reset it
+      // mid-handshake. That is the service's fault, not the user's signal.
+      // Darwin:        ECONNREFUSED 61, ECONNRESET 54.
+      // Linux/Android:  ECONNREFUSED 111, ECONNRESET 104.
+      if (code == 61 || code == 54 || code == 111 || code == 104) {
+        return Reachability.serviceUnavailable;
+      }
+
+      // Android/Linux `getaddrinfo` DNS failures do not carry one stable errno across
+      // implementations, so a lookup failure that reaches here is read from the message
+      // instead. `dart:io`'s `HttpClient` formats it as "Failed host lookup: '<host>'";
+      // the Darwin OS message is covered by errno 8 above but is matched here too in case
+      // a future SDK reports it without a code.
+      final String message = underlying.message.toLowerCase();
+      if (message.contains('nodename nor servname') ||
+          message.contains('failed host lookup') ||
+          message.contains('no address associated with hostname')) {
+        return Reachability.deviceOffline;
+      }
+    }
+
+    // No `SocketException` to read, or an errno neither table above names: never blame
+    // the device without evidence for it. Same principle as the `on Object` branch above.
+    return Reachability.serviceUnavailable;
   }
 }
