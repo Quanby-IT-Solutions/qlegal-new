@@ -43,6 +43,9 @@ class NotarialSessionScreen extends StatelessWidget {
     this.signingStatus,
     this.signingStatusIsError = false,
     this.onViewDocument,
+    this.documentPassword,
+    this.documentPasswordCopied = false,
+    this.onCopyDocumentPassword,
   });
 
   final NotarialSessionState state;
@@ -129,6 +132,19 @@ class NotarialSessionScreen extends StatelessWidget {
   /// screen with nothing on it, so the status line carries the wait instead and this
   /// appears when the wait is over.
   final VoidCallback? onViewDocument;
+
+  /// The password that opens the sealed PDF, or null when there is none (`WN-244`).
+  ///
+  /// The roster has carried it all along. Shown beside the control that hands the file
+  /// over, because the viewer that opens will ask for it and the signer has not left the
+  /// session to go looking.
+  final String? documentPassword;
+
+  /// Whether [documentPassword] is already on the clipboard.
+  final bool documentPasswordCopied;
+
+  /// Puts it back on the clipboard. A seam, so the copy is assertable without a channel.
+  final Future<void> Function(String password)? onCopyDocumentPassword;
 
   /// One line about where signing stands: whose turn it is, that a signature was recorded,
   /// that a party declined (`WN-218`).
@@ -406,6 +422,21 @@ class NotarialSessionScreen extends StatelessWidget {
             child: QButton.primary(
               label: l10n.delViewDocument,
               onPressed: onViewDocument,
+            ),
+          ),
+        // Directly under the control that hands the file over: the viewer it opens asks
+        // for this, and a signer who has to go and find it has been sent away from the
+        // session the `WN-240` note exists to keep them in.
+        if (documentPassword case final String password?)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.xs,
+            ),
+            child: QDocumentPasswordPanel(
+              password: password,
+              copied: documentPasswordCopied,
+              onCopy: () async => await onCopyDocumentPassword?.call(password),
             ),
           ),
         // NFR-OFF-05 — says what the user has and that it is enough. Above the controls
