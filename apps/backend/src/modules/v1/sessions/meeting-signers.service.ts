@@ -12,8 +12,8 @@ import {
 	type ListMeetingDocumentSignersResult,
 	type MarkMeetingDocumentPlotCompleteResult,
 	type MarkSignedForCurrentUserResult,
-	type MeetingDocumentPlotLinkResult,
 	type MeetingClientKycId,
+	type MeetingDocumentPlotLinkResult,
 	type MeetingEnpKycId,
 	type MeetingSignerParticipant,
 } from "@repo/contracts"
@@ -76,7 +76,6 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
-import { ESIGN_SIGNATURE_NOT_FINISHED_MESSAGE } from "./lib/esign-signature-messages"
 import {
 	ienLivePartySignersFromQuicksign,
 	listPendingIenLivePartySigners,
@@ -111,6 +110,7 @@ import {
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
 
+import { ESIGN_SIGNATURE_NOT_FINISHED_MESSAGE } from "./lib/esign-signature-messages"
 import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
@@ -1525,9 +1525,6 @@ export class MeetingSignersService {
 		await this.assertCanParticipateInMeeting(ctx, apt)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 		await assertMeetingNotarizedPdfViewAllowed(apt.id, ctx.userId, apt.enpUserId, {
-			documentFileObjectId: documentId,
-			appointmentStatus: apt.status,
-			clientUserId: apt.clientUserId,
 			bookingPaymentMethod: apt.bookingPaymentMethod,
 		})
 
@@ -1701,9 +1698,6 @@ export class MeetingSignersService {
 		await this.assertCanParticipateInMeeting(ctx, apt)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 		await assertMeetingNotarizedPdfViewAllowed(apt.id, ctx.userId, apt.enpUserId, {
-			documentFileObjectId: documentId,
-			appointmentStatus: apt.status,
-			clientUserId: apt.clientUserId,
 			bookingPaymentMethod: apt.bookingPaymentMethod,
 		})
 

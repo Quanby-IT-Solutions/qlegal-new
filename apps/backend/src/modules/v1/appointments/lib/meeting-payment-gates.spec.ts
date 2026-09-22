@@ -147,105 +147,39 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 		).resolves.toBeUndefined()
 	})
 
-	it("blocks ended-session client without a granted CTC request", async () => {
+	// The certified-true-copy gate that used to live here is gone. It applied to the booking
+	// client and to nobody else, so the one person who commissioned the act was the one
+	// person who could not read it, while a witness on the same document could. FR-DEL-01..05
+	// and NFR-OFF-04 say the client views, downloads, shares and keeps it offline.
+	it("allows the client to view their own document after the session ends", async () => {
 		mockSelectResolved([])
-		mockSelectLimit([])
 
 		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
-				appointmentStatus: "ended",
-				clientUserId: "client-1",
-				documentFileObjectId: "doc-1",
-			})
-		).rejects.toMatchObject({
-			code: "FORBIDDEN",
-			message:
-				"View and download are available after your notary approves your certified true copy request",
-		})
-	})
-
-	it("allows ended-session client with granted cash CTC", async () => {
-		mockSelectResolved([])
-		mockSelectLimit([
-			{
-				id: "req-1",
-				requesterPaymentMethod: "cash",
-			},
-		])
-
-		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
-				appointmentStatus: "ended",
-				clientUserId: "client-1",
-				documentFileObjectId: "doc-1",
-			})
+			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1")
 		).resolves.toBeUndefined()
 	})
 
-	it("blocks ended-session client with online CTC until CTC payment succeeds", async () => {
+	it("allows a witness to view after the session ends, as it always did", async () => {
 		mockSelectResolved([])
-		mockSelectLimit([
-			{
-				id: "req-1",
-				requesterPaymentMethod: "online",
-			},
-		])
+
+		await expect(
+			assertMeetingNotarizedPdfViewAllowed("apt-1", "witness-1", "enp-1")
+		).resolves.toBeUndefined()
+	})
+
+	// Reading your own document is free; the notarial session fee is a separate debt and is
+	// still collected. Removing the copy gate must not have removed this one.
+	it("still blocks the client when the session fee is unpaid", async () => {
+		mockSelectResolved([{ feePhp: 500 }])
 		mockSelectLimit([], { withOrderBy: true })
+		mockSelectResolved([])
 
 		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
-				appointmentStatus: "ended",
-				clientUserId: "client-1",
-				documentFileObjectId: "doc-1",
-			})
+			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1")
 		).rejects.toMatchObject({
 			code: "FORBIDDEN",
-			message:
-				"Complete your certified true copy fee payment before viewing or downloading this document",
+			message: "Complete session fee payment before viewing or downloading notarized documents",
 		})
-	})
-
-	it("allows ended-session client after online CTC payment succeeds", async () => {
-		mockSelectResolved([])
-		mockSelectLimit([
-			{
-				id: "req-1",
-				requesterPaymentMethod: "online",
-			},
-		])
-		mockSelectLimit([{ id: "pi-ctc" }], { withOrderBy: true })
-
-		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
-				appointmentStatus: "ended",
-				clientUserId: "client-1",
-				documentFileObjectId: "doc-1",
-			})
-		).resolves.toBeUndefined()
-	})
-
-	it("skips CTC gate for non-client viewers after session ends", async () => {
-		mockSelectResolved([])
-
-		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "witness-1", "enp-1", {
-				appointmentStatus: "ended",
-				clientUserId: "client-1",
-				documentFileObjectId: "doc-1",
-			})
-		).resolves.toBeUndefined()
-	})
-
-	it("skips CTC gate when documentFileObjectId is blank", async () => {
-		mockSelectResolved([])
-
-		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
-				appointmentStatus: "ended",
-				clientUserId: "client-1",
-				documentFileObjectId: "   ",
-			})
-		).resolves.toBeUndefined()
 	})
 
 	it("throws ORPCError instances for payment blocks", async () => {
