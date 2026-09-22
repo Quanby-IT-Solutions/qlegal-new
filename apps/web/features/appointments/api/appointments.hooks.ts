@@ -103,13 +103,24 @@ export function useNotaryDirectoryQuery(input: DirectorySearchInput) {
 
 export function useEnpOpenSlotsQuery(
 	enpId: string | null | undefined,
-	opts?: { enabled?: boolean }
+	opts?: {
+		enabled?: boolean
+		/** When true (e.g. booking dialog open), poll so ENP schedule edits appear without a full page refresh. */
+		live?: boolean
+	}
 ) {
 	const id = enpId?.trim() || ""
+	const live = opts?.live ?? false
 	return useQuery<ListEnpOpenSlotsResult>({
 		queryKey: ["appointments", "enp-open-slots", id],
 		enabled: Boolean(id) && (opts?.enabled ?? true),
-		staleTime: 60 * 1000,
+		staleTime: live ? 0 : 15 * 1000,
+		gcTime: 60 * 1000,
+		refetchOnMount: "always",
+		refetchOnWindowFocus: true,
+		refetchOnReconnect: true,
+		refetchInterval: live ? 5_000 : false,
+		refetchIntervalInBackground: false,
 		retry: 1,
 		queryFn: async () => {
 			const input: ListEnpOpenSlotsInput = { enpId: id }

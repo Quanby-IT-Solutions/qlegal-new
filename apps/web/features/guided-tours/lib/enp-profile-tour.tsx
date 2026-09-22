@@ -161,7 +161,7 @@ export const enpProfileTour: Tour = {
 			icon: tourIcon.calendar,
 			title: "Schedule & Availability",
 			content:
-				"Set when clients can book you on Find a Notary. Press Edit schedule, tap times to open or block them (or Block day for the whole day), then Save.",
+				"Tap times to open or block them (or Block day for the whole day), then Save schedule so clients see the update on Find a Notary.",
 			selector: `#${tourAnchors.profileScheduleAvailability}`,
 		},
 		{
