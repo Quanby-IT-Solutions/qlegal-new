@@ -230,6 +230,28 @@ class CertifiedCopyRequest {
     return balance != null && fee != null && balance >= fee;
   }
 
+  /// The same request with the money the payment route reports (`WN-253`).
+  ///
+  /// **The list does not carry a wallet balance.** `SignedDocumentCtcRequestSchema` has no
+  /// `walletBalancePhp` — only `GET /signed/ctc/{id}/payment` does — so a row read from
+  /// the list alone can never satisfy [walletCovers], and every quote resolved to
+  /// "insufficient balance" with no figure and no way to pay. The ENP's decision stays the
+  /// list's; the money comes from the route that owns it.
+  CertifiedCopyRequest withMoney(
+    CertifiedCopyRequest money,
+  ) => CertifiedCopyRequest(
+    id: id,
+    outcome: outcome,
+    refusalReason: refusalReason,
+    quotedFeePhp: quotedFeePhp,
+    quoteSentAt: quoteSentAt,
+    paymentRequired: paymentRequired,
+    // The payment route is where a wallet debit lands, so its answer is the fresher
+    // of the two. Never downgraded to unpaid: the list may simply not have caught up.
+    paymentPaid: paymentPaid || money.paymentPaid,
+    walletBalancePhp: money.walletBalancePhp ?? walletBalancePhp,
+  );
+
   /// Which of the five client-facing states this is.
   CtcStage get stage {
     switch (outcome) {

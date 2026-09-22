@@ -155,7 +155,15 @@ class _CertifiedCopyCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           _StageLine(
-            text: stage.labelOf(l10n, amount: amount, balance: balance),
+            // **A shortfall we cannot name is not a shortfall** (`WN-253`). An unreported
+            // balance resolves to `insufficientBalance` by design — NPR-6 refuses to call
+            // an unknown wallet an affordable one — but rendering that sentence with an
+            // empty slot produced "your wallet has . Top up to continue." on every quote,
+            // beside no control to pay with. While the figure is missing the card says
+            // what is actually happening instead.
+            text: stage == CtcStage.insufficientBalance && balance == null
+                ? l10n.ctcStageCheckingBalance(amount ?? '')
+                : stage.labelOf(l10n, amount: amount, balance: balance),
             icon: _iconFor(stage),
           ),
 
