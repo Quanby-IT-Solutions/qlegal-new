@@ -296,17 +296,20 @@ export function FindNotaryProfileDialog({
 
 									<Separator className="shrink-0" />
 
-									<div className="flex min-h-0 flex-1 flex-col overflow-hidden px-5 py-4">
-										<div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+									<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-5 py-4">
+										<div className="flex shrink-0 items-center justify-between gap-2">
 											<p className="text-foreground text-sm font-semibold">Client reviews</p>
 											<span className="text-muted-foreground text-[0.65rem]">
 												{reviews.length} shown · sample
 											</span>
 										</div>
-										<div className="mb-3 shrink-0">
+										<div className="shrink-0">
 											<ReviewsSummary reviews={reviews} />
 										</div>
-										<ul className="max-h-52 min-h-0 flex-1 list-none overflow-y-auto overscroll-contain pr-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:thin] md:max-h-none">
+										<ul
+											className="min-h-0 max-h-48 flex-1 list-none overflow-y-auto overscroll-contain pr-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:thin] md:max-h-56"
+											aria-label="Client review comments"
+										>
 											{reviews.map(review => (
 												<ReviewListItem key={review.id} review={review} />
 											))}

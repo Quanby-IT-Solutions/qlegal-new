@@ -161,7 +161,7 @@ export const enpProfileTour: Tour = {
 			icon: tourIcon.calendar,
 			title: "Schedule & Availability",
 			content:
-				"Set the days and times clients can book you. Use the month calendar to jump weeks, then tap time pills to mark free or busy. Edit schedule keeps changes in this session until availability is saved to your account.",
+				"Set the days and times clients can book you. Use the month calendar to pick a date, then tap time slots in the grid to mark free or busy. Edit schedule keeps changes in this session until availability is saved to your account.",
 			selector: `#${tourAnchors.profileScheduleAvailability}`,
 		},
 		{
