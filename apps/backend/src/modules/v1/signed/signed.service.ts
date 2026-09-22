@@ -311,6 +311,7 @@ export class SignedService {
 								requesterPaymentMethod: ctc.requesterPaymentMethod ?? null,
 								quotedFeePhp: ctc.quotedFeePhp ?? null,
 								quoteSentAt: ctc.quoteSentAt?.toISOString() ?? null,
+								/** After a quote is sent, wallet payment is required before grant. */
 								paymentRequired: Boolean(ctc.quoteSentAt),
 								paymentPaid: paymentStatus === "succeeded",
 								paymentStatus,

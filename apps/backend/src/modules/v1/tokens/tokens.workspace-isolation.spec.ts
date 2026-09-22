@@ -3,10 +3,7 @@ import { join } from "node:path"
 
 describe("Token wallet workspace isolation wiring", () => {
 	const tokensSource = readFileSync(join(__dirname, "tokens.service.ts"), "utf8")
-	const atomicSource = readFileSync(
-		join(__dirname, "../payments/lib/atomic-balance.ts"),
-		"utf8"
-	)
+	const atomicSource = readFileSync(join(__dirname, "../payments/lib/atomic-balance.ts"), "utf8")
 	const grantSource = readFileSync(
 		join(__dirname, "../sub-org-tokens/sub-org-tokens.service.ts"),
 		"utf8"
@@ -33,7 +30,7 @@ describe("Token wallet workspace isolation wiring", () => {
 	it("migration backfills token wallets to personal workspace", () => {
 		expect(migrationSource).toContain("client_token_wallets")
 		expect(migrationSource).toContain("workspace_sub_org_id")
-		expect(migrationSource).toContain("PRIMARY KEY (\"user_id\", \"workspace_sub_org_id\")")
+		expect(migrationSource).toContain('PRIMARY KEY ("user_id", "workspace_sub_org_id")')
 	})
 
 	it("atomic token helpers require workspaceSubOrgId", () => {
@@ -70,9 +67,7 @@ describe("Token wallet workspace isolation wiring", () => {
 		expect(tokensSource).toMatch(
 			/chargeSessionTokensForCompletedSession[\s\S]*resolveWorkspaceForAppointment\(\s*appointmentId,\s*row\.enpUserId\s*\)/
 		)
-		expect(tokensSource).toMatch(
-			/atomicApplySessionTokenDebit\(tx,\s*\{[\s\S]*workspaceSubOrgId/
-		)
+		expect(tokensSource).toMatch(/atomicApplySessionTokenDebit\(tx,\s*\{[\s\S]*workspaceSubOrgId/)
 		expect(tokensSource).toContain("resolveEnpSessionWalletWorkspace")
 		expect(tokensSource).toMatch(
 			/resolveWorkspaceForAppointment[\s\S]*stampedKind === "firm"|resolveEnpSessionWalletWorkspace/
@@ -80,14 +75,10 @@ describe("Token wallet workspace isolation wiring", () => {
 	})
 
 	it("firm grants credit the firm workspace wallet", () => {
-		expect(grantSource).toMatch(
-			/transferToEnp[\s\S]*const workspaceSubOrgId = input\.subOrgId/
-		)
+		expect(grantSource).toMatch(/transferToEnp[\s\S]*const workspaceSubOrgId = input\.subOrgId/)
 		expect(grantSource).toMatch(
 			/atomicCreditTokenWalletAgainstDebt\(tx,\s*\{[\s\S]*workspaceSubOrgId/
 		)
-		expect(grantSource).toMatch(
-			/eq\(clientTokenWallets\.workspaceSubOrgId,\s*subOrgId\)/
-		)
+		expect(grantSource).toMatch(/eq\(clientTokenWallets\.workspaceSubOrgId,\s*subOrgId\)/)
 	})
 })

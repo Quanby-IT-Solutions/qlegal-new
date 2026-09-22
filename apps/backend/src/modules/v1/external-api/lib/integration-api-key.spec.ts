@@ -28,12 +28,10 @@ describe("integration-api-key helpers", () => {
 	})
 
 	it("reads Bearer and X-Api-Key headers", () => {
-		expect(
-			readIntegrationApiKeyFromHeaders({ authorization: "Bearer qleg_live_abc" })
-		).toBe("qleg_live_abc")
-		expect(readIntegrationApiKeyFromHeaders({ "x-api-key": "qleg_live_xyz" })).toBe(
-			"qleg_live_xyz"
+		expect(readIntegrationApiKeyFromHeaders({ authorization: "Bearer qleg_live_abc" })).toBe(
+			"qleg_live_abc"
 		)
+		expect(readIntegrationApiKeyFromHeaders({ "x-api-key": "qleg_live_xyz" })).toBe("qleg_live_xyz")
 		expect(readIntegrationApiKeyFromHeaders({ "x-api-key": "  keyed  " })).toBe("keyed")
 		expect(readIntegrationApiKeyFromHeaders({})).toBeNull()
 	})

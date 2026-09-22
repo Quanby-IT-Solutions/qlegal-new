@@ -194,6 +194,7 @@ export const DecideEnbAccessRequestSchema = z
 		path: ["enpSignatureImageData"],
 	})
 
+/** ENP quote for a principal certified true copy request. */
 export const SendCtcQuoteSchema = z.object({
 	id: z.string().min(1),
 	feePhp: z.number().int().positive().max(1_000_000),
@@ -219,6 +220,7 @@ export const EnbAccessRequestSchema = z.object({
 	/** ENB access compliance form fields at request time. */
 	enbComplianceForm: CtcComplianceFormSchema.nullable().optional(),
 	requesterPaymentMethod: CtcPaymentMethodEnum.nullable().optional(),
+	/** ENP-quoted CTC fee in PHP (null until quote is sent). */
 	quotedFeePhp: z.number().int().positive().nullable().optional(),
 	quoteSentAt: z.string().nullable().optional(),
 	paymentIntentId: z.string().nullable().optional(),

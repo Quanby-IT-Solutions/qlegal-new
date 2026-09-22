@@ -829,6 +829,49 @@ export const ListEnpOpenSlotsResultSchema = z.object({
 	slots: z.array(z.string().datetime({ offset: true })),
 })
 
+/** Local calendar date key `YYYY-MM-DD`. */
+export const EnpAvailabilityDateKeySchema = z
+	.string()
+	.regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD")
+
+/** 24h clock `HH:mm` on a 30-minute grid. */
+export const EnpAvailabilityTimeSchema = z
+	.string()
+	.regex(/^([01]\d|2[0-3]):(00|30)$/, "Expected HH:mm on a 30-minute step")
+
+export const EnpAvailabilityDaysSchema = z
+	.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema).max(48))
+	.refine(days => Object.keys(days).length <= 60, {
+		message: "Update at most 60 days at a time",
+	})
+
+export const GetMyEnpAvailabilityInputSchema = z.object({
+	/** Inclusive local date range start (`YYYY-MM-DD`). */
+	fromDate: EnpAvailabilityDateKeySchema,
+	/** Inclusive local date range end (`YYYY-MM-DD`). */
+	toDate: EnpAvailabilityDateKeySchema,
+})
+
+export const GetMyEnpAvailabilityResultSchema = z.object({
+	/** True when the ENP has never saved a schedule (clients still see default hours). */
+	configured: z.boolean(),
+	timeZone: z.string(),
+	slotDurationMinutes: z.number().int().positive(),
+	/**
+	 * Available times for each date in the requested window.
+	 * Explicitly saved days override defaults (empty array = unavailable).
+	 * Unsaved dates use Mon–Fri 09:00–17:00.
+	 */
+	days: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
+})
+
+export const UpdateMyEnpAvailabilitySchema = z.object({
+	/** Merge these date → available-times maps into the saved schedule. */
+	days: EnpAvailabilityDaysSchema,
+})
+
+export const UpdateMyEnpAvailabilityResultSchema = GetMyEnpAvailabilityResultSchema
+
 export const ResolveBookingInviteInputSchema = z.object({
 	token: z.string().min(16),
 })
@@ -898,6 +941,10 @@ export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
 export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>
 export type ListEnpOpenSlotsInput = z.infer<typeof ListEnpOpenSlotsInputSchema>
 export type ListEnpOpenSlotsResult = z.infer<typeof ListEnpOpenSlotsResultSchema>
+export type GetMyEnpAvailabilityInput = z.infer<typeof GetMyEnpAvailabilityInputSchema>
+export type GetMyEnpAvailabilityResult = z.infer<typeof GetMyEnpAvailabilityResultSchema>
+export type UpdateMyEnpAvailability = z.infer<typeof UpdateMyEnpAvailabilitySchema>
+export type UpdateMyEnpAvailabilityResult = z.infer<typeof UpdateMyEnpAvailabilityResultSchema>
 export type ResolvedBookingInvite = z.infer<typeof ResolvedBookingInviteSchema>
 export type MeetingFeeBreakdown = z.infer<typeof MeetingFeeBreakdownSchema>
 export type MeetingPaymentStatus = z.infer<typeof MeetingPaymentStatusSchema>

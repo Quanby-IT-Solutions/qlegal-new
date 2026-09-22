@@ -1,3 +1,7 @@
+-- Forgive Profile KYC Qredit charges (bootstrap + identity success) and grant missing signup bonus.
+-- Idempotent: skips already-forgiven KYC rows (metadata.profileKycForgiven) and existing signup_bonus.
+
+-- 1) Credit wallets for unrepaired Profile KYC debits (debt first, then available)
 WITH kyc_open AS (
 	SELECT
 		l."user_id",
@@ -72,6 +76,7 @@ SELECT
 	now()
 FROM wallet_update wu;
 
+-- 2) Mark KYC rows forgiven so re-runs are no-ops
 UPDATE "client_token_ledger" l
 SET
 	"metadata" = COALESCE(l."metadata", '{}'::jsonb) || jsonb_build_object(
@@ -82,6 +87,7 @@ WHERE l."entry_type" = 'kyc'
 	AND l."amount_tokens" < 0
 	AND COALESCE(l."metadata"->>'profileKycForgiven', 'false') <> 'true';
 
+-- 3) Grant missing signup_bonus (3) on personal workspace wallets
 WITH users_needing_bonus AS (
 	SELECT u."id" AS "user_id"
 	FROM "users" u

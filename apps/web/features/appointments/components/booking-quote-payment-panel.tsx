@@ -275,9 +275,7 @@ export function BookingQuotePaymentPanel({
 						type="button"
 						className="w-full"
 						onClick={() => {
-							router.push(
-								profilePath(profileQ.data?.role ?? "client", { focus: "wallet" })
-							)
+							router.push(profilePath(profileQ.data?.role ?? "client", { focus: "wallet" }))
 						}}
 					>
 						Go to profile to top up

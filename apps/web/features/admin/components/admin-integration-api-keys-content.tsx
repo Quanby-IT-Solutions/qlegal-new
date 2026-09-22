@@ -244,10 +244,7 @@ function FetchEnpsTester({
 							aria-label={keyVisible ? "Hide API key" : "Reveal API key"}
 							onClick={() => setKeyVisible(v => !v)}
 						>
-							<HugeiconsIcon
-								icon={keyVisible ? ViewOffIcon : ViewIcon}
-								className="size-4"
-							/>
+							<HugeiconsIcon icon={keyVisible ? ViewOffIcon : ViewIcon} className="size-4" />
 						</Button>
 					</div>
 				</div>
@@ -458,9 +455,7 @@ export function AdminIntegrationApiKeysContent() {
 
 	return (
 		<div className="space-y-4">
-			{created ? (
-				<CreatedKeyPanel result={created} onDismiss={() => setCreated(null)} />
-			) : null}
+			{created ? <CreatedKeyPanel result={created} onDismiss={() => setCreated(null)} /> : null}
 
 			<FetchEnpsTester apiKey={testerApiKey} onApiKeyChange={setTesterApiKey} />
 

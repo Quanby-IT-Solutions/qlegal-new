@@ -3,6 +3,8 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
+import { StarIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { format, parseISO } from "date-fns"
 
 import type { Appointment } from "@repo/contracts"
@@ -16,6 +18,8 @@ import {
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
+import { RateNotaryDialog } from "@/features/notary-directory/components/rate-notary-dialog"
+import { getClientNotaryRating } from "@/features/notary-directory/lib/client-notary-ratings"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
@@ -71,6 +75,14 @@ export function ClientAppointmentCard({
 		? `${a.title} · Consultation · ${modeLabel}`
 		: `${a.title} · ${modeLabel}`
 
+	const [rateOpen, setRateOpen] = React.useState(false)
+	const [ratingTick, setRatingTick] = React.useState(0)
+	const existingRating = React.useMemo(() => {
+		void ratingTick
+		return getClientNotaryRating(a.id)
+	}, [a.id, ratingTick])
+	const canRate = a.status === "ended" && !existingRating
+
 	let statusHint: string | null = null
 	if (a.status === "pending") {
 		statusHint =
@@ -78,7 +90,8 @@ export function ClientAppointmentCard({
 	}
 
 	const hasFooterNotices = Boolean(a.appliedSavedPaymentCredit) || a.status === "cancelled"
-	const showReceipt = a.status === "ended"
+	const isSampleEndedSession = a.id.startsWith("sample-ended-session-")
+	const showReceipt = a.status === "ended" && !isSampleEndedSession
 
 	const statusBadge = (
 		<>
@@ -100,6 +113,29 @@ export function ClientAppointmentCard({
 	)
 
 	const joinButtonSize = isCalendar ? "default" : "sm"
+
+	const rateControls = canRate ? (
+		<Button
+			type="button"
+			size={joinButtonSize}
+			variant="outline"
+			className="gap-1.5"
+			onClick={() => setRateOpen(true)}
+		>
+			<HugeiconsIcon icon={StarIcon} strokeWidth={1.75} className="size-3.5" aria-hidden />
+			Rate notary
+		</Button>
+	) : existingRating && a.status === "ended" ? (
+		<span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
+			<HugeiconsIcon
+				icon={StarIcon}
+				strokeWidth={0}
+				className="size-3.5 fill-amber-400 text-amber-400"
+				aria-hidden
+			/>
+			Rated {existingRating.rating}★
+		</span>
+	) : null
 
 	const actionControls = (
 		<>
@@ -164,6 +200,7 @@ export function ClientAppointmentCard({
 					Verify identity on Profile to join
 				</span>
 			) : null}
+			{rateControls}
 			<ClientCancelAppointmentButton appointment={a} />
 		</>
 	)
@@ -195,116 +232,133 @@ export function ClientAppointmentCard({
 		</div>
 	) : null
 
+	const rateDialog = (
+		<RateNotaryDialog
+			open={rateOpen}
+			onOpenChange={setRateOpen}
+			appointmentId={a.id}
+			enpId={a.enpId}
+			enpName={a.enpName}
+			onRated={() => setRatingTick(tick => tick + 1)}
+		/>
+	)
+
 	if (isCalendar) {
 		return (
-			<article className="px-4 py-3.5 sm:px-5">
+			<>
 				<BookingQuoteReviewDialog
 					appointment={a}
 					open={quoteReviewOpen}
 					onOpenChange={setQuoteReviewOpen}
 					onResponded={() => setQuoteReviewOpen(false)}
 				/>
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-					<div className="min-w-0 flex-1 space-y-1.5">
-						<div className="flex flex-wrap items-center gap-2">
-							<p className="truncate text-base leading-snug font-semibold sm:text-lg">
-								{a.enpName}
+				<article className="px-4 py-3.5 sm:px-5">
+					<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+						<div className="min-w-0 flex-1 space-y-1.5">
+							<div className="flex flex-wrap items-center gap-2">
+								<p className="truncate text-base leading-snug font-semibold sm:text-lg">
+									{a.enpName}
+								</p>
+								{statusBadge}
+							</div>
+							<p className="text-foreground text-sm font-medium sm:text-base">{a.title}</p>
+							<p className="text-muted-foreground text-sm">
+								{format(parseISO(a.scheduledAt), "h:mm a")}
+								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+									·
+								</span>
+								{modeLabel}
+								{isConsultation ? null : (
+									<>
+										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+											·
+										</span>
+										Notarization
+									</>
+								)}
 							</p>
-							{statusBadge}
+							{statusHint ? (
+								<p className="text-muted-foreground line-clamp-2 text-sm leading-relaxed">
+									{statusHint}
+								</p>
+							) : null}
 						</div>
-						<p className="text-foreground text-sm font-medium sm:text-base">{a.title}</p>
-						<p className="text-muted-foreground text-sm">
-							{format(parseISO(a.scheduledAt), "h:mm a")}
-							<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
-								·
-							</span>
-							{modeLabel}
-							{isConsultation ? null : (
-								<>
-									<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
-										·
-									</span>
-									Notarization
-								</>
-							)}
-						</p>
-						{statusHint ? (
-							<p className="text-muted-foreground line-clamp-2 text-sm leading-relaxed">
-								{statusHint}
-							</p>
-						) : null}
-					</div>
 
-					<div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-						{actionControls}
+						<div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+							{actionControls}
+						</div>
 					</div>
-				</div>
-				{receiptDisclosure ? <div className="mt-3">{receiptDisclosure}</div> : null}
-				{noticeFooter}
-			</article>
+					{receiptDisclosure ? <div className="mt-3">{receiptDisclosure}</div> : null}
+					{noticeFooter}
+				</article>
+				{rateDialog}
+			</>
 		)
 	}
 
 	return (
-		<article className={cn("px-5 py-5 sm:px-6 sm:py-6", isGrid && "flex h-full flex-col")}>
-			<BookingQuoteReviewDialog
-				appointment={a}
-				open={quoteReviewOpen}
-				onOpenChange={setQuoteReviewOpen}
-				onResponded={() => setQuoteReviewOpen(false)}
-			/>
-			{isGrid ? (
-				<>
-					<div className="flex flex-1 flex-col gap-4">
-						{statusBadge}
-						<div className="min-w-0 flex-1 space-y-2">
-							<p className="line-clamp-2 text-sm font-semibold">{a.enpName}</p>
-							<p className="text-muted-foreground line-clamp-2 text-sm">{titleModeLine}</p>
-							<p className="text-muted-foreground text-sm">
-								{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
-							</p>
-							{statusHint ? (
-								<p className="text-muted-foreground line-clamp-3 pt-1 text-sm leading-relaxed">
-									{statusHint}
+		<>
+			<article className={cn("px-5 py-5 sm:px-6 sm:py-6", isGrid && "flex h-full flex-col")}>
+				<BookingQuoteReviewDialog
+					appointment={a}
+					open={quoteReviewOpen}
+					onOpenChange={setQuoteReviewOpen}
+					onResponded={() => setQuoteReviewOpen(false)}
+				/>
+				{isGrid ? (
+					<>
+						<div className="flex flex-1 flex-col gap-4">
+							{statusBadge}
+							<div className="min-w-0 flex-1 space-y-2">
+								<p className="line-clamp-2 text-sm font-semibold">{a.enpName}</p>
+								<p className="text-muted-foreground line-clamp-2 text-sm">{titleModeLine}</p>
+								<p className="text-muted-foreground text-sm">
+									{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
 								</p>
-							) : null}
-						</div>
-						<div className="flex flex-wrap items-center gap-2.5">{actionControls}</div>
-					</div>
-					{receiptDisclosure ? <div className="mt-4">{receiptDisclosure}</div> : null}
-					{noticeFooter}
-				</>
-			) : (
-				<>
-					<div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
-						<div className="min-w-0 flex-1 space-y-2">
-							<div className="flex flex-wrap items-center gap-2 lg:hidden">
-								{statusBadge}
-								{actionControls}
+								{statusHint ? (
+									<p className="text-muted-foreground line-clamp-3 pt-1 text-sm leading-relaxed">
+										{statusHint}
+									</p>
+								) : null}
 							</div>
-							<p className="text-sm font-semibold">{a.enpName}</p>
-							<p className="text-muted-foreground text-sm">{titleModeLine}</p>
-							<p className="text-muted-foreground text-sm">
-								{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
-							</p>
-							{statusHint ? (
-								<p className="text-muted-foreground max-w-3xl pt-1 text-sm leading-relaxed">
-									{statusHint}
-								</p>
-							) : null}
+							<div className="flex flex-wrap items-center gap-2.5">{actionControls}</div>
 						</div>
+						{receiptDisclosure ? <div className="mt-4">{receiptDisclosure}</div> : null}
+						{noticeFooter}
+					</>
+				) : (
+					<>
+						<div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+							<div className="min-w-0 flex-1 space-y-2">
+								<div className="flex flex-wrap items-center gap-2 lg:hidden">
+									{statusBadge}
+									{actionControls}
+								</div>
+								<p className="text-sm font-semibold">{a.enpName}</p>
+								<p className="text-muted-foreground text-sm">{titleModeLine}</p>
+								<p className="text-muted-foreground text-sm">
+									{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+								</p>
+								{statusHint ? (
+									<p className="text-muted-foreground max-w-3xl pt-1 text-sm leading-relaxed">
+										{statusHint}
+									</p>
+								) : null}
+							</div>
 
-						<div className="flex w-full flex-col gap-3 lg:w-64 lg:shrink-0">
-							<div className="hidden flex-wrap items-center justify-end gap-2.5 lg:flex">
-								{statusBadge}
-								{actionControls}
+							<div className="flex w-full flex-col gap-3 lg:w-64 lg:shrink-0">
+								<div className="hidden flex-wrap items-center justify-end gap-2.5 lg:flex">
+									{statusBadge}
+									{actionControls}
+								</div>
+								{receiptDisclosure}
 							</div>
-							{receiptDisclosure}
 						</div>
-					</div>
-					{noticeFooter}
-				</>
-			)}
-		</article>
+						{noticeFooter}
+					</>
+				)}
+			</article>
+			{rateDialog}
+		</>
 	)
 }

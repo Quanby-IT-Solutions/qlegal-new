@@ -1160,58 +1160,62 @@ export function IenReviewDocumentCard({
 							: null
 				)}
 			>
-				<div className="flex flex-wrap items-start justify-between gap-2">
-					<div className="min-w-0 space-y-1">
-						<p className="text-sm leading-snug font-medium">
+				<div className="space-y-2">
+					<div className="flex flex-wrap items-start justify-between gap-2">
+						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 							Document {documentIndex}
-							<span className="text-muted-foreground font-normal"> · </span>
-							{documentTitle}
 						</p>
-						<p className="text-muted-foreground text-[11px] leading-snug">
-							Principal: {principalLabel || "—"}
-							{principal.email ? ` (${principal.email})` : null}
-						</p>
+						<div className="flex flex-wrap gap-1.5">
+							{savedAdditionalPrincipalCount > 0 ? (
+								<Badge variant="outline" className="text-[10px] font-normal">
+									{savedAdditionalPrincipalCount + 1} client
+									{savedAdditionalPrincipalCount + 1 === 1 ? "" : "s"}
+								</Badge>
+							) : null}
+							{savedWitnessCount > 0 ? (
+								<Badge variant="outline" className="text-[10px] font-normal">
+									{savedWitnessCount} witness{savedWitnessCount === 1 ? "" : "es"}
+								</Badge>
+							) : null}
+							{savedAdditionalEnpCount > 0 ? (
+								<Badge variant="outline" className="text-[10px] font-normal">
+									{savedAdditionalEnpCount + 1} ENP{savedAdditionalEnpCount + 1 === 1 ? "" : "s"}
+								</Badge>
+							) : null}
+							{plotDone && !signingComplete ? (
+								<Badge variant="secondary" className="text-[10px] font-normal">
+									Plotted
+								</Badge>
+							) : null}
+							{effectiveLinksSent && !enpSigned ? (
+								<Badge className="gap-1 text-[10px] font-normal">
+									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
+									{isPreSigned ? "Session ready" : "Links sent"}
+								</Badge>
+							) : null}
+							{signingComplete ? (
+								<Badge className="gap-1 bg-emerald-600 text-[10px] font-normal text-white hover:bg-emerald-600">
+									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
+									Notarized
+								</Badge>
+							) : enpSigned ? (
+								<Badge className="gap-1 text-[10px] font-normal">
+									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
+									ENP signed
+								</Badge>
+							) : null}
+						</div>
 					</div>
-					<div className="flex flex-wrap gap-1.5">
-						{savedAdditionalPrincipalCount > 0 ? (
-							<Badge variant="outline" className="text-[10px] font-normal">
-								{savedAdditionalPrincipalCount + 1} client
-								{savedAdditionalPrincipalCount + 1 === 1 ? "" : "s"}
-							</Badge>
-						) : null}
-						{savedWitnessCount > 0 ? (
-							<Badge variant="outline" className="text-[10px] font-normal">
-								{savedWitnessCount} witness{savedWitnessCount === 1 ? "" : "es"}
-							</Badge>
-						) : null}
-						{savedAdditionalEnpCount > 0 ? (
-							<Badge variant="outline" className="text-[10px] font-normal">
-								{savedAdditionalEnpCount + 1} ENP{savedAdditionalEnpCount + 1 === 1 ? "" : "s"}
-							</Badge>
-						) : null}
-						{plotDone && !signingComplete ? (
-							<Badge variant="secondary" className="text-[10px] font-normal">
-								Plotted
-							</Badge>
-						) : null}
-						{effectiveLinksSent && !enpSigned ? (
-							<Badge className="gap-1 text-[10px] font-normal">
-								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
-								{isPreSigned ? "Session ready" : "Links sent"}
-							</Badge>
-						) : null}
-						{signingComplete ? (
-							<Badge className="gap-1 bg-emerald-600 text-[10px] font-normal text-white hover:bg-emerald-600">
-								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
-								Notarized
-							</Badge>
-						) : enpSigned ? (
-							<Badge className="gap-1 text-[10px] font-normal">
-								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
-								ENP signed
-							</Badge>
-						) : null}
-					</div>
+					<p
+						className="text-sm leading-snug font-medium wrap-break-word [overflow-wrap:anywhere]"
+						title={documentTitle}
+					>
+						{documentTitle}
+					</p>
+					<p className="text-muted-foreground text-[11px] leading-snug wrap-break-word">
+						Principal: {principalLabel || "—"}
+						{principal.email ? ` (${principal.email})` : null}
+					</p>
 				</div>
 
 				<Collapsible

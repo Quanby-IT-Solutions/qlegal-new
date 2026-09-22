@@ -236,7 +236,6 @@ describe("OnboardingService", () => {
 			mockDb.insert.mockReturnValueOnce({ values: jest.fn(async () => undefined) })
 
 			const out = await service.startHypervergeAttempt("u1", "onboarding")
-
 			expect(out.transactionId).toBe("tid-client")
 		})
 

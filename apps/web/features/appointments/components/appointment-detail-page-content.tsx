@@ -21,6 +21,7 @@ import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
+import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
@@ -284,6 +285,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							<DetailItem label="Notary" value={appointment.enpName} />
 							<DetailItem label="Client" value={appointment.clientName} />
 							<DetailItem label="Session" value={SESSION_MODE_LABELS[appointment.sessionMode]} />
+							{isConsultation ? (
+								<DetailItem
+									label="Duration"
+									value={formatConsultationDurationLabel(appointment.durationMinutes)}
+								/>
+							) : null}
 							<DetailItem
 								label="Notarization"
 								value={

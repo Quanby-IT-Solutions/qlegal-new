@@ -87,7 +87,7 @@ describe("CtcPaymentPanel", () => {
 		renderPanel()
 
 		expect(screen.getByRole("alert")).toHaveTextContent("Insufficient wallet balance")
-		expect(screen.getByRole("button", { name: "Pay ₱250 from wallet" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Need ₱250 to pay" })).toBeDisabled()
 	})
 
 	it("submits the wallet payment when the balance covers the quote", async () => {

@@ -4846,13 +4846,14 @@ export class RegistryService {
 		if (
 			input.outcome === "granted" &&
 			existing.certifiedTrueCopy &&
-			(existing.quotedFeePhp === null || existing.quotedFeePhp <= 0)
+			(existing.quotedFeePhp == null || existing.quotedFeePhp <= 0)
 		) {
 			throw new BadRequestException(
 				"Send a certified true copy fee quote before granting this request"
 			)
 		}
 
+		// CTC: quote + successful payment (wallet or online) required before grant.
 		if (input.outcome === "granted" && existing.certifiedTrueCopy) {
 			const [paid] = await db
 				.select({ id: paymentIntents.id })
@@ -4867,11 +4868,12 @@ export class RegistryService {
 				.limit(1)
 			if (!paid) {
 				throw new BadRequestException(
-					"Client must pay the quoted fee before you can grant this certified true copy"
+					"Client must pay the quoted fee from their QLegal Wallet before you can grant this certified true copy"
 				)
 			}
 		}
 
+		// Non-CTC ENB access: when requester chose online payment, require success before granting.
 		if (
 			input.outcome === "granted" &&
 			!existing.certifiedTrueCopy &&
@@ -4970,23 +4972,31 @@ export class RegistryService {
 		const [paid] = await db
 			.select({ id: paymentIntents.id })
 			.from(paymentIntents)
-			.where(
-				and(
-					eq(paymentIntents.enbAccessRequestId, existing.id),
-					eq(paymentIntents.purpose, "ctc_request"),
-					eq(paymentIntents.status, "succeeded")
+				.where(
+					and(
+						eq(paymentIntents.enbAccessRequestId, existing.id),
+						eq(paymentIntents.purpose, "ctc_request"),
+						eq(paymentIntents.status, "succeeded")
+					)
 				)
-			)
 			.limit(1)
 		if (paid) {
 			throw new BadRequestException("Cannot change the quote after payment has succeeded")
 		}
 
 		const feePhp = Math.floor(input.feePhp)
+		if (feePhp < 1) {
+			throw new BadRequestException("Quote fee must be at least ₱1")
+		}
+
 		const now = new Date()
 		const [row] = await db
 			.update(enbAccessRequests)
-			.set({ quotedFeePhp: feePhp, quoteSentAt: now, updatedAt: now })
+			.set({
+				quotedFeePhp: feePhp,
+				quoteSentAt: now,
+				updatedAt: now,
+			})
 			.where(eq(enbAccessRequests.id, input.id))
 			.returning()
 		if (!row) throw new NotFoundException("Certified true copy request not found")

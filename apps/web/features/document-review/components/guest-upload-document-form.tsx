@@ -6,6 +6,8 @@ import { File01Icon, NoteIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import type { ConsultationDurationMinutes } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
@@ -22,6 +24,10 @@ import {
 	LANDING_PENDING_UPLOAD_RESUME_PATH,
 	saveLandingPendingUploadDraft,
 } from "../lib/landing-pending-upload-draft"
+import {
+	ConsultationDurationPicker,
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
+} from "./consultation-duration-picker"
 import {
 	DocumentsUploadStep,
 	type LocalPendingDocument,
@@ -71,6 +77,8 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	const [localDocs, setLocalDocs] = React.useState<LocalPendingDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
 	const [isSaving, setIsSaving] = React.useState(false)
+	const [consultationDurationMinutes, setConsultationDurationMinutes] =
+		React.useState<ConsultationDurationMinutes>(DEFAULT_CONSULTATION_DURATION_MINUTES)
 
 	const uploadedDocsForTitle: UploadedDocument[] = localDocs.map(doc => ({
 		fileObjectId: doc.localId,
@@ -115,6 +123,8 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 				sessionMode,
 				clientRecordingRequested:
 					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
+				durationMinutes:
+					appointmentPurpose === "consultation" ? consultationDurationMinutes : undefined,
 				note: note.trim() || undefined,
 				files: localDocs.map(doc => ({
 					id: doc.localId,
@@ -144,11 +154,13 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 					sessionMode={sessionMode}
 					onAppointmentPurposeChange={purpose => {
 						setAppointmentPurpose(purpose)
+						setSessionMode(purpose === "consultation" ? "remote" : null)
 						setClientRecordingRequested(false)
 						setHighlightRecording(false)
 						recordingNudgeShownRef.current = false
 					}}
 					onSessionModeChange={mode => {
+						if (appointmentPurpose === "consultation" && mode !== "remote") return
 						setSessionMode(mode)
 						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
 						setHighlightRecording(false)
@@ -162,6 +174,13 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 					recordingHighlighted={highlightRecording}
 					recordingCheckboxRef={recordingCheckboxRef}
 				/>
+
+				{isConsultation ? (
+					<ConsultationDurationPicker
+						value={consultationDurationMinutes}
+						onChange={setConsultationDurationMinutes}
+					/>
+				) : null}
 
 				<section className="space-y-3">
 					<SectionHeading

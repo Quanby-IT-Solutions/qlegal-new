@@ -133,6 +133,10 @@ export type {
 	ListAppointmentsInput,
 	ListEnpOpenSlotsInput,
 	ListEnpOpenSlotsResult,
+	GetMyEnpAvailabilityInput,
+	GetMyEnpAvailabilityResult,
+	UpdateMyEnpAvailability,
+	UpdateMyEnpAvailabilityResult,
 	ListPendingPrincipalIenQuicksignResponse,
 	NotaryDirectoryEntry,
 	PendingPrincipalIenQuicksign,
@@ -147,6 +151,10 @@ export {
 	DirectorySearchSchema,
 	ListEnpOpenSlotsInputSchema,
 	ListEnpOpenSlotsResultSchema,
+	GetMyEnpAvailabilityInputSchema,
+	GetMyEnpAvailabilityResultSchema,
+	UpdateMyEnpAvailabilitySchema,
+	UpdateMyEnpAvailabilityResultSchema,
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
 } from "./modules/v1/appointments/appointments.schema.js"
@@ -795,6 +803,16 @@ export type {
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
+	CONSULTATION_DURATION_OPTIONS_MINUTES,
+	CONSULTATION_DURATION_STEP_MINUTES,
+	CONSULTATION_RATE_PHP_PER_STEP,
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
+	consultationFeePhpForDuration,
+	formatConsultationDurationLabel,
+	isConsultationDurationMinutes,
+} from "./modules/v1/document-review-requests/consultation-duration.js"
+export type { ConsultationDurationMinutes } from "./modules/v1/document-review-requests/consultation-duration.js"
+export {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
 	DOCUMENT_UPLOAD_LIMIT_MID_MB,
@@ -910,10 +928,15 @@ export {
 } from "./modules/v1/tokens/tokens.schema.js"
 export {
 	buildConsultationSessionTokenBreakdown,
+	buildConsultationTimeBlockBreakdown,
 	buildRecordingOptInQreditBreakdown,
 	buildRenSessionTokenBreakdown,
 	buildSignerQreditBreakdown,
+	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	CONSULTATION_QREDITS_PER_BLOCK,
 	CONSULTATION_SESSION_PARTICIPANT_COUNT,
+	CONSULTATION_TOKEN_BLOCK_MINUTES,
+	consultationTimeBlockQredits,
 	estimateSessionTokenCharge,
 	recordedLiveParticipantCount,
 	REN_MEETING_TOKEN_PER_BLOCK,

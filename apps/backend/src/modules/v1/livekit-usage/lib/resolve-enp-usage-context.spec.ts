@@ -39,9 +39,9 @@ describe("resolveEnpUsageContext", () => {
 			role: "enp",
 			subOrgIds: ["sub-1"],
 			complianceAuditAccess: false,
-		activeContext: "personal" as const,
-		activeSubOrgId: null,
-		availableContexts: { personal: true, firm: null },
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		}
 		const session = { user: { id: "enp-1" } } as UserSession
 
@@ -69,9 +69,9 @@ describe("resolveEnpUsageContext", () => {
 			role: "client",
 			subOrgIds: [],
 			complianceAuditAccess: false,
-		activeContext: "personal" as const,
-		activeSubOrgId: null,
-		availableContexts: { personal: true, firm: null },
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		}
 
 		await expect(resolveEnpUsageContext(session, { qlegal }, req)).rejects.toBeInstanceOf(ORPCError)

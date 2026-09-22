@@ -1,3 +1,7 @@
+import { db } from "@/common/database/database.client"
+
+import { EnpPresenceService } from "./enp-presence.service"
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
@@ -5,10 +9,6 @@ jest.mock("@/common/database/database.client", () => ({
 		delete: jest.fn(),
 	},
 }))
-
-import { db } from "@/common/database/database.client"
-
-import { EnpPresenceService } from "./enp-presence.service"
 
 const mockDb = db as unknown as {
 	select: jest.Mock
@@ -23,9 +23,7 @@ function mockProfileSelects(opts: { enp?: boolean; client?: boolean }) {
 	const clientWhere = jest.fn().mockReturnValue({ limit: clientLimit })
 	const enpFrom = jest.fn().mockReturnValue({ where: enpWhere })
 	const clientFrom = jest.fn().mockReturnValue({ where: clientWhere })
-	mockDb.select
-		.mockReturnValueOnce({ from: enpFrom })
-		.mockReturnValueOnce({ from: clientFrom })
+	mockDb.select.mockReturnValueOnce({ from: enpFrom }).mockReturnValueOnce({ from: clientFrom })
 }
 
 describe("EnpPresenceService", () => {

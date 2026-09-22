@@ -240,16 +240,13 @@ export function EnbAccessRequestsPanel({
 												variant="outline"
 												disabled={
 													row.certifiedTrueCopy &&
-													(row.quotedFeePhp === null ||
-														row.quotedFeePhp === undefined ||
-														row.ctcPaymentStatus !== "succeeded")
+													(row.quotedFeePhp == null || row.ctcPaymentStatus !== "succeeded")
 												}
 												title={
-													row.certifiedTrueCopy &&
-													(row.quotedFeePhp === null || row.quotedFeePhp === undefined)
+													row.certifiedTrueCopy && row.quotedFeePhp == null
 														? "Send a fee quote first"
 														: row.certifiedTrueCopy && row.ctcPaymentStatus !== "succeeded"
-															? "Client must pay before you can grant"
+															? "Client must pay from their wallet before you can grant"
 															: undefined
 												}
 												onClick={() => setDecideTarget(row)}

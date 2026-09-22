@@ -53,21 +53,15 @@ const SESSION_MODE_COPY = {
 	},
 } satisfies Record<WizardSessionMode, { label: string; description: string }>
 
-const CONSULTATION_SESSION_MODE_COPY = {
-	remote: {
-		label: "Remote",
+/** Principal-facing session delivery for consultation uploads — remote (REN) only. */
+export const REVIEW_CONSULTATION_SESSION_MODES = [
+	{
+		value: "remote" as const,
+		label: "Remote (REN)",
 		description:
-			"Schedule a video consultation. You and the lawyer review documents together in a live session.",
+			"Schedule a video consultation. You and the lawyer review documents together in a live session. Consultations are remote only — in-person (IEN) is not available.",
 	},
-	in_person: {
-		label: "In-person",
-		description: "Meet at the office for a document review consultation with your lawyer.",
-	},
-	hybrid: {
-		label: "Hybrid",
-		description: "Some participants join the consultation in person and others on video.",
-	},
-} satisfies Record<WizardSessionMode, { label: string; description: string }>
+] satisfies { value: WizardSessionMode; label: string; description: string }[]
 
 function principalSessionModes(
 	copy: Record<WizardSessionMode, { label: string; description: string }>
@@ -77,11 +71,6 @@ function principalSessionModes(
 
 /** Principal-facing session mode choice for document review uploads. */
 export const REVIEW_SESSION_MODES = principalSessionModes(SESSION_MODE_COPY)
-
-/** Principal-facing session delivery for consultation uploads. */
-export const REVIEW_CONSULTATION_SESSION_MODES = principalSessionModes(
-	CONSULTATION_SESSION_MODE_COPY
-)
 
 /** Whether a mode arriving from a link or a restored draft may still be offered. */
 export function isPrincipalUploadSessionMode(value: string): value is WizardSessionMode {

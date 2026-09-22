@@ -4,7 +4,7 @@ import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import { DEFAULT_CONSULTATION_DURATION_MINUTES, type UserProfile } from "@repo/contracts"
 
 import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -101,6 +101,14 @@ export function LandingUploadResumeHandler() {
 				displayName: doc.displayName,
 			})),
 			proposedSlots: [],
+			...(meta.appointmentPurpose === "consultation"
+				? {
+						durationMinutes:
+							typeof meta.durationMinutes === "number"
+								? meta.durationMinutes
+								: DEFAULT_CONSULTATION_DURATION_MINUTES,
+					}
+				: {}),
 		})
 
 		await clearLandingPendingUploadDraft()
