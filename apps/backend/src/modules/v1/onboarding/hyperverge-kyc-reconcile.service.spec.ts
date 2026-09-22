@@ -292,4 +292,32 @@ describe("HypervergeKycReconcileService", () => {
 			abortedForRateLimit: true,
 		})
 	})
+
+	it("permanently skips when success side effects report transactionNotFound", async () => {
+		mockSelectBatches(
+			[],
+			[
+				{
+					id: "stale-success",
+					hvTransactionId: "success-missing",
+					status: "success",
+					rawResponseJson: {
+						workflowKind: "onboarding",
+						sdkCallback: { status: "auto_approved" },
+					},
+				},
+			]
+		)
+		handleVerifiedJsonPayload.mockResolvedValue({ transactionNotFound: true })
+
+		const result = await service.reconcileStuckTransactions()
+		expect(getKycLogs).not.toHaveBeenCalled()
+		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith({
+			transactionId: "success-missing",
+			applicationStatus: "auto_approved",
+			status: "auto_approved",
+		})
+		expect(result).toEqual({ scanned: 1, applied: 0, skipped: 1, failed: 0 })
+		expect(mockDb.update).toHaveBeenCalled()
+	})
 })
