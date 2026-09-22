@@ -4203,6 +4203,10 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get vidWeakConnectionAction => 'Switch to audio only';
+
+  @override
+  String get enbSignLaterNotice =>
+      'Your entry stays open. Your notary can bring it back at any time during this session.';
 }
 
 /// The translations for English (`en_XA`).
@@ -8545,4 +8549,8 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidWeakConnectionAction => '«Šŵîţçĥ ţô áûðîô ôñļÿ ng ang mga»';
+
+  @override
+  String get enbSignLaterNotice =>
+      '«Ÿôûř éñţřÿ šţáÿš ôpéñ. Ÿôûř ñôţářÿ çáñ břîñğ îţ báçķ áţ áñÿ ţîmé ðûřîñğ ţĥîš šéššîôñ. ng ang mga sa ay at ito para ng ang»';
 }

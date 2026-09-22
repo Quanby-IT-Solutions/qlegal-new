@@ -4343,5 +4343,10 @@
   "vidWeakConnectionAction": "Switch to audio only",
   "@vidWeakConnectionAction": {
     "description": "VID-2 AC3 - turns this device's camera off for the rest of the session. The camera control turns it back on."
+  },
+
+  "enbSignLaterNotice": "Your entry stays open. Your notary can bring it back at any time during this session.",
+  "@enbSignLaterNotice": {
+    "description": "QA-SESS-3 AC3 - sits under the 'I'll sign later' action on the notarial book sheet. Says what deferring actually costs, which is nothing: the entry remains pending rather than being withdrawn."
   }
 }

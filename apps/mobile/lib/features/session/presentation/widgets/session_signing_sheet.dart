@@ -5,6 +5,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/session/data/doconchain_sign_link.dart';
 import 'package:mobile/core/security/diagnostics.dart';
+import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -196,6 +197,25 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
   /// Whether [url] ends the signing session, reporting the outcome if it does.
   bool _inspect(String url) {
     if (_reported) return true;
+
+    // **The provider's own confirmation page, which is not a return URL** (`QA-SESS-3` F4).
+    // Observed live: signing completed, no return URL was ever produced, and the vendor's
+    // Close button walked the WebView on to its public marketing site inside this sheet.
+    //
+    // Reported as a dismissal rather than an outcome, on purpose. Arriving somewhere is not
+    // evidence of a signature — that is the whole rule this file exists to state — so the
+    // sheet closes and the caller asks the server what actually landed, exactly as it does
+    // when the user closes the sheet by hand.
+    if (isVendorSigningEnd(url)) {
+      _reported = true;
+      QDiagnostics.debugPrint(
+        '[signing] the provider showed its own completion page; closing and '
+        'asking the server what landed',
+      );
+      widget.onClose();
+      return true;
+    }
+
     final DocusignReturn? ending = DocusignReturn.parse(url);
     if (ending == null) return false;
     _reported = true;
@@ -212,36 +232,44 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
-    return ColoredBox(
-      color: theme.colorScheme.surface,
-      child: SafeArea(
-        child: Column(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      l10n.vidSignSheetTitle,
-                      style: theme.textTheme.titleMedium,
+    return QProtectedSurface(
+      // SEC-06 — **the one signing surface that was not covered** (`QA-SESS-3` F3). The
+      // attestation sheet, the notarial book sheet and the review screen all declare this;
+      // the sheet that actually shows the document under signature did not, which is the
+      // one a screenshot is worth taking. Same surface id as its siblings: it is the same
+      // session, and PAL-25's matrix already names it.
+      surfaceId: 'notarial_session',
+      child: ColoredBox(
+        color: theme.colorScheme.surface,
+        child: SafeArea(
+          child: Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        l10n.vidSignSheetTitle,
+                        style: theme.textTheme.titleMedium,
+                      ),
                     ),
-                  ),
-                  QTapTarget(
-                    child: IconButton(
-                      onPressed: widget.onClose,
-                      icon: const Icon(Icons.close),
-                      tooltip: l10n.vidSignClose,
+                    QTapTarget(
+                      child: IconButton(
+                        onPressed: widget.onClose,
+                        icon: const Icon(Icons.close),
+                        tooltip: l10n.vidSignClose,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            Expanded(child: _body(theme, l10n)),
-          ],
+              Expanded(child: _body(theme, l10n)),
+            ],
+          ),
         ),
       ),
     );

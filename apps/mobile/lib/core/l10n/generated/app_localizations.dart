@@ -7205,6 +7205,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Switch to audio only'**
   String get vidWeakConnectionAction;
+
+  /// QA-SESS-3 AC3 - sits under the 'I'll sign later' action on the notarial book sheet. Says what deferring actually costs, which is nothing: the entry remains pending rather than being withdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'Your entry stays open. Your notary can bring it back at any time during this session.'**
+  String get enbSignLaterNotice;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -252,6 +252,36 @@ class _EnbBookSigningSheetState extends State<EnbBookSigningSheet> {
             disabledReason: blocked,
             analyticsAction: 'enb_book_sign',
           ),
+          const SizedBox(height: AppSpacing.sm),
+          // AC3's deferral, named at last (`QA-SESS-3` F2).
+          //
+          // **The behaviour already existed; nothing said so.** Closing this sheet defers
+          // the entry — it stays in `myPending` and the notary can raise it again — and the
+          // criterion asks for a "sign later" that defers. The control it asks for does
+          // exist, on `ReviewAndSignScreen`, which nothing in the app constructs: a
+          // `git grep` for it returns the class declaration and two lines of test. So the
+          // only way to defer was to dismiss a sheet and hope, which is not an offer.
+          //
+          // Deliberately the same action as the close button rather than a new one. A
+          // second way to defer would be a second thing that can drift from the first;
+          // this is the existing behaviour given a name and a sentence.
+          QButton.secondary(
+            label: l10n.vidSignLater,
+            // Withheld only while the signature is being recorded — leaving mid-write is
+            // the one moment deferring is not free. SF-08: the reason is the same sentence
+            // the submit control gives, because it is the same wait.
+            onPressed: widget.isBusy ? null : widget.onClose,
+            disabledReason: widget.isBusy ? l10n.enbSubmitting : null,
+            analyticsAction: 'enb_sign_later',
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            l10n.enbSignLaterNotice,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );
