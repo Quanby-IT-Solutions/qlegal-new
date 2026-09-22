@@ -61,7 +61,8 @@ export function BookNotarizationPageActions() {
 				params.has("upload") ||
 				params.has("scheduledAt") ||
 				params.has("purpose") ||
-				params.has("mode")
+				params.has("mode") ||
+				params.has("durationMinutes")
 			) {
 				params.delete("enpId")
 				params.delete("enpName")
@@ -69,6 +70,7 @@ export function BookNotarizationPageActions() {
 				params.delete("scheduledAt")
 				params.delete("purpose")
 				params.delete("mode")
+				params.delete("durationMinutes")
 				const qs = params.toString()
 				router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
 			}
@@ -77,6 +79,8 @@ export function BookNotarizationPageActions() {
 
 	const lockConsultationRen =
 		searchParams.get("purpose") === "consultation" && searchParams.get("mode") === "remote"
+	const durationParam = Number(searchParams.get("durationMinutes"))
+	const initialDurationMinutes = Number.isFinite(durationParam) ? durationParam : null
 
 	return (
 		<span className="inline-flex flex-wrap items-center gap-2">
@@ -93,6 +97,7 @@ export function BookNotarizationPageActions() {
 					}
 					initialScheduledAtIso={searchParams.get("scheduledAt")}
 					lockConsultationRen={lockConsultationRen}
+					initialDurationMinutes={initialDurationMinutes}
 				/>
 			</span>
 			<Button

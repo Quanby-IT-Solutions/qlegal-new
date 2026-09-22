@@ -54,6 +54,7 @@ import {
 	isDoconchainVaultItemUuidShape,
 	shouldSkipDoconchainProjectHttp,
 } from "./lib/doconchain-project-uuid-shape.js"
+import { isDoconchainExistingOrganizationEmailError } from "./lib/is-doconchain-existing-org-email-error.js"
 import {
 	collectMemberListCandidates,
 	collectMemberRows,
@@ -69,7 +70,6 @@ import {
 	resolveDoconchainApiCredentialsForEmail,
 	resolveDoconchainApiCredentialsForSubOrganization,
 } from "./lib/resolve-doconchain-api-credentials.js"
-import { isDoconchainExistingOrganizationEmailError } from "./lib/is-doconchain-existing-org-email-error.js"
 import {
 	deleteNotarizedPdfBytesCache,
 	readNotarizedPdfBytesCache,
@@ -5678,9 +5678,15 @@ export class DoconchainAdapterService {
 		return null
 	}
 
-	async fetchMyProfileUuid(token: string): Promise<string | null> {
+	async fetchMyProfileUuid(token: string): Promise<{
+		uuid: string | null
+		unauthorized: boolean
+		httpStatus: number | null
+	}> {
 		const baseUrl = env.DOCONCHAIN_API_URL
-		if (!baseUrl?.trim() || token.startsWith("mock_dc_token_")) return null
+		if (!baseUrl?.trim() || token.startsWith("mock_dc_token_")) {
+			return { uuid: null, unauthorized: false, httpStatus: null }
+		}
 
 		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
 		const url = `${apiV2}/my/profile?user_type=ENTERPRISE_API`
@@ -5692,32 +5698,53 @@ export class DoconchainAdapterService {
 				},
 			})
 			if (!res.ok) {
-				this.logDcVerbose(
-					`DC my/profile for verify user_uuid: HTTP ${res.status} ${(await res.text()).slice(0, 120)}`
+				const body = (await res.text()).slice(0, 160)
+				this.log.warn(
+					`DC my/profile for verify user_uuid: HTTP ${res.status} token=${this.formatBearerForLogs(token)} body=${body}`
 				)
-				return null
+				return {
+					uuid: null,
+					unauthorized: res.status === 401,
+					httpStatus: res.status,
+				}
 			}
 			const json: unknown = await res.json()
-			return this.parseDoconchainProfileUuid(json)
+			const uuid = this.parseDoconchainProfileUuid(json)
+			if (!uuid) {
+				this.log.warn(
+					`DC my/profile OK but no data.uuid (${this.payloadKeysForLog(json)}) token=${this.formatBearerForLogs(token)}`
+				)
+			}
+			return { uuid, unauthorized: false, httpStatus: res.status }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`DC my/profile failed: ${msg.slice(0, 160)}`)
-			return null
+			return { uuid: null, unauthorized: false, httpStatus: null }
 		}
 	}
 
 	/**
 	 * Resolves DocOnChain `user_uuid` for DOC Verify (`POST …/verifications/document/verify`).
 	 * This is the profile `uuid` from `GET /api/v2/my/profile`, not `DOCONCHAIN_ORGANIZATION_UUID`.
+	 *
+	 * When `unauthorized` is true, the Bearer was rejected (common after another worker reminted
+	 * and DocOnChain revoked the memory-cached opaque token). Callers should clear the cache and
+	 * remint once before failing verification.
 	 */
-	async resolveDoconchainVerifyUserUuid(token: string): Promise<string | null> {
+	async resolveDoconchainVerifyUserUuid(token: string): Promise<{
+		uuid: string | null
+		unauthorized: boolean
+	}> {
 		const fromEnv = env.DOCONCHAIN_VERIFY_USER_UUID?.trim()
-		if (fromEnv) return fromEnv
+		if (fromEnv) return { uuid: fromEnv, unauthorized: false }
 
 		const fromProfile = await this.fetchMyProfileUuid(token)
-		if (fromProfile) return fromProfile
+		if (fromProfile.uuid) return { uuid: fromProfile.uuid, unauthorized: false }
 
-		return parseDoconchainUserUuidFromToken(token)
+		const fromJwt = parseDoconchainUserUuidFromToken(token)
+		if (fromJwt) return { uuid: fromJwt, unauthorized: false }
+
+		return { uuid: null, unauthorized: fromProfile.unauthorized }
 	}
 
 	private asRecord(value: unknown): Record<string, unknown> | null {

@@ -269,8 +269,7 @@ export function SendBookingQuoteDialog({
 		enpRecordingRequested,
 	})
 	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
-	const isConsultationQuote =
-		(appointment?.appointmentPurpose ?? "notarization") === "consultation"
+	const isConsultationQuote = (appointment?.appointmentPurpose ?? "notarization") === "consultation"
 	const qreditSignerCountLabel = isConsultationQuote
 		? consultationQreditCountLabel(
 				qreditPreviewQ.preview?.isEstimate ?? true,

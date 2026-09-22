@@ -210,7 +210,11 @@ export function FindNotaryContent() {
 		})
 	}
 
-	function confirmBook(notary: FindNotarySample, slot: FindNotarySelectedSlot | null) {
+	function confirmBook(
+		notary: FindNotarySample,
+		slot: FindNotarySelectedSlot | null,
+		durationMinutes: number
+	) {
 		if (!slot?.scheduledAtIso) {
 			toast.error("Select an available time slot to book.")
 			return
@@ -230,6 +234,7 @@ export function FindNotaryContent() {
 			/** Find a Notary → consultation + REN only. */
 			purpose: "consultation",
 			mode: "remote",
+			durationMinutes: String(durationMinutes),
 		})
 		toast.success(`Continuing with ${notary.displayName}`, {
 			description: `${formatFullDateLabel(slot.date)} · ${slot.time} — remote consultation (REN).`,

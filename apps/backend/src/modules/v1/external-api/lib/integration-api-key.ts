@@ -28,7 +28,7 @@ export function integrationApiKeysEqual(a: string, b: string): boolean {
 
 /** Extract Bearer or X-Api-Key credential from request headers. */
 export function readIntegrationApiKeyFromHeaders(headers: {
-	authorization?: string | string[] | undefined
+	"authorization"?: string | string[] | undefined
 	"x-api-key"?: string | string[] | undefined
 }): string | null {
 	const rawKey = headers["x-api-key"]

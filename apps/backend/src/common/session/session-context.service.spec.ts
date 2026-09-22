@@ -146,7 +146,9 @@ describe("SessionContextService", () => {
 		mockDb.select
 			.mockReturnValueOnce(selectWithLimit([userRow]))
 			.mockReturnValueOnce(selectWithLimit([{ userId: "enp-user-1", subOrgId: "enp-practice-1" }]))
-			.mockReturnValueOnce(selectWithLimit([{ userId: "enp-user-1", subOrgId: "client-personal-1" }]))
+			.mockReturnValueOnce(
+				selectWithLimit([{ userId: "enp-user-1", subOrgId: "client-personal-1" }])
+			)
 			.mockReturnValueOnce(selectWithWhere([{ id: "client-personal-1" }]))
 
 		const context = await new SessionContextService().resolveForRequest({ headers: {} } as Request)

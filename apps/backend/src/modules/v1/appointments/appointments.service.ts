@@ -52,6 +52,8 @@ import {
 	type DirectorySearchInput,
 	type EnpDocumentTypeOverview,
 	type FinalizeSecretaryCancellationInput,
+	type GetMyEnpAvailabilityInput,
+	type GetMyEnpAvailabilityResult,
 	type ListAppointmentsInput,
 	type ListEnpOpenSlotsInput,
 	type ListEnpOpenSlotsResult,
@@ -67,6 +69,8 @@ import {
 	type SendBookingQuote,
 	type SessionSignerSlot,
 	type SigningScreenShareStatus,
+	type UpdateMyEnpAvailability,
+	type UpdateMyEnpAvailabilityResult,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -91,8 +95,8 @@ import {
 	secretarySubOrgMemberships,
 	sessionRooms,
 	subOrgs,
-	userWorkspacePresence,
 	users,
+	userWorkspacePresence,
 } from "@repo/db/schema"
 
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
@@ -182,10 +186,19 @@ import {
 	resolveDirectoryFirmAudience,
 } from "./lib/directory-search-filters"
 import {
+	effectiveAvailabilityForOpenSlots,
+	mergeAvailabilityMaps,
+	normalizeAvailabilityMap,
+	resolveAvailabilityDaysForRange,
+	toDateKeyInTimeZone,
+	toLocalDateKey,
+} from "./lib/enp-availability"
+import {
 	ENP_OPEN_SLOT_DURATION_MINUTES,
 	generateEnpOpenSlots,
 	resolveEnpOpenSlotsTimeZone,
 	resolveOpenSlotsWindow,
+	type BusyPeriod,
 } from "./lib/enp-open-slots"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
@@ -670,7 +683,9 @@ export class AppointmentsService {
 		input: DirectorySearchInput,
 		ctx?: QlegalSessionContext | null
 	): Promise<NotaryDirectoryEntry[]> {
-		const viewerFirmId = ctx?.userId ? await firmSubOrgIdForDirectoryViewer(ctx.userId, ctx.activeContext) : null
+		const viewerFirmId = ctx?.userId
+			? await firmSubOrgIdForDirectoryViewer(ctx.userId, ctx.activeContext)
+			: null
 		const firmScope = buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(viewerFirmId))
 
 		const rows = await db
@@ -743,48 +758,220 @@ export class AppointmentsService {
 		const toIso = new Date(toMs).toISOString()
 
 		try {
-			const [{ timeZone, busy }, bookedRows] = await Promise.all([
-				this.googleCalendar.getBusyPeriodsForUser(enpId, fromIso, toIso),
+			const [[enpRow], { timeZone, busy }, bookedStarts] = await Promise.all([
 				db
-					.select({ scheduledAt: appointments.scheduledAt })
-					.from(appointments)
-					.where(
-						and(
-							eq(appointments.enpUserId, enpId),
-							gte(appointments.scheduledAt, new Date(fromMs)),
-							lt(appointments.scheduledAt, new Date(toMs)),
-							notInArray(appointments.status, ["cancelled", "declined"])
-						)
-					),
+					.select({ openAvailabilityJson: enpProfiles.openAvailabilityJson })
+					.from(enpProfiles)
+					.where(eq(enpProfiles.userId, enpId))
+					.limit(1),
+				this.googleCalendar.getBusyPeriodsForUser(enpId, fromIso, toIso),
+				this.loadBookedStartsForOpenSlots(enpId, fromMs, toMs),
 			])
 
-			const resolvedTimeZone = resolveEnpOpenSlotsTimeZone(timeZone)
-			const slots = generateEnpOpenSlots({
+			return this.buildListEnpOpenSlotsResult({
+				enpId,
 				fromMs,
 				toMs,
-				timeZone: resolvedTimeZone,
+				timeZone,
 				busy,
-				bookedStarts: bookedRows.map(r => r.scheduledAt.toISOString()),
+				bookedStarts,
+				openAvailabilityJson: enpRow?.openAvailabilityJson,
 			})
-
-			return {
-				enpId,
-				timeZone: resolvedTimeZone,
-				slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
-				slots,
-			}
 		} catch (error) {
 			if (error instanceof ORPCError) throw error
 			this.log.warn(
 				`listEnpOpenSlots failed for enp=${enpId}: ${error instanceof Error ? error.message : String(error)}`
 			)
-			const timeZone = resolveEnpOpenSlotsTimeZone(null)
-			return {
+
+			const [[enpRow], bookedStarts] = await Promise.all([
+				db
+					.select({ openAvailabilityJson: enpProfiles.openAvailabilityJson })
+					.from(enpProfiles)
+					.where(eq(enpProfiles.userId, enpId))
+					.limit(1),
+				this.loadBookedStartsForOpenSlots(enpId, fromMs, toMs),
+			])
+
+			return this.buildListEnpOpenSlotsResult({
 				enpId,
-				timeZone,
-				slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
-				slots: generateEnpOpenSlots({ fromMs, toMs, timeZone, busy: [], bookedStarts: [] }),
-			}
+				fromMs,
+				toMs,
+				timeZone: null,
+				busy: [],
+				bookedStarts,
+				openAvailabilityJson: enpRow?.openAvailabilityJson,
+			})
+		}
+	}
+
+	private buildListEnpOpenSlotsResult(input: {
+		enpId: string
+		fromMs: number
+		toMs: number
+		timeZone: string | null | undefined
+		busy: BusyPeriod[]
+		bookedStarts: string[]
+		openAvailabilityJson: unknown
+	}): ListEnpOpenSlotsResult {
+		const resolvedTimeZone = resolveEnpOpenSlotsTimeZone(input.timeZone)
+		const saved = normalizeAvailabilityMap(input.openAvailabilityJson)
+		const configured = input.openAvailabilityJson != null
+		const fromDateKey = toDateKeyInTimeZone(new Date(input.fromMs), resolvedTimeZone)
+		const toDateKey = toDateKeyInTimeZone(new Date(input.toMs - 1), resolvedTimeZone)
+		const slots = generateEnpOpenSlots({
+			fromMs: input.fromMs,
+			toMs: input.toMs,
+			timeZone: resolvedTimeZone,
+			busy: input.busy,
+			bookedStarts: input.bookedStarts,
+			availableByDate: configured
+				? effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey)
+				: null,
+		})
+
+		return {
+			enpId: input.enpId,
+			timeZone: resolvedTimeZone,
+			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
+			slots,
+		}
+	}
+
+	private async loadBookedStartsForOpenSlots(
+		enpId: string,
+		fromMs: number,
+		toMs: number
+	): Promise<string[]> {
+		const [appointmentRows, reviewRows] = await Promise.all([
+			db
+				.select({ scheduledAt: appointments.scheduledAt })
+				.from(appointments)
+				.where(
+					and(
+						eq(appointments.enpUserId, enpId),
+						gte(appointments.scheduledAt, new Date(fromMs)),
+						lt(appointments.scheduledAt, new Date(toMs)),
+						notInArray(appointments.status, ["cancelled", "declined"])
+					)
+				),
+			db
+				.select({ proposedSlots: documentReviewRequests.proposedSlots })
+				.from(documentReviewRequests)
+				.where(
+					and(
+						eq(documentReviewRequests.enpUserId, enpId),
+						inArray(documentReviewRequests.status, ["pending", "quote_sent"])
+					)
+				),
+		])
+
+		const heldFromReviews = reviewRows.flatMap(row =>
+			Array.isArray(row.proposedSlots) ? row.proposedSlots : []
+		)
+		const heldInWindow = heldFromReviews.filter(iso => {
+			const ms = Date.parse(iso)
+			return Number.isFinite(ms) && ms >= fromMs && ms < toMs
+		})
+
+		return [...appointmentRows.map(r => r.scheduledAt.toISOString()), ...heldInWindow]
+	}
+
+	async getMyEnpAvailability(
+		ctx: QlegalSessionContext | null,
+		input: GetMyEnpAvailabilityInput
+	): Promise<GetMyEnpAvailabilityResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+		if (input.toDate < input.fromDate) {
+			throw new ORPCError("BAD_REQUEST", { message: "toDate must be on or after fromDate" })
+		}
+
+		const fromIso = new Date(`${input.fromDate}T00:00:00.000Z`).toISOString()
+		const toIso = new Date(`${input.toDate}T23:59:59.999Z`).toISOString()
+
+		const [[enp], calendarBusy] = await Promise.all([
+			db
+				.select({
+					openAvailabilityJson: enpProfiles.openAvailabilityJson,
+					certificateStatus: enpProfiles.certificateStatus,
+				})
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, ctx.userId))
+				.limit(1),
+			this.googleCalendar
+				.getBusyPeriodsForUser(ctx.userId, fromIso, toIso)
+				.catch(() => ({ timeZone: null as string | null, busy: [] })),
+		])
+		if (!enp) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can manage open availability" })
+		}
+
+		const timeZone = resolveEnpOpenSlotsTimeZone(calendarBusy.timeZone)
+		const configured = enp.openAvailabilityJson != null
+		const saved = normalizeAvailabilityMap(enp.openAvailabilityJson)
+		const days = resolveAvailabilityDaysForRange({
+			configured,
+			saved,
+			fromDate: input.fromDate,
+			toDate: input.toDate,
+		})
+
+		return {
+			configured,
+			timeZone,
+			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
+			days,
+		}
+	}
+
+	async updateMyEnpAvailability(
+		ctx: QlegalSessionContext | null,
+		input: UpdateMyEnpAvailability
+	): Promise<UpdateMyEnpAvailabilityResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+
+		const [enp] = await db
+			.select({ openAvailabilityJson: enpProfiles.openAvailabilityJson })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, ctx.userId))
+			.limit(1)
+		if (!enp) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can manage open availability" })
+		}
+
+		const current = normalizeAvailabilityMap(enp.openAvailabilityJson)
+		const merged = mergeAvailabilityMaps(current, normalizeAvailabilityMap(input.days))
+		const now = new Date()
+		await db
+			.update(enpProfiles)
+			.set({ openAvailabilityJson: merged, updatedAt: now })
+			.where(eq(enpProfiles.userId, ctx.userId))
+
+		const dateKeys = Object.keys(input.days).toSorted()
+		const fromDate = dateKeys[0] ?? toLocalDateKey(new Date())
+		const toDate = dateKeys[dateKeys.length - 1] ?? fromDate
+
+		const timeZone = resolveEnpOpenSlotsTimeZone(
+			(
+				await this.googleCalendar
+					.getBusyPeriodsForUser(ctx.userId, now.toISOString(), now.toISOString())
+					.catch(() => ({ timeZone: null as string | null, busy: [] }))
+			).timeZone
+		)
+
+		return {
+			configured: true,
+			timeZone,
+			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
+			days: resolveAvailabilityDaysForRange({
+				configured: true,
+				saved: merged,
+				fromDate,
+				toDate,
+			}),
 		}
 	}
 
@@ -822,7 +1009,9 @@ export class AppointmentsService {
 			if (!ctx?.userId) {
 				throw new ORPCError("FORBIDDEN", { message: FIRM_PAIRING_MESSAGE })
 			}
-			await assertSameFirmOrIndependent(ctx.userId, row.userId, { clientActiveContext: ctx.activeContext })
+			await assertSameFirmOrIndependent(ctx.userId, row.userId, {
+				clientActiveContext: ctx.activeContext,
+			})
 		}
 
 		const [city, province = ""] = splitCityProvince(row.cityProvince)
@@ -3496,7 +3685,9 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
 
-		await assertSameFirmOrIndependent(ctx.userId, input.enpId, { clientActiveContext: ctx.activeContext })
+		await assertSameFirmOrIndependent(ctx.userId, input.enpId, {
+			clientActiveContext: ctx.activeContext,
+		})
 
 		const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
 			enpId: input.enpId,
@@ -4709,9 +4900,9 @@ export class AppointmentsService {
 			role: "enp",
 			subOrgIds: [],
 			complianceAuditAccess: false,
-		activeContext: "personal" as const,
-		activeSubOrgId: null,
-		availableContexts: { personal: true, firm: null },
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		}
 
 		/** Full held payment → client wallet; fee is deferred to the next paid quote. */
@@ -5343,8 +5534,7 @@ export class AppointmentsService {
 
 			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 			const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-			const workspaceSubOrgId =
-				row.workspaceSubOrgId?.trim() || ctx.activeSubOrgId?.trim() || ""
+			const workspaceSubOrgId = row.workspaceSubOrgId?.trim() || ctx.activeSubOrgId?.trim() || ""
 			const [tokenCreditAppliedPhp, reusableBalancePhp, outstanding] = await Promise.all([
 				this.wallet.walletAppliedPhpForAppointment(appointmentId),
 				workspaceSubOrgId
@@ -6116,8 +6306,7 @@ export class AppointmentsService {
 
 		const tokenCreditAppliedPhp = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
 		const tokenCreditAppliedTokens = 0
-		const workspaceSubOrgId =
-			row.workspaceSubOrgId?.trim() || ctx.activeSubOrgId?.trim() || ""
+		const workspaceSubOrgId = row.workspaceSubOrgId?.trim() || ctx.activeSubOrgId?.trim() || ""
 		const reusableBalancePhp = workspaceSubOrgId
 			? await this.wallet.loadAvailableBalancePhp(row.clientUserId, workspaceSubOrgId)
 			: 0

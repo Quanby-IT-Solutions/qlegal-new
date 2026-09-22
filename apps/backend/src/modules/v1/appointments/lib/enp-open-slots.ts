@@ -58,6 +58,10 @@ function overlapsBusy(slotStartMs: number, slotEndMs: number, busy: BusyPeriod[]
 /**
  * Generate weekday open slots between `fromMs` and `toMs` (exclusive end),
  * subtracting busy intervals and already-booked appointment starts.
+ *
+ * When `availableByDate` is provided (ENP configured a schedule), only those
+ * local date/time pairs are bookable — empty sets mean the day is closed.
+ * When omitted/null, fall back to Mon–Fri business hours.
  */
 export function generateEnpOpenSlots(input: {
 	fromMs: number
@@ -68,6 +72,11 @@ export function generateEnpOpenSlots(input: {
 	busy?: BusyPeriod[]
 	/** Existing appointment start times to exclude (ISO). */
 	bookedStarts?: string[]
+	/**
+	 * ENP-saved availability keyed by local `YYYY-MM-DD` → `HH:mm` times.
+	 * Pass `null`/`undefined` to use default Mon–Fri business hours.
+	 */
+	availableByDate?: Record<string, ReadonlySet<string> | readonly string[]> | null
 }): string[] {
 	const nowMs = input.nowMs ?? Date.now()
 	const timeZone = resolveEnpOpenSlotsTimeZone(input.timeZone)
@@ -77,6 +86,16 @@ export function generateEnpOpenSlots(input: {
 		(input.bookedStarts ?? []).map(iso => Date.parse(iso)).filter(ms => Number.isFinite(ms))
 	)
 
+	const useCustom = input.availableByDate != null
+	const availableLookup = useCustom
+		? new Map(
+				Object.entries(input.availableByDate!).map(([dateKey, times]) => [
+					dateKey,
+					times instanceof Set ? times : new Set(times),
+				])
+			)
+		: null
+
 	const stepMs = durationMs
 	/** Align to slot grid on the UTC timeline (good enough for 30-min steps). */
 	const startAligned = Math.ceil(Math.max(input.fromMs, nowMs) / stepMs) * stepMs
@@ -85,14 +104,39 @@ export function generateEnpOpenSlots(input: {
 	for (let t = startAligned; t + durationMs <= input.toMs; t += stepMs) {
 		if (t < nowMs) continue
 		const parts = zonedParts(t, timeZone)
-		if (!WEEKDAY_SHORT.has(parts.weekday)) continue
-		if (parts.hour < ENP_BUSINESS_HOUR_START || parts.hour >= ENP_BUSINESS_HOUR_END) continue
-		if (parts.hour === ENP_BUSINESS_HOUR_END - 1 && parts.minute > 0 && durationMs > 30 * 60_000) {
-			continue
+
+		if (availableLookup) {
+			const dateKeyParts = new Intl.DateTimeFormat("en-CA", {
+				timeZone,
+				year: "numeric",
+				month: "2-digit",
+				day: "2-digit",
+			}).formatToParts(new Date(t))
+			const map = Object.fromEntries(dateKeyParts.map(p => [p.type, p.value])) as Record<
+				string,
+				string
+			>
+			const dateKey =
+				map.year && map.month && map.day ? `${map.year}-${map.month}-${map.day}` : null
+			if (!dateKey) continue
+			const allowed = availableLookup.get(dateKey)
+			if (!allowed || allowed.size === 0) continue
+			const time = `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`
+			if (!allowed.has(time)) continue
+		} else {
+			if (!WEEKDAY_SHORT.has(parts.weekday)) continue
+			if (parts.hour < ENP_BUSINESS_HOUR_START || parts.hour >= ENP_BUSINESS_HOUR_END) continue
+			if (
+				parts.hour === ENP_BUSINESS_HOUR_END - 1 &&
+				parts.minute > 0 &&
+				durationMs > 30 * 60_000
+			) {
+				continue
+			}
+			/** Slot must finish by end of business day in local hour terms. */
+			const endParts = zonedParts(t + durationMs - 1, timeZone)
+			if (endParts.hour >= ENP_BUSINESS_HOUR_END && endParts.weekday === parts.weekday) continue
 		}
-		/** Slot must finish by end of business day in local hour terms. */
-		const endParts = zonedParts(t + durationMs - 1, timeZone)
-		if (endParts.hour >= ENP_BUSINESS_HOUR_END && endParts.weekday === parts.weekday) continue
 
 		if (bookedStarts.has(t)) continue
 		if (overlapsBusy(t, t + durationMs, busy)) continue

@@ -2295,9 +2295,8 @@ export class RegistryService {
 			const now = new Date()
 			const nextExpiry = extendStorageExpiresAt(row.storageExpiresAt, now)
 
-			const { ensureClientPersonalSubOrgId } = await import(
-				"@/common/session/resolve-user-workspace"
-			)
+			const { ensureClientPersonalSubOrgId } =
+				await import("@/common/session/resolve-user-workspace")
 			const workspaceSubOrgId = await ensureClientPersonalSubOrgId(enpUserId)
 
 			await tx
@@ -3070,11 +3069,7 @@ export class RegistryService {
 		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
-	async voidAct(
-		enpUserId: string,
-		actId: string,
-		reason: string
-	): Promise<RegistryAct> {
+	async voidAct(enpUserId: string, actId: string, reason: string): Promise<RegistryAct> {
 		const loaded = await this.loadActRowForEnp(enpUserId, actId)
 		await this.assertActVisibleInNotarialBookAsync(loaded.row)
 
@@ -3182,9 +3177,7 @@ export class RegistryService {
 		}
 
 		if (act.voidRequestReason?.trim() && act.voidRequestedAt) {
-			throw new BadRequestException(
-				"You already have a pending void request for this document"
-			)
+			throw new BadRequestException("You already have a pending void request for this document")
 		}
 
 		const now = new Date()

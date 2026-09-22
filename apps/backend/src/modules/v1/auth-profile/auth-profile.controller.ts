@@ -34,11 +34,7 @@ export class AuthProfileController {
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
 			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
-			return this.service.getProfile(
-				userId,
-				qlegal?.role ?? "none",
-				qlegal?.activeContext ?? null
-			)
+			return this.service.getProfile(userId, qlegal?.role ?? "none", qlegal?.activeContext ?? null)
 		})
 	}
 

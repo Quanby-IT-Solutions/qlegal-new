@@ -230,12 +230,9 @@ export const CONSULTATION_DEFAULT_DURATION_MINUTES = 30 as const
 export function consultationTimeBlockQredits(durationMinutes?: number | null): number {
 	const raw = Number(durationMinutes)
 	const mins =
-		Number.isFinite(raw) && raw > 0
-			? Math.floor(raw)
-			: CONSULTATION_DEFAULT_DURATION_MINUTES
+		Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : CONSULTATION_DEFAULT_DURATION_MINUTES
 	return (
-		Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES)) *
-		CONSULTATION_QREDITS_PER_BLOCK
+		Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES)) * CONSULTATION_QREDITS_PER_BLOCK
 	)
 }
 

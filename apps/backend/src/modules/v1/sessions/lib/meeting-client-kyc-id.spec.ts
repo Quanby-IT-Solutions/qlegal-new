@@ -1,5 +1,7 @@
 import type { MeetingClientKycId } from "@repo/contracts"
 
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+
 import { getMeetingClientKycIdForEnp } from "./meeting-client-kyc-id"
 
 jest.mock("@orpc/server", () => ({
@@ -57,8 +59,6 @@ jest.mock("drizzle-orm", () => ({
 jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn().mockResolvedValue(false),
 }))
-
-import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
 function mockSelectLimit(rows: unknown[]) {
 	const limit = jest.fn().mockResolvedValue(rows)

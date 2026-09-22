@@ -5,8 +5,10 @@ import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 import {
 	clampPreSignedSessionSignerCount,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	consultationFeePhpForDuration,
 	defaultSessionSignerRoles,
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
+	isConsultationDurationMinutes,
 	normalizeDocumentUploadLimitMb,
 	normalizeEdstCount,
 	pickSessionSignerRolesForEstimate,
@@ -108,6 +110,23 @@ import {
 } from "./lib/session-signer-slots.js"
 
 type DocumentReviewRequestRow = typeof documentReviewRequests.$inferSelect
+
+/** Client-chosen consultation length → stored quote duration + ₱50/30min fee. */
+function resolveClientConsultationQuote(
+	appointmentPurpose: string,
+	durationMinutes: number | undefined
+): { durationMinutes: number; feePhp: number } | null {
+	if (appointmentPurpose !== "consultation") return null
+	if (typeof durationMinutes !== "number" || !isConsultationDurationMinutes(durationMinutes)) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Choose a valid consultation length (30-minute steps).",
+		})
+	}
+	return {
+		durationMinutes,
+		feePhp: consultationFeePhpForDuration(durationMinutes),
+	}
+}
 
 function normalizeReviewSigningMode(
 	sessionMode: CreateDocumentReviewRequest["sessionMode"],
@@ -299,23 +318,20 @@ export class DocumentReviewRequestsService {
 
 		const enpFirmId = await firmSubOrgIdForEnpUser(ctx.userId)
 		const inFirmContext = ctx.activeContext === "firm" && Boolean(enpFirmId)
-		const canBrowseOpenPool =
-			(await this.userIsCertifiedEnp(ctx.userId)) && !inFirmContext
+		const canBrowseOpenPool = (await this.userIsCertifiedEnp(ctx.userId)) && !inFirmContext
 
-		// Firm owned: exact workspace. Personal owned: no equality to the viewer's personal
-		// sub-org (client stamps differ from the ENP's). Firm-tagged rows are stripped below.
-		const ownedWorkspaceFilter =
+		// Firm clients: stamp matches firm workspace. Personal clients booking a firm ENP
+		// (Find a Notary) stamp a personal / null workspace — those must still surface for
+		// the assigned ENP. So workspace filter applies only to client-owned rows.
+		const clientOwned =
 			ctx.activeSubOrgId && ctx.activeContext === "firm"
-				? eq(documentReviewRequests.workspaceSubOrgId, ctx.activeSubOrgId)
-				: undefined
+				? and(
+						eq(documentReviewRequests.clientUserId, ctx.userId),
+						eq(documentReviewRequests.workspaceSubOrgId, ctx.activeSubOrgId)
+					)
+				: eq(documentReviewRequests.clientUserId, ctx.userId)
 
-		const ownedVisibility = and(
-			or(
-				eq(documentReviewRequests.clientUserId, ctx.userId),
-				eq(documentReviewRequests.enpUserId, ctx.userId)
-			),
-			ownedWorkspaceFilter
-		)
+		const ownedVisibility = or(clientOwned, eq(documentReviewRequests.enpUserId, ctx.userId))
 
 		const visibility = canBrowseOpenPool
 			? or(
@@ -562,7 +578,9 @@ export class DocumentReviewRequestsService {
 				throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 			}
 
-			await assertSameFirmOrIndependent(ctx.userId, targetEnpId, { clientActiveContext: ctx.activeContext })
+			await assertSameFirmOrIndependent(ctx.userId, targetEnpId, {
+				clientActiveContext: ctx.activeContext,
+			})
 
 			const documentTypeIds = input.documentTypeIds ?? []
 			selectedDocTypes = documentTypeIds.length
@@ -583,6 +601,11 @@ export class DocumentReviewRequestsService {
 				message: "Attach at least one document for notarization.",
 			})
 		}
+
+		const consultationQuote = resolveClientConsultationQuote(
+			appointmentPurpose,
+			input.durationMinutes
+		)
 
 		await this.assertClientUploadFiles(
 			ctx.userId,
@@ -636,6 +659,8 @@ export class DocumentReviewRequestsService {
 				proposedSlots,
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
 				uploadLimitMb,
+				quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
+				quoteFeePhp: consultationQuote?.feePhp ?? null,
 				offersOpenUntil: targetEnpId
 					? null
 					: new Date(now.getTime() + DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS),
@@ -756,6 +781,11 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
+		const consultationQuote = resolveClientConsultationQuote(
+			appointmentPurpose,
+			input.durationMinutes
+		)
+
 		await this.assertClientUploadFiles(
 			clientUserId,
 			input.documents.map(d => d.fileObjectId),
@@ -795,6 +825,8 @@ export class DocumentReviewRequestsService {
 				status: "pending",
 				proposedSlots,
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
+				quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
+				quoteFeePhp: consultationQuote?.feePhp ?? null,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -986,12 +1018,18 @@ export class DocumentReviewRequestsService {
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		const resolvedDurationMinutes =
+			input.durationMinutes ??
+			(isConsultation && typeof row.quoteDurationMinutes === "number"
+				? row.quoteDurationMinutes
+				: undefined)
 		const consultationOnlyFee =
-			!fileLinks.length &&
-			isConsultation &&
-			typeof input.consultationFeePhp === "number" &&
-			input.consultationFeePhp > 0
-				? Math.floor(input.consultationFeePhp)
+			!fileLinks.length && isConsultation
+				? typeof input.consultationFeePhp === "number" && input.consultationFeePhp > 0
+					? Math.floor(input.consultationFeePhp)
+					: typeof row.quoteFeePhp === "number" && row.quoteFeePhp > 0
+						? Math.floor(row.quoteFeePhp)
+						: null
 				: null
 
 		if (!fileLinks.length) {
@@ -1066,7 +1104,7 @@ export class DocumentReviewRequestsService {
 				.set({
 					quoteNotes: input.notes?.trim() || null,
 					quoteProposedSlots,
-					quoteDurationMinutes: input.durationMinutes ?? null,
+					quoteDurationMinutes: resolvedDurationMinutes ?? null,
 					quoteFeePhp: consultationOnlyFee,
 					enpRecordingRequested: Boolean(input.enpRecordingRequested),
 					totalPhp,
@@ -1081,7 +1119,7 @@ export class DocumentReviewRequestsService {
 				status: "active",
 				quoteNotes: input.notes?.trim() || null,
 				quoteProposedSlots,
-				quoteDurationMinutes: input.durationMinutes ?? null,
+				quoteDurationMinutes: resolvedDurationMinutes ?? null,
 				quoteFeePhp: consultationOnlyFee,
 				enpRecordingRequested: Boolean(input.enpRecordingRequested),
 				totalPhp,
@@ -1289,12 +1327,18 @@ export class DocumentReviewRequestsService {
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		const resolvedDurationMinutes =
+			input.durationMinutes ??
+			(isConsultation && typeof row.quoteDurationMinutes === "number"
+				? row.quoteDurationMinutes
+				: undefined)
 		const consultationOnlyFee =
-			!fileLinks.length &&
-			isConsultation &&
-			typeof input.consultationFeePhp === "number" &&
-			input.consultationFeePhp > 0
-				? Math.floor(input.consultationFeePhp)
+			!fileLinks.length && isConsultation
+				? typeof input.consultationFeePhp === "number" && input.consultationFeePhp > 0
+					? Math.floor(input.consultationFeePhp)
+					: typeof row.quoteFeePhp === "number" && row.quoteFeePhp > 0
+						? Math.floor(row.quoteFeePhp)
+						: null
 				: null
 
 		if (!fileLinks.length) {
@@ -1506,7 +1550,7 @@ export class DocumentReviewRequestsService {
 				quoteScheduledAt: areSignerSchedulesShared(quoteSignerSlots)
 					? sharedOrEarliestSignerSchedule(quoteSignerSlots)
 					: null,
-				quoteDurationMinutes: input.durationMinutes ?? null,
+				quoteDurationMinutes: resolvedDurationMinutes ?? null,
 				quoteFeePhp: consultationOnlyFee,
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
@@ -2961,9 +3005,9 @@ export class DocumentReviewRequestsService {
 			role: "enp",
 			subOrgIds: [subOrgId],
 			complianceAuditAccess: false,
-		activeContext: "personal" as const,
-		activeSubOrgId: null,
-		availableContexts: { personal: true, firm: null },
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		}
 	}
 
