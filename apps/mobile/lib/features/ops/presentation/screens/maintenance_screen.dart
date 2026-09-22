@@ -84,39 +84,50 @@ class MaintenanceScreen extends StatelessWidget {
 
                   // FR-GEN-10 — "with support contact details". Not a link to a help screen
                   // the maintenance gate has already replaced: the number itself, here.
-                  QCard(
-                    semanticLabel:
-                        '${l10n.opsMaintenanceUrgent}. '
-                        '${_contactLine(l10n, contact)}',
-                    onTap: contact.isConfigured ? onCall : null,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Icon(
-                          Icons.call_outlined,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                l10n.opsMaintenanceUrgent,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: AppSpacing.xxs),
-                              Text(
-                                _contactLine(l10n, contact),
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            ],
+                  //
+                  // **Only when there is a number** (QA-PLAT-2). Annex E open item #9 leaves
+                  // the hotline empty in every environment, and this card used to render
+                  // anyway, with a phone icon and a line saying the line was not set up: a
+                  // phone-shaped control with no phone behind it, on the screen for the
+                  // person who needs help now. The `SupportScope` pill `app.dart` paints
+                  // over this screen stays, so help is still one tap away; what goes is the
+                  // promise of a call the build cannot make. When #9 lands as a config
+                  // value the card returns unchanged.
+                  if (contact.isConfigured) ...<Widget>[
+                    QCard(
+                      semanticLabel:
+                          '${l10n.opsMaintenanceUrgent}. '
+                          '${_contactLine(l10n, contact)}',
+                      onTap: onCall,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Icon(
+                            Icons.call_outlined,
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  l10n.opsMaintenanceUrgent,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: AppSpacing.xxs),
+                                Text(
+                                  _contactLine(l10n, contact),
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
 
                   QButton.secondary(
                     label: l10n.opsTryAgain,
@@ -139,14 +150,10 @@ class MaintenanceScreen extends StatelessWidget {
   }
 }
 
-/// The line under "Need something urgently?".
+/// The line under "Need something urgently?": "Call us: {hotline} · {hours}".
 ///
-/// **Says why, rather than going quiet.** `opsMaintenanceCall` is
-/// "Call us: {hotline} · {hours}", and Annex E open item #9 leaves both empty in every
-/// environment, production included — so this card rendered "Call us:  ·", a separator
-/// with nothing on either side of it, on the screen for the person who needs help now.
-/// Unlike the forced-update button this card has no `disabledReason` slot, so the
-/// explanation belongs in the card itself.
-String _contactLine(AppL10n l10n, SupportContact contact) => contact.isConfigured
-    ? l10n.opsMaintenanceCall(contact.hotline, contact.hours)
-    : l10n.opsCallNotSetUp;
+/// Reached only with a configured contact, since the card is not drawn otherwise. The
+/// history matters: this once rendered "Call us:  ·" with both slots empty, then said
+/// "not set up" in the same card, and now the card waits for the number (QA-PLAT-2).
+String _contactLine(AppL10n l10n, SupportContact contact) =>
+    l10n.opsMaintenanceCall(contact.hotline, contact.hours);

@@ -260,7 +260,7 @@ void main() {
     // `QA-FND-2`. Every test above uses the configured `contact`, so the branch that runs
     // when no hotline exists — which is every shipped build today, access item A-13 — had
     // no coverage at all.
-    testWidgets('an unconfigured hotline says why the phone is unavailable', (
+    testWidgets('an unconfigured hotline draws no phone control at all', (
       WidgetTester tester,
     ) async {
       const SupportContact unconfigured = SupportContact(
@@ -280,10 +280,15 @@ void main() {
         tester.element(find.byType(ForcedUpdateScreen)),
       );
 
-      // The disabled control explains its own unavailability (SF-08), rather than
-      // borrowing the store's sentence — which ends "or call us and we'll walk you
-      // through it", so the stated reason a user could not call was to call us.
-      expect(find.text(l10n.opsUpdateCallUnavailable), findsOneWidget);
+      // No phone control at all until there is a phone (QA-PLAT-2). This used to
+      // assert a disabled Call button explaining itself (SF-08); the explanation pointed
+      // at "Get help", which is the SupportScope pill painted over this screen, so the
+      // dead button only duplicated a live one. Nothing phone-shaped is drawn now, and
+      // the store's own sentence is still not borrowed for anything.
+      expect(find.text(l10n.opsUpdateHelpStillHere), findsNothing);
+      expect(find.text(l10n.opsCallUs), findsNothing);
+      expect(find.text(l10n.opsUpdateCallUnavailable), findsNothing);
+      expect(find.byIcon(Icons.call_outlined), findsNothing);
       expect(find.text(l10n.opsUpdateStoreUnavailable), findsNothing);
     });
 
@@ -312,7 +317,10 @@ void main() {
       );
 
       expect(find.text(l10n.opsUpdateStoreUnavailable), findsOneWidget);
-      expect(find.text(l10n.opsUpdateCallUnavailable), findsOneWidget);
+      // And the call button that used to carry a second sentence is not drawn at all
+      // while the hotline is unconfigured (QA-PLAT-2).
+      expect(find.text(l10n.opsUpdateCallUnavailable), findsNothing);
+      expect(find.byIcon(Icons.call_outlined), findsNothing);
     });
   });
 

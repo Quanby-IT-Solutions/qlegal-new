@@ -54,7 +54,9 @@ void main() {
   }
 
   group('NOTIF-free: the forced-update screen', () {
-    testWidgets('names no number it does not have', (WidgetTester tester) async {
+    testWidgets('draws no Call control for a number it does not have', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(
         wrap(
           ForcedUpdateScreen(
@@ -69,11 +71,16 @@ void main() {
 
       expectNoStrandedSeparator(tester);
       final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      // QA-PLAT-2: no phone control is drawn while the hotline is unconfigured. The
+      // disabled button and its reason ("Use Get help") are gone; the Get help pill
+      // that reason pointed at is painted over this screen by SupportScope regardless.
       expect(
         find.text(l10n.opsUpdateCallUnavailable),
-        findsOneWidget,
-        reason: 'the reason under the control is unchanged and still explains',
+        findsNothing,
+        reason:
+            'a dead Call control is not drawn, so it has no reason to print',
       );
+      expect(find.byIcon(Icons.call_outlined), findsNothing);
     });
 
     testWidgets('and still shows the number when there is one', (
@@ -100,7 +107,7 @@ void main() {
     /// only to disable the tap; the text rendered unconditionally, so the card read "Need
     /// something urgently? Call us:  ·" with nothing to say why or what to do instead.
     /// The forced-update screen at least carried a reason underneath.
-    testWidgets('says why, instead of a separator with nothing around it', (
+    testWidgets('draws no urgent card for a number it does not have', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -117,13 +124,20 @@ void main() {
 
       expectNoStrandedSeparator(tester);
       final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      // QA-PLAT-2: the urgent card is not drawn while the hotline is unconfigured. It
+      // used to stay and say "not set up", which was honest and still phone-shaped; a
+      // card with a call icon and no call behind it is the thing this removes. The
+      // operator message and Try again remain, and the SupportScope pill still offers
+      // help over this screen.
       expect(
         find.text(l10n.opsCallNotSetUp),
-        findsOneWidget,
+        findsNothing,
         reason:
-            'the urgent card must not simply go quiet — it has no disabledReason slot, so '
-            'the explanation belongs in the card',
+            'the card waits for a number rather than announcing its absence',
       );
+      expect(find.text(l10n.opsMaintenanceUrgent), findsNothing);
+      expect(find.byIcon(Icons.call_outlined), findsNothing);
+      expect(find.text(l10n.opsTryAgain), findsOneWidget);
     });
 
     testWidgets('and still shows the number when there is one', (

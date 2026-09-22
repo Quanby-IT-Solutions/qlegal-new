@@ -83,37 +83,36 @@ class ForcedUpdateScreen extends StatelessWidget {
                   // NFR-REL-02 — help remains reachable below the minimum version. A
                   // heading, so it is not mistaken for small print: a user locked out of an
                   // app with a document mid-notarization needs to know they can still ring.
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.opsUpdateHelpStillHere,
-                      style: theme.textTheme.titleMedium,
-                      textAlign: TextAlign.center,
+                  //
+                  // **Drawn only when there is a number to ring** (QA-PLAT-2). Annex E open
+                  // item #9 leaves the hotline empty in every environment, production
+                  // included, and until it is answered this block used to render a disabled
+                  // Call button whose reason pointed at "Get help". That control is the
+                  // `SupportScope` pill painted over this screen by `app.dart`, so the
+                  // forward path is already on screen; a dead phone button beside it read as
+                  // a broken one to the person who needs help most (WN-089: a control that
+                  // cannot succeed is worse than an absent one). When #9 lands as a value in
+                  // `config/*.json`, this block returns with no code change.
+                  if (contact.isConfigured) ...<Widget>[
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        l10n.opsUpdateHelpStillHere,
+                        style: theme.textTheme.titleMedium,
+                        textAlign: TextAlign.center,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  QButton.secondary(
-                    // **The number only when there is one.** `opsMaintenanceCall` is
-                    // "Call us: {hotline} · {hours}", and Annex E open item #9 leaves both
-                    // empty in every environment, production included — so this rendered
-                    // "Call us:  ·", a separator with nothing on either side of it.
-                    // `HelpScreen` already answers this the same way: keep the name, drop
-                    // the line that would be empty.
-                    label: contact.isConfigured
-                        ? l10n.opsMaintenanceCall(contact.hotline, contact.hours)
-                        : l10n.opsCallUs,
-                    icon: Icons.call_outlined,
-                    onPressed: contact.isConfigured ? onCall : null,
-                    // **Why the phone is unavailable, not why the store was** (`QA-FND-2`).
-                    // This slot held `opsUpdateStoreUnavailable`, whose own text ends "or
-                    // call us and we'll walk you through it" — so a user who could not call
-                    // was told that the reason was to call us. Worse after a failed store
-                    // tap, where the identical sentence then rendered twice on one screen.
-                    disabledReason: contact.isConfigured
-                        ? null
-                        : l10n.opsUpdateCallUnavailable,
-                    analyticsAction: 'forced_update_call',
-                  ),
+                    const SizedBox(height: AppSpacing.xs),
+                    QButton.secondary(
+                      label: l10n.opsMaintenanceCall(
+                        contact.hotline,
+                        contact.hours,
+                      ),
+                      icon: Icons.call_outlined,
+                      onPressed: onCall,
+                      analyticsAction: 'forced_update_call',
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.xl),
                 ],
               ),
