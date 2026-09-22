@@ -3,7 +3,7 @@ import { Injectable, Logger } from "@nestjs/common"
 import { env } from "@/config/env.config"
 import { isHypervergeTxnPermanentlySkippedByHvId } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 
-import { hypervergeIdvApiBase, hypervergeIdvFallbackBase } from "./hyperverge-idv-base"
+import { hypervergeResultsApiBase, hypervergeResultsFallbackBase } from "./hyperverge-idv-base"
 import {
 	assertHypervergeResultsBudget,
 	HypervergeResultsRateLimitedError,
@@ -169,8 +169,8 @@ export class HypervergeKycLogsService {
 			throw new Error("HyperVerge credentials not configured")
 		}
 
-		const idvBase = hypervergeIdvApiBase()
-		const idvFallback = hypervergeIdvFallbackBase(idvBase)
+		const idvBase = hypervergeResultsApiBase()
+		const idvFallback = hypervergeResultsFallbackBase()
 		const auth = { appId, appKey }
 
 		try {

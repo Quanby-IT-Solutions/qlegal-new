@@ -83,13 +83,9 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 	const [status, setStatus] = useState<"idle" | "loading" | "launching" | "done">("idle")
 	const [error, setError] = useState<string | null>(null)
 	const busyRef = useRef(false)
-
-	useEffect(() => {
-		const profile = profileQ.data as UserProfile | undefined
-		if (profile?.identityStatus === "verified") {
-			setError(null)
-		}
-	}, [profileQ.data])
+	const profile = profileQ.data as UserProfile | undefined
+	// Verified identity means any prior launch error is stale — derive, don't clear in an effect.
+	const displayError = profile?.identityStatus === "verified" ? null : error
 
 	const launch = useCallback(async () => {
 		if (busyRef.current) return
@@ -106,7 +102,6 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		setStatus("loading")
 		setError(null)
 
-		const profile = profileQ.data as UserProfile | undefined
 		if (!profile) {
 			const msg = "Could not load your profile. Try refreshing the page."
 			setError(msg)
@@ -159,7 +154,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 
 		if (!attempt.sdkToken) {
 			const msg =
-				"HyperVerge is not configured on the server (missing app credentials), or the token request failed. Set HYPERVERGE_APP_ID and HYPERVERGE_APP_KEY on the API."
+				"HyperVerge could not mint an SDK token. Check API logs for the auth error (often a regional outage). Confirm HYPERVERGE_APP_ID, HYPERVERGE_APP_KEY, and HYPERVERGE_API_URL on the API."
 			setError(msg)
 			toast.error(msg)
 			busyRef.current = false
@@ -298,10 +293,10 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			setStatus("done")
 			onCompleteRef.current?.("error")
 		}
-	}, [dismissMut, profileQ, skipExpiryGate, startMut, syncMut, workflow])
+	}, [dismissMut, profile, profileQ, skipExpiryGate, startMut, syncMut, workflow])
 
 	const isLoading =
 		status === "loading" || status === "launching" || startMut.isPending || dismissMut.isPending
 
-	return { launch, isLoading, error, status }
+	return { launch, isLoading, error: displayError, status }
 }
