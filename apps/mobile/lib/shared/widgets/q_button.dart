@@ -255,7 +255,12 @@ class QButton extends StatelessWidget {
         ? SizedBox(width: double.infinity, child: button)
         : button;
 
-    if (_enabled || disabledReason == null) {
+    // **`isLoading` wins.** A busy control already names what it is doing through its own
+    // label (SF-30, `loadingLabel`), and every caller passing both fields passes the same
+    // sentence to each — "Checking...", drawn inside the button by the spinner row, printed
+    // a second time underneath by this widget. `disabledReason` still renders for a control
+    // disabled for a *different*, non-loading reason (QA-FND-2 F5).
+    if (_enabled || disabledReason == null || isLoading) {
       return sized;
     }
 

@@ -55,6 +55,27 @@ void main() {
     expect(find.text('Sending your verification link'), findsOneWidget);
   });
 
+  testWidgets('a busy control does not repeat its own state as a disabled reason '
+      '(QA-FND-2 F5)', (WidgetTester tester) async {
+    // Every real caller passing both fields passes the same sentence to each — the
+    // maintenance screen's "Checking..." reaches both `loadingLabel` and
+    // `disabledReason` while retrying. Before the fix this drew twice: once inside the
+    // button via the spinner row (`loadingLabel`), once again underneath as the SF-08
+    // reason (`disabledReason`).
+    await pumpComponent(
+      tester,
+      QButton.secondary(
+        label: 'Try again',
+        onPressed: null,
+        disabledReason: 'Checking...',
+        isLoading: true,
+        loadingLabel: 'Checking...',
+      ),
+    );
+
+    expect(find.text('Checking...'), findsOneWidget);
+  });
+
   testWidgets('a busy button cannot be double-submitted', (
     WidgetTester tester,
   ) async {
