@@ -276,216 +276,269 @@ class NotarialSessionScreen extends StatelessWidget {
     );
   }
 
+  /// How much of the session screen the action block below the video may take.
+  ///
+  /// Half, so a video session stays a video session: the block is capped rather than
+  /// allowed to crowd out the thing the parties are actually looking at. It only ever
+  /// reaches this cap at the end of a completed act, where the screen is carrying two
+  /// actions, a password panel and a notice at once.
+  static const double _actionBlockMaxHeightFraction = 0.5;
+
   Widget _session(BuildContext context, AppL10n l10n) {
     final ThemeData theme = Theme.of(context);
 
-    return Column(
-      children: <Widget>[
-        _Header(
-          state: state,
-          onOpenChat: onOpenChat,
-          unreadMessages: unreadMessages,
-        ),
-        Expanded(
-          child: Stack(
-            children: <Widget>[
-              Positioned.fill(
-                child: video ?? _VideoPlaceholder(notaryName: notaryName),
-              ),
-              // **The notary's other view, tappable to swap** (`WN-204`). Sits above the
-              // self-view so the two never overlap, and carries its own label rather than
-              // leaving the swap to be discovered — SF-28 forbids hiding an action behind
-              // an unannounced gesture.
-              if (secondaryView != null && onSwapView != null)
-                Positioned(
-                  right: AppSpacing.md,
-                  bottom: AppSpacing.md + AppSizing.iconLg * 4 + AppSpacing.sm,
-                  child: Semantics(
-                    label: swapLabel,
-                    button: true,
-                    excludeSemantics: true,
-                    child: QTapTarget(
-                      child: GestureDetector(
-                        // **Opaque, so the whole tile is the target.** The default defers
-                        // to the child, which means any part of the tile the video does
-                        // not paint — letterboxing around a shared screen, or the moment
-                        // before the first frame — is dead to touch. On a target this
-                        // small that is most of the mis-taps (SF-10).
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onSwapView,
-                        child: SizedBox(
-                          width: AppSizing.iconLg * 3,
-                          height: AppSizing.iconLg * 4,
-                          child: secondaryView,
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        return Column(
+          children: <Widget>[
+            _Header(
+              state: state,
+              onOpenChat: onOpenChat,
+              unreadMessages: unreadMessages,
+            ),
+            Expanded(
+              child: Stack(
+                children: <Widget>[
+                  Positioned.fill(
+                    child: video ?? _VideoPlaceholder(notaryName: notaryName),
+                  ),
+                  // **The notary's other view, tappable to swap** (`WN-204`). Sits above the
+                  // self-view so the two never overlap, and carries its own label rather than
+                  // leaving the swap to be discovered — SF-28 forbids hiding an action behind
+                  // an unannounced gesture.
+                  if (secondaryView != null && onSwapView != null)
+                    Positioned(
+                      right: AppSpacing.md,
+                      bottom:
+                          AppSpacing.md + AppSizing.iconLg * 4 + AppSpacing.sm,
+                      child: Semantics(
+                        label: swapLabel,
+                        button: true,
+                        excludeSemantics: true,
+                        child: QTapTarget(
+                          child: GestureDetector(
+                            // **Opaque, so the whole tile is the target.** The default defers
+                            // to the child, which means any part of the tile the video does
+                            // not paint — letterboxing around a shared screen, or the moment
+                            // before the first frame — is dead to touch. On a target this
+                            // small that is most of the mis-taps (SF-10).
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onSwapView,
+                            child: SizedBox(
+                              width: AppSizing.iconLg * 3,
+                              height: AppSizing.iconLg * 4,
+                              child: secondaryView,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              if (selfView != null)
-                Positioned(
-                  right: AppSpacing.md,
-                  bottom: AppSpacing.md,
-                  child: SizedBox(
-                    // The picture-in-picture self-view, sized from the FND-1 scale rather
-                    // than from a number: three icon-widths across and four tall, which is
-                    // roughly a portrait head-and-shoulders.
-                    width: AppSizing.iconLg * 3,
-                    height: AppSizing.iconLg * 4,
-                    child: selfView,
-                  ),
-                ),
-              // Says what the main view *is*. A shared document and a camera pointed at a
-              // desk can look alike on a phone, and SF-07 forbids leaving meaning to the
-              // picture alone.
-              if (isShowingScreenShare)
-                Positioned(
-                  top: AppSpacing.md,
-                  left: AppSpacing.md,
-                  right: AppSpacing.md,
-                  child: _ScreenShareNotice(label: l10n.vidScreenShareNotice),
-                ),
-              // **Whose screen is on show is two facts, not one** (`WN-229`). The notice
-              // above is about the notary's screen; this one is about the user's own, and
-              // it is the more important of the two: somebody who cannot tell they are
-              // still sharing is somebody exposing a phone they think is private.
-              if (state.isSharingScreen)
-                Positioned(
-                  top: isShowingScreenShare
-                      ? AppSpacing.md + AppSizing.minTouchTarget
-                      : AppSpacing.md,
-                  left: AppSpacing.md,
-                  right: AppSpacing.md,
-                  child: _ScreenShareNotice(
-                    label: l10n.vidOwnScreenShareNotice,
-                  ),
-                ),
-              // FR-VID-07 — the interruption covers the video, because a frozen frame
-              // behind a banner reads as the session still running.
-              if (state.showsStatusOverlay)
-                Positioned.fill(
-                  child: _Interruption(state: state, onRejoin: onRejoin),
-                ),
-              // Above everything, including the interruption: a client who cannot see
-              // their notary is exactly the one who needs to read what they typed.
-              if (chat != null) Positioned.fill(child: chat!),
-            ],
-          ),
-        ),
-        // FR-VID-08 — the battery warning, paired with the reassurance so it prompts
-        // action rather than panic.
-        if (state.isBatteryLow)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: QCard(
-              tone: QCardTone.tinted,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    l10n.vidBatteryLowTitle,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    l10n.vidBatteryLowBody,
-                    style: theme.textTheme.bodyMedium,
-                  ),
+                  if (selfView != null)
+                    Positioned(
+                      right: AppSpacing.md,
+                      bottom: AppSpacing.md,
+                      child: SizedBox(
+                        // The picture-in-picture self-view, sized from the FND-1 scale rather
+                        // than from a number: three icon-widths across and four tall, which is
+                        // roughly a portrait head-and-shoulders.
+                        width: AppSizing.iconLg * 3,
+                        height: AppSizing.iconLg * 4,
+                        child: selfView,
+                      ),
+                    ),
+                  // Says what the main view *is*. A shared document and a camera pointed at a
+                  // desk can look alike on a phone, and SF-07 forbids leaving meaning to the
+                  // picture alone.
+                  if (isShowingScreenShare)
+                    Positioned(
+                      top: AppSpacing.md,
+                      left: AppSpacing.md,
+                      right: AppSpacing.md,
+                      child: _ScreenShareNotice(
+                        label: l10n.vidScreenShareNotice,
+                      ),
+                    ),
+                  // **Whose screen is on show is two facts, not one** (`WN-229`). The notice
+                  // above is about the notary's screen; this one is about the user's own, and
+                  // it is the more important of the two: somebody who cannot tell they are
+                  // still sharing is somebody exposing a phone they think is private.
+                  if (state.isSharingScreen)
+                    Positioned(
+                      top: isShowingScreenShare
+                          ? AppSpacing.md + AppSizing.minTouchTarget
+                          : AppSpacing.md,
+                      left: AppSpacing.md,
+                      right: AppSpacing.md,
+                      child: _ScreenShareNotice(
+                        label: l10n.vidOwnScreenShareNotice,
+                      ),
+                    ),
+                  // FR-VID-07 — the interruption covers the video, because a frozen frame
+                  // behind a banner reads as the session still running.
+                  if (state.showsStatusOverlay)
+                    Positioned.fill(
+                      child: _Interruption(state: state, onRejoin: onRejoin),
+                    ),
+                  // Above everything, including the interruption: a client who cannot see
+                  // their notary is exactly the one who needs to read what they typed.
+                  if (chat != null) Positioned.fill(child: chat!),
                 ],
               ),
             ),
-          ),
-        // **The signature the notary is waiting for** (`WN-209`). A full-width action
-        // above the control row rather than a sixth control: Annex A-2 screen 7 approves
-        // five, and this is not a session control — it is the act itself.
-        if (signingStatus != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.xxs,
-            ),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                signingStatus!,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: signingStatusIsError
-                      ? theme.colorScheme.error
-                      : theme.colorScheme.onSurfaceVariant,
+            // **Everything the act turns on lives here, and it grows** (`WN-256`).
+            // The status line, the sign action, View document, Download, the password
+            // panel and the audio-only notice are all switched on by state, and at the
+            // end of a completed act six of them are on screen together. They were
+            // inflexible children of this Column, whose only flexible child is the video
+            // above: once they stopped fitting the video collapsed to nothing and the
+            // Column overflowed anyway — 16 pixels on an iPhone 17, 212 on the smallest
+            // supported screen, straight over the password the user needs to open their
+            // own document.
+            //
+            // Capped and scrollable instead. Below the cap this lays out exactly as it
+            // did; above it the block scrolls and [_Controls] stays pinned, because the
+            // way out of a live session must never be the thing that gets pushed off.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: box.maxHeight * _actionBlockMaxHeightFraction,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    // FR-VID-08 — the battery warning, paired with the reassurance so it prompts
+                    // action rather than panic.
+                    if (state.isBatteryLow)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                        child: QCard(
+                          tone: QCardTone.tinted,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                l10n.vidBatteryLowTitle,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: AppSpacing.xxs),
+                              Text(
+                                l10n.vidBatteryLowBody,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    // **The signature the notary is waiting for** (`WN-209`). A full-width action
+                    // above the control row rather than a sixth control: Annex A-2 screen 7 approves
+                    // five, and this is not a session control — it is the act itself.
+                    if (signingStatus != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.xxs,
+                        ),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            signingStatus!,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: signingStatusIsError
+                                  ? theme.colorScheme.error
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (onSign != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                        child: QButton.primary(
+                          label: signActionLabel ?? l10n.vidSignNow,
+                          onPressed: onSign,
+                        ),
+                      ),
+                    // **The end of the act is not the end of the errand.** Everything the signer came
+                    // to do is done, and the thing they came for — the notarised document — was
+                    // reachable only by leaving the session and finding it in the document list. The
+                    // delivery screen it opens has existed the whole time with nothing linking to it.
+                    if (onViewDocument != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                        child: QButton.primary(
+                          label: l10n.delViewDocument,
+                          onPressed: onViewDocument,
+                        ),
+                      ),
+                    if (onDownloadDocument != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                        child: QButton.secondary(
+                          label: documentDownloaded
+                              ? l10n.docPreviewDownloaded
+                              : l10n.delDownload,
+                          icon: Icons.download_outlined,
+                          onPressed: onDownloadDocument,
+                        ),
+                      ),
+                    // Directly under the control that hands the file over: the viewer it opens asks
+                    // for this, and a signer who has to go and find it has been sent away from the
+                    // session the `WN-240` note exists to keep them in.
+                    if (documentPassword case final String password?)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.xs,
+                        ),
+                        child: QDocumentPasswordPanel(
+                          password: password,
+                          copied: documentPasswordCopied,
+                          onCopy: () async =>
+                              await onCopyDocumentPassword?.call(password),
+                        ),
+                      ),
+                    // NFR-OFF-05 — says what the user has and that it is enough. Above the controls
+                    // so it is read before the disabled camera button raises the question.
+                    if (!hasCamera || !hasMicrophone)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                        child: Text(
+                          // Both gone is a different sentence from video alone: the user can hear
+                          // the notary but cannot answer, and that needs a person (SF-26).
+                          !hasMicrophone
+                              ? l10n.vidNoMediaNotice
+                              : l10n.vidAudioOnlyNotice,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
-          ),
-        if (onSign != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: QButton.primary(
-              label: signActionLabel ?? l10n.vidSignNow,
-              onPressed: onSign,
+            _Controls(
+              state: state,
+              onToggle: onToggle,
+              onHelp: onHelp,
+              onLeave: onLeave,
+              hasCamera: hasCamera,
+              hasMicrophone: hasMicrophone,
+              canShareScreen: canShareScreen,
             ),
-          ),
-        // **The end of the act is not the end of the errand.** Everything the signer came
-        // to do is done, and the thing they came for — the notarised document — was
-        // reachable only by leaving the session and finding it in the document list. The
-        // delivery screen it opens has existed the whole time with nothing linking to it.
-        if (onViewDocument != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: QButton.primary(
-              label: l10n.delViewDocument,
-              onPressed: onViewDocument,
-            ),
-          ),
-        if (onDownloadDocument != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: QButton.secondary(
-              label: documentDownloaded
-                  ? l10n.docPreviewDownloaded
-                  : l10n.delDownload,
-              icon: Icons.download_outlined,
-              onPressed: onDownloadDocument,
-            ),
-          ),
-        // Directly under the control that hands the file over: the viewer it opens asks
-        // for this, and a signer who has to go and find it has been sent away from the
-        // session the `WN-240` note exists to keep them in.
-        if (documentPassword case final String password?)
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.xs,
-            ),
-            child: QDocumentPasswordPanel(
-              password: password,
-              copied: documentPasswordCopied,
-              onCopy: () async => await onCopyDocumentPassword?.call(password),
-            ),
-          ),
-        // NFR-OFF-05 — says what the user has and that it is enough. Above the controls
-        // so it is read before the disabled camera button raises the question.
-        if (!hasCamera || !hasMicrophone)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: Text(
-              // Both gone is a different sentence from video alone: the user can hear
-              // the notary but cannot answer, and that needs a person (SF-26).
-              !hasMicrophone ? l10n.vidNoMediaNotice : l10n.vidAudioOnlyNotice,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-        _Controls(
-          state: state,
-          onToggle: onToggle,
-          onHelp: onHelp,
-          onLeave: onLeave,
-          hasCamera: hasCamera,
-          hasMicrophone: hasMicrophone,
-          canShareScreen: canShareScreen,
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 }
