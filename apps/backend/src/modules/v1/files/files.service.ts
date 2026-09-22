@@ -366,10 +366,7 @@ export class FilesService {
 		activeContext?: "personal" | "firm" | null
 		file: Express.Multer.File
 	}): Promise<{ fileObjectId: string }> {
-		if (
-			args.activeContext === "firm" &&
-			(await firmSubOrgIdForClientUser(args.userId))
-		) {
+		if (args.activeContext === "firm" && (await firmSubOrgIdForClientUser(args.userId))) {
 			throw new BadRequestException(FIRM_OPEN_POOL_MESSAGE)
 		}
 		const subOrgId = await this.ensureClientPersonalSubOrgId(args.userId)

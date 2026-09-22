@@ -111,7 +111,10 @@ import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { env } from "@/env"
 
-import { isConsultationEndSessionBlocked, sessionEndedPanelContent } from "../lib/consultation-meeting-access"
+import {
+	isConsultationEndSessionBlocked,
+	sessionEndedPanelContent,
+} from "../lib/consultation-meeting-access"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import {
 	canAccessMeetingLobby,

@@ -113,8 +113,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	}
 
 	async handleConnection(client: Socket): Promise<void> {
-		let session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null =
-			null
+		let session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null = null
 		try {
 			session = await getAuth().api.getSession({
 				headers: fromNodeHeaders(client.handshake.headers),
@@ -160,9 +159,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		userId: string,
 		session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null
 	): Promise<void> {
-		const raw = (
-			session as { session?: { activeWorkspace?: string | null } | null } | null
-		)?.session?.activeWorkspace
+		const raw = (session as { session?: { activeWorkspace?: string | null } | null } | null)
+			?.session?.activeWorkspace
 		const sessionActive = raw === "personal" || raw === "firm" ? raw : null
 		try {
 			const workspace = await resolveUserWorkspace(userId, sessionActive)

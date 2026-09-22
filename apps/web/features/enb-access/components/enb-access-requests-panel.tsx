@@ -16,8 +16,8 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { SendCtcQuoteDialog } from "@/features/registry/components/send-ctc-quote-dialog"
 import { useDecideEnbAccessRequestMutation } from "@/features/registry/api/registry.hooks"
+import { SendCtcQuoteDialog } from "@/features/registry/components/send-ctc-quote-dialog"
 
 import { EnbAccessDecideDialog } from "./enb-access-decide-dialog"
 
@@ -231,11 +231,7 @@ export function EnbAccessRequestsPanel({
 									{row.outcome === "pending" ? (
 										<div className="flex flex-col items-end gap-1">
 											{row.certifiedTrueCopy ? (
-												<Button
-													size="sm"
-													variant="outline"
-													onClick={() => setQuoteTarget(row)}
-												>
+												<Button size="sm" variant="outline" onClick={() => setQuoteTarget(row)}>
 													{row.quotedFeePhp ? "Update quote" : "Send quote"}
 												</Button>
 											) : null}

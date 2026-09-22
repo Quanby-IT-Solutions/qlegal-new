@@ -21,10 +21,7 @@ import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflo
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { ActiveWorkspace, QlegalRole } from "@/common/session/qlegal-session.types"
-import {
-	resolveUserWorkspace,
-	switchUserWorkspace,
-} from "@/common/session/resolve-user-workspace"
+import { resolveUserWorkspace, switchUserWorkspace } from "@/common/session/resolve-user-workspace"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { resolveEnpCommissionValidation } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
@@ -66,10 +63,7 @@ import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notar
 import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 import { isTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
-import {
-	firmSubOrgIdForOwner,
-	loadFirmBranding,
-} from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { firmSubOrgIdForOwner, loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { enpRequiresTokenPurchaseSupplementAcknowledgement } from "@/modules/v1/tokens/lib/token-purchase-supplement"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
@@ -682,24 +676,18 @@ export class AuthProfileService {
 			isTokenPurchaseModuleEnabled(),
 			isPaymentsModuleEnabled(),
 		])
-		const firmManaged =
-			Boolean(enpRow) && (await isFirmEnpManagedBySubOrgAdmin(userId))
-		const tokenGrantFromSubOrg =
-			firmManaged && workspace.activeContext === "firm"
+		const firmManaged = Boolean(enpRow) && (await isFirmEnpManagedBySubOrgAdmin(userId))
+		const tokenGrantFromSubOrg = firmManaged && workspace.activeContext === "firm"
 		const requiresTokenPurchaseSupplementAcknowledgement =
 			enpRow && !tokenGrantFromSubOrg
 				? await enpRequiresTokenPurchaseSupplementAcknowledgement(userId)
 				: false
 
-		const ownedFirmId =
-			role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
+		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
 		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
 		const firmBranding =
-			workspace.activeContext === "firm"
-				? await loadFirmBranding(membershipFirmId)
-				: null
-		const subOrgName =
-			firmBranding?.name ?? workspace.availableContexts.firm?.name ?? null
+			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
+		const subOrgName = firmBranding?.name ?? workspace.availableContexts.firm?.name ?? null
 		const workspaceFields = {
 			activeContext: workspace.activeContext,
 			availableContexts: workspace.availableContexts,
@@ -970,13 +958,10 @@ export class AuthProfileService {
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
-		const ownedFirmId =
-			role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
+		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
 		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
 		const firmBranding =
-			workspace.activeContext === "firm"
-				? await loadFirmBranding(membershipFirmId)
-				: null
+			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
 		const identityStatus =
 			role === "enp" && enpRow
 				? mapIdentityFromEnp(enpRow.identityStatus)

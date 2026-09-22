@@ -3,8 +3,8 @@ import { eq } from "drizzle-orm"
 
 import { enpProfiles, subOrgs, users } from "@repo/db/schema"
 
-import type { ActiveWorkspace } from "@/common/session/qlegal-session.types"
 import { db } from "@/common/database/database.client"
+import type { ActiveWorkspace } from "@/common/session/qlegal-session.types"
 
 async function ownerRoleForFirm(firmSubOrgId: string): Promise<string | null> {
 	const [row] = await db

@@ -208,9 +208,9 @@ describe("FirmClientInviteService.ensureJoinLink", () => {
 				role: "enp",
 				subOrgIds: [],
 				complianceAuditAccess: false,
-			activeContext: "personal" as const,
-			activeSubOrgId: null,
-			availableContexts: { personal: true, firm: null },
+				activeContext: "personal" as const,
+				activeSubOrgId: null,
+				availableContexts: { personal: true, firm: null },
 			})
 		).rejects.toBeInstanceOf(ForbiddenException)
 	})
@@ -234,9 +234,9 @@ describe("FirmClientInviteService.ensureJoinLink", () => {
 			role: "enp",
 			subOrgIds: ["firm-org-1"],
 			complianceAuditAccess: false,
-		activeContext: "personal" as const,
-		activeSubOrgId: null,
-		availableContexts: { personal: true, firm: null },
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		})
 		expect(result).toEqual({
 			inviteUrl: "http://localhost:3000/join/firm/enp-join-token-value",
@@ -526,9 +526,9 @@ describe("FirmClientInviteService.list", () => {
 			role: "sub_org_admin",
 			subOrgIds: ["firm-org-1"],
 			complianceAuditAccess: false,
-		activeContext: "personal" as const,
-		activeSubOrgId: null,
-		availableContexts: { personal: true, firm: null },
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		})
 
 		expect(result).toEqual([

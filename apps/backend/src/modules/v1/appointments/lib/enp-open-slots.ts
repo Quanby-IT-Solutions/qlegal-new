@@ -126,7 +126,11 @@ export function generateEnpOpenSlots(input: {
 		} else {
 			if (!WEEKDAY_SHORT.has(parts.weekday)) continue
 			if (parts.hour < ENP_BUSINESS_HOUR_START || parts.hour >= ENP_BUSINESS_HOUR_END) continue
-			if (parts.hour === ENP_BUSINESS_HOUR_END - 1 && parts.minute > 0 && durationMs > 30 * 60_000) {
+			if (
+				parts.hour === ENP_BUSINESS_HOUR_END - 1 &&
+				parts.minute > 0 &&
+				durationMs > 30 * 60_000
+			) {
 				continue
 			}
 			/** Slot must finish by end of business day in local hour terms. */
