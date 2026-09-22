@@ -11,7 +11,7 @@ jest.mock("@/config/env.config", () => ({
 	env: {
 		HYPERVERGE_APP_ID: "test-app-id",
 		HYPERVERGE_APP_KEY: "test-app-key",
-		HYPERVERGE_API_URL: "https://ind.idv.hyperverge.co",
+		HYPERVERGE_API_URL: "https://sgp.idv.hyperverge.co",
 	},
 }))
 

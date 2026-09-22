@@ -120,7 +120,7 @@ describe("HypervergeKycReconcileService", () => {
 		)
 	})
 
-	it("skips liveness, still-review, and missing application status", async () => {
+	it("skips liveness and still-review; never Logs-polls abandoned started rows", async () => {
 		mockSelectBatches(
 			[
 				{
@@ -128,12 +128,16 @@ describe("HypervergeKycReconcileService", () => {
 					hvTransactionId: "live-1",
 					status: "needs_review",
 					rawResponseJson: { workflowKind: "liveness" },
+					sdkCallbackAt: null,
+					webhookReceivedAt: null,
 				},
 				{
 					id: "review-row",
 					hvTransactionId: "review-1",
 					status: "needs_review",
 					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 			],
 			[],
@@ -143,6 +147,8 @@ describe("HypervergeKycReconcileService", () => {
 					hvTransactionId: "empty-1",
 					status: "started",
 					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: null,
+					webhookReceivedAt: null,
 				},
 			]
 		)
@@ -153,9 +159,32 @@ describe("HypervergeKycReconcileService", () => {
 		})
 
 		const result = await service.reconcileStuckTransactions()
-		expect(getKycLogs).toHaveBeenCalledTimes(2)
+		expect(getKycLogs).toHaveBeenCalledTimes(1)
+		expect(getKycLogs).toHaveBeenCalledWith("review-1")
 		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
 		expect(result).toEqual({ scanned: 3, applied: 0, skipped: 3, failed: 0 })
+	})
+
+	it("permanently skips abandoned started rows without calling Logs", async () => {
+		mockSelectBatches(
+			[],
+			[],
+			[
+				{
+					id: "abandoned-row",
+					hvTransactionId: "abandoned-1",
+					status: "started",
+					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: null,
+					webhookReceivedAt: null,
+				},
+			]
+		)
+
+		const result = await service.reconcileStuckTransactions()
+		expect(getKycLogs).not.toHaveBeenCalled()
+		expect(result).toEqual({ scanned: 1, applied: 0, skipped: 1, failed: 0 })
+		expect(mockDb.update).toHaveBeenCalled()
 	})
 
 	it("applies dashboard approve/decline and backfills unverified success profiles", async () => {
@@ -166,12 +195,16 @@ describe("HypervergeKycReconcileService", () => {
 					hvTransactionId: "approve-1",
 					status: "needs_review",
 					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 				{
 					id: "decline-row",
 					hvTransactionId: "decline-1",
 					status: "needs_review",
 					rawResponseJson: {},
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 			],
 			[
@@ -183,6 +216,8 @@ describe("HypervergeKycReconcileService", () => {
 						workflowKind: "onboarding",
 						sdkCallback: { status: "auto_approved" },
 					},
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 			],
 			[
@@ -191,6 +226,8 @@ describe("HypervergeKycReconcileService", () => {
 					hvTransactionId: "started-1",
 					status: "started",
 					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 			]
 		)
@@ -200,6 +237,9 @@ describe("HypervergeKycReconcileService", () => {
 			}
 			if (id === "decline-1") {
 				return { applicationStatus: "manually_declined" }
+			}
+			if (id === "started-1") {
+				return { status: "success", result: { applicationStatus: "auto_approved" } }
 			}
 			return { status: "success", result: {} }
 		})
@@ -220,8 +260,8 @@ describe("HypervergeKycReconcileService", () => {
 			applicationStatus: "auto_approved",
 			status: "auto_approved",
 		})
-		expect(handleVerifiedJsonPayload).toHaveBeenCalledTimes(3)
-		expect(result).toEqual({ scanned: 4, applied: 3, skipped: 1, failed: 0 })
+		expect(handleVerifiedJsonPayload).toHaveBeenCalledTimes(4)
+		expect(result).toEqual({ scanned: 4, applied: 4, skipped: 0, failed: 0 })
 	})
 
 	it("skips HyperVerge transaction-not-found without counting as failed", async () => {
@@ -231,6 +271,8 @@ describe("HypervergeKycReconcileService", () => {
 				hvTransactionId: "missing-1",
 				status: "needs_review",
 				rawResponseJson: { workflowKind: "onboarding" },
+				sdkCallbackAt: new Date("2026-01-01"),
+				webhookReceivedAt: null,
 			},
 		])
 		getKycLogs.mockRejectedValue(
@@ -256,12 +298,16 @@ describe("HypervergeKycReconcileService", () => {
 					hvTransactionId: "rl-1",
 					status: "needs_review",
 					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 				{
 					id: "next-row",
 					hvTransactionId: "next-1",
 					status: "needs_review",
 					rawResponseJson: { workflowKind: "onboarding" },
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 			],
 			[],
@@ -305,6 +351,8 @@ describe("HypervergeKycReconcileService", () => {
 						workflowKind: "onboarding",
 						sdkCallback: { status: "auto_approved" },
 					},
+					sdkCallbackAt: new Date("2026-01-01"),
+					webhookReceivedAt: null,
 				},
 			]
 		)
