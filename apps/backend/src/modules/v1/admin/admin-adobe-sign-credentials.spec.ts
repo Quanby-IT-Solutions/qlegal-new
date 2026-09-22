@@ -105,6 +105,9 @@ describe("AdminService Adobe Sign sub-org credentials", () => {
 				role: "sub_org_admin",
 				subOrgIds: ["firm-org-A"],
 				complianceAuditAccess: false,
+				activeContext: "personal",
+				activeSubOrgId: null,
+				availableContexts: { personal: true, firm: null },
 			})
 		).rejects.toThrow(ForbiddenException)
 		expect(db.select).not.toHaveBeenCalled()
@@ -120,6 +123,9 @@ describe("AdminService Adobe Sign sub-org credentials", () => {
 				role: "sub_org_admin",
 				subOrgIds: ["firm-org-A"],
 				complianceAuditAccess: false,
+				activeContext: "personal",
+				activeSubOrgId: null,
+				availableContexts: { personal: true, firm: null },
 			})
 		).resolves.toMatchObject({ subOrgId: "firm-org-A", isConnected: false })
 	})
