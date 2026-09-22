@@ -349,6 +349,7 @@ export const salesEventQrCodes = createTable(
 			.notNull()
 			.references(() => salesEvents.id, { onDelete: "cascade" }),
 		tokenHash: t.text("token_hash").notNull(),
+		tokenCiphertext: t.text("token_ciphertext"),
 		createdByUserId: t
 			.text("created_by_user_id")
 			.notNull()
