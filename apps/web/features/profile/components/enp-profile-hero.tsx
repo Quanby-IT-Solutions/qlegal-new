@@ -14,6 +14,10 @@ import {
 } from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import {
+	accountRoleBadgeLabel,
+	resolveProfileAccountRoleBadge,
+} from "@/features/profile/lib/account-role-badge"
 import { TokensContent } from "@/features/tokens/components/tokens-content"
 
 function profileInitials(name: string): string {
@@ -24,6 +28,17 @@ function profileInitials(name: string): string {
 	return `${first}${last}`.toUpperCase()
 }
 
+function accountTypeTooltip(badge: ReturnType<typeof resolveProfileAccountRoleBadge>): string {
+	switch (badge) {
+		case "enp":
+			return "Electronic Notary Public account with access to appointments, notarial book, and document signing."
+		case "lawyer":
+			return "Lawyer account — consultation-only. Enter Roll Number and NPN and keep a valid commission to unlock notarization as an ENP."
+		case "client":
+			return "Client account for booking notarizations and managing your documents."
+	}
+}
+
 export function EnpProfileHero({
 	profile,
 	className,
@@ -31,6 +46,9 @@ export function EnpProfileHero({
 	profile: UserProfile
 	className?: string
 }) {
+	const accountBadge = resolveProfileAccountRoleBadge(profile)
+	const badgeLabel = accountRoleBadgeLabel(accountBadge)
+
 	return (
 		<section className={cn("space-y-5 py-2", className)}>
 			<div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-center">
@@ -47,6 +65,11 @@ export function EnpProfileHero({
 						<h1 className="font-poppins text-foreground text-3xl font-semibold tracking-normal md:text-4xl">
 							{profile.name}
 						</h1>
+						{accountBadge === "lawyer" ? (
+							<p className="text-muted-foreground mt-1.5 text-sm leading-relaxed">
+								Consultation practice · clients book you on Find a Lawyer
+							</p>
+						) : null}
 						<div className="text-muted-foreground mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
 							<span className="inline-flex min-w-0 items-center gap-1.5">
 								<HugeiconsIcon icon={Mail01Icon} strokeWidth={1.8} className="size-4 shrink-0" />
@@ -63,7 +86,7 @@ export function EnpProfileHero({
 										<button
 											id={tourAnchors.profileAccountType}
 											type="button"
-											aria-label="ENP account type details"
+											aria-label={`${badgeLabel} account type details`}
 											className={cn(
 												badgeVariants({ variant: "secondary" }),
 												"h-7 gap-1.5 px-3 text-sm font-semibold"
@@ -71,7 +94,7 @@ export function EnpProfileHero({
 										/>
 									}
 								>
-									ENP
+									{badgeLabel}
 									<HugeiconsIcon
 										icon={InformationCircleIcon}
 										strokeWidth={2}
@@ -80,8 +103,7 @@ export function EnpProfileHero({
 								</TooltipTrigger>
 								<TooltipContent side="bottom" align="start" className="max-w-72 p-3">
 									<p className="text-background/90 text-xs leading-relaxed">
-										Electronic Notary Public account with access to appointments, notarial book, and
-										document signing.
+										{accountTypeTooltip(accountBadge)}
 									</p>
 								</TooltipContent>
 							</Tooltip>

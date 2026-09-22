@@ -30,6 +30,10 @@ import {
 	type BookingQuotePaymentReturnSynced,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	isConsultationOnlyPurpose,
+	isLawyerAccount,
+} from "@/features/profile/lib/account-role-badge"
 import { EnpIenLiveDemoPanel } from "@/features/guided-tours/components/enp-ien-live-demo-panel"
 import { EnpIenSessionApprovedCard } from "@/features/guided-tours/components/enp-ien-session-approved-card"
 import { EnpSendQuoteDemoDialog } from "@/features/guided-tours/components/enp-send-quote-demo-dialog"
@@ -171,11 +175,16 @@ export function DocumentReviewsContent({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
+	const consultationsOnly = isLawyerAccount(profile)
 	const isFirmEnp = isEnp && Boolean(profile?.firmBranding)
 	const isMobile = useIsMobile()
 
 	const listQuery = useDocumentReviewRequestsQuery()
-	const requests = React.useMemo(() => listQuery.data ?? [], [listQuery.data])
+	const requests = React.useMemo(() => {
+		const all = listQuery.data ?? []
+		if (!consultationsOnly) return all
+		return all.filter(r => isConsultationOnlyPurpose(r.appointmentPurpose))
+	}, [listQuery.data, consultationsOnly])
 
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 

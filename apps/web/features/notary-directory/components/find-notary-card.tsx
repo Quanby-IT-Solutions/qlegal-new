@@ -73,13 +73,6 @@ function RateRows({
 	return (
 		<div className={cn("bg-muted/45 space-y-1.5 rounded-lg px-3 py-2", className)}>
 			<p className="flex items-baseline justify-between gap-3">
-				<span className="text-muted-foreground text-[0.7rem]">Notarization</span>
-				<span className="text-foreground text-[0.7rem] font-semibold tabular-nums">
-					{formatPhpRate(notary.notarizationRate)}
-					<span className="text-muted-foreground font-normal"> / doc</span>
-				</span>
-			</p>
-			<p className="flex items-baseline justify-between gap-3">
 				<span className="text-muted-foreground text-[0.7rem]">Consultation</span>
 				<span className="text-foreground text-[0.7rem] font-semibold tabular-nums">
 					{formatPhpRate(notary.consultationRate)}
@@ -226,7 +219,7 @@ export function FindNotaryCard({
 							<span className="text-muted-foreground font-normal">
 								{notary.reviewCount > 0
 									? `· ${notary.reviewCount} reviews`
-									: "· Registered ENP"}
+									: "· Lawyer"}
 							</span>
 						</p>
 					</div>
@@ -283,7 +276,7 @@ export function FindNotaryCard({
 							<span className="text-muted-foreground font-normal">
 								{notary.reviewCount > 0
 									? `· ${notary.reviewCount} reviews`
-									: "· Registered ENP"}
+									: "· Lawyer"}
 							</span>
 						</p>
 					</div>

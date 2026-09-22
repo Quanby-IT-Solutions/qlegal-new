@@ -68,7 +68,7 @@ export function BookNotarizationContent() {
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 					<TabsList className="h-auto w-full max-w-2xl flex-wrap justify-start sm:w-auto">
 						<TabsTrigger value="uploads">Uploads</TabsTrigger>
-						<TabsTrigger value="find-notary">Find a Notary</TabsTrigger>
+						<TabsTrigger value="find-notary">Find a Lawyer</TabsTrigger>
 						<TabsTrigger id={tourAnchors.sidebarAppointments} value="appointments">
 							Appointments
 						</TabsTrigger>

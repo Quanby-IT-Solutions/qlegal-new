@@ -421,6 +421,7 @@ export type {
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
+export { resolveAccountRoleBadge } from "./modules/v1/auth-profile/resolve-account-role-badge.js"
 export type {
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
@@ -830,7 +831,7 @@ export type {
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
-export type { IdentityStatus, UserRole } from "./modules/v1/shared/enums.js"
+export type { AccountRoleBadge, IdentityStatus, UserRole } from "./modules/v1/shared/enums.js"
 export type {
 	HypervergeSdkCallbackInput,
 	HypervergeWorkflowKind,
