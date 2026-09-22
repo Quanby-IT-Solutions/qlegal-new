@@ -5676,6 +5676,18 @@ abstract class AppL10n {
   /// **'Saved to this phone on {date}'**
   String delDownloadedAt(String date);
 
+  /// DOC-3 / FR-DEL-03 — the download control while it runs. Says saving, not downloading, because the file is being kept on this phone rather than sent anywhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get docPreviewDownloading;
+
+  /// DOC-3 / NFR-OFF-04 — the download control once it has run. The copy is app-private and readable with no connection; `delDownloadedAt` says the same thing with a date on the delivery screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to this phone'**
+  String get docPreviewDownloaded;
+
   /// DOC-3 / FR-DEL-02 — the sealed PDF is locked by DocOnChain and the system viewer asks for this. It was only ever visible in the notary's web registry, which a client cannot reach.
   ///
   /// In en, this message translates to:

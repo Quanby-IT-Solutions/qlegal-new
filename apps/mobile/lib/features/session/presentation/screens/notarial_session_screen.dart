@@ -43,6 +43,8 @@ class NotarialSessionScreen extends StatelessWidget {
     this.signingStatus,
     this.signingStatusIsError = false,
     this.onViewDocument,
+    this.onDownloadDocument,
+    this.documentDownloaded = false,
     this.documentPassword,
     this.documentPasswordCopied = false,
     this.onCopyDocumentPassword,
@@ -132,6 +134,17 @@ class NotarialSessionScreen extends StatelessWidget {
   /// screen with nothing on it, so the status line carries the wait instead and this
   /// appears when the wait is over.
   final VoidCallback? onViewDocument;
+
+  /// Keeps the sealed PDF on the phone, without handing it to another app.
+  ///
+  /// Offered on the same condition as [onViewDocument]: the file exists or neither control
+  /// makes sense. Download is not Share — DEL-1's own copy calls it saving to the phone —
+  /// so this opens no sheet and the copy is simply there, with no connection needed
+  /// (NFR-OFF-04).
+  final VoidCallback? onDownloadDocument;
+
+  /// Whether the sealed PDF is already saved on this phone.
+  final bool documentDownloaded;
 
   /// The password that opens the sealed PDF, or null when there is none (`WN-244`).
   ///
@@ -422,6 +435,17 @@ class NotarialSessionScreen extends StatelessWidget {
             child: QButton.primary(
               label: l10n.delViewDocument,
               onPressed: onViewDocument,
+            ),
+          ),
+        if (onDownloadDocument != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            child: QButton.secondary(
+              label: documentDownloaded
+                  ? l10n.docPreviewDownloaded
+                  : l10n.delDownload,
+              icon: Icons.download_outlined,
+              onPressed: onDownloadDocument,
             ),
           ),
         // Directly under the control that hands the file over: the viewer it opens asks
