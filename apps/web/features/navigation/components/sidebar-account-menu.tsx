@@ -32,7 +32,6 @@ import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import {
-	useAuthProfileMeQuery,
 	useSessionBootstrapQuery,
 	useSwitchWorkspaceMutation,
 } from "@/features/dashboard/api/dashboard.hooks"
@@ -78,12 +77,7 @@ export function SidebarAccountMenu({
 	const switchWorkspace = useSwitchWorkspaceMutation()
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const profileQ = useSessionBootstrapQuery(initialProfile ?? undefined)
-	const meQ = useAuthProfileMeQuery(
-		initialProfile && "subOrgId" in (initialProfile as object)
-			? (initialProfile as UserProfile)
-			: undefined
-	)
-	const profile = meQ.data ?? profileQ.data ?? initialProfile ?? null
+	const profile = profileQ.data ?? initialProfile ?? null
 	const accountName = profile?.name ?? user.name
 	const accountEmail = profile?.email ?? user.email
 	const accountImage = profile?.avatarUrl ?? user.image ?? null

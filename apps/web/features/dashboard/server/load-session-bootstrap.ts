@@ -18,11 +18,11 @@ function nestApiBase(): string {
 }
 
 /**
- * Keep this generous and aligned with `loadDashboardProfile`: if bootstrap times out
- * first, SiteNav used to paint Client Portal + "Apply as ENP" while `/profile/me`
- * still returned ENP dashboard content on the same page.
+ * Short on purpose (PERF-5): site layout awaits this on every navigation.
+ * Do not raise to 8s+ — a slow Nest then blocks every page click.
+ * Role UI must not treat timeout/`null` as `client` (see SiteNav).
  */
-const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 10_000 : 12_000
+const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 1_500 : 3_000
 
 /**
  * Slim session read for authenticated layouts. Deduped per request via React.cache.

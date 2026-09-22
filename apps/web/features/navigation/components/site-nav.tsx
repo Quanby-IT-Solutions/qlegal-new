@@ -31,10 +31,7 @@ import { Separator } from "@/core/components/ui/separator"
 import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
-import {
-	useAuthProfileMeQuery,
-	useSessionBootstrapQuery,
-} from "@/features/dashboard/api/dashboard.hooks"
+import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
@@ -316,10 +313,7 @@ export function SiteNav({
 	const signOut = useSignOutMutation()
 	const conversationsQuery = useConversationsQuery()
 	const profileQ = useSessionBootstrapQuery(initialProfile ?? undefined)
-	// `/profile/me` is the source of truth for the dashboard body. Prefer it when bootstrap
-	// was null/stale so we never show Client Portal + Apply as ENP over an ENP dashboard.
-	const meQ = useAuthProfileMeQuery()
-	const profile = meQ.data ?? profileQ.data ?? initialProfile ?? null
+	const profile = profileQ.data ?? initialProfile ?? null
 
 	React.useEffect(() => {
 		setMounted(true)
@@ -334,21 +328,15 @@ export function SiteNav({
 		return () => mq.removeEventListener("change", closeMobileMenu)
 	}, [])
 
-	// Prefer live `/profile/me` → bootstrap → SSR prop. Never treat a failed/pending
-	// bootstrap as "client" — that is what flips real ENPs into Client Portal.
-	const roleFromProfile = siteRoleFromUserProfile(profile?.role)
-	const roleFromBootstrap = siteRoleFromUserProfile(profileQ.data?.role)
-	const resolvedRole = roleFromProfile ?? roleFromBootstrap ?? role
+	// Prefer live bootstrap over the SSR prop. Never treat a failed/pending bootstrap as
+	// "client" — that flips real ENPs into Client Portal. Keep bootstrap timeout short
+	// (PERF-5); resolve role via client refetch instead of blocking navigation for 10s+.
+	const roleFromBootstrap = siteRoleFromUserProfile(profile?.role)
+	const resolvedRole = roleFromBootstrap ?? role
 	const activeRole: SiteRole = resolvedRole ?? "client"
 	const roleUnresolved =
-		!resolvedRole &&
-		(profileQ.isPending ||
-			profileQ.isFetching ||
-			!profileQ.isFetched ||
-			meQ.isPending ||
-			meQ.isFetching)
-	const bootstrapFailed =
-		!resolvedRole && profileQ.isFetched && !profileQ.isFetching && meQ.isFetched && !meQ.isFetching
+		!resolvedRole && (profileQ.isPending || profileQ.isFetching || !profileQ.isFetched)
+	const bootstrapFailed = !resolvedRole && profileQ.isFetched && !profileQ.isFetching
 	const { layout: navigationLayout } = useNavigationLayout()
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
 	const isClientRole = Boolean(resolvedRole) && activeRole === "client"
@@ -419,10 +407,7 @@ export function SiteNav({
 							<button
 								type="button"
 								className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-4 py-2 text-sm font-medium"
-								onClick={() => {
-									void profileQ.refetch()
-									void meQ.refetch()
-								}}
+								onClick={() => void profileQ.refetch()}
 							>
 								Try again
 							</button>
