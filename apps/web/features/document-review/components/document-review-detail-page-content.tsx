@@ -48,6 +48,7 @@ import {
 	reviewStatusLabel,
 	sessionModeLabel,
 } from "../lib/constants"
+import { formatConsultationDurationLabel } from "../lib/consultation-duration"
 import {
 	DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM,
 	documentReviewClaimAndQuoteRequested,
@@ -359,6 +360,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 	const totalPhp = requestTotalPhp(request)
 	const recordingLabel = renRecordingSummary(request)
+	const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
+	const consultationDurationLabel =
+		isConsultation &&
+		typeof request.quoteDurationMinutes === "number" &&
+		request.quoteDurationMinutes > 0
+			? formatConsultationDurationLabel(request.quoteDurationMinutes)
+			: null
 	const approvedMeetingHref = approvedMeetingAppointmentId
 		? (`/appointments/${approvedMeetingAppointmentId}` as Route)
 		: null
@@ -633,6 +641,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									{request.files.length} document{request.files.length === 1 ? "" : "s"}
 								</p>
 							</div>
+							{consultationDurationLabel ? (
+								<div className="space-y-1">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Duration
+									</p>
+									<p className="text-sm font-medium">{consultationDurationLabel}</p>
+								</div>
+							) : null}
 							{isApprovedMeeting && meetingScheduleIso && !showSplitSignerSchedules ? (
 								<div className="space-y-1 sm:col-span-2">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
