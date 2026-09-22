@@ -23,9 +23,19 @@ import {
 } from "@/services/hyperverge/hyperverge-kyc-ocr"
 import { db } from "@/common/database/database.client"
 
+import { isHypervergeTxnPermanentlySkippedByHvId } from "./hyperverge-txn-not-found"
+
 const log = new Logger("SyncGovernmentIdExpiryFromKyc")
 
 const sleep = sleepMs
+
+export type SyncGovernmentIdExpiryResult = {
+	saved: boolean
+	expiryYmd: string | null
+	typeLabel: string | null
+	expiryKind: GovernmentIdExpiryKind
+	transactionNotFound?: boolean
+}
 
 type ResolvedGovernmentIdFromLogs = {
 	expiryYmd: string | null
@@ -40,6 +50,16 @@ async function resolveGovernmentIdFromLogs(
 	hvTransactionId: string,
 	userId: string
 ): Promise<ResolvedGovernmentIdFromLogs> {
+	if (await isHypervergeTxnPermanentlySkippedByHvId(hvTransactionId)) {
+		return {
+			expiryYmd: null,
+			typeLabel: null,
+			expiryKind: "unknown",
+			hadOcr: false,
+			transactionNotFound: true,
+		}
+	}
+
 	let lastHadOcr = false
 	let lastTypeLabel: string | null = null
 	let lastExpiryYmd: string | null = null
@@ -119,12 +139,7 @@ export async function syncGovernmentIdExpiryFromKyc(
 	kycLogs: HypervergeKycLogsService,
 	userId: string,
 	hvTransactionId: string
-): Promise<{
-	saved: boolean
-	expiryYmd: string | null
-	typeLabel: string | null
-	expiryKind: GovernmentIdExpiryKind
-}> {
+): Promise<SyncGovernmentIdExpiryResult> {
 	try {
 		const resolved = await resolveGovernmentIdFromLogs(kycLogs, hvTransactionId, userId)
 		if (resolved.transactionNotFound) {
@@ -133,6 +148,7 @@ export async function syncGovernmentIdExpiryFromKyc(
 				expiryYmd: null,
 				typeLabel: null,
 				expiryKind: "unknown",
+				transactionNotFound: true,
 			}
 		}
 		const now = new Date()
