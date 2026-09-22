@@ -87,15 +87,19 @@ function AuthColumnHeading({
 	title,
 	subtitle,
 	headingKey,
+	tone = "default",
 }: {
 	title: string
 	subtitle: React.ReactNode
 	headingKey: string
+	/** `onDark` — plain form column on the navy auth backdrop (not inside a white card). */
+	tone?: "default" | "onDark"
 }) {
 	const shouldReduceMotion = useReducedMotion()
 	const headingTransition = shouldReduceMotion
 		? { duration: 0 }
 		: { duration: 0.2, ease: "easeOut" as const }
+	const onDark = tone === "onDark"
 
 	return (
 		<AnimatePresence mode="wait" initial={false}>
@@ -109,11 +113,17 @@ function AuthColumnHeading({
 			>
 				<h1
 					data-testid="auth-heading"
-					className="text-foreground text-2xl font-bold tracking-tight sm:text-[1.7rem]"
+					className={
+						onDark
+							? "text-2xl font-bold tracking-tight text-white sm:text-[1.7rem]"
+							: "text-foreground text-2xl font-bold tracking-tight sm:text-[1.7rem]"
+					}
 				>
 					{title}
 				</h1>
-				<p className="text-muted-foreground text-sm">{subtitle}</p>
+				<p className={onDark ? "text-sm text-white/80" : "text-muted-foreground text-sm"}>
+					{subtitle}
+				</p>
 			</motion.div>
 		</AnimatePresence>
 	)
@@ -134,16 +144,17 @@ function AccountTypeChooserScreen({
 		>
 			<AuthColumnHeading
 				headingKey="account-type"
+				tone="onDark"
 				title="Choose your account type"
 				subtitle="Select Basic or Enterprise first. The sign-in / sign-up dialog opens only after you choose — or sign in if you already have an account."
 			/>
 			<RegisterAccountTypeChooser onSelect={onSelect} />
-			<p className="text-muted-foreground text-center text-sm dark:text-white/55">
+			<p className="text-center text-sm text-white/75">
 				Already have an account?{" "}
 				<button
 					type="button"
 					onClick={onSignIn}
-					className="text-primary font-medium hover:underline dark:text-[#5b8dff] dark:hover:text-white"
+					className="font-medium text-[#9bb8ff] hover:text-white hover:underline"
 					data-testid="switch-to-sign-in"
 				>
 					Sign in
@@ -276,6 +287,7 @@ export function FullPageSocialAuth({
 		>
 			<AuthColumnHeading
 				headingKey={showingLogin ? "login" : showingEnterprise ? "enterprise" : "basic"}
+				tone={showingEnterprise ? "onDark" : "default"}
 				title={dialogTitle}
 				subtitle={dialogSubtitle}
 			/>

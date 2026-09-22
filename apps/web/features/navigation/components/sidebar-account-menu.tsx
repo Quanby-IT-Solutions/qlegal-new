@@ -32,6 +32,7 @@ import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import {
+	useAuthProfileMeQuery,
 	useSessionBootstrapQuery,
 	useSwitchWorkspaceMutation,
 } from "@/features/dashboard/api/dashboard.hooks"
@@ -77,21 +78,27 @@ export function SidebarAccountMenu({
 	const switchWorkspace = useSwitchWorkspaceMutation()
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const profileQ = useSessionBootstrapQuery(initialProfile ?? undefined)
-	const profile = profileQ.data ?? initialProfile ?? null
+	const meQ = useAuthProfileMeQuery(
+		initialProfile && "subOrgId" in (initialProfile as object) ? (initialProfile as UserProfile) : undefined
+	)
+	const profile = meQ.data ?? profileQ.data ?? initialProfile ?? null
 	const accountName = profile?.name ?? user.name
 	const accountEmail = profile?.email ?? user.email
 	const accountImage = profile?.avatarUrl ?? user.image ?? null
 	const isKycVerified = profile?.identityStatus === "verified"
-	const isEnp = role === "enp" || role === "attorney_enp"
+	const profileSaysEnp = profile?.role === "enp"
+	const isEnp = profileSaysEnp || role === "enp" || role === "attorney_enp"
 	const isLawyer = isLawyerAccount(profile)
+	// Certified ENP chrome — never show "Apply as ENP" when the live profile is already ENP.
 	const showEnpCertified = isEnp && !isLawyer
-	const accountBadge = resolveProfileAccountRoleBadge(profile ?? { role })
+	const accountBadge = resolveProfileAccountRoleBadge(profile ?? { role: isEnp ? "enp" : role })
 	const accountBadgeLabel = accountRoleBadgeLabel(accountBadge)
 	const activeContext = profile?.activeContext ?? "personal"
 	const availableFirm = profile?.availableContexts?.firm ?? null
 	const showWorkspaceSwitcher = Boolean(availableFirm)
 
 	const enpSetupInProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
+	const hideApplyAsEnp = isEnp || (Boolean(profile?.hasEnpProfile) && !enpSetupInProgress)
 
 	const continueEnpOnboarding = React.useCallback(() => {
 		const run = enpSetupInProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
@@ -181,7 +188,7 @@ export function SidebarAccountMenu({
 					>
 						Lawyer
 					</Badge>
-				) : (
+				) : hideApplyAsEnp ? null : (
 					<Tooltip>
 						<TooltipTrigger
 							render={

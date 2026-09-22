@@ -31,7 +31,10 @@ import { Separator } from "@/core/components/ui/separator"
 import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
-import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	useAuthProfileMeQuery,
+	useSessionBootstrapQuery,
+} from "@/features/dashboard/api/dashboard.hooks"
 import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
@@ -45,6 +48,7 @@ import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/h
 import { PrincipalDocumentApprovedNotifier } from "@/features/navigation/components/principal-document-approved-notifier"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
+import { siteRoleFromUserProfile } from "@/features/navigation/lib/site-role-from-profile"
 import {
 	isMeetingSessionPath,
 	isMessagesPath,
@@ -312,7 +316,10 @@ export function SiteNav({
 	const signOut = useSignOutMutation()
 	const conversationsQuery = useConversationsQuery()
 	const profileQ = useSessionBootstrapQuery(initialProfile ?? undefined)
-	const profile = profileQ.data ?? initialProfile ?? null
+	// `/profile/me` is the source of truth for the dashboard body. Prefer it when bootstrap
+	// was null/stale so we never show Client Portal + Apply as ENP over an ENP dashboard.
+	const meQ = useAuthProfileMeQuery()
+	const profile = meQ.data ?? profileQ.data ?? initialProfile ?? null
 
 	React.useEffect(() => {
 		setMounted(true)
@@ -327,10 +334,28 @@ export function SiteNav({
 		return () => mq.removeEventListener("change", closeMobileMenu)
 	}, [])
 
-	const activeRole: SiteRole = role || "client"
+	// Prefer live `/profile/me` → bootstrap → SSR prop. Never treat a failed/pending
+	// bootstrap as "client" — that is what flips real ENPs into Client Portal.
+	const roleFromProfile = siteRoleFromUserProfile(profile?.role)
+	const roleFromBootstrap = siteRoleFromUserProfile(profileQ.data?.role)
+	const resolvedRole = roleFromProfile ?? roleFromBootstrap ?? role
+	const activeRole: SiteRole = resolvedRole ?? "client"
+	const roleUnresolved =
+		!resolvedRole &&
+		(profileQ.isPending ||
+			profileQ.isFetching ||
+			!profileQ.isFetched ||
+			meQ.isPending ||
+			meQ.isFetching)
+	const bootstrapFailed =
+		!resolvedRole &&
+		profileQ.isFetched &&
+		!profileQ.isFetching &&
+		meQ.isFetched &&
+		!meQ.isFetching
 	const { layout: navigationLayout } = useNavigationLayout()
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
-	const isClientRole = activeRole === "client"
+	const isClientRole = Boolean(resolvedRole) && activeRole === "client"
 	const fullBleedContent = isMessagesPath(pathname)
 
 	function wrapGuidedTours(node: React.ReactNode) {
@@ -377,6 +402,45 @@ export function SiteNav({
 					</>
 				) : null}
 				<main className="flex flex-1 flex-col">{children}</main>
+			</div>
+		)
+	}
+
+	if (roleUnresolved || bootstrapFailed) {
+		return (
+			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
+				<SiteRealtimeClient />
+				<main className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+					{bootstrapFailed ? (
+						<>
+							<p className="text-foreground text-sm font-medium">
+								We could not load your account role
+							</p>
+							<p className="text-muted-foreground max-w-sm text-sm">
+								The profile service timed out or was unreachable. Refreshing usually fixes this —
+								we will not assume you are a client.
+							</p>
+							<button
+								type="button"
+								className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-4 py-2 text-sm font-medium"
+								onClick={() => {
+									void profileQ.refetch()
+									void meQ.refetch()
+								}}
+							>
+								Try again
+							</button>
+						</>
+					) : (
+						<>
+							<div
+								className="border-muted-foreground/30 border-t-primary size-8 animate-spin rounded-full border-2"
+								aria-hidden
+							/>
+							<p className="text-muted-foreground text-sm">Loading your workspace…</p>
+						</>
+					)}
+				</main>
 			</div>
 		)
 	}

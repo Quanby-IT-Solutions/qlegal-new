@@ -17,11 +17,19 @@ function nestApiBase(): string {
 	return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 }
 
-const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 1_500 : 3_000
+/**
+ * Keep this generous and aligned with `loadDashboardProfile`: if bootstrap times out
+ * first, SiteNav used to paint Client Portal + "Apply as ENP" while `/profile/me`
+ * still returned ENP dashboard content on the same page.
+ */
+const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 10_000 : 12_000
 
 /**
  * Slim session read for authenticated layouts. Deduped per request via React.cache.
  * Does not run `/profile/me` side effects.
+ *
+ * Returns `null` on missing cookie, non-OK response, or timeout/network error.
+ * Callers must NOT treat `null` as role=`client`.
  */
 export const loadSessionBootstrap = cache(async (): Promise<SessionBootstrap | null> => {
 	const cookie = await getCookieHeader()

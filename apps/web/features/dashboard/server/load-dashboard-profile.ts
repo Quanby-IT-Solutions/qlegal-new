@@ -24,12 +24,15 @@ function nestApiBase(): string {
 	return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 }
 
-/** Fail fast in dev when Nest is overloaded instead of hanging the whole RSC tree. */
-const PROFILE_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 2_500 : 8_000
+/** Fail fast when Nest is overloaded instead of hanging the whole RSC tree. */
+const PROFILE_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 10_000 : 12_000
 
 /**
  * Loads the current user profile on the server (RSC) using the browser Cookie header.
  * Deduped per request via React.cache — site layout previously hit `/profile/me` 3×.
+ *
+ * Keep this timeout ≥ `loadSessionBootstrap` so a slow Nest cannot leave the shell on
+ * "client" while the dashboard page still receives a successful ENP `/profile/me`.
  */
 export const loadDashboardProfile = cache(async (): Promise<UserProfile | null> => {
 	const cookie = await getCookieHeader()
