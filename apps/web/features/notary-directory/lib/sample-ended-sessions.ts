@@ -81,6 +81,13 @@ export function buildSampleEndedAppointments(
 			enbSigningStatus: "completed",
 			expectedSessionSignerCount: 2,
 			sessionSignerRoles: ["enp", "principal"],
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt },
+				{ role: "principal", scheduledAt },
+			],
+			clientRecordingRequested: false,
+			enpRecordingRequested: false,
+			childAppointmentIds: [],
 			createdAt: now,
 			updatedAt: now,
 		} satisfies Appointment
