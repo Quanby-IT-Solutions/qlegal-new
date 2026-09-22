@@ -7,6 +7,8 @@ import { SalesPrefilledEnterpriseForm } from "./sales-prefilled-enterprise-form"
 const hooks = vi.hoisted(() => ({
 	useCreateEnterprisePrefilledFormDraftMutation: vi.fn(),
 	useCreateEnterprisePrefilledFormLinkMutation: vi.fn(),
+	useEnterprisePrefilledFormByConversationQuery: vi.fn(),
+	useEnterprisePrefilledFormByIdQuery: vi.fn(),
 	useEnterprisePrefilledFormBySalesLeadQuery: vi.fn(),
 	useRevokeEnterprisePrefilledFormLinkMutation: vi.fn(),
 	useUpdateEnterprisePrefilledFormDraftMutation: vi.fn(),
@@ -47,6 +49,8 @@ function preparedForm(overrides: Record<string, unknown> = {}) {
 	return {
 		id: "prepared_123",
 		salesLeadId: 42,
+		conversationId: null,
+		customerUserId: null,
 		values: completePreparedValues(),
 		editableFieldKeys: [],
 		status: "draft",
@@ -90,6 +94,18 @@ function arrange({
 		isError: false,
 		error: null,
 	})
+	hooks.useEnterprisePrefilledFormByConversationQuery.mockReturnValue({
+		data: null,
+		isPending: false,
+		isError: false,
+		error: null,
+	})
+	hooks.useEnterprisePrefilledFormByIdQuery.mockReturnValue({
+		data: null,
+		isPending: false,
+		isError: false,
+		error: null,
+	})
 	hooks.useCreateEnterprisePrefilledFormDraftMutation.mockReturnValue(createDraft)
 	hooks.useUpdateEnterprisePrefilledFormDraftMutation.mockReturnValue(updateDraft)
 	hooks.useCreateEnterprisePrefilledFormLinkMutation.mockReturnValue(createLink)
@@ -103,13 +119,22 @@ describe("SalesPrefilledEnterpriseForm", () => {
 		vi.clearAllMocks()
 	})
 
-	it("does not allow the locked signatory full name to be toggled customer-editable", () => {
+	it("does not allow the locked signatory full name to be toggled customer-editable", async () => {
 		arrange()
+
+		await userEvent.click(screen.getByRole("button", { name: "Authorized signatory" }))
 
 		const signatoryField = screen.getByTestId("enterprise-field-signatoryFullName")
 
 		expect(signatoryField).toHaveTextContent("Permanently locked")
-		expect(signatoryField).not.toHaveRole("checkbox", { name: /customer can edit/i })
+		expect(signatoryField).not.toHaveRole("checkbox", { name: /customer can't edit/i })
+	})
+
+	it("does not include applicant training schedule in the sales preparation steps", () => {
+		arrange()
+
+		expect(screen.queryByRole("button", { name: "Training" })).not.toBeInTheDocument()
+		expect(screen.queryByTestId("enterprise-field-trainingScheduleOption")).not.toBeInTheDocument()
 	})
 
 	it("renders a generated customer link only after create-link succeeds", async () => {
@@ -133,6 +158,7 @@ describe("SalesPrefilledEnterpriseForm", () => {
 
 		expect(screen.queryByDisplayValue(/token-123/)).not.toBeInTheDocument()
 
+		await userEvent.click(screen.getByRole("button", { name: "Customer link" }))
 		await userEvent.click(screen.getByRole("button", { name: /generate link/i }))
 
 		expect(createLink.mutateAsync).toHaveBeenCalledWith({ id: "prepared_123" })
@@ -151,16 +177,17 @@ describe("SalesPrefilledEnterpriseForm", () => {
 			}),
 		})
 
+		await userEvent.click(screen.getByRole("button", { name: "Customer link" }))
 		await userEvent.click(screen.getByRole("button", { name: /generate link/i }))
 
 		expect(createLink.mutateAsync).not.toHaveBeenCalled()
 		expect(screen.getByRole("alert")).toHaveTextContent(
-			/fill these locked required fields or mark them customer-editable/i
+			/fill these locked required fields or uncheck "Customer can't edit" on them/i
 		)
 		expect(screen.getByRole("alert")).toHaveTextContent(/registered corporate name/i)
 	})
 
-	it("disables revoke when the latest link is not active", () => {
+	it("hides revoke when the latest link is not active", async () => {
 		arrange({
 			form: preparedForm({
 				status: "sent",
@@ -180,7 +207,9 @@ describe("SalesPrefilledEnterpriseForm", () => {
 			}),
 		})
 
-		expect(screen.getByRole("button", { name: /revoke link/i })).toBeDisabled()
+		await userEvent.click(screen.getByRole("button", { name: "Customer link" }))
+
+		expect(screen.queryByRole("button", { name: /revoke link/i })).not.toBeInTheDocument()
 		expect(screen.getByText(/revoked/i)).toBeInTheDocument()
 	})
 
@@ -199,5 +228,19 @@ describe("SalesPrefilledEnterpriseForm", () => {
 			expect(screen.getByText("Draft validation failed")).toBeInTheDocument()
 		})
 		expect(companyInput).toHaveValue("Acme Legal Holdings")
+		expect(screen.queryByText(/while the customer cannot edit/i)).not.toBeInTheDocument()
+	})
+
+	it("blocks saving invalid enterprise field values before calling the API", async () => {
+		const updateDraft = mutation({ mutateAsync: vi.fn() })
+		arrange({ updateDraft })
+
+		fireEvent.change(screen.getByLabelText(/^TIN$/i), { target: { value: "123" } })
+		expect(screen.getByText(/enter a valid tin/i)).toBeInTheDocument()
+
+		await userEvent.click(screen.getByRole("button", { name: /save draft/i }))
+
+		expect(updateDraft.mutateAsync).not.toHaveBeenCalled()
+		expect(screen.getByText(/enter a valid tin/i)).toBeInTheDocument()
 	})
 })

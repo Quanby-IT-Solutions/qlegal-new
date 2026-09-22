@@ -478,6 +478,7 @@ export type {
 	AdminMarkTicketViewedInput,
 	AdminPartnerOrder,
 	AdminEnpPartnerApplication,
+	AdminPreparedEnterpriseFormSummary,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminScSyncStatus,

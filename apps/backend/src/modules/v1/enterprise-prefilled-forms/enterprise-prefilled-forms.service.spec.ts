@@ -3,6 +3,7 @@ import {
 	ConflictException,
 	GoneException,
 	InternalServerErrorException,
+	Logger,
 	NotFoundException,
 } from "@nestjs/common"
 import { createHash } from "node:crypto"
@@ -23,11 +24,13 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
+		delete: jest.fn(),
 		transaction: jest.fn(),
 	},
 }))
 
 jest.mock("@/config/env.config", () => ({
+	enterprisePreparedFormLinkTtlMs: () => 2 * 60 * 60 * 1000,
 	publicAppUrl: () => "https://app.example.test",
 }))
 
@@ -236,6 +239,119 @@ describe("EnterprisePrefilledFormsService", () => {
 		).rejects.toBeInstanceOf(ConflictException)
 	})
 
+	it("maps invalid prepared field values to a bad request instead of a raw validation error", async () => {
+		await expect(
+			service.createDraft(
+				{
+					values: { tin: "123" },
+					editableFieldKeys: [],
+				},
+				"sales-user"
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+
+		expect(db.insert).not.toHaveBeenCalled()
+	})
+
+	it("creates a draft from a QChat conversation and stores the peer as customer", async () => {
+		selectRows([
+			{
+				id: "conversation-1",
+				lowUserId: "customer-user",
+				highUserId: "sales-user",
+			},
+		])
+		selectRows([])
+		;(db.insert as jest.Mock).mockReturnValue({
+			values: jest.fn().mockReturnValue({
+				returning: jest.fn().mockResolvedValue([
+					{
+						id: "form-1",
+						salesLeadId: null,
+						conversationId: "conversation-1",
+						customerUserId: "customer-user",
+						valuesJson: { registeredCorporateName: "Acme, Inc." },
+						editableFieldKeysJson: [],
+						status: "draft",
+						submittedApplicationId: null,
+						createdByUserId: "sales-user",
+						updatedByUserId: "sales-user",
+						submittedAt: null,
+						createdAt: new Date("2026-09-21T00:00:00.000Z"),
+						updatedAt: new Date("2026-09-21T00:00:00.000Z"),
+					},
+				]),
+			}),
+		})
+
+		const result = await service.createDraft(
+			{
+				conversationId: "conversation-1",
+				values: { registeredCorporateName: "Acme, Inc." },
+				editableFieldKeys: [],
+			},
+			"sales-user"
+		)
+
+		expect(result).toEqual(
+			expect.objectContaining({
+				salesLeadId: null,
+				conversationId: "conversation-1",
+				customerUserId: "customer-user",
+				status: "draft",
+			})
+		)
+	})
+
+	it("creates a standalone draft without lead or QChat context", async () => {
+		const values = jest.fn().mockReturnValue({
+			returning: jest.fn().mockResolvedValue([
+				{
+					id: "form-standalone",
+					salesLeadId: null,
+					conversationId: null,
+					customerUserId: null,
+					valuesJson: { registeredCorporateName: "Acme, Inc." },
+					editableFieldKeysJson: [],
+					status: "draft",
+					submittedApplicationId: null,
+					createdByUserId: "sales-user",
+					updatedByUserId: "sales-user",
+					submittedAt: null,
+					createdAt: new Date("2026-09-21T00:00:00.000Z"),
+					updatedAt: new Date("2026-09-21T00:00:00.000Z"),
+				},
+			]),
+		})
+		;(db.insert as jest.Mock).mockReturnValue({ values })
+
+		const result = await service.createDraft(
+			{
+				values: { registeredCorporateName: "Acme, Inc." },
+				editableFieldKeys: [],
+			},
+			"sales-user"
+		)
+
+		expect(values).toHaveBeenCalledWith(
+			expect.objectContaining({
+				salesLeadId: null,
+				conversationId: null,
+				customerUserId: null,
+				createdByUserId: "sales-user",
+				updatedByUserId: "sales-user",
+			})
+		)
+		expect(result).toEqual(
+			expect.objectContaining({
+				salesLeadId: null,
+				conversationId: null,
+				customerUserId: null,
+				status: "draft",
+			})
+		)
+	})
+
 	it("never accepts signatoryFullName as customer-editable", async () => {
 		await expect(
 			service.updateDraft(
@@ -245,7 +361,70 @@ describe("EnterprisePrefilledFormsService", () => {
 		).rejects.toBeInstanceOf(BadRequestException)
 	})
 
+	it("rejects editing a sent prepared form while a customer link is still pending", async () => {
+		const now = new Date()
+		selectRows([
+			{
+				id: "form-1",
+				status: "sent",
+				salesLeadId: 42,
+				valuesJson: createCompletePreparedValues(),
+				editableFieldKeysJson: [],
+			},
+		])
+		selectRows([{ id: "link-1", expiresAt: new Date(now.getTime() + 60_000) }])
+
+		await expect(
+			service.updateDraft(
+				{ id: "form-1", values: { primaryObjective: "Changed after link" } },
+				"sales-user"
+			)
+		).rejects.toBeInstanceOf(ConflictException)
+		expect(db.update).not.toHaveBeenCalled()
+	})
+
+	it("deletes a draft prepared enterprise form", async () => {
+		selectRows([
+			{
+				id: "form-1",
+				status: "draft",
+				salesLeadId: null,
+				conversationId: null,
+			},
+		])
+		const returning = jest.fn().mockResolvedValue([{ id: "form-1" }])
+		const where = jest.fn().mockReturnValue({ returning })
+		;(db.delete as jest.Mock).mockReturnValue({ where })
+		;(db.insert as jest.Mock).mockReturnValue({
+			values: jest.fn().mockResolvedValue(undefined),
+		})
+
+		await expect(service.deleteDraft({ id: "form-1" }, "sales-user")).resolves.toEqual({
+			ok: true,
+			id: "form-1",
+		})
+		expect(db.delete).toHaveBeenCalledTimes(1)
+	})
+
+	it("rejects deleting a non-draft prepared enterprise form", async () => {
+		selectRows([
+			{
+				id: "form-1",
+				status: "sent",
+				salesLeadId: null,
+				conversationId: null,
+			},
+		])
+
+		await expect(service.deleteDraft({ id: "form-1" }, "sales-user")).rejects.toBeInstanceOf(
+			ConflictException
+		)
+		expect(db.delete).not.toHaveBeenCalled()
+	})
+
 	it("looks up public links by the SHA-256 token hash and returns no internal link data", async () => {
+		const logSpy = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined)
+		const warnSpy = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
 		const token = "customer-token-123"
 		const tokenHash = createHash("sha256").update(token).digest("hex")
 		const now = new Date()
@@ -284,6 +463,15 @@ describe("EnterprisePrefilledFormsService", () => {
 		expect(result).not.toHaveProperty("preparedFormId")
 		expect(db.select).toHaveBeenCalled()
 		expect(tokenHash).toHaveLength(64)
+		const logs = logSpy.mock.calls.flat().join("\n")
+		expect(logs).toContain("enterprise_prepared_form.link_resolved")
+		expect(logs).toContain("form-1")
+		expect(logs).toContain("link-1")
+		expect(logs).not.toContain(token)
+		expect(logs).not.toContain("Ada Signatory")
+		expect(logs).not.toContain("Example Corp")
+		logSpy.mockRestore()
+		warnSpy.mockRestore()
 	})
 
 	it("reports expired public links without treating them as valid", async () => {
@@ -312,22 +500,30 @@ describe("EnterprisePrefilledFormsService", () => {
 	})
 
 	it("revokes every pending link before issuing a replacement token", async () => {
+		const auditValues = jest.fn().mockResolvedValue(undefined)
+		;(db.insert as jest.Mock).mockReturnValue({ values: auditValues })
 		const now = new Date()
-		const tx = {
-			select: jest.fn().mockReturnValue({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([
-							{
-								id: "form-1",
-								status: "draft",
-								valuesJson: createCompletePreparedValues(),
-								editableFieldKeysJson: [],
-							},
-						]),
-					}),
+		const formSelect = {
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({
+					limit: jest.fn().mockResolvedValue([
+						{
+							id: "form-1",
+							status: "draft",
+							valuesJson: createCompletePreparedValues(),
+							editableFieldKeysJson: [],
+						},
+					]),
 				}),
 			}),
+		}
+		const linksSelect = {
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockResolvedValue([{ id: "old-link", preparedFormId: "form-1" }]),
+			}),
+		}
+		const tx = {
+			select: jest.fn().mockReturnValueOnce(formSelect).mockReturnValueOnce(linksSelect),
 			update: jest.fn().mockReturnValue({
 				set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
 			}),
@@ -358,6 +554,77 @@ describe("EnterprisePrefilledFormsService", () => {
 		const inserted = tx.insert.mock.results[0]?.value.values.mock.calls[0]?.[0]
 		expect(inserted.tokenHash).toHaveLength(64)
 		expect(inserted.token).toBeUndefined()
+		expect(inserted.expiresAt.getTime()).toBeGreaterThanOrEqual(
+			now.getTime() + 2 * 60 * 60 * 1000 - 1000
+		)
+		expect(inserted.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 2 * 60 * 60 * 1000 + 1000)
+		expect(auditValues).toHaveBeenCalledWith(
+			expect.objectContaining({
+				actorUserId: "sales-user",
+				eventType: "enterprise_prepared_form.link_revoked",
+				targetId: "old-link",
+				payload: expect.objectContaining({
+					preparedFormId: "form-1",
+					linkId: "old-link",
+					status: "revoked",
+					reason: "replacement_generated",
+				}),
+			})
+		)
+		expect(auditValues).toHaveBeenCalledWith(
+			expect.objectContaining({
+				actorUserId: "sales-user",
+				eventType: "enterprise_prepared_form.link_generated",
+				targetId: "new-link",
+				payload: expect.objectContaining({
+					preparedFormId: "form-1",
+					linkId: "new-link",
+					status: "active",
+				}),
+			})
+		)
+		expect(JSON.stringify(auditValues.mock.calls)).not.toContain(result.url.split("/").pop())
+	})
+
+	it("records the actor that explicitly revokes a customer link", async () => {
+		const now = new Date()
+		const auditValues = jest.fn().mockResolvedValue(undefined)
+		const updateWhere = jest.fn().mockResolvedValue(undefined)
+		selectRows([
+			{
+				id: "link-1",
+				preparedFormId: "form-1",
+				expiresAt: new Date(now.getTime() + 60_000),
+				revokedAt: null,
+				lastOpenedAt: null,
+				submittedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			},
+		])
+		;(db.update as jest.Mock).mockReturnValue({
+			set: jest.fn().mockReturnValue({ where: updateWhere }),
+		})
+		;(db.insert as jest.Mock).mockReturnValue({ values: auditValues })
+
+		await expect(
+			service.revokeLink({ id: "form-1", linkId: "link-1" }, "sales-user")
+		).resolves.toEqual({
+			ok: true,
+			link: expect.objectContaining({ id: "link-1", status: "revoked" }),
+		})
+		expect(auditValues).toHaveBeenCalledWith(
+			expect.objectContaining({
+				actorUserId: "sales-user",
+				eventType: "enterprise_prepared_form.link_revoked",
+				targetId: "link-1",
+				payload: expect.objectContaining({
+					preparedFormId: "form-1",
+					linkId: "link-1",
+					status: "revoked",
+				}),
+			})
+		)
 	})
 
 	it("rejects link activation until locked required values are complete or editable", async () => {
@@ -384,6 +651,68 @@ describe("EnterprisePrefilledFormsService", () => {
 			BadRequestException
 		)
 		expect(tx.update).not.toHaveBeenCalled()
+	})
+
+	it("allows link activation without sales-prepared training fields", async () => {
+		const now = new Date()
+		const valuesJson = createCompletePreparedValues()
+		delete (valuesJson as Record<string, unknown>).trainingScheduleOption
+		delete (valuesJson as Record<string, unknown>).standardSlotTuesday
+		delete (valuesJson as Record<string, unknown>).standardSlotThursday
+		delete (valuesJson as Record<string, unknown>).standardSlotSaturday
+		delete (valuesJson as Record<string, unknown>).customSchedule1
+		delete (valuesJson as Record<string, unknown>).customSchedule2
+		delete (valuesJson as Record<string, unknown>).customSchedule3
+		delete (valuesJson as Record<string, unknown>).approximateAttendees
+
+		const formSelect = {
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({
+					limit: jest.fn().mockResolvedValue([
+						{
+							id: "form-1",
+							status: "draft",
+							valuesJson,
+							editableFieldKeysJson: [],
+						},
+					]),
+				}),
+			}),
+		}
+		const linksSelect = {
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockResolvedValue([]),
+			}),
+		}
+		const tx = {
+			select: jest.fn().mockReturnValueOnce(formSelect).mockReturnValueOnce(linksSelect),
+			update: jest.fn().mockReturnValue({
+				set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+			}),
+			insert: jest.fn().mockReturnValue({
+				values: jest.fn().mockReturnValue({
+					returning: jest.fn().mockResolvedValue([
+						{
+							id: "new-link",
+							preparedFormId: "form-1",
+							expiresAt: new Date(now.getTime() + 60_000),
+							revokedAt: null,
+							lastOpenedAt: null,
+							submittedAt: null,
+							createdAt: now,
+							updatedAt: now,
+						},
+					]),
+				}),
+			}),
+		}
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(service.createLink({ id: "form-1" }, "sales-user")).resolves.toEqual(
+			expect.objectContaining({
+				url: expect.stringMatching(/^https:\/\/app\.example\.test\/enterprise\/application\//),
+			})
+		)
 	})
 
 	it("binds a token-authorized PDF upload to the resolved prepared form and returns safe metadata", async () => {
@@ -461,6 +790,9 @@ describe("EnterprisePrefilledFormsService", () => {
 
 	it("rejects marker-wrapped arbitrary bytes uploaded as a PDF", async () => {
 		const content = Buffer.from("%PDF-1.4\nnot actually a parseable pdf\n%%EOF")
+		const { tx } = createUploadTransaction()
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
 		await expect(
 			service.uploadDocument({
 				token: "customer-token-123",
@@ -471,11 +803,12 @@ describe("EnterprisePrefilledFormsService", () => {
 				fileBase64: content.toString("base64"),
 			})
 		).rejects.toBeInstanceOf(BadRequestException)
-		expect(db.transaction).not.toHaveBeenCalled()
+		expect(tx.insert).not.toHaveBeenCalled()
+		expect(tx.update).not.toHaveBeenCalled()
 	})
 
 	it("converts a valid prepared submission without creating another sales lead", async () => {
-		const now = new Date("2026-09-21T12:00:00.000Z")
+		const now = new Date()
 		const valuesJson = createCompletePreparedValues()
 		const tx = {
 			select: jest.fn(),
@@ -534,9 +867,6 @@ describe("EnterprisePrefilledFormsService", () => {
 				},
 			} as never)
 		).resolves.toEqual({
-			preparedFormId: "form-1",
-			enterpriseApplicationId: "app-1",
-			salesLeadId: 42,
 			status: "submitted",
 		})
 
@@ -622,6 +952,8 @@ describe("EnterprisePrefilledFormsService", () => {
 	})
 
 	it("rejects a tampered locked business field without mutation", async () => {
+		const logSpy = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined)
+		const warnSpy = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
 		const { tx } = createSubmissionTransaction()
 		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
 
@@ -630,6 +962,17 @@ describe("EnterprisePrefilledFormsService", () => {
 		).rejects.toBeInstanceOf(BadRequestException)
 		expect(tx.insert).not.toHaveBeenCalled()
 		expect(tx.update).not.toHaveBeenCalled()
+		const logs = logSpy.mock.calls.flat().join("\n")
+		expect(logs).toContain("enterprise_prepared_form.submit_rejected")
+		expect(logs).toContain("bad_request")
+		expect(logs).toContain("form-1")
+		expect(logs).toContain("link-1")
+		expect(logs).toContain("42")
+		expect(logs).not.toContain("customer-token-123")
+		expect(logs).not.toContain("Mallory Impostor")
+		expect(logs).not.toContain("President")
+		logSpy.mockRestore()
+		warnSpy.mockRestore()
 	})
 
 	it("rejects unknown customer fields without mutation", async () => {
@@ -670,12 +1013,22 @@ describe("EnterprisePrefilledFormsService", () => {
 		["revoked", { revokedAt: new Date() }, NotFoundException],
 		["already submitted", { submittedAt: new Date() }, GoneException],
 	])("rejects a %s token without creating an application", async (_state, resolved, error) => {
+		const logSpy = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined)
+		const warnSpy = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
 		const { tx } = createSubmissionTransaction({ resolved })
 		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
 
 		await expect(service.submit(createSubmitInput())).rejects.toBeInstanceOf(error)
 		expect(tx.insert).not.toHaveBeenCalled()
 		expect(tx.update).not.toHaveBeenCalled()
+		const logs = logSpy.mock.calls.flat().join("\n")
+		expect(logs).toContain("enterprise_prepared_form.submit_rejected")
+		expect(logs).toContain("form-1")
+		expect(logs).toContain("link-1")
+		expect(logs).toContain("42")
+		expect(logs).not.toContain("customer-token-123")
+		logSpy.mockRestore()
+		warnSpy.mockRestore()
 	})
 
 	it("rolls back lifecycle updates when final application creation fails", async () => {

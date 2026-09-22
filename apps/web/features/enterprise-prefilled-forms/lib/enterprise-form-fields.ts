@@ -31,7 +31,6 @@ const REQUIRED_PREPARED_FIELD_KEYS = [
 	"tin",
 	"taxRegistrationType",
 	"registeredHeadOfficeAddress",
-	"whitelistedEmailDomains",
 	"signatoryFullName",
 	"signatoryCorporateTitle",
 	"signatoryEmail",
@@ -45,8 +44,6 @@ const REQUIRED_PREPARED_FIELD_KEYS = [
 	"estimatedMonthlyVolume",
 	"deploymentMethods",
 	"inHouseLegalTeamStatus",
-	"trainingScheduleOption",
-	"approximateAttendees",
 ] as const satisfies readonly EnterprisePreparedFieldKey[]
 
 export const ENTERPRISE_PREPARED_FORM_FIELDS: readonly EnterprisePreparedFormField[] = [
@@ -101,8 +98,7 @@ export const ENTERPRISE_PREPARED_FORM_FIELDS: readonly EnterprisePreparedFormFie
 		key: "whitelistedEmailDomains",
 		label: "Whitelisted email domains",
 		group: "Company",
-		input: "textarea",
-		description: "Separate domains with commas, spaces, or new lines.",
+		input: "text",
 		customerEditable: true,
 	},
 	{
@@ -110,7 +106,6 @@ export const ENTERPRISE_PREPARED_FORM_FIELDS: readonly EnterprisePreparedFormFie
 		label: "Signatory full name",
 		group: "Authorized signatory",
 		input: "text",
-		description: "Comes from authorized-signatory documentation.",
 		customerEditable: false,
 		permanentlyLocked: true,
 	},
@@ -314,14 +309,29 @@ export const ENTERPRISE_PREPARED_FORM_GROUPS = [
 	"Training",
 ] as const
 
+export const ENTERPRISE_SALES_PREPARED_FORM_GROUPS = [
+	"Company",
+	"Authorized signatory",
+	"Company administrator",
+	"Scope",
+] as const satisfies readonly (typeof ENTERPRISE_PREPARED_FORM_GROUPS)[number][]
+
+/** All fields the customer may edit unless sales explicitly locks them. */
 export function defaultEditablePreparedEnterpriseFields(): EnterprisePreparedEditableFieldKey[] {
-	return []
+	return ENTERPRISE_PREPARED_FORM_FIELDS.filter(
+		(field): field is EnterprisePreparedFormField & { key: EnterprisePreparedEditableFieldKey } =>
+			field.customerEditable && isEnterprisePreparedEditableField(field.key)
+	).map(field => field.key)
 }
 
 export function isEnterprisePreparedEditableField(
 	key: EnterprisePreparedFieldKey
 ): key is EnterprisePreparedEditableFieldKey {
 	return key !== "signatoryFullName"
+}
+
+export function isEnterprisePreparedFieldRequired(key: EnterprisePreparedFieldKey): boolean {
+	return REQUIRED_PREPARED_FIELD_KEYS.includes(key as (typeof REQUIRED_PREPARED_FIELD_KEYS)[number])
 }
 
 export function missingLockedRequiredPreparedEnterpriseFields(

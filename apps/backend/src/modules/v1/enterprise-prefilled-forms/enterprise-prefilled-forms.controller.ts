@@ -37,6 +37,15 @@ export class EnterprisePrefilledFormsController {
 		)
 	}
 
+	@Implement(v1.enterprisePrefilledForms.getByConversation)
+	async getByConversation(@Session() session: UserSession) {
+		return implement(v1.enterprisePrefilledForms.getByConversation).handler(({ input }) =>
+			runOrpcHandler(() =>
+				this.service.getByConversation(input.conversationId, requireActorId(session))
+			)
+		)
+	}
+
 	@Implement(v1.enterprisePrefilledForms.createDraft)
 	async createDraft(@Session() session: UserSession) {
 		return implement(v1.enterprisePrefilledForms.createDraft).handler(({ input }) =>
@@ -44,10 +53,38 @@ export class EnterprisePrefilledFormsController {
 		)
 	}
 
+	@Implement(v1.enterprisePrefilledForms.createDraftForConversation)
+	async createDraftForConversation(@Session() session: UserSession) {
+		return implement(v1.enterprisePrefilledForms.createDraftForConversation).handler(({ input }) =>
+			runOrpcHandler(() => this.service.createDraft(input, requireActorId(session)))
+		)
+	}
+
+	@Implement(v1.enterprisePrefilledForms.createStandaloneDraft)
+	async createStandaloneDraft(@Session() session: UserSession) {
+		return implement(v1.enterprisePrefilledForms.createStandaloneDraft).handler(({ input }) =>
+			runOrpcHandler(() => this.service.createDraft(input, requireActorId(session)))
+		)
+	}
+
+	@Implement(v1.enterprisePrefilledForms.getById)
+	async getById() {
+		return implement(v1.enterprisePrefilledForms.getById).handler(({ input }) =>
+			runOrpcHandler(() => this.service.getById(input.id))
+		)
+	}
+
 	@Implement(v1.enterprisePrefilledForms.updateDraft)
 	async updateDraft(@Session() session: UserSession) {
 		return implement(v1.enterprisePrefilledForms.updateDraft).handler(({ input }) =>
 			runOrpcHandler(() => this.service.updateDraft(input, requireActorId(session)))
+		)
+	}
+
+	@Implement(v1.enterprisePrefilledForms.deleteDraft)
+	async deleteDraft(@Session() session: UserSession) {
+		return implement(v1.enterprisePrefilledForms.deleteDraft).handler(({ input }) =>
+			runOrpcHandler(() => this.service.deleteDraft(input, requireActorId(session)))
 		)
 	}
 
@@ -59,9 +96,9 @@ export class EnterprisePrefilledFormsController {
 	}
 
 	@Implement(v1.enterprisePrefilledForms.revokeLink)
-	async revokeLink() {
+	async revokeLink(@Session() session: UserSession) {
 		return implement(v1.enterprisePrefilledForms.revokeLink).handler(({ input }) =>
-			runOrpcHandler(() => this.service.revokeLink(input))
+			runOrpcHandler(() => this.service.revokeLink(input, requireActorId(session)))
 		)
 	}
 }
@@ -100,8 +137,8 @@ export class PublicEnterprisePrefilledFormsController {
 	private async withPublicRateLimit<T>(token: string, req: Request, action: () => Promise<T>) {
 		const ip = getClientIp(req)
 		await this.rateLimit.check(`enterprise-prepared:${hashPreparedEnterpriseToken(token)}:${ip}`, {
-			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
-			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			limit: env.ENTERPRISE_PREPARED_FORM_RATE_LIMIT_MAX,
+			windowMs: env.ENTERPRISE_PREPARED_FORM_RATE_LIMIT_WINDOW_MS,
 			message: "Too many prepared form requests. Try again later.",
 		})
 		return runOrpcHandler(action)

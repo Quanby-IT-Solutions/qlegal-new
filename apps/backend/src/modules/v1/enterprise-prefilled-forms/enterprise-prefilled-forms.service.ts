@@ -1,15 +1,18 @@
 import {
 	BadRequestException,
 	ConflictException,
+	ForbiddenException,
 	GoneException,
 	Injectable,
 	InternalServerErrorException,
+	Logger,
 	NotFoundException,
 } from "@nestjs/common"
 import { createHash, randomBytes } from "node:crypto"
 import { inflateSync } from "node:zlib"
 import { and, eq, inArray, isNull } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
+import { ZodError } from "zod"
 
 import {
 	CreateEnterpriseApplicationSchema,
@@ -19,6 +22,8 @@ import {
 	type CreateEnterpriseApplicationInput,
 } from "@repo/contracts"
 import {
+	auditEvents,
+	dmConversations,
 	enterpriseApplicationDocuments,
 	enterpriseApplications,
 	salesLeads,
@@ -28,7 +33,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
-import { publicAppUrl } from "@/config/env.config"
+import { enterprisePreparedFormLinkTtlMs, publicAppUrl } from "@/config/env.config"
 
 import {
 	EnterpriseFormFieldValidationError,
@@ -37,7 +42,6 @@ import {
 	validateEditableFieldKeys,
 } from "./lib/enterprise-form-fields"
 
-const LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
 const MAX_SIGNATURE_BYTES = 512 * 1024
 const INVALID_LINK_MESSAGE = "Prepared form link not found"
@@ -49,7 +53,10 @@ export function hashPreparedEnterpriseToken(token: string): string {
 	return createHash("sha256").update(token).digest("hex")
 }
 
-type CreateDraftInput = V1Inputs["enterprisePrefilledForms"]["createDraft"]
+type CreateDraftInput =
+	| V1Inputs["enterprisePrefilledForms"]["createDraft"]
+	| V1Inputs["enterprisePrefilledForms"]["createDraftForConversation"]
+	| V1Inputs["enterprisePrefilledForms"]["createStandaloneDraft"]
 type UpdateDraftInput = V1Inputs["enterprisePrefilledForms"]["updateDraft"]
 type PublicDocumentUploadInput = V1Inputs["enterprisePrefilledForms"]["uploadDocument"]
 type PublicSubmitInput = V1Inputs["enterprisePrefilledForms"]["submit"]
@@ -61,6 +68,29 @@ type PublicPreparedEnterpriseResolve = V1Outputs["enterprisePrefilledForms"]["re
 type PublicPreparedEnterpriseDocumentUploadResult =
 	V1Outputs["enterprisePrefilledForms"]["uploadDocument"]
 type CreatePreparedEnterpriseLinkResult = V1Outputs["enterprisePrefilledForms"]["createLink"]
+
+type PreparedFormAuditEventType =
+	| "enterprise_prepared_form.draft_created"
+	| "enterprise_prepared_form.draft_updated"
+	| "enterprise_prepared_form.draft_deleted"
+	| "enterprise_prepared_form.link_generated"
+	| "enterprise_prepared_form.link_revoked"
+	| "enterprise_prepared_form.link_resolved"
+	| "enterprise_prepared_form.submit_rejected"
+	| "enterprise_prepared_form.submit_completed"
+
+class PreparedFormSubmitRejection extends Error {
+	constructor(
+		readonly cause: unknown,
+		readonly audit: {
+			preparedFormId: string
+			linkId: string
+			salesLeadId: number | null
+		}
+	) {
+		super("Prepared form submission rejected")
+	}
+}
 
 type LinkRow = {
 	id: string
@@ -106,6 +136,8 @@ function crc32(content: Buffer): number {
 
 @Injectable()
 export class EnterprisePrefilledFormsService {
+	private readonly logger = new Logger(EnterprisePrefilledFormsService.name)
+
 	async getBySalesLead(salesLeadId: number): Promise<PreparedEnterpriseFormManagement | null> {
 		const [form] = await db
 			.select()
@@ -116,37 +148,63 @@ export class EnterprisePrefilledFormsService {
 		return this.toManagementForm(form)
 	}
 
+	async getByConversation(
+		conversationId: string,
+		actorId: string
+	): Promise<PreparedEnterpriseFormManagement | null> {
+		await this.resolveAuthorizedConversation(conversationId, actorId)
+		const [form] = await db
+			.select()
+			.from(salesPreparedEnterpriseForms)
+			.where(eq(salesPreparedEnterpriseForms.conversationId, conversationId))
+			.limit(1)
+		if (!form) return null
+		return this.toManagementForm(form)
+	}
+
+	async getById(id: string): Promise<PreparedEnterpriseFormManagement> {
+		const [form] = await db
+			.select()
+			.from(salesPreparedEnterpriseForms)
+			.where(eq(salesPreparedEnterpriseForms.id, id))
+			.limit(1)
+		if (!form) throw new NotFoundException("Prepared enterprise form not found")
+		return this.toManagementForm(form)
+	}
+
 	async createDraft(
 		input: CreateDraftInput,
 		actorId: string
 	): Promise<PreparedEnterpriseFormManagement> {
-		const salesLeadId = Number(input.salesLeadId)
 		const normalized = this.normalizeValues(input.values ?? {})
 		const editableFieldKeys = this.validateEditableKeys(input.editableFieldKeys ?? [])
 
-		const [lead] = await db
-			.select({ id: salesLeads.id })
-			.from(salesLeads)
-			.where(eq(salesLeads.id, salesLeadId))
-			.limit(1)
-		if (!lead) throw new NotFoundException("Sales lead not found")
-
-		const [existing] = await db
-			.select({ id: salesPreparedEnterpriseForms.id })
-			.from(salesPreparedEnterpriseForms)
-			.where(eq(salesPreparedEnterpriseForms.salesLeadId, salesLeadId))
-			.limit(1)
-		if (existing)
-			throw new ConflictException("A prepared enterprise form already exists for this sales lead")
+		const context =
+			"conversationId" in input
+				? await this.resolveConversationContext(input.conversationId, actorId)
+				: "salesLeadId" in input
+					? await this.resolveSalesLeadContext(Number(input.salesLeadId))
+					: this.resolveStandaloneContext()
 
 		const [form] = await this.insertDraft({
-			salesLeadId,
+			salesLeadId: context.salesLeadId,
+			conversationId: context.conversationId,
+			customerUserId: context.customerUserId,
 			valuesJson: normalized,
 			editableFieldKeysJson: editableFieldKeys,
 			createdByUserId: actorId,
 			updatedByUserId: actorId,
 		})
 		if (!form) throw new InternalServerErrorException("Prepared enterprise form creation failed")
+		await this.recordAuditEvent({
+			eventType: "enterprise_prepared_form.draft_created",
+			actorUserId: actorId,
+			targetId: form.id,
+			preparedFormId: form.id,
+			salesLeadId: form.salesLeadId,
+			conversationId: form.conversationId,
+			status: form.status,
+		})
 		return this.toManagementForm(form, [])
 	}
 
@@ -170,6 +228,22 @@ export class EnterprisePrefilledFormsService {
 		if (existing.status === "submitted") {
 			throw new ConflictException("Submitted prepared enterprise forms cannot be edited")
 		}
+		const [pendingLink] = await db
+			.select({ id: salesPreparedEnterpriseLinks.id })
+			.from(salesPreparedEnterpriseLinks)
+			.where(
+				and(
+					eq(salesPreparedEnterpriseLinks.preparedFormId, input.id),
+					isNull(salesPreparedEnterpriseLinks.revokedAt),
+					isNull(salesPreparedEnterpriseLinks.submittedAt)
+				)
+			)
+			.limit(1)
+		if (pendingLink) {
+			throw new ConflictException(
+				"Revoke the active customer link before editing this prepared form"
+			)
+		}
 
 		const [form] = await db
 			.update(salesPreparedEnterpriseForms)
@@ -182,7 +256,55 @@ export class EnterprisePrefilledFormsService {
 			.where(eq(salesPreparedEnterpriseForms.id, input.id))
 			.returning()
 		if (!form) throw new NotFoundException("Prepared enterprise form not found")
+		await this.recordAuditEvent({
+			eventType: "enterprise_prepared_form.draft_updated",
+			actorUserId: actorId,
+			targetId: form.id,
+			preparedFormId: form.id,
+			salesLeadId: form.salesLeadId,
+			conversationId: form.conversationId,
+			status: form.status,
+		})
 		return this.toManagementForm(form)
+	}
+
+	async deleteDraft(input: { id: string }, actorId: string): Promise<{ ok: true; id: string }> {
+		const [existing] = await db
+			.select({
+				id: salesPreparedEnterpriseForms.id,
+				status: salesPreparedEnterpriseForms.status,
+				salesLeadId: salesPreparedEnterpriseForms.salesLeadId,
+				conversationId: salesPreparedEnterpriseForms.conversationId,
+			})
+			.from(salesPreparedEnterpriseForms)
+			.where(eq(salesPreparedEnterpriseForms.id, input.id))
+			.limit(1)
+		if (!existing) throw new NotFoundException("Prepared enterprise form not found")
+		if (existing.status !== "draft") {
+			throw new ConflictException("Only draft prepared enterprise forms can be deleted")
+		}
+
+		const [deleted] = await db
+			.delete(salesPreparedEnterpriseForms)
+			.where(
+				and(
+					eq(salesPreparedEnterpriseForms.id, input.id),
+					eq(salesPreparedEnterpriseForms.status, "draft")
+				)
+			)
+			.returning({ id: salesPreparedEnterpriseForms.id })
+		if (!deleted) throw new ConflictException("Only draft prepared enterprise forms can be deleted")
+
+		await this.recordAuditEvent({
+			eventType: "enterprise_prepared_form.draft_deleted",
+			actorUserId: actorId,
+			targetId: deleted.id,
+			preparedFormId: deleted.id,
+			salesLeadId: existing.salesLeadId,
+			conversationId: existing.conversationId,
+			status: "draft",
+		})
+		return { ok: true, id: deleted.id }
 	}
 
 	async createLink(
@@ -192,9 +314,9 @@ export class EnterprisePrefilledFormsService {
 		const token = randomBytes(32).toString("base64url")
 		const tokenHash = this.hashToken(token)
 		const now = new Date()
-		const expiresAt = new Date(now.getTime() + LINK_TTL_MS)
+		const expiresAt = new Date(now.getTime() + enterprisePreparedFormLinkTtlMs())
 
-		const link = await db.transaction(async tx => {
+		const result = await db.transaction(async tx => {
 			const [form] = await tx
 				.select({
 					id: salesPreparedEnterpriseForms.id,
@@ -210,6 +332,20 @@ export class EnterprisePrefilledFormsService {
 				throw new ConflictException("Submitted prepared enterprise forms cannot receive a link")
 			}
 			this.assertCanActivateLink(form.valuesJson, form.editableFieldKeysJson)
+
+			const linksToRevoke = await tx
+				.select({
+					id: salesPreparedEnterpriseLinks.id,
+					preparedFormId: salesPreparedEnterpriseLinks.preparedFormId,
+				})
+				.from(salesPreparedEnterpriseLinks)
+				.where(
+					and(
+						eq(salesPreparedEnterpriseLinks.preparedFormId, form.id),
+						isNull(salesPreparedEnterpriseLinks.revokedAt),
+						isNull(salesPreparedEnterpriseLinks.submittedAt)
+					)
+				)
 
 			// Revoke every pending link, including expired rows which still occupy the partial unique index.
 			await tx
@@ -234,19 +370,43 @@ export class EnterprisePrefilledFormsService {
 				.update(salesPreparedEnterpriseForms)
 				.set({ status: "sent", updatedByUserId: actorId, updatedAt: now })
 				.where(eq(salesPreparedEnterpriseForms.id, form.id))
-			return created
+			return { created, linksToRevoke }
 		})
 
+		for (const revokedLink of result.linksToRevoke) {
+			await this.recordAuditEvent({
+				eventType: "enterprise_prepared_form.link_revoked",
+				actorUserId: actorId,
+				targetId: revokedLink.id,
+				preparedFormId: revokedLink.preparedFormId,
+				linkId: revokedLink.id,
+				status: "revoked",
+				reason: "replacement_generated",
+			})
+		}
+		const link = result.created
+		await this.recordAuditEvent({
+			eventType: "enterprise_prepared_form.link_generated",
+			actorUserId: actorId,
+			targetId: link.id,
+			preparedFormId: link.preparedFormId,
+			linkId: link.id,
+			status: "active",
+			expiresAt: link.expiresAt,
+		})
 		return {
 			url: `${publicAppUrl().replace(/\/$/, "")}/enterprise/application/${token}`,
 			link: this.toLink(link),
 		}
 	}
 
-	async revokeLink(input: {
-		id: string
-		linkId: string
-	}): Promise<{ ok: true; link: PreparedEnterpriseFormLink }> {
+	async revokeLink(
+		input: {
+			id: string
+			linkId: string
+		},
+		actorId: string
+	): Promise<{ ok: true; link: PreparedEnterpriseFormLink }> {
 		const [link] = await db
 			.select()
 			.from(salesPreparedEnterpriseLinks)
@@ -268,6 +428,14 @@ export class EnterprisePrefilledFormsService {
 			link.revokedAt = now
 			link.updatedAt = now
 		}
+		await this.recordAuditEvent({
+			eventType: "enterprise_prepared_form.link_revoked",
+			actorUserId: actorId,
+			targetId: link.id,
+			preparedFormId: link.preparedFormId,
+			linkId: link.id,
+			status: this.toLink(link).status,
+		})
 		return { ok: true, link: this.toLink(link) }
 	}
 
@@ -279,6 +447,13 @@ export class EnterprisePrefilledFormsService {
 			.where(eq(salesPreparedEnterpriseLinks.id, resolved.linkId))
 
 		const documents = await this.documentAvailability(resolved.preparedFormId)
+		await this.recordAuditEvent({
+			eventType: "enterprise_prepared_form.link_resolved",
+			targetId: resolved.linkId,
+			preparedFormId: resolved.preparedFormId,
+			linkId: resolved.linkId,
+			status: "active",
+		})
 		return {
 			status: "active" as const,
 			values: this.normalizeValues(resolved.valuesJson),
@@ -290,8 +465,6 @@ export class EnterprisePrefilledFormsService {
 	async uploadDocument(
 		input: PublicDocumentUploadInput
 	): Promise<PublicPreparedEnterpriseDocumentUploadResult> {
-		const content = await this.decodePdf(input.fileBase64, input.sizeBytes)
-
 		return db.transaction(async tx => {
 			const [resolved] = await tx
 				.select({
@@ -313,6 +486,7 @@ export class EnterprisePrefilledFormsService {
 				.limit(1)
 
 			this.assertSubmittableLink(resolved)
+			const content = await this.decodePdf(input.fileBase64, input.sizeBytes)
 
 			const [existing] = await tx
 				.select({ id: enterpriseApplicationDocuments.id })
@@ -363,120 +537,208 @@ export class EnterprisePrefilledFormsService {
 	}
 
 	async submit(input: PublicSubmitInput): Promise<{
-		preparedFormId: string
-		enterpriseApplicationId: string
-		salesLeadId: number
 		status: "submitted"
 	}> {
-		return db.transaction(async tx => {
-			const [resolved] = await tx
-				.select({
-					linkId: salesPreparedEnterpriseLinks.id,
-					preparedFormId: salesPreparedEnterpriseLinks.preparedFormId,
-					expiresAt: salesPreparedEnterpriseLinks.expiresAt,
-					revokedAt: salesPreparedEnterpriseLinks.revokedAt,
-					submittedAt: salesPreparedEnterpriseLinks.submittedAt,
-					formStatus: salesPreparedEnterpriseForms.status,
-					formSubmittedAt: salesPreparedEnterpriseForms.submittedAt,
-					salesLeadId: salesPreparedEnterpriseForms.salesLeadId,
-					valuesJson: salesPreparedEnterpriseForms.valuesJson,
-					editableFieldKeysJson: salesPreparedEnterpriseForms.editableFieldKeysJson,
-				})
-				.from(salesPreparedEnterpriseLinks)
-				.innerJoin(
-					salesPreparedEnterpriseForms,
-					eq(salesPreparedEnterpriseLinks.preparedFormId, salesPreparedEnterpriseForms.id)
-				)
-				.where(eq(salesPreparedEnterpriseLinks.tokenHash, this.hashToken(input.token)))
-				.for("update")
-				.limit(1)
+		try {
+			const result = await db.transaction(async tx => {
+				const [resolved] = await tx
+					.select({
+						linkId: salesPreparedEnterpriseLinks.id,
+						preparedFormId: salesPreparedEnterpriseLinks.preparedFormId,
+						expiresAt: salesPreparedEnterpriseLinks.expiresAt,
+						revokedAt: salesPreparedEnterpriseLinks.revokedAt,
+						submittedAt: salesPreparedEnterpriseLinks.submittedAt,
+						formStatus: salesPreparedEnterpriseForms.status,
+						formSubmittedAt: salesPreparedEnterpriseForms.submittedAt,
+						salesLeadId: salesPreparedEnterpriseForms.salesLeadId,
+						valuesJson: salesPreparedEnterpriseForms.valuesJson,
+						editableFieldKeysJson: salesPreparedEnterpriseForms.editableFieldKeysJson,
+					})
+					.from(salesPreparedEnterpriseLinks)
+					.innerJoin(
+						salesPreparedEnterpriseForms,
+						eq(salesPreparedEnterpriseLinks.preparedFormId, salesPreparedEnterpriseForms.id)
+					)
+					.where(eq(salesPreparedEnterpriseLinks.tokenHash, this.hashToken(input.token)))
+					.for("update")
+					.limit(1)
 
-			this.assertSubmittableLink(resolved)
-			const now = new Date()
-			const documents = await tx
-				.select({
-					id: enterpriseApplicationDocuments.id,
-					documentType: enterpriseApplicationDocuments.documentType,
-					applicationId: enterpriseApplicationDocuments.applicationId,
-					preparedFormId: enterpriseApplicationDocuments.preparedFormId,
-					mimeType: enterpriseApplicationDocuments.mimeType,
-					sizeBytes: enterpriseApplicationDocuments.sizeBytes,
-					contentBase64: enterpriseApplicationDocuments.contentBase64,
-					expiresAt: enterpriseApplicationDocuments.expiresAt,
-				})
-				.from(enterpriseApplicationDocuments)
-				.where(eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId))
-			this.assertPreparedDocuments(documents, resolved.preparedFormId)
-			const payload = this.buildSubmissionPayload({
-				storedValues: resolved.valuesJson,
-				editableFieldKeys: resolved.editableFieldKeysJson,
-				formValues: input.formValues,
-				documentStagingIds: Object.fromEntries(
-					documents.map(document => [document.documentType, document.id])
-				),
-				signedAt: now,
-			})
+				if (!resolved) this.assertSubmittableLink(resolved)
 
-			const [application] = await tx
-				.insert(enterpriseApplications)
-				.values(this.toEnterpriseApplicationInsert(payload, resolved.salesLeadId, now))
-				.returning({ id: enterpriseApplications.id })
-			if (!application) throw new InternalServerErrorException("Enterprise application not created")
-
-			await tx
-				.update(enterpriseApplicationDocuments)
-				.set({ applicationId: application.id, preparedFormId: null, expiresAt: null })
-				.where(
-					and(
-						inArray(
-							enterpriseApplicationDocuments.id,
-							documents.map(document => document.id)
+				const rejectionAudit = {
+					preparedFormId: resolved.preparedFormId,
+					linkId: resolved.linkId,
+					salesLeadId: resolved.salesLeadId,
+				}
+				try {
+					this.assertSubmittableLink(resolved)
+					const now = new Date()
+					const documents = await tx
+						.select({
+							id: enterpriseApplicationDocuments.id,
+							documentType: enterpriseApplicationDocuments.documentType,
+							applicationId: enterpriseApplicationDocuments.applicationId,
+							preparedFormId: enterpriseApplicationDocuments.preparedFormId,
+							mimeType: enterpriseApplicationDocuments.mimeType,
+							sizeBytes: enterpriseApplicationDocuments.sizeBytes,
+							contentBase64: enterpriseApplicationDocuments.contentBase64,
+							expiresAt: enterpriseApplicationDocuments.expiresAt,
+						})
+						.from(enterpriseApplicationDocuments)
+						.where(eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId))
+					this.assertPreparedDocuments(documents, resolved.preparedFormId)
+					const payload = this.buildSubmissionPayload({
+						storedValues: resolved.valuesJson,
+						editableFieldKeys: resolved.editableFieldKeysJson,
+						formValues: input.formValues,
+						documentStagingIds: Object.fromEntries(
+							documents.map(document => [document.documentType, document.id])
 						),
-						isNull(enterpriseApplicationDocuments.applicationId),
-						eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId)
-					)
-				)
+						signedAt: now,
+					})
 
-			const [updatedForm] = await tx
-				.update(salesPreparedEnterpriseForms)
-				.set({
-					status: "submitted",
-					submittedApplicationId: application.id,
-					submittedAt: now,
-					updatedAt: now,
-				})
-				.where(
-					and(
-						eq(salesPreparedEnterpriseForms.id, resolved.preparedFormId),
-						eq(salesPreparedEnterpriseForms.status, "sent"),
-						isNull(salesPreparedEnterpriseForms.submittedAt)
-					)
-				)
-				.returning({ id: salesPreparedEnterpriseForms.id })
-			if (!updatedForm)
-				throw new ConflictException("This prepared form link has already been submitted")
+					const [application] = await tx
+						.insert(enterpriseApplications)
+						.values(this.toEnterpriseApplicationInsert(payload, resolved.salesLeadId, now))
+						.returning({ id: enterpriseApplications.id })
+					if (!application)
+						throw new InternalServerErrorException("Enterprise application not created")
 
-			const [updatedLink] = await tx
-				.update(salesPreparedEnterpriseLinks)
-				.set({ submittedAt: now, updatedAt: now })
-				.where(
-					and(
-						eq(salesPreparedEnterpriseLinks.id, resolved.linkId),
-						isNull(salesPreparedEnterpriseLinks.revokedAt),
-						isNull(salesPreparedEnterpriseLinks.submittedAt)
-					)
-				)
-				.returning({ id: salesPreparedEnterpriseLinks.id })
-			if (!updatedLink)
-				throw new ConflictException("This prepared form link has already been submitted")
+					await tx
+						.update(enterpriseApplicationDocuments)
+						.set({ applicationId: application.id, preparedFormId: null, expiresAt: null })
+						.where(
+							and(
+								inArray(
+									enterpriseApplicationDocuments.id,
+									documents.map(document => document.id)
+								),
+								isNull(enterpriseApplicationDocuments.applicationId),
+								eq(enterpriseApplicationDocuments.preparedFormId, resolved.preparedFormId)
+							)
+						)
 
-			return {
-				preparedFormId: resolved.preparedFormId,
-				enterpriseApplicationId: application.id,
-				salesLeadId: resolved.salesLeadId,
-				status: "submitted" as const,
-			}
-		})
+					const [updatedForm] = await tx
+						.update(salesPreparedEnterpriseForms)
+						.set({
+							status: "submitted",
+							submittedApplicationId: application.id,
+							submittedAt: now,
+							updatedAt: now,
+						})
+						.where(
+							and(
+								eq(salesPreparedEnterpriseForms.id, resolved.preparedFormId),
+								eq(salesPreparedEnterpriseForms.status, "sent"),
+								isNull(salesPreparedEnterpriseForms.submittedAt)
+							)
+						)
+						.returning({ id: salesPreparedEnterpriseForms.id })
+					if (!updatedForm)
+						throw new ConflictException("This prepared form link has already been submitted")
+
+					const [updatedLink] = await tx
+						.update(salesPreparedEnterpriseLinks)
+						.set({ submittedAt: now, updatedAt: now })
+						.where(
+							and(
+								eq(salesPreparedEnterpriseLinks.id, resolved.linkId),
+								isNull(salesPreparedEnterpriseLinks.revokedAt),
+								isNull(salesPreparedEnterpriseLinks.submittedAt)
+							)
+						)
+						.returning({ id: salesPreparedEnterpriseLinks.id })
+					if (!updatedLink)
+						throw new ConflictException("This prepared form link has already been submitted")
+
+					return {
+						preparedFormId: resolved.preparedFormId,
+						enterpriseApplicationId: application.id,
+						salesLeadId: resolved.salesLeadId,
+						status: "submitted" as const,
+					}
+				} catch (error) {
+					throw new PreparedFormSubmitRejection(error, rejectionAudit)
+				}
+			})
+			await this.recordAuditEvent({
+				eventType: "enterprise_prepared_form.submit_completed",
+				targetId: result.enterpriseApplicationId,
+				preparedFormId: result.preparedFormId,
+				applicationId: result.enterpriseApplicationId,
+				salesLeadId: result.salesLeadId,
+				status: result.status,
+			})
+			return { status: result.status }
+		} catch (error) {
+			const rejection =
+				error instanceof PreparedFormSubmitRejection
+					? { cause: error.cause, audit: error.audit }
+					: { cause: error, audit: null }
+			await this.recordAuditEvent({
+				eventType: "enterprise_prepared_form.submit_rejected",
+				targetId: rejection.audit?.linkId ?? null,
+				preparedFormId: rejection.audit?.preparedFormId ?? null,
+				linkId: rejection.audit?.linkId ?? null,
+				salesLeadId: rejection.audit?.salesLeadId ?? null,
+				status: "rejected",
+				reason: this.auditReason(rejection.cause),
+			})
+			throw rejection.cause
+		}
+	}
+
+	private async recordAuditEvent(args: {
+		eventType: PreparedFormAuditEventType
+		targetId: string | null
+		actorUserId?: string | null
+		preparedFormId?: string | null
+		linkId?: string | null
+		applicationId?: string | null
+		salesLeadId?: number | null
+		conversationId?: string | null
+		status?: string | null
+		reason?: string | null
+		expiresAt?: Date | null
+	}): Promise<void> {
+		const payload = {
+			preparedFormId: args.preparedFormId ?? null,
+			linkId: args.linkId ?? null,
+			applicationId: args.applicationId ?? null,
+			salesLeadId: args.salesLeadId ?? null,
+			conversationId: args.conversationId ?? null,
+			status: args.status ?? null,
+			reason: args.reason ?? null,
+			expiresAt: args.expiresAt?.toISOString() ?? null,
+		}
+		this.logger.log(
+			JSON.stringify({
+				eventType: args.eventType,
+				targetId: args.targetId,
+				...payload,
+			})
+		)
+		try {
+			await db.insert(auditEvents).values({
+				actorUserId: args.actorUserId ?? null,
+				subOrgId: null,
+				eventType: args.eventType,
+				targetTable: "sales_prepared_enterprise_forms",
+				targetId: args.targetId,
+				payload,
+			})
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error)
+			this.logger.warn(`Failed to audit prepared enterprise form event: ${message.slice(0, 200)}`)
+		}
+	}
+
+	private auditReason(error: unknown): string {
+		if (error instanceof BadRequestException) return "bad_request"
+		if (error instanceof ConflictException) return "conflict"
+		if (error instanceof GoneException) return "gone"
+		if (error instanceof NotFoundException) return "not_found"
+		return "internal_error"
 	}
 
 	private async toManagementForm(
@@ -492,6 +754,8 @@ export class EnterprisePrefilledFormsService {
 		return {
 			id: form.id,
 			salesLeadId: form.salesLeadId,
+			conversationId: form.conversationId,
+			customerUserId: form.customerUserId,
 			values: this.normalizeValues(form.valuesJson),
 			editableFieldKeys: this.validateEditableKeys(form.editableFieldKeysJson),
 			status: form.status,
@@ -510,10 +774,97 @@ export class EnterprisePrefilledFormsService {
 			return await db.insert(salesPreparedEnterpriseForms).values(values).returning()
 		} catch (error) {
 			if (isPostgresUniqueViolation(error)) {
-				throw new ConflictException("A prepared enterprise form already exists for this sales lead")
+				throw new ConflictException(
+					"A prepared enterprise form already exists for this conversation or sales lead"
+				)
 			}
 			throw error
 		}
+	}
+
+	private async resolveSalesLeadContext(salesLeadId: number): Promise<{
+		salesLeadId: number
+		conversationId: null
+		customerUserId: null
+	}> {
+		if (!Number.isInteger(salesLeadId) || salesLeadId <= 0) {
+			throw new BadRequestException("Sales lead id is required")
+		}
+		const [lead] = await db
+			.select({ id: salesLeads.id })
+			.from(salesLeads)
+			.where(eq(salesLeads.id, salesLeadId))
+			.limit(1)
+		if (!lead) throw new NotFoundException("Sales lead not found")
+
+		const [existing] = await db
+			.select({ id: salesPreparedEnterpriseForms.id })
+			.from(salesPreparedEnterpriseForms)
+			.where(eq(salesPreparedEnterpriseForms.salesLeadId, salesLeadId))
+			.limit(1)
+		if (existing) {
+			throw new ConflictException("A prepared enterprise form already exists for this sales lead")
+		}
+
+		return { salesLeadId, conversationId: null, customerUserId: null }
+	}
+
+	private async resolveConversationContext(
+		conversationId: string,
+		actorId: string
+	): Promise<{
+		salesLeadId: null
+		conversationId: string
+		customerUserId: string
+	}> {
+		const conversation = await this.resolveAuthorizedConversation(conversationId, actorId)
+		const [existing] = await db
+			.select({ id: salesPreparedEnterpriseForms.id })
+			.from(salesPreparedEnterpriseForms)
+			.where(eq(salesPreparedEnterpriseForms.conversationId, conversationId))
+			.limit(1)
+		if (existing) {
+			throw new ConflictException("A prepared enterprise form already exists for this conversation")
+		}
+
+		return {
+			salesLeadId: null,
+			conversationId,
+			customerUserId:
+				conversation.lowUserId === actorId ? conversation.highUserId : conversation.lowUserId,
+		}
+	}
+
+	private resolveStandaloneContext(): {
+		salesLeadId: null
+		conversationId: null
+		customerUserId: null
+	} {
+		return { salesLeadId: null, conversationId: null, customerUserId: null }
+	}
+
+	private async resolveAuthorizedConversation(
+		conversationId: string,
+		actorId: string
+	): Promise<{
+		id: string
+		lowUserId: string
+		highUserId: string
+	}> {
+		const [conversation] = await db
+			.select({
+				id: dmConversations.id,
+				lowUserId: dmConversations.lowUserId,
+				highUserId: dmConversations.highUserId,
+			})
+			.from(dmConversations)
+			.where(eq(dmConversations.id, conversationId))
+			.limit(1)
+		if (!conversation) throw new NotFoundException("Conversation not found")
+		if (conversation.lowUserId !== actorId && conversation.highUserId !== actorId) {
+			throw new ForbiddenException("You are not a participant in this conversation")
+		}
+		return conversation
 	}
 
 	private assertCanActivateLink(
@@ -781,7 +1132,7 @@ export class EnterprisePrefilledFormsService {
 
 	private toEnterpriseApplicationInsert(
 		payload: CreateEnterpriseApplicationInput,
-		salesLeadId: number,
+		salesLeadId: number | null,
 		now: Date
 	): typeof enterpriseApplications.$inferInsert {
 		return {
@@ -905,6 +1256,9 @@ export class EnterprisePrefilledFormsService {
 			if (error instanceof EnterpriseFormFieldValidationError) {
 				throw new BadRequestException(error.message)
 			}
+			if (error instanceof ZodError) {
+				throw new BadRequestException(error.issues.map(issue => issue.message).join(", "))
+			}
 			throw error
 		}
 	}
@@ -915,6 +1269,9 @@ export class EnterprisePrefilledFormsService {
 		} catch (error) {
 			if (error instanceof EnterpriseFormFieldValidationError) {
 				throw new BadRequestException(error.message)
+			}
+			if (error instanceof ZodError) {
+				throw new BadRequestException(error.issues.map(issue => issue.message).join(", "))
 			}
 			throw error
 		}

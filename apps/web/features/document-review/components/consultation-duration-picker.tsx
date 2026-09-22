@@ -48,7 +48,7 @@ export function ConsultationDurationPicker({
 				}}
 			>
 				<SelectTrigger id={id} className="w-full">
-					<SelectValue placeholder="Select length" />
+					<SelectValue>Select length</SelectValue>
 				</SelectTrigger>
 				<SelectContent>
 					{CONSULTATION_DURATION_OPTIONS_MINUTES.map(minutes => (

@@ -415,8 +415,9 @@ export const enterpriseApplicationDocuments = createTable(
 // ============================================================================
 
 /**
- * A sales-owned draft for a single sales inquiry. The `sales` role is the
- * primary operator; `super_admin` has oversight through the same workflow.
+ * A sales-owned draft for an enterprise prospect. New drafts are created from
+ * QChat conversations; sales-lead linkage stays nullable for historical/public
+ * inquiry records.
  */
 export const salesPreparedEnterpriseForms = createTable(
 	"sales_prepared_enterprise_forms",
@@ -427,15 +428,20 @@ export const salesPreparedEnterpriseForms = createTable(
 			.default(sql`gen_random_uuid()::text`),
 		salesLeadId: t
 			.integer("sales_lead_id")
-			.notNull()
 			.references(() => salesLeads.id, { onDelete: "cascade" }),
+		conversationId: t.text("conversation_id").references(() => dmConversations.id, {
+			onDelete: "cascade",
+		}),
+		customerUserId: t.text("customer_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
 		/** Normalized, document-derived application business values. */
 		valuesJson: t
 			.jsonb("values_json")
 			.notNull()
 			.default(sql`'{}'::jsonb`)
 			.$type<Record<string, unknown>>(),
-		/** Explicit customer-editable business-field keys; defaults to none. */
+		/** Customer-editable business-field keys; UI defaults to all except permanently locked. */
 		editableFieldKeysJson: t
 			.jsonb("editable_field_keys_json")
 			.notNull()
@@ -458,7 +464,13 @@ export const salesPreparedEnterpriseForms = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("sales_prepared_enterprise_forms_sales_lead_id_uidx").on(t.salesLeadId),
+		uniqueIndex("sales_prepared_enterprise_forms_sales_lead_id_uidx")
+			.on(t.salesLeadId)
+			.where(sql`${t.salesLeadId} is not null`),
+		uniqueIndex("sales_prepared_enterprise_forms_conversation_id_uidx")
+			.on(t.conversationId)
+			.where(sql`${t.conversationId} is not null`),
+		index("sales_prepared_enterprise_forms_customer_user_id_idx").on(t.customerUserId),
 		index("sales_prepared_enterprise_forms_status_idx").on(t.status),
 		index("sales_prepared_enterprise_forms_submitted_application_id_idx").on(
 			t.submittedApplicationId
@@ -4902,6 +4914,14 @@ export const relations = defineRelations(
 			salesLead: r.one.salesLeads({
 				from: r.salesPreparedEnterpriseForms.salesLeadId,
 				to: r.salesLeads.id,
+			}),
+			conversation: r.one.dmConversations({
+				from: r.salesPreparedEnterpriseForms.conversationId,
+				to: r.dmConversations.id,
+			}),
+			customerUser: r.one.users({
+				from: r.salesPreparedEnterpriseForms.customerUserId,
+				to: r.users.id,
 			}),
 			submittedApplication: r.one.enterpriseApplications({
 				from: r.salesPreparedEnterpriseForms.submittedApplicationId,

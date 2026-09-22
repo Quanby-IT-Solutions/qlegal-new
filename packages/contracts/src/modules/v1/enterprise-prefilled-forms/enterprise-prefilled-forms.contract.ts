@@ -1,10 +1,15 @@
 import { oc } from "@orpc/contract"
 
 import {
+	ConversationPreparedEnterpriseFormInputSchema,
+	CreateConversationPreparedEnterpriseFormSchema,
 	CreatePreparedEnterpriseFormSchema,
 	CreatePreparedEnterpriseLinkResultSchema,
 	CreatePreparedEnterpriseLinkSchema,
+	CreateStandalonePreparedEnterpriseFormSchema,
+	DeletePreparedEnterpriseDraftResultSchema,
 	PreparedEnterpriseFormManagementSchema,
+	PreparedEnterpriseFormIdSchema,
 	PublicPreparedEnterpriseDocumentUploadResultSchema,
 	PublicPreparedEnterpriseDocumentUploadSchema,
 	PublicPreparedEnterpriseFormResolveSchema,
@@ -33,6 +38,17 @@ export const enterprisePrefilledFormsContract = {
 		.input(SalesLeadPreparedEnterpriseFormInputSchema)
 		.output(PreparedEnterpriseFormManagementSchema.nullable()),
 
+	getByConversation: oc
+		.route({
+			method: "GET",
+			path: "/messages/conversations/{conversationId}/prepared-enterprise-form",
+			summary: "Get a prepared enterprise form for a QChat conversation",
+			description: "Sales operators and super-admin oversight only.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(ConversationPreparedEnterpriseFormInputSchema)
+		.output(PreparedEnterpriseFormManagementSchema.nullable()),
+
 	createDraft: oc
 		.route({
 			method: "POST",
@@ -42,6 +58,39 @@ export const enterprisePrefilledFormsContract = {
 			tags: ["Sales Prepared Enterprise Forms"],
 		})
 		.input(CreatePreparedEnterpriseFormSchema)
+		.output(PreparedEnterpriseFormManagementSchema),
+
+	createDraftForConversation: oc
+		.route({
+			method: "POST",
+			path: "/messages/conversations/{conversationId}/prepared-enterprise-form",
+			summary: "Create a sales-prepared enterprise form draft for a QChat conversation",
+			description: "Sales operators and super-admin oversight only.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(CreateConversationPreparedEnterpriseFormSchema)
+		.output(PreparedEnterpriseFormManagementSchema),
+
+	createStandaloneDraft: oc
+		.route({
+			method: "POST",
+			path: "/prepared-enterprise-forms",
+			summary: "Create a standalone sales-prepared enterprise form draft",
+			description: "Sales operators and super-admin oversight only.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(CreateStandalonePreparedEnterpriseFormSchema)
+		.output(PreparedEnterpriseFormManagementSchema),
+
+	getById: oc
+		.route({
+			method: "GET",
+			path: "/prepared-enterprise-forms/{id}",
+			summary: "Get a sales-prepared enterprise form by id",
+			description: "Sales operators and super-admin oversight only.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(PreparedEnterpriseFormIdSchema)
 		.output(PreparedEnterpriseFormManagementSchema),
 
 	updateDraft: oc
@@ -54,6 +103,17 @@ export const enterprisePrefilledFormsContract = {
 		})
 		.input(UpdatePreparedEnterpriseFormSchema)
 		.output(PreparedEnterpriseFormManagementSchema),
+
+	deleteDraft: oc
+		.route({
+			method: "DELETE",
+			path: "/prepared-enterprise-forms/{id}",
+			summary: "Delete a sales-prepared enterprise form draft",
+			description: "Only draft prepared forms can be deleted.",
+			tags: ["Sales Prepared Enterprise Forms"],
+		})
+		.input(PreparedEnterpriseFormIdSchema)
+		.output(DeletePreparedEnterpriseDraftResultSchema),
 
 	createLink: oc
 		.route({

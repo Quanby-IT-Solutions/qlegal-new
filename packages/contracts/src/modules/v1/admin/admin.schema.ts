@@ -921,6 +921,26 @@ export const AdminSalesLeadSchema = z.object({
 	updatedAt: z.string(),
 })
 
+export const AdminPreparedEnterpriseFormStatusSchema = z.enum([
+	"prepared",
+	"link_generated",
+	"submitted",
+])
+
+export const AdminPreparedEnterpriseFormSummarySchema = z.object({
+	id: z.string(),
+	salesLeadId: z.number().int().positive().nullable(),
+	conversationId: z.string().nullable(),
+	status: AdminPreparedEnterpriseFormStatusSchema,
+	companyName: z.string(),
+	signatoryName: z.string(),
+	email: z.string().nullable(),
+	submittedApplicationId: z.string().nullable().optional(),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+	submittedAt: z.string().nullable(),
+})
+
 export const AdminListSalesLeadsInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
 	offset: z.coerce.number().int().min(0).optional().default(0),
@@ -931,6 +951,7 @@ export const AdminListSalesLeadsInputSchema = z.object({
 
 export const AdminListSalesLeadsResultSchema = z.object({
 	items: z.array(AdminSalesLeadSchema),
+	preparedEnterpriseForms: z.array(AdminPreparedEnterpriseFormSummarySchema).default([]),
 	total: z.number().int().nonnegative(),
 })
 
@@ -945,6 +966,9 @@ export const AdminUpdateSalesLeadStatusSchema = z.object({
 
 export type AdminListSalesLeadsInput = z.infer<typeof AdminListSalesLeadsInputSchema>
 export type AdminListSalesLeadsResult = z.infer<typeof AdminListSalesLeadsResultSchema>
+export type AdminPreparedEnterpriseFormSummary = z.infer<
+	typeof AdminPreparedEnterpriseFormSummarySchema
+>
 export type AdminSalesLead = z.infer<typeof AdminSalesLeadSchema>
 export type AdminUpdateSalesLeadStatusInput = z.infer<typeof AdminUpdateSalesLeadStatusSchema>
 

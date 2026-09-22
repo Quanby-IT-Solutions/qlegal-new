@@ -58,7 +58,6 @@ const REQUIRED_PREPARED_FIELD_KEYS = [
 	"tin",
 	"taxRegistrationType",
 	"registeredHeadOfficeAddress",
-	"whitelistedEmailDomains",
 	"signatoryFullName",
 	"signatoryCorporateTitle",
 	"signatoryEmail",
@@ -72,8 +71,6 @@ const REQUIRED_PREPARED_FIELD_KEYS = [
 	"estimatedMonthlyVolume",
 	"deploymentMethods",
 	"inHouseLegalTeamStatus",
-	"trainingScheduleOption",
-	"approximateAttendees",
 ] as const satisfies readonly EnterpriseFormFieldKey[]
 
 const ENTERPRISE_FORM_FIELD_KEY_SET = new Set<string>(ENTERPRISE_FORM_FIELD_KEYS)

@@ -21,4 +21,16 @@ describe("CTA", () => {
 			expect(emphasizedText).toHaveClass("text-primary", "font-bold")
 		}
 	})
+
+	it("routes business calls to action to the sales-led inquiry flow", () => {
+		render(<CTA />)
+
+		expect(screen.getByRole("link", { name: "Join QLegal for Business" })).toHaveAttribute(
+			"href",
+			"/talk-to-sales"
+		)
+		expect(screen.queryAllByRole("link").map(link => link.getAttribute("href"))).not.toContain(
+			"/register?type=enterprise"
+		)
+	})
 })

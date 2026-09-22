@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	CreateConversationPreparedEnterpriseFormSchema,
 	CreatePreparedEnterpriseFormSchema,
+	CreateStandalonePreparedEnterpriseFormSchema,
 	EnterprisePreparedEditableFieldKeysSchema,
 	EnterprisePreparedFieldKeySchema,
 	PublicPreparedEnterpriseDocumentUploadResultSchema,
@@ -41,6 +43,41 @@ describe("CreatePreparedEnterpriseFormSchema", () => {
 				values: { registeredCorporateName: "a".repeat(256) },
 			}).success
 		).toBe(false)
+	})
+})
+
+describe("CreateConversationPreparedEnterpriseFormSchema", () => {
+	it("requires a QChat conversation id", () => {
+		expect(
+			CreateConversationPreparedEnterpriseFormSchema.safeParse({
+				values: { registeredCorporateName: "Acme, Inc." },
+			}).success
+		).toBe(false)
+	})
+
+	it("accepts a QChat conversation id", () => {
+		expect(
+			CreateConversationPreparedEnterpriseFormSchema.safeParse({
+				conversationId: "conversation-1",
+				values: { registeredCorporateName: "Acme, Inc." },
+			}).success
+		).toBe(true)
+	})
+})
+
+describe("CreateStandalonePreparedEnterpriseFormSchema", () => {
+	it("allows sales to start a prepared form without a lead or QChat conversation", () => {
+		const result = CreateStandalonePreparedEnterpriseFormSchema.safeParse({
+			values: { registeredCorporateName: "Acme, Inc." },
+		})
+
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.values).toEqual(
+				expect.objectContaining({ registeredCorporateName: "Acme, Inc." })
+			)
+			expect(result.data.editableFieldKeys).toEqual([])
+		}
 	})
 })
 

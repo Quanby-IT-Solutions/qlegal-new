@@ -105,7 +105,9 @@ export const PreparedEnterpriseFormLinkSchema = z.object({
 /** Management-only view for authenticated sales and super-admin oversight. */
 export const PreparedEnterpriseFormManagementSchema = z.object({
 	id: z.string().min(1),
-	salesLeadId: z.number().int().positive(),
+	salesLeadId: z.number().int().positive().nullable(),
+	conversationId: z.string().min(1).nullable(),
+	customerUserId: z.string().min(1).nullable(),
 	values: PreparedEnterpriseFormValuesSchema,
 	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema,
 	status: PreparedEnterpriseFormStatusSchema,
@@ -122,12 +124,27 @@ export const SalesLeadPreparedEnterpriseFormInputSchema = z.object({
 	salesLeadId: z.coerce.number().int().positive(),
 })
 
+export const ConversationPreparedEnterpriseFormInputSchema = z.object({
+	conversationId: z.string().min(1).max(120),
+})
+
 export const PreparedEnterpriseFormIdSchema = z.object({
 	id: z.string().min(1).max(120),
 })
 
 export const CreatePreparedEnterpriseFormSchema = z.object({
 	salesLeadId: z.coerce.number().int().positive(),
+	values: PreparedEnterpriseFormValuesSchema.default({}),
+	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema.default([]),
+})
+
+export const CreateConversationPreparedEnterpriseFormSchema = z.object({
+	conversationId: z.string().min(1).max(120),
+	values: PreparedEnterpriseFormValuesSchema.default({}),
+	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema.default([]),
+})
+
+export const CreateStandalonePreparedEnterpriseFormSchema = z.object({
 	values: PreparedEnterpriseFormValuesSchema.default({}),
 	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema.default([]),
 })
@@ -157,6 +174,11 @@ export const RevokePreparedEnterpriseLinkResultSchema = z.object({
 	link: PreparedEnterpriseFormLinkSchema,
 })
 
+export const DeletePreparedEnterpriseDraftResultSchema = z.object({
+	ok: z.literal(true),
+	id: z.string().min(1),
+})
+
 export const PublicPreparedEnterpriseTokenSchema = z.string().min(8).max(200)
 
 export const PublicPreparedEnterpriseTokenInputSchema = z.object({
@@ -168,12 +190,14 @@ export const PublicPreparedEnterpriseTokenInputSchema = z.object({
  * safe document-presence information—never a token hash, actors, lead data,
  * document content, or staging identifiers.
  */
-export const PublicPreparedEnterpriseFormResolveSchema = z.object({
-	status: z.literal("active"),
-	values: PreparedEnterpriseFormValuesSchema,
-	editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema,
-	documents: z.array(PreparedEnterpriseDocumentAvailabilitySchema),
-}).strict()
+export const PublicPreparedEnterpriseFormResolveSchema = z
+	.object({
+		status: z.literal("active"),
+		values: PreparedEnterpriseFormValuesSchema,
+		editableFieldKeys: EnterprisePreparedEditableFieldKeysSchema,
+		documents: z.array(PreparedEnterpriseDocumentAvailabilitySchema),
+	})
+	.strict()
 
 export const PublicPreparedEnterpriseFormValuesSchema = PreparedEnterpriseFormValuesSchema.omit({
 	signatoryFullName: true,
@@ -225,9 +249,6 @@ export const PublicPreparedEnterpriseDocumentUploadResultSchema = z
 
 /** Final submission has no pending sales approval state. */
 export const PublicPreparedEnterpriseFormSubmitResultSchema = z.object({
-	preparedFormId: z.string().min(1),
-	enterpriseApplicationId: z.string().min(1),
-	salesLeadId: z.number().int().positive(),
 	status: z.literal("submitted"),
 })
 
