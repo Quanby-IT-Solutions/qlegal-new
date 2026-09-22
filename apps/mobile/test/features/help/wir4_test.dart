@@ -271,13 +271,12 @@ void main() {
       final AppL10n l10n = AppL10n.of(
         tester.element(find.byType(SupportTicketScreen)),
       );
-      // Twice on purpose: QButton renders the loading label *and*, being disabled, its
-      // SF-08 reason. Both say the same thing, which is the point.
-      expect(find.text(l10n.supTicketSending), findsNWidgets(2));
-      await tester.tap(
-        find.text(l10n.supTicketSending).first,
-        warnIfMissed: false,
-      );
+      // Once. This used to assert twice "on purpose", because QButton drew the loading
+      // label *and*, being disabled, printed the same sentence again as its SF-08
+      // reason. That was the doubled "Checking..." QA-FND-2 F5 removed: a busy control
+      // now says what it is doing exactly once.
+      expect(find.text(l10n.supTicketSending), findsOneWidget);
+      await tester.tap(find.text(l10n.supTicketSending), warnIfMissed: false);
       await tester.pump();
       expect(sends, 0, reason: 'a double tap must not send twice');
     });
