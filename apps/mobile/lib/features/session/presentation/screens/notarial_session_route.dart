@@ -397,6 +397,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// Whether the sealed PDF's password is already on the clipboard (`WN-244`).
   bool _passwordCopied = false;
 
+  /// Whether the sealed PDF is already saved on this phone.
+  bool _documentDownloaded = false;
+
   /// True between the signing page closing and the server confirming.
   bool _reconciling = false;
 
@@ -734,6 +737,33 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// the system sheet, which is where saving, opening and sharing already live — the same
   /// place the delivery screen sends them, reached without moving.
   Future<void> _shareNotarizedDocument() async {
+    await _withNotarizedDocument((File file, AppL10n l10n) async {
+      await ref
+          .read(shareSheetProvider)
+          .shareFile(file.path, title: l10n.delViewDocument);
+      return l10n.vidDocumentReady;
+    });
+  }
+
+  /// Keeps the sealed PDF on the phone, and opens nothing.
+  ///
+  /// **Download is not Share.** DEL-1's own copy calls it saving to the phone, so the file
+  /// is written to the same app-private folder and left there — readable afterwards with
+  /// no connection (NFR-OFF-04), which a sheet handing it to another app does not give.
+  Future<void> _downloadNotarizedDocument() async {
+    await _withNotarizedDocument((File _, AppL10n l10n) async {
+      if (mounted) setState(() => _documentDownloaded = true);
+      return l10n.docPreviewDownloaded;
+    });
+  }
+
+  /// Fetches the sealed PDF, saves it, and lets the caller say what happens next.
+  ///
+  /// Shared by view and download so the two cannot disagree about which bytes they took,
+  /// where they were written, or whether the password came with them.
+  Future<void> _withNotarizedDocument(
+    Future<String> Function(File file, AppL10n l10n) then,
+  ) async {
     final String? id = widget.appointmentId;
     final String? doc = _documentFileId;
     if (id == null || doc == null) return;
@@ -758,8 +788,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       await file.writeAsBytes(bytes, flush: true);
 
       if (!mounted) return;
-      // Before the sheet, so the viewer's password prompt can be pasted into rather than
-      // sending the signer back here to read it off the panel.
+      // Before anything opens, so the viewer's password prompt can be pasted into rather
+      // than sending the signer back here to read it off the panel.
       final String? password = _roster?.isPasswordProtected == true
           ? _roster!.documentPassword!.trim()
           : null;
@@ -767,12 +797,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         await ref.read(clipboardWriterProvider).copy(password);
         if (mounted) setState(() => _passwordCopied = true);
       }
-      await ref
-          .read(shareSheetProvider)
-          .shareFile(file.path, title: l10n.delViewDocument);
+
+      final String notice = await then(file, l10n);
       if (mounted) {
         setState(() {
-          _signingNotice = l10n.vidDocumentReady;
+          _signingNotice = notice;
           _signingNoticeIsError = false;
         });
       }
@@ -1200,6 +1229,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
               _roster?.isPasswordProtected == true
           ? _roster!.documentPassword!.trim()
           : null,
+      onDownloadDocument:
+          _journey.stage == SigningStage.complete && _journey.notarizedPdfReady
+          ? () => unawaited(_downloadNotarizedDocument())
+          : null,
+      documentDownloaded: _documentDownloaded,
       documentPasswordCopied: _passwordCopied,
       onCopyDocumentPassword: (String password) async {
         await ref.read(clipboardWriterProvider).copy(password);

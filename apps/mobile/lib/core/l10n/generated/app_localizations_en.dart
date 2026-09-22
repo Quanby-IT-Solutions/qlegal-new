@@ -3320,6 +3320,12 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get docPreviewDownloading => 'Saving…';
+
+  @override
+  String get docPreviewDownloaded => 'Saved to this phone';
+
+  @override
   String get docPreviewPasswordHeading => 'Document password';
 
   @override
@@ -7399,6 +7405,12 @@ class AppL10nEnXa extends AppL10nEn {
   String delDownloadedAt(String date) {
     return '«Šávéð ţô ţĥîš pĥôñé ôñ $date ng ang mga»';
   }
+
+  @override
+  String get docPreviewDownloading => '«Šávîñğ… ng»';
+
+  @override
+  String get docPreviewDownloaded => '«Šávéð ţô ţĥîš pĥôñé ng ang mga»';
 
   @override
   String get docPreviewPasswordHeading => '«Ðôçûméñţ páššŵôřð ng ang»';

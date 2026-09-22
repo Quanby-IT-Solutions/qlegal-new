@@ -29,6 +29,7 @@ class DocumentPreviewScreen extends StatefulWidget {
     required this.onDelete,
     required this.onGetHelp,
     this.onOpen,
+    this.onDownload,
     this.onCopyPassword,
   });
 
@@ -59,6 +60,12 @@ class DocumentPreviewScreen extends StatefulWidget {
   /// The sheet hands the file to a viewer that will ask for it, so the screen keeps it.
   final Future<String?> Function()? onOpen;
 
+  /// Keeps the file on the phone without handing it to another app.
+  ///
+  /// Null on the same rows [onOpen] is null on — there is no file to keep. Answers with
+  /// the password, so downloading reveals it just as opening does.
+  final Future<String?> Function()? onDownload;
+
   /// Puts the password back on the clipboard. A seam for the same reason
   /// [ClipboardWriter] is one: a copy should be assertable without a platform channel.
   final Future<void> Function(String password)? onCopyPassword;
@@ -78,9 +85,11 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   bool _opening = false;
   String? _openFailure;
 
-  /// The sealed PDF's password, once an open has told us one exists.
+  /// The sealed PDF's password, once an open or a download has told us one exists.
   String? _password;
   bool _passwordCopied = false;
+  bool _downloading = false;
+  bool _downloaded = false;
   late final TextEditingController _title = TextEditingController(
     text: widget.document.title,
   );
@@ -339,6 +348,18 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
             ),
             const SizedBox(height: AppSpacing.sm),
           ],
+          if (widget.onDownload != null) ...<Widget>[
+            QButton.secondary(
+              label: _downloaded ? l10n.docPreviewDownloaded : l10n.delDownload,
+              icon: Icons.download_outlined,
+              onPressed: _downloading || _opening ? null : _download,
+              disabledReason: _downloading ? l10n.docPreviewDownloading : null,
+              isLoading: _downloading,
+              loadingLabel: l10n.docPreviewDownloading,
+              analyticsAction: 'preview_download_document',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           if (_password case final String password?) ...<Widget>[
             QDocumentPasswordPanel(
               password: password,
@@ -389,6 +410,37 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
       );
     } finally {
       if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  /// Keeps the file, and says so. Never opens the sheet — that is what [_open] is for.
+  Future<void> _download() async {
+    final Future<String?> Function()? download = widget.onDownload;
+    if (download == null) return;
+    setState(() {
+      _downloading = true;
+      _openFailure = null;
+    });
+    try {
+      final String? password = await download();
+      if (!mounted) return;
+      setState(() {
+        _downloaded = true;
+        if (password != null) {
+          _password = password;
+          _passwordCopied = true;
+        }
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _openFailure = FailureCopy.of(
+          context.l10n,
+          FailureMapper.map(error),
+        ).body,
+      );
+    } finally {
+      if (mounted) setState(() => _downloading = false);
     }
   }
 

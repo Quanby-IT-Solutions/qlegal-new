@@ -931,6 +931,8 @@
   "delChecking": "«Çĥéçķîñğ ţĥîš çôðé áğáîñšţ ţĥé řéğîšţřÿ… ng ang mga sa ay»",
   "delOfflineNotice": "«Ÿôû'řé ôffļîñé. Ÿôû çáñ šţîļļ řéáð ţĥîš ðôçûméñţ; çĥéçķîñğ ţĥé çôðé ñééðš á çôññéçţîôñ. ng ang mga sa ay at ito para ng ang»",
   "delDownloadedAt": "«Šávéð ţô ţĥîš pĥôñé ôñ {date} ng ang mga»",
+  "docPreviewDownloading": "«Šávîñğ… ng»",
+  "docPreviewDownloaded": "«Šávéð ţô ţĥîš pĥôñé ng ang mga»",
   "docPreviewPasswordHeading": "«Ðôçûméñţ páššŵôřð ng ang»",
   "docPreviewPasswordBody": "«Ÿôûř ðôçûméñţ îš ļôçķéð. Ûšé ţĥîš páššŵôřð ŵĥéñ ÿôûř pĥôñé ášķš fôř ôñé. ng ang mga sa ay at ito para»",
   "docPreviewPasswordCopied": "«Çôpîéð. Pášţé îţ ŵĥéñ ÿôûř pĥôñé ášķš fôř á páššŵôřð. ng ang mga sa ay at ito»",

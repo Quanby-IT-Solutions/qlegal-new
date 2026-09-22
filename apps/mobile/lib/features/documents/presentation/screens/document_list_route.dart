@@ -359,14 +359,42 @@ class DocumentListRoute extends ConsumerWidget {
   /// Throws on failure rather than reporting it. The preview screen owns the control that
   /// started this and is where the sentence belongs; swallowing it here would leave a
   /// button that had plainly done nothing.
-  /// Answers with the password that opens the sealed PDF, or null when there is none.
+  /// Hands the file to the system sheet, and answers with the password that opens it.
   ///
   /// **The sheet hands the file to another app, and that app asks for a password.** The
   /// roster has carried `documentPassword` all along; nothing read it, so a client reached
-  /// a viewer's password prompt with no way to satisfy it. It is put on the clipboard here,
-  /// before the sheet opens, so the prompt can simply be pasted into — and returned so the
-  /// screen can keep showing it for the next time.
+  /// a viewer's password prompt with no way to satisfy it. It is put on the clipboard by
+  /// [_fetchDocumentFile], before the sheet opens, so the prompt can simply be pasted into
+  /// — and returned so the screen can keep showing it for the next time.
   static Future<String?> _openDocumentFile(
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final _FetchedDocument fetched = await _fetchDocumentFile(ref, document);
+    await ref
+        .read(shareSheetProvider)
+        .shareFile(fetched.file.path, title: document.title);
+    return fetched.password;
+  }
+
+  /// Keeps the file on the phone, and answers with the password that opens it.
+  ///
+  /// **Download is not Share, and DEL-1 already said so**: `delDownloadUnavailableTitle`
+  /// reads "We can't save it to your phone yet", so the word means saved-and-kept, with
+  /// the sheet as the separate errand of sending it somewhere. The same bytes and the same
+  /// app-private folder as [_openDocumentFile] — the difference is that nothing is handed
+  /// to another app, so the copy is simply there, readable with no connection (NFR-OFF-04).
+  static Future<String?> _downloadDocumentFile(
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final _FetchedDocument fetched = await _fetchDocumentFile(ref, document);
+    return fetched.password;
+  }
+
+  /// The bytes, saved. Shared by open and download so the two cannot disagree about which
+  /// document they fetched, where it was written, or whether a password came with it.
+  static Future<_FetchedDocument> _fetchDocumentFile(
     WidgetRef ref,
     DocumentSummary document,
   ) async {
@@ -419,14 +447,11 @@ class DocumentListRoute extends ConsumerWidget {
         ? roster.documentPassword!.trim()
         : null;
     if (password != null) {
-      // Awaited: the sheet must not open before the clipboard holds it.
+      // Awaited: nothing opens before the clipboard holds it.
       await ref.read(clipboardWriterProvider).copy(password);
     }
 
-    await ref
-        .read(shareSheetProvider)
-        .shareFile(file.path, title: document.title);
-    return password;
+    return _FetchedDocument(file: file, password: password);
   }
 
   static void _ignore(DocumentSummary _) {}
@@ -492,6 +517,9 @@ class DocumentListRoute extends ConsumerWidget {
           onOpen: document.kind == DocumentRowKind.appointment
               ? () => _openDocumentFile(ref, document)
               : null,
+          onDownload: document.kind == DocumentRowKind.appointment
+              ? () => _downloadDocumentFile(ref, document)
+              : null,
           onCopyPassword: (String password) =>
               ref.read(clipboardWriterProvider).copy(password),
           onBack: () => Navigator.of(context).pop(),
@@ -517,4 +545,12 @@ class DocumentListRoute extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A fetched document and the password that opens it, if it has one.
+class _FetchedDocument {
+  const _FetchedDocument({required this.file, required this.password});
+
+  final File file;
+  final String? password;
 }

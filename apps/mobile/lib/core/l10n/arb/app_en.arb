@@ -3565,6 +3565,12 @@
     "placeholders": { "date": { "type": "String", "example": "Aug 26, 2026 · 10:30 AM" } }
   },
 
+  "docPreviewDownloading": "Saving\u2026",
+  "@docPreviewDownloading": { "description": "DOC-3 / FR-DEL-03 \u2014 the download control while it runs. Says saving, not downloading, because the file is being kept on this phone rather than sent anywhere." },
+
+  "docPreviewDownloaded": "Saved to this phone",
+  "@docPreviewDownloaded": { "description": "DOC-3 / NFR-OFF-04 \u2014 the download control once it has run. The copy is app-private and readable with no connection; `delDownloadedAt` says the same thing with a date on the delivery screen." },
+
   "docPreviewPasswordHeading": "Document password",
   "@docPreviewPasswordHeading": { "description": "DOC-3 / FR-DEL-02 — the sealed PDF is locked by DocOnChain and the system viewer asks for this. It was only ever visible in the notary's web registry, which a client cannot reach." },
 
