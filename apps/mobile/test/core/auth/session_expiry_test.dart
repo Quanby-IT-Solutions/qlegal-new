@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/auth/auth_client.dart';
+import 'package:mobile/core/auth/local_data_owner.dart';
 import 'package:mobile/core/auth/session.dart';
 import 'package:mobile/core/auth/session_controller.dart';
 import 'package:mobile/core/auth/session_expiry.dart';
@@ -80,6 +81,7 @@ void main() {
       store: tokens,
       client: _Client(),
       purge: SignOutPurge(tokens: tokens, drafts: DraftStore(vault)),
+      owner: LocalDataOwner(vault),
     );
   });
 

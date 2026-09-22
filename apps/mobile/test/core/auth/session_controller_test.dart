@@ -28,6 +28,7 @@ void main() {
     store: tokens,
     client: client,
     purge: SignOutPurge(tokens: tokens, drafts: drafts, extraPurges: extras),
+    owner: LocalDataOwner(vault),
     clock: () => now,
   );
 

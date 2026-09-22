@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
+import 'package:mobile/core/auth/local_data_owner.dart';
 import 'package:mobile/core/auth/session.dart';
 import 'package:mobile/core/auth/session_controller.dart';
 import 'package:mobile/core/auth/sign_out_purge.dart';
@@ -54,6 +55,7 @@ void main() {
       store: tokens,
       client: _Auth(),
       purge: SignOutPurge(tokens: tokens, drafts: DraftStore(vault)),
+      owner: LocalDataOwner(vault),
     );
     container = ProviderContainer(
       overrides: [

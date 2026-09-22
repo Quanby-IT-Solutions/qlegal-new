@@ -217,7 +217,7 @@ final class SignOutPurgeProvider
   }
 }
 
-String _$signOutPurgeHash() => r'42dd41527cc78a3ef965fd1b4da91a5e8c589ecf';
+String _$signOutPurgeHash() => r'836490bef10f3cfcd6c3fd731a05c6a90c622007';
 
 /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
 ///
@@ -450,7 +450,7 @@ final class SessionControllerProvider
   }
 }
 
-String _$sessionControllerHash() => r'e1822f37d74c6bdbeafbcee3e21a15f1ffaf718d';
+String _$sessionControllerHash() => r'08d1f207780d6ef7e795d72f44fa35fa4c1eeacf';
 
 /// The session status, as a value widgets can watch.
 

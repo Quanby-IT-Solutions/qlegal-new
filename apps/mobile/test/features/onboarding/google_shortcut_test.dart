@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/google_identity.dart';
+import 'package:mobile/core/auth/local_data_owner.dart';
 import 'package:mobile/core/auth/session.dart';
 import 'package:mobile/core/auth/session_controller.dart';
 import 'package:mobile/core/auth/sign_out_purge.dart';
@@ -59,6 +60,7 @@ void main() {
         store: TokenStore(vault),
         client: auth,
         purge: _Purge(),
+        owner: LocalDataOwner(vault),
       ),
       drafts: drafts,
     );
