@@ -310,7 +310,7 @@ export class GoogleCalendarService {
 		endIso: string
 	): Promise<{ timeZone: string; busy: { start: string; end: string }[] }> {
 		const connection = await this.connectionForUser(userId)
-		const timeZone = connection?.selectedCalendarTimeZone?.trim() || "Asia/Manila"
+		const timeZone = this.resolveBusyTimeZone(connection?.selectedCalendarTimeZone)
 		if (!connection || connection.status !== "connected") {
 			return { timeZone, busy: [] }
 		}
@@ -334,7 +334,13 @@ export class GoogleCalendarService {
 					.map(period => ({ start: period.start, end: period.end })),
 			}
 		} catch (error) {
-			await this.recordConnectionError(connection.id, error)
+			try {
+				await this.recordConnectionError(connection.id, error)
+			} catch (recordError) {
+				this.logger.warn(
+					`Failed to record Google Calendar error for ${connection.id}: ${errorMessage(recordError)}`
+				)
+			}
 			return { timeZone, busy: [] }
 		}
 	}
@@ -660,6 +666,16 @@ export class GoogleCalendarService {
 	private statusCode(error: unknown): number | undefined {
 		const candidate = error as { code?: number; response?: { status?: number } }
 		return candidate.code ?? candidate.response?.status
+	}
+
+	private resolveBusyTimeZone(timeZone?: string | null): string {
+		const candidate = timeZone?.trim() || "Asia/Manila"
+		try {
+			new Intl.DateTimeFormat("en-US", { timeZone: candidate }).format(0)
+			return candidate
+		} catch {
+			return "Asia/Manila"
+		}
 	}
 
 	private async recordConnectionError(connectionId: string, error: unknown): Promise<void> {

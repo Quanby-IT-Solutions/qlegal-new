@@ -184,6 +184,7 @@ import {
 import {
 	ENP_OPEN_SLOT_DURATION_MINUTES,
 	generateEnpOpenSlots,
+	resolveEnpOpenSlotsTimeZone,
 	resolveOpenSlotsWindow,
 } from "./lib/enp-open-slots"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
@@ -741,34 +742,49 @@ export class AppointmentsService {
 		const fromIso = new Date(fromMs).toISOString()
 		const toIso = new Date(toMs).toISOString()
 
-		const [{ timeZone, busy }, bookedRows] = await Promise.all([
-			this.googleCalendar.getBusyPeriodsForUser(enpId, fromIso, toIso),
-			db
-				.select({ scheduledAt: appointments.scheduledAt })
-				.from(appointments)
-				.where(
-					and(
-						eq(appointments.enpUserId, enpId),
-						gte(appointments.scheduledAt, new Date(fromMs)),
-						lt(appointments.scheduledAt, new Date(toMs)),
-						notInArray(appointments.status, ["cancelled", "declined"])
-					)
-				),
-		])
+		try {
+			const [{ timeZone, busy }, bookedRows] = await Promise.all([
+				this.googleCalendar.getBusyPeriodsForUser(enpId, fromIso, toIso),
+				db
+					.select({ scheduledAt: appointments.scheduledAt })
+					.from(appointments)
+					.where(
+						and(
+							eq(appointments.enpUserId, enpId),
+							gte(appointments.scheduledAt, new Date(fromMs)),
+							lt(appointments.scheduledAt, new Date(toMs)),
+							notInArray(appointments.status, ["cancelled", "declined"])
+						)
+					),
+			])
 
-		const slots = generateEnpOpenSlots({
-			fromMs,
-			toMs,
-			timeZone,
-			busy,
-			bookedStarts: bookedRows.map(r => r.scheduledAt.toISOString()),
-		})
+			const resolvedTimeZone = resolveEnpOpenSlotsTimeZone(timeZone)
+			const slots = generateEnpOpenSlots({
+				fromMs,
+				toMs,
+				timeZone: resolvedTimeZone,
+				busy,
+				bookedStarts: bookedRows.map(r => r.scheduledAt.toISOString()),
+			})
 
-		return {
-			enpId,
-			timeZone,
-			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
-			slots,
+			return {
+				enpId,
+				timeZone: resolvedTimeZone,
+				slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
+				slots,
+			}
+		} catch (error) {
+			if (error instanceof ORPCError) throw error
+			this.log.warn(
+				`listEnpOpenSlots failed for enp=${enpId}: ${error instanceof Error ? error.message : String(error)}`
+			)
+			const timeZone = resolveEnpOpenSlotsTimeZone(null)
+			return {
+				enpId,
+				timeZone,
+				slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
+				slots: generateEnpOpenSlots({ fromMs, toMs, timeZone, busy: [], bookedStarts: [] }),
+			}
 		}
 	}
 
@@ -4746,6 +4762,7 @@ export class AppointmentsService {
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
 				enpUserId: appointments.enpUserId,
+				durationMinutes: appointments.durationMinutes,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -4756,6 +4773,7 @@ export class AppointmentsService {
 			sessionSignerRoles: row.sessionSignerRoles,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose,
+			durationMinutes: row.durationMinutes,
 			clientRecordingRequested: row.clientRecordingRequested,
 			enpRecordingRequested: row.enpRecordingRequested,
 			enpUserId: row.enpUserId,

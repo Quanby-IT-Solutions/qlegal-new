@@ -92,13 +92,14 @@ export function SessionQreditEstimateCard({
 				{preview.isEstimate ? (
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{isConsultation
-							? "Consultation sessions charge 1 Qredit per participant (ENP + client) for remote meetings; in-person consultation is free of Qredits."
+							? "Consultation sessions charge 1 Qredit for every 30 minutes. Final total uses the actual meeting length when the session ends."
 							: "1 Qredit per signer (including you). Final total uses the signer count on the quote."}
 					</p>
 				) : (
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Based on signer counts you set when sending the quote. Additional participants cannot be
-						added during the session.
+						{isConsultation
+							? "Based on session length (1 Qredit / 30 min). Final charge uses actual meeting length when the session ends."
+							: "Based on signer counts you set when sending the quote. Additional participants cannot be added during the session."}
 					</p>
 				)}
 				<p className="text-muted-foreground text-xs">

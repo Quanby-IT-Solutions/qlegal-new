@@ -295,6 +295,7 @@ export type {
 export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
+	PayCtcFromWalletResult,
 	RequestCertifiedTrueCopy,
 	RequestVoidDocument,
 	SignedDocument,
@@ -308,6 +309,7 @@ export type {
 	CreateEnbAccessRequest,
 	DecideEnbAccessRequest,
 	EnbAccessRequest,
+	SendCtcQuote,
 	EnpRegistryStats,
 	EnpMonthlyActCount,
 	EnpScSyncBreakdown,
@@ -877,10 +879,15 @@ export {
 } from "./modules/v1/tokens/tokens.schema.js"
 export {
 	buildConsultationSessionTokenBreakdown,
+	buildConsultationTimeBlockBreakdown,
 	buildRecordingOptInQreditBreakdown,
 	buildRenSessionTokenBreakdown,
 	buildSignerQreditBreakdown,
+	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	CONSULTATION_QREDITS_PER_BLOCK,
 	CONSULTATION_SESSION_PARTICIPANT_COUNT,
+	CONSULTATION_TOKEN_BLOCK_MINUTES,
+	consultationTimeBlockQredits,
 	estimateSessionTokenCharge,
 	recordedLiveParticipantCount,
 	REN_MEETING_TOKEN_PER_BLOCK,

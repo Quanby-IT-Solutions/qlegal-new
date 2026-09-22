@@ -110,6 +110,7 @@ export function useEnpOpenSlotsQuery(
 		queryKey: ["appointments", "enp-open-slots", id],
 		enabled: Boolean(id) && (opts?.enabled ?? true),
 		staleTime: 60 * 1000,
+		retry: 1,
 		queryFn: async () => {
 			const input: ListEnpOpenSlotsInput = { enpId: id }
 			return (orpcClient as any).appointment.listEnpOpenSlots(

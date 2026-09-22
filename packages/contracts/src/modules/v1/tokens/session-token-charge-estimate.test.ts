@@ -156,7 +156,7 @@ describe("estimateSessionTokenCharge", () => {
 		])
 	})
 
-	it("returns zero Qredits for in-person consultation (IEN)", () => {
+	it("returns zero Qredits for defensive in_person consultation rows", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
@@ -170,7 +170,7 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.meetingTimeNote).toBeNull()
 	})
 
-	it("charges 2 Qredits for remote consultation (REN)", () => {
+	it("charges 1 Qredit for default 30 min consultation (1 per 30 min)", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
@@ -179,15 +179,38 @@ describe("estimateSessionTokenCharge", () => {
 			enpUserId: "enp-1",
 		})
 
-		expect(estimate.totalTokens).toBe(2)
+		expect(estimate.totalTokens).toBe(1)
 		expect(estimate.breakdown).toEqual([
-			{ label: "1 Client × 1 Qredit", tokens: 1 },
-			{ label: "ENP × 1 Qredit", tokens: 1 },
+			{ label: "1 × 30 min × 1 Qredit", tokens: 1 },
 		])
 		expect(estimate.meetingTimeNote).toBeNull()
 	})
 
-	it("adds recording opt-ins to remote consultation totals", () => {
+	it("scales consultation Qredits by durationMinutes", () => {
+		const sixty = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 60,
+			enpUserId: "enp-1",
+		})
+		const ninety = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 90,
+			enpUserId: "enp-1",
+		})
+
+		expect(sixty.totalTokens).toBe(2)
+		expect(sixty.breakdown).toEqual([{ label: "2 × 30 min × 1 Qredit", tokens: 2 }])
+		expect(ninety.totalTokens).toBe(3)
+		expect(ninety.breakdown).toEqual([{ label: "3 × 30 min × 1 Qredit", tokens: 3 }])
+	})
+
+	it("adds recording opt-ins to consultation totals", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
@@ -198,10 +221,9 @@ describe("estimateSessionTokenCharge", () => {
 			enpUserId: "enp-1",
 		})
 
-		expect(estimate.totalTokens).toBe(4)
+		expect(estimate.totalTokens).toBe(3)
 		expect(estimate.breakdown).toEqual([
-			{ label: "1 Client × 1 Qredit", tokens: 1 },
-			{ label: "ENP × 1 Qredit", tokens: 1 },
+			{ label: "1 × 30 min × 1 Qredit", tokens: 1 },
 			{ label: "Client recording × 1 Qredit", tokens: 1 },
 			{ label: "ENP recording × 1 Qredit", tokens: 1 },
 		])

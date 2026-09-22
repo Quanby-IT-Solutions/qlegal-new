@@ -97,6 +97,7 @@ export function BookingQuoteReviewDialog({
 				expectedSessionSignerCount: liveAppointment.expectedSessionSignerCount,
 				sessionSignerRoles: liveAppointment.sessionSignerRoles,
 				documentCount: quotedLines.length,
+				durationMinutes: liveAppointment.durationMinutes,
 				clientRecordingRequested: liveAppointment.clientRecordingRequested,
 				enpRecordingRequested: liveAppointment.enpRecordingRequested,
 			})

@@ -12,7 +12,7 @@ export default function SignedPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Notarized"
-				description="View notarized documents and request certified true copies from your notary."
+				description="View notarized documents and request copy from your notary."
 			/>
 			<SignedContent />
 		</div>

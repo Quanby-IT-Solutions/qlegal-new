@@ -2,7 +2,9 @@ import {
 	ENP_BUSINESS_HOUR_END,
 	ENP_BUSINESS_HOUR_START,
 	ENP_OPEN_SLOT_DURATION_MINUTES,
+	ENP_OPEN_SLOTS_DEFAULT_TIME_ZONE,
 	generateEnpOpenSlots,
+	resolveEnpOpenSlotsTimeZone,
 	resolveOpenSlotsWindow,
 } from "./enp-open-slots"
 
@@ -54,9 +56,30 @@ describe("generateEnpOpenSlots", () => {
 		expect(slots).toEqual([])
 	})
 
+	it("falls back to Manila when timezone is invalid", () => {
+		const fromMs = manilaMondayMorning
+		const toMs = fromMs + 2 * 60 * 60_000
+		const slots = generateEnpOpenSlots({
+			fromMs,
+			toMs,
+			nowMs: fromMs - 60_000,
+			timeZone: "Not/ARealZone",
+		})
+		expect(slots.length).toBeGreaterThan(0)
+		expect(slots[0]).toBe(new Date(fromMs).toISOString())
+	})
+
 	it("respects business hour bounds", () => {
 		expect(ENP_BUSINESS_HOUR_START).toBe(9)
 		expect(ENP_BUSINESS_HOUR_END).toBe(17)
+	})
+})
+
+describe("resolveEnpOpenSlotsTimeZone", () => {
+	it("returns Manila for empty or invalid zones", () => {
+		expect(resolveEnpOpenSlotsTimeZone("")).toBe(ENP_OPEN_SLOTS_DEFAULT_TIME_ZONE)
+		expect(resolveEnpOpenSlotsTimeZone("Nope/Zone")).toBe(ENP_OPEN_SLOTS_DEFAULT_TIME_ZONE)
+		expect(resolveEnpOpenSlotsTimeZone("Asia/Manila")).toBe("Asia/Manila")
 	})
 })
 

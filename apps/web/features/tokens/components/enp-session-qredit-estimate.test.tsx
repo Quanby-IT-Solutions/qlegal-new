@@ -86,7 +86,7 @@ describe("DocumentReviewQreditEstimate live draft", () => {
 		expect(screen.getByText("4 Qredits")).toBeInTheDocument()
 	})
 
-	it("shows consultation flat per-signer breakdown", () => {
+	it("shows consultation time-block breakdown (1 Qredit / 30 min)", () => {
 		render(
 			<DocumentReviewQreditEstimate
 				reviewRequestId="rev_1"
@@ -98,15 +98,15 @@ describe("DocumentReviewQreditEstimate live draft", () => {
 					documentCount: 1,
 					sessionMode: "remote",
 					appointmentPurpose: "consultation",
+					durationMinutes: 30,
 				}}
 			/>
 		)
 
-		expect(screen.getByText("1 Client × 1 Qredit")).toBeInTheDocument()
-		expect(screen.getByText("ENP × 1 Qredit")).toBeInTheDocument()
-		expect(screen.getByText("2 Qredits")).toBeInTheDocument()
+		expect(screen.getByText("1 × 30 min × 1 Qredit")).toBeInTheDocument()
+		expect(screen.getAllByText("1 Qredit").length).toBeGreaterThanOrEqual(1)
 		expect(
-			screen.getByText(/2 participants \(you and the client\) for this consultation\./)
+			screen.getByText(/Estimated from a 30 min session \(1 Qredit \/ 30 min\)\./)
 		).toBeInTheDocument()
 	})
 

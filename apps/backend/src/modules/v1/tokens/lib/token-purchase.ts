@@ -123,10 +123,28 @@ function buildSignerSessionDebit(
 	]
 }
 
+function buildConsultationSessionDebit(
+	enpUserId: string,
+	durationMinutes: number | null | undefined,
+	recordingTokens = 0
+): SessionTokenDebit[] {
+	const timeTokens = consultationTimeBlockQredits(durationMinutes)
+	const recording = Math.max(0, Math.floor(recordingTokens))
+	const amountTokens = timeTokens + recording
+	if (amountTokens <= 0) return []
+	return [
+		{
+			userId: enpUserId,
+			entryType: "session_fee",
+			amountTokens,
+		},
+	]
+}
+
 /**
  * Build session debits charged only to the ENP wallet after a meeting ends.
- * Flat rate: 1 Qredit per registered participant (including ENP), plus
- * optional +1 client / +1 ENP recording opt-ins on video/REN sessions.
+ * Notarization: 1 Qredit per registered participant (including ENP), plus
+ * optional recording opt-ins. Consultation: 1 Qredit per 30 minutes + recording.
  */
 export function buildSessionTokenDebits(input: {
 	enpUserId: string
@@ -135,6 +153,8 @@ export function buildSessionTokenDebits(input: {
 	documentCount: number
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
+	/** Scheduled or actual duration for consultation time billing. */
+	durationMinutes?: number | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
 }): SessionTokenDebit[] {
@@ -143,8 +163,9 @@ export function buildSessionTokenDebits(input: {
 	const recordingTokens = recordingOptInQreditTotal(input)
 
 	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
+		// Defensive: consultation is remote-only.
 		if (input.sessionMode === "in_person") return []
-		return buildSignerSessionDebit(enpId, CONSULTATION_SESSION_PARTICIPANT_COUNT, recordingTokens)
+		return buildConsultationSessionDebit(enpId, input.durationMinutes, recordingTokens)
 	}
 
 	const payers = new Set<string>()
@@ -171,6 +192,7 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 	documentCount: number
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
+	durationMinutes?: number | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
 }): SessionTokenDebit[] {
@@ -180,7 +202,7 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 
 	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
 		if (input.sessionMode === "in_person") return []
-		return buildSignerSessionDebit(enpId, CONSULTATION_SESSION_PARTICIPANT_COUNT, recordingTokens)
+		return buildConsultationSessionDebit(enpId, input.durationMinutes, recordingTokens)
 	}
 
 	return buildSignerSessionDebit(enpId, input.participantCount, recordingTokens)
@@ -193,7 +215,76 @@ export const REN_MEETING_TOKEN_BLOCK_MS = 30 * 60_000
 export const SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT = 1 as const
 /** @deprecated Per-function billing removed. */
 export const SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT = 1 as const
+/** @deprecated Prefer consultationTimeBlockQredits — not used for billing. */
 export const CONSULTATION_SESSION_PARTICIPANT_COUNT = 2 as const
+
+/** Consultation Qredit billing: 1 Qredit per 30 minutes (remote-only product). */
+export const CONSULTATION_TOKEN_BLOCK_MINUTES = 30 as const
+export const CONSULTATION_QREDITS_PER_BLOCK = 1 as const
+export const CONSULTATION_DEFAULT_DURATION_MINUTES = 30 as const
+
+/**
+ * Consultation time Qredits: 1 per 30 minutes, minimum 1.
+ * Keep in sync with @repo/contracts `consultationTimeBlockQredits`.
+ */
+export function consultationTimeBlockQredits(durationMinutes?: number | null): number {
+	const raw = Number(durationMinutes)
+	const mins =
+		Number.isFinite(raw) && raw > 0
+			? Math.floor(raw)
+			: CONSULTATION_DEFAULT_DURATION_MINUTES
+	return (
+		Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES)) *
+		CONSULTATION_QREDITS_PER_BLOCK
+	)
+}
+
+export function buildConsultationTimeBlockBreakdown(
+	durationMinutes?: number | null
+): { label: string; tokens: number }[] {
+	const tokens = consultationTimeBlockQredits(durationMinutes)
+	return [
+		{
+			label: `${tokens} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × 1 Qredit`,
+			tokens,
+		},
+	]
+}
+
+/**
+ * Resolve billed consultation minutes: prefer actual room elapsed time, else scheduled duration.
+ */
+export function resolveConsultationChargeDurationMinutes(input: {
+	scheduledDurationMinutes?: number | null
+	roomStartedAt?: Date | string | null
+	roomEndedAt?: Date | string | null
+	now?: Date
+}): number {
+	const started =
+		input.roomStartedAt instanceof Date
+			? input.roomStartedAt
+			: typeof input.roomStartedAt === "string" && input.roomStartedAt
+				? new Date(input.roomStartedAt)
+				: null
+	if (started && Number.isFinite(started.getTime())) {
+		const endedRaw = input.roomEndedAt
+		const ended =
+			endedRaw instanceof Date
+				? endedRaw
+				: typeof endedRaw === "string" && endedRaw
+					? new Date(endedRaw)
+					: (input.now ?? new Date())
+		const endMs = Number.isFinite(ended.getTime())
+			? ended.getTime()
+			: (input.now ?? new Date()).getTime()
+		const elapsedMs = Math.max(0, endMs - started.getTime())
+		return Math.max(1, Math.ceil(elapsedMs / 60_000))
+	}
+	const scheduled = Number(input.scheduledDurationMinutes)
+	return Number.isFinite(scheduled) && scheduled > 0
+		? Math.floor(scheduled)
+		: CONSULTATION_DEFAULT_DURATION_MINUTES
+}
 
 export type SessionTokenChargeEstimateInput = {
 	expectedSessionSignerCount: number
@@ -201,6 +292,7 @@ export type SessionTokenChargeEstimateInput = {
 	documentCount: number
 	sessionMode: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
+	durationMinutes?: number | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
 	enpUserId: string
@@ -270,8 +362,8 @@ function estimateConsultationSessionTokenCharge(
 	input: SessionTokenChargeEstimateInput,
 	documentCount: number
 ): SessionTokenChargeEstimate {
-	const isRen = input.sessionMode !== "in_person"
-	if (!isRen) {
+	// Defensive: consultation is remote-only; ignore unexpected in_person rows.
+	if (input.sessionMode === "in_person") {
 		return {
 			expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
 			participantCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -286,10 +378,9 @@ function estimateConsultationSessionTokenCharge(
 		}
 	}
 
+	const timeTokens = consultationTimeBlockQredits(input.durationMinutes)
 	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
-	const totalTokens =
-		CONSULTATION_SESSION_PARTICIPANT_COUNT * SESSION_QREDITS_PER_SIGNER +
-		recordingOptInQreditTotal(input)
+	const totalTokens = timeTokens + recordingOptInQreditTotal(input)
 
 	return {
 		expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -301,8 +392,7 @@ function estimateConsultationSessionTokenCharge(
 		kycTokens: 0,
 		totalTokens,
 		breakdown: [
-			{ label: "1 Client × 1 Qredit", tokens: SESSION_QREDITS_PER_SIGNER },
-			{ label: "ENP × 1 Qredit", tokens: SESSION_QREDITS_PER_SIGNER },
+			...buildConsultationTimeBlockBreakdown(input.durationMinutes),
 			...recordingBreakdown,
 		],
 		meetingTimeNote: null,

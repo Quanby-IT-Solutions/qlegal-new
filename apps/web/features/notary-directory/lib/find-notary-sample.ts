@@ -14,43 +14,45 @@ export interface FindNotarySample {
 	/** Commission / practice area shown under the name */
 	commissionArea: string
 	city: string
+	province: string
 	rating: number
 	reviewCount: number
+	/** Directory base fee (PHP) per notarization document. */
+	notarizationRate: number
 	/** Consultation rate in PHP — fixed product rate for Find a Notary. */
 	consultationRate: number
-	/** Short availability label, e.g. "Remote available" */
+	/** Short availability label, e.g. "Online now" */
 	availabilityLabel: string
+	isOnline: boolean
 	isAvailableSoon: boolean
-	/** Portrait URL (dicebear fallback — directory has no avatar yet). */
+	/** Portrait URL when the ENP has a profile image; otherwise empty for initials fallback. */
 	avatarUrl: string
 	initials: string
 	bio: string
+	availableModes: NotaryDirectoryEntry["availableModes"]
 }
 
 export type FindNotarySampleReview = EnpSampleReview
 
 const DEFAULT_CONSULTATION_RATE_PHP = 50
 
-function avatarFor(seed: string) {
-	return `https://api.dicebear.com/9.x/notionists/svg?seed=${encodeURIComponent(seed)}&backgroundColor=e8eef7`
-}
-
 function initialsFor(firstName: string, lastName: string): string {
 	return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() || "?"
 }
 
-function availabilityLabelFor(modes: NotaryDirectoryEntry["availableModes"]): string {
-	if (modes.includes("remote")) return "Remote available"
-	if (modes.includes("hybrid")) return "Hybrid available"
-	if (modes.includes("in_person")) return "In-person available"
-	return "Available for booking"
+function availabilityLabelFor(entry: NotaryDirectoryEntry): string {
+	if (entry.isOnline) return "Online now"
+	if (entry.availableModes.includes("remote")) return "Remote · book a slot"
+	if (entry.availableModes.includes("hybrid")) return "Hybrid · book a slot"
+	if (entry.availableModes.includes("in_person")) return "In-person · book a slot"
+	return "Book a slot"
 }
 
 /** Map a certified ENP from `/appointments/directory` into the Find a Notary card model. */
 export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): FindNotarySample {
 	const commissionArea = entry.province || entry.city || "Philippines"
 	const city = entry.city || entry.province || "Philippines"
-	const seed = `${entry.firstName}${entry.lastName}${entry.id}`
+	const avatar = entry.avatarUrl?.trim() ?? ""
 
 	return {
 		id: entry.id,
@@ -58,13 +60,17 @@ export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): Find
 		title: "Notarial Lawyer",
 		commissionArea,
 		city,
+		province: entry.province || entry.city || "Philippines",
 		rating: entry.rating,
 		reviewCount: entry.reviewCount,
+		notarizationRate: entry.baseFee,
 		consultationRate: DEFAULT_CONSULTATION_RATE_PHP,
-		availabilityLabel: availabilityLabelFor(entry.availableModes),
-		isAvailableSoon: entry.availableModes.length > 0,
-		avatarUrl: entry.avatarUrl?.trim() ? entry.avatarUrl : avatarFor(seed),
+		availabilityLabel: availabilityLabelFor(entry),
+		isOnline: entry.isOnline,
+		isAvailableSoon: entry.isOnline || entry.availableModes.length > 0,
+		avatarUrl: avatar,
 		initials: initialsFor(entry.firstName, entry.lastName),
+		availableModes: entry.availableModes,
 		bio: `Registered ENP serving ${city}. Available for ${
 			entry.availableModes.length > 0
 				? entry.availableModes

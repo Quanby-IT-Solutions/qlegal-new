@@ -7,6 +7,7 @@ import type {
 	CtcPaymentStatus,
 	EnbAccessRequest,
 	MeetingPaymentBrands,
+	PayCtcFromWalletResult,
 	RegistryAct,
 	RequestCertifiedTrueCopy,
 	RequestVoidDocument,
@@ -199,6 +200,8 @@ export class SignedService {
 				requestedAt: enbAccessRequests.requestedAt,
 				decidedAt: enbAccessRequests.decidedAt,
 				requesterPaymentMethod: enbAccessRequests.requesterPaymentMethod,
+				quotedFeePhp: enbAccessRequests.quotedFeePhp,
+				quoteSentAt: enbAccessRequests.quoteSentAt,
 				paymentIntentId: enbAccessRequests.paymentIntentId,
 				paymentStatus: paymentIntents.status,
 			})
@@ -220,7 +223,7 @@ export class SignedService {
 		}
 
 		const unpaidOnlineCtcIds = [...ctcByDocKey.values()]
-			.filter(row => row.requesterPaymentMethod === "online" && row.paymentStatus !== "succeeded")
+			.filter(row => Boolean(row.quoteSentAt) && row.paymentStatus !== "succeeded")
 			.map(row => row.id)
 		const succeededCtcRequestIds = new Set<string>()
 		if (unpaidOnlineCtcIds.length > 0) {
@@ -306,9 +309,11 @@ export class SignedService {
 								requestedAt: ctc.requestedAt.toISOString(),
 								decidedAt: ctc.decidedAt?.toISOString() ?? null,
 								requesterPaymentMethod: ctc.requesterPaymentMethod ?? null,
-								paymentRequired: ctc.requesterPaymentMethod === "online",
-								paymentPaid:
-									ctc.requesterPaymentMethod !== "online" || paymentStatus === "succeeded",
+								quotedFeePhp: ctc.quotedFeePhp ?? null,
+								quoteSentAt: ctc.quoteSentAt?.toISOString() ?? null,
+								/** After a quote is sent, wallet payment is required before grant. */
+								paymentRequired: Boolean(ctc.quoteSentAt),
+								paymentPaid: paymentStatus === "succeeded",
 								paymentStatus,
 							}
 						})()
@@ -365,6 +370,15 @@ export class SignedService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
 		return this.ctcPayment.createPayment(ctx, requestId, paymentOptionCode)
+	}
+
+	async payCtcFromWallet(
+		ctx: QlegalSessionContext | null,
+		requestId: string
+	): Promise<PayCtcFromWalletResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.assertClientAccess(ctx)
+		return this.ctcPayment.payFromWallet(ctx, requestId)
 	}
 
 	async simulateCtcPayment(

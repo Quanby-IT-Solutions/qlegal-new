@@ -21,7 +21,6 @@ import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import {
@@ -54,7 +53,6 @@ export class HypervergeWebhookService implements OnModuleInit {
 	constructor(
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
 		private readonly hypervergeLiveness: HypervergeLivenessService,
-		private readonly tokens: TokensService,
 		private readonly lmsSync: LmsSyncService,
 		private readonly files: FilesService
 	) {}
@@ -149,10 +147,6 @@ export class HypervergeWebhookService implements OnModuleInit {
 				return
 			}
 			if (dbStatus === "success" && workflowKind !== "liveness") {
-				await this.tokens.chargeKycToken({
-					userId: txn.userId,
-					hypervergeTransactionId: txn.id,
-				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 				this.scheduleKycArtifactSync(txn, transactionId)
@@ -283,11 +277,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 			return
 		}
 
-		if (dbStatus === "success" && workflowKind !== "liveness") {
-			await this.tokens.chargeKycToken({
-				userId: txn.userId,
-				hypervergeTransactionId: txn.id,
-			})
+		if (dbStatus === "success") {
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 			this.scheduleKycArtifactSync(txn, transactionId)

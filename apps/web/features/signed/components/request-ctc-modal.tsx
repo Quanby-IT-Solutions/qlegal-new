@@ -92,7 +92,7 @@ export function RequestCtcModal({
 				showCloseButton={!isSubmitting}
 			>
 				<DialogHeader className="text-left">
-					<DialogTitle className="text-base">Request certified true copy</DialogTitle>
+					<DialogTitle className="text-base">Request copy</DialogTitle>
 					<DialogDescription className="text-sm leading-relaxed">
 						Complete the ENB compliance form below and sign as the requesting party. Your request is
 						sent to {enpName} for review. Your notary signs to grant the copy — they do not re-enter
