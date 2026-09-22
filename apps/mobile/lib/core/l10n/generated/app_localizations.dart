@@ -2586,10 +2586,10 @@ abstract class AppL10n {
   /// **'We couldn\'t open the payment page. Please try again, or ask us for help.'**
   String get reqQuotePayCouldNotOpen;
 
-  /// REQ-2 / WN-089 — a priced quote cannot be accepted until it is paid, and payment is not built here yet. Says so plainly and names two ways forward rather than offering a control that cannot finish (WN-185).
+  /// REQ-2 / NFR-REL-05 — a priced quote cannot be accepted while the payments module is switched off. Says the platform paused payments and to try again later, not that this version of the app lacks the feature, which wrongly implied an update would fix it (QA-FND-2 F3).
   ///
   /// In en, this message translates to:
-  /// **'This price has to be paid before your notary can start. Paying isn\'t in this version of the app yet — you can accept it on the Quanby Legal website, or ask us and we\'ll help.'**
+  /// **'This price has to be paid before your notary can start. Payments are paused for a short time, so please try again later, or ask us for help.'**
   String get reqQuotePaymentNotInApp;
 
   /// REQ-2 / SF-08 — why Accept is unavailable once the price has been accepted. A disabled control must say why, and 'because you already did' is the answer (WN-184).

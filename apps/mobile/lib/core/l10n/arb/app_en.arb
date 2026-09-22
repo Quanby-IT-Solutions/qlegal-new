@@ -1875,8 +1875,8 @@
   "reqQuotePayCouldNotOpen": "We couldn't open the payment page. Please try again, or ask us for help.",
   "@reqQuotePayCouldNotOpen": { "description": "REQ-2 — the browser refused to open the checkout. Offers a retry and a human, rather than leaving the user at a dead end." },
 
-  "reqQuotePaymentNotInApp": "This price has to be paid before your notary can start. Paying isn't in this version of the app yet — you can accept it on the Quanby Legal website, or ask us and we'll help.",
-  "@reqQuotePaymentNotInApp": { "description": "REQ-2 / WN-089 — a priced quote cannot be accepted until it is paid, and payment is not built here yet. Says so plainly and names two ways forward rather than offering a control that cannot finish (WN-185)." },
+  "reqQuotePaymentNotInApp": "This price has to be paid before your notary can start. Payments are paused for a short time, so please try again later, or ask us for help.",
+  "@reqQuotePaymentNotInApp": { "description": "REQ-2 / NFR-REL-05 — a priced quote cannot be accepted while the payments module is switched off. Says the platform paused payments and to try again later, not that this version of the app lacks the feature, which wrongly implied an update would fix it (QA-FND-2 F3)." },
 
   "reqQuoteAcceptedAlready": "You've already accepted this price.",
   "@reqQuoteAcceptedAlready": { "description": "REQ-2 / SF-08 — why Accept is unavailable once the price has been accepted. A disabled control must say why, and 'because you already did' is the answer (WN-184)." },

@@ -1458,7 +1458,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqQuotePaymentNotInApp =>
-      'This price has to be paid before your notary can start. Paying isn\'t in this version of the app yet — you can accept it on the Quanby Legal website, or ask us and we\'ll help.';
+      'This price has to be paid before your notary can start. Payments are paused for a short time, so please try again later, or ask us for help.';
 
   @override
   String get reqQuoteAcceptedAlready => 'You\'ve already accepted this price.';
@@ -5718,7 +5718,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuotePaymentNotInApp =>
-      '«Ţĥîš přîçé ĥáš ţô bé páîð béfôřé ÿôûř ñôţářÿ çáñ šţářţ. Páÿîñğ îšñ\'ţ îñ ţĥîš véřšîôñ ôf ţĥé ápp ÿéţ — ÿôû çáñ áççépţ îţ ôñ ţĥé Qûáñbÿ Ļéğáļ ŵébšîţé, ôř ášķ ûš áñð ŵé\'ļļ ĥéļp. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa»';
+      '«Ţĥîš přîçé ĥáš ţô bé páîð béfôřé ÿôûř ñôţářÿ çáñ šţářţ. Páÿméñţš ářé páûšéð fôř á šĥôřţ ţîmé, šô pļéášé ţřÿ áğáîñ ļáţéř, ôř ášķ ûš fôř ĥéļp. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
 
   @override
   String get reqQuoteAcceptedAlready =>
