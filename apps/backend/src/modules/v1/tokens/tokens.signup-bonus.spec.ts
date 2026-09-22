@@ -38,5 +38,17 @@ describe("profile KYC and signup bonus invariants", () => {
 			debtRepaid: 1,
 			creditedToBalance: 2,
 		})
+		expect(
+			applyTokenCreditAgainstDebt({
+				availableTokens: 0,
+				tokenDebt: 0,
+				creditTokens: TOKEN_SIGNUP_BONUS,
+			})
+		).toEqual({
+			tokenDebt: 0,
+			availableTokens: 3,
+			debtRepaid: 0,
+			creditedToBalance: 3,
+		})
 	})
 })

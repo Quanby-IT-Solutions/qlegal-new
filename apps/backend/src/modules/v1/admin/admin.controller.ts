@@ -10,8 +10,8 @@ import { Roles } from "@/shared/decorators/roles.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
-import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
 import { ExternalApiService } from "../external-api/external-api.service"
+import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { AdminService } from "./admin.service"
 

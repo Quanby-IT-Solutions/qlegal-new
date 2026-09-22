@@ -23,8 +23,8 @@ import {
 	REN_LIVE_PRINCIPAL_SESSION_TOUR,
 	REN_PRINCIPAL_MEETING_FIRST_STEP,
 	REN_SESSION_MEETING_FIRST_STEP,
-	UPLOAD_FORM_TOUR_STEP_INDEX,
 	tourAnchors,
+	UPLOAD_FORM_TOUR_STEP_INDEX,
 } from "@/features/guided-tours/lib/tour-ids"
 import { getTourStepSelector } from "@/features/guided-tours/lib/tour-registry"
 import {
@@ -145,8 +145,7 @@ function scrollTourTarget(tourId: string, stepIndex: number) {
 	// Profile sections/fields are tall; centering keeps the card (which renders
 	// directly below the target) within the visible viewport.
 	const centerBlock =
-		!isTallProfileSection &&
-		(isDialogStep || tourId === ENP_PROFILE_TOUR || isRegisterCell)
+		!isTallProfileSection && (isDialogStep || tourId === ENP_PROFILE_TOUR || isRegisterCell)
 
 	element.scrollIntoView({
 		behavior: isInstant ? "auto" : "smooth",

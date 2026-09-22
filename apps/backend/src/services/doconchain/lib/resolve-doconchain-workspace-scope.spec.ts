@@ -1,3 +1,6 @@
+import { db } from "@/common/database/database.client"
+import { resolveUserWorkspace } from "@/common/session/resolve-user-workspace"
+
 import { resolveDoconchainFirmQlegalSubOrgId } from "./resolve-doconchain-workspace-scope"
 
 jest.mock("@/common/session/resolve-user-workspace", () => ({
@@ -9,9 +12,6 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 	},
 }))
-
-import { db } from "@/common/database/database.client"
-import { resolveUserWorkspace } from "@/common/session/resolve-user-workspace"
 
 function mockSelectSequence(results: unknown[][]) {
 	const select = db.select as jest.Mock

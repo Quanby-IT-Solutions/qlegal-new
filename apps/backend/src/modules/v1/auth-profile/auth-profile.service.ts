@@ -551,6 +551,7 @@ export class AuthProfileService {
 			await this.doconchainInvites.markClaimClaimed(firmClaim.claimId, userId)
 		}
 
+		/** Profile KYC is free — never charge on ENP bootstrap; grant welcome Qredits if missing. */
 		await this.tokens.ensurePersonalSignupBonus(userId)
 
 		await this.tryAutoJoinDoconchainOrganization(userRow)

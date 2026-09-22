@@ -55,15 +55,32 @@ export function BookNotarizationPageActions() {
 			clearEnpClientInviteTarget()
 			setLockedEnp(null)
 			const params = new URLSearchParams(searchParams.toString())
-			if (params.has("enpId") || params.has("enpName") || params.has("upload")) {
+			if (
+				params.has("enpId") ||
+				params.has("enpName") ||
+				params.has("upload") ||
+				params.has("scheduledAt") ||
+				params.has("purpose") ||
+				params.has("mode") ||
+				params.has("durationMinutes")
+			) {
 				params.delete("enpId")
 				params.delete("enpName")
 				params.delete("upload")
+				params.delete("scheduledAt")
+				params.delete("purpose")
+				params.delete("mode")
+				params.delete("durationMinutes")
 				const qs = params.toString()
 				router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
 			}
 		}
 	}
+
+	const lockConsultationRen =
+		searchParams.get("purpose") === "consultation" && searchParams.get("mode") === "remote"
+	const durationParam = Number(searchParams.get("durationMinutes"))
+	const initialDurationMinutes = Number.isFinite(durationParam) ? durationParam : null
 
 	return (
 		<span className="inline-flex flex-wrap items-center gap-2">
@@ -78,6 +95,9 @@ export function BookNotarizationPageActions() {
 					lockedEnp={
 						lockedEnp ? { id: lockedEnp.enpId, displayName: lockedEnp.enpDisplayName } : null
 					}
+					initialScheduledAtIso={searchParams.get("scheduledAt")}
+					lockConsultationRen={lockConsultationRen}
+					initialDurationMinutes={initialDurationMinutes}
 				/>
 			</span>
 			<Button

@@ -24,6 +24,25 @@ export const SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT = 1 as const
 /** Consultation meetings: ENP + client only (no witnesses or signing). */
 export const CONSULTATION_SESSION_PARTICIPANT_COUNT = 2 as const
 
+/** Consultation Qredit billing: 1 Qredit per 30 minutes (remote-only product). */
+export const CONSULTATION_TOKEN_BLOCK_MINUTES = 30 as const
+export const CONSULTATION_QREDITS_PER_BLOCK = 1 as const
+/** Default scheduled duration when estimate input omits durationMinutes. */
+export const CONSULTATION_DEFAULT_DURATION_MINUTES = 30 as const
+
+/**
+ * Consultation time Qredits: 1 per 30 minutes, minimum 1.
+ * Example: 30 → 1, 60 → 2, 90 → 3.
+ */
+export function consultationTimeBlockQredits(durationMinutes?: number | null): number {
+	const raw = Number(durationMinutes)
+	const mins =
+		Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : CONSULTATION_DEFAULT_DURATION_MINUTES
+	return (
+		Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES)) * CONSULTATION_QREDITS_PER_BLOCK
+	)
+}
+
 export type SessionTokenChargeEstimateInput = {
 	expectedSessionSignerCount: number
 	/** When set, participant count uses explicit ENP / client / witness roles. */
@@ -32,6 +51,11 @@ export type SessionTokenChargeEstimateInput = {
 	sessionMode: "remote" | "in_person" | "hybrid"
 	/** Notarization (signing) vs consultation (view-only meeting). */
 	appointmentPurpose?: "notarization" | "consultation"
+	/**
+	 * Scheduled or actual meeting length for consultation time billing.
+	 * Defaults to {@link CONSULTATION_DEFAULT_DURATION_MINUTES} when omitted.
+	 */
+	durationMinutes?: number | null
 	/**
 	 * Client recording opt-in (upload/booking). Adds {@link SESSION_RECORDING_QREDITS_CLIENT}
 	 * for video/REN sessions.
@@ -207,14 +231,28 @@ export function recordedLiveParticipantCount(
 	return count
 }
 
-/** Consultation REN: client + ENP at 1 Qredit each. */
-export function buildConsultationSessionTokenBreakdown(): {
+/**
+ * Consultation time-block breakdown (1 Qredit / 30 min).
+ * @deprecated Prefer {@link buildConsultationTimeBlockBreakdown}.
+ */
+export function buildConsultationSessionTokenBreakdown(durationMinutes?: number | null): {
 	label: string
 	tokens: number
 }[] {
+	return buildConsultationTimeBlockBreakdown(durationMinutes)
+}
+
+/** Consultation: N × 30 min × 1 Qredit. */
+export function buildConsultationTimeBlockBreakdown(durationMinutes?: number | null): {
+	label: string
+	tokens: number
+}[] {
+	const tokens = consultationTimeBlockQredits(durationMinutes)
 	return [
-		{ label: "1 Client × 1 Qredit", tokens: SESSION_QREDITS_PER_SIGNER },
-		{ label: "ENP × 1 Qredit", tokens: SESSION_QREDITS_PER_SIGNER },
+		{
+			label: `${tokens} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × 1 Qredit`,
+			tokens,
+		},
 	]
 }
 
@@ -222,8 +260,8 @@ function estimateConsultationSessionTokenCharge(
 	input: SessionTokenChargeEstimateInput,
 	documentCount: number
 ): SessionTokenChargeEstimate {
-	const isRen = input.sessionMode !== "in_person"
-	if (!isRen) {
+	// Defensive: consultation is remote-only; ignore unexpected in_person rows.
+	if (input.sessionMode === "in_person") {
 		return {
 			expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
 			participantCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -238,10 +276,9 @@ function estimateConsultationSessionTokenCharge(
 		}
 	}
 
+	const timeTokens = consultationTimeBlockQredits(input.durationMinutes)
 	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
-	const totalTokens =
-		CONSULTATION_SESSION_PARTICIPANT_COUNT * SESSION_QREDITS_PER_SIGNER +
-		recordingOptInQreditTotal(input)
+	const totalTokens = timeTokens + recordingOptInQreditTotal(input)
 
 	return {
 		expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -252,7 +289,10 @@ function estimateConsultationSessionTokenCharge(
 		livekitTokens: 0,
 		kycTokens: 0,
 		totalTokens,
-		breakdown: [...buildConsultationSessionTokenBreakdown(), ...recordingBreakdown],
+		breakdown: [
+			...buildConsultationTimeBlockBreakdown(input.durationMinutes),
+			...recordingBreakdown,
+		],
 		meetingTimeNote: null,
 	}
 }

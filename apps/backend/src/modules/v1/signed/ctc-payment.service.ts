@@ -92,7 +92,7 @@ export class CtcPaymentService {
 		const paymentBrandLabel = opts?.previewBrandLabel ?? meta?.paymentBrandLabel ?? null
 		const quotePending = Boolean(opts?.quotePending)
 		const quotedFeePhp = opts?.quotedFeePhp ?? null
-		const baseFeePhp = quotedFeePhp ?? Math.max(1, Math.floor(env.CTC_FEE_PHP))
+		const baseFee = quotedFeePhp ?? Math.max(1, Math.floor(env.CTC_FEE_PHP))
 		const useWalletPricing =
 			opts?.paymentProvider === "wallet" ||
 			intent?.provider === "wallet" ||
@@ -100,16 +100,16 @@ export class CtcPaymentService {
 		const { breakdown } = useWalletPricing
 			? {
 					breakdown: {
-						notarialFeePhp: baseFeePhp,
+						notarialFeePhp: baseFee,
 						qreditsConsumed: 0,
 						qreditsFeePhp: 0,
 						convenienceFeePhp: 0,
 						processingFeePhp: 0,
 						vatPhp: 0,
-						totalPhp: baseFeePhp,
+						totalPhp: baseFee,
 					},
 				}
-			: this.resolveCtcFees(baseFeePhp, paymentBrandLabel)
+			: this.resolveCtcFees(baseFee, paymentBrandLabel)
 		const paid = intent?.status === "succeeded"
 		const emptyBreakdown = {
 			notarialFeePhp: 0,
@@ -120,7 +120,7 @@ export class CtcPaymentService {
 			vatPhp: 0,
 			totalPhp: 0,
 		}
-		const provider =
+		const providerFromIntent =
 			intent?.provider === "wallet" || intent?.provider === "tlpe" ? intent.provider : null
 		return {
 			requestId,
@@ -136,7 +136,7 @@ export class CtcPaymentService {
 			status: intent?.status ?? null,
 			qrCode: meta?.qrCode ?? null,
 			checkoutUrl: meta?.checkoutUrl ?? null,
-			paymentProvider: opts?.paymentProvider ?? provider ?? undefined,
+			paymentProvider: opts?.paymentProvider ?? providerFromIntent ?? undefined,
 			tlpeTestMode: tlpeDevTestSimulateEnabled(),
 			selectedPaymentBrand: meta?.paymentBrandLabel ?? null,
 			...settlementFieldsForApi(intent),
@@ -145,7 +145,10 @@ export class CtcPaymentService {
 
 	private statusOptsForRequest(request: typeof enbAccessRequests.$inferSelect) {
 		const quotedFeePhp = this.quotedBaseFeePhp(request)
-		return { quotedFeePhp, quotePending: quotedFeePhp === null }
+		return {
+			quotedFeePhp,
+			quotePending: quotedFeePhp == null,
+		}
 	}
 
 	private async loadClientCtcRequest(requestId: string, clientUserId: string) {
@@ -316,18 +319,18 @@ export class CtcPaymentService {
 		} catch {
 			walletBalancePhp = 0
 		}
-		const statusOpts = { ...opts, walletBalancePhp }
+		const withWallet = { ...opts, walletBalancePhp }
 
 		const succeeded = await this.findSucceededIntent(requestId)
-		if (succeeded) return this.shapeStatus(requestId, succeeded, statusOpts)
+		if (succeeded) return this.shapeStatus(requestId, succeeded, withWallet)
 
 		const active = await this.findActiveIntent(requestId)
-		if (active?.provider === "tlpe") {
+		if (active && active.provider === "tlpe") {
 			const synced = await this.trySyncFromTlpe(active, request.requesterUserId!, request.enpUserId)
-			return this.shapeStatus(requestId, synced ?? active, statusOpts)
+			return this.shapeStatus(requestId, synced ?? active, withWallet)
 		}
 
-		return this.shapeStatus(requestId, null, statusOpts)
+		return this.shapeStatus(requestId, null, withWallet)
 	}
 
 	async payFromWallet(
@@ -338,7 +341,7 @@ export class CtcPaymentService {
 		const request = await this.loadClientCtcRequest(requestId, ctx.userId)
 		const opts = this.statusOptsForRequest(request)
 
-		if (opts.quotePending || opts.quotedFeePhp === null) {
+		if (opts.quotePending || opts.quotedFeePhp == null) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Wait for your notary to send a certified true copy fee quote before paying",
 			})
@@ -351,19 +354,19 @@ export class CtcPaymentService {
 
 		const existingPaid = await this.findSucceededIntent(requestId)
 		if (existingPaid) {
-			const availableBalancePhp = ctx.activeSubOrgId
+			const balance = ctx.activeSubOrgId
 				? await this.wallet.loadAvailableBalancePhp(ctx.userId, ctx.activeSubOrgId)
 				: 0
-			const status = this.shapeStatus(requestId, existingPaid, {
+			const shaped = this.shapeStatus(requestId, existingPaid, {
 				...opts,
-				walletBalancePhp: availableBalancePhp,
+				walletBalancePhp: balance,
 				paymentProvider: existingPaid.provider === "wallet" ? "wallet" : "tlpe",
 			})
 			return {
-				...status,
+				...shaped,
 				paymentIntentId: existingPaid.id,
 				status: "succeeded",
-				availableBalancePhp,
+				availableBalancePhp: balance,
 			}
 		}
 
@@ -374,10 +377,11 @@ export class CtcPaymentService {
 			})
 		}
 
+		const feePhp = opts.quotedFeePhp
 		const { paymentIntentId, availableBalancePhp } = await this.wallet.debitForCtcFee({
 			userId: ctx.userId,
 			workspaceSubOrgId,
-			amountPhp: opts.quotedFeePhp,
+			amountPhp: feePhp,
 			enbAccessRequestId: requestId,
 			appointmentId: request.appointmentId,
 			description: `Certified true copy · ${request.requesterName}`,
@@ -396,13 +400,14 @@ export class CtcPaymentService {
 			.from(paymentIntents)
 			.where(eq(paymentIntents.id, paymentIntentId))
 			.limit(1)
-		const status = this.shapeStatus(requestId, intent ?? null, {
+
+		const shaped = this.shapeStatus(requestId, intent ?? null, {
 			...opts,
 			walletBalancePhp: availableBalancePhp,
 			paymentProvider: "wallet",
 		})
 		return {
-			...status,
+			...shaped,
 			paymentIntentId,
 			status: "succeeded",
 			availableBalancePhp,
@@ -438,7 +443,8 @@ export class CtcPaymentService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const request = await this.loadClientCtcRequest(requestId, ctx.userId)
 		const opts = this.statusOptsForRequest(request)
-		if (opts.quotePending || opts.quotedFeePhp === null) {
+
+		if (opts.quotePending || opts.quotedFeePhp == null) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Wait for your notary to send a certified true copy fee quote before paying",
 			})
@@ -578,7 +584,7 @@ export class CtcPaymentService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const request = await this.loadClientCtcRequest(requestId, ctx.userId)
 		const opts = this.statusOptsForRequest(request)
-		if (opts.quotePending || opts.quotedFeePhp === null) {
+		if (opts.quotePending || opts.quotedFeePhp == null) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Wait for your notary to send a certified true copy fee quote before paying",
 			})

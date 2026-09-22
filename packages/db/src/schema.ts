@@ -1408,135 +1408,143 @@ export const clientProfiles = createTable(
 export const enpProfiles = createTable(
 	"enp_profiles",
 	t => ({
-	userId: t
-		.text("user_id")
-		.primaryKey()
-		.references(() => users.id, { onDelete: "restrict" }),
-	/** Personal practice org (kind=personal after workspace migration). */
-	subOrgId: t
-		.text("sub_org_id")
-		.notNull()
-		.references(() => subOrgs.id, { onDelete: "restrict" }),
-	/** Firm membership when ENP joined a firm; null for independent ENPs. */
-	firmSubOrgId: t.text("firm_sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
-	prefix: t.text("prefix"),
-	firstName: t.text("first_name").notNull(),
-	middleName: t.text("middle_name").notNull().default(""),
-	lastName: t.text("last_name").notNull(),
-	suffix: t.text("suffix"),
-	phoneE164: t.text("phone_e164"),
-	rollNo: t.text("roll_no"),
-	/** Date admitted to the Roll of Attorneys (DocOnChain `roll_no_date`). */
-	rollDate: t.timestamp("roll_date"),
-	npnCommissionNo: t.text("npn_commission_no"),
-	commissionValidUntil: t.timestamp("commission_valid_until"),
-	/** Dismissed commission expiry warnings keyed as `YYYY-MM-DD:tier`, e.g. `2027-03-13:30`. */
-	commissionExpiryNoticeDismissals: t
-		.text("commission_expiry_notice_dismissals")
-		.array()
-		.notNull()
-		.default(sql`ARRAY[]::text[]`),
-	/** Hide proactive expiry pop-ups until this time (`Remind me later`). */
-	commissionExpiryNoticeSnoozeUntil: t.timestamp("commission_expiry_notice_snooze_until"),
-	/** Last Supreme Court `/cs` commission status (active, inactive, cancelled, revoked, disqualified). */
-	scCommissionStatus: t.text("sc_commission_status"),
-	/** When `sc_commission_status` was last fetched from SC or set by admin. */
-	scCommissionStatusSyncedAt: t.timestamp("sc_commission_status_synced_at"),
-	/** When true, skip automatic SC refresh so admin override is preserved. */
-	scCommissionStatusAdminOverride: t
-		.boolean("sc_commission_status_admin_override")
-		.notNull()
-		.default(false),
-	ptrNo: t.text("ptr_no"),
-	ptrLocation: t.text("ptr_location"),
-	ptrDate: t.timestamp("ptr_date"),
-	ibpNo: t.text("ibp_no"),
-	/** Display string for DocOnChain seal, e.g. `Dec 18, 2024 (for 2025)` */
-	ibpDate: t.text("ibp_date"),
-	mcleNo: t.text("mcle_no"),
-	mclePeriod: t.text("mcle_period"),
-	mcleDate: t.timestamp("mcle_date"),
-	notaryAddress: t.text("notary_address"),
-	homeStreet: t.text("home_street"),
-	barangay: t.text("barangay"),
-	cityProvince: t.text("city_province"),
-	identityStatus: t
-		.text("identity_status")
-		.notNull()
-		.default("pending")
-		.$type<"unverified" | "pending" | "verified" | "failed">(),
-	/** Set when Hyperverge identity verification succeeds; cleared on expiry revert (quanby kycVerifiedAt parity). */
-	identityVerifiedAt: t.timestamp("identity_verified_at"),
-	/** Post-expiry notice flag (quanby kycLastExpiredAt parity); cleared on dismiss or new verification. */
-	identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
-	governmentIdValidUntil: t.timestamp("government_id_valid_until"),
-	/** Human-readable ID type from HyperVerge OCR (e.g. Philippine National ID). */
-	governmentIdType: t.text("government_id_type"),
-	/** How expiry applies: dated (has valid_until), none (ID has no expiry), unknown (OCR miss). */
-	governmentIdExpiryKind: t
-		.text("government_id_expiry_kind")
-		.notNull()
-		.default("unknown")
-		.$type<"dated" | "none" | "unknown">(),
-	governmentIdExpiryNoticeDismissals: t
-		.text("government_id_expiry_notice_dismissals")
-		.array()
-		.notNull()
-		.default(sql`ARRAY[]::text[]`),
-	governmentIdExpiryNoticeSnoozeUntil: t.timestamp("government_id_expiry_notice_snooze_until"),
-	latestHypervergeTxnId: t
-		.text("latest_hyperverge_txn_id")
-		.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
-	certificateStatus: t
-		.text("certificate_status")
-		.notNull()
-		.default("none")
-		.$type<"none" | "certified" | "revoked">(),
-	certificateId: t.text("certificate_id").unique(),
-	/** Stored ENP certification PDF (`file_objects`); legacy column — do not drop. */
-	certificateFileObjectId: t
-		.text("certificate_file_object_id")
-		.references(() => fileObjects.id, { onDelete: "set null" }),
-	retakeCount: t.integer("retake_count").notNull().default(0),
-	/** Public directory: base fee in PHP for “find a notary” filters */
-	directoryBaseFeePhp: t.integer("directory_base_fee_php").notNull().default(500),
-	/** Notarization types this ENP offers (matches API enums, snake_case) */
-	directorySpecializations: t
-		.text("directory_specializations")
-		.array()
-		.notNull()
-		.default(sql`ARRAY[]::text[]`),
-	directoryOfferedModes: t
-		.text("directory_offered_modes")
-		.array()
-		.notNull()
-		.default(sql`ARRAY['remote'::text, 'in_person'::text, 'hybrid'::text]`),
-	/**
-	 * Reusable client invite QR token (plaintext so the ENP can display the URL).
-	 * Firm ENPs use `/join/firm/{token}`; independent ENPs use `/join/enp/{token}`.
-	 * Distinct from the firm-wide legacy token on `sub_orgs`.
-	 */
-	clientJoinToken: t.text("client_join_token").unique(),
-	/** SHA-256 hex of the active booking invite token (nullable = no invite) */
-	bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
-	bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),
-	/** Partner group that referred / owns attribution for this ENP signup. */
-	onboardingPartnerId: t
-		.text("onboarding_partner_id")
-		.references(() => onboardingPartners.id, { onDelete: "set null" }),
-	/** When true, partner was set via promo QR and must not be changed by the ENP. */
-	onboardingPartnerLocked: t.boolean("onboarding_partner_locked").notNull().default(false),
-	/** Current sub-organization membership start for secretary-scoped reporting. */
-	subOrgJoinedAt: t.timestamp("sub_org_joined_at").notNull().defaultNow(),
-	/** Set when ENP explicitly skips KYC during onboarding (can verify later). */
-	kycSkippedAt: t.timestamp("kyc_skipped_at"),
-	/** ENP certification course (read-through modules) marked complete. */
-	courseCompletedAt: t.timestamp("course_completed_at"),
-	/** When the ENP acknowledged the QLegal Supplement before their first Qredit purchase. */
-	tokenPurchaseSupplementAcknowledgedAt: t.timestamp("token_purchase_supplement_acknowledged_at"),
-	createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}),
+		userId: t
+			.text("user_id")
+			.primaryKey()
+			.references(() => users.id, { onDelete: "restrict" }),
+		/** Personal practice org (kind=personal after workspace migration). */
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "restrict" }),
+		/** Firm membership when ENP joined a firm; null for independent ENPs. */
+		firmSubOrgId: t.text("firm_sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+		prefix: t.text("prefix"),
+		firstName: t.text("first_name").notNull(),
+		middleName: t.text("middle_name").notNull().default(""),
+		lastName: t.text("last_name").notNull(),
+		suffix: t.text("suffix"),
+		phoneE164: t.text("phone_e164"),
+		rollNo: t.text("roll_no"),
+		/** Date admitted to the Roll of Attorneys (DocOnChain `roll_no_date`). */
+		rollDate: t.timestamp("roll_date"),
+		npnCommissionNo: t.text("npn_commission_no"),
+		commissionValidUntil: t.timestamp("commission_valid_until"),
+		/** Dismissed commission expiry warnings keyed as `YYYY-MM-DD:tier`, e.g. `2027-03-13:30`. */
+		commissionExpiryNoticeDismissals: t
+			.text("commission_expiry_notice_dismissals")
+			.array()
+			.notNull()
+			.default(sql`ARRAY[]::text[]`),
+		/** Hide proactive expiry pop-ups until this time (`Remind me later`). */
+		commissionExpiryNoticeSnoozeUntil: t.timestamp("commission_expiry_notice_snooze_until"),
+		/** Last Supreme Court `/cs` commission status (active, inactive, cancelled, revoked, disqualified). */
+		scCommissionStatus: t.text("sc_commission_status"),
+		/** When `sc_commission_status` was last fetched from SC or set by admin. */
+		scCommissionStatusSyncedAt: t.timestamp("sc_commission_status_synced_at"),
+		/** When true, skip automatic SC refresh so admin override is preserved. */
+		scCommissionStatusAdminOverride: t
+			.boolean("sc_commission_status_admin_override")
+			.notNull()
+			.default(false),
+		ptrNo: t.text("ptr_no"),
+		ptrLocation: t.text("ptr_location"),
+		ptrDate: t.timestamp("ptr_date"),
+		ibpNo: t.text("ibp_no"),
+		/** Display string for DocOnChain seal, e.g. `Dec 18, 2024 (for 2025)` */
+		ibpDate: t.text("ibp_date"),
+		mcleNo: t.text("mcle_no"),
+		mclePeriod: t.text("mcle_period"),
+		mcleDate: t.timestamp("mcle_date"),
+		notaryAddress: t.text("notary_address"),
+		homeStreet: t.text("home_street"),
+		barangay: t.text("barangay"),
+		cityProvince: t.text("city_province"),
+		identityStatus: t
+			.text("identity_status")
+			.notNull()
+			.default("pending")
+			.$type<"unverified" | "pending" | "verified" | "failed">(),
+		/** Set when Hyperverge identity verification succeeds; cleared on expiry revert (quanby kycVerifiedAt parity). */
+		identityVerifiedAt: t.timestamp("identity_verified_at"),
+		/** Post-expiry notice flag (quanby kycLastExpiredAt parity); cleared on dismiss or new verification. */
+		identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
+		governmentIdValidUntil: t.timestamp("government_id_valid_until"),
+		/** Human-readable ID type from HyperVerge OCR (e.g. Philippine National ID). */
+		governmentIdType: t.text("government_id_type"),
+		/** How expiry applies: dated (has valid_until), none (ID has no expiry), unknown (OCR miss). */
+		governmentIdExpiryKind: t
+			.text("government_id_expiry_kind")
+			.notNull()
+			.default("unknown")
+			.$type<"dated" | "none" | "unknown">(),
+		governmentIdExpiryNoticeDismissals: t
+			.text("government_id_expiry_notice_dismissals")
+			.array()
+			.notNull()
+			.default(sql`ARRAY[]::text[]`),
+		governmentIdExpiryNoticeSnoozeUntil: t.timestamp("government_id_expiry_notice_snooze_until"),
+		latestHypervergeTxnId: t
+			.text("latest_hyperverge_txn_id")
+			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
+		certificateStatus: t
+			.text("certificate_status")
+			.notNull()
+			.default("none")
+			.$type<"none" | "certified" | "revoked">(),
+		certificateId: t.text("certificate_id").unique(),
+		/** Stored ENP certification PDF (`file_objects`); legacy column — do not drop. */
+		certificateFileObjectId: t
+			.text("certificate_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		retakeCount: t.integer("retake_count").notNull().default(0),
+		/** Public directory: base fee in PHP for “find a notary” filters */
+		directoryBaseFeePhp: t.integer("directory_base_fee_php").notNull().default(500),
+		/** Notarization types this ENP offers (matches API enums, snake_case) */
+		directorySpecializations: t
+			.text("directory_specializations")
+			.array()
+			.notNull()
+			.default(sql`ARRAY[]::text[]`),
+		directoryOfferedModes: t
+			.text("directory_offered_modes")
+			.array()
+			.notNull()
+			.default(sql`ARRAY['remote'::text, 'in_person'::text, 'hybrid'::text]`),
+		/**
+		 * Reusable client invite QR token (plaintext so the ENP can display the URL).
+		 * Firm ENPs use `/join/firm/{token}`; independent ENPs use `/join/enp/{token}`.
+		 * Distinct from the firm-wide legacy token on `sub_orgs`.
+		 */
+		clientJoinToken: t.text("client_join_token").unique(),
+		/** SHA-256 hex of the active booking invite token (nullable = no invite) */
+		bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
+		bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),
+		/** Partner group that referred / owns attribution for this ENP signup. */
+		onboardingPartnerId: t
+			.text("onboarding_partner_id")
+			.references(() => onboardingPartners.id, { onDelete: "set null" }),
+		/** When true, partner was set via promo QR and must not be changed by the ENP. */
+		onboardingPartnerLocked: t.boolean("onboarding_partner_locked").notNull().default(false),
+		/** Current sub-organization membership start for secretary-scoped reporting. */
+		subOrgJoinedAt: t.timestamp("sub_org_joined_at").notNull().defaultNow(),
+		/** Set when ENP explicitly skips KYC during onboarding (can verify later). */
+		kycSkippedAt: t.timestamp("kyc_skipped_at"),
+		/** ENP certification course (read-through modules) marked complete. */
+		courseCompletedAt: t.timestamp("course_completed_at"),
+		/** When the ENP acknowledged the QLegal Supplement before their first Qredit purchase. */
+		tokenPurchaseSupplementAcknowledgedAt: t.timestamp("token_purchase_supplement_acknowledged_at"),
+		/**
+		 * Bookable open times by local date (`YYYY-MM-DD` → `HH:mm` strings, 30-min steps).
+		 * Null = never configured (clients see default Mon–Fri 09:00–17:00).
+		 * Empty array for a date = whole day unavailable.
+		 */
+		openAvailabilityJson: t
+			.jsonb("open_availability_json")
+			.$type<Record<string, string[]> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
 	t => [index("enp_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId)]
 )
 
@@ -3579,6 +3587,7 @@ export const enbAccessRequests = createTable(
 		} | null>(),
 		/** Client-selected payment method when requesting a certified true copy. */
 		requesterPaymentMethod: t.text("requester_payment_method").$type<"cash" | "online" | null>(),
+		/** ENP-quoted CTC fee in PHP (required before online checkout). */
 		quotedFeePhp: t.integer("quoted_fee_php"),
 		quoteSentAt: t.timestamp("quote_sent_at"),
 		paymentIntentId: t

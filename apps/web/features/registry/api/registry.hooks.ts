@@ -155,6 +155,7 @@ export function useDecideEnbAccessRequestMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
 			await queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() })
+			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
 		},
 	})
 }

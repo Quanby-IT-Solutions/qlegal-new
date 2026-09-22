@@ -8,6 +8,7 @@ import {
 	resolveDoconchainApiCredentialsForEmail,
 	resolveDoconchainApiCredentialsForSubOrganization,
 } from "./resolve-doconchain-api-credentials"
+import { resolveDoconchainFirmQlegalSubOrgIdForEmail } from "./resolve-doconchain-workspace-scope"
 
 const DATA_KEY = "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
@@ -43,8 +44,6 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 	},
 }))
-
-import { resolveDoconchainFirmQlegalSubOrgIdForEmail } from "./resolve-doconchain-workspace-scope"
 
 const firmScopeMock = resolveDoconchainFirmQlegalSubOrgIdForEmail as jest.Mock
 

@@ -99,7 +99,7 @@ export class OnboardingService {
 		)
 	}
 
-	/** Respond to the Web SDK immediately because HyperVerge OCR sync can take several seconds. */
+	/** Respond to the Web SDK immediately; HyperVerge OCR sync can take several seconds. */
 	private scheduleKycSuccessSideEffects(
 		txn: { id: string; userId: string },
 		hvTransactionId: string
@@ -291,6 +291,7 @@ export class OnboardingService {
 			})
 		}
 
+		/** Profile KYC is free for clients and ENPs — Qredits are only consumed by notarization sessions. */
 		const attempt = await this.hypervergeClient.startAttempt(userId, workflow)
 		const now = new Date()
 

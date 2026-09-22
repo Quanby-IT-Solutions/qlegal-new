@@ -187,9 +187,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		userId: string,
 		session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null
 	): Promise<void> {
-		const raw = (
-			session as { session?: { activeWorkspace?: string | null } | null } | null
-		)?.session?.activeWorkspace
+		const raw = (session as { session?: { activeWorkspace?: string | null } | null } | null)
+			?.session?.activeWorkspace
 		const sessionActive = raw === "personal" || raw === "firm" ? raw : null
 		try {
 			const workspace = await resolveUserWorkspace(userId, sessionActive)

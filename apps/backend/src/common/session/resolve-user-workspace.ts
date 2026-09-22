@@ -1,7 +1,14 @@
-import { and, eq, isNull } from "drizzle-orm"
 import { randomUUID } from "node:crypto"
+import { and, eq, isNull } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles, sessions, subOrgs, userWorkspacePresence, users } from "@repo/db/schema"
+import {
+	clientProfiles,
+	enpProfiles,
+	sessions,
+	subOrgs,
+	users,
+	userWorkspacePresence,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { workspacePresenceIdToClearOnSwitch } from "@/modules/v1/events/lib/enp-presence"
@@ -251,10 +258,7 @@ export async function switchUserWorkspace(
 		.where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)))
 
 	const next = await resolveUserWorkspace(userId, context)
-	const clearId = workspacePresenceIdToClearOnSwitch(
-		previous.activeSubOrgId,
-		next.activeSubOrgId
-	)
+	const clearId = workspacePresenceIdToClearOnSwitch(previous.activeSubOrgId, next.activeSubOrgId)
 	if (clearId) {
 		await db
 			.delete(userWorkspacePresence)

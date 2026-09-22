@@ -70,9 +70,7 @@ describe("IntegrationApiKeyGuard", () => {
 		const rateLimit = { check: jest.fn() }
 		const guard = new IntegrationApiKeyGuard(rateLimit as never)
 		await expect(
-			guard.canActivate(
-				makeContext({ headers: { authorization: "Bearer qleg_live_missing" } })
-			)
+			guard.canActivate(makeContext({ headers: { authorization: "Bearer qleg_live_missing" } }))
 		).rejects.toThrow(/Invalid or revoked/)
 	})
 

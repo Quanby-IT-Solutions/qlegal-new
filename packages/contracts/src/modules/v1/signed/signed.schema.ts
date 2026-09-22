@@ -22,6 +22,7 @@ export const SignedDocumentCtcRequestSchema = z.object({
 	requestedAt: z.string(),
 	decidedAt: z.string().nullable(),
 	requesterPaymentMethod: CtcPaymentMethodEnum.nullable().optional(),
+	/** ENP-quoted fee in PHP when a quote has been sent. */
 	quotedFeePhp: z.number().int().positive().nullable().optional(),
 	quoteSentAt: z.string().nullable().optional(),
 	/** True when client chose online payment and AltPayNet checkout is required. */
@@ -90,9 +91,11 @@ export const CtcRequestIdSchema = z.object({
 export const CtcPaymentStatusSchema = z.object({
 	requestId: z.string(),
 	required: z.boolean(),
+	/** True until the ENP sends a fee quote; wallet payment is blocked meanwhile. */
 	quotePending: z.boolean().optional(),
 	quotedFeePhp: z.number().int().positive().nullable().optional(),
 	totalFeePhp: z.number().int().nonnegative(),
+	/** Available QLegal Wallet balance for the client's active workspace. */
 	walletBalancePhp: z.number().int().nonnegative().optional(),
 	breakdown: MeetingFeeBreakdownSchema,
 	paid: z.boolean(),

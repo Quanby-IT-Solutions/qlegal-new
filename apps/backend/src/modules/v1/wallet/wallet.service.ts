@@ -1294,6 +1294,7 @@ export class WalletService {
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
 				enpUserId: appointments.enpUserId,
+				durationMinutes: appointments.durationMinutes,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -1304,6 +1305,7 @@ export class WalletService {
 					sessionSignerRoles: row.sessionSignerRoles,
 					sessionMode: row.sessionMode,
 					appointmentPurpose: row.appointmentPurpose,
+					durationMinutes: row.durationMinutes,
 					clientRecordingRequested: row.clientRecordingRequested,
 					enpRecordingRequested: row.enpRecordingRequested,
 					enpUserId: row.enpUserId,
@@ -1693,6 +1695,10 @@ export class WalletService {
 		})
 	}
 
+	/**
+	 * Debit peso wallet for a certified true copy quote and record a succeeded
+	 * wallet payment intent linked to the ENB access request.
+	 */
 	async debitForCtcFee(input: {
 		userId: string
 		workspaceSubOrgId: string
@@ -1781,7 +1787,9 @@ export class WalletService {
 				debitEntryType: "ctc_fee",
 				appointmentId: input.appointmentId ?? undefined,
 				paymentIntentId: intent.id,
-				metadata: { enbAccessRequestId: input.enbAccessRequestId },
+				metadata: {
+					enbAccessRequestId: input.enbAccessRequestId,
+				},
 			})
 
 			const availableBalancePhp = await this.loadAvailableBalancePhpTx(

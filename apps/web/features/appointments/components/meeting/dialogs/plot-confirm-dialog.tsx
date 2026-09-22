@@ -37,7 +37,7 @@ export function PlotConfirmDialog({
 				if (next) onOpenChange(true)
 			}}
 		>
-			<DialogContent className="z-[200] max-w-md" showCloseButton={false}>
+			<DialogContent className="z-[200] sm:max-w-md" showCloseButton={false}>
 				<DialogHeader>
 					<DialogTitle className="text-sm">Confirm signature plotting</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
@@ -48,7 +48,8 @@ export function PlotConfirmDialog({
 						moving, either answer records plotting as complete.
 					</DialogDescription>
 				</DialogHeader>
-				<DialogFooter className="gap-2 sm:justify-end">
+				<DialogFooter>
+					{" "}
 					<Button
 						type="button"
 						variant="outline"

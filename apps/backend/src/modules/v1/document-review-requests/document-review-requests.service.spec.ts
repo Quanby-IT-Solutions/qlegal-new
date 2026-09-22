@@ -57,17 +57,18 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(listFn).toContain('ctx.activeContext === "firm"')
 		expect(listFn).toContain("inFirmContext")
 		expect(listFn).toContain("canBrowseOpenPool")
-		expect(listFn).toContain("ownedWorkspaceFilter")
+		expect(listFn).toContain("clientOwned")
 		expect(listFn).toContain("ownedVisibility")
-		// Firm owned: exact workspace. Personal owned: no viewer personal-id equality.
+		// Firm client-owned: exact workspace. Assigned ENP rows stay visible regardless of client stamp.
 		expect(listFn).toMatch(
-			/ctx\.activeSubOrgId && ctx\.activeContext === "firm"\s*\?\s*eq\(documentReviewRequests\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/
+			/ctx\.activeSubOrgId && ctx\.activeContext === "firm"\s*\?\s*and\(\s*eq\(documentReviewRequests\.clientUserId,\s*ctx\.userId\),\s*eq\(documentReviewRequests\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)\s*\)/
 		)
+		expect(listFn).toContain("const ownedVisibility = or(clientOwned")
 		expect(listFn).toContain("isVisibleInPersonalWorkspace")
 		expect(listFn).toContain('ctx.activeContext !== "firm"')
 		// Marketplace open rows still allowed without personal workspace equality
 		expect(listFn).toContain(
-			"and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, \"open\"))"
+			'and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, "open"))'
 		)
 		expect(listFn).toContain('eq(subOrgs.kind, "firm")')
 	})
@@ -94,9 +95,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 			source.indexOf("async selectOffer(")
 		)
 		expect(applyFn).toContain("buildEnpSessionContext(offer.enpUserId)")
-		expect(applyFn).not.toMatch(
-			/const enpCtx:\s*QlegalSessionContext\s*=\s*\{\s*\.\.\.clientCtx/
-		)
+		expect(applyFn).not.toMatch(/const enpCtx:\s*QlegalSessionContext\s*=\s*\{\s*\.\.\.clientCtx/)
 		expect(applyFn).toContain(
 			"This notary no longer has enough Qredits for this session. Choose another offer or try again later."
 		)

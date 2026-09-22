@@ -2,12 +2,7 @@ import { ORPCError } from "@orpc/server"
 import { and, eq, isNull } from "drizzle-orm"
 
 import type { MeetingClientKycId, MeetingClientKycImage } from "@repo/contracts"
-import {
-	appointments,
-	clientProfiles,
-	fileObjects,
-	hypervergeTransactions,
-} from "@repo/db/schema"
+import { appointments, clientProfiles, fileObjects, hypervergeTransactions } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"

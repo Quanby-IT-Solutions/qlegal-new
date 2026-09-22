@@ -1,3 +1,15 @@
+import { db } from "@/common/database/database.client"
+
+import {
+	assertSameFirmOrIndependent,
+	enpMayTakeOpenUpload,
+	evaluateFirmPairing,
+	firmLogoUrl,
+	firmSubOrgIdsForClientUsers,
+	hasActiveEnterpriseIntakeEngagement,
+	pickDirectoryViewerFirmId,
+} from "./firm-scope"
+
 jest.mock("@/common/session/resolve-user-workspace", () => ({
 	resolveUserWorkspace: jest.fn().mockResolvedValue({
 		activeContext: "personal" as const,
@@ -11,18 +23,6 @@ jest.mock("@/common/session/resolve-user-workspace", () => ({
 	}),
 	effectiveFirmIdForWorkspace: jest.fn().mockReturnValue(null),
 }))
-
-import { db } from "@/common/database/database.client"
-
-import {
-	assertSameFirmOrIndependent,
-	enpMayTakeOpenUpload,
-	evaluateFirmPairing,
-	firmLogoUrl,
-	firmSubOrgIdsForClientUsers,
-	hasActiveEnterpriseIntakeEngagement,
-	pickDirectoryViewerFirmId,
-} from "./firm-scope"
 
 jest.mock("@/common/database/database.client", () => ({
 	db: { select: jest.fn() },
