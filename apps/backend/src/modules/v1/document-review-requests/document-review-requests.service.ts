@@ -4421,6 +4421,7 @@ export class DocumentReviewRequestsService {
 					(row.appointmentPurpose ?? "notarization") === "notarization",
 				quoteScheduledAt: dateToIsoOrNull(row.quoteScheduledAt),
 				quoteDurationMinutes: row.quoteDurationMinutes,
+				quoteFeePhp: row.quoteFeePhp,
 				quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
 				quoteAppointmentId: row.quoteAppointmentId,
 				approvedAppointmentId,
