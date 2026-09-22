@@ -40,6 +40,30 @@ export async function prepareMeetingDocumentPdf(
 	return pdf
 }
 
+export type AppointmentUploadResult = {
+	fileObjectId: string
+	compression?: {
+		agent: string
+		status: string
+		originalBytes: number
+		finalBytes: number
+		savedBytes: number
+	}
+}
+
+function parseUploadResult(data: {
+	fileObjectId?: string
+	compression?: AppointmentUploadResult["compression"]
+}): AppointmentUploadResult {
+	if (!data.fileObjectId) {
+		throw new Error("Upload succeeded but no file id was returned")
+	}
+	return {
+		fileObjectId: data.fileObjectId,
+		...(data.compression ? { compression: data.compression } : {}),
+	}
+}
+
 function formatUploadMiB(bytes: number): string {
 	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
@@ -73,7 +97,7 @@ function normalizeRecordingFileType(blob: Blob, filename: string): string {
 export async function uploadAppointmentAttachmentFile(args: {
 	file: File
 	subOrgId: string
-}): Promise<{ fileObjectId: string }> {
+}): Promise<AppointmentUploadResult> {
 	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
@@ -94,11 +118,12 @@ export async function uploadAppointmentAttachmentFile(args: {
 		throw new Error(await readUploadErrorMessage(res))
 	}
 
-	const data = (await res.json()) as { fileObjectId?: string }
-	if (!data.fileObjectId) {
-		throw new Error("Upload succeeded but no file id was returned")
-	}
-	return { fileObjectId: data.fileObjectId }
+	return parseUploadResult(
+		(await res.json()) as {
+			fileObjectId?: string
+			compression?: AppointmentUploadResult["compression"]
+		}
+	)
 }
 
 export async function uploadMeetingRecordingFile(args: {
@@ -159,7 +184,7 @@ export async function uploadMeetingRecordingFile(args: {
 export async function uploadDocumentReviewFile(args: {
 	file: File
 	notaryId: string
-}): Promise<{ fileObjectId: string }> {
+}): Promise<AppointmentUploadResult> {
 	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
@@ -178,11 +203,12 @@ export async function uploadDocumentReviewFile(args: {
 		throw new Error(await readUploadErrorMessage(res))
 	}
 
-	const data = (await res.json()) as { fileObjectId?: string }
-	if (!data.fileObjectId) {
-		throw new Error("Upload succeeded but no file id was returned")
-	}
-	return { fileObjectId: data.fileObjectId }
+	return parseUploadResult(
+		(await res.json()) as {
+			fileObjectId?: string
+			compression?: AppointmentUploadResult["compression"]
+		}
+	)
 }
 
 /**
@@ -192,7 +218,7 @@ export async function uploadDocumentReviewFileOnBehalf(args: {
 	file: File
 	notaryId: string
 	clientUserId: string
-}): Promise<{ fileObjectId: string }> {
+}): Promise<AppointmentUploadResult> {
 	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
@@ -212,17 +238,18 @@ export async function uploadDocumentReviewFileOnBehalf(args: {
 		throw new Error(await readUploadErrorMessage(res))
 	}
 
-	const data = (await res.json()) as { fileObjectId?: string }
-	if (!data.fileObjectId) {
-		throw new Error("Upload succeeded but no file id was returned")
-	}
-	return { fileObjectId: data.fileObjectId }
+	return parseUploadResult(
+		(await res.json()) as {
+			fileObjectId?: string
+			compression?: AppointmentUploadResult["compression"]
+		}
+	)
 }
 
 /** Open-pool principal upload — no notary selected yet. */
 export async function uploadOpenDocumentFile(args: {
 	file: File
-}): Promise<{ fileObjectId: string }> {
+}): Promise<AppointmentUploadResult> {
 	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
@@ -240,11 +267,12 @@ export async function uploadOpenDocumentFile(args: {
 		throw new Error(await readUploadErrorMessage(res))
 	}
 
-	const data = (await res.json()) as { fileObjectId?: string }
-	if (!data.fileObjectId) {
-		throw new Error("Upload succeeded but no file id was returned")
-	}
-	return { fileObjectId: data.fileObjectId }
+	return parseUploadResult(
+		(await res.json()) as {
+			fileObjectId?: string
+			compression?: AppointmentUploadResult["compression"]
+		}
+	)
 }
 
 /**

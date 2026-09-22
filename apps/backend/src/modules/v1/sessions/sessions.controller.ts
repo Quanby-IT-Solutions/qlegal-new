@@ -39,6 +39,9 @@ function resolveQlegalContext(
 			role: "none",
 			subOrgIds: [],
 			complianceAuditAccess: false,
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		}
 	}
 	if (qlegal.userId !== session.user!.id) {
@@ -287,6 +290,15 @@ export class SessionsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.meetingSigners.getMeetingEnpKycId(qlegal, input.meetingId)
+		})
+	}
+
+	@Implement(v1.session.getMeetingClientKycId)
+	async getMeetingClientKycId(@Session() session: UserSession) {
+		return implement(v1.session.getMeetingClientKycId).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.meetingSigners.getMeetingClientKycId(qlegal, input.meetingId)
 		})
 	}
 

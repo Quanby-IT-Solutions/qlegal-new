@@ -4,6 +4,8 @@ import type { Appointment } from "@repo/contracts"
 
 import {
 	canAccessMeetingLobby,
+	isInPersonQuicksignAppointment,
+	resolveIenSignPathFromLobby,
 	shouldRedirectEndedPrincipalLobby,
 	shouldRedirectUnavailablePrincipalSessionRoute,
 } from "./meeting-access"
@@ -94,6 +96,55 @@ describe("canAccessMeetingLobby", () => {
 		expect(canAccessMeetingLobby(appointment({ status: "confirmed", sessionMode: "remote" }))).toBe(
 			true
 		)
+	})
+})
+
+describe("isInPersonQuicksignAppointment", () => {
+	it("is true only for in-person QuickSign", () => {
+		expect(
+			isInPersonQuicksignAppointment(appointment({ kind: "quicksign", sessionMode: "in_person" }))
+		).toBe(true)
+		expect(
+			isInPersonQuicksignAppointment(appointment({ kind: "quicksign", sessionMode: "remote" }))
+		).toBe(false)
+		expect(
+			isInPersonQuicksignAppointment(appointment({ kind: "standard", sessionMode: "in_person" }))
+		).toBe(false)
+	})
+})
+
+describe("resolveIenSignPathFromLobby", () => {
+	it("routes witnesses to ien-sign with role=witness", () => {
+		expect(
+			resolveIenSignPathFromLobby({
+				appointmentId: "apt_1",
+				documentFileId: "file_1",
+				currentUserId: "witness_1",
+				enpId: "enp_1",
+				clientId: "client_1",
+			})
+		).toBe("/appointments/apt_1/ien-sign?documentFileId=file_1&role=witness")
+	})
+
+	it("routes the ENP and principal with the matching role", () => {
+		expect(
+			resolveIenSignPathFromLobby({
+				appointmentId: "apt_1",
+				documentFileId: "file_1",
+				currentUserId: "enp_1",
+				enpId: "enp_1",
+				clientId: "client_1",
+			})
+		).toContain("role=enp")
+		expect(
+			resolveIenSignPathFromLobby({
+				appointmentId: "apt_1",
+				documentFileId: "file_1",
+				currentUserId: "client_1",
+				enpId: "enp_1",
+				clientId: "client_1",
+			})
+		).toContain("role=principal")
 	})
 })
 

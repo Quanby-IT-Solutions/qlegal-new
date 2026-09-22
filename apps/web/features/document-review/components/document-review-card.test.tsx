@@ -58,6 +58,8 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		sessionSignerRoles: ["enp", "principal"],
 		sessionSignerSlots: [],
 		uploadLimitMb: 15,
+		offersOpenUntil: null,
+		offers: [],
 		respondedAt: null,
 		files: [],
 		createdAt: "2026-09-04T00:00:00.000Z",
@@ -110,5 +112,27 @@ describe("DocumentReviewCard", () => {
 		).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /Review/i })).not.toBeInTheDocument()
 		expect(screen.queryByText("1AFFIDAVIT OF LOSS.pdf")).not.toBeInTheDocument()
+	})
+
+	it("shows Completed (not Scheduled) for an ended file-less consultation meeting", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					title: "Consultation",
+					appointmentPurpose: "consultation",
+					status: "approved",
+					approvedPath: "meeting",
+					approvedAppointmentId: "apt_ended",
+					notarizationComplete: true,
+					quoteTotalPhp: 500,
+					files: [],
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Completed")).toBeInTheDocument()
+		expect(screen.queryByText("Scheduled")).not.toBeInTheDocument()
+		expect(screen.queryByText(/REN meeting ready/i)).not.toBeInTheDocument()
 	})
 })

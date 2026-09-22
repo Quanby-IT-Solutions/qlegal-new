@@ -28,9 +28,7 @@ describe("register-account-type", () => {
 	})
 
 	it("detects enterprise firm-interest leads", () => {
-		expect(isEnterpriseFirmInterestLead({ helpTopic: "enterprise", helpDetails: null })).toBe(
-			true
-		)
+		expect(isEnterpriseFirmInterestLead({ helpTopic: "enterprise", helpDetails: null })).toBe(true)
 		expect(
 			isEnterpriseFirmInterestLead({
 				helpTopic: "other",

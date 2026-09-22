@@ -16,6 +16,8 @@ export interface LandingPendingUploadDraftMeta {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode
 	clientRecordingRequested?: boolean
+	/** Consultation length in minutes (30-minute steps). */
+	durationMinutes?: number
 	note?: string
 	files: Array<{
 		id: string
@@ -99,6 +101,7 @@ export async function saveLandingPendingUploadDraft(args: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode
 	clientRecordingRequested?: boolean
+	durationMinutes?: number
 	note?: string
 	files: Array<{ id: string; file: File; displayName: string; sizeBytes: number; mimeType: string }>
 }): Promise<void> {
@@ -115,6 +118,10 @@ export async function saveLandingPendingUploadDraft(args: {
 			args.sessionMode === "remote" || args.sessionMode === "hybrid"
 				? Boolean(args.clientRecordingRequested)
 				: false,
+		durationMinutes:
+			args.appointmentPurpose === "consultation" && typeof args.durationMinutes === "number"
+				? args.durationMinutes
+				: undefined,
 		note: args.note?.trim() || undefined,
 		files: args.files.map(file => ({
 			id: file.id,

@@ -278,7 +278,9 @@ export class SessionsService {
 			// Legacy-only compatibility: pre-dedicated ENA hearings used appointment rows with
 			// the ENA in the client slot. New hearings use commission_hearing_rooms instead.
 			if (!isLegacyCommissionHearingAppointment) {
-				await assertSameFirmOrIndependent(apt.clientUserId, apt.enpUserId)
+				await assertSameFirmOrIndependent(apt.clientUserId, apt.enpUserId, {
+					jobWorkspaceSubOrgId: apt.workspaceSubOrgId,
+				})
 			}
 			if (!(isLegacyCommissionHearingAppointment && isClient)) {
 				const profileKyc = await assertProfileKycVerified(ctx.userId, role)

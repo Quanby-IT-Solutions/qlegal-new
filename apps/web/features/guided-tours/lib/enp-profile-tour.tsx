@@ -157,11 +157,29 @@ export const enpProfileTour: Tour = {
 		},
 		{
 			...sectionStepOptions,
+			side: "top",
+			icon: tourIcon.calendar,
+			title: "Schedule & Availability",
+			content:
+				"Set when clients can book you on Find a Notary. Press Edit schedule, tap times to open or block them (or Block day for the whole day), then Save.",
+			selector: `#${tourAnchors.profileScheduleAvailability}`,
+		},
+		{
+			...sectionStepOptions,
 			icon: tourIcon.document,
 			title: "Attestation template",
 			content:
 				"Manage the checkbox statements shown during notarial signing. Use the session tabs and act cards to edit the exact statement for each scenario.",
 			selector: `#${tourAnchors.profileAttestationText}`,
+		},
+		{
+			...sectionStepOptions,
+			side: "top",
+			icon: tourIcon.chat,
+			title: "Client Reviews",
+			content:
+				"See feedback from completed sessions. Filter by rating or session type (REN, IEN, Hybrid), then scroll the list to read more reviews. Ratings shown here are sample data until live reviews are connected.",
+			selector: `#${tourAnchors.profileClientReviews}`,
 		},
 		{
 			...sectionStepOptions,

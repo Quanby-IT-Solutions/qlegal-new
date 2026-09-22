@@ -54,7 +54,10 @@ import {
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
-import { useAppointmentQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
+import {
+	consultationQreditCountLabel,
+	useAppointmentQreditPreview,
+} from "@/features/tokens/components/enp-session-qredit-estimate"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
@@ -266,6 +269,13 @@ export function SendBookingQuoteDialog({
 		enpRecordingRequested,
 	})
 	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
+	const isConsultationQuote = (appointment?.appointmentPurpose ?? "notarization") === "consultation"
+	const qreditSignerCountLabel = isConsultationQuote
+		? consultationQreditCountLabel(
+				qreditPreviewQ.preview?.isEstimate ?? true,
+				appointment?.durationMinutes
+			)
+		: `${appointment?.expectedSessionSignerCount ?? qreditPreviewQ.preview?.expectedSessionSignerCount ?? 2} signers for this session (including you and the principal).`
 	const quotedClientTotalPhp = computeQuotationPesoPreview({
 		notarialFeePhp: totalPhp,
 		qreditsConsumed,
@@ -478,7 +488,8 @@ export function SendBookingQuoteDialog({
 									availableTokens={qreditPreviewQ.preview?.availableTokens}
 									tokenDebt={qreditPreviewQ.preview?.tokenDebt}
 									isEstimate={qreditPreviewQ.preview?.isEstimate ?? false}
-									signerCountLabel={`${appointment?.expectedSessionSignerCount ?? qreditPreviewQ.preview?.expectedSessionSignerCount ?? 2} signers for this session (including you and the principal).`}
+									isConsultation={isConsultationQuote}
+									signerCountLabel={qreditSignerCountLabel}
 								/>
 							) : null}
 

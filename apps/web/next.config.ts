@@ -106,6 +106,12 @@ const config: NextConfig = {
 			"motion",
 		],
 		/**
+		 * Next's TypeScript CLI parser can receive empty stdout from `tsc --showConfig`
+		 * under this workspace's Node/TypeScript combination even though `pnpm exec tsc`
+		 * succeeds. Use the TypeScript compiler API path for production builds.
+		 */
+		useTypeScriptCli: false,
+		/**
 		 * Persist Turbopack artifacts across restarts… except on long-lived Mac
 		 * sessions the on-disk cache can grow to multiple GB and busy-spin the
 		 * next-server (we measured ~410% CPU + 1.8GB RSS). Keep off in this repo;

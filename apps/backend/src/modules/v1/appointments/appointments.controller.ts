@@ -4,7 +4,10 @@ import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import {
+	qlegalSessionFallback,
+	type QlegalSessionContext,
+} from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
@@ -25,17 +28,24 @@ function requireAuthSession(session: UserSession): string {
 	return userId
 }
 
-function resolveQlegalContext(context: unknown, session: UserSession): QlegalSessionContext {
-	const qlegal = readQlegal(context)
+function resolveQlegalContext(
+	context: unknown,
+	session: UserSession,
+	req?: Request
+): QlegalSessionContext {
+	const qlegal = readQlegal(context) ?? req?.qlegalSessionContext ?? null
 	if (!qlegal?.userId) {
 		// Fallback for requests where middleware/context hydration races or is absent.
-		return {
+		return qlegalSessionFallback({
 			userId: session.user!.id,
 			sessionId: "unknown",
 			role: "none",
 			subOrgIds: [],
 			complianceAuditAccess: false,
-		}
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
+		})
 	}
 	if (qlegal.userId !== session.user!.id) {
 		throw new ORPCError("FORBIDDEN", {
@@ -60,6 +70,33 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.listEnpOpenSlots)
+	async listEnpOpenSlots(@Req() req: Request, @Session() session: UserSession) {
+		requireAuthSession(session)
+		return implement(v1.appointment.listEnpOpenSlots).handler(async ({ input, context }) => {
+			return this.service.listEnpOpenSlots(resolveQlegalContext(context, session, req), input)
+		})
+	}
+
+	@Implement(v1.appointment.getMyEnpAvailability)
+	async getMyEnpAvailability(@Req() req: Request, @Session() session: UserSession) {
+		requireAuthSession(session)
+		return implement(v1.appointment.getMyEnpAvailability).handler(async ({ input, context }) => {
+			return this.service.getMyEnpAvailability(resolveQlegalContext(context, session, req), input)
+		})
+	}
+
+	@Implement(v1.appointment.updateMyEnpAvailability)
+	async updateMyEnpAvailability(@Req() req: Request, @Session() session: UserSession) {
+		requireAuthSession(session)
+		return implement(v1.appointment.updateMyEnpAvailability).handler(async ({ input, context }) => {
+			return this.service.updateMyEnpAvailability(
+				resolveQlegalContext(context, session, req),
+				input
+			)
+		})
+	}
+
 	@AllowAnonymous()
 	@Implement(v1.appointment.resolveBookingInvite)
 	async resolveBookingInvite(@Req() req: Request) {
@@ -78,20 +115,20 @@ export class AppointmentsController {
 	}
 
 	@Implement(v1.appointment.list)
-	async list(@Session() session: UserSession) {
+	async list(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.list).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.list(qlegal, input ?? { page: 1, limit: 10 })
 		})
 	}
 
 	@Implement(v1.appointment.listPendingPrincipalIenQuicksign)
-	async listPendingPrincipalIenQuicksign(@Session() session: UserSession) {
+	async listPendingPrincipalIenQuicksign(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.listPendingPrincipalIenQuicksign).handler(
 			async ({ context }) => {
 				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session)
+				const qlegal = resolveQlegalContext(context, session, req)
 				return this.service.listPendingPrincipalIenQuicksign(qlegal)
 			}
 		)

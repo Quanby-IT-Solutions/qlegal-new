@@ -229,6 +229,7 @@ export function IenPresenceGate({
 						livenessVerified={acknowledgmentOk && livenessVerified}
 						onVerifiedChange={setLobbyLocationVerified}
 						onVerifiedLocationChange={setVerifiedLocation}
+						geolocationTimeoutMs={60_000}
 						compact
 						className="h-full"
 					/>

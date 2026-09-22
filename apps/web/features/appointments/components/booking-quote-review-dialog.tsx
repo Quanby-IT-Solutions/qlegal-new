@@ -29,7 +29,6 @@ import { buildClientQuoteQuotation } from "@/features/tokens/lib/client-quote-qu
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
 import { BookingQuotePaymentContent } from "./booking-quote-payment-content"
-import type { BookingQuoteOnlineFacilityPreview } from "./booking-quote-payment-panel"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -81,12 +80,6 @@ export function BookingQuoteReviewDialog({
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const aptQ = useAppointmentQuery(open ? appointment?.id : undefined)
 	const liveAppointment = (aptQ.data as Appointment | undefined) ?? appointment
-	const [onlineFacility, setOnlineFacility] =
-		React.useState<BookingQuoteOnlineFacilityPreview | null>(null)
-
-	React.useEffect(() => {
-		if (!open) setOnlineFacility(null)
-	}, [open])
 
 	const attachments = attachmentsQ.data as AppointmentAttachment[] | undefined
 	const quotedLines =
@@ -104,6 +97,7 @@ export function BookingQuoteReviewDialog({
 				expectedSessionSignerCount: liveAppointment.expectedSessionSignerCount,
 				sessionSignerRoles: liveAppointment.sessionSignerRoles,
 				documentCount: quotedLines.length,
+				durationMinutes: liveAppointment.durationMinutes,
 				clientRecordingRequested: liveAppointment.clientRecordingRequested,
 				enpRecordingRequested: liveAppointment.enpRecordingRequested,
 			})
@@ -112,7 +106,7 @@ export function BookingQuoteReviewDialog({
 		? computeQuotationPesoPreview({
 				notarialFeePhp: quotation.notarialFeePhp,
 				qreditsConsumed: quotation.qreditsConsumed,
-				onlineFacilityFeePhp: onlineFacility?.processingFeePhp ?? 0,
+				onlineFacilityFeePhp: 0,
 			}).totalPhp
 		: quoteTotalPhp
 	const quoteFeeBasePhp = quotation
@@ -216,8 +210,8 @@ export function BookingQuoteReviewDialog({
 							isEstimate={false}
 							isConsultation={quotation.isConsultation}
 							signerCountLabel={quotation.signerCountLabel}
-							onlineFacilityFeePhp={onlineFacility?.processingFeePhp ?? 0}
-							onlineFacilityHint={onlineFacility?.processingFeeLabel}
+							onlineFacilityFeePhp={0}
+							onlineFacilityHint={null}
 						/>
 					) : quoteTotalPhp > 0 ? (
 						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
@@ -230,14 +224,13 @@ export function BookingQuoteReviewDialog({
 							hideFeeBreakdown
 							quoteFeeBasePhp={quoteFeeBasePhp}
 							onConfirmed={handlePaymentConfirmed}
-							onOnlineFacilityPreviewChange={setOnlineFacility}
 							idPrefix="booking-quote-review"
 						/>
 					) : null}
 
 					{feeRequired && paymentsDisabled ? (
 						<p className="text-muted-foreground text-sm">
-							Online payment is coming soon. Total due:{" "}
+							Wallet payment is coming soon. Total due:{" "}
 							{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}.
 						</p>
 					) : null}

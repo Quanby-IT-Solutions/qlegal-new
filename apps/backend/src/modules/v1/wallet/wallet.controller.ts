@@ -5,9 +5,13 @@ import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
 import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import {
+	qlegalSessionFallback,
+	type QlegalSessionContext,
+} from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
+import { WalletTopUpService } from "./wallet-topup.service"
 import { WalletService } from "./wallet.service"
 
 function resolveQlegalAuth(
@@ -32,18 +36,24 @@ function resolveQlegalAuth(
 		throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 	}
 
-	return {
+	return qlegalSessionFallback({
 		userId: sessionUserId,
 		sessionId: "unknown",
 		role: "none",
 		subOrgIds: [],
 		complianceAuditAccess: false,
-	}
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
+	})
 }
 
 @Controller()
 export class WalletController {
-	constructor(private readonly service: WalletService) {}
+	constructor(
+		private readonly service: WalletService,
+		private readonly topUp: WalletTopUpService
+	) {}
 
 	@Implement(v1.wallet.get)
 	async get(@Req() req: Request, @Session() session: UserSession) {
@@ -106,6 +116,30 @@ export class WalletController {
 		return implement(v1.wallet.createCancellationFeePayment).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
 			return runOrpcHandler(() => this.service.createCancellationFeePayment(ctx, input))
+		})
+	}
+
+	@Implement(v1.wallet.listTopUpBrands)
+	async listTopUpBrands(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.wallet.listTopUpBrands).handler(async ({ context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.topUp.listTopUpBrands(ctx))
+		})
+	}
+
+	@Implement(v1.wallet.createTopUp)
+	async createTopUp(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.wallet.createTopUp).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.topUp.createTopUp(ctx, input))
+		})
+	}
+
+	@Implement(v1.wallet.getTopUpStatus)
+	async getTopUpStatus(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.wallet.getTopUpStatus).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.topUp.getTopUpStatus(ctx, input))
 		})
 	}
 }

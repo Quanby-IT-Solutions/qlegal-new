@@ -55,8 +55,22 @@ function loadRsaPublicKey(authorization: string): KeyObject | null {
 
 export type TlpeJwtAlgorithm = "HS256" | "RS256"
 
-/** Pick signing algorithm for outbound TLPE JWTs (checkout, refund, sync). AltPayNet expects HS256 with TLPE_SECRET on both test and live APIs. */
-export function resolveTlpeSigningAlgorithm(_secret: string, _apiUrl?: string): TlpeJwtAlgorithm {
+/**
+ * Pick checkout JWT signing algorithm.
+ *
+ * AltPayNet verifies merchant checkout JWTs with HS256 for both test-api and the
+ * current live merchant keys (even when TLPE_SECRET happens to parse as PKCS#8).
+ * Signing live checkouts as RS256 yields ER.02.30:
+ * "Key bytes cannot be specified for RSA signatures".
+ *
+ * Force RS256 only via TLPE_JWT_ALGORITHM=RS256 when AltPayNet confirms RSA for the merchant.
+ */
+export function resolveTlpeSigningAlgorithm(secret: string, apiUrl?: string): TlpeJwtAlgorithm {
+	const forced = (process.env.TLPE_JWT_ALGORITHM ?? "").trim().toUpperCase()
+	if (forced === "RS256" || forced === "HS256") return forced
+
+	void secret
+	void apiUrl
 	return "HS256"
 }
 

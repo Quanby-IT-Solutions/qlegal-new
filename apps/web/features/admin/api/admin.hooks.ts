@@ -9,6 +9,8 @@ import type {
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
+	AdminCreateIntegrationApiKeyInput,
+	AdminCreateIntegrationApiKeyResult,
 	AdminCreateSecretaryInput,
 	AdminCreateSecretaryResult,
 	AdminDashboardStats,
@@ -25,10 +27,13 @@ import type {
 	AdminEnpPartnerApplication,
 	AdminFirmClientInvite,
 	AdminIdentityAudit,
+	AdminIntegrationApiKey,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
 	AdminListChatbotKnowledgeResult,
+	AdminListCtcRequestsInput,
+	AdminListCtcRequestsResult,
 	AdminListEnpPartnerApplicationsInput,
 	AdminListEnpPartnerApplicationsResult,
 	AdminListPartnerOrdersInput,
@@ -44,6 +49,7 @@ import type {
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminResendSubOrgAdminInviteResult,
+	AdminRevealIntegrationApiKeyResult,
 	AdminSalesLead,
 	AdminScSyncStatus,
 	AdminSecretary,
@@ -896,6 +902,15 @@ export function useAdminRegistryOversightQuery() {
 	})
 }
 
+export function useAdminCtcRequestsQuery(input: AdminListCtcRequestsInput) {
+	return useQuery<AdminListCtcRequestsResult>({
+		...api.admin.listCtcRequests.queryOptions({
+			input,
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
 export function useAdminMaintenanceWindowsQuery(includePast = false) {
 	return useQuery<MaintenanceWindow[]>({
 		...api.maintenance.listForAdmin.queryOptions({
@@ -1307,5 +1322,64 @@ export function useAdminFirmClientInvitesQuery(subOrgId: string | null) {
 			staleTime: 15 * 1000,
 			enabled: Boolean(subOrgId?.trim()),
 		}),
+	})
+}
+
+export function useAdminIntegrationApiKeysQuery() {
+	return useQuery<{ items: AdminIntegrationApiKey[] }>({
+		...api.admin.listIntegrationApiKeys.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useCreateIntegrationApiKeyMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminCreateIntegrationApiKeyInput) =>
+			(
+				orpcClient as {
+					admin: {
+						createIntegrationApiKey: (
+							input: AdminCreateIntegrationApiKeyInput
+						) => Promise<AdminCreateIntegrationApiKeyResult>
+					}
+				}
+			).admin.createIntegrationApiKey(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listIntegrationApiKeys.key() })
+		},
+	})
+}
+
+export function useRevokeIntegrationApiKeyMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(
+				orpcClient as {
+					admin: {
+						revokeIntegrationApiKey: (input: { id: string }) => Promise<AdminIntegrationApiKey>
+					}
+				}
+			).admin.revokeIntegrationApiKey({ id }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listIntegrationApiKeys.key() })
+		},
+	})
+}
+
+export function useRevealIntegrationApiKeyMutation() {
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(
+				orpcClient as {
+					admin: {
+						revealIntegrationApiKey: (input: {
+							id: string
+						}) => Promise<AdminRevealIntegrationApiKeyResult>
+					}
+				}
+			).admin.revealIntegrationApiKey({ id }),
 	})
 }

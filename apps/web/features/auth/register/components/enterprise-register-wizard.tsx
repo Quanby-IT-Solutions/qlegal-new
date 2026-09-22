@@ -26,12 +26,12 @@ import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { orpcClient } from "@/services/orpc/client"
 import {
 	EnbSignaturePad,
 	type EnbSignaturePadHandle,
 } from "@/features/appointments/components/meeting/enb-signature-pad"
 import { SignupLegalConsent } from "@/features/auth/components/signup-legal-consent"
-import { orpcClient } from "@/services/orpc/client"
 
 import {
 	clearEnterpriseWizardDraft,
@@ -71,7 +71,11 @@ function EnterpriseFlatStepper({
 								<div
 									className={cn(
 										"h-px flex-1",
-										i === 0 ? "bg-transparent" : isComplete || isCurrent ? "bg-primary/50" : "bg-border"
+										i === 0
+											? "bg-transparent"
+											: isComplete || isCurrent
+												? "bg-primary/50"
+												: "bg-border"
 									)}
 								/>
 								<button
@@ -287,9 +291,8 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 	const [hasConsented, setHasConsented] = React.useState(false)
 	const [isSubmitting, setIsSubmitting] = React.useState(false)
 	const [submitted, setSubmitted] = React.useState(false)
-	const [uploadingType, setUploadingType] = React.useState<EnterpriseApplicationDocumentType | null>(
-		null
-	)
+	const [uploadingType, setUploadingType] =
+		React.useState<EnterpriseApplicationDocumentType | null>(null)
 	const [documentFileNames, setDocumentFileNames] = React.useState<
 		Partial<Record<EnterpriseApplicationDocumentType, string>>
 	>(draft?.documentFileNames ?? {})
@@ -314,8 +317,7 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 				...value,
 				signatureDataUrl,
 				acceptedTerms: true,
-				signatoryPrintedName:
-					value.signatoryPrintedName.trim() || value.signatoryFullName.trim(),
+				signatoryPrintedName: value.signatoryPrintedName.trim() || value.signatoryFullName.trim(),
 				designatedCorporateTitle:
 					value.designatedCorporateTitle.trim() || value.signatoryCorporateTitle.trim(),
 			}
@@ -406,7 +408,7 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 				data-testid="enterprise-register-wizard-success"
 			>
 				<RegisterAccountTypeBack onBack={onBack} />
-				<div className="border-border/80 bg-muted/40 dark:border-white/12 dark:bg-white/5 space-y-2 rounded-lg border p-4">
+				<div className="border-border/80 bg-muted/40 space-y-2 rounded-lg border p-4 dark:border-white/12 dark:bg-white/5">
 					<p className="text-foreground text-sm font-semibold">Application received</p>
 					<p className="text-muted-foreground text-sm leading-relaxed dark:text-white/60">
 						We saved your Enterprise Trial Application and supporting documents. This is not an
@@ -426,9 +428,10 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 			<div className="flex flex-col gap-2">
 				<RegisterAccountTypeBack onBack={onBack} />
 				<p className="text-muted-foreground text-xs leading-relaxed dark:text-white/55">
-					Complete the Enterprise Trial Application. Whitelisted domains must be corporate — public
-					domains like @gmail.com or @yahoo.com are restricted for Enterprise administrative layers.
-					No password is created here — sales and superadmin provision your firm.
+					Complete the Enterprise Trial Application. Add whitelisted domains only when a
+					corporate domain should be allowed for Enterprise administrative layers. Public
+					domains like @gmail.com or @yahoo.com do not need to be whitelisted. No password is
+					created here — sales and superadmin provision your firm.
 				</p>
 			</div>
 
@@ -593,7 +596,8 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 										<Field data-invalid={showError || undefined}>
 											<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 												<FieldLabel htmlFor={field.name} className={labelClassName}>
-													Whitelisted Email Domain(s)
+													Whitelisted Email Domain(s){" "}
+													<span className="text-muted-foreground font-normal">(optional)</span>
 												</FieldLabel>
 												{showError ? (
 													<p
@@ -613,12 +617,12 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 												onChange={e => field.handleChange(e.target.value)}
 												className={inputClassName}
 												disabled={isSubmitting}
-												placeholder="@yourcompany.com (comma-separated)"
+												placeholder="@yourcompany.com (only if whitelisting is needed)"
 												aria-invalid={showError || undefined}
 											/>
 											<p className="text-muted-foreground text-[11px] leading-snug">
-												Public domains like @gmail.com or @yahoo.com are restricted for Enterprise
-												administrative layers.
+												Leave blank for public email addresses like @gmail.com or @yahoo.com.
+												If provided, use corporate domains only.
 											</p>
 										</Field>
 									)
@@ -856,8 +860,7 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 																	on
 																		? [...field.state.value, option.value]
 																		: field.state.value.filter(
-																				(v: EnterpriseDeploymentMethod) =>
-																					v !== option.value
+																				(v: EnterpriseDeploymentMethod) => v !== option.value
 																			)
 																)
 															}}
@@ -951,7 +954,7 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 															className={cn("mt-0.5", visibleControlClassName)}
 														/>
 														<span className="min-w-0 flex-1 space-y-0.5">
-															<span className="text-foreground block text-sm font-medium leading-snug">
+															<span className="text-foreground block text-sm leading-snug font-medium">
 																{option.title}
 															</span>
 															<span className="text-muted-foreground block text-xs leading-relaxed">
@@ -1059,7 +1062,7 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 							<p className="text-foreground text-sm font-semibold tracking-tight">
 								Part V — Compliance acknowledgment & sign-off
 							</p>
-							<div className="border-border/70 bg-muted/30 dark:border-white/10 dark:bg-white/5 space-y-2 rounded-lg border p-3 text-xs leading-relaxed">
+							<div className="border-border/70 bg-muted/30 space-y-2 rounded-lg border p-3 text-xs leading-relaxed dark:border-white/10 dark:bg-white/5">
 								<p>
 									By submitting, the Enterprise acknowledges the 30-day Free Trial limitations,
 									compliance with Supreme Court Rules on Electronic Notarization [A.M. No.
@@ -1251,9 +1254,7 @@ function TextField({
 		<Field data-invalid={isInvalid || undefined}>
 			<FieldLabel htmlFor={field.name} className={labelClassName}>
 				{label}
-				{optional ? (
-					<span className="text-muted-foreground font-normal"> (optional)</span>
-				) : null}
+				{optional ? <span className="text-muted-foreground font-normal"> (optional)</span> : null}
 			</FieldLabel>
 			<Input
 				id={field.name}
@@ -1268,9 +1269,7 @@ function TextField({
 				aria-invalid={isInvalid || undefined}
 			/>
 			{isInvalid ? (
-				<FieldError
-					errors={field.state.meta.errors as ({ message?: string } | undefined)[]}
-				/>
+				<FieldError errors={field.state.meta.errors as ({ message?: string } | undefined)[]} />
 			) : null}
 		</Field>
 	)
@@ -1311,9 +1310,7 @@ function AreaField({
 				aria-invalid={isInvalid || undefined}
 			/>
 			{isInvalid ? (
-				<FieldError
-					errors={field.state.meta.errors as ({ message?: string } | undefined)[]}
-				/>
+				<FieldError errors={field.state.meta.errors as ({ message?: string } | undefined)[]} />
 			) : null}
 		</Field>
 	)

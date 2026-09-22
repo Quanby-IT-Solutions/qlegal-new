@@ -1,50 +1,32 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
-import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
-import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import {
-	clearStoredTlpeCheckoutTransactionId,
-	resolveTlpeTransactionIdForAppointment,
-	storeTlpeCheckoutTransactionId,
-} from "@/core/lib/tlpe-transaction-id"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	patchBookingQuotePaymentStatusCache,
-	useBookingQuotePaymentBrandsQuery,
 	useBookingQuotePaymentStatusQuery,
-	useCreateBookingQuotePaymentMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useSimulateMeetingPaymentMutation } from "@/features/appointments/api/meeting.hooks"
+import {
+	useApplyWalletToQuoteMutation,
+	useWalletQuery,
+} from "@/features/appointments/api/wallet.hooks"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
-import {
-	defaultPaymentBrandLabel,
-	MeetingPaymentBrandPicker,
-	MeetingPaymentLinkDisplay,
-} from "@/features/appointments/components/meeting/meeting-payment-panel"
-import {
-	computeAltPayNetProcessingFeePreviewPhp,
-	formatAltPayNetMdrPreviewHint,
-} from "@/features/appointments/lib/altpaynet-mdr-preview"
-import { VisaClickToPayCheckout } from "@/features/payments/components/visa-click-to-pay-checkout"
-import { isVisaClickToPayBrand } from "@/features/payments/lib/visa-click-to-pay-brand"
-
-export type BookingQuoteOnlineFacilityPreview = {
-	brandLabel: string
-	processingFeePhp: number
-	processingFeeLabel: string
-}
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -62,124 +44,46 @@ interface BookingQuotePaymentPanelProps {
 	 * client quotation (Platform fee / VAT) and a second breakdown confuses totals.
 	 */
 	hideFeeBreakdown?: boolean
-	/**
-	 * Notarial + Platform fee ₱ used for MDR before payment status loads
-	 * (matches quotation subtotal).
-	 */
-	quoteFeeBasePhp?: number
-	/** Notifies parent when TLPE brand (and thus AltPayNet MDR) changes. */
-	onOnlineFacilityPreviewChange?: (preview: BookingQuoteOnlineFacilityPreview | null) => void
 }
 
+/** Wallet-only quote settlement. Top up from Profile when short — no inline checkout. */
 export function BookingQuotePaymentPanel({
 	appointmentId,
 	enabled = true,
 	onPaid,
 	hideFeeBreakdown = false,
-	quoteFeeBasePhp,
-	onOnlineFacilityPreviewChange,
 }: BookingQuotePaymentPanelProps) {
+	const router = useRouter()
 	const queryClient = useQueryClient()
-	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const profileQ = useAuthProfileMeQuery()
 
-	const statusQ = useBookingQuotePaymentStatusQuery(appointmentId, {
-		enabled,
-		paymentOptionCode: selectedBrandLabel || undefined,
-	})
-	const createPayment = useCreateBookingQuotePaymentMutation(appointmentId)
+	const statusQ = useBookingQuotePaymentStatusQuery(appointmentId, { enabled })
+	const walletQ = useWalletQuery(enabled)
 	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
+	const applyWallet = useApplyWalletToQuoteMutation()
 
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
-	const activeCheckoutBrand = status?.selectedPaymentBrand ?? null
-	const hasActiveCheckout = Boolean(status?.checkoutUrl?.trim() || status?.qrCode?.trim())
-
-	const syncedCheckoutBrandRef = React.useRef(false)
-	React.useEffect(() => {
-		syncedCheckoutBrandRef.current = false
-	}, [appointmentId])
-	React.useEffect(() => {
-		if (paid || syncedCheckoutBrandRef.current || createPayment.isPending) return
-		if (!activeCheckoutBrand || !hasActiveCheckout) return
-		syncedCheckoutBrandRef.current = true
-		setSelectedBrandLabel(prev => (prev === activeCheckoutBrand ? prev : activeCheckoutBrand))
-	}, [activeCheckoutBrand, createPayment.isPending, hasActiveCheckout, paid])
-
-	const brandsQ = useBookingQuotePaymentBrandsQuery(appointmentId, {
-		enabled: enabled && statusQ.isSuccess && !paid && !devSimulateEnabled,
-	})
-	const brands = brandsQ.data?.brands
-	const brandsErrorMessage = brandsQ.isError
-		? getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")
-		: null
-
-	React.useEffect(() => {
-		if (!enabled) setSelectedBrandLabel("")
-	}, [enabled])
-
-	React.useEffect(() => {
-		if (!brands?.length) return
-		setSelectedBrandLabel(prev => {
-			if (prev && brands.some(b => b.label === prev)) return prev
-			return defaultPaymentBrandLabel(brands)
-		})
-	}, [brands])
-
-	const feeBasePhp = React.useMemo(() => {
-		const breakdown = status?.breakdown
-		if (breakdown) {
-			return Math.max(0, breakdown.notarialFeePhp) + Math.max(0, breakdown.qreditsFeePhp ?? 0)
-		}
-		return Math.max(0, Math.floor(quoteFeeBasePhp ?? 0))
-	}, [quoteFeeBasePhp, status?.breakdown])
-
-	React.useEffect(() => {
-		if (!onOnlineFacilityPreviewChange) return
-		if (!enabled || paid || !selectedBrandLabel) {
-			onOnlineFacilityPreviewChange(null)
-			return
-		}
-		const processingFeePhp = computeAltPayNetProcessingFeePreviewPhp(
-			feeBasePhp,
-			selectedBrandLabel
-		)
-		onOnlineFacilityPreviewChange({
-			brandLabel: selectedBrandLabel,
-			processingFeePhp,
-			processingFeeLabel: formatAltPayNetMdrPreviewHint(selectedBrandLabel),
-		})
-	}, [
-		enabled,
-		feeBasePhp,
-		onOnlineFacilityPreviewChange,
-		paid,
-		selectedBrandLabel,
-	])
+	const walletBalancePhp = Math.max(
+		0,
+		Math.floor(walletQ.data?.availableBalancePhp ?? status?.reusableTokenCreditPhp ?? 0)
+	)
+	const balanceReady = walletQ.isSuccess || statusQ.isSuccess
+	const totalFeePhp = status?.totalFeePhp ?? 0
+	const amountDuePhp =
+		typeof status?.amountDuePhp === "number" ? status.amountDuePhp : Math.max(0, totalFeePhp)
+	const canPayWithWallet = balanceReady && amountDuePhp > 0 && walletBalancePhp >= amountDuePhp
+	const shortfallPhp = Math.max(0, amountDuePhp - walletBalancePhp)
 
 	const refetchStatus = React.useCallback(async () => {
-		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
-		if (tlpeTransactionId) {
-			const input = {
-				id: appointmentId,
-				...(selectedBrandLabel ? { paymentOptionCode: selectedBrandLabel } : {}),
-				tlpeTransactionId,
-				syncFromRemote: true,
-			}
-			const data = (await queryClient.fetchQuery({
-				...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
-			})) as BookingQuotePaymentStatus
-			patchBookingQuotePaymentStatusCache(queryClient, appointmentId, data)
-		} else {
-			await statusQ.refetch()
-		}
+		await statusQ.refetch()
+		void walletQ.refetch()
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
 		void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
-	}, [appointmentId, queryClient, selectedBrandLabel, statusQ])
-
-	useRefetchOnPaymentReturn(() => void refetchStatus(), enabled && !paid)
+	}, [appointmentId, queryClient, statusQ, walletQ])
 
 	React.useEffect(() => {
 		if (!enabled || paid) return
@@ -191,11 +95,16 @@ export function BookingQuotePaymentPanel({
 			if (event.appointmentId !== appointmentId) return
 			void refetchStatus()
 		})
+		const offWallet = subscribeQlegalEvent("wallet:topup-updated", () => {
+			void walletQ.refetch()
+			void statusQ.refetch()
+		})
 		return () => {
 			offPayment()
 			offUpdated()
+			offWallet()
 		}
-	}, [appointmentId, enabled, paid, refetchStatus])
+	}, [appointmentId, enabled, paid, refetchStatus, statusQ, walletQ])
 
 	const paidNotifiedRef = React.useRef(false)
 
@@ -226,33 +135,8 @@ export function BookingQuotePaymentPanel({
 		void queryClient.invalidateQueries({
 			queryKey: api.documentReviewRequest.list.key(),
 		})
-	}, [appointmentId, onPaid, paid, queryClient, status])
-
-	const selectedBrand = React.useMemo(
-		() => brands?.find(brand => brand.label === selectedBrandLabel) ?? null,
-		[brands, selectedBrandLabel]
-	)
-	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
-
-	const useLiveCheckout =
-		enabled && !paid && !devSimulateEnabled && Boolean(brands?.length) && !visaClickToPaySelected
-
-	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
-		enabled: useLiveCheckout,
-		selectedBrandLabel,
-		paymentStatus: status,
-		createPayment,
-	})
-
-	React.useEffect(() => {
-		if (!enabled || paid) return
-		storeTlpeCheckoutTransactionId(appointmentId, paymentUrl || status?.checkoutUrl || null)
-	}, [appointmentId, enabled, paid, paymentUrl, status?.checkoutUrl])
-
-	React.useEffect(() => {
-		if (!paid) return
-		clearStoredTlpeCheckoutTransactionId(appointmentId)
-	}, [appointmentId, paid])
+		void walletQ.refetch()
+	}, [appointmentId, onPaid, paid, queryClient, status, walletQ])
 
 	if (statusQ.isLoading && !status) {
 		return <p className="text-muted-foreground text-sm">Loading fee breakdown…</p>
@@ -264,11 +148,6 @@ export function BookingQuotePaymentPanel({
 			</p>
 		)
 	}
-
-	const activeBrandLabel = status?.selectedPaymentBrand ?? null
-	const totalFeePhp = status?.totalFeePhp ?? 0
-	const amountDuePhp =
-		typeof status?.amountDuePhp === "number" ? status.amountDuePhp : Math.max(0, totalFeePhp)
 
 	if (paid) {
 		const savedCreditPhp = status?.paidWithTokenCreditPhp ?? 0
@@ -284,16 +163,15 @@ export function BookingQuotePaymentPanel({
 					/>
 					<AlertTitle className="text-emerald-800 dark:text-emerald-200">
 						{paidWithSavedCredit ? (
-							<>Saved payment applied · {formatPhp(savedCreditPhp)}</>
+							<>Wallet applied · {formatPhp(savedCreditPhp)}</>
 						) : (
-							<>Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}</>
+							<>Payment complete</>
 						)}
 					</AlertTitle>
 					<AlertDescription>
 						{paidWithSavedCredit ? (
 							<p className="text-muted-foreground text-left text-xs leading-relaxed">
-								Your saved balance from a cancelled booking covered this quote. No new checkout was
-								required.
+								Your QLegal Wallet balance covered this quote.
 							</p>
 						) : null}
 						<PaymentSettlementHint
@@ -328,7 +206,7 @@ export function BookingQuotePaymentPanel({
 							{(status.outstandingCancellationFeeCount ?? 0) > 1
 								? ` fees (${status.outstandingCancellationFeeCount})`
 								: " fee"}{" "}
-							— added to this quote (no MDR/VAT on this line).
+							— added to this quote.
 						</p>
 					) : null}
 					{totalFeePhp > 0 ? (
@@ -345,14 +223,76 @@ export function BookingQuotePaymentPanel({
 					{(status?.outstandingCancellationFeeCount ?? 0) > 1
 						? ` fees (${status?.outstandingCancellationFeeCount})`
 						: " fee"}{" "}
-					— added at checkout (no MDR/VAT on this line).
+					— added to this quote.
+				</p>
+			) : null}
+
+			{hideFeeBreakdown && amountDuePhp > 0 ? (
+				<div className="border-primary/30 bg-primary/10 rounded-xl border px-3 py-2.5">
+					<p className="text-sm font-medium">Total due: {formatPhp(amountDuePhp)}</p>
+					<p className="text-muted-foreground mt-0.5 text-xs">
+						Wallet available {formatPhp(walletBalancePhp)}
+					</p>
+				</div>
+			) : (
+				<p className="text-muted-foreground text-xs">
+					Wallet available {formatPhp(walletBalancePhp)}
+				</p>
+			)}
+
+			{!balanceReady ? (
+				<p className="text-muted-foreground text-xs">Loading wallet balance…</p>
+			) : null}
+
+			{canPayWithWallet ? (
+				<Button
+					type="button"
+					className="w-full"
+					disabled={applyWallet.isPending}
+					onClick={() => {
+						void applyWallet.mutateAsync(appointmentId).then(
+							result => {
+								void walletQ.refetch()
+								void statusQ.refetch()
+								if (result?.fullyCovered) onPaid?.()
+							},
+							e => toast.error(getOrpcMutationErrorMessage(e, "Could not pay with wallet."))
+						)
+					}}
+				>
+					{applyWallet.isPending ? "Paying…" : `Pay with wallet · ${formatPhp(amountDuePhp)}`}
+				</Button>
+			) : null}
+
+			{!canPayWithWallet && amountDuePhp > 0 && balanceReady ? (
+				<div className="space-y-2">
+					<p className="text-muted-foreground text-sm">
+						{walletBalancePhp <= 0
+							? `You need ${formatPhp(amountDuePhp)} in your wallet to confirm this quote.`
+							: `Short by ${formatPhp(shortfallPhp)}. Top up your wallet on Profile, then return to pay.`}
+					</p>
+					<Button
+						type="button"
+						className="w-full"
+						onClick={() => {
+							router.push(profilePath(profileQ.data?.role ?? "client", { focus: "wallet" }))
+						}}
+					>
+						Go to profile to top up
+					</Button>
+				</div>
+			) : null}
+
+			{applyWallet.isError ? (
+				<p className="text-destructive text-xs" role="alert">
+					{getOrpcMutationErrorMessage(applyWallet.error, "Could not pay with wallet.")}
 				</p>
 			) : null}
 
 			{devSimulateEnabled ? (
 				<div className="space-y-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
 					<p className="text-muted-foreground text-xs">
-						Dev mode (REN only): skip AltPayNet and confirm this booking quote for local testing.
+						Dev mode (REN only): skip wallet and confirm this booking quote for local testing.
 					</p>
 					<Button
 						type="button"
@@ -370,47 +310,6 @@ export function BookingQuotePaymentPanel({
 						</p>
 					) : null}
 				</div>
-			) : null}
-
-			{!devSimulateEnabled && brandsQ.isLoading ? (
-				<p className="text-muted-foreground text-xs">Loading payment options…</p>
-			) : !devSimulateEnabled && brandsQ.isError ? (
-				<p className="text-destructive text-xs" role="alert">
-					{brandsErrorMessage}
-				</p>
-			) : !devSimulateEnabled && brands && brands.length > 0 ? (
-				<MeetingPaymentBrandPicker
-					key={appointmentId}
-					brands={brands}
-					selectedLabel={selectedBrandLabel}
-					onSelect={setSelectedBrandLabel}
-					disabled={preparing || createPayment.isPending}
-				/>
-			) : null}
-
-			{!devSimulateEnabled && preparing ? (
-				<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
-			) : null}
-
-			{!devSimulateEnabled && checkoutError ? (
-				<p className="text-destructive text-center text-xs" role="alert">
-					{checkoutError}
-				</p>
-			) : null}
-
-			{!devSimulateEnabled && visaClickToPaySelected ? (
-				<VisaClickToPayCheckout
-					appointmentId={appointmentId}
-					paymentStatus={status}
-					onPaid={onPaid}
-				/>
-			) : null}
-
-			{!devSimulateEnabled && !visaClickToPaySelected && linkReady && paymentUrl ? (
-				<MeetingPaymentLinkDisplay
-					paymentUrl={paymentUrl}
-					brandLabel={activeBrandLabel ?? selectedBrandLabel}
-				/>
 			) : null}
 		</div>
 	)

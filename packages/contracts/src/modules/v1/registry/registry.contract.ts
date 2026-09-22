@@ -15,9 +15,11 @@ import {
 	RefreshRegistryNotarizedDocumentResultSchema,
 	RegistryActIdSchema,
 	RegistryActSchema,
+	SendCtcQuoteSchema,
 	SubmitMonthlyNotarialBookResultSchema,
 	SubmitMonthlyNotarialBookSchema,
 	UpsertProtestProceedingsSchema,
+	VoidRegistryActSchema,
 } from "./registry.schema.js"
 
 export const registryContract = {
@@ -93,10 +95,10 @@ export const registryContract = {
 		.route({
 			method: "POST",
 			path: "/registry/{id}/void",
-			summary: "Mark a notarial book entry as void",
+			summary: "Mark a notarial book entry as void (with reason)",
 			tags: ["Registry"],
 		})
-		.input(RegistryActIdSchema)
+		.input(VoidRegistryActSchema)
 		.output(RegistryActSchema),
 
 	createEnbAccessRequest: oc
@@ -117,6 +119,16 @@ export const registryContract = {
 			tags: ["Registry"],
 		})
 		.input(DecideEnbAccessRequestSchema)
+		.output(EnbAccessRequestSchema),
+
+	sendCtcQuote: oc
+		.route({
+			method: "POST",
+			path: "/registry/enb-access-requests/ctc-quote",
+			summary: "Send a fee quote for a certified true copy request",
+			tags: ["Registry"],
+		})
+		.input(SendCtcQuoteSchema)
 		.output(EnbAccessRequestSchema),
 
 	upsertProtestProceedings: oc

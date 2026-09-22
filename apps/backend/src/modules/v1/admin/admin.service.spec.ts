@@ -407,6 +407,9 @@ const tenantCtx = {
 	role: "sub_org_admin" as const,
 	subOrgIds: ["firm-org-1"],
 	complianceAuditAccess: false,
+	activeContext: "personal" as const,
+	activeSubOrgId: null,
+	availableContexts: { personal: true, firm: null },
 }
 
 const subOrgAdminCtx = {
@@ -415,6 +418,9 @@ const subOrgAdminCtx = {
 	role: "sub_org_admin",
 	subOrgIds: ["firm-sub-org-1"],
 	complianceAuditAccess: false,
+	activeContext: "personal" as const,
+	activeSubOrgId: null,
+	availableContexts: { personal: true, firm: null },
 } satisfies QlegalSessionContext
 
 describe("AdminService DocOnChain sub-org secrets", () => {

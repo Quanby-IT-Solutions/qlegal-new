@@ -21,10 +21,25 @@ import {
 	SessionSignerSlotsSchema,
 } from "../shared/schemas.js"
 import {
+	CONSULTATION_DURATION_OPTIONS_MINUTES,
+	isConsultationDurationMinutes,
+} from "./consultation-duration.js"
+import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DocumentUploadLimitMbSchema,
 	DocumentUploadLimitTargetMbSchema,
 } from "./document-upload-limit.js"
+
+export {
+	CONSULTATION_DURATION_OPTIONS_MINUTES,
+	CONSULTATION_DURATION_STEP_MINUTES,
+	CONSULTATION_RATE_PHP_PER_STEP,
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
+	consultationFeePhpForDuration,
+	formatConsultationDurationLabel,
+	isConsultationDurationMinutes,
+} from "./consultation-duration.js"
+export type { ConsultationDurationMinutes } from "./consultation-duration.js"
 
 export {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -49,6 +64,28 @@ export {
 	uploadLimitUpgradeOptions,
 } from "./document-upload-limit.js"
 export type { DocumentUploadLimitMb, DocumentUploadLimitTargetMb } from "./document-upload-limit.js"
+
+/** Open-pool competing-quote window (5 minutes). Server rolls it forward until the client accepts. */
+export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = 300_000
+
+export const DocumentReviewOfferStatusEnum = z.enum(["active", "accepted", "withdrawn"])
+
+export const DocumentReviewOfferSchema = z.object({
+	id: z.string(),
+	reviewRequestId: z.string(),
+	enpId: z.string(),
+	enpName: z.string(),
+	status: DocumentReviewOfferStatusEnum,
+	quoteNotes: z.string().nullable(),
+	quoteProposedSlots: z.array(z.string()).default([]),
+	quoteDurationMinutes: z.number().int().positive().nullable(),
+	quoteTotalPhp: z.number().int().nonnegative(),
+	enpRecordingRequested: z.boolean().default(false),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
+export type DocumentReviewOffer = z.infer<typeof DocumentReviewOfferSchema>
 
 export const DocumentReviewRequestStatusEnum = z.enum([
 	"open",
@@ -129,6 +166,8 @@ export const DocumentReviewRequestSchema = z.object({
 	requiresQuoteAvailabilitySlots: z.boolean().default(false),
 	quoteScheduledAt: z.string().nullable(),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
+	/** Consultation-only fee quoted on the review row; file-fee quotes use per-file fees instead. */
+	quoteFeePhp: z.number().int().nonnegative().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
 	/** Staging appointment for Pay now / TLPE checkout while quote is open. */
 	quoteAppointmentId: z.string().nullable().optional(),
@@ -150,6 +189,14 @@ export const DocumentReviewRequestSchema = z.object({
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	/** Aggregate upload cap for this request (15 free; 25/50 after paid upgrade). */
 	uploadLimitMb: DocumentUploadLimitMbSchema.default(DOCUMENT_UPLOAD_LIMIT_BASE_MB),
+	/**
+	 * Open-pool marketplace window end (ISO). Null for directed ENP uploads.
+	 * While in the future, certified ENPs may View Details and send competing quotes.
+	 * When the window ends, the server extends it by another window until the client accepts an offer.
+	 */
+	offersOpenUntil: z.string().nullable().default(null),
+	/** Competing ENP quotes for open-pool uploads (empty for directed pending reviews). */
+	offers: z.array(DocumentReviewOfferSchema).default([]),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -195,6 +242,11 @@ export const CreateDocumentReviewRequestSchema = z
 		 * aggregate upload cap (consumed on create).
 		 */
 		uploadLimitPaymentIntentId: z.string().min(1).optional(),
+		/**
+		 * Consultation only — client-chosen length in 30-minute steps (₱50 per step).
+		 * Stored as `quoteDurationMinutes` (+ computed `quoteFeePhp`) on create.
+		 */
+		durationMinutes: z.number().int().positive().optional(),
 	})
 	.superRefine((value, ctx) => {
 		const purpose = value.appointmentPurpose ?? "notarization"
@@ -203,6 +255,27 @@ export const CreateDocumentReviewRequestSchema = z
 				code: z.ZodIssueCode.custom,
 				path: ["documents"],
 				message: "Attach at least one document for notarization.",
+			})
+		}
+		if (purpose === "consultation") {
+			if (typeof value.durationMinutes !== "number") {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["durationMinutes"],
+					message: "Choose how long the consultation should be.",
+				})
+			} else if (!isConsultationDurationMinutes(value.durationMinutes)) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["durationMinutes"],
+					message: `Consultation length must be one of: ${CONSULTATION_DURATION_OPTIONS_MINUTES.join(", ")} minutes.`,
+				})
+			}
+		} else if (typeof value.durationMinutes === "number") {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["durationMinutes"],
+				message: "durationMinutes is only allowed for consultation requests.",
 			})
 		}
 	})
@@ -255,22 +328,22 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
 	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
-	/** Required when consultation has no documents — stored on the review as quoteFeePhp. */
+	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
+	 *  Optional when the client already set a consultation fee at upload time (backend fallback). */
 	consultationFeePhp: z.number().int().nonnegative().optional(),
-}).superRefine((value, ctx) => {
-	if (value.lineItems.length === 0 && typeof value.consultationFeePhp !== "number") {
-		ctx.addIssue({
-			code: z.ZodIssueCode.custom,
-			path: ["consultationFeePhp"],
-			message: "Set a consultation fee when there are no documents to quote.",
-		})
-	}
 })
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+	/** Required when accepting one of several open-pool marketplace offers. */
+	offerId: z.string().min(1).optional(),
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
 	paymentMethod: z.enum(["cash", "online"]).optional(),
+})
+
+/** Client picks one marketplace offer → assigns ENP and materializes quote_sent for pay/accept. */
+export const SelectDocumentReviewOfferSchema = DocumentReviewRequestIdSchema.extend({
+	offerId: z.string().min(1),
 })
 
 export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
@@ -337,6 +410,7 @@ export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewR
 export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewRequestSchema>
 export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
+export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
@@ -362,6 +436,10 @@ export const CreateUploadLimitPaymentInputSchema = z.object({
 	paymentOptionCode: z.string().min(1).optional(),
 })
 
+export const PayUploadLimitWithWalletInputSchema = z.object({
+	targetLimitMb: DocumentUploadLimitTargetMbSchema,
+})
+
 export const GetUploadLimitPaymentStatusInputSchema = z
 	.object({
 		paymentOptionCode: z.string().min(1).optional(),
@@ -385,10 +463,11 @@ export const UploadLimitPaymentStatusSchema = z.object({
 	status: PaymentIntentStatusEnum.nullable(),
 	qrCode: z.string().nullable(),
 	checkoutUrl: z.string().nullable(),
-	paymentProvider: z.literal("tlpe").optional(),
+	paymentProvider: z.enum(["tlpe", "wallet"]).optional(),
 	tlpeTestMode: z.boolean().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
 	upgradeOptions: z.array(UploadLimitUpgradeOptionSchema),
+	availableBalancePhp: z.number().int().nonnegative().optional(),
 	...PaymentSettlementFieldsSchema.shape,
 })
 
@@ -398,6 +477,7 @@ export const CreateUploadLimitPaymentResultSchema = UploadLimitPaymentStatusSche
 })
 
 export type CreateUploadLimitPaymentInput = z.infer<typeof CreateUploadLimitPaymentInputSchema>
+export type PayUploadLimitWithWalletInput = z.infer<typeof PayUploadLimitWithWalletInputSchema>
 export type UploadLimitPaymentStatus = z.infer<typeof UploadLimitPaymentStatusSchema>
 export type CreateUploadLimitPaymentResult = z.infer<typeof CreateUploadLimitPaymentResultSchema>
 

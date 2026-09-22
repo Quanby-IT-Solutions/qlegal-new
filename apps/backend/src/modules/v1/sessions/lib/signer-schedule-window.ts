@@ -47,7 +47,8 @@ export function formatSignerScheduleNotOpenMessage(scheduledAt: Date | string): 
 	const date = scheduledAt instanceof Date ? scheduledAt : new Date(scheduledAt)
 	const label = Number.isNaN(date.getTime())
 		? String(scheduledAt)
-		: date.toLocaleString(undefined, {
+		: date.toLocaleString("en-PH", {
+				timeZone: "Asia/Manila",
 				dateStyle: "medium",
 				timeStyle: "short",
 			})

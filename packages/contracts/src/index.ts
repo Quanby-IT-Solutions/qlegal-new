@@ -50,6 +50,30 @@ export type {
 } from "./modules/v1/contract-copilot/contract-copilot.schema.js"
 export type { GoogleCalendarAvailabilityInput } from "./modules/v1/google-calendar/google-calendar.schema.js"
 export {
+	EnterprisePreparedEditableFieldKeySchema,
+	EnterprisePreparedEditableFieldKeysSchema,
+	EnterprisePreparedFieldKeySchema,
+	PreparedEnterpriseFormStatusSchema,
+	PreparedEnterpriseLinkStatusSchema,
+	PreparedEnterpriseFormValuesSchema,
+	PublicPreparedEnterpriseDocumentUploadResultSchema,
+	PublicPreparedEnterpriseDocumentUploadSchema,
+	PublicPreparedEnterpriseFormResolveSchema,
+	PublicPreparedEnterpriseFormSubmitSchema,
+	PublicPreparedEnterpriseFormSubmitResultSchema,
+} from "./modules/v1/enterprise-prefilled-forms/enterprise-prefilled-forms.schema.js"
+export type {
+	EnterprisePreparedEditableFieldKey,
+	EnterprisePreparedFieldKey,
+	PreparedEnterpriseFormManagement,
+	PreparedEnterpriseFormValues,
+	PublicPreparedEnterpriseFormResolve,
+	PublicPreparedEnterpriseDocumentUpload,
+	PublicPreparedEnterpriseDocumentUploadResult,
+	PublicPreparedEnterpriseFormSubmit,
+	PublicPreparedEnterpriseFormSubmitResult,
+} from "./modules/v1/enterprise-prefilled-forms/enterprise-prefilled-forms.schema.js"
+export {
 	CHATBOT_SCOPE_SECTIONS,
 	ChatbotSectionSchema,
 	ChatbotHistoryMessageSchema,
@@ -69,6 +93,13 @@ export type {
 	TemplateId,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
 export {
+	allowedDefaultTemplateIds,
+	BASIC_DEFAULT_TEMPLATE_IDS,
+	BASIC_DEFAULT_TEMPLATE_LIMIT,
+	defaultTemplateLimit,
+	FIRM_DEFAULT_TEMPLATE_IDS,
+	FIRM_DEFAULT_TEMPLATE_LIMIT,
+	isAllowedDefaultTemplateId,
 	LEGAL_TEMPLATE_FIELD_LIMIT,
 	LegalTemplateRenderRequestSchema,
 	TemplateIdSchema,
@@ -100,6 +131,12 @@ export type {
 	DirectorySearchInput,
 	EnpDocumentTypeOverview,
 	ListAppointmentsInput,
+	ListEnpOpenSlotsInput,
+	ListEnpOpenSlotsResult,
+	GetMyEnpAvailabilityInput,
+	GetMyEnpAvailabilityResult,
+	UpdateMyEnpAvailability,
+	UpdateMyEnpAvailabilityResult,
 	ListPendingPrincipalIenQuicksignResponse,
 	NotaryDirectoryEntry,
 	PendingPrincipalIenQuicksign,
@@ -112,6 +149,12 @@ export type {
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,
+	ListEnpOpenSlotsInputSchema,
+	ListEnpOpenSlotsResultSchema,
+	GetMyEnpAvailabilityInputSchema,
+	GetMyEnpAvailabilityResultSchema,
+	UpdateMyEnpAvailabilitySchema,
+	UpdateMyEnpAvailabilityResultSchema,
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
 } from "./modules/v1/appointments/appointments.schema.js"
@@ -186,6 +229,8 @@ export type {
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
 	MeetingEnbSigningWsEvent,
+	MeetingClientKycId,
+	MeetingClientKycImage,
 	MeetingEnpKycId,
 	MeetingEnpKycImage,
 	MeetingSigningWsEvent,
@@ -258,9 +303,12 @@ export type {
 export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
+	PayCtcFromWalletResult,
 	RequestCertifiedTrueCopy,
+	RequestVoidDocument,
 	SignedDocument,
 	SignedDocumentCtcRequest,
+	SignedDocumentVoidRequest,
 } from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export type {
@@ -269,6 +317,7 @@ export type {
 	CreateEnbAccessRequest,
 	DecideEnbAccessRequest,
 	EnbAccessRequest,
+	SendCtcQuote,
 	EnpRegistryStats,
 	EnpMonthlyActCount,
 	EnpScSyncBreakdown,
@@ -279,6 +328,7 @@ export type {
 	SubmitMonthlyNotarialBook,
 	SubmitMonthlyNotarialBookResult,
 	UpsertProtestProceedings,
+	VoidRegistryAct,
 } from "./modules/v1/registry/registry.schema.js"
 export type {
 	CtcComplianceForm,
@@ -367,6 +417,7 @@ export type {
 	SnoozeCommissionExpiryWarning,
 	SnoozeGovernmentIdExpiryWarning,
 	SessionBootstrap,
+	SwitchWorkspace,
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
@@ -423,9 +474,13 @@ export type {
 	AdminListTokenTransactionsResult,
 	AdminListUsersInput,
 	AdminListUsersResult,
+	AdminListCtcRequestsInput,
+	AdminListCtcRequestsResult,
+	AdminCtcRequest,
 	AdminMarkTicketViewedInput,
 	AdminPartnerOrder,
 	AdminEnpPartnerApplication,
+	AdminPreparedEnterpriseFormSummary,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminScSyncStatus,
@@ -443,6 +498,13 @@ export type {
 	AdminUpdateTicketStatusInput,
 	AdminUser,
 	AdminUserSummary,
+	AdminIntegrationApiKey,
+	AdminCreateIntegrationApiKeyInput,
+	AdminCreateIntegrationApiKeyResult,
+	AdminListIntegrationApiKeysResult,
+	AdminRevokeIntegrationApiKeyInput,
+	AdminRevealIntegrationApiKeyInput,
+	AdminRevealIntegrationApiKeyResult,
 	ChatbotConversationDetail,
 	ChatbotConversationSummary,
 	ChatbotDocumentUpload,
@@ -450,6 +512,22 @@ export type {
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
 export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
+export type {
+	GetIntegrationEnpInput,
+	IntegrationEnpProfile,
+	ListIntegrationEnpsInput,
+	ListIntegrationEnpsResult,
+} from "./modules/v1/external-api/external-api.schema.js"
+export {
+	GetIntegrationEnpInputSchema,
+	IntegrationEnpCertificateStatusEnum,
+	IntegrationEnpGovernmentIdExpiryKindEnum,
+	IntegrationEnpIdentityStatusEnum,
+	IntegrationEnpProfileSchema,
+	IntegrationSubOrgKindEnum,
+	ListIntegrationEnpsInputSchema,
+	ListIntegrationEnpsResultSchema,
+} from "./modules/v1/external-api/external-api.schema.js"
 export type {
 	CreateMyTicketInput,
 	CreateTicketInput,
@@ -683,15 +761,29 @@ export type {
 	DocumentReviewApprovalPath,
 	DocumentReviewClientKycId,
 	DocumentReviewClientKycImage,
+	DocumentReviewOffer,
 	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
 	DocumentUploadLimitMb,
 	DocumentUploadLimitTargetMb,
+	PayUploadLimitWithWalletInput,
 	RejectDocumentReviewRequest,
+	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
 	UploadLimitPaymentStatus,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	CONSULTATION_DURATION_OPTIONS_MINUTES,
+	CONSULTATION_DURATION_STEP_MINUTES,
+	CONSULTATION_RATE_PHP_PER_STEP,
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
+	consultationFeePhpForDuration,
+	formatConsultationDurationLabel,
+	isConsultationDurationMinutes,
+} from "./modules/v1/document-review-requests/consultation-duration.js"
+export type { ConsultationDurationMinutes } from "./modules/v1/document-review-requests/consultation-duration.js"
 export {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
@@ -760,6 +852,9 @@ export {
 	ClientCancelPreviewSchema,
 	EnpWalletSchema,
 	WALLET_REFUND_MIN_PHP,
+	WALLET_TOPUP_MAX_PHP,
+	WALLET_TOPUP_MIN_PHP,
+	WALLET_TOPUP_STEP_PHP,
 	WalletApplyToQuoteInputSchema,
 	WalletApplyToQuoteResultSchema,
 	WalletListLedgerResultSchema,
@@ -771,6 +866,8 @@ export {
 } from "./modules/v1/wallet/wallet.schema.js"
 export type {
 	ClientCancelPreview,
+	CreateWalletTopUpInput,
+	CreateWalletTopUpResult,
 	EnpWallet,
 	EnpWalletLedgerEntry,
 	Wallet,
@@ -782,6 +879,7 @@ export type {
 	WalletRemoveFromQuoteResult,
 	WalletRequestRefundInput,
 	WalletRequestRefundResult,
+	WalletTopUpStatus,
 } from "./modules/v1/wallet/wallet.schema.js"
 export {
 	CreateTokenPurchaseInputSchema,
@@ -802,10 +900,15 @@ export {
 } from "./modules/v1/tokens/tokens.schema.js"
 export {
 	buildConsultationSessionTokenBreakdown,
+	buildConsultationTimeBlockBreakdown,
 	buildRecordingOptInQreditBreakdown,
 	buildRenSessionTokenBreakdown,
 	buildSignerQreditBreakdown,
+	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	CONSULTATION_QREDITS_PER_BLOCK,
 	CONSULTATION_SESSION_PARTICIPANT_COUNT,
+	CONSULTATION_TOKEN_BLOCK_MINUTES,
+	consultationTimeBlockQredits,
 	estimateSessionTokenCharge,
 	recordedLiveParticipantCount,
 	REN_MEETING_TOKEN_PER_BLOCK,
@@ -822,11 +925,14 @@ export {
 } from "./modules/v1/tokens/session-token-charge-estimate.js"
 export type {
 	CreditSubOrgTokensResult,
+	CreateSubOrgRestockPurchaseInput,
+	CreateSubOrgRestockPurchaseResult,
 	EnpTokenGrantRequest,
 	ListEnpTokenGrantRequestsResult,
 	ListSubOrgTokenAllocationsResult,
 	ListSubOrgTokenMembersResult,
 	QuanbyTokenBankTransferInstructions,
+	SubOrgRestockPurchaseStatus,
 	SubOrgTokenAllocationRequest,
 	SubOrgTokenGrantResult,
 	SubOrgTokenPool,

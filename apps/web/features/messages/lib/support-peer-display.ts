@@ -1,4 +1,4 @@
-import type { Conversation } from "@/features/messages/api/messages.hooks"
+import type { Conversation, DmPeer } from "@repo/contracts"
 
 export const ENA_SUPPORT_DISPLAY_NAME = "Electronic Notarial Admin"
 export const ENA_SUPPORT_TAG = "Legal / notarial issues"
@@ -28,4 +28,8 @@ export function isLegalSupportTag(tag: string | null | undefined): boolean {
 
 export function isSalesSupportTag(tag: string | null | undefined): boolean {
 	return tag === SALES_SUPPORT_TAG
+}
+
+export function findSalesSupportPeer(peers: DmPeer[]): DmPeer | null {
+	return peers.find(peer => isSalesSupportTag(peer.supportTag)) ?? null
 }

@@ -519,8 +519,8 @@ export function TokensContent({
 												<span className="text-foreground font-medium">
 													1 Qredit per registered signer
 												</span>{" "}
-												(client, you, and witnesses). Recording and session length do not add
-												extra Qredits.
+												(client, you, and witnesses). Recording and session length do not add extra
+												Qredits.
 											</li>
 											<li>
 												Shortfall becomes <span className="text-foreground font-medium">debt</span>{" "}
@@ -531,11 +531,10 @@ export function TokensContent({
 												) before starting another session.
 											</li>
 											<li>
-												1 Qredit also applies if you run{" "}
 												<span className="text-foreground font-medium">
-													identity verification (KYC)
+													Identity verification (KYC)
 												</span>{" "}
-												on this wallet (Profile KYC).
+												on Profile is free — Qredits are only used for notarization sessions.
 											</li>
 											<li>
 												{grantFromSubOrg

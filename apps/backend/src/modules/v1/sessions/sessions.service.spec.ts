@@ -124,6 +124,9 @@ describe("SessionsService content filtering", () => {
 		role: "client",
 		subOrgIds: [],
 		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 	}
 
 	let service: SessionsService
@@ -264,6 +267,9 @@ describe("SessionsService inviteSessionGuest", () => {
 		role: "enp",
 		subOrgIds: [],
 		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 	}
 
 	let service: SessionsService
@@ -499,6 +505,9 @@ describe("SessionsService startServerRecording", () => {
 		role: "enp",
 		subOrgIds: [],
 		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 	}
 
 	it("skips LiveKit egress for consultation appointments", async () => {

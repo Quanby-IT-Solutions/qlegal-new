@@ -42,6 +42,14 @@ describe("buildTlpeTransactionPayload", () => {
 		expect(data.time_offset).toBe("+08:00")
 	})
 
+	it("replaces ₱ in payment description (live AltPayNet ER.01.00)", () => {
+		const { data } = buildTlpeTransactionPayload({
+			...baseInput,
+			description: "QLegal Wallet · ₱500",
+		})
+		expect((data.payment as { description: string }).description).toBe("QLegal Wallet · PHP 500")
+	})
+
 	it("defaults PH billing when customer address is missing", () => {
 		const { data } = buildTlpeTransactionPayload({
 			...baseInput,

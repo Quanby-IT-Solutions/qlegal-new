@@ -32,9 +32,9 @@ vi.mock("@/core/components/radio-dropdown", () => ({
 		options,
 		"aria-label": ariaLabel,
 	}: {
-		value: string
-		onValueChange: (value: string) => void
-		options: readonly { value: string; label: string }[]
+		"value": string
+		"onValueChange": (value: string) => void
+		"options": readonly { value: string; label: string }[]
 		"aria-label"?: string
 	}) => (
 		<select

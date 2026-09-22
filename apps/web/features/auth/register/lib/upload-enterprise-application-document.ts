@@ -1,6 +1,6 @@
-import { env } from "@/env"
-
 import type { EnterpriseApplicationDocumentType } from "@repo/contracts"
+
+import { env } from "@/env"
 
 export const ENTERPRISE_APPLICATION_DOC_MAX_BYTES = 8 * 1024 * 1024
 

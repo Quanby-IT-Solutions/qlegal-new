@@ -79,6 +79,33 @@ describe("SessionQreditEstimateCard", () => {
 		expect(screen.getByText(/1 Qredit per signer \(including you\)/)).toBeInTheDocument()
 	})
 
+	it("shows consultation finalized footer without signer wording", () => {
+		render(
+			<SessionQreditEstimateCard
+				isConsultation
+				preview={preview({
+					isEstimate: false,
+					totalTokens: 1,
+					availableTokens: 20,
+					breakdown: [{ label: "1 × 30 min × 1 Qredit", tokens: 1 }],
+				})}
+				signerCountLabel="Estimated from a 30 min session (1 Qredit / 30 min). Locked when you sent the quote."
+			/>
+		)
+
+		expect(screen.getByText("Session Qredits")).toBeInTheDocument()
+		expect(
+			screen.getByText(/Estimated from a 30 min session \(1 Qredit \/ 30 min\)/)
+		).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				/Based on session length \(1 Qredit \/ 30 min\)\. Final charge uses actual meeting length/
+			)
+		).toBeInTheDocument()
+		expect(screen.queryByText(/signer/i)).not.toBeInTheDocument()
+		expect(screen.queryByText(/principal/i)).not.toBeInTheDocument()
+	})
+
 	it("shows loading skeleton while fetching", () => {
 		render(<SessionQreditEstimateCard preview={undefined} isLoading />)
 

@@ -12,6 +12,7 @@ import {
 	type ListMeetingDocumentSignersResult,
 	type MarkMeetingDocumentPlotCompleteResult,
 	type MarkSignedForCurrentUserResult,
+	type MeetingClientKycId,
 	type MeetingDocumentPlotLinkResult,
 	type MeetingEnpKycId,
 	type MeetingSignerParticipant,
@@ -72,6 +73,7 @@ import {
 	resolveLiveSigningProvider,
 	usesDocusignForLiveSigning,
 } from "@/config/env.config"
+import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -96,6 +98,7 @@ import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
+import { getMeetingClientKycIdForEnp } from "@/modules/v1/sessions/lib/meeting-client-kyc-id"
 import { getMeetingEnpKycIdForParticipant } from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
 import {
 	isPendingInviteSignerUserId,
@@ -835,12 +838,19 @@ export class MeetingSignersService {
 					currentAssigned = true
 				}
 			}
+			const lookedUpEmail = emails.get(r.signerUserId)?.trim() ?? ""
+			const role: MeetingSignerRole =
+				r.signerRole === "witness"
+					? "witness"
+					: r.signerRole === "principal"
+						? "principal"
+						: "notary"
 			return {
 				userId: r.signerUserId,
-				email: emails.get(r.signerUserId) ?? "",
+				email: lookedUpEmail || `missing-email-${r.signerUserId}`,
 				displayName: names.get(r.signerUserId) ?? "Signer",
 				sequence: r.signingOrder,
-				role: r.signerRole as MeetingSignerRole,
+				role,
 				signedAt: r.signedAt ? r.signedAt.toISOString() : null,
 				status,
 				appearanceMode:
@@ -1531,6 +1541,7 @@ export class MeetingSignersService {
 			documentFileObjectId: documentId,
 			appointmentStatus: apt.status,
 			clientUserId: apt.clientUserId,
+			bookingPaymentMethod: apt.bookingPaymentMethod,
 		})
 
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
@@ -1706,6 +1717,7 @@ export class MeetingSignersService {
 			documentFileObjectId: documentId,
 			appointmentStatus: apt.status,
 			clientUserId: apt.clientUserId,
+			bookingPaymentMethod: apt.bookingPaymentMethod,
 		})
 
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
@@ -3348,30 +3360,7 @@ export class MeetingSignersService {
 		ctx: QlegalSessionContext,
 		apt: typeof appointments.$inferSelect
 	) {
-		if (ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId) return
-		if (await secretaryCanActForEnp(ctx.userId, apt.enpUserId)) return
-
-		const [room] = await db
-			.select({ id: sessionRooms.id })
-			.from(sessionRooms)
-			.where(eq(sessionRooms.appointmentId, apt.id))
-			.limit(1)
-
-		if (!room?.id) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
-		}
-
-		const [guest] = await db
-			.select({ userId: sessionRoomGuests.userId })
-			.from(sessionRoomGuests)
-			.where(
-				and(eq(sessionRoomGuests.sessionRoomId, room.id), eq(sessionRoomGuests.userId, ctx.userId))
-			)
-			.limit(1)
-
-		if (!guest) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
-		}
+		await assertMeetingParticipantAccess(ctx, apt)
 	}
 
 	/**
@@ -3391,6 +3380,26 @@ export class MeetingSignersService {
 			meetingId,
 			files: this.files,
 			enpDisplayName,
+		})
+	}
+
+	/**
+	 * Signed client KYC ID images for the ENP in-meeting document preview dialog.
+	 * Authorized for the appointment ENP or their secretary only.
+	 */
+	async getMeetingClientKycId(
+		ctx: QlegalSessionContext | null,
+		meetingId: string
+	): Promise<MeetingClientKycId> {
+		this.assertAuthenticated(ctx)
+		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		const clientDisplayName =
+			(await this.loadDisplayNames([apt.clientUserId])).get(apt.clientUserId) ?? "Client"
+		return getMeetingClientKycIdForEnp({
+			ctx,
+			meetingId,
+			files: this.files,
+			clientDisplayName,
 		})
 	}
 
@@ -3522,7 +3531,22 @@ export class MeetingSignersService {
 				)
 			)
 			.limit(1)
-		if (!link) throw new ORPCError("NOT_FOUND", { message: "Document not found on this meeting" })
+		if (link) return
+
+		// IEN QuickSign: document may exist only via the project row after prune/relink races.
+		const [projectDoc] = await db
+			.select({ id: quicksignProjects.id })
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.appointmentId, appointmentId),
+					eq(quicksignProjects.documentFileObjectId, documentId)
+				)
+			)
+			.limit(1)
+		if (projectDoc) return
+
+		throw new ORPCError("NOT_FOUND", { message: "Document not found on this meeting" })
 	}
 
 	private quicksignProjectSelectFields = {
