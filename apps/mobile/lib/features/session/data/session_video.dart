@@ -68,6 +68,8 @@ class VideoRoomState {
     this.hasCamera = true,
     this.hasMicrophone = true,
     this.hasSeenAnyone = false,
+    this.reconnectAttempt = 0,
+    this.reconnectAttemptLimit,
   });
 
   final VideoPhase phase;
@@ -75,6 +77,19 @@ class VideoRoomState {
   final bool isMicrophoneOn;
   final bool isCameraOn;
   final bool isSpeakerOn;
+
+  /// Which reconnect attempt is in flight, as **the client doing the retrying** reports it.
+  ///
+  /// **Not a number this app counts.** `livekit_client` owns the retry policy and publishes
+  /// its own progress on `RoomAttemptReconnectEvent`; anything counted here would be a
+  /// second, wrong tally of somebody else's work. Zero means no reconnect is running.
+  final int reconnectAttempt;
+
+  /// How many attempts that client will make before giving up, when it has said so.
+  ///
+  /// Null until the first attempt is reported, because the limit belongs to the SDK's
+  /// policy and is not ours to assume.
+  final int? reconnectAttemptLimit;
 
   /// Whether **this** device is publishing its screen (`WN-229`). Distinct from
   /// [sharingScreen], which is whoever in the room is sharing — usually the notary.
@@ -133,6 +148,8 @@ class VideoRoomState {
     bool? hasCamera,
     bool? hasMicrophone,
     bool? hasSeenAnyone,
+    int? reconnectAttempt,
+    int? reconnectAttemptLimit,
   }) => VideoRoomState(
     phase: phase ?? this.phase,
     participants: participants ?? this.participants,
@@ -143,6 +160,8 @@ class VideoRoomState {
     hasCamera: hasCamera ?? this.hasCamera,
     hasMicrophone: hasMicrophone ?? this.hasMicrophone,
     hasSeenAnyone: hasSeenAnyone ?? this.hasSeenAnyone,
+    reconnectAttempt: reconnectAttempt ?? this.reconnectAttempt,
+    reconnectAttemptLimit: reconnectAttemptLimit ?? this.reconnectAttemptLimit,
   );
 }
 
@@ -288,8 +307,29 @@ class LiveKitSessionVideo implements SessionVideo {
         ..on<RoomReconnectingEvent>(
           (_) => _emit(_state.copyWith(phase: VideoPhase.reconnecting)),
         )
+        // **The attempt counter's only honest source** (`QA-SESS-2` F1). The reconnecting
+        // overlay has always promised "Attempt N of 3" and always read a field nothing
+        // wrote, so it said "Attempt 0 of 3" for the whole of every reconnect — a user
+        // could not tell a retry in progress from one that had silently given up. The SDK
+        // is the thing retrying, so it is the thing that knows; this event is its report.
+        ..on<RoomAttemptReconnectEvent>((RoomAttemptReconnectEvent event) {
+          QDiagnostics.debugPrint(
+            '[session] reconnect attempt ${event.attempt}'
+            ' of ${event.maxAttemptsRetry}',
+          );
+          _emit(
+            _state.copyWith(
+              phase: VideoPhase.reconnecting,
+              reconnectAttempt: event.attempt,
+              reconnectAttemptLimit: event.maxAttemptsRetry,
+            ),
+          );
+        })
         ..on<RoomReconnectedEvent>((_) {
-          _emit(_state.copyWith(phase: VideoPhase.connected));
+          // Cleared on success, or the next interruption opens mid-count on the last one.
+          _emit(
+            _state.copyWith(phase: VideoPhase.connected, reconnectAttempt: 0),
+          );
           _refresh();
         })
         ..on<RoomDisconnectedEvent>((RoomDisconnectedEvent event) {

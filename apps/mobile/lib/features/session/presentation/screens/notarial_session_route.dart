@@ -3,6 +3,8 @@ import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import 'dart:async';
 
+import 'package:clock/clock.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -182,6 +184,38 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// Stops listening to the room when the screen goes.
   StreamSubscription<VideoRoomState>? _video;
 
+  /// Advances the session clock (`QA-SESS-2` F3).
+  ///
+  /// **The header has always drawn an elapsed time and nothing ever moved it**, so a
+  /// twenty-minute notarial act read `00:00:00` throughout and VoiceOver announced it as
+  /// "in session for 0 seconds". Confirmed on a live run: still zero at three minutes,
+  /// still zero at fourteen.
+  Timer? _clock;
+
+  /// When this device actually got into the room.
+  ///
+  /// **The elapsed time is derived from this, never accumulated by the ticker.** A timer
+  /// that adds a second per tick drifts, stops counting when the app is backgrounded, and
+  /// would under-report the length of a legal proceeding — the one direction this number
+  /// must not be wrong in. Subtracting two wall-clock readings survives all three.
+  DateTime? _joinedAt;
+
+  /// Starts the clock the first time the call is genuinely up, and never restarts it.
+  ///
+  /// A reconnect is not a new session: the act has been running throughout, and resetting
+  /// here would shorten the recorded duration every time the network hiccuped.
+  void _startClock() {
+    if (_joinedAt != null) return;
+    _joinedAt = clock.now();
+    _clock = Timer.periodic(const Duration(seconds: 1), (Timer _) {
+      final DateTime? start = _joinedAt;
+      if (!mounted || start == null) return;
+      setState(
+        () => _state = _state.copyWith(elapsed: clock.now().difference(start)),
+      );
+    });
+  }
+
   Future<void> _start() async {
     // **Started, not awaited** (`WN-192`). Released in `dispose`, so the pairing still
     // survives every path out of this screen. Awaiting it put a comfort in front of the
@@ -222,8 +256,34 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // only to whoever thought to try the button. The event carries no detail on purpose;
     // it is a nudge to re-read the answers the server owns.
     _signingFeed = _events.events.listen((SessionEvent event) {
-      if (!mounted || event != SessionEvent.signingChanged) return;
-      unawaited(_refreshSigning());
+      if (!mounted) return;
+      switch (event) {
+        case SessionEvent.signingChanged:
+          unawaited(_refreshSigning());
+        // **The notary ending the session reaches the phone** (`QA-SESS-2` F4). This
+        // listener used to return on anything that was not `signingChanged`, so every
+        // connection event the gateway published was dropped on the floor — including
+        // this one. The visible cost: a notary who ends the act from the web leaves the
+        // client sitting on a live-looking screen until something else happens to
+        // disturb it, which in a session whose LiveKit room is not deleted is never.
+        //
+        // The event is a nudge, not an answer: `_readState` asks the server whether the
+        // session is genuinely over, exactly as the `dropped` path already does. A
+        // socket message is not authority to tell someone their notarisation finished.
+        case SessionEvent.sessionEnded:
+          unawaited(_readState());
+        // The notary's presence is already drawn from the room's own participant list,
+        // which is the stronger signal — it reflects the media path the user is actually
+        // watching. These arrive earlier than the room notices, so they are worth a
+        // re-read, but they are deliberately not allowed to set the phase themselves.
+        case SessionEvent.notaryJoined:
+        case SessionEvent.notaryDropped:
+        case SessionEvent.selfDropped:
+        case SessionEvent.reconnected:
+          unawaited(_readState());
+        case SessionEvent.signatureRequested:
+          break;
+      }
     });
     _chatFeed = _events.chat.listen((SessionMessage message) {
       if (!mounted) return;
@@ -319,6 +379,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         isMicrophoneOn: room.isMicrophoneOn,
         isCameraOn: room.isCameraOn,
         isSpeakerOn: room.isSpeakerOn,
+        // Straight through from the SDK that is doing the retrying (`QA-SESS-2` F1). The
+        // screen used to read a field with no writer, so the overlay promised an attempt
+        // count and drew "Attempt 0 of 3" for the whole reconnect.
+        reconnectAttempt: room.reconnectAttempt,
+        reconnectAttemptLimit: room.reconnectAttemptLimit,
         // Read back from the room, never from the tap (`WN-229`): the system consent
         // dialog decides, and a control drawn as "Stop sharing" over a share the user
         // declined would be the app claiming their screen is exposed when it is not.
@@ -329,6 +394,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // silently suppressed by a preference the user set minutes ago.
       if (room.sharingScreen == null) _preferCamera = false;
     });
+    // The clock starts when the call does, not when the screen was pushed: the lobby, the
+    // token mint and the handshake are not part of the act.
+    if (room.phase == VideoPhase.connected) _startClock();
     // A drop is the one reading the socket cannot settle by itself: the room refused us,
     // but only the server knows whether the session is over. Asked once here — if it
     // answers `completed`, `_readState` flips the screen to ended on its authority.
@@ -437,6 +505,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     unawaited(_video?.cancel());
     unawaited(_chatFeed?.cancel());
     unawaited(_signingFeed?.cancel());
+    _clock?.cancel();
     _wakeLock.release();
     _events.disconnect();
     // **The room is left too.** A camera still publishing after the user walked out of a

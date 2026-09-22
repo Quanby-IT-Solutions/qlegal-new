@@ -637,9 +637,28 @@ class _VideoPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    // **An empty name is a blank grey box, and that is what shipped** (`QA-SESS-2` F5).
+    // Nothing on the session route ever passes a notary name — the lobby does not carry
+    // one, the server's session state does not return one, and the roster is only read
+    // after the call is up — so `notaryName` was always `''` and this drew nothing at all
+    // while the user waited for the first frame. Falling back to the waiting copy says
+    // what is happening instead of leaving them looking at an empty panel; the name is
+    // still used when a caller has one.
+    final String label = notaryName.trim().isEmpty
+        ? context.l10n.vidNotaryNotJoinedTitle
+        : notaryName;
     return ColoredBox(
       color: theme.colorScheme.surfaceContainerHighest,
-      child: Center(child: Text(notaryName, style: theme.textTheme.titleLarge)),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -714,7 +733,9 @@ class _Interruption extends StatelessWidget {
               Text(
                 l10n.vidReconnectingAttempt(
                   state.reconnectAttempt,
-                  NotarialSessionState.maxReconnectAttempts,
+                  // The media client's own limit when it has reported one, this app's
+                  // expectation only until then (`QA-SESS-2` F1).
+                  state.reconnectAttemptsShown,
                 ),
                 style: theme.textTheme.bodyMedium,
               ),

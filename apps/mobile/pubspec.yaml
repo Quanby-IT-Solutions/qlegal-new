@@ -18,6 +18,15 @@ dependencies:
 
   cupertino_icons: ^1.0.8
 
+  # The session clock reads the wall clock, and a legal proceeding's duration must be
+  # testable (`QA-SESS-2` F3). `clock.now()` is `DateTime.now()` in production and a value
+  # the widget-test binding controls under `pump`, so the elapsed time can stay derived
+  # from two wall-clock readings — which survives the app being backgrounded, where a
+  # per-tick accumulator silently under-reports — without becoming untestable.
+  # Already in the lockfile as a transitive dependency of flutter_test; named here so it
+  # can be imported from lib/.
+  clock: ^1.1.2
+
   # Networking
   dio: ^5.7.0
 
