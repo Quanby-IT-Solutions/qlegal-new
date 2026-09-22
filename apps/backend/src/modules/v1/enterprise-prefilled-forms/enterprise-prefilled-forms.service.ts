@@ -12,6 +12,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { inflateSync } from "node:zlib"
 import { and, eq, inArray, isNull } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
+import { ZodError } from "zod"
 
 import {
 	CreateEnterpriseApplicationSchema,
@@ -1205,6 +1206,9 @@ export class EnterprisePrefilledFormsService {
 			if (error instanceof EnterpriseFormFieldValidationError) {
 				throw new BadRequestException(error.message)
 			}
+			if (error instanceof ZodError) {
+				throw new BadRequestException(error.issues.map(issue => issue.message).join(", "))
+			}
 			throw error
 		}
 	}
@@ -1215,6 +1219,9 @@ export class EnterprisePrefilledFormsService {
 		} catch (error) {
 			if (error instanceof EnterpriseFormFieldValidationError) {
 				throw new BadRequestException(error.message)
+			}
+			if (error instanceof ZodError) {
+				throw new BadRequestException(error.issues.map(issue => issue.message).join(", "))
 			}
 			throw error
 		}

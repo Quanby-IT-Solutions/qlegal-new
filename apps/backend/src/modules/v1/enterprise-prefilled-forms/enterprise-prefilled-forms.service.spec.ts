@@ -238,6 +238,20 @@ describe("EnterprisePrefilledFormsService", () => {
 		).rejects.toBeInstanceOf(ConflictException)
 	})
 
+	it("maps invalid prepared field values to a bad request instead of a raw validation error", async () => {
+		await expect(
+			service.createDraft(
+				{
+					values: { tin: "123" },
+					editableFieldKeys: [],
+				},
+				"sales-user"
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+
+		expect(db.insert).not.toHaveBeenCalled()
+	})
+
 	it("creates a draft from a QChat conversation and stores the peer as customer", async () => {
 		selectRows([
 			{
@@ -599,6 +613,68 @@ describe("EnterprisePrefilledFormsService", () => {
 		expect(tx.update).not.toHaveBeenCalled()
 	})
 
+	it("allows link activation without sales-prepared training fields", async () => {
+		const now = new Date()
+		const valuesJson = createCompletePreparedValues()
+		delete (valuesJson as Record<string, unknown>).trainingScheduleOption
+		delete (valuesJson as Record<string, unknown>).standardSlotTuesday
+		delete (valuesJson as Record<string, unknown>).standardSlotThursday
+		delete (valuesJson as Record<string, unknown>).standardSlotSaturday
+		delete (valuesJson as Record<string, unknown>).customSchedule1
+		delete (valuesJson as Record<string, unknown>).customSchedule2
+		delete (valuesJson as Record<string, unknown>).customSchedule3
+		delete (valuesJson as Record<string, unknown>).approximateAttendees
+
+		const formSelect = {
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({
+					limit: jest.fn().mockResolvedValue([
+						{
+							id: "form-1",
+							status: "draft",
+							valuesJson,
+							editableFieldKeysJson: [],
+						},
+					]),
+				}),
+			}),
+		}
+		const linksSelect = {
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockResolvedValue([]),
+			}),
+		}
+		const tx = {
+			select: jest.fn().mockReturnValueOnce(formSelect).mockReturnValueOnce(linksSelect),
+			update: jest.fn().mockReturnValue({
+				set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+			}),
+			insert: jest.fn().mockReturnValue({
+				values: jest.fn().mockReturnValue({
+					returning: jest.fn().mockResolvedValue([
+						{
+							id: "new-link",
+							preparedFormId: "form-1",
+							expiresAt: new Date(now.getTime() + 60_000),
+							revokedAt: null,
+							lastOpenedAt: null,
+							submittedAt: null,
+							createdAt: now,
+							updatedAt: now,
+						},
+					]),
+				}),
+			}),
+		}
+		;(db.transaction as jest.Mock).mockImplementation(callback => callback(tx))
+
+		await expect(service.createLink({ id: "form-1" }, "sales-user")).resolves.toEqual(
+			expect.objectContaining({
+				url: expect.stringMatching(/^https:\/\/app\.example\.test\/enterprise\/application\//),
+			})
+		)
+	})
+
 	it("binds a token-authorized PDF upload to the resolved prepared form and returns safe metadata", async () => {
 		const pdfBase64 = await createValidPdfBase64()
 		const pdfSize = Buffer.from(pdfBase64, "base64").byteLength
@@ -692,7 +768,7 @@ describe("EnterprisePrefilledFormsService", () => {
 	})
 
 	it("converts a valid prepared submission without creating another sales lead", async () => {
-		const now = new Date("2026-09-21T12:00:00.000Z")
+		const now = new Date()
 		const valuesJson = createCompletePreparedValues()
 		const tx = {
 			select: jest.fn(),
