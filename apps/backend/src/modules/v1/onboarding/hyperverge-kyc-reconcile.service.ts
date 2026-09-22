@@ -119,11 +119,19 @@ export class HypervergeKycReconcileService {
 					continue
 				}
 
-				await this.webhook.handleVerifiedJsonPayload({
+				const outcome = await this.webhook.handleVerifiedJsonPayload({
 					transactionId,
 					applicationStatus: hyperStatus,
 					status: hyperStatus,
 				})
+				if (outcome?.transactionNotFound) {
+					result.skipped += 1
+					await this.touchAttempt(txn, now, { lastReconcileSkip: "transaction_not_found" })
+					this.log.warn(
+						`KYC reconcile skipped missing HyperVerge transaction ${transactionId} after success side effects`
+					)
+					continue
+				}
 				result.applied += 1
 			} catch (error) {
 				if (error instanceof HypervergeTransactionNotFoundError) {
@@ -331,19 +339,28 @@ export class HypervergeKycReconcileService {
 		now: Date,
 		extra: Record<string, unknown>
 	): Promise<void> {
+		const [fresh] = await db
+			.select({ rawResponseJson: hypervergeTransactions.rawResponseJson })
+			.from(hypervergeTransactions)
+			.where(eq(hypervergeTransactions.id, txn.id))
+			.limit(1)
+		const priorRaw = fresh?.rawResponseJson ?? txn.rawResponseJson
 		const prior =
-			txn.rawResponseJson &&
-			typeof txn.rawResponseJson === "object" &&
-			!Array.isArray(txn.rawResponseJson)
-				? (txn.rawResponseJson as Record<string, unknown>)
+			priorRaw && typeof priorRaw === "object" && !Array.isArray(priorRaw)
+				? (priorRaw as Record<string, unknown>)
 				: {}
+		// Never let a concurrent reconcile overwrite an ops/permanent not-found mark.
+		const patch =
+			prior.lastReconcileSkip === "transaction_not_found" &&
+			extra.lastReconcileSkip !== "transaction_not_found"
+				? { lastReconcileAttemptAt: now.toISOString() }
+				: { lastReconcileAttemptAt: now.toISOString(), ...extra }
 		await db
 			.update(hypervergeTransactions)
 			.set({
 				rawResponseJson: {
 					...prior,
-					lastReconcileAttemptAt: now.toISOString(),
-					...extra,
+					...patch,
 				},
 				updatedAt: now,
 			})
