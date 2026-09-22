@@ -135,6 +135,7 @@ class MeetingDocumentSigners {
     required this.notarizedPdfReady,
     this.notarizedDocumentUrl,
     this.plotCompletedAt,
+    this.documentPassword,
   });
 
   const MeetingDocumentSigners.empty()
@@ -145,7 +146,8 @@ class MeetingDocumentSigners {
       declined = false,
       notarizedPdfReady = false,
       notarizedDocumentUrl = null,
-      plotCompletedAt = null;
+      plotCompletedAt = null,
+      documentPassword = null;
 
   final List<DocumentSigner> signers;
   final int signedCount;
@@ -165,6 +167,17 @@ class MeetingDocumentSigners {
   /// When the notary confirmed signature fields were placed. Null until then, and until
   /// then there is nowhere on the page for a signature to go.
   final String? plotCompletedAt;
+
+  /// The password that opens the sealed PDF (`quicksign_projects.document_password`).
+  ///
+  /// **The server has always sent this; the app threw it away.** DocOnChain seals the
+  /// notarised PDF with a password, so the file handed to the system sheet opens a viewer
+  /// that asks for one — and the only place it appeared was the notary's registry on the
+  /// web, which a client cannot reach. A sealed document nobody can open is not delivered.
+  final String? documentPassword;
+
+  /// The sealed PDF is locked and we know the key.
+  bool get isPasswordProtected => (documentPassword ?? '').trim().isNotEmpty;
 
   bool get fieldsPlaced => (plotCompletedAt ?? '').isNotEmpty;
 
@@ -197,6 +210,7 @@ class MeetingDocumentSigners {
       notarizedPdfReady: json['notarizedPdfReady'] == true,
       notarizedDocumentUrl: json['notarizedDocumentUrl'] as String?,
       plotCompletedAt: json['plotCompletedAt'] as String?,
+      documentPassword: json['documentPassword'] as String?,
     );
   }
 }
@@ -393,7 +407,8 @@ class HttpIenSigningClient implements IenSigningClient {
     // fault: `conflict` carries copy that says to wait, where `server` says something
     // broke and invites a retry that cannot succeed.
     final String? raw =
-        extractDoconchainLink(response.data) ?? extractDoconchainLink(fallback.data);
+        extractDoconchainLink(response.data) ??
+        extractDoconchainLink(fallback.data);
     if (raw != null && isDoconchainPlotWorkspaceLink(raw)) {
       throw FailureMapper.of(FailureKind.conflict);
     }

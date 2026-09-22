@@ -359,7 +359,14 @@ class DocumentListRoute extends ConsumerWidget {
   /// Throws on failure rather than reporting it. The preview screen owns the control that
   /// started this and is where the sentence belongs; swallowing it here would leave a
   /// button that had plainly done nothing.
-  static Future<void> _openDocumentFile(
+  /// Answers with the password that opens the sealed PDF, or null when there is none.
+  ///
+  /// **The sheet hands the file to another app, and that app asks for a password.** The
+  /// roster has carried `documentPassword` all along; nothing read it, so a client reached
+  /// a viewer's password prompt with no way to satisfy it. It is put on the clipboard here,
+  /// before the sheet opens, so the prompt can simply be pasted into — and returned so the
+  /// screen can keep showing it for the next time.
+  static Future<String?> _openDocumentFile(
     WidgetRef ref,
     DocumentSummary document,
   ) async {
@@ -407,9 +414,19 @@ class DocumentListRoute extends ConsumerWidget {
     );
     await file.writeAsBytes(bytes, flush: true);
 
+    // Only a sealed document has a password, and only the sealed fetch proves we hold it.
+    final String? password = sealed && roster.isPasswordProtected
+        ? roster.documentPassword!.trim()
+        : null;
+    if (password != null) {
+      // Awaited: the sheet must not open before the clipboard holds it.
+      await ref.read(clipboardWriterProvider).copy(password);
+    }
+
     await ref
         .read(shareSheetProvider)
         .shareFile(file.path, title: document.title);
+    return password;
   }
 
   static void _ignore(DocumentSummary _) {}
@@ -475,6 +492,8 @@ class DocumentListRoute extends ConsumerWidget {
           onOpen: document.kind == DocumentRowKind.appointment
               ? () => _openDocumentFile(ref, document)
               : null,
+          onCopyPassword: (String password) =>
+              ref.read(clipboardWriterProvider).copy(password),
           onBack: () => Navigator.of(context).pop(),
           onRename: (String title) => ref
               .read(documentListControllerProvider.notifier)

@@ -29,6 +29,7 @@ class DocumentPreviewScreen extends StatefulWidget {
     required this.onDelete,
     required this.onGetHelp,
     this.onOpen,
+    this.onCopyPassword,
   });
 
   final PreviewDocument document;
@@ -54,7 +55,13 @@ class DocumentPreviewScreen extends StatefulWidget {
   /// review requests and quicksign projects, and only the first has an attachment this
   /// screen can ask for (`WN-241`). Null keeps the honest "not yet" panel rather than
   /// offering a control that would fail.
-  final Future<void> Function()? onOpen;
+  /// Answers with the password that opens the sealed PDF, or null when there is none.
+  /// The sheet hands the file to a viewer that will ask for it, so the screen keeps it.
+  final Future<String?> Function()? onOpen;
+
+  /// Puts the password back on the clipboard. A seam for the same reason
+  /// [ClipboardWriter] is one: a copy should be assertable without a platform channel.
+  final Future<void> Function(String password)? onCopyPassword;
 
   @override
   State<DocumentPreviewScreen> createState() => _DocumentPreviewScreenState();
@@ -70,6 +77,10 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   bool _renaming = false;
   bool _opening = false;
   String? _openFailure;
+
+  /// The sealed PDF's password, once an open has told us one exists.
+  String? _password;
+  bool _passwordCopied = false;
   late final TextEditingController _title = TextEditingController(
     text: widget.document.title,
   );
@@ -328,6 +339,17 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
             ),
             const SizedBox(height: AppSpacing.sm),
           ],
+          if (_password case final String password?) ...<Widget>[
+            _PasswordPanel(
+              password: password,
+              copied: _passwordCopied,
+              onCopy: () async {
+                await widget.onCopyPassword?.call(password);
+                if (mounted) setState(() => _passwordCopied = true);
+              },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           QButton.secondary(
             label: l10n.docListGetHelp,
             onPressed: widget.onGetHelp,
@@ -339,7 +361,7 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   }
 
   Future<void> _open() async {
-    final Future<void> Function()? open = widget.onOpen;
+    final Future<String?> Function()? open = widget.onOpen;
     if (open == null) return;
     setState(() {
       _opening = true;
@@ -348,7 +370,15 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
       _openFailure = null;
     });
     try {
-      await open();
+      final String? password = await open();
+      if (mounted && password != null) {
+        // `_openDocumentFile` already put it on the clipboard on the way to the sheet, so
+        // the viewer's prompt can be pasted into without coming back here first.
+        setState(() {
+          _password = password;
+          _passwordCopied = true;
+        });
+      }
     } on Object catch (error) {
       if (!mounted) return;
       setState(
@@ -559,4 +589,63 @@ class _ControlButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The sealed PDF's password, shown where the file was handed over (FR-DEL-02).
+///
+/// **A sealed document nobody can open is not delivered.** DocOnChain locks the notarised
+/// PDF, so the viewer the system sheet opens asks for a password — and until now the only
+/// place it existed was the notary's registry on the web, which a client has no route to.
+/// The roster carried it the whole time and the app discarded it.
+///
+/// `SelectableText` as well as a copy button, the same pairing `_VerificationSection`
+/// settled on: a password being read aloud or typed into another device benefits from
+/// being selectable, and a copy button alone assumes the next step is a paste.
+class _PasswordPanel extends StatelessWidget {
+  const _PasswordPanel({
+    required this.password,
+    required this.copied,
+    required this.onCopy,
+  });
+
+  final String password;
+  final bool copied;
+  final Future<void> Function() onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return QCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.docPreviewPasswordHeading,
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          SelectableText(password, style: theme.textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            copied
+                ? l10n.docPreviewPasswordCopied
+                : l10n.docPreviewPasswordBody,
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          QButton.secondary(
+            label: l10n.docPreviewPasswordCopy,
+            icon: Icons.copy_outlined,
+            onPressed: onCopy,
+            analyticsAction: 'preview_copy_password',
+          ),
+        ],
+      ),
+    );
+  }
 }

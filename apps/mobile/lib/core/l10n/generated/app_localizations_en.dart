@@ -3320,6 +3320,20 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get docPreviewPasswordHeading => 'Document password';
+
+  @override
+  String get docPreviewPasswordBody =>
+      'Your document is locked. Use this password when your phone asks for one.';
+
+  @override
+  String get docPreviewPasswordCopied =>
+      'Copied. Paste it when your phone asks for a password.';
+
+  @override
+  String get docPreviewPasswordCopy => 'Copy password';
+
+  @override
   String get delDownloadUnavailableTitle =>
       'We can\'t save it to your phone yet';
 
@@ -7385,6 +7399,20 @@ class AppL10nEnXa extends AppL10nEn {
   String delDownloadedAt(String date) {
     return '«Šávéð ţô ţĥîš pĥôñé ôñ $date ng ang mga»';
   }
+
+  @override
+  String get docPreviewPasswordHeading => '«Ðôçûméñţ páššŵôřð ng ang»';
+
+  @override
+  String get docPreviewPasswordBody =>
+      '«Ÿôûř ðôçûméñţ îš ļôçķéð. Ûšé ţĥîš páššŵôřð ŵĥéñ ÿôûř pĥôñé ášķš fôř ôñé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get docPreviewPasswordCopied =>
+      '«Çôpîéð. Pášţé îţ ŵĥéñ ÿôûř pĥôñé ášķš fôř á páššŵôřð. ng ang mga sa ay at ito»';
+
+  @override
+  String get docPreviewPasswordCopy => '«Çôpÿ páššŵôřð ng ang»';
 
   @override
   String get delDownloadUnavailableTitle =>
