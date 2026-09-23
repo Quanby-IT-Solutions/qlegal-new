@@ -1085,10 +1085,28 @@ class _WeakConnectionNotice extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              QButton.secondary(
-                label: l10n.vidWeakConnectionAction,
-                onPressed: onSwitchToAudioOnly,
-                analyticsAction: 'switch_to_audio_only',
+              // **Filled with the banner's own text colour, not the stock outline.** The
+              // secondary button is drawn for light surfaces: primary-coloured label and
+              // border, which on this inverse surface read as purple on dark purple and
+              // were close to invisible on a device. Still `secondary`, so the screen keeps
+              // its one primary action (DES-28); only its colours are lifted for this
+              // banner. `onInverseSurface` flips with the banner in dark mode, where the
+              // banner turns light, so the button stays the high-contrast element in both.
+              Theme(
+                data: theme.copyWith(
+                  outlinedButtonTheme: OutlinedButtonThemeData(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: theme.colorScheme.onInverseSurface,
+                      foregroundColor: theme.colorScheme.primary,
+                      side: BorderSide.none,
+                    ).merge(theme.outlinedButtonTheme.style),
+                  ),
+                ),
+                child: QButton.secondary(
+                  label: l10n.vidWeakConnectionAction,
+                  onPressed: onSwitchToAudioOnly,
+                  analyticsAction: 'switch_to_audio_only',
+                ),
               ),
             ],
           ),
