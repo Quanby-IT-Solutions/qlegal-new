@@ -393,6 +393,24 @@ void main() {
       expect(receipts, 1);
     });
 
+    testWidgets('with no receipt screen wired, no receipt button is drawn', (
+      WidgetTester tester,
+    ) async {
+      // The route passed a null handler, which drew "View receipt" permanently disabled.
+      await tester.pumpWidget(
+        screen(
+          attempt: attemptOf(
+            PaymentOutcome.succeeded,
+            reference: 'QL-PAY-2026-0901-0042',
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('View receipt'), findsNothing);
+      expect(find.text('Back to my request'), findsOneWidget);
+    });
+
     testWidgets('with no reference yet, it says so rather than inventing one', (
       WidgetTester tester,
     ) async {

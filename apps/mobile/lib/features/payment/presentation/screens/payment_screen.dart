@@ -233,10 +233,12 @@ class PaymentScreen extends StatelessWidget {
             : l10n.payReferencePending,
         if (attempt.isRefunded) l10n.payRefunded,
       ],
-      primary: attempt.hasReceipt
+      // The receipt action only when there is somewhere to view it: the route has no
+      // receipt screen, and a button drawn with a null handler was a dead control.
+      primary: attempt.hasReceipt && onViewReceipt != null
           ? (label: l10n.payReceiptAction, onPressed: onViewReceipt)
           : (label: l10n.payBackToRequest, onPressed: onBack),
-      secondary: attempt.hasReceipt
+      secondary: attempt.hasReceipt && onViewReceipt != null
           ? (label: l10n.payBackToRequest, onPressed: onBack)
           : null,
     ),
