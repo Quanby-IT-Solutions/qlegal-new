@@ -447,6 +447,8 @@ export const AdminDoconchainSubOrgInviteSchema = z.object({
 	token: z.string(),
 	inviteUrl: z.string(),
 	createdAt: z.string(),
+	/** Linked QLegal firm workspace used for Qredit inventory. */
+	qlegalSubOrgId: z.string().nullable().optional(),
 })
 
 export const AdminDoconchainTransferCreditsResultSchema = z.object({
