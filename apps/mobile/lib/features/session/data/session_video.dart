@@ -265,7 +265,38 @@ abstract interface class SessionVideo {
 /// notarial session — and `JoinTicket.toString` already refuses to print it (SEC-03). The
 /// diagnostics here name the room and the phase and nothing else.
 class LiveKitSessionVideo implements SessionVideo {
-  LiveKitSessionVideo();
+  LiveKitSessionVideo({
+    @visibleForTesting
+    Future<bool> Function()? requestCapturePermissionOverride,
+    @visibleForTesting
+    Future<bool> Function({required String title, required String body})?
+    startCaptureServiceOverride,
+    @visibleForTesting Future<void> Function()? stopCaptureServiceOverride,
+    @visibleForTesting
+    Future<void> Function(bool on)? screenShareEnableOverride,
+    @visibleForTesting int screenShareMaxAttempts = 5,
+    @visibleForTesting
+    Duration screenShareRetryDelay = const Duration(milliseconds: 300),
+  }) : _requestCapturePermissionOverride = requestCapturePermissionOverride,
+       _startCaptureServiceOverride = startCaptureServiceOverride,
+       _stopCaptureServiceOverride = stopCaptureServiceOverride,
+       _screenShareEnableOverride = screenShareEnableOverride,
+       _screenShareMaxAttempts = screenShareMaxAttempts,
+       _screenShareRetryDelay = screenShareRetryDelay;
+
+  // **Test-only seams, PLAT-1 fix 2.** `setScreenShare`'s Android path talks to three real
+  // things this class cannot fake on its own: the system consent dialog (`Helper`), the
+  // `flutter_background` foreground-service plugin, and `_room`'s own
+  // `setScreenShareEnabled` call. All three are also gated on `Platform.isAndroid`, which
+  // is false on the machine tests run on — so without these overrides every test host
+  // silently no-ops through them and the retry loop below is never actually exercised.
+  final Future<bool> Function()? _requestCapturePermissionOverride;
+  final Future<bool> Function({required String title, required String body})?
+  _startCaptureServiceOverride;
+  final Future<void> Function()? _stopCaptureServiceOverride;
+  final Future<void> Function(bool on)? _screenShareEnableOverride;
+  final int _screenShareMaxAttempts;
+  final Duration _screenShareRetryDelay;
 
   Room? _room;
   EventsListener<RoomEvent>? _events;
@@ -613,10 +644,12 @@ class LiveKitSessionVideo implements SessionVideo {
       }
     }
 
-    final bool ok = await _publish(
-      () => _room?.localParticipant?.setScreenShareEnabled(on),
-      what: 'screen share',
-    );
+    // **Retried only when turning on** (PLAT-1 fix 2). Turning off is a track removal,
+    // not a MediaProjection request, so the foreground-service race below cannot happen
+    // on that path — it keeps the single-attempt behaviour unchanged.
+    final bool ok = on
+        ? await _publishScreenShareOn()
+        : await _publish(() => _screenShareEnable(false), what: 'screen share');
 
     // Released whether the publish succeeded or not: a foreground service outliving the
     // share it exists for is a permanent notification the user cannot dismiss.
@@ -626,8 +659,82 @@ class LiveKitSessionVideo implements SessionVideo {
     _refresh();
   }
 
+  /// Publishes the screen share, retrying only Android's foreground-service start race
+  /// (PLAT-1 fix 2, `WN-229`).
+  ///
+  /// **The race.** `flutter_background` 1.3.1's `enableBackgroundExecution` reports the
+  /// media-projection foreground service started as soon as it has *called*
+  /// `Context.startForegroundService` — see
+  /// `flutter_background-1.3.1/android/.../FlutterBackgroundPlugin.kt:159-165`, which
+  /// calls `startForegroundService(intent)` then immediately `result.success(true)`. It
+  /// does not wait for `IsolateHolderService.onStartCommand` to actually call
+  /// `startForeground(..., FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)`, which happens on
+  /// the Android side, asynchronously, after this plugin call has already returned. A
+  /// screen-share publish issued in that gap is refused by `MediaProjectionManager` with a
+  /// `SecurityException`, which surfaces here (through livekit_client and flutter_webrtc's
+  /// `MediaDeviceNative.getDisplayMedia`, which re-throws a `PlatformException` as a plain
+  /// string) as:
+  ///
+  /// `Unable to getDisplayMedia: Media projections require a foreground service of type
+  /// ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION`
+  ///
+  /// **No cleaner signal exists to wait on instead.** `FlutterBackground.
+  /// isBackgroundExecutionEnabled` — the only other state the plugin exposes — flips true
+  /// at the exact same "the plugin call returned" moment this races against
+  /// (`flutter_background-1.3.1/lib/src/flutter_background.dart:56`), not when the service
+  /// has actually reached the foreground. Reaching a real signal would mean patching the
+  /// plugin's Kotlin to report `onStartCommand`'s own `startForeground` call back over the
+  /// channel, which is a native change to a third-party dependency for a race that a
+  /// bounded retry already closes cheaply.
+  ///
+  /// So this retries **only** [isForegroundServiceRace], up to
+  /// [_screenShareMaxAttempts] times, waiting [_screenShareRetryDelay] between attempts.
+  /// Any other failure is left exactly as before this fix: one attempt, then give up.
+  Future<bool> _publishScreenShareOn() async {
+    for (int attempt = 1; attempt <= _screenShareMaxAttempts; attempt++) {
+      try {
+        await _screenShareEnable(true);
+        return true;
+      } on Object catch (error) {
+        final bool isRace = isForegroundServiceRace(error);
+        final bool hasAttemptsLeft = attempt < _screenShareMaxAttempts;
+        if (!isRace || !hasAttemptsLeft) {
+          QDiagnostics.debugPrint('[session] no screen share: $error');
+          return false;
+        }
+        QDiagnostics.debugPrint(
+          '[session] screen share attempt $attempt/$_screenShareMaxAttempts hit the '
+          'foreground-service start race, retrying: $error',
+        );
+        await Future<void>.delayed(_screenShareRetryDelay);
+      }
+    }
+    return false;
+  }
+
+  /// Whether [error] is the specific Android foreground-service race
+  /// [_publishScreenShareOn] retries — never a stand-in for "any screen-share failure".
+  /// Matched on the message rather than a type because flutter_webrtc re-throws the
+  /// underlying `PlatformException` as a plain `String` (see the doc comment above).
+  @visibleForTesting
+  static bool isForegroundServiceRace(Object error) {
+    final String message = error.toString();
+    return message.contains('foreground service') ||
+        message.contains('FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION');
+  }
+
+  /// The actual `setScreenShareEnabled` call, or the injected test double.
+  Future<void> _screenShareEnable(bool on) {
+    final Future<void> Function(bool on)? override = _screenShareEnableOverride;
+    if (override != null) return override(on);
+    return _room?.localParticipant?.setScreenShareEnabled(on) ??
+        Future<void>.value();
+  }
+
   /// Android's screen-capture consent. True on platforms that do not ask.
   Future<bool> _requestCapturePermission() async {
+    final Future<bool> Function()? override = _requestCapturePermissionOverride;
+    if (override != null) return override();
     if (!Platform.isAndroid) return true;
     try {
       return await Helper.requestCapturePermission();
@@ -642,6 +749,9 @@ class LiveKitSessionVideo implements SessionVideo {
     required String title,
     required String body,
   }) async {
+    final Future<bool> Function({required String title, required String body})?
+    override = _startCaptureServiceOverride;
+    if (override != null) return override(title: title, body: body);
     if (!Platform.isAndroid) return true;
     try {
       final bool initialised = await FlutterBackground.initialize(
@@ -662,6 +772,8 @@ class LiveKitSessionVideo implements SessionVideo {
   }
 
   Future<void> _stopCaptureService() async {
+    final Future<void> Function()? override = _stopCaptureServiceOverride;
+    if (override != null) return override();
     if (!Platform.isAndroid) return;
     try {
       if (FlutterBackground.isBackgroundExecutionEnabled) {
