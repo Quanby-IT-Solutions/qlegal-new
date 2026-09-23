@@ -54,17 +54,30 @@ android {
         // REL-1: the application ID is a permanent, store-bound identifier tied to the Client's
         // Google Play account. `WN-006` raised it as a Client decision and kept the Flutter
         // placeholder so it could not be mistaken for a settled value; `WN-163` records the
-        // Client settling it, and `WN-164` correcting it to `com.quanbyit.qlegal` — reverse-DNS
-        // of `quanbyit.com`, the domain the deployed hosts actually sit on. `WN-257` records
-        // the tech lead ruling for `ph.qlegal.app`, the id the Play listing was created with.
-        // `namespace` above stays `com.quanbyit.qlegal`: it names the Kotlin package, not the
-        // installed app, and Android supports the two differing.
+        // Client settling it on `ph.qlegal.app`, and `WN-164` correcting it to
+        // `com.quanbyit.qlegal` — reverse-DNS of `quanbyit.com`, the domain the deployed hosts
+        // actually sit on. `WN-257` moved it back to `ph.qlegal.app` to match the Play listing;
+        // **`WN-258` reverses that on the Client's instruction** and this is the settled value.
+        //
+        // The deciding constraint is Google sign-in, not the store. Google matches an Android
+        // OAuth client against the *installed* package name, the Client's console has registered
+        // `com.quanbyit.qlegal`, and no code change can make a build installed under one id
+        // authenticate against a client registered for another. The id follows the credential.
+        //
+        // `namespace` above is the same string again, which is now a coincidence rather than a
+        // requirement: it names the Kotlin package, not the installed app, and Android supports
+        // the two differing — as they did between WN-257 and this note.
+        //
+        // **What this costs:** Play accepted 1.0.1+3 under `ph.qlegal.app` on 2026-09-22 and an
+        // application id cannot be changed on an existing listing. That listing is abandoned; a
+        // new one is created under this id, and internal testers on the old build are stranded
+        // on it — it will never receive another update. The Client was shown this and chose it.
         //
         // Still a build-time override (`-PqlegalApplicationId=...`) so CI can vary it per
-        // environment without a code change. It is now irreversible: the first Play upload
-        // (1.0.1+3, 2026-09-22) was accepted under this id, and changing it means a new
-        // listing and every existing install stranded.
-        applicationId = (project.findProperty("qlegalApplicationId") as String?) ?: "ph.qlegal.app"
+        // environment without a code change — **and the release lane passes one.** The
+        // `ANDROID_APPLICATION_ID` repository secret wins over this default, so a CI build keeps
+        // producing the old id until that secret is updated too (mobile-release.yml:166).
+        applicationId = (project.findProperty("qlegalApplicationId") as String?) ?: "com.quanbyit.qlegal"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // TS-02: Android 8.0 (API 26) is the contractual minimum. Set explicitly rather than

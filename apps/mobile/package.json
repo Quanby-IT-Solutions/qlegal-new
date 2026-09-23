@@ -16,6 +16,7 @@
 		"analyze": "flutter analyze",
 		"build:android": "flutter build apk --dart-define-from-file=config/dev.json",
 		"build:android:release": "flutter build appbundle --release --dart-define-from-file=config/production.json --split-debug-info=build/symbols",
+		"build:android:release:staging": "flutter build appbundle --release --dart-define-from-file=config/staging.json --split-debug-info=build/symbols",
 		"build:ios": "flutter build ios --dart-define-from-file=config/dev.json",
 		"build:ios:release": "flutter build ipa --release --dart-define-from-file=config/production.json --split-debug-info=build/symbols",
 		"clean": "flutter clean",

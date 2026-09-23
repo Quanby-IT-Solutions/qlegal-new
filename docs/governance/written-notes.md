@@ -10215,3 +10215,108 @@ or local. `WN-164`'s deep-link argument is not answered by this note: App Links 
 `ph.qlegal.app` will need `assetlinks.json` served on whichever domain `WN-029` settles.
 
 **This id is now permanent.** Play has accepted an upload under it.
+
+## WN-258 — The Android application id returns to `com.quanbyit.qlegal`
+
+**Recorded:** 2026-09-23 · **Ticket:** REL-1 (release lane), WIR-26 (Google sign-in) · **Status: built**
+
+`WN-257`, recorded earlier the same day, set the Android `applicationId` to `ph.qlegal.app` on
+the ground that the Play listing had been created under it and Play had accepted 1.0.1+3. **The
+Client has instructed that it go back to `com.quanbyit.qlegal`**, and it has.
+
+**Why the ruling moved.** WN-257 closed by naming its own unpaid cost: Google sign-in on Android
+needs an Android OAuth client registered for the installed package name, and none existed for
+`ph.qlegal.app`. The Client's Google Cloud console has since registered one — for
+`com.quanbyit.qlegal`, with SHA-1 `05:51:4B:90:AB:6D:CA:0D:E5:62:CF:13:7A:13:1D:BD:43:3B:31:C0`.
+Google matches that client against the package name the app is *installed* under, so there is no
+code change, no dart-define and no manifest entry that lets a build installed as `ph.qlegal.app`
+authenticate against it. Either the client is re-registered or the id moves. The Client chose the
+id, so the id follows the credential.
+
+That also re-aligns Android with iOS, whose OAuth client is bound to bundle id
+`com.quanbyit.qlegal` (`ios/Runner/Info.plist`, `config/*.json` → `GOOGLE_IOS_CLIENT_ID`) and was
+never in question.
+
+**What this costs, stated before the decision and accepted.** An application id cannot be changed
+on an existing Play listing. The listing under `ph.qlegal.app` is abandoned: a new listing is
+created under `com.quanbyit.qlegal`, a fresh upload is required, and the internal testers holding
+1.0.1+3 are stranded on a build that will never receive another update — they must uninstall and
+install the new one. `WN-257`'s closing line, "this id is now permanent", was true about Play and
+is superseded here only in the sense that the *listing* is being replaced rather than renamed.
+
+**What changed:** the `applicationId` default in `apps/mobile/android/app/build.gradle.kts` only.
+`namespace` was already `com.quanbyit.qlegal` and is untouched; the two now agree again, which is
+a coincidence and not a constraint. iOS `PRODUCT_BUNDLE_IDENTIFIER` is unaffected.
+
+**The SHA-1 on that client is a debug keystore, so this does not yet fix a store build.** It is
+one developer's `~/.android/debug.keystore` fingerprint (`ben-7-google-oauth-request.md` §0b), and
+a Play-installed app is signed with Google's app signing key, not that one. Sign-in will work on
+that developer's local builds and fail on every Play install until a second Android client is
+registered for `com.quanbyit.qlegal` with the SHA-1 from **Play Console → Test and release → Setup
+→ App integrity → App signing key certificate**. A Google Cloud Android client is one package name
+plus one fingerprint, so each additional signing certificate needs its own client, not another row.
+
+**Owner actions:**
+
+1. Create the Play listing under `com.quanbyit.qlegal` and update the `ANDROID_APPLICATION_ID`
+   repository secret to match. The release lane passes it as `-PqlegalApplicationId`
+   (`mobile-release.yml:166`), where it **overrides** the default this note changed — so CI keeps
+   building `ph.qlegal.app` until the secret moves.
+2. Register the Play App Signing SHA-1 as a second Android OAuth client, per the paragraph above.
+3. `ben-7-google-oauth-request.md` §0b/§1b already state `com.quanbyit.qlegal` and are correct
+   again as written; they remain silent on the Play App Signing fingerprint, which is item 2.
+4. Deep links: `WN-164`'s argument that the id and the deep-link domain should agree is once more
+   the live position, and `WN-029`'s domain question still gates `assetlinks.json`.
+
+## WN-259 — The production API host is `quanbylegal.com`, and the internal test builds staging
+
+**Recorded:** 2026-09-23 · **Ticket:** REL-1 (release lane), TS-08 · **Status: built**
+
+`config/production.json` carried `https://qlegal.quanbyit.com/api`, the value `WN-166` recorded
+as DevOps-confirmed. **That host no longer serves the API.** Every path under it answers `301` to
+`https://quanbylegal.com/`, the marketing root:
+
+```
+https://qlegal.quanbyit.com/api/v1/health        -> 301 -> https://quanbylegal.com/
+https://quanbylegal.com/api/v1/health            -> 200  {"status":"ok"}
+https://quanbylegal.com/api/v1/auth/get-session  -> 200
+```
+
+So a production build had no backend at all. Dio follows the redirect and receives the web app's
+HTML, which surfaces as a decode failure or a timeout — never as "the host moved". This is the
+better explanation for the reported Google sign-in failure than the OAuth registration alone:
+the id token is only an identity once the backend exchanges it for a session, and there was no
+backend to ask. `WN-258`'s OAuth work remains necessary; it was not sufficient, and neither is
+this on its own.
+
+**What changed:** `API_BASE_URL` in `config/production.json` only. The `/api/v1` prefix the app
+composes is unchanged and is exactly what the new host serves, confirmed against the Better Auth
+session endpoint rather than the health check alone — a health route can outlive the app behind it.
+
+**The internal test track builds staging, deliberately.** `stg-qlegal-docusign.quanbyit.com` is
+live and is the environment the tester cohort is exercising, so a new script
+`build:android:release:staging` produces the `.aab` from `config/staging.json`.
+`build:android:release` stays pointed at production: redefining "release" to mean "staging" is how
+a staging build reaches a store listing, and the two lanes are worth keeping visibly distinct.
+
+This is safe because `APP_ENV` is narrow. It feeds the startup log line (`main.dart`) and the
+`environment` field of an analytics record (`analytics_record.dart`); `AppConfig.isProduction` is
+referenced nowhere in `lib/`. A staging-configured store build is therefore tagged `staging` in
+analytics, which is what it is.
+
+**Unverified and owner-owned:** whether `qlegal.quanbyit.com` is *meant* to redirect. If that
+301 is a proxy misconfiguration rather than a migration, the fix belongs at DNS and this note
+should be revisited — but an app pointed at a host that redirects its whole API is broken either
+way, so the config moves now and does not wait on the answer.
+
+**Owner actions:**
+
+1. Confirm with DevOps whether `qlegal.quanbyit.com` was retired deliberately. `WN-166`'s table
+   and `docs/ops/hyperverge-results-webhook.md` still name it for the HyperVerge production
+   webhook — if that host stopped serving, the webhook has been failing too, silently.
+2. `docker-compose.production.yml` still defaults `TLPE_CALLBACK_URL` to
+   `https://qlegal.quanbyit.com/appointments`, which lands on the marketing root.
+3. `android/.../network_security_config.xml` names `qlegal.ph` in its `domain-config` — a third
+   domain, matching nothing shipped. Harmless today (the pin-set is commented out and the base
+   config already denies cleartext everywhere) but it should name the real host when open item
+   #21 delivers pins.

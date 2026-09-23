@@ -105,7 +105,7 @@ class AppConfig {
   /// The build number, the second half of the release tag (NFR-REL-01).
   static const String buildNumber = String.fromEnvironment(
     'BUILD_NUMBER',
-    defaultValue: '3',
+    defaultValue: '4',
   );
 
   /// The **web** OAuth client id, passed to Google as `serverClientId` (WIR-26).

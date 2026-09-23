@@ -1,6 +1,6 @@
 {
 	"APP_ENV": "production",
-	"API_BASE_URL": "https://qlegal.quanbyit.com/api",
+	"API_BASE_URL": "https://quanbylegal.com/api",
 	"API_VERSION": "v1",
 	"API_CERTIFICATE_PINS": "",
 	"SUPPORT_HOTLINE": "",
