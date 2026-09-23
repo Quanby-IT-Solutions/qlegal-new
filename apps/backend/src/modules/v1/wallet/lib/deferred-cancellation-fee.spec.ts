@@ -11,19 +11,19 @@ describe("deferredCancellationFeePhp", () => {
 		)
 	})
 
-	it("2nd+ client cancel creates ₱75 debt", () => {
+	it("2nd+ client cancel creates ₱50 debt", () => {
 		expect(deferredCancellationFeePhp({ event: "client_cancel", priorClientCancelCount: 1 })).toBe(
-			75
+			50
 		)
 		expect(deferredCancellationFeePhp({ event: "client_cancel", priorClientCancelCount: 3 })).toBe(
-			75
+			50
 		)
 	})
 
-	it("client no-show always creates ₱75 debt", () => {
-		expect(deferredCancellationFeePhp({ event: "client_no_show" })).toBe(75)
+	it("client no-show always creates ₱50 debt", () => {
+		expect(deferredCancellationFeePhp({ event: "client_no_show" })).toBe(50)
 		expect(deferredCancellationFeePhp({ event: "client_no_show", priorClientCancelCount: 0 })).toBe(
-			75
+			50
 		)
 	})
 })
@@ -33,35 +33,35 @@ describe("quoteChargeWithDeferredFeesPhp", () => {
 		expect(
 			quoteChargeWithDeferredFeesPhp({
 				breakdownTotalPhp: 500,
-				pendingDebtsPhp: 75,
+				pendingDebtsPhp: 50,
 			})
-		).toBe(575)
+		).toBe(550)
 	})
 
 	it("sums multiple pending debts", () => {
 		expect(
 			quoteChargeWithDeferredFeesPhp({
 				breakdownTotalPhp: 200,
-				pendingDebtsPhp: 150,
+				pendingDebtsPhp: 100,
 			})
-		).toBe(350)
+		).toBe(300)
 	})
 
 	it("subtracts wallet applied after debts", () => {
 		expect(
 			quoteChargeWithDeferredFeesPhp({
 				breakdownTotalPhp: 500,
-				pendingDebtsPhp: 75,
+				pendingDebtsPhp: 50,
 				walletAppliedPhp: 100,
 			})
-		).toBe(475)
+		).toBe(450)
 	})
 
 	it("never goes negative", () => {
 		expect(
 			quoteChargeWithDeferredFeesPhp({
 				breakdownTotalPhp: 50,
-				pendingDebtsPhp: 75,
+				pendingDebtsPhp: 50,
 				walletAppliedPhp: 200,
 			})
 		).toBe(0)
@@ -100,12 +100,12 @@ describe("collectPendingCancellationFeeDebts idempotency", () => {
 		expect(second.remaining.every(d => d.status === "collected")).toBe(true)
 	})
 
-	it("no-show with held payment credits full amount to client (not net of ₱75)", () => {
+	it("no-show with held payment credits full amount to client (not net of ₱50)", () => {
 		const heldPhp = 1000
 		const feeDeferredPhp = deferredCancellationFeePhp({ event: "client_no_show" })
 		const clientCreditPhp = heldPhp
 		expect(clientCreditPhp).toBe(1000)
-		expect(feeDeferredPhp).toBe(75)
+		expect(feeDeferredPhp).toBe(50)
 		expect(clientCreditPhp + feeDeferredPhp).not.toBe(heldPhp)
 	})
 })
