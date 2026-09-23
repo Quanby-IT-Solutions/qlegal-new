@@ -53,6 +53,7 @@ import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
 import { TicketsModule } from "./tickets/tickets.module"
 import { TokensModule } from "./tokens/tokens.module"
 import { VerifyModule } from "./verify/verify.module"
+import { VouchersModule } from "./vouchers/vouchers.module"
 import { WalletModule } from "./wallet/wallet.module"
 import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.module"
 
@@ -113,6 +114,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		LivekitUsageModule,
 		WalletModule,
 		TokensModule,
+		VouchersModule,
 	],
 })
 export class V1Module {}

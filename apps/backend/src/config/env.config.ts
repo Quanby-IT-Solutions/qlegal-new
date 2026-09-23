@@ -200,6 +200,18 @@ export const env = createEnv({
 		TLPE_AUTHORIZATION: z.string().optional(),
 		TLPE_SECRET: z.string().optional(),
 		TLPE_API_URL: z.string().url().optional(),
+
+		/**
+		 * Billeroo Voucher API (test: https://test-edc-api.billeroo.com).
+		 * Outbound Authorization header value when calling Billeroo redeem/count/purchase.
+		 */
+		BILLEROO_VOUCHER_API_URL: z.string().url().optional(),
+		BILLEROO_VOUCHER_AUTHORIZATION: z.string().optional(),
+		/**
+		 * Optional shared secret for inbound Billeroo generate/redeem webhooks.
+		 * When set, requests must send matching `Authorization` header.
+		 */
+		BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION: z.string().optional(),
 		/**
 		 * Checkout JWT alg. Default HS256 (required for current AltPayNet live + test merchants).
 		 * Set RS256 only if AltPayNet confirms RSA verification for this merchant.

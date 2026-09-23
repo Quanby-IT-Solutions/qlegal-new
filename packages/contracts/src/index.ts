@@ -667,6 +667,16 @@ export {
 	parseEnterpriseEmailDomains,
 } from "./modules/v1/enterprise-applications/enterprise-applications.schema.js"
 export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
+export type {
+	BillerooVoucherGenerateWebhook,
+	BillerooVoucherRedeemWebhook,
+	BillerooVoucherWebhookAck,
+} from "./modules/v1/vouchers/vouchers.schema.js"
+export {
+	BillerooVoucherGenerateWebhookSchema,
+	BillerooVoucherRedeemWebhookSchema,
+	BillerooVoucherWebhookAckSchema,
+} from "./modules/v1/vouchers/vouchers.schema.js"
 export type { SessionMeetingTimeBlockWsEvent } from "./modules/v1/sessions/sessions.schema.js"
 export type {
 	LivekitUsageAdminListResult,

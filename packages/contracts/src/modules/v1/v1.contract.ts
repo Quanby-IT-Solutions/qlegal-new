@@ -52,6 +52,7 @@ import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
 import { ticketContract } from "./tickets/tickets.contract.js"
 import { tokensContract } from "./tokens/tokens.contract.js"
 import { verifyContract } from "./verify/verify.contract.js"
+import { vouchersContract } from "./vouchers/vouchers.contract.js"
 import { walletContract } from "./wallet/wallet.contract.js"
 import { warehouseTokensContract } from "./warehouse-tokens/warehouse-tokens.contract.js"
 
@@ -114,6 +115,7 @@ export type V1Contract = {
 	livekitUsage: typeof livekitUsageContract
 	wallet: typeof walletContract
 	tokens: typeof tokensContract
+	vouchers: typeof vouchersContract
 }
 
 export const v1Contract: V1Contract = oc.prefix("/v1").router(
@@ -172,5 +174,6 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		livekitUsage: livekitUsageContract,
 		wallet: walletContract,
 		tokens: tokensContract,
+		vouchers: vouchersContract,
 	})
 ) as unknown as V1Contract
