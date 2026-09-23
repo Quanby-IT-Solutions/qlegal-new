@@ -56,45 +56,57 @@ class MessagesScreen extends StatelessWidget {
           bottom: false,
           child: QRefreshable(
             onRefresh: onRefresh ?? () async {},
-            child: SingleChildScrollView(
+            // A `ListView`, never a `SingleChildScrollView` — see `QRefreshable`'s doc
+            // comment for why (the iOS refresh-jitter fix).
+            child: ListView(
               // Always scrollable, or a short list cannot be pulled.
               physics: const AlwaysScrollableScrollPhysics(),
               padding: AppLayout.pagePadding,
-              child: QReadableWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    QBackControl(label: l10n.commonBack, onPressed: onBack),
-                    const SizedBox(height: AppSpacing.xs),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        l10n.msgTitle,
-                        style: theme.textTheme.headlineMedium,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    if (conversations.isEmpty)
-                      QGuidanceSlot(
-                        title: l10n.msgEmptyTitle,
-                        message: l10n.msgEmptyBody,
-                      )
-                    else
-                      for (final SupportConversation conversation
-                          in conversations)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                          child: _ConversationRow(
-                            conversation: conversation,
-                            selfId: selfId,
-                            onOpen: () => onOpen(conversation),
-                          ),
+              // See `QRefreshable.unboundedCacheExtent` — without it a control below the
+              // fold can drop out of the semantics tree (SF-03).
+              scrollCacheExtent: QRefreshable.unboundedCacheExtent,
+              // One opaque page child, not an itemised list — see `QRefreshable`'s doc
+              // comment for what leaving indexing on does to the semantics tree.
+              addSemanticIndexes: false,
+              children: <Widget>[
+                QReadableWidth(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      QBackControl(label: l10n.commonBack, onPressed: onBack),
+                      const SizedBox(height: AppSpacing.xs),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          l10n.msgTitle,
+                          style: theme.textTheme.headlineMedium,
                         ),
-                    const SizedBox(height: AppSpacing.xl),
-                  ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+
+                      if (conversations.isEmpty)
+                        QGuidanceSlot(
+                          title: l10n.msgEmptyTitle,
+                          message: l10n.msgEmptyBody,
+                        )
+                      else
+                        for (final SupportConversation conversation
+                            in conversations)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.xs,
+                            ),
+                            child: _ConversationRow(
+                              conversation: conversation,
+                              selfId: selfId,
+                              onOpen: () => onOpen(conversation),
+                            ),
+                          ),
+                      const SizedBox(height: AppSpacing.xl),
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
