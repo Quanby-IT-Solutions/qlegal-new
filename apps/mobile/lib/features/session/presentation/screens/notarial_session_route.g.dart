@@ -108,6 +108,92 @@ final class RecordingDisclosureRecorderProvider
 String _$recordingDisclosureRecorderHash() =>
     r'0c7c861d057bd2b8a8adcd4e4d874bd7b530af05';
 
+/// How often the live screen re-asks the server for its own status while parked in a
+/// waiting phase (`session end` fix, following `PAL-20`).
+///
+/// **A bounded fallback, not a replacement for the socket.** Observed live on 2026-09-23
+/// (appointment `f7bf1f3f`): the notary ended the session from the web, the server flipped
+/// `appointments.status` and `session_rooms.ended_at`, but the backend does not delete the
+/// LiveKit room on end — so `_onRoomChanged` never saw `VideoPhase.disconnected`, the
+/// `appointments:updated` socket event evidently never arrived, and the phone sat on
+/// "Your notary's connection dropped" indefinitely. Nothing here is stale to show while
+/// parked in a waiting phase (`_pollingPhases`) — nobody is present to go stale — which is
+/// what keeps this from being the "poll instead of socket" shape `SessionEvents`'s own
+/// class doc warns against for a *live* view.
+///
+/// Injectable so a test can shrink it rather than wait fifteen real seconds.
+
+@ProviderFor(sessionStatusPollInterval)
+const sessionStatusPollIntervalProvider = SessionStatusPollIntervalProvider._();
+
+/// How often the live screen re-asks the server for its own status while parked in a
+/// waiting phase (`session end` fix, following `PAL-20`).
+///
+/// **A bounded fallback, not a replacement for the socket.** Observed live on 2026-09-23
+/// (appointment `f7bf1f3f`): the notary ended the session from the web, the server flipped
+/// `appointments.status` and `session_rooms.ended_at`, but the backend does not delete the
+/// LiveKit room on end — so `_onRoomChanged` never saw `VideoPhase.disconnected`, the
+/// `appointments:updated` socket event evidently never arrived, and the phone sat on
+/// "Your notary's connection dropped" indefinitely. Nothing here is stale to show while
+/// parked in a waiting phase (`_pollingPhases`) — nobody is present to go stale — which is
+/// what keeps this from being the "poll instead of socket" shape `SessionEvents`'s own
+/// class doc warns against for a *live* view.
+///
+/// Injectable so a test can shrink it rather than wait fifteen real seconds.
+
+final class SessionStatusPollIntervalProvider
+    extends $FunctionalProvider<Duration, Duration, Duration>
+    with $Provider<Duration> {
+  /// How often the live screen re-asks the server for its own status while parked in a
+  /// waiting phase (`session end` fix, following `PAL-20`).
+  ///
+  /// **A bounded fallback, not a replacement for the socket.** Observed live on 2026-09-23
+  /// (appointment `f7bf1f3f`): the notary ended the session from the web, the server flipped
+  /// `appointments.status` and `session_rooms.ended_at`, but the backend does not delete the
+  /// LiveKit room on end — so `_onRoomChanged` never saw `VideoPhase.disconnected`, the
+  /// `appointments:updated` socket event evidently never arrived, and the phone sat on
+  /// "Your notary's connection dropped" indefinitely. Nothing here is stale to show while
+  /// parked in a waiting phase (`_pollingPhases`) — nobody is present to go stale — which is
+  /// what keeps this from being the "poll instead of socket" shape `SessionEvents`'s own
+  /// class doc warns against for a *live* view.
+  ///
+  /// Injectable so a test can shrink it rather than wait fifteen real seconds.
+  const SessionStatusPollIntervalProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'sessionStatusPollIntervalProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$sessionStatusPollIntervalHash();
+
+  @$internal
+  @override
+  $ProviderElement<Duration> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  Duration create(Ref ref) {
+    return sessionStatusPollInterval(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(Duration value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<Duration>(value),
+    );
+  }
+}
+
+String _$sessionStatusPollIntervalHash() =>
+    r'2e6b62c9caa7f6267f61f57b4d862b37abde7f83';
+
 /// The realtime session channel (WIR-18, INT-05).
 ///
 /// **Socket.IO, not polling.** The gateway's handshake resolves the session with the same

@@ -49,6 +49,23 @@ WakeLock wakeLock(Ref ref) => const DeviceWakeLock();
 RecordingDisclosureRecorder recordingDisclosureRecorder(Ref ref) =>
     const UnavailableRecordingDisclosureRecorder();
 
+/// How often the live screen re-asks the server for its own status while parked in a
+/// waiting phase (`session end` fix, following `PAL-20`).
+///
+/// **A bounded fallback, not a replacement for the socket.** Observed live on 2026-09-23
+/// (appointment `f7bf1f3f`): the notary ended the session from the web, the server flipped
+/// `appointments.status` and `session_rooms.ended_at`, but the backend does not delete the
+/// LiveKit room on end — so `_onRoomChanged` never saw `VideoPhase.disconnected`, the
+/// `appointments:updated` socket event evidently never arrived, and the phone sat on
+/// "Your notary's connection dropped" indefinitely. Nothing here is stale to show while
+/// parked in a waiting phase (`_pollingPhases`) — nobody is present to go stale — which is
+/// what keeps this from being the "poll instead of socket" shape `SessionEvents`'s own
+/// class doc warns against for a *live* view.
+///
+/// Injectable so a test can shrink it rather than wait fifteen real seconds.
+@Riverpod(keepAlive: true)
+Duration sessionStatusPollInterval(Ref ref) => const Duration(seconds: 15);
+
 /// The realtime session channel (WIR-18, INT-05).
 ///
 /// **Socket.IO, not polling.** The gateway's handshake resolves the session with the same
@@ -172,6 +189,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   late final WakeLock _wakeLock = ref.read(wakeLockProvider);
   late final SocketSessionEvents _events = ref.read(sessionEventsProvider);
   late final SessionVideo _videoRoom = ref.read(sessionVideoProvider);
+  late final Duration _statusPollInterval = ref.read(
+    sessionStatusPollIntervalProvider,
+  );
 
   @override
   void initState() {
@@ -181,6 +201,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     _wakeLock;
     _events;
     _videoRoom;
+    _statusPollInterval;
     _start();
   }
 
@@ -194,6 +215,62 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// "in session for 0 seconds". Confirmed on a live run: still zero at three minutes,
   /// still zero at fourteen.
   Timer? _clock;
+
+  /// Re-asks the server on a bounded interval while parked in a waiting phase
+  /// (`session end` fix, following `PAL-20`). Null whenever the phase is not one of
+  /// [_pollingPhases] — see [_syncStatusPoll], which is the only place that starts or
+  /// stops it.
+  Timer? _statusPoll;
+
+  /// Guards against two overlapping reads: a slow response must not be raced by the next
+  /// tick starting a second one before the first has answered.
+  bool _statusPollBusy = false;
+
+  /// The phases where nothing the video room or the socket says will change on its own.
+  ///
+  /// Nobody is present in any of these — the notary has not spoken, or this device is
+  /// mid-reconnect to its own network — so there is no live view to go stale by asking.
+  /// That is what keeps this apart from the "poll instead of socket" shape
+  /// `SessionEvents`'s own class doc warns against: this never runs while
+  /// [ConnectionPhase.connected].
+  static const Set<ConnectionPhase> _pollingPhases = <ConnectionPhase>{
+    ConnectionPhase.waitingForNotary,
+    ConnectionPhase.notaryNotJoinedYet,
+    ConnectionPhase.reconnectingSelf,
+  };
+
+  /// Starts or stops [_statusPoll] to match the current phase.
+  ///
+  /// **Called after every `setState` that can change `_state.phase`**, the same pattern
+  /// [_maybePrefetchNotarizedDocument] already uses and for the same reason: a phase
+  /// change can arrive from three places (`_onRoomChanged`, `_readState`'s own
+  /// `isOver` branch, and — once it lands — this timer's own tick), and each has to leave
+  /// the timer in the state that matches where it left `_state.phase`.
+  void _syncStatusPoll() {
+    final bool shouldPoll = _pollingPhases.contains(_state.phase);
+    if (shouldPoll) {
+      _statusPoll ??= Timer.periodic(
+        _statusPollInterval,
+        (Timer _) => unawaited(_pollSessionStatus()),
+      );
+    } else {
+      _statusPoll?.cancel();
+      _statusPoll = null;
+    }
+  }
+
+  /// One tick of [_statusPoll] — the same [_readState] the `sessionEnded` socket event
+  /// and the `dropped` room phase already trigger, so a missed notification reaches the
+  /// identical path rather than a second one that could disagree with it.
+  Future<void> _pollSessionStatus() async {
+    if (_statusPollBusy) return;
+    _statusPollBusy = true;
+    try {
+      await _readState();
+    } finally {
+      _statusPollBusy = false;
+    }
+  }
 
   /// When this device actually got into the room.
   ///
@@ -410,6 +487,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // server round trip in between — so the completion prefetch has to be triggered from
     // here too, not only from `_readState`'s own callers (`PAL-20`).
     _maybePrefetchNotarizedDocument();
+    // The phase this render just landed on decides whether the fallback poll should be
+    // running (`session end` fix). Checked on every room change, not only the ones that
+    // enter a waiting phase, because leaving one — reconnected, or thrown out — has to
+    // stop it just as reliably.
+    _syncStatusPoll();
   }
 
   VideoRoomState _room = const VideoRoomState();
@@ -517,6 +599,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       if (remote.status.isOver) {
         setState(() => _state = _state.copyWith(phase: ConnectionPhase.ended));
         _maybePrefetchNotarizedDocument();
+        // Whatever was polling (this read may itself have been one tick of it) has
+        // nothing left to watch for once the phase is `ended`.
+        _syncStatusPoll();
       }
     } on Object {
       // The status could not be read. The screen keeps what it has rather than declaring
@@ -583,6 +668,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     unawaited(_chatFeed?.cancel());
     unawaited(_signingFeed?.cancel());
     _clock?.cancel();
+    _statusPoll?.cancel();
     _wakeLock.release();
     _events.disconnect();
     // **The room is left too.** A camera still publishing after the user walked out of a

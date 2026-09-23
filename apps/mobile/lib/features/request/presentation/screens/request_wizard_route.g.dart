@@ -843,6 +843,13 @@ final class ReviewQuoteFamily extends $Family
 /// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
 /// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
 /// effect the moment it is called — merely opening this screen must not do that.
+///
+/// **A not-found is an error here, not "no charge".** The id came from the server's own
+/// quote, so a 404 means the appointment behind it is gone (the orphaned-payment shape,
+/// where an appointment is deleted out from under its quote). Treating that as `null`
+/// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
+/// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
+/// the screen's refusal instead.
 
 @ProviderFor(reviewQuoteCharge)
 const reviewQuoteChargeProvider = ReviewQuoteChargeFamily._();
@@ -856,6 +863,13 @@ const reviewQuoteChargeProvider = ReviewQuoteChargeFamily._();
 /// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
 /// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
 /// effect the moment it is called — merely opening this screen must not do that.
+///
+/// **A not-found is an error here, not "no charge".** The id came from the server's own
+/// quote, so a 404 means the appointment behind it is gone (the orphaned-payment shape,
+/// where an appointment is deleted out from under its quote). Treating that as `null`
+/// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
+/// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
+/// the screen's refusal instead.
 
 final class ReviewQuoteChargeProvider
     extends
@@ -874,6 +888,13 @@ final class ReviewQuoteChargeProvider
   /// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
   /// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
   /// effect the moment it is called — merely opening this screen must not do that.
+  ///
+  /// **A not-found is an error here, not "no charge".** The id came from the server's own
+  /// quote, so a 404 means the appointment behind it is gone (the orphaned-payment shape,
+  /// where an appointment is deleted out from under its quote). Treating that as `null`
+  /// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
+  /// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
+  /// the screen's refusal instead.
   const ReviewQuoteChargeProvider._({
     required ReviewQuoteChargeFamily super.from,
     required String super.argument,
@@ -918,7 +939,7 @@ final class ReviewQuoteChargeProvider
   }
 }
 
-String _$reviewQuoteChargeHash() => r'7142ac611c1b094565f6fdd487351a726a0e6ac9';
+String _$reviewQuoteChargeHash() => r'a4774370fc0ff735ab38bf916a92dbcc12cbae22';
 
 /// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
 ///
@@ -929,6 +950,13 @@ String _$reviewQuoteChargeHash() => r'7142ac611c1b094565f6fdd487351a726a0e6ac9';
 /// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
 /// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
 /// effect the moment it is called — merely opening this screen must not do that.
+///
+/// **A not-found is an error here, not "no charge".** The id came from the server's own
+/// quote, so a 404 means the appointment behind it is gone (the orphaned-payment shape,
+/// where an appointment is deleted out from under its quote). Treating that as `null`
+/// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
+/// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
+/// the screen's refusal instead.
 
 final class ReviewQuoteChargeFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<QuotePayment?>, String> {
@@ -950,6 +978,13 @@ final class ReviewQuoteChargeFamily extends $Family
   /// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
   /// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
   /// effect the moment it is called — merely opening this screen must not do that.
+  ///
+  /// **A not-found is an error here, not "no charge".** The id came from the server's own
+  /// quote, so a 404 means the appointment behind it is gone (the orphaned-payment shape,
+  /// where an appointment is deleted out from under its quote). Treating that as `null`
+  /// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
+  /// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
+  /// the screen's refusal instead.
 
   ReviewQuoteChargeProvider call(String quoteAppointmentId) =>
       ReviewQuoteChargeProvider._(argument: quoteAppointmentId, from: this);
