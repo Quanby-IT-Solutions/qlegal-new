@@ -312,6 +312,17 @@ GoRouter appRouter(Ref ref) {
       // place, and the forgetting is invisible until someone's battery dies.
       _recordOnboardingStep(ref, state.matchedLocation);
 
+      // FND-4 / FR-SUP-03 — the route the support context reports.
+      //
+      // **Here rather than in a `NavigatorObserver`** (`WN-270`). The observer was
+      // attached to the root `GoRouter`, which observes the root navigator only, and the
+      // four tabs are `StatefulShellRoute` branches with a navigator each — so it never
+      // saw an arrival at Home, Documents, Notifications or Help. The context stayed
+      // `'unknown'` and every support conversation opened by saying so. `redirect` runs
+      // for the whole match list on every navigation, branch changes included, which is
+      // the same reason ONB-11's step recorder lives on this line.
+      _recordSupportRoute(ref, state.name ?? state.matchedLocation);
+
       // FR-AU-04 — where to come back to if the session ends mid-task (`WN-120`).
       //
       // Recorded here for the reason `SessionController.markLocation` gives: "a screen that
@@ -956,11 +967,6 @@ GoRouter appRouter(Ref ref) {
     // knowing where the user is without asking them (FR-SUP-03). Done here rather than
     // per screen — a screen that forgets is a support conversation that starts with
     // "which page are you on?".
-    observers: <NavigatorObserver>[
-      _SupportContextObserver(
-        () => ref.read(supportContextControllerProvider.notifier),
-      ),
-    ],
     errorBuilder: (context, state) => Scaffold(
       body: Center(
         child: Text(context.l10n.routeNotFound(state.uri.toString())),
@@ -978,7 +984,7 @@ GoRouter appRouter(Ref ref) {
 
 /// Records an Annex A arrival as onboarding progress (ONB-11, FR-ON-RES-01).
 ///
-/// Deferred by a microtask for the reason [_SupportContextObserver] gives: `redirect` runs
+/// Deferred by a microtask for the reason [_recordSupportRoute] gives: `redirect` runs
 /// during the navigator's build, and a provider mutation inside a build lets two watchers
 /// see different states in the same frame. Nothing depends on this being synchronous —
 /// it is read on the *next* launch.
@@ -992,35 +998,28 @@ void _recordOnboardingStep(Ref ref, String location) {
 
 /// Reports each route into the FND-4 support context (FR-SUP-03).
 ///
-/// A `NavigatorObserver` rather than a per-screen call: FND-4's rule is that screens
-/// inherit support coverage rather than opting into it, and the same applies to the
-/// context that makes the coverage useful.
-class _SupportContextObserver extends NavigatorObserver {
-  _SupportContextObserver(this._controller);
-
-  final SupportContextController Function() _controller;
-
-  void _report(Route<dynamic>? route) {
-    final String? name = route?.settings.name;
-    if (name == null || name.isEmpty) return;
-    // Deferred by one microtask. `didPush` fires *during* the navigator's build, and
-    // Riverpod refuses a provider mutation inside a build for good reason — two widgets
-    // watching the same provider could otherwise see different states in one frame.
-    // The support context has no reason to be set synchronously with the frame.
-    Future<void>.microtask(() => _controller().enterRoute(name));
-  }
-
-  @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _report(route);
-
-  @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _report(previousRoute);
-
-  @override
-  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
-      _report(newRoute);
+/// **From `redirect`, not a `NavigatorObserver`** (`WN-270`). FND-4's rule is that screens
+/// inherit support coverage rather than opting into it, and an observer looked like the
+/// way to do that — but `GoRouter`'s observers watch the *root* navigator, and this app
+/// puts its four destinations in `StatefulShellRoute` branches that each have a navigator
+/// of their own. Arrivals at Home, Documents, Notifications and Help were therefore never
+/// seen, the context never left `'unknown'`, and every support conversation opened by
+/// naming the one thing the note exists to tell the agent.
+///
+/// `redirect` runs for the whole match list on every navigation, branch switches included.
+///
+/// Deferred by a microtask: `redirect` runs during the navigator's build, and a provider
+/// mutation inside a build lets two watchers see different states in the same frame.
+/// [routeName] is the declared name where there is one and the matched path otherwise — a
+/// route without a name is still somewhere, and a path is more use to an agent than
+/// "unknown".
+void _recordSupportRoute(Ref ref, String routeName) {
+  if (routeName.isEmpty) return;
+  Future<void>.microtask(
+    () => ref
+        .read(supportContextControllerProvider.notifier)
+        .enterRoute(routeName),
+  );
 }
 
 /// Leaves a pushed screen the way it arrived (`WN-159`).
