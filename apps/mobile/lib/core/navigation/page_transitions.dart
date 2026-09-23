@@ -24,7 +24,24 @@ abstract final class QPage {
   /// rather than by falling back to `builder:`, so every route in the app still says what
   /// it does on arrival and the absence is deliberate rather than forgotten.
   static Page<void> branch(GoRouterState state, {required Widget child}) =>
-      NoTransitionPage<void>(key: state.pageKey, child: child);
+      NoTransitionPage<void>(
+        key: state.pageKey,
+        name: _nameOf(state),
+        child: child,
+      );
+
+  /// What the route calls itself, for anything reading `route.settings.name` (`WN-267`).
+  ///
+  /// **No page carried one, and `_SupportContextObserver` reads exactly that.** FND-4
+  /// promises "every navigation reports the route into the support context", and the
+  /// observer returns early on a null name — so the context never left its initial value
+  /// and every support conversation opened with "Opened from unknown", naming the one
+  /// thing the note exists to tell the agent.
+  ///
+  /// The matched location is the fallback: a route without a declared name is still
+  /// somewhere, and a path is more use to an agent than nothing.
+  static String _nameOf(GoRouterState state) =>
+      state.name ?? state.matchedLocation;
 
   /// A destination one level deeper, or a step in a flow.
   ///
@@ -49,6 +66,7 @@ abstract final class QPage {
     if (MotionPolicy.reduceMotionOf(context)) {
       return CustomTransitionPage<void>(
         key: state.pageKey,
+        name: _nameOf(state),
         child: page,
         transitionDuration: AppMotion.fast,
         reverseTransitionDuration: AppMotion.fast,
@@ -61,7 +79,11 @@ abstract final class QPage {
             ) => FadeTransition(opacity: animation, child: child),
       );
     }
-    return CupertinoPage<void>(key: state.pageKey, child: page);
+    return CupertinoPage<void>(
+      key: state.pageKey,
+      name: _nameOf(state),
+      child: page,
+    );
   }
 
   /// Gives a pushed route a surface of its own.

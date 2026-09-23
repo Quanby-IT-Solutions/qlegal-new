@@ -114,6 +114,21 @@ MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
       body: l10n.notLockScreenBody,
     );
   },
+  // **The server decides whether this is news** (`WN-268`). The event goes to the sender
+  // as well as the peer, so without this a user pressing "Chat with us" was notified about
+  // their own context note. A message you sent leaves nothing unread for you.
+  isUnread: (String conversationId) async {
+    try {
+      final List<SupportConversation> unread = await ref
+          .read(supportMessagesProvider)
+          .unread();
+      return unread.any((SupportConversation c) => c.id == conversationId);
+    } on Object {
+      // Unreachable server: raise it. A missed message is worse than one extra banner,
+      // and this is the only branch where the app cannot tell.
+      return true;
+    }
+  },
   buildPayload: (String conversationId, DateTime at) {
     final AppL10n l10n = lookupAppL10n(ref.read(localeControllerProvider));
     return PushPayload(
