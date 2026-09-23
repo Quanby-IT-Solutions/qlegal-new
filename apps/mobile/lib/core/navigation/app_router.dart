@@ -663,7 +663,14 @@ GoRouter appRouter(Ref ref) {
           // screen lists them.
           child: MessagesRoute(
             conversationId: state.uri.queryParameters[conversationQueryKey],
-            onBack: () => context.pop(),
+            // **`pop` only when there is something to pop** (`WN-263`). A notification is
+            // followed with `go`, which replaces the stack rather than pushing onto it —
+            // so Back threw "There is nothing to pop" and the user was stranded on the
+            // screen the button was meant to leave. Falling back to the centre they came
+            // from, rather than to Home, because that is where the tap started.
+            onBack: () => context.canPop()
+                ? context.pop()
+                : context.go(AppRoutes.notifications),
           ),
         ),
       ),

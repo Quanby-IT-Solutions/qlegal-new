@@ -133,6 +133,17 @@ class NotificationInbox {
     notifications.map((AppNotification n) => n.markRead()).toList(),
   );
 
+  /// Drops the entry with [id], if it is there (`WN-263`).
+  ///
+  /// **For a card whose subject is gone.** A notification points at something; when the
+  /// server says that thing does not exist, the card can never do anything again —
+  /// tapping it 404s, retrying it 404s, and nothing else removes it, because the inbox is
+  /// a record of events and a deleted conversation raises no event. Leaving it is leaving
+  /// a permanently broken row the user cannot act on or dismiss.
+  NotificationInbox withoutId(String id) => NotificationInbox(
+    notifications.where((AppNotification n) => n.id != id).toList(),
+  );
+
   /// Adds [incoming], replacing any entry with the same id.
   ///
   /// The read state of an entry already in the list **survives** — a re-delivery of a

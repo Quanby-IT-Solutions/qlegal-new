@@ -327,6 +327,31 @@ class NotificationCentre extends _$NotificationCentre {
   /// the wrong shape (`WN-020`). Null before the screen has mounted once.
   static String Function(String? peer, int unreadCount)? supportReplyLine;
 
+  /// Removes the card for [conversationId] once the server says it is gone (`WN-263`).
+  ///
+  /// Called by the Messages screen when opening the conversation answers *not found* — the
+  /// one moment the app learns a stored card's subject no longer exists. Derived cards
+  /// need no help: they come from `unread()` and a deleted conversation simply stops being
+  /// listed. This is for the stored ones, which nothing else would ever clear.
+  Future<void> forgetConversation(String conversationId) async {
+    final String id = supportConversationNotificationId(conversationId);
+    // **The store first, and not only the state.** This is called from the Messages
+    // screen, which can be reached from a deep link without the centre ever having been
+    // built — and an unbuilt provider has a null `state.value`, so writing to state alone
+    // dropped the removal on the floor in exactly the case that matters. The inbox on
+    // disk is the durable thing; the state is a view of it.
+    final NotificationStore store = ref.read(notificationStoreProvider);
+    final NotificationInbox stored = await store.readInbox();
+    final NotificationInbox next = stored.withoutId(id);
+    if (next.notifications.length != stored.notifications.length) {
+      await store.saveInbox(next);
+    }
+    final NotificationInbox? current = state.value;
+    if (current != null) {
+      state = AsyncValue<NotificationInbox>.data(current.withoutId(id));
+    }
+  }
+
   Future<void> markRead(String id) async {
     final NotificationInbox? current = state.value;
     if (current == null) return;

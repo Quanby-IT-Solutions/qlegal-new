@@ -10,6 +10,12 @@ import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
+import 'package:mobile/features/notifications/data/notification_store.dart';
+import 'package:mobile/features/notifications/domain/app_notification.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
+
+import '../../core/shell/in_memory_secure_store.dart';
 
 /// `WN-261` — "Just a moment" is a state the screen must be able to leave.
 ///
@@ -69,10 +75,15 @@ void main() {
     WidgetTester tester,
     SupportMessages messages, {
     String? conversationId,
+    InMemorySecureStore? vault,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [supportMessagesProvider.overrideWithValue(messages)],
+        overrides: [
+          supportMessagesProvider.overrideWithValue(messages),
+          if (vault != null)
+            notificationStorageProvider.overrideWithValue(vault),
+        ],
         child: MaterialApp(
           theme: AppTheme.light(),
           locale: AppLocale.english,
@@ -131,6 +142,36 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(messages.threadAttempts, 2);
+  });
+
+  testWidgets('`WN-263` — a conversation that is gone takes its card with it', (
+    WidgetTester tester,
+  ) async {
+    // The card was stored when the message arrived, and nothing else would ever clear it:
+    // the inbox is a record of events, and a deleted conversation raises none. Left alone
+    // it 404s on every tap and every retry, for good.
+    final InMemorySecureStore vault = InMemorySecureStore();
+    final NotificationStore store = NotificationStore(vault);
+    await store.saveInbox(
+      NotificationInbox(<AppNotification>[
+        AppNotification(
+          id: supportConversationNotificationId('conv-gone'),
+          category: NotificationCategory.message,
+          title: 'New message',
+          body: '',
+          receivedAt: DateTime.utc(2026, 9, 23),
+        ),
+      ]),
+    );
+
+    await pump(
+      tester,
+      _RefusingMessages(refuseThread: true),
+      conversationId: 'conv-gone',
+      vault: vault,
+    );
+
+    expect((await store.readInbox()).notifications, isEmpty);
   });
 
   testWidgets('a list that will not load shows a way out too', (

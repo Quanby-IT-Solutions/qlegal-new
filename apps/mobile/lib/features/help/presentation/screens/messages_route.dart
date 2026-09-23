@@ -8,6 +8,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_screen.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
@@ -108,8 +109,22 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
           .messages(conversation.id);
     } on Object catch (error) {
       if (!mounted) return;
+      final QFailure failure = FailureMapper.map(error);
+      // **A conversation the server says is gone takes its notification with it**
+      // (`WN-263`). The card was stored when the message arrived and nothing else would
+      // ever clear it: the inbox is a record of events, and a deleted conversation raises
+      // no event. Left alone it is a row that 404s on every tap and every retry, for
+      // good. Derived cards need no help — they come from `unread()`, which simply stops
+      // listing it.
+      if (failure.kind == FailureKind.notFound) {
+        unawaited(
+          ref
+              .read(notificationCentreProvider.notifier)
+              .forgetConversation(conversation.id),
+        );
+      }
       setState(() {
-        _failure = FailureMapper.map(error);
+        _failure = failure;
         // Retrying means opening *this* thread again. Loading the list instead would
         // answer a failed message with a different screen.
         _retry = () => _openThread(conversation);
