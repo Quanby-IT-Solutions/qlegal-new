@@ -14,8 +14,8 @@ describe("client no-show appointment policy", () => {
 		const shouldCharge = !clientJoined && graceElapsed
 		expect(shouldCharge).toBe(true)
 		expect(allocateNoShowFeeFromPaymentPhp(paidPhp)).toEqual({
-			feePhp: 75,
-			creditPhp: 425,
+			feePhp: 50,
+			creditPhp: 450,
 		})
 	})
 
