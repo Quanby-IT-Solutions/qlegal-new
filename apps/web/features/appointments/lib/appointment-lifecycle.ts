@@ -119,5 +119,5 @@ export function getAppointmentNextAction({
 	}
 	if (appointment.status === "in_session") return "Join the live notarial session."
 	if (viewer === "enp" && isAssignedEnp) return "Start the live notarial session."
-	return "Wait for the ENP to start the live notarial session."
+	return "Start the live session when the schedule window opens, or join if the notary already started."
 }
