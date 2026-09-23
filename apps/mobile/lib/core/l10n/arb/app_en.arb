@@ -3257,6 +3257,15 @@
   "vidLobbyUnavailableBody": "Something stopped us opening the video. Try again in a moment — if it keeps happening, get in touch and we'll sort it out with you.",
   "@vidLobbyUnavailableBody": { "description": "VID-1 / SF-26 — the retry comes first because most of these are transient, and a person second. The specific server reason replaces this line whenever there is one." },
 
+  "vidLobbyEndedTitle": "This session has ended",
+  "@vidLobbyEndedTitle": { "description": "session end fix — an appointment opened from the list after the notary already ended it. Distinct from vidLobbyGateBlockedTitle (\"We can't let you into this session\"), which reads as a fault; nothing here is wrong, the session is simply over." },
+
+  "vidLobbyEndedBody": "Your notary already finished this session. If your document is still being prepared, you'll find it in Documents once it's ready.",
+  "@vidLobbyEndedBody": { "description": "session end fix — states the fact plainly and names the one place a status update will show up, so the screen is a destination rather than a dead end." },
+
+  "vidLobbyGoToDocuments": "Go to Documents",
+  "@vidLobbyGoToDocuments": { "description": "session end fix — the ended lobby's forward action for a document that is not yet sealed. Names the destination in the same words as navDocuments, since it is the same tab." },
+
   "vidControlCameraUnavailable": "No camera",
   "@vidControlCameraUnavailable": { "description": "VID-2 — the camera control when the device has none, or the permission was refused. Names the state rather than offering an action that cannot work (WN-089, WN-198)." },
 

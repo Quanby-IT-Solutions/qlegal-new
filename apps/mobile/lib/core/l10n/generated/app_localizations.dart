@@ -5064,6 +5064,24 @@ abstract class AppL10n {
   /// **'Something stopped us opening the video. Try again in a moment — if it keeps happening, get in touch and we\'ll sort it out with you.'**
   String get vidLobbyUnavailableBody;
 
+  /// session end fix — an appointment opened from the list after the notary already ended it. Distinct from vidLobbyGateBlockedTitle ("We can't let you into this session"), which reads as a fault; nothing here is wrong, the session is simply over.
+  ///
+  /// In en, this message translates to:
+  /// **'This session has ended'**
+  String get vidLobbyEndedTitle;
+
+  /// session end fix — states the fact plainly and names the one place a status update will show up, so the screen is a destination rather than a dead end.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary already finished this session. If your document is still being prepared, you\'ll find it in Documents once it\'s ready.'**
+  String get vidLobbyEndedBody;
+
+  /// session end fix — the ended lobby's forward action for a document that is not yet sealed. Names the destination in the same words as navDocuments, since it is the same tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Documents'**
+  String get vidLobbyGoToDocuments;
+
   /// VID-2 — the camera control when the device has none, or the permission was refused. Names the state rather than offering an action that cannot work (WN-089, WN-198).
   ///
   /// In en, this message translates to:

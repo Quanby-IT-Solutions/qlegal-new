@@ -2965,6 +2965,16 @@ class AppL10nEn extends AppL10n {
       'Something stopped us opening the video. Try again in a moment — if it keeps happening, get in touch and we\'ll sort it out with you.';
 
   @override
+  String get vidLobbyEndedTitle => 'This session has ended';
+
+  @override
+  String get vidLobbyEndedBody =>
+      'Your notary already finished this session. If your document is still being prepared, you\'ll find it in Documents once it\'s ready.';
+
+  @override
+  String get vidLobbyGoToDocuments => 'Go to Documents';
+
+  @override
   String get vidControlCameraUnavailable => 'No camera';
 
   @override
@@ -7279,6 +7289,16 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidLobbyUnavailableBody =>
       '«Šôméţĥîñğ šţôppéð ûš ôpéñîñğ ţĥé vîðéô. Ţřÿ áğáîñ îñ á môméñţ — îf îţ ķéépš ĥáppéñîñğ, ğéţ îñ ţôûçĥ áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get vidLobbyEndedTitle => '«Ţĥîš šéššîôñ ĥáš éñðéð ng ang mga»';
+
+  @override
+  String get vidLobbyEndedBody =>
+      '«Ÿôûř ñôţářÿ áļřéáðÿ fîñîšĥéð ţĥîš šéššîôñ. Îf ÿôûř ðôçûméñţ îš šţîļļ béîñğ přépářéð, ÿôû\'ļļ fîñð îţ îñ Ðôçûméñţš ôñçé îţ\'š řéáðÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get vidLobbyGoToDocuments => '«Ğô ţô Ðôçûméñţš ng ang»';
 
   @override
   String get vidControlCameraUnavailable => '«Ñô çáméřá ng ang»';
