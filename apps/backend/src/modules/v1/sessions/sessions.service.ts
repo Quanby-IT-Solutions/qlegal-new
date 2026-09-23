@@ -221,6 +221,18 @@ export class SessionsService {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`LiveKit usage finalize failed for room ${room.id}: ${msg}`)
 		}
+
+		// Best-effort: disconnect any client still connected to the LiveKit room so it
+		// learns the session ended (DisconnectReason.ROOM_DELETED) instead of hanging.
+		// Skip silently when LiveKit isn't configured; never fail ending the session.
+		if (this.livekit.livekitWsUrl()) {
+			try {
+				await this.livekit.deleteRoom(room.livekitRoomName)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`LiveKit deleteRoom failed for room ${room.livekitRoomName}: ${msg}`)
+			}
+		}
 	}
 
 	async lobbyCheck(

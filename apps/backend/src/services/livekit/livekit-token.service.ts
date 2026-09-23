@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { createHash } from "node:crypto"
-import { AccessToken, TrackSource } from "livekit-server-sdk"
+import { AccessToken, RoomServiceClient, TrackSource } from "livekit-server-sdk"
 
 import { env } from "@/config/env.config"
 
@@ -63,6 +63,28 @@ export class LiveKitTokenService {
 		if (env.LOAD_TEST_MODE === "true") return LOAD_TEST_LIVEKIT_URL
 		const raw = env.LIVEKIT_URL?.trim()
 		return raw || undefined
+	}
+
+	/**
+	 * Ends a LiveKit room server-side, disconnecting every participant still in it
+	 * with DisconnectReason.ROOM_DELETED. Resolves without acting when LiveKit isn't
+	 * configured (same condition as `livekitWsUrl()` returning nothing) so callers can
+	 * treat this as a plain best-effort step.
+	 */
+	async deleteRoom(roomName: string): Promise<void> {
+		const ws = this.livekitWsUrl()
+		if (!ws) return
+
+		const apiKey = env.LIVEKIT_API_KEY
+		const apiSecret = env.LIVEKIT_API_SECRET
+		if (!apiKey?.trim() || !apiSecret?.trim()) {
+			throw new Error("LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be configured to end a room")
+		}
+
+		// RoomServiceClient expects an http(s) host; LIVEKIT_URL is configured as ws(s).
+		const host = ws.replace(/^ws/, "http")
+		const client = new RoomServiceClient(host, apiKey, apiSecret)
+		await client.deleteRoom(roomName)
 	}
 
 	private mintLoadTestParticipantToken(args: {

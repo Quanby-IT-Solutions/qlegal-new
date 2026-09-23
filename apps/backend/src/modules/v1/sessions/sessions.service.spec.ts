@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -90,12 +91,14 @@ jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
 		insert: jest.fn(),
+		update: jest.fn(),
 	},
 }))
 
 const mockDb = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock
+	update: jest.Mock
 }
 
 function mockSelectLimitOnce(rows: unknown[]) {
@@ -111,6 +114,13 @@ function mockInsertReturningOnce(rows: unknown[]) {
 	const values = jest.fn().mockReturnValue({ returning })
 	mockDb.insert.mockReturnValueOnce({ values })
 	return { values, returning }
+}
+
+function mockUpdateWhereOnce() {
+	const where = jest.fn().mockResolvedValue(undefined)
+	const set = jest.fn().mockReturnValue({ where })
+	mockDb.update.mockReturnValueOnce({ set })
+	return { set, where }
 }
 
 describe("SessionsService content filtering", () => {
@@ -550,6 +560,131 @@ describe("SessionsService startServerRecording", () => {
 			message: expect.stringContaining("consultation"),
 		})
 		expect(startRoomRecording).not.toHaveBeenCalled()
+	})
+})
+
+describe("SessionsService endRoomForAppointment", () => {
+	const events = { emitToSession: jest.fn() }
+	const livekitUsage = { finalizeRoomUsage: jest.fn().mockResolvedValue(undefined) }
+
+	function baseRoomRow() {
+		return {
+			id: "room-1",
+			appointmentId: "apt-1",
+			endedAt: null,
+			recordingEgressId: null,
+			recordingStoppedAt: null,
+			recordingFileObjectId: null,
+			recordingStartedAt: null,
+			livekitRoomName: "qlegal-apt-apt-1",
+		}
+	}
+
+	function baseAppointmentRow() {
+		return {
+			id: "apt-1",
+			enpUserId: "enp-1",
+			clientUserId: "client-1",
+			sessionMode: "remote",
+			appointmentPurpose: "notarization",
+			kind: "standard",
+			clientRecordingRequested: false,
+			enpRecordingRequested: false,
+		}
+	}
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		mockDb.insert.mockReset()
+		mockDb.update.mockReset()
+	})
+
+	it("deletes the LiveKit room with the room's livekitRoomName after endedAt is written", async () => {
+		const deleteRoom = jest.fn().mockResolvedValue(undefined)
+		const livekit = {
+			livekitWsUrl: jest.fn().mockReturnValue("wss://livekit.example.com"),
+			deleteRoom,
+		}
+		const service = new SessionsService(
+			livekit as never,
+			{} as never,
+			events as never,
+			{} as never,
+			livekitUsage as never,
+			{} as never,
+			{} as never,
+			{} as never
+		)
+
+		mockSelectLimitOnce([baseRoomRow()])
+		mockSelectLimitOnce([baseAppointmentRow()])
+		const { set, where } = mockUpdateWhereOnce()
+
+		await service.endRoomForAppointment("apt-1")
+
+		expect(set).toHaveBeenCalledWith(expect.objectContaining({ endedAt: expect.any(Date) }))
+		expect(deleteRoom).toHaveBeenCalledWith("qlegal-apt-apt-1")
+		// The room delete must happen only after the endedAt write's `where` clause has run.
+		expect(where.mock.invocationCallOrder[0]).toBeLessThan(deleteRoom.mock.invocationCallOrder[0]!)
+	})
+
+	it("logs a warning and still resolves when deleteRoom rejects", async () => {
+		const deleteRoom = jest.fn().mockRejectedValue(new Error("room not found"))
+		const livekit = {
+			livekitWsUrl: jest.fn().mockReturnValue("wss://livekit.example.com"),
+			deleteRoom,
+		}
+		const service = new SessionsService(
+			livekit as never,
+			{} as never,
+			events as never,
+			{} as never,
+			livekitUsage as never,
+			{} as never,
+			{} as never,
+			{} as never
+		)
+		const warnSpy = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+
+		mockSelectLimitOnce([baseRoomRow()])
+		mockSelectLimitOnce([baseAppointmentRow()])
+		mockUpdateWhereOnce()
+
+		await expect(service.endRoomForAppointment("apt-1")).resolves.toBeUndefined()
+
+		expect(deleteRoom).toHaveBeenCalledWith("qlegal-apt-apt-1")
+		expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("room not found"))
+		warnSpy.mockRestore()
+	})
+
+	it("skips deleteRoom when LiveKit is not configured", async () => {
+		const deleteRoom = jest.fn()
+		const livekit = {
+			livekitWsUrl: jest.fn().mockReturnValue(undefined),
+			deleteRoom,
+		}
+		const service = new SessionsService(
+			livekit as never,
+			{} as never,
+			events as never,
+			{} as never,
+			livekitUsage as never,
+			{} as never,
+			{} as never,
+			{} as never
+		)
+		const warnSpy = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+
+		mockSelectLimitOnce([baseRoomRow()])
+		mockSelectLimitOnce([baseAppointmentRow()])
+		mockUpdateWhereOnce()
+
+		await service.endRoomForAppointment("apt-1")
+
+		expect(deleteRoom).not.toHaveBeenCalled()
+		expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining("LiveKit deleteRoom"))
+		warnSpy.mockRestore()
 	})
 })
 
