@@ -120,6 +120,12 @@ export async function createRenChildMeetingsForSplitSchedules(
 				notarizationType: args.primaryNotarizationType,
 				sessionMode: args.row.sessionMode,
 				appointmentPurpose: args.row.appointmentPurpose ?? "notarization",
+				clientAppearanceMode:
+					args.row.sessionMode === "hybrid"
+						? args.row.clientAppearanceMode === "remote"
+							? "remote"
+							: "in_person"
+						: null,
 				clientRecordingRequested: args.row.clientRecordingRequested ?? false,
 				enpRecordingRequested: args.row.enpRecordingRequested ?? false,
 				confirmedAt: now,

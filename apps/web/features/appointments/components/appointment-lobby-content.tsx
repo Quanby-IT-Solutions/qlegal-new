@@ -835,6 +835,7 @@ export function AppointmentLobbyContent({
 										sessionMode: "hybrid",
 										isAppointmentClient: isClientForAppointment,
 										isEnp: isEnpForAppointment,
+										clientPreferredAppearance: meetingApt.clientAppearanceMode,
 									})
 								: undefined
 						}

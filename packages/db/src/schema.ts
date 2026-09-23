@@ -2754,6 +2754,11 @@ export const appointments = createTable(
 				| "signature_witnessing"
 			>(),
 		sessionMode: t.text("session_mode").notNull().$type<"remote" | "in_person" | "hybrid">(),
+		/**
+		 * Hybrid only: booking principal appearance preference (in_person | remote).
+		 * Null for remote / in-person sessions.
+		 */
+		clientAppearanceMode: t.text("client_appearance_mode").$type<"in_person" | "remote" | null>(),
 		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
 		appointmentPurpose: t
 			.text("appointment_purpose")
@@ -3668,6 +3673,11 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("remote")
 			.$type<"remote" | "in_person" | "hybrid">(),
+		/**
+		 * Hybrid only: booking principal appearance preference (in_person | remote).
+		 * Null for remote / in-person sessions.
+		 */
+		clientAppearanceMode: t.text("client_appearance_mode").$type<"in_person" | "remote" | null>(),
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** Notarization vs consultation — same quote/payment flow; consultation REN is view-only. */
 		appointmentPurpose: t

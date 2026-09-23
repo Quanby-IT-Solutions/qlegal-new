@@ -179,6 +179,7 @@ export {
 } from "./modules/v1/appointments/edst.schema.js"
 export {
 	defaultSignerAppearance,
+	resolveClientAppearanceModeForSession,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
 } from "./modules/v1/appointments/session-mode.js"

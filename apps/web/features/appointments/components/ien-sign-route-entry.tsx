@@ -155,6 +155,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							sessionMode: "hybrid",
 							isAppointmentClient: Boolean(userId && apt.clientId === userId),
 							isEnp: role === "enp" || Boolean(userId && apt.enpId === userId),
+							clientPreferredAppearance: apt.clientAppearanceMode,
 						})
 					: undefined
 		const text = notarialAttestationTextFor({

@@ -32,6 +32,7 @@ import {
 	normalizeEdstCount,
 	resolveQuotedFeeAndEdst,
 	rolesFromSessionSignerSlots,
+	resolveClientAppearanceModeForSession,
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
@@ -3717,6 +3718,10 @@ export class AppointmentsService {
 				notarizationType: input.notarizationType,
 				sessionMode: input.sessionMode,
 				appointmentPurpose: input.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: input.sessionMode,
+					preferred: input.clientAppearanceMode,
+				}),
 				clientRecordingRequested:
 					sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
 				enpRecordingRequested: false,
@@ -4341,6 +4346,7 @@ export class AppointmentsService {
 					notarizationType: source.notarizationType,
 					sessionMode: source.sessionMode,
 					appointmentPurpose: source.appointmentPurpose,
+					clientAppearanceMode: source.clientAppearanceMode ?? null,
 					clientRecordingRequested: source.clientRecordingRequested,
 					enpRecordingRequested: source.enpRecordingRequested,
 					quoteSentAt: source.quoteSentAt,
@@ -8048,6 +8054,10 @@ export class AppointmentsService {
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				kind: row.kind,
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: row.sessionMode,
+					preferred: row.clientAppearanceMode,
+				}),
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				declineReason: row.declineReason,

@@ -261,6 +261,7 @@ export class MeetingSignersService {
 							sessionMode: "hybrid",
 							isAppointmentClient: userId === apt.clientUserId,
 							isEnp: userId === apt.enpUserId,
+							clientPreferredAppearance: apt.clientAppearanceMode,
 						})
 					: undefined)
 			out.push({
@@ -552,6 +553,7 @@ export class MeetingSignersService {
 							? defaultSignerAppearance({
 									sessionMode: "hybrid",
 									isAppointmentClient: s.userId === apt.clientUserId,
+									clientPreferredAppearance: apt.clientAppearanceMode,
 								})
 							: null
 			const occurrenceIndex = roleOccurrence.get(role) ?? 0

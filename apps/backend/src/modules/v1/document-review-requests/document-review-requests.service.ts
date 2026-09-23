@@ -14,6 +14,7 @@ import {
 	normalizeEdstCount,
 	pickSessionSignerRolesForEstimate,
 	resolveQuotedFeeAndEdst,
+	resolveClientAppearanceModeForSession,
 	sessionUsesVideoMeeting,
 	validateSessionSignerRolesForSigningMode,
 	type AcceptDocumentReviewQuote,
@@ -650,6 +651,10 @@ export class DocumentReviewRequestsService {
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
 				sessionMode: input.sessionMode,
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: input.sessionMode,
+					preferred: input.clientAppearanceMode,
+				}),
 				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
 				appointmentPurpose,
 				clientRecordingRequested:
@@ -815,6 +820,10 @@ export class DocumentReviewRequestsService {
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
 				sessionMode: input.sessionMode,
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: input.sessionMode,
+					preferred: input.clientAppearanceMode,
+				}),
 				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
 				appointmentPurpose,
 				clientRecordingRequested:
@@ -2394,6 +2403,10 @@ export class DocumentReviewRequestsService {
 				notarizationType: input.notarizationType,
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: row.sessionMode,
+					preferred: row.clientAppearanceMode,
+				}),
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				confirmedAt: now,
@@ -2533,6 +2546,10 @@ export class DocumentReviewRequestsService {
 				notarizationType: createdAppt.notarizationType,
 				sessionMode: createdAppt.sessionMode,
 				appointmentPurpose: createdAppt.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: createdAppt.sessionMode,
+					preferred: createdAppt.clientAppearanceMode,
+				}),
 				clientRecordingRequested: createdAppt.clientRecordingRequested ?? false,
 				enpRecordingRequested: createdAppt.enpRecordingRequested ?? false,
 				kind: createdAppt.kind,
@@ -3835,6 +3852,10 @@ export class DocumentReviewRequestsService {
 				await db
 					.update(appointments)
 					.set({
+						clientAppearanceMode: resolveClientAppearanceModeForSession({
+							sessionMode: row.sessionMode,
+							preferred: row.clientAppearanceMode,
+						}),
 						clientRecordingRequested: row.clientRecordingRequested ?? false,
 						enpRecordingRequested: row.enpRecordingRequested ?? false,
 						...(lockedScheduledAt ? { scheduledAt: lockedScheduledAt } : {}),
@@ -3930,6 +3951,10 @@ export class DocumentReviewRequestsService {
 				notarizationType: primaryNotarizationType,
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: row.sessionMode,
+					preferred: row.clientAppearanceMode,
+				}),
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				quoteSentAt: row.quoteSentAt ?? now,
@@ -4263,6 +4288,10 @@ export class DocumentReviewRequestsService {
 				notarizationType: apt.notarizationType,
 				sessionMode: apt.sessionMode,
 				appointmentPurpose: apt.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: apt.sessionMode,
+					preferred: apt.clientAppearanceMode,
+				}),
 				clientRecordingRequested: apt.clientRecordingRequested ?? false,
 				enpRecordingRequested: apt.enpRecordingRequested ?? false,
 				kind: apt.kind,
@@ -4667,6 +4696,10 @@ export class DocumentReviewRequestsService {
 				sessionMode: row.sessionMode,
 				signingMode: row.signingMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: row.sessionMode,
+					preferred: row.clientAppearanceMode,
+				}),
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				status: row.status,
