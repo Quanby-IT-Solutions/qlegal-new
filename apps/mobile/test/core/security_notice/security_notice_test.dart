@@ -93,6 +93,25 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('with nowhere to go, no action is drawn at all', (
+      WidgetTester tester,
+    ) async {
+      // The onboarding mount passed an empty callback: a control that did nothing on tap.
+      await pumpComponent(
+        tester,
+        Builder(
+          builder: (BuildContext context) => QSecurityNotice(
+            title: context.l10n.securityNoticeTitle,
+            body: context.l10n.securityNoticeBody,
+          ),
+        ),
+      );
+
+      expect(find.text('Learn more about security'), findsNothing);
+      expect(find.byIcon(Icons.arrow_forward), findsNothing);
+      expect(find.text('Your data is safe with us.'), findsOneWidget);
+    });
+
     testWidgets('the shield is decorative and stays silent (DES-11)', (
       WidgetTester tester,
     ) async {

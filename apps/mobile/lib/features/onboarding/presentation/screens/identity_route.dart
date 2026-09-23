@@ -91,7 +91,6 @@ class IdentityIntroRoute extends ConsumerWidget {
             : AppRoutes.verifyEmail,
       );
     },
-    onLearnMoreAboutSecurity: () {},
   );
 }
 

@@ -27,7 +27,6 @@ class IdentityIntroScreen extends StatefulWidget {
     super.key,
     required this.onConsent,
     required this.onBack,
-    required this.onLearnMoreAboutSecurity,
     this.acceptedIds = const <String>[],
     this.noticeVersion,
     this.isRecording = false,
@@ -37,7 +36,6 @@ class IdentityIntroScreen extends StatefulWidget {
   final void Function(String noticeVersion) onConsent;
 
   final VoidCallback onBack;
-  final VoidCallback onLearnMoreAboutSecurity;
 
   /// The accepted government IDs. **Empty until Annex E open item #6 is answered** — the
   /// list is Client-authored regulatory copy (DES-32), and naming an ID the Client has not
@@ -157,8 +155,6 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
             QSecurityNotice(
               title: l10n.securityNoticeTitle,
               body: l10n.securityNoticeBody,
-              learnMoreLabel: l10n.securityNoticeAction,
-              onLearnMore: widget.onLearnMoreAboutSecurity,
             ),
             const SizedBox(height: AppSpacing.lg),
 

@@ -44,7 +44,6 @@ void main() {
       child: IdentityIntroScreen(
         onConsent: onConsent ?? (String _) {},
         onBack: () {},
-        onLearnMoreAboutSecurity: () {},
         acceptedIds: acceptedIds,
         noticeVersion: noticeVersion,
       ),
@@ -320,11 +319,8 @@ void main() {
         tester,
         name: 'onb-7/identity-intro',
         chrome: PumpChrome.page,
-        builder: (BuildContext context) => IdentityIntroScreen(
-          onConsent: (String _) {},
-          onBack: () {},
-          onLearnMoreAboutSecurity: () {},
-        ),
+        builder: (BuildContext context) =>
+            IdentityIntroScreen(onConsent: (String _) {}, onBack: () {}),
       );
     });
 
@@ -333,11 +329,8 @@ void main() {
         tester,
         name: 'onb-7/identity-intro-pseudo',
         chrome: PumpChrome.page,
-        builder: (BuildContext context) => IdentityIntroScreen(
-          onConsent: (String _) {},
-          onBack: () {},
-          onLearnMoreAboutSecurity: () {},
-        ),
+        builder: (BuildContext context) =>
+            IdentityIntroScreen(onConsent: (String _) {}, onBack: () {}),
       );
     });
   });
