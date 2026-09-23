@@ -127,17 +127,35 @@ void main() {
       );
     });
 
-    test('a stored link is still preferred over a recomputed one', () {
-      final AppNotification withLink = AppNotification(
+    test('`WN-265` — a stale stored link does not outrank the current one', () {
+      // Saved when a conversation opened under `/help`; `WN-260` moved it to
+      // `/messages`. Preferring the stored snapshot sent every card that had ever been
+      // read back to the channel menu, permanently — however many times the destination
+      // was corrected afterwards.
+      final AppNotification stale = AppNotification(
         id: 'support-reply-conv-7',
         category: NotificationCategory.message,
-        title: 'New message',
+        title: 'Support replied',
         body: 'body',
         receivedAt: DateTime.utc(2026, 9, 23),
-        deepLink: '/messages?conversation=explicit',
+        deepLink: '/help',
       );
 
-      expect(destinationOf(withLink), '/messages?conversation=explicit');
+      expect(destinationOf(stale), '/messages?conversation=conv-7');
+    });
+
+    test('and a notification with nothing to derive keeps its stored link', () {
+      // No id to recompute from, so the stored path is all there is.
+      final AppNotification other = AppNotification(
+        id: 'document-42',
+        category: NotificationCategory.document,
+        title: 'Document notarized',
+        body: 'body',
+        receivedAt: DateTime.utc(2026, 9, 23),
+        deepLink: '/documents',
+      );
+
+      expect(destinationOf(other), '/documents');
     });
 
     test('a notification about nothing in particular still goes nowhere', () {

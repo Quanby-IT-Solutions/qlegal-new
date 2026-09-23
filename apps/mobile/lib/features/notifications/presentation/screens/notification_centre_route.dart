@@ -268,14 +268,23 @@ class PushRegistration extends _$PushRegistration {
 ///
 /// Null when there is genuinely nowhere to go, which keeps the tap a mark-as-read.
 String? destinationOf(AppNotification notification) {
-  final String? stored = notification.deepLink?.trim();
-  if (stored != null && stored.isNotEmpty) return stored;
+  // **A derivable destination is always recomputed** (`WN-265`). The stored link used to
+  // win, and a stored link is a snapshot of where the destination was *on the day the row
+  // was written* — these cards were saved when a conversation opened under `/help`, and
+  // `WN-260` moved it to `/messages`. Preferring the snapshot sent every card that had
+  // ever been read back to the channel menu, for good, however many times the destination
+  // was corrected.
+  //
+  // The id is the durable fact; the path is not. So where the id names a conversation,
+  // the current path for it wins.
   final String? conversationId = supportConversationIdFromNotificationId(
     notification.id,
   );
-  return conversationId == null
-      ? null
-      : helpConversationDeepLink(conversationId);
+  if (conversationId != null) return helpConversationDeepLink(conversationId);
+
+  // Everything else has no id to derive from, so the stored link is all there is.
+  final String? stored = notification.deepLink?.trim();
+  return stored == null || stored.isEmpty ? null : stored;
 }
 
 /// The notification centre's contents (FR-NOT-04).
