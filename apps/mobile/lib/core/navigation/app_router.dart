@@ -12,6 +12,7 @@ import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/sign_in_code_route.dart';
 import 'package:mobile/features/ops/domain/operational_state.dart';
 import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
+import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
@@ -911,6 +912,10 @@ GoRouter appRouter(Ref ref) {
                     // Read from the query rather than from history: a deep link into Help and a
                     // tap from a screen must behave the same way.
                     fromPath: state.uri.queryParameters['from'],
+                    // `WN-255` — a followed reply names its conversation, and Help opens
+                    // it rather than the channel menu.
+                    conversationId:
+                        state.uri.queryParameters[helpConversationQueryKey],
                     // FR-SUP-05's refresher opens ONB-2's approved screen, not a second copy.
                     onRefresher: () => context.go(AppRoutes.howItWorks),
                   ),

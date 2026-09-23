@@ -17,9 +17,11 @@ import 'package:mobile/features/notifications/data/notification_permission.dart'
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/features/notifications/data/http_push_devices.dart';
@@ -115,11 +117,19 @@ MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
   buildPayload: (String conversationId, DateTime at) {
     final AppL10n l10n = lookupAppL10n(ref.read(localeControllerProvider));
     return PushPayload(
-      id: 'dm:$conversationId',
+      // **The id the merged entry uses** (`WN-256`), so the socket alert and the unread
+      // reply are one card rather than two deliveries of the same message competing in
+      // the same list.
+      id: supportConversationNotificationId(conversationId),
       category: NotificationCategory.message,
       title: l10n.notMessageArrivedTitle,
       body: l10n.notMessageArrivedBody,
       sentAt: at,
+      // **The conversation it arrived in** (`WN-255`). This carried no destination at all,
+      // so a "New message" card in the centre marked itself read on tap and did nothing
+      // else — the one notification whose entire purpose is to take you to the message.
+      // The id is right here in the event; it was simply being dropped.
+      deepLinkPath: helpConversationDeepLink(conversationId),
     );
   },
 );
@@ -406,6 +416,12 @@ class NotificationCentreRoute extends ConsumerWidget {
             policy.value?.authorization == NotificationAuthorization.unknown,
         onMarkAllRead: () =>
             ref.read(notificationCentreProvider.notifier).markAllRead(),
+        // The header avatar reaches Settings the same way the documents list does — Annex
+        // A-2's four-destination bar has no Profile tab (`WN-059`).
+        onOpenProfile: () => context.push(AppRoutes.settings),
+        initials: QScreenHeader.initialsFrom(
+          ref.watch(currentProfileProvider).value?.name,
+        ),
         onOpen: (AppNotification notification) {
           ref
               .read(notificationCentreProvider.notifier)

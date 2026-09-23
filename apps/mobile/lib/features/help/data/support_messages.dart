@@ -346,7 +346,7 @@ AppNotification supportReplyNotification(
   SupportConversation conversation, {
   required String title,
 }) => AppNotification(
-  id: 'support-reply-${conversation.id}',
+  id: supportConversationNotificationId(conversation.id),
   // `account` rather than a new category: FR-NOT-03's preferences are per category, and
   // adding one would give the user a switch nobody has agreed the wording for.
   category: NotificationCategory.account,
@@ -355,8 +355,39 @@ AppNotification supportReplyNotification(
   // has not read.
   body: conversation.lastMessagePreview ?? '',
   receivedAt: conversation.lastMessageAt ?? DateTime.now(),
-  deepLink: helpDeepLink,
+  // **The conversation that replied, not the help menu** (`WN-255`). This used to be a
+  // bare `/help`, which lands on "How can we help?" — a list of channels, with the thread
+  // the notification is about nowhere on it. Worse, the Chat control there calls
+  // `PlatformSupportChat.start`, which opens a conversation with the *first available
+  // peer* and posts a fresh context note: a user following a reply could end up in a
+  // different thread than the one that replied to them.
+  deepLink: helpConversationDeepLink(conversation.id),
 );
 
-/// Where an unread reply sends the user. A path, resolved against the FR-NAV-07 registry.
+/// Where Help opens when no conversation is named. A path, resolved against the FR-NAV-07
+/// registry.
 const String helpDeepLink = '/help';
+
+/// The inbox id every notification about [conversationId] shares (`WN-256`).
+///
+/// **One conversation is one card.** Two things announce a support message: the socket
+/// alert, which fires the moment it arrives and knows only that *something* came, and this
+/// merged entry, which is read from `unread()` and carries the server's own preview. They
+/// were keyed `dm:<id>` and `support-reply-<id>` — two ids for one event, so
+/// `NotificationInbox.merge` could not collapse them and the centre showed the same reply
+/// twice: once with the message in it and once saying "New message" and going nowhere.
+///
+/// Sharing the id makes the merge do what it was written to do. The live entry wins, which
+/// is the right way round — it has the preview and the read state follows the thread.
+String supportConversationNotificationId(String conversationId) =>
+    'support-reply-$conversationId';
+
+/// The query Help reads to open one conversation directly.
+const String helpConversationQueryKey = 'conversation';
+
+/// Where a reply in [conversationId] sends the user (`WN-255`).
+///
+/// A query on Help's own path rather than a route of its own: the chat is a state of the
+/// Help screen, not a separate destination, and `RouteGate` already governs `/help`.
+String helpConversationDeepLink(String conversationId) =>
+    '$helpDeepLink?$helpConversationQueryKey=${Uri.encodeQueryComponent(conversationId)}';

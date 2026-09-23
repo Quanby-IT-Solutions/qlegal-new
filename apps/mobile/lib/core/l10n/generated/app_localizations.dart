@@ -5730,6 +5730,24 @@ abstract class AppL10n {
   /// **'The video wouldn\'t open. Go back to your document and join again — if it keeps happening, get in touch and we\'ll sort it out with you.'**
   String get vidSessionUnavailableBody;
 
+  /// WN-257 / Annex A-2 screen 11 — the standfirst under the Notifications heading, saying what this screen collects.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay up to date with your notary activity, documents, and more.'**
+  String get notCentreSubtitle;
+
+  /// WN-257 — Qee's line when nothing is unread. Shown only when it is true; with unread rows the bubble carries notUnreadCount instead.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re all caught up!'**
+  String get notCaughtUp;
+
+  /// WN-257 — Qee's line while something is unread. The reference draws the bubble beside unread rows, and 'You're all caught up' over three of them would be a sentence the screen contradicts.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 new notification} other{{count} new notifications}}'**
+  String notUnreadCount(num count);
+
   /// NOT-1 — the notification centre heading, verbatim from Annex A-2 screen 11.
   ///
   /// In en, this message translates to:

@@ -29,6 +29,7 @@ export 'package:mobile/shared/widgets/q_speech_bubble.dart';
 export 'package:mobile/shared/widgets/q_trust_footer.dart';
 export 'package:mobile/shared/widgets/q_onboarding_scaffold.dart';
 export 'package:mobile/shared/widgets/q_readable_width.dart';
+export 'package:mobile/shared/widgets/q_screen_header.dart';
 export 'package:mobile/shared/widgets/q_signature_image.dart';
 export 'package:mobile/shared/widgets/q_signature_pad.dart';
 export 'package:mobile/shared/widgets/q_stale_notice.dart';

@@ -424,11 +424,24 @@ class RouteRegistry {
     ),
   ];
 
+  /// The route at [path], ignoring any query on it (`WN-255`).
+  ///
+  /// **A query does not make a different route.** `/help?conversation=abc` is Help with a
+  /// conversation named, and an exact string match said it was no route at all — which
+  /// would have cost the nav bar its Help highlight and told the deep-link claim that a
+  /// registered destination was unregistered. The fragment goes the same way, for the same
+  /// reason.
   static AppRoute? byPath(String path) {
+    final String bare = _withoutQuery(path);
     for (final AppRoute route in routes) {
-      if (route.path == path) return route;
+      if (route.path == bare) return route;
     }
     return null;
+  }
+
+  static String _withoutQuery(String path) {
+    final int cut = path.indexOf(RegExp(r'[?#]'));
+    return cut < 0 ? path : path.substring(0, cut);
   }
 
   static AppRoute? byName(String name) {

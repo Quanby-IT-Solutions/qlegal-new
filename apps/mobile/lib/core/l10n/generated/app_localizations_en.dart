@@ -3364,6 +3364,29 @@ class AppL10nEn extends AppL10n {
       'The video wouldn\'t open. Go back to your document and join again — if it keeps happening, get in touch and we\'ll sort it out with you.';
 
   @override
+  String get notCentreSubtitle =>
+      'Stay up to date with your notary activity, documents, and more.';
+
+  @override
+  String get notCaughtUp => 'You\'re all caught up!';
+
+  @override
+  String notUnreadCount(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString new notifications',
+      one: '1 new notification',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get notCentreTitle => 'Notifications';
 
   @override
@@ -7699,6 +7722,29 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidSessionUnavailableBody =>
       '«Ţĥé vîðéô ŵôûļðñ\'ţ ôpéñ. Ğô báçķ ţô ÿôûř ðôçûméñţ áñð ĵôîñ áğáîñ — îf îţ ķéépš ĥáppéñîñğ, ğéţ îñ ţôûçĥ áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get notCentreSubtitle =>
+      '«Šţáÿ ûp ţô ðáţé ŵîţĥ ÿôûř ñôţářÿ áçţîvîţÿ, ðôçûméñţš, áñð môřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get notCaughtUp => '«Ÿôû\'řé áļļ çáûğĥţ ûp! ng ang mga»';
+
+  @override
+  String notUnreadCount(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString ñéŵ ñôţîfîçáţîôñš',
+      one: '1 ñéŵ ñôţîfîçáţîôñ',
+    );
+    return '«$_temp0 ng ang mga sa ay»';
+  }
 
   @override
   String get notCentreTitle => '«Ñôţîfîçáţîôñš ng ang»';

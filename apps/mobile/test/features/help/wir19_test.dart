@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/shell/connectivity.dart';
 import 'package:mobile/core/shell/network_policy.dart';
 import 'package:mobile/core/support/support_context.dart';
+import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
@@ -420,7 +421,7 @@ void main() {
       },
     );
 
-    test('it goes to an existing category, and links to help', () {
+    test('it goes to an existing category, and links to the thread', () {
       final AppNotification entry = supportReplyNotification(
         const SupportConversation(id: 'c1', unreadCount: 1),
         title: 'Support replied',
@@ -428,7 +429,16 @@ void main() {
       // A new category would give the user a preference switch nobody has agreed the
       // wording for (FR-NOT-03).
       expect(entry.category, NotificationCategory.account);
-      expect(entry.deepLink, helpDeepLink);
+      // **The conversation, not the channel menu** (`WN-255`). This asserted a bare
+      // `/help`, which lands on "How can we help?" with the thread that replied nowhere
+      // on it — and whose Chat control opens a conversation with the first available
+      // peer, which need not be the one who replied.
+      expect(entry.deepLink, helpConversationDeepLink('c1'));
+      expect(
+        RouteRegistry.byPath(entry.deepLink!)?.path,
+        helpDeepLink,
+        reason: 'still Help, so the gate and the nav highlight are unchanged',
+      );
     });
 
     test('the body is the server\'s preview, or nothing', () {

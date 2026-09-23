@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -148,7 +147,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       // avatar. Drawn only where the route supplied somewhere for them to go.
                       if (widget.onOpenNotifications != null ||
                           widget.onOpenProfile != null) ...<Widget>[
-                        _ScreenHeader(
+                        QScreenHeader(
                           onOpenNotifications: widget.onOpenNotifications,
                           unread: widget.unreadNotifications,
                           onOpenProfile: widget.onOpenProfile,
@@ -331,114 +330,6 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
 /// own widget with no dependency on this screen so that moving it into the shell later is
 /// a relocation rather than a rewrite — which is the shape this wants once a second screen
 /// needs the same header.
-class _ScreenHeader extends StatelessWidget {
-  const _ScreenHeader({
-    required this.onOpenNotifications,
-    required this.unread,
-    required this.onOpenProfile,
-    required this.initials,
-  });
-
-  final VoidCallback? onOpenNotifications;
-  final int unread;
-  final VoidCallback? onOpenProfile;
-  final String? initials;
-
-  /// The avatar's diameter. At [AppSizing.minTouchTarget] it is its own tap target
-  /// without needing to be padded into one.
-  static const double _avatarSize = AppSizing.minTouchTarget;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-
-    return Row(
-      children: <Widget>[
-        const Expanded(
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            // DES-11: the lockup names the product, so it is not decorative.
-            child: QBrandLockup(
-              height: AppSizing.brandLockupHeight,
-              semantics: QImageSemantics.informative('Quanby Legal'),
-            ),
-          ),
-        ),
-        if (onOpenNotifications != null)
-          QTapTarget(
-            child: IconButton(
-              onPressed: onOpenNotifications,
-              tooltip: l10n.navNotifications,
-              icon: Stack(
-                clipBehavior: Clip.none,
-                children: <Widget>[
-                  const Icon(Icons.notifications_outlined),
-                  if (unread > 0)
-                    PositionedDirectional(
-                      top: -AppSpacing.xxs,
-                      end: -AppSpacing.xxs,
-                      // **A marker, not a count.** The exact number lives in the
-                      // notification centre; here it would be a two-digit label inside a
-                      // ten-point dot. It is announced rather than drawn, so a
-                      // screen-reader user is told there is something unread (SF-07,
-                      // SF-30) — the dot alone would tell them nothing.
-                      child: Semantics(
-                        label: l10n.notUnread,
-                        child: Container(
-                          height: AppSizing.unreadDot,
-                          width: AppSizing.unreadDot,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.error,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        if (onOpenProfile != null) ...<Widget>[
-          const SizedBox(width: AppSpacing.xxs),
-          QTapTarget(
-            child: Semantics(
-              button: true,
-              label: l10n.docListOpenProfile,
-              excludeSemantics: true,
-              child: InkWell(
-                onTap: onOpenProfile,
-                customBorder: const CircleBorder(),
-                child: Container(
-                  height: _avatarSize,
-                  width: _avatarSize,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
-                    shape: BoxShape.circle,
-                  ),
-                  child: initials == null
-                      ? Icon(
-                          Icons.person_outline,
-                          color: theme.colorScheme.primary,
-                        )
-                      : Text(
-                          initials!,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: theme.colorScheme.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 /// The control that shows and hides the status chips.
 ///
 /// Icon **and** word (SF-07, DES-27): "Filter" is what the reference sheet labels it, and

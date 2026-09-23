@@ -256,11 +256,18 @@ void main() {
         // The rationale is the *reason we are asking now* — a booked session.
         expect(find.text(l10n.notCategorySession), findsOneWidget);
 
+        // Scrolled to first: `WN-257` gave the centre the reference sheet's header and
+        // standfirst, so the pre-prompt no longer starts above the fold on a small screen
+        // and a tap at its unscrolled position lands on nothing.
+        await tester.ensureVisible(find.text(l10n.notPrePromptDecline));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(l10n.notPrePromptDecline));
         await tester.pump();
         expect(declined, 1);
         expect(allowed, 0, reason: 'declining must never reach the OS dialog');
 
+        await tester.ensureVisible(find.text(l10n.notPrePromptAllow));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(l10n.notPrePromptAllow));
         await tester.pump();
         expect(allowed, 1);

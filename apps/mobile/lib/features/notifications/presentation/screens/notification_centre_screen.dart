@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
@@ -22,6 +24,8 @@ class NotificationCentreScreen extends StatelessWidget {
     this.onAllowNotifications,
     this.onDeclineNotifications,
     this.isPushUnavailable = false,
+    this.onOpenProfile,
+    this.initials,
   }) : assert(
          prePromptMoment == null ||
              (onAllowNotifications != null && onDeclineNotifications != null),
@@ -49,6 +53,12 @@ class NotificationCentreScreen extends StatelessWidget {
 
   /// Whether push has no transport at all (INT-08).
   final bool isPushUnavailable;
+
+  /// Opens Settings from the header avatar, the way the documents list does (`WN-059`).
+  final VoidCallback? onOpenProfile;
+
+  /// The signed-in account's initials, for that avatar.
+  final String? initials;
 
   @override
   Widget build(BuildContext context) {
@@ -85,37 +95,25 @@ class NotificationCentreScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Expanded(
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                l10n.notCentreTitle,
-                                style: theme.textTheme.headlineMedium,
-                              ),
-                            ),
-                          ),
-                          // "Mark all as read" appears only when something is unread. Annex A-2
-                          // draws it always, but a control that provably does nothing is worse
-                          // than an absent one: a user taps it, nothing changes, and the app
-                          // looks broken. Divergence recorded in WN-052.
-                          if (inbox.unreadCount > 0)
-                            // `Flexible`, not a bare child: at 200% "Mark all as read" is wider
-                            // than the space left beside the heading, and an unconstrained
-                            // button overflows the row by 29px rather than wrapping its label.
-                            // Found by the 200% pass, not by looking at it (SF-03).
-                            Flexible(
-                              child: QTapTarget(
-                                child: TextButton(
-                                  onPressed: onMarkAllRead,
-                                  child: Text(l10n.notMarkAllRead),
-                                ),
-                              ),
-                            ),
-                        ],
+                      // The app header the reference sheets draw above every tabbed screen.
+                      // **No bell here**: it opens this screen, and a control whose only
+                      // outcome is nothing happening is worse than an absent one — the same
+                      // reasoning WN-052 recorded for "Mark all as read" a few lines below.
+                      QScreenHeader(
+                        onOpenProfile: onOpenProfile,
+                        initials: initials,
                       ),
+                      const SizedBox(height: AppSpacing.sm),
+
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          l10n.notCentreTitle,
+                          style: theme.textTheme.headlineLarge,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      _Standfirst(unread: inbox.unreadCount),
                       const SizedBox(height: AppSpacing.md),
 
                       if (prePromptMoment != null) ...<Widget>[
@@ -147,6 +145,11 @@ class NotificationCentreScreen extends StatelessWidget {
                             notifications: today,
                             now: now,
                             onOpen: onOpen,
+                            // Annex A-2 puts it in the Today bar. Only when something is
+                            // unread — see WN-052 above.
+                            onMarkAllRead: inbox.unreadCount > 0
+                                ? onMarkAllRead
+                                : null,
                           ),
                         if (earlier.isNotEmpty)
                           _Section(
@@ -168,12 +171,85 @@ class NotificationCentreScreen extends StatelessWidget {
   }
 }
 
+/// The standfirst and Qee, as the reference sheet draws them (`WN-257`).
+///
+/// **Qee says what is true, not what the mock says.** The sheet draws "You're all caught
+/// up!" beside three unread rows; that sentence over unread notifications is one the
+/// screen itself contradicts, so the bubble carries the count while anything is unread and
+/// the caught-up line only when it is earned.
+///
+/// **The pose is an approved one.** The sheet shows Qee holding a bell, and there is no
+/// bell pose in the Client's asset set — DES-10 forbids drawing, re-posing or animating
+/// him beyond it, and Annex E open item #13 is what would supply one. `celebration` is the
+/// nearest approved pose and the right mood for the line it sits under.
+class _Standfirst extends StatelessWidget {
+  const _Standfirst({required this.unread});
+
+  final int unread;
+
+  /// Past this, the mascot moves below the text instead of competing with it for width
+  /// (SF-03) — the same threshold `QOptionTile` uses.
+  static const double _reflowTextScale = 1.3;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final bool stacked =
+        MediaQuery.textScalerOf(context).scale(1) > _reflowTextScale;
+
+    final Widget words = Text(
+      l10n.notCentreSubtitle,
+      style: theme.textTheme.bodyLarge?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+
+    final Widget mascot = Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        QSpeechBubble(
+          message: unread > 0 ? l10n.notUnreadCount(unread) : l10n.notCaughtUp,
+          tail: QSpeechTail.end,
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        const QMascotSlot(
+          pose: QeePose.celebration,
+          height: AppSizing.illustrationSm,
+          semantics: QImageSemantics.decorative(),
+        ),
+      ],
+    );
+
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          words,
+          const SizedBox(height: AppSpacing.sm),
+          mascot,
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Expanded(child: words),
+        const SizedBox(width: AppSpacing.xs),
+        Flexible(child: mascot),
+      ],
+    );
+  }
+}
+
 class _Section extends StatelessWidget {
   const _Section({
     required this.title,
     required this.notifications,
     required this.now,
     required this.onOpen,
+    this.onMarkAllRead,
   });
 
   final String title;
@@ -181,15 +257,55 @@ class _Section extends StatelessWidget {
   final DateTime now;
   final void Function(AppNotification) onOpen;
 
+  /// Null on a section with nothing to mark — see WN-052.
+  final VoidCallback? onMarkAllRead;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final Widget heading = Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+    final Widget? action = onMarkAllRead == null
+        ? null
+        : QTapTarget(
+            child: TextButton.icon(
+              onPressed: onMarkAllRead,
+              icon: const Icon(Icons.done_all, size: AppSizing.iconSm),
+              label: Text(l10n.notMarkAllRead),
+            ),
+          );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Semantics(
-          header: true,
-          child: Text(title, style: theme.textTheme.titleMedium),
+        // Annex A-2 draws the section name in a tinted bar the width of the list, with the
+        // bulk action sitting in it rather than floating beside the page heading.
+        QCard(
+          tone: QCardTone.tinted,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          // **A `Wrap`, not a heuristic.** The bar holds a short name and one action, and
+          // whether they share a line depends on the label, the font and the scale
+          // together — "Mark all as read" and a double-check glyph do not fit beside
+          // "Today" on a narrow screen at a large scale. A `Wrap` measures instead of
+          // guessing: one line where they fit, the action on its own line where they do
+          // not, and never an overflow (SF-03 asks for reflow, and this is reflow).
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: AppSpacing.xxs,
+            children: <Widget>[heading, ?action],
+          ),
         ),
         const SizedBox(height: AppSpacing.xs),
         for (final AppNotification notification in notifications)
@@ -223,6 +339,20 @@ class _NotificationRow extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final bool unread = !notification.isRead;
+    final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+
+    final Widget title = Text(
+      notification.title,
+      style: theme.textTheme.titleMedium?.copyWith(
+        fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+      ),
+    );
+    final Widget stamp = Text(
+      notification.stampFor(now),
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
 
     // One node per row, read state included **in words**. Annex A-2 shows the state as a
     // dot and a tint; a dot is a shape and therefore a second channel beside the colour
@@ -242,49 +372,69 @@ class _NotificationRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(
-            _iconFor(notification.category),
-            color: theme.colorScheme.onSurfaceVariant,
+          // Annex A-2's unread dot, leading the row. Decorative: the row's semantic label
+          // already says "Unread", and a second announcement would repeat it. The space is
+          // reserved on read rows too, so the two do not sit at different indents and the
+          // list keeps one left edge.
+          ExcludeSemantics(
+            child: Container(
+              width: AppSizing.unreadDot,
+              height: AppSizing.unreadDot,
+              margin: const EdgeInsets.only(top: AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: unread ? theme.colorScheme.primary : Colors.transparent,
+                shape: BoxShape.circle,
+              ),
+            ),
           ),
           const SizedBox(width: AppSpacing.sm),
+
+          // The icon in a rounded tile rather than bare on the card, which is what the
+          // sheet draws and what keeps the glyph a fixed size while the text beside it
+          // grows with the scale.
+          ExcludeSemantics(
+            child: Container(
+              width: AppSizing.minTouchTarget,
+              height: AppSizing.minTouchTarget,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primaryContainer,
+                borderRadius: AppRadius.mdAll,
+              ),
+              child: Icon(
+                _iconFor(notification.category),
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  notification.title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+                // Title and stamp share a line, the stamp hard right — the sheet's own
+                // arrangement. **Until it does not fit**: past the reflow scale the stamp
+                // moves under the title rather than being squeezed off the card, which is
+                // SF-03's reflow-don't-shrink rule and what the 200% pass caught.
+                if (stacked) ...<Widget>[
+                  title,
+                  const SizedBox(height: AppSpacing.xxs),
+                  stamp,
+                ] else
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Flexible(child: title),
+                      const SizedBox(width: AppSpacing.xs),
+                      Flexible(child: stamp),
+                    ],
                   ),
-                ),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(notification.body, style: theme.textTheme.bodyMedium),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  notification.stampFor(now),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
               ],
             ),
           ),
-          if (unread) ...<Widget>[
-            const SizedBox(width: AppSpacing.xs),
-            // Annex A-2's unread dot. Decorative: the row's semantic label already says
-            // "Unread", and a second announcement would repeat it.
-            ExcludeSemantics(
-              child: Container(
-                width: AppSizing.unreadDot,
-                height: AppSizing.unreadDot,
-                margin: const EdgeInsets.only(top: AppSpacing.xxs),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );

@@ -1,0 +1,109 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/notifications/domain/app_notification.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
+import 'package:mobile/features/notifications/domain/push_payload.dart';
+
+/// `WN-255` — a notification about a message takes you to the message.
+///
+/// Two cards in the centre, two different failures. The support reply pointed at `/help`,
+/// which is the channel menu and not the thread that replied — and the Chat control there
+/// opens a conversation with the *first available peer*, so following a reply could land
+/// the user in a different conversation than the one they were answering. The "New
+/// message" card carried no destination at all: it marked itself read on tap and did
+/// nothing, which is the one notification whose entire purpose is to take you somewhere.
+void main() {
+  group('a reply names its conversation', () {
+    test('the link carries the conversation, not just the screen', () {
+      final AppNotification note = supportReplyNotification(
+        const SupportConversation(id: 'conv-7'),
+        title: 'The Q-Legal team replied',
+      );
+
+      expect(note.deepLink, '/help?conversation=conv-7');
+      expect(
+        note.deepLink,
+        isNot(helpDeepLink),
+        reason: 'the channel menu is not the thread that replied',
+      );
+    });
+
+    test('an id needing encoding survives the round trip', () {
+      final AppNotification note = supportReplyNotification(
+        const SupportConversation(id: 'a b&c'),
+        title: 'Reply',
+      );
+
+      expect(
+        Uri.parse(note.deepLink!).queryParameters[helpConversationQueryKey],
+        'a b&c',
+      );
+    });
+  });
+
+  group('a direct message names its conversation too', () {
+    test('the payload resolves to the conversation it arrived in', () {
+      final PushPayload payload = PushPayload(
+        id: 'dm:conv-9',
+        category: NotificationCategory.message,
+        title: 'New message',
+        body: 'The Q-Legal team sent you a message.',
+        sentAt: DateTime.utc(2026, 9, 23),
+        deepLinkPath: helpConversationDeepLink('conv-9'),
+      );
+
+      expect(payload.destination(), '/help?conversation=conv-9');
+      expect(payload.toNotification().deepLink, '/help?conversation=conv-9');
+    });
+
+    test('without one there is nowhere to go, which was the defect', () {
+      final PushPayload payload = PushPayload(
+        id: 'dm:conv-9',
+        category: NotificationCategory.message,
+        title: 'New message',
+        body: 'The Q-Legal team sent you a message.',
+        sentAt: DateTime.utc(2026, 9, 23),
+      );
+
+      expect(payload.destination(), isNull);
+    });
+
+    test('a path from the network is still never trusted', () {
+      // `parse` reads a route *name* and looks it up; it must not learn to read paths.
+      final PushPayload? parsed = PushPayload.parse(<String, Object?>{
+        'id': 'x',
+        'category': 'message',
+        'title': 'New message',
+        'body': 'body',
+        'deepLinkPath': '/help?conversation=attacker',
+        'route': 'not_a_registered_route',
+      });
+
+      expect(parsed, isNotNull);
+      expect(
+        parsed!.destination(),
+        isNull,
+        reason: 'a path from the network is a path an attacker can choose',
+      );
+    });
+  });
+
+  group('a query does not make a different route', () {
+    test('the registry resolves Help with a conversation on it', () {
+      expect(
+        RouteRegistry.byPath('/help?conversation=conv-7')?.name,
+        'help',
+        reason: 'an exact match would cost the nav bar its Help highlight',
+      );
+      expect(RouteRegistry.byPath('/help#section')?.name, 'help');
+      expect(RouteRegistry.byPath(AppRoutes.help)?.name, 'help');
+    });
+
+    test('an unregistered path is still unregistered', () {
+      expect(RouteRegistry.byPath('/nowhere?conversation=x'), isNull);
+    });
+  });
+}
