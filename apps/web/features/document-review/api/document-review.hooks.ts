@@ -30,10 +30,6 @@ const api = orpc as any
 
 function reviewNeedsLiveRefresh(request: DocumentReviewRequest | undefined): boolean {
 	if (!request) return false
-	if (request.status === "open" && request.offersOpenUntil) {
-		// Keep polling while marketplace is open so expired empty windows can be re-extended.
-		return true
-	}
 	if (request.status === "quote_sent") return true
 	if (request.status !== "approved" || request.approvedPath !== "meeting") return false
 	const slots = request.sessionSignerSlots ?? []

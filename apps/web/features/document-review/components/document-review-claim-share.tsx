@@ -13,8 +13,8 @@ import { buildDocumentReviewClaimAndQuoteUrl } from "../lib/document-review-clai
 type DocumentReviewClaimShareVariant = "panel" | "compact"
 
 /**
- * Client share surface: QR + copy link for certified ENPs (directed / firm flows).
- * Opening the link opens Send quote for marketplace or assigned uploads.
+ * Client share surface: QR + copy link for certified ENPs.
+ * Opening the link approves the upload and opens Send quote.
  */
 export function DocumentReviewClaimShare({
 	reviewRequestId,
@@ -80,7 +80,7 @@ export function DocumentReviewClaimShare({
 				width={160}
 			/>
 			<p className="text-muted-foreground text-center text-xs leading-relaxed">
-				Share with your notary. Opening this link opens Send quote.
+				Share with your notary. Opening this link approves the upload and opens Send quote.
 			</p>
 			<div className="flex w-full gap-2">
 				<Input

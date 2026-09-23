@@ -51,7 +51,24 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(listFn).toContain(
 			'and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, "open"))'
 		)
+		expect(listFn).toContain("loadAlreadyApprovedReviewIds")
 		expect(listFn).toContain('eq(subOrgs.kind, "firm")')
+	})
+
+	it("gates marketplace claim on active firm context, not mere firm membership", () => {
+		const claimFn = source.slice(
+			source.indexOf("async claim("),
+			source.indexOf("private async sendMarketplaceOffer")
+		)
+		expect(claimFn).toContain(
+			'if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId)))'
+		)
+		expect(claimFn).toContain("enpAlreadyApprovedReview")
+		expect(claimFn).toContain("enpAtExclusiveUploadLimit")
+		expect(claimFn).toContain("recordEnpApproval")
+		expect(claimFn).not.toMatch(
+			/if \(await firmSubOrgIdForEnpUser\(ctx\.userId\)\) \{\s*throw new ORPCError\("FORBIDDEN", \{\s*message: "Firm notaries cannot claim marketplace uploads"/
+		)
 	})
 
 	it("stamps quote staging appointments with the review workspace", () => {
@@ -60,17 +77,18 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 	})
 
-	it("gates marketplace claim on active firm context, not mere firm membership", () => {
-		const claimFn = source.slice(
-			source.indexOf("async claim("),
-			source.indexOf("async claim(") + 2500
+	it("releases disagreed uploads back to the open pool instead of terminal decline/reject", () => {
+		expect(source).toContain("releaseUploadToOpenPool")
+		expect(source).toContain("Approve this upload first, then send a quote")
+		const declineFn = source.slice(
+			source.indexOf("async declineQuote("),
+			source.indexOf("async advanceQuicksign(")
 		)
-		expect(claimFn).toContain(
-			'if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId)))'
-		)
-		expect(claimFn).not.toMatch(
-			/if \(await firmSubOrgIdForEnpUser\(ctx\.userId\)\) \{\s*throw new ORPCError\("FORBIDDEN", \{\s*message: "Firm notaries cannot claim marketplace uploads"/
-		)
+		expect(declineFn).toContain("releaseUploadToOpenPool")
+		expect(declineFn).not.toContain('status: "declined"')
+		const rejectFn = source.slice(source.indexOf("async reject("), source.indexOf("async cancel("))
+		expect(rejectFn).toContain("releaseUploadToOpenPool")
+		expect(rejectFn).not.toContain('status: "rejected"')
 	})
 
 	it("applies marketplace offers with ENP personal workspace, not the client's activeSubOrgId", () => {

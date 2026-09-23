@@ -46,10 +46,6 @@ import {
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
-import {
-	MarketplaceOfferCountdown,
-	marketplaceOfferWindowOpen,
-} from "./marketplace-offer-countdown"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -61,8 +57,9 @@ interface DocumentReviewCardProps {
 	layout?: DocumentReviewLayout
 	onCancel?: (id: string) => void
 	cancelPending?: boolean
+	onApprove?: (id: string) => void
+	approvePending?: boolean
 	onReviewQuote?: (request: DocumentReviewRequest) => void
-	onReviewOffers?: (request: DocumentReviewRequest) => void
 	onSendQuote?: (request: DocumentReviewRequest) => void
 	onReject?: (request: DocumentReviewRequest) => void
 	onMessageClient?: (request: DocumentReviewRequest) => void
@@ -261,8 +258,9 @@ export function DocumentReviewCard({
 	layout = "list",
 	onCancel,
 	cancelPending,
+	onApprove,
+	approvePending,
 	onReviewQuote,
-	onReviewOffers,
 	onSendQuote,
 	onReject,
 	onMessageClient,
@@ -328,11 +326,11 @@ export function DocumentReviewCard({
 	const displayTitle = formatAppointmentTitleDisplay(r.title)
 	const partyLine = isEnp
 		? r.status === "open"
-			? `From ${r.clientName} · open marketplace`
+			? `From ${r.clientName} · shared pool`
 			: `From ${r.clientName}`
 		: r.enpName
 			? `To ${r.enpName}`
-			: "Waiting for notary quotes"
+			: "Waiting for a notary"
 
 	function viewFile(fileObjectId: string, displayName: string | null) {
 		setReviewTarget({ fileObjectId, displayName })
@@ -363,13 +361,9 @@ export function DocumentReviewCard({
 		}
 	}
 
-	const activeOffers = (r.offers ?? []).filter(o => o.status === "active")
-	const marketplaceOpen = marketplaceOfferWindowOpen(r.offersOpenUntil)
-	const showMarketplaceCountdown = r.status === "open" && Boolean(r.offersOpenUntil)
-
 	const hasCardActions =
 		(!isEnp && (r.status === "pending" || r.status === "open" || r.status === "quote_sent")) ||
-		(isEnp && (r.status === "open" || r.status === "pending")) ||
+		(isEnp && (r.status === "open" || r.status === "pending" || r.status === "quote_sent")) ||
 		Boolean(isEnp && isApprovedIenQuicksign) ||
 		Boolean(detailHref)
 
@@ -378,11 +372,6 @@ export function DocumentReviewCard({
 			{!isEnp && (r.status === "pending" || r.status === "open") && onCancel && (
 				<Button size="sm" variant="outline" onClick={() => onCancel(r.id)} disabled={cancelPending}>
 					Cancel
-				</Button>
-			)}
-			{!isEnp && r.status === "open" && activeOffers.length > 0 && onReviewOffers && (
-				<Button size="sm" onClick={() => onReviewOffers(r)}>
-					Review offers ({activeOffers.length})
 				</Button>
 			)}
 			{!isEnp && r.status === "quote_sent" && onReviewQuote && (
@@ -409,39 +398,50 @@ export function DocumentReviewCard({
 					) : null}
 					<Button
 						size="sm"
-						onClick={() => onSendQuote?.(r)}
+						onClick={() => onApprove?.(r.id)}
 						disabled={
-							!marketplaceOpen || Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)
+							approvePending ||
+							Boolean(r.alreadyApprovedByViewer) ||
+							Boolean(r.viewerBusyWithExclusiveUpload) ||
+							Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)
 						}
-						title={!marketplaceOpen ? "The offer window has closed" : qreditGateTitle}
+						title={
+							r.alreadyApprovedByViewer
+								? "You already approved this upload once"
+								: r.viewerBusyWithExclusiveUpload
+									? "You already have 3 active approvals. Finish or release one before approving another"
+									: qreditGateTitle
+						}
 					>
-						Send quote
+						{approvePending ? "Approving…" : "Approve"}
 					</Button>
 				</>
 			)}
-			{isEnp && r.status === "pending" && (
+			{isEnp && (r.status === "pending" || r.status === "quote_sent") && (
 				<>
 					<Button size="sm" variant="outline" onClick={() => onReject?.(r)}>
-						Reject
+						{r.status === "quote_sent" ? "Cancel quote" : "Reject"}
 					</Button>
-					{detailHref ? (
-						<Link
-							href={detailHref}
-							className={buttonVariants({ size: "sm" })}
-							title={qreditGateTitle}
-						>
-							Review quote
-						</Link>
-					) : (
-						<Button
-							size="sm"
-							onClick={() => onSendQuote?.(r)}
-							disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
-							title={qreditGateTitle}
-						>
-							Send quote
-						</Button>
-					)}
+					{r.status === "pending" ? (
+						detailHref ? (
+							<Link
+								href={detailHref}
+								className={buttonVariants({ size: "sm" })}
+								title={qreditGateTitle}
+							>
+								Send quote
+							</Link>
+						) : (
+							<Button
+								size="sm"
+								onClick={() => onSendQuote?.(r)}
+								disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+								title={qreditGateTitle}
+							>
+								Send quote
+							</Button>
+						)
+					) : null}
 				</>
 			)}
 			{detailHref && !showEnpReviewQuoteLink && r.status !== "open" ? (
@@ -582,20 +582,14 @@ export function DocumentReviewCard({
 							/>
 						) : null}
 
-						{showMarketplaceCountdown ? (
-							<MarketplaceOfferCountdown offersOpenUntil={r.offersOpenUntil} isEnp={isEnp} />
-						) : null}
-
 						{r.status === "open" ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
 									{isEnp
-										? "View details and send a quote while the timer is running. The client chooses which offer to accept."
-										: activeOffers.length > 0
-											? `${activeOffers.length} notary offer${activeOffers.length === 1 ? "" : "s"} ready — review and accept one to continue.`
-											: "Certified notaries can send quotes for five minutes at a time. You will see offers here as they arrive."}
+										? "Approve this upload to claim it exclusively, then send a quote. You can hold up to 3 open-pool approvals at a time."
+										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
 								</p>
-								{!isEnp && !r.offersOpenUntil ? (
+								{!isEnp ? (
 									<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
 								) : null}
 							</div>
@@ -680,23 +674,17 @@ export function DocumentReviewCard({
 						) : null}
 					</div>
 
-					{showMarketplaceCountdown ? (
-						<MarketplaceOfferCountdown offersOpenUntil={r.offersOpenUntil} isEnp={isEnp} />
-					) : null}
-
 					{r.status === "open" && (
 						<ReviewCallout className="bg-muted/50">
 							<p className="font-medium">
-								{isEnp ? "Marketplace upload" : "Waiting for notary offers"}
+								{isEnp ? "New client upload" : "Waiting for a notary"}
 							</p>
 							<p className="text-muted-foreground mt-0.5">
 								{isEnp
-									? "View details and send a quote while the timer runs. The client accepts one offer to assign you."
-									: activeOffers.length > 0
-										? "Review the offers below and accept the notary you want."
-										: "Certified notaries can quote for five minutes at a time. Offers appear here as they arrive."}
+									? "Approve this upload to claim it exclusively, then send a quote. You can hold up to 3 open-pool approvals at a time."
+									: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
 							</p>
-							{!isEnp && !r.offersOpenUntil ? (
+							{!isEnp ? (
 								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
 							) : null}
 						</ReviewCallout>

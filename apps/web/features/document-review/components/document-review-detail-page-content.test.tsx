@@ -40,9 +40,11 @@ const requestFixture: DocumentReviewRequest = {
 	sessionSignerSlots: [],
 	childAppointmentIds: [],
 	uploadLimitMb: 15,
-	offersOpenUntil: null,
-	offers: [],
-	respondedAt: null,
+		offersOpenUntil: null,
+		offers: [],
+		alreadyApprovedByViewer: false,
+		viewerBusyWithExclusiveUpload: false,
+		respondedAt: null,
 	files: [
 		{
 			fileObjectId: "file_123",
