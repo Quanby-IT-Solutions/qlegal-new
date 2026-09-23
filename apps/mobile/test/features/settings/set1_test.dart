@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/text_scale/app_text_scale.dart';
 import 'package:mobile/core/text_scale/text_scale_control.dart';
 import 'package:mobile/core/theme/app_theme.dart';
@@ -644,6 +645,60 @@ void main() {
         );
       },
     );
+
+    testWidgets('a withdrawal the server refuses says so instead of nothing', (
+      WidgetTester tester,
+    ) async {
+      // On a host without the privacy routes the request 404s. The failure used to escape
+      // the tap handler, so the button looked dead.
+      final QFailure refused = FailureMapper.of(FailureKind.unknown);
+      final _RecordingDataRightsClient client = _RecordingDataRightsClient(
+        consents: <ConsentRecordSummary>[
+          ConsentRecordSummary(
+            purpose: 'marketing_communications',
+            agreedAt: DateTime.utc(2026, 8, 1),
+            isWithdrawable: true,
+          ),
+        ],
+        withdrawFailure: refused,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            dataRightsClientProvider.overrideWithValue(client),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            home: Scaffold(
+              body: PrivacyRoute(onContact: () {}, onBack: () {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final AppL10n l10n = AppL10n.of(
+        tester.element(find.byType(PrivacyScreen)),
+      );
+
+      await tester.ensureVisible(find.text(l10n.setConsentWithdraw));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.setConsentWithdraw));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(QConfirmationDialog),
+          matching: find.text(l10n.setConsentWithdraw),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text(FailureCopy.of(l10n, refused).title), findsOneWidget);
+    });
   });
 
   // ───────────────────────────────────────────────────────────────────────────────────
@@ -1050,11 +1105,16 @@ void main() {
 /// client would never accept that as a match, so this fake only needs to capture what was
 /// sent, not simulate the server's matching logic.
 class _RecordingDataRightsClient implements DataRightsClient {
-  _RecordingDataRightsClient({required List<ConsentRecordSummary> consents})
-    : _consents = consents;
+  _RecordingDataRightsClient({
+    required List<ConsentRecordSummary> consents,
+    this.withdrawFailure,
+  }) : _consents = consents;
 
   final List<ConsentRecordSummary> _consents;
   final List<String> withdrawnPurposes = <String>[];
+
+  /// Thrown by [withdraw] when set, as a server without the privacy routes would.
+  final Object? withdrawFailure;
 
   @override
   Future<List<ConsentRecordSummary>> consents() async => _consents;
@@ -1062,6 +1122,8 @@ class _RecordingDataRightsClient implements DataRightsClient {
   @override
   Future<DataRightReceipt> withdraw(String purpose) async {
     withdrawnPurposes.add(purpose);
+    final Object? failure = withdrawFailure;
+    if (failure != null) throw failure;
     return DataRightReceipt(
       right: null,
       reference: 'WDR-TEST',

@@ -359,9 +359,7 @@ class _PrivacyRouteState extends ConsumerState<PrivacyRoute> {
           );
           if (!confirmed) return;
         }
-        final DataRightReceipt receipt = await _run(right);
-        if (!mounted) return;
-        setState(() => _receipt = receipt);
+        await _submit(() => _run(right));
       },
       // BEN-3 — the defect this replaces: withdrawal used to run through `onExercise`
       // with `right.name` ('viewConsents' / 'withdrawConsent') as the purpose, matching no
@@ -374,26 +372,47 @@ class _PrivacyRouteState extends ConsumerState<PrivacyRoute> {
           consequence: l10n.setConsentWithdrawConsequence,
           confirmLabel: l10n.setConsentWithdraw,
           cancelLabel: l10n.commonCancel,
-          // Reversible in effect (the server reports the request back before it lands)
-          // and the ticket never asked for it to gate on the destructive dialog style —
-          // same non-destructive treatment the old withdrawConsent right had.
+          // Not the destructive style: only erasure gets that (SF-24), so it keeps meaning
+          // something. The consequence line says what withdrawing changes.
           isDestructive: false,
         );
         if (!confirmed) return;
-        final DataRightReceipt receipt = await ref
-            .read(dataRightsClientProvider)
-            .withdraw(consent.purpose);
-        if (!mounted) return;
-        setState(() => _receipt = receipt);
+        final bool submitted = await _submit(
+          () => ref.read(dataRightsClientProvider).withdraw(consent.purpose),
+        );
         // The withdrawn row itself, and any other row whose isWithdrawable/blockedReason
         // changed as a side effect, only update once this refetches.
-        ref.invalidate(consentRecordsProvider);
+        if (submitted) ref.invalidate(consentRecordsProvider);
       },
       // FR-SET-06 — the warning is on the card; the edit itself needs `/profile/me`, which
       // is cookie-authenticated (`R-01`), so it routes to support rather than opening a
       // form that cannot save.
       onEditLegalName: widget.onContact,
     );
+  }
+
+  /// Files one request and shows its receipt, or says why it failed.
+  ///
+  /// A failure used to escape the tap handler and show nothing, so on a server without
+  /// the privacy routes (`404`) the button looked dead. The words come from the catalogue
+  /// via [FailureCopy], never from the server (FR-GEN-05).
+  Future<bool> _submit(Future<DataRightReceipt> Function() request) async {
+    try {
+      final DataRightReceipt receipt = await request();
+      if (!mounted) return false;
+      setState(() => _receipt = receipt);
+      return true;
+    } on Object catch (error) {
+      if (!mounted) return false;
+      final FailureCopy copy = FailureCopy.of(
+        context.l10n,
+        FailureMapper.map(error),
+      );
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(copy.title)));
+      return false;
+    }
   }
 
   Future<DataRightReceipt> _run(DataRight right) async => switch (right) {
