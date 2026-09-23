@@ -56,10 +56,21 @@ class PushGateway {
     required bool locked,
     required LockScreenPreview redacted,
   }) async {
-    final NotificationInbox inbox = await _store.readInbox();
-    await _store.saveInbox(
-      inbox.merge(<AppNotification>[payload.toNotification()]),
-    );
+    // **A message card is derived, not recorded** (`WN-259`). Web builds one per
+    // conversation with an unread count and nothing else: read the thread and the card is
+    // gone, because the card *is* the unread state. Storing the socket alert as well gave
+    // mobile a second card for the same message — generic where the derived one had the
+    // sender's name — and one that outlived being read, because nothing ever removed it.
+    //
+    // The banner still fires below; it is only the inbox row that comes from `unread()`.
+    // Every other category is an event that happened and belongs in the record whatever
+    // the user does next, which is why this is an exception and not a new rule.
+    if (payload.category != NotificationCategory.message) {
+      final NotificationInbox inbox = await _store.readInbox();
+      await _store.saveInbox(
+        inbox.merge(<AppNotification>[payload.toNotification()]),
+      );
+    }
 
     final NotificationPreferences preferences = await _store.readPreferences();
     final NotificationCategory category = payload.category;
@@ -121,10 +132,7 @@ class DeepLinkIntent {
 }) {
   if (intent == null) return (claim: false, redirect: null);
   if (!isOpenRoute && !hasSession) return (claim: false, redirect: null);
-  return (
-    claim: true,
-    redirect: intent.path == location ? null : intent.path,
-  );
+  return (claim: true, redirect: intent.path == location ? null : intent.path);
 }
 
 /// Holds a deep link that arrived before there was anywhere to send it (FR-NOT-03).

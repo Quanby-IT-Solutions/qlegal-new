@@ -3452,6 +3452,24 @@ class AppL10nEn extends AppL10n {
       'We\'ll still tell you when your notary is ready — that one can\'t wait.';
 
   @override
+  String notMessageFrom(String peer) {
+    return 'New message from $peer';
+  }
+
+  @override
+  String notMessagesFrom(num count, String peer) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString unread messages from $peer';
+  }
+
+  @override
+  String get notMessageFromUnknown => 'New message';
+
+  @override
   String get notMessageArrivedTitle => 'New message';
 
   @override
@@ -7810,6 +7828,24 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get notQuietHoursOverride =>
       '«Ŵé\'ļļ šţîļļ ţéļļ ÿôû ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ — ţĥáţ ôñé çáñ\'ţ ŵáîţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String notMessageFrom(String peer) {
+    return '«Ñéŵ méššáğé fřôm $peer ng ang»';
+  }
+
+  @override
+  String notMessagesFrom(num count, String peer) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    return '«$countString ûñřéáð méššáğéš fřôm $peer ng ang mga»';
+  }
+
+  @override
+  String get notMessageFromUnknown => '«Ñéŵ méššáğé ng ang»';
 
   @override
   String get notMessageArrivedTitle => '«Ñéŵ méššáğé ng ang»';

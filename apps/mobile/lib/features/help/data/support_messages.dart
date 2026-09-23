@@ -50,6 +50,7 @@ class SupportConversation {
     this.lastMessageAt,
     this.lastMessagePreview,
     this.participantNames = const <String>[],
+    this.participantIds = const <String>[],
   });
 
   final String id;
@@ -58,7 +59,43 @@ class SupportConversation {
   final String? lastMessagePreview;
   final List<String> participantNames;
 
+  /// Parallel to [participantNames], and what decides which of them is *not* you.
+  final List<String> participantIds;
+
   bool get hasUnread => unreadCount > 0;
+
+  /// The other party's name (`WN-259`).
+  ///
+  /// **Mirrors web's `getPeerName` exactly**, including its fallback: the first
+  /// participant whose id is not the reader's, and index 0 when every id matches or none
+  /// is known. Naming the sender is the difference between "your notary wrote to you" and
+  /// "the Q-Legal team sent you a message", which is what the notification used to say
+  /// whoever had actually written.
+  String? peerNameFor(String? selfId) {
+    if (participantNames.isEmpty) return null;
+    final int found = participantIds.indexWhere((String id) => id != selfId);
+    final int index = found >= 0 ? found : 0;
+    return index < participantNames.length ? participantNames[index] : null;
+  }
+
+  /// Whether the preview is a commission-hearing notice, which web shows verbatim.
+  ///
+  /// **The one message whose text web puts in the notification**, and the reason every
+  /// other one does not: a preview is the message itself, and a notification is read on a
+  /// lock screen, over a shoulder, in a jeepney. A hearing notice is a scheduling
+  /// instruction with a time in it and is useless summarised.
+  bool get isHearingNotice {
+    final String preview = lastMessagePreview?.trim() ?? '';
+    return preview.startsWith('Commission summary hearing') ||
+        preview.contains('virtual summary hearing');
+  }
+
+  /// The hearing preview, truncated the way web truncates it.
+  String? get hearingPreview {
+    if (!isHearingNotice) return null;
+    final String preview = lastMessagePreview!.trim();
+    return preview.length > 120 ? '${preview.substring(0, 117)}…' : preview;
+  }
 
   static SupportConversation? fromJson(Map<String, Object?> json) {
     final Object? id = json['id'];
@@ -76,6 +113,11 @@ class SupportConversation {
             in (json['participantNames'] as List<Object?>?) ??
                 const <Object?>[])
           if (name is String && name.trim().isNotEmpty) name.trim(),
+      ],
+      participantIds: <String>[
+        for (final Object? id
+            in (json['participantIds'] as List<Object?>?) ?? const <Object?>[])
+          if (id is String && id.trim().isNotEmpty) id.trim(),
       ],
     );
   }
@@ -351,9 +393,13 @@ AppNotification supportReplyNotification(
   // adding one would give the user a switch nobody has agreed the wording for.
   category: NotificationCategory.account,
   title: title,
-  // The server's own preview, or nothing. Never an invented summary of a message the app
-  // has not read.
-  body: conversation.lastMessagePreview ?? '',
+  // **Not the preview** (`WN-259`). This carried `lastMessagePreview` verbatim, which is
+  // how a notary's message reading "…document password: AMcF-dKuw4vX…" arrived as the
+  // body of a notification. Web puts the message text in the card for exactly one kind —
+  // a commission-hearing notice, which is a scheduling instruction and useless
+  // summarised — and names the sender for everything else. The message itself is in the
+  // thread the card opens.
+  body: conversation.hearingPreview ?? '',
   receivedAt: conversation.lastMessageAt ?? DateTime.now(),
   // **The conversation that replied, not the help menu** (`WN-255`). This used to be a
   // bare `/help`, which lands on "How can we help?" — a list of channels, with the thread

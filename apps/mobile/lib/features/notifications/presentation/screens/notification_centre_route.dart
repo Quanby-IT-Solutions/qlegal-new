@@ -301,11 +301,17 @@ class NotificationCentre extends _$NotificationCentre {
       final List<SupportConversation> unread = await ref
           .read(supportMessagesProvider)
           .unread();
+      final String? selfId = ref.read(currentProfileProvider).value?.id;
       return <AppNotification>[
         for (final SupportConversation conversation in unread)
           supportReplyNotification(
             conversation,
-            title: supportReplyTitle ?? '',
+            title:
+                supportReplyLine?.call(
+                  conversation.peerNameFor(selfId),
+                  conversation.unreadCount,
+                ) ??
+                '',
           ),
       ];
     } on Object {
@@ -313,9 +319,13 @@ class NotificationCentre extends _$NotificationCentre {
     }
   }
 
-  /// The localised title, set by the screen that has an `AppL10n`. Null before then — a
-  /// data layer that reached for a `BuildContext` would be the wrong shape (`WN-020`).
-  static String? supportReplyTitle;
+  /// Builds the card's line from the peer and the unread count (`WN-259`).
+  ///
+  /// **Web's own rule**: "New message from Atty. Reyes", or "3 unread messages from
+  /// Atty. Reyes" — one card per conversation, naming who wrote. Supplied by the screen
+  /// that has an `AppL10n`, because a data layer reaching for a `BuildContext` would be
+  /// the wrong shape (`WN-020`). Null before the screen has mounted once.
+  static String Function(String? peer, int unreadCount)? supportReplyLine;
 
   Future<void> markRead(String id) async {
     final NotificationInbox? current = state.value;
@@ -393,7 +403,13 @@ class NotificationCentreRoute extends ConsumerWidget {
     // WIR-19 — the one localised string the merge needs, handed down from the screen that
     // has an `AppL10n`. A data layer reaching for a `BuildContext` would be the wrong
     // shape, and a hard-coded English title would be a Copy Deck string in Dart (`WN-020`).
-    NotificationCentre.supportReplyTitle = context.l10n.notSupportReplyTitle;
+    NotificationCentre.supportReplyLine = (String? peer, int unreadCount) {
+      final AppL10n l10n = context.l10n;
+      if (peer == null || peer.isEmpty) return l10n.notMessageFromUnknown;
+      return unreadCount > 1
+          ? l10n.notMessagesFrom(unreadCount, peer)
+          : l10n.notMessageFrom(peer);
+    };
 
     final AsyncValue<NotificationInbox> inbox = ref.watch(
       notificationCentreProvider,

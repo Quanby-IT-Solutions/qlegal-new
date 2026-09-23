@@ -150,6 +150,79 @@ void main() {
     });
   });
 
+  group('`WN-259` — the card matches web, sender named and preview withheld', () {
+    SupportConversation conversation({
+      int unread = 1,
+      String? preview,
+      List<String> names = const <String>['You', 'Atty. Reyes'],
+      List<String> ids = const <String>['me', 'enp-1'],
+    }) => SupportConversation(
+      id: 'conv-7',
+      unreadCount: unread,
+      lastMessageAt: DateTime.utc(2026, 9, 23),
+      lastMessagePreview: preview,
+      participantNames: names,
+      participantIds: ids,
+    );
+
+    test('the peer is whoever is not the reader — web\'s own rule', () {
+      expect(conversation().peerNameFor('me'), 'Atty. Reyes');
+      // Read by the notary, the peer is the client.
+      expect(conversation().peerNameFor('enp-1'), 'You');
+      // No ids, or all of them yours: index 0, exactly as `getPeerName` falls back.
+      expect(conversation(ids: const <String>[]).peerNameFor('me'), 'You');
+      expect(conversation(names: const <String>[]).peerNameFor('me'), isNull);
+    });
+
+    test('the message body is withheld, which is the password fix', () {
+      final AppNotification card = supportReplyNotification(
+        conversation(
+          preview:
+              'notary-acknowledgement-form document password: AMcF-dKuw4vX',
+        ),
+        title: 'New message from Atty. Reyes',
+      );
+
+      expect(
+        card.body,
+        isEmpty,
+        reason: 'a preview is the message, and a card is read over a shoulder',
+      );
+      expect(card.body, isNot(contains('AMcF-dKuw4vX')));
+    });
+
+    test('a hearing notice is the one web shows verbatim', () {
+      final SupportConversation hearing = conversation(
+        preview: 'Commission summary hearing on 2 October at 10:00 AM.',
+      );
+
+      expect(hearing.isHearingNotice, isTrue);
+      expect(
+        supportReplyNotification(hearing, title: 't').body,
+        'Commission summary hearing on 2 October at 10:00 AM.',
+        reason: 'a scheduling instruction is useless summarised',
+      );
+    });
+
+    test('and a long one is truncated the way web truncates it', () {
+      final String long = 'Commission summary hearing ${'x' * 200}';
+      final String? shown = conversation(preview: long).hearingPreview;
+
+      expect(shown, hasLength(118));
+      expect(shown, endsWith('…'));
+    });
+
+    test('a preview that merely mentions a hearing elsewhere still counts', () {
+      expect(
+        conversation(
+          preview: 'Please join the virtual summary hearing tomorrow.',
+        ).isHearingNotice,
+        isTrue,
+      );
+      expect(conversation(preview: 'Ordinary reply').isHearingNotice, isFalse);
+    });
+  });
+
   group('a query does not make a different route', () {
     test('the registry resolves Help with a conversation on it', () {
       expect(

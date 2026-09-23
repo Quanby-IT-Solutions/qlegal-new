@@ -5868,6 +5868,24 @@ abstract class AppL10n {
   /// **'We\'ll still tell you when your notary is ready — that one can\'t wait.'**
   String get notQuietHoursOverride;
 
+  /// WN-259 — a single unread message, naming who wrote it. Web's own wording; the card used to say 'the Q-Legal team' whoever had actually written, which filed a notary's message as customer support.
+  ///
+  /// In en, this message translates to:
+  /// **'New message from {peer}'**
+  String notMessageFrom(String peer);
+
+  /// WN-259 — several unread messages in one conversation, as web counts them. One card per conversation, never one per message.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unread messages from {peer}'**
+  String notMessagesFrom(num count, String peer);
+
+  /// WN-259 — the fallback when the server named no participant. Says less rather than attributing the message to someone who may not have sent it.
+  ///
+  /// In en, this message translates to:
+  /// **'New message'**
+  String get notMessageFromUnknown;
+
   /// NOT-1 — the notification-centre entry when a direct message arrives. The banner itself uses the redacted lock-screen copy (FR-NOT-06).
   ///
   /// In en, this message translates to:

@@ -3685,6 +3685,24 @@
   "notQuietHoursOverride": "We'll still tell you when your notary is ready — that one can't wait.",
   "@notQuietHoursOverride": { "description": "NOT-1 / FR-NOT-05 — the only override, stated where quiet hours are set rather than discovered at 10pm. The criterion permits time-critical notices to override only where consented." },
 
+  "notMessageFrom": "New message from {peer}",
+  "@notMessageFrom": {
+    "description": "WN-259 — a single unread message, naming who wrote it. Web's own wording; the card used to say 'the Q-Legal team' whoever had actually written, which filed a notary's message as customer support.",
+    "placeholders": { "peer": { "type": "String", "example": "Atty. Reyes" } }
+  },
+
+  "notMessagesFrom": "{count} unread messages from {peer}",
+  "@notMessagesFrom": {
+    "description": "WN-259 — several unread messages in one conversation, as web counts them. One card per conversation, never one per message.",
+    "placeholders": {
+      "count": { "type": "num", "format": "compact" },
+      "peer": { "type": "String", "example": "Atty. Reyes" }
+    }
+  },
+
+  "notMessageFromUnknown": "New message",
+  "@notMessageFromUnknown": { "description": "WN-259 — the fallback when the server named no participant. Says less rather than attributing the message to someone who may not have sent it." },
+
   "notMessageArrivedTitle": "New message",
   "@notMessageArrivedTitle": { "description": "NOT-1 — the notification-centre entry when a direct message arrives. The banner itself uses the redacted lock-screen copy (FR-NOT-06)." },
   "notMessageArrivedBody": "The Q-Legal team sent you a message.",
