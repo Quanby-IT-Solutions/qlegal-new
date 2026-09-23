@@ -258,6 +258,26 @@ class PushRegistration extends _$PushRegistration {
   }
 }
 
+/// Where tapping [notification] goes (`WN-258`).
+///
+/// **The stored link first, then the id.** The inbox is persisted, so a card written
+/// before its notification type carried a destination keeps `deepLink: null` for as long
+/// as the row survives — and `merge` only rewrites a row when a fresh event with the same
+/// id arrives. Recomputing from the id heals those rows on the next tap instead of leaving
+/// the user with a card that has never done anything and a fix that never reaches it.
+///
+/// Null when there is genuinely nowhere to go, which keeps the tap a mark-as-read.
+String? destinationOf(AppNotification notification) {
+  final String? stored = notification.deepLink?.trim();
+  if (stored != null && stored.isNotEmpty) return stored;
+  final String? conversationId = supportConversationIdFromNotificationId(
+    notification.id,
+  );
+  return conversationId == null
+      ? null
+      : helpConversationDeepLink(conversationId);
+}
+
 /// The notification centre's contents (FR-NOT-04).
 @Riverpod(keepAlive: true)
 class NotificationCentre extends _$NotificationCentre {
@@ -426,7 +446,7 @@ class NotificationCentreRoute extends ConsumerWidget {
           ref
               .read(notificationCentreProvider.notifier)
               .markRead(notification.id);
-          final String? path = notification.deepLink;
+          final String? path = destinationOf(notification);
           if (path != null) onFollowDeepLink(path);
         },
       ),

@@ -382,6 +382,32 @@ const String helpDeepLink = '/help';
 String supportConversationNotificationId(String conversationId) =>
     'support-reply-$conversationId';
 
+/// The legacy id direct-message alerts were stored under before `WN-256`.
+const String _legacyDmIdPrefix = 'dm:';
+
+/// The conversation an inbox entry is about, read back out of its id (`WN-258`).
+///
+/// **Because the inbox is on disk, and disk outlives a fix.** The deep link is written
+/// into each entry at the moment it arrives and then persisted; a "New message" card
+/// stored before the link existed has `deepLink: null` forever, because `merge` only
+/// rewrites a row when a *new* event with the same id arrives. Rebuilding the app does not
+/// heal it — the user taps the same dead card and concludes nothing was fixed.
+///
+/// The id already carries the conversation, so the destination can be recomputed rather
+/// than migrated. Legacy `dm:` ids are read too: they are what every card stored before
+/// `WN-256` is keyed by.
+///
+/// Null for an id that names no conversation, which is every other kind of notification.
+String? supportConversationIdFromNotificationId(String notificationId) {
+  const String replyPrefix = 'support-reply-';
+  for (final String prefix in <String>[replyPrefix, _legacyDmIdPrefix]) {
+    if (!notificationId.startsWith(prefix)) continue;
+    final String id = notificationId.substring(prefix.length).trim();
+    if (id.isNotEmpty) return id;
+  }
+  return null;
+}
+
 /// The query Help reads to open one conversation directly.
 const String helpConversationQueryKey = 'conversation';
 

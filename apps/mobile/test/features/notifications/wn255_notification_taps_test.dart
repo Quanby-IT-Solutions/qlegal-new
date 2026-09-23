@@ -6,6 +6,7 @@ import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/notifications/domain/push_payload.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 
 /// `WN-255` — a notification about a message takes you to the message.
 ///
@@ -88,6 +89,64 @@ void main() {
         isNull,
         reason: 'a path from the network is a path an attacker can choose',
       );
+    });
+  });
+
+  group('`WN-258` — a card stored before the fix still goes somewhere', () {
+    AppNotification stored(String id) => AppNotification(
+      id: id,
+      category: NotificationCategory.message,
+      title: 'New message',
+      body: 'The Q-Legal team sent you a message.',
+      receivedAt: DateTime.utc(2026, 9, 23),
+    );
+
+    test('the inbox is on disk, so the old dead card must heal itself', () {
+      // Written by the build before direct messages carried a destination: `toJson` omits
+      // `deepLink` when null, and `merge` only rewrites a row when a *new* event with the
+      // same id arrives. Rebuilding the app does not touch it.
+      final AppNotification dead = stored('support-reply-conv-7');
+      expect(dead.deepLink, isNull);
+
+      expect(destinationOf(dead), '/help?conversation=conv-7');
+    });
+
+    test('and so does one keyed the way `WN-256` replaced', () {
+      expect(
+        destinationOf(stored('dm:conv-9')),
+        '/help?conversation=conv-9',
+        reason: 'every card stored before WN-256 is keyed dm:<id>',
+      );
+    });
+
+    test('a stored link is still preferred over a recomputed one', () {
+      final AppNotification withLink = AppNotification(
+        id: 'support-reply-conv-7',
+        category: NotificationCategory.message,
+        title: 'New message',
+        body: 'body',
+        receivedAt: DateTime.utc(2026, 9, 23),
+        deepLink: '/help?conversation=explicit',
+      );
+
+      expect(destinationOf(withLink), '/help?conversation=explicit');
+    });
+
+    test('a notification about nothing in particular still goes nowhere', () {
+      final AppNotification other = AppNotification(
+        id: 'session-123',
+        category: NotificationCategory.session,
+        title: 'Your notary is ready',
+        body: 'body',
+        receivedAt: DateTime.utc(2026, 9, 23),
+      );
+
+      expect(
+        destinationOf(other),
+        isNull,
+        reason: 'the tap stays a mark-as-read rather than guessing a screen',
+      );
+      expect(supportConversationIdFromNotificationId('support-reply-'), isNull);
     });
   });
 
