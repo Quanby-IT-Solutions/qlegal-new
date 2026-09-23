@@ -213,12 +213,21 @@ function ScheduleCalendarDayButton({
 	)
 }
 
-export function EnpAvailabilityCalendarCard({ className }: { className?: string }) {
+export function EnpAvailabilityCalendarCard({
+	className,
+	title = "Schedule & Availability",
+	description,
+}: {
+	className?: string
+	title?: string
+	/** Optional helper under the week controls / above the footer. */
+	description?: string
+}) {
 	const [weekStart, setWeekStart] = React.useState(() => new Date())
 	const [focusedDate, setFocusedDate] = React.useState(() => new Date())
 	const [calendarMonth, setCalendarMonth] = React.useState(() => new Date())
 	const [schedule, setSchedule] = React.useState<EnpWeekSchedule>({})
-	const [editing, setEditing] = React.useState(false)
+	const [dirty, setDirty] = React.useState(false)
 	const [bookingTimeZone, setBookingTimeZone] = React.useState(DEFAULT_TIME_ZONE)
 
 	const weekEnd = React.useMemo(() => {
@@ -258,9 +267,9 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 	}, [availabilityQ.data?.timeZone])
 
 	React.useEffect(() => {
-		if (!availabilityQ.data?.days || editing) return
+		if (!availabilityQ.data?.days || dirty) return
 		setSchedule(current => ensureAvailabilityDaysInSchedule(current, availabilityQ.data.days))
-	}, [availabilityQ.data, editing])
+	}, [availabilityQ.data, dirty])
 
 	const columns = getSampleWeekColumnsForTimeZone(schedule, weekStart, 7, bookingTimeZone)
 	const focusedKey = toDateKeyInZone(focusedDate, bookingTimeZone)
@@ -315,7 +324,7 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 	}
 
 	function toggleDayUnavailable(dateKey: string) {
-		if (!editing) return
+		setDirty(true)
 		setSchedule(current =>
 			isSampleDayFullyUnavailable(current, dateKey)
 				? restoreDefaultBusinessDayAvailability(current, dateKey)
@@ -331,7 +340,8 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 	) {
 		setFocusedDate(columnDate)
 		setCalendarMonth(columnDate)
-		if (booked || !editing) return
+		if (booked) return
+		setDirty(true)
 		setSchedule(current => toggleSampleSlotAvailability(current, dateKey, time))
 	}
 
@@ -340,15 +350,15 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 		const days = availabilityDaysFromSchedule(schedule, dateKeys)
 		try {
 			await saveMutation.mutateAsync({ days })
-			toast.success("Schedule saved — clients will see these times on Find a Notary")
-			setEditing(false)
+			toast.success("Schedule saved — clients will see these times on Find a Lawyer")
+			setDirty(false)
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not save schedule")
 		}
 	}
 
-	function handleCancelEdit() {
-		setEditing(false)
+	function handleDiscard() {
+		setDirty(false)
 		if (availabilityQ.data?.days) {
 			setSchedule(ensureAvailabilityDaysInSchedule({}, availabilityQ.data.days))
 		}
@@ -367,19 +377,19 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 						className="text-primary size-4.5"
 						aria-hidden
 					/>
-					Schedule & Availability
+					{title}
 				</CardTitle>
 				<CardAction className="flex items-center gap-2">
-					{editing ? (
+					{dirty ? (
 						<>
 							<Button
 								variant="ghost"
 								size="xs"
 								type="button"
 								disabled={saveMutation.isPending}
-								onClick={handleCancelEdit}
+								onClick={handleDiscard}
 							>
-								Cancel
+								Discard
 							</Button>
 							<Button
 								variant="default"
@@ -388,20 +398,10 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 								disabled={saveMutation.isPending || availabilityQ.isLoading}
 								onClick={() => void handleSave()}
 							>
-								{saveMutation.isPending ? "Saving…" : "Save"}
+								{saveMutation.isPending ? "Saving…" : "Save schedule"}
 							</Button>
 						</>
-					) : (
-						<Button
-							variant="outline"
-							size="xs"
-							type="button"
-							disabled={availabilityQ.isLoading}
-							onClick={() => setEditing(true)}
-						>
-							Edit schedule
-						</Button>
-					)}
+					) : null}
 				</CardAction>
 			</CardHeader>
 			<CardContent className="space-y-5">
@@ -412,11 +412,9 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 					<p className="text-muted-foreground mt-0.5 text-xs">
 						Weekdays 9:00 AM – 5:00 PM · 30-minute slots · {timeZoneLabel}
 					</p>
-					{editing ? (
-						<p className="text-primary mt-1.5 text-xs font-medium">
-							Tap a free time to open or block it. Booked slots stay locked.
-						</p>
-					) : null}
+					<p className="text-primary mt-1.5 text-xs font-medium">
+						Tap a time to open or block it, then Save schedule.
+					</p>
 				</div>
 
 				<div className="border-border/70 bg-primary/5 rounded-xl border px-4 py-3 text-center">
@@ -430,17 +428,15 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 						{" · "}
 						{weekRangeLabel}
 					</p>
-					{editing ? (
-						<Button
-							type="button"
-							variant={focusedDayUnavailable ? "outline" : "secondary"}
-							size="sm"
-							className="mt-3"
-							onClick={() => toggleDayUnavailable(focusedKey)}
-						>
-							{focusedDayUnavailable ? "Open this day" : "Block this day"}
-						</Button>
-					) : null}
+					<Button
+						type="button"
+						variant={focusedDayUnavailable ? "outline" : "secondary"}
+						size="sm"
+						className="mt-3"
+						onClick={() => toggleDayUnavailable(focusedKey)}
+					>
+						{focusedDayUnavailable ? "Open this day" : "Block this day"}
+					</Button>
 				</div>
 
 				<div className="border-border/70 bg-background w-full rounded-xl border p-2 sm:p-3">
@@ -514,8 +510,8 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 						<p className="text-muted-foreground text-center text-xs">
 							<span className="text-foreground font-medium">{weekRangeLabel}</span>
 							<br />
-							{editing
-								? "Editing — save when done"
+							{dirty
+								? "Unsaved changes — press Save schedule"
 								: availabilityQ.isLoading
 									? "Loading…"
 									: `${weekAvailableCount} open slots this week`}
@@ -590,20 +586,18 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 											)}
 										</button>
 
-										{editing ? (
-											<Button
-												type="button"
-												variant="ghost"
-												size="xs"
-												className="text-muted-foreground hover:text-foreground h-6 w-full px-0 text-[0.6rem]"
-												onClick={() => {
-													setFocusedDate(column.date)
-													toggleDayUnavailable(column.dateKey)
-												}}
-											>
-												{columnUnavailable ? "Open day" : "Block day"}
-											</Button>
-										) : null}
+										<Button
+											type="button"
+											variant="ghost"
+											size="xs"
+											className="text-muted-foreground hover:text-foreground h-6 w-full px-0 text-[0.6rem]"
+											onClick={() => {
+												setFocusedDate(column.date)
+												toggleDayUnavailable(column.dateKey)
+											}}
+										>
+											{columnUnavailable ? "Open day" : "Block day"}
+										</Button>
 
 										<ul className="flex list-none flex-col gap-1">
 											{column.slots.map(slot => {
@@ -617,7 +611,7 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 												const slotButton = (
 													<button
 														type="button"
-														disabled={isBooked || !editing}
+														disabled={isBooked}
 														onClick={() =>
 															handleSlotClick(
 																column.dateKey,
@@ -641,19 +635,11 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 																: "h-7 justify-center rounded-md text-[0.65rem] font-medium tabular-nums sm:text-[0.7rem]",
 															!isBooked &&
 																slot.available &&
-																"bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-100",
+																"bg-emerald-100 text-emerald-800 hover:bg-emerald-200/90 dark:bg-emerald-500/20 dark:text-emerald-100 dark:hover:bg-emerald-500/30",
 															!isBooked &&
 																!slot.available &&
-																"bg-rose-100/90 text-rose-700/90 dark:bg-rose-500/15 dark:text-rose-300/90",
-															editing &&
-																!isBooked &&
-																slot.available &&
-																"hover:bg-emerald-200/90 dark:hover:bg-emerald-500/30",
-															editing &&
-																!isBooked &&
-																!slot.available &&
-																"hover:bg-rose-200/80 dark:hover:bg-rose-500/25",
-															(isBooked || !editing) && "cursor-default"
+																"bg-rose-100/90 text-rose-700/90 hover:bg-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300/90 dark:hover:bg-rose-500/25",
+															isBooked && "cursor-default"
 														)}
 													>
 														{booking ? (
@@ -715,9 +701,10 @@ export function EnpAvailabilityCalendarCard({ className }: { className?: string 
 				</div>
 
 				<p className="text-muted-foreground mx-auto max-w-md text-center text-[0.7rem] leading-relaxed">
-					{editing
-						? "Green = open · Rose = blocked · Amber = client booking. Save to update Find a Notary."
-						: "Amber chips are real client consultations and appointments. Green times are what clients can still book."}
+					{dirty
+						? "Green = open · Rose = blocked · Amber = client booking. Press Save schedule when finished."
+						: (description ??
+							"Tap any green or rose time to toggle it. Amber chips are real client bookings and stay locked.")}
 				</p>
 			</CardContent>
 		</Card>

@@ -5,6 +5,11 @@ import { syncGovernmentIdExpiryFromKyc } from "./sync-government-id-expiry-from-
 const mockUpdateSet = jest.fn()
 const mockUpdateWhere = jest.fn()
 const mockSelectLimit = jest.fn()
+const mockIsSkipped = jest.fn(async () => false)
+
+jest.mock("./hyperverge-txn-not-found", () => ({
+	isHypervergeTxnPermanentlySkippedByHvId: (...args: unknown[]) => mockIsSkipped(...args),
+}))
 
 jest.mock("@repo/db/schema", () => ({
 	enpProfiles: { userId: "userId" },
@@ -57,6 +62,7 @@ jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => {
 describe("syncGovernmentIdExpiryFromKyc", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockIsSkipped.mockResolvedValue(false)
 		mockSelectLimit.mockResolvedValueOnce([{ userId: "u1" }]) // enp
 		mockUpdateWhere.mockResolvedValue(undefined)
 	})
@@ -135,6 +141,22 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 
 		const result = await syncGovernmentIdExpiryFromKyc({ getKycLogs } as never, "u1", "txn-missing")
 		expect(getKycLogs).toHaveBeenCalledTimes(1)
+		expect(result).toEqual({
+			saved: false,
+			expiryYmd: null,
+			typeLabel: null,
+			expiryKind: "unknown",
+			transactionNotFound: true,
+		})
+	})
+
+	it("does not call Logs when txn is already permanently skipped", async () => {
+		mockIsSkipped.mockResolvedValueOnce(true)
+		const getKycLogs = jest.fn()
+
+		const result = await syncGovernmentIdExpiryFromKyc({ getKycLogs } as never, "u1", "txn-skipped")
+		expect(getKycLogs).not.toHaveBeenCalled()
+		expect(result.transactionNotFound).toBe(true)
 		expect(result.saved).toBe(false)
 	})
 

@@ -17,6 +17,7 @@ import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-
 import { extractIdTypeFromLogs } from "@/services/hyperverge/hyperverge-kyc-ocr"
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
+import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 
 type KycTxnRow = {
 	id: string
@@ -33,6 +34,7 @@ async function resolveIdTypeFromTxn(
 		readHypervergeTransactionDocumentType(txn.rawResponseJson)
 	)
 	if (fromRaw) return fromRaw
+	if (isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)) return null
 
 	try {
 		const logs = await kycLogs.getKycLogs(txn.hvTransactionId)

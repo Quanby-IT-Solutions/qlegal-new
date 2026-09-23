@@ -125,7 +125,7 @@ export const env = createEnv({
 		// Hyperverge (identity / KYC). Optional: without app id+key the start endpoint still creates DB rows but returns a null sdkToken for local-only flows.
 		HYPERVERGE_APP_ID: z.string().optional(),
 		HYPERVERGE_APP_KEY: z.string().optional(),
-		/** IDV host for `/v2/auth/token` (e.g. https://ind.idv.hyperverge.co). If unset or not an idv host, primary defaults to India IDV. */
+		/** IDV host for `/v2/auth/token` (e.g. https://sgp.idv.hyperverge.co for PH). If unset or not an idv host, primary defaults to Singapore IDV. */
 		HYPERVERGE_API_URL: z.string().url().optional(),
 		HYPERVERGE_AUTH_BASE_URL: z.string().url().optional(),
 		HYPERVERGE_WORKFLOW_ID: z.string().optional(),

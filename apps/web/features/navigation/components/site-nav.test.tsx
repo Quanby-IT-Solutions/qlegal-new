@@ -172,6 +172,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: false,
+		accountRoleBadge: "client",
 		ibpDate: null,
 		ibpNumber: null,
 		id: "user-1",
@@ -278,7 +279,15 @@ describe("SiteNav account controls", () => {
 	}, 15_000)
 
 	it("shows an ENP certified badge instead of the application button for ENPs", () => {
-		renderSiteNav(profile({ role: "enp" }))
+		renderSiteNav(
+			profile({
+				role: "enp",
+				hasEnpProfile: true,
+				accountRoleBadge: "enp",
+				rollNumber: "12345",
+				commissionNumber: "NPN-001",
+			})
+		)
 
 		expect(screen.getByText("ENP Certified")).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /apply as enp/i })).not.toBeInTheDocument()

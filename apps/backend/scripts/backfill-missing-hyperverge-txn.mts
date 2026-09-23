@@ -151,7 +151,17 @@ async function fetchKycLogs(transactionId: string): Promise<unknown> {
 	const appKey = process.env.HYPERVERGE_APP_KEY?.trim()
 	if (!appId || !appKey) throw new Error("HYPERVERGE_APP_ID / HYPERVERGE_APP_KEY not configured")
 
-	const res = await fetch("https://ind.idv.hyperverge.co/v1/link-kyc/results", {
+	const configured = (process.env.HYPERVERGE_API_URL?.trim() || "https://sgp.idv.hyperverge.co").replace(
+		/\/$/,
+		""
+	)
+	const idvBase = configured.includes("idv.hyperverge")
+		? configured === "https://staging.ind.idv.hyperverge.co"
+			? "https://ind.idv.hyperverge.co"
+			: configured
+		: "https://sgp.idv.hyperverge.co"
+
+	const res = await fetch(`${idvBase}/v1/link-kyc/results`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json", appId, appKey },
 		body: JSON.stringify({

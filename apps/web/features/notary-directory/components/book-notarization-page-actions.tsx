@@ -106,7 +106,7 @@ export function BookNotarizationPageActions() {
 				onClick={() => router.replace(bookAppointmentHref("find-notary"), { scroll: false })}
 			>
 				<HugeiconsIcon icon={Search01Icon} className="size-4" aria-hidden />
-				Find a Notary
+				Find a Lawyer
 			</Button>
 		</span>
 	)

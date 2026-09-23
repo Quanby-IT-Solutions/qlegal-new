@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
+import { resolveAccountRoleBadge } from "@repo/contracts"
 import {
 	accounts,
 	clientProfiles,
@@ -48,6 +49,7 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
 import { enpIdentitySeedFromClient } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
@@ -662,6 +664,13 @@ export class AuthProfileService {
 			Number.isFinite(parsedValidity) && parsedValidity > 0 ? Math.trunc(parsedValidity) : 14
 		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
 		const hasEnpProfile = Boolean(enpRow)
+		const accountRoleBadge = resolveAccountRoleBadge({
+			hasEnpProfile,
+			rollNumber: enpRow?.rollNo ?? null,
+			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
+			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+		})
 		const lmsCertificationEnabled = isLmsCertificationPath()
 		const [
 			commissionApplicationsModuleEnabled,
@@ -709,6 +718,7 @@ export class AuthProfileService {
 				middleName: enpRow.middleName,
 				lastName: enpRow.lastName,
 				role,
+				accountRoleBadge,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
 				phone: enpRow.phoneE164 ?? null,
@@ -788,6 +798,7 @@ export class AuthProfileService {
 				middleName: clientRow.middleName,
 				lastName: clientRow.lastName,
 				role,
+				accountRoleBadge,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
 				phone: clientRow.phoneE164 ?? null,
@@ -857,6 +868,7 @@ export class AuthProfileService {
 			middleName: fallbackNameParts.middleName,
 			lastName: fallbackNameParts.lastName,
 			role,
+			accountRoleBadge,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
 			phone: null,
@@ -958,6 +970,14 @@ export class AuthProfileService {
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
+		const hasEnpProfile = Boolean(enpRow)
+		const accountRoleBadge = resolveAccountRoleBadge({
+			hasEnpProfile,
+			rollNumber: enpRow?.rollNo ?? null,
+			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
+			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+		})
 		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
 		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
 		const firmBranding =
@@ -979,9 +999,10 @@ export class AuthProfileService {
 			email: userRow.email,
 			name: userRow.name,
 			role,
+			accountRoleBadge,
 			avatarUrl: userRow.image ?? null,
 			termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
-			hasEnpProfile: Boolean(enpRow),
+			hasEnpProfile,
 			onboardingStep: deriveOnboardingStep(enpRow, clientRow),
 			identityStatus,
 			...dailyLiveness,
@@ -1610,6 +1631,7 @@ export class AuthProfileService {
 		for (const row of rows) {
 			if (workflowKindFromTxnRaw(row.rawResponseJson) === "liveness") continue
 			if (row.status !== "fail" && row.status !== "needs_review") continue
+			if (isHypervergeTxnPermanentlySkipped(row.rawResponseJson)) continue
 
 			const transactionId = row.hvTransactionId?.trim()
 			if (!transactionId) continue

@@ -58,6 +58,11 @@ import {
 	type SiteRole,
 } from "@/features/navigation/nav-config"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
+import {
+	accountRoleBadgeLabel,
+	isLawyerAccount,
+	resolveProfileAccountRoleBadge,
+} from "@/features/profile/lib/account-role-badge"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 const GuidedTourLaunchers = dynamic(
@@ -413,36 +418,31 @@ export function SiteNav({
 	const accountImage = profile?.avatarUrl ?? user?.image ?? null
 	const isKycVerified = profile?.identityStatus === "verified"
 	const kycStatusLabel = isKycVerified ? "KYC verified" : "KYC not verified"
-	const isCertifiedEnp = activeRole === "enp" || activeRole === "attorney_enp"
+	const isCertifiedEnp = resolveProfileAccountRoleBadge(profile ?? { role: activeRole }) === "enp"
+	const isLawyer = isLawyerAccount(profile)
+	const accountBadge = resolveProfileAccountRoleBadge(profile ?? { role: activeRole })
 
-	const getRoleGradientPill = (userRole: SiteRole) => {
-		switch (userRole) {
+	const getRoleGradientPill = (userRole: SiteRole, badge: string) => {
+		switch (badge) {
+			case "lawyer":
+				return "from-amber-600 to-orange-500 shadow-amber-500/10 text-white font-medium"
+			case "enp":
+				return "from-primary to-accent shadow-purple-500/10 text-white font-medium"
 			case "client":
 				return "from-pink-500 to-rose-400 shadow-pink-500/10 text-white font-medium"
-			case "enp":
-			case "attorney_enp":
-				return "from-primary to-accent shadow-purple-500/10 text-white font-medium"
-			case "admin":
-				return "bg-primary shadow-purple-950/20 text-white font-medium"
 			default:
+				if (userRole === "admin") return "bg-primary shadow-purple-950/20 text-white font-medium"
 				return "from-pink-500 to-rose-400 text-white"
 		}
 	}
 
-	const getRoleDisplay = (userRole: SiteRole) => {
-		switch (userRole) {
-			case "client":
-				return "Client"
-			case "enp":
-			case "attorney_enp":
-				return "ENP"
-			case "admin":
-				return "Admin"
-			case "witness":
-				return "Witness"
-			default:
-				return "Client"
-		}
+	const getRoleDisplay = (
+		userRole: SiteRole,
+		badge: ReturnType<typeof resolveProfileAccountRoleBadge>
+	) => {
+		if (userRole === "admin" || userRole === "super_admin") return "Admin"
+		if (userRole === "witness") return "Witness"
+		return accountRoleBadgeLabel(badge)
 	}
 
 	const accountLinks = [
@@ -657,6 +657,13 @@ export function SiteNav({
 								>
 									ENP Certified
 								</Badge>
+							) : isLawyer ? (
+								<Badge
+									variant="outline"
+									className="border-amber-600/40 text-amber-800 hidden h-8 px-3 text-xs font-semibold sm:inline-flex dark:text-amber-300"
+								>
+									Lawyer
+								</Badge>
 							) : (
 								<ApplyAsEnpButton profile={profile} />
 							)
@@ -708,10 +715,10 @@ export function SiteNav({
 														<Badge
 															className={cn(
 																"bg-gradient-to-tr text-[10px] font-semibold tracking-wide text-white uppercase shadow-sm",
-																getRoleGradientPill(activeRole)
+																getRoleGradientPill(activeRole, accountBadge)
 															)}
 														>
-															{getRoleDisplay(activeRole)}
+															{getRoleDisplay(activeRole, accountBadge)}
 														</Badge>
 														<Badge
 															variant={isKycVerified ? "secondary" : "outline"}

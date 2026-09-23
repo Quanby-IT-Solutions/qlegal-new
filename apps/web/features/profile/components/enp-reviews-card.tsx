@@ -73,7 +73,13 @@ function StarRow({ rating, size = "sm" }: { rating: number; size?: "sm" | "md" }
 	)
 }
 
-export function EnpReviewsCard({ className }: { className?: string }) {
+export function EnpReviewsCard({
+	className,
+	blurb = "sample reviews · filters stay in this browser session.",
+}: {
+	className?: string
+	blurb?: string
+}) {
 	const [allReviews] = React.useState(() => getSampleEnpReviews())
 	const [ratingFilter, setRatingFilter] = React.useState<SampleRatingFilter>("all")
 	const [sessionFilter, setSessionFilter] = React.useState<SessionFilter>("all")
@@ -103,8 +109,7 @@ export function EnpReviewsCard({ className }: { className?: string }) {
 			</CardHeader>
 			<CardContent className="flex min-h-0 flex-1 flex-col gap-4">
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					{filtered.length} of {summary.count} sample reviews · filters stay in this browser
-					session.
+					{filtered.length} of {summary.count} {blurb}
 				</p>
 
 				<div className="border-border/70 bg-muted/20 space-y-3 rounded-xl border p-3.5">

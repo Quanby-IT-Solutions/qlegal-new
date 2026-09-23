@@ -43,4 +43,23 @@ describe("getOrpcMutationErrorMessage", () => {
 			})
 		).toBe("Failed query: select from session_rooms")
 	})
+
+	it("skips oRPC openapi parse noise and surfaces Nest HyperVerge errors", () => {
+		expect(
+			getOrpcMutationErrorMessage({
+				message: "Cannot parse response body, please check the response body and content-type.",
+				data: {
+					body: {
+						success: false,
+						error: {
+							message:
+								"HyperVerge rate limit exceeded while starting liveness. Wait about a minute, then try again.",
+						},
+					},
+				},
+			})
+		).toBe(
+			"HyperVerge rate limit exceeded while starting liveness. Wait about a minute, then try again."
+		)
+	})
 })
