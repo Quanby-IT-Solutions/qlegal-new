@@ -65,6 +65,46 @@ void main() {
   group(
     'the completion screen replaces "it\'s over" once the act is sealed',
     () {
+      testWidgets(
+        'Download and Share are stacked full width, and neither label breaks '
+        'mid-word at 150% on an iPhone 16 Plus width',
+        (WidgetTester tester) async {
+          // Seen on a device: side by side, "Download" broke as "Downloa / d".
+          tester.view.physicalSize = const Size(1290, 2796);
+          tester.view.devicePixelRatio = 3;
+          addTearDown(tester.view.reset);
+          final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+          await tester.pumpWidget(
+            MediaQuery(
+              data: MediaQueryData.fromView(
+                tester.view,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: screen(
+                state: const NotarialSessionState().ended(),
+                isSigningComplete: true,
+                notarizedPdfReady: true,
+                onViewDocument: () {},
+                onDownloadDocument: () {},
+              ),
+            ),
+          );
+          await tester.pump();
+
+          final Rect download = tester.getRect(find.text(l10n.delDownload));
+          final Rect share = tester.getRect(find.text(l10n.delShare));
+          expect(
+            share.top,
+            greaterThanOrEqualTo(download.bottom),
+            reason: 'Share sits below Download, not beside it',
+          );
+          expect(
+            download.height,
+            moreOrLessEquals(share.height, epsilon: 1),
+            reason: 'both labels are one line; a wrapped "Download" is taller',
+          );
+        },
+      );
+
       testWidgets('ended, complete and sealed shows it', (
         WidgetTester tester,
       ) async {

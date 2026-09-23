@@ -101,37 +101,32 @@ class CompletionScreen extends StatelessWidget {
                     analyticsAction: 'delivery_view_document',
                   ),
                   const SizedBox(height: AppSpacing.xs),
-                  // Annex A-2 draws Download and Share side by side. Kept side by side, but
-                  // each half is `Expanded` — at 200% the two labels together are wider than
-                  // the smallest supported screen, and an unconstrained Row overflows.
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: QButton.secondary(
-                          label: l10n.delDownload,
-                          icon: Icons.download_outlined,
-                          onPressed: isDownloadAvailable ? onDownload : null,
-                          disabledReason: isDownloadAvailable
-                              ? null
-                              : (unavailableReason ??
-                                    l10n.delDownloadUnavailableTitle),
-                          analyticsAction: 'delivery_download',
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: QButton.secondary(
-                          label: l10n.delShare,
-                          icon: Icons.share_outlined,
-                          onPressed: isShareAvailable ? onShare : null,
-                          disabledReason: isShareAvailable
-                              ? null
-                              : (unavailableReason ??
-                                    l10n.delShareUnavailableTitle),
-                          analyticsAction: 'delivery_share',
-                        ),
-                      ),
-                    ],
+                  // **Stacked, not side by side** (`PAL-20`, deviating from Annex A-2). The
+                  // annex draws Download and Share as a two-up row, and each half used to be
+                  // `Expanded` so the row could not overflow. That stopped the overflow but
+                  // not the damage: at a larger OS text size half the screen is narrower than
+                  // "Download" plus its icon, and the label broke mid-word ("Downloa / d") on
+                  // an iPhone 16 Plus. Full width each, the same shape as the live session's
+                  // own View / Download controls, holds at every supported scale.
+                  QButton.secondary(
+                    label: l10n.delDownload,
+                    icon: Icons.download_outlined,
+                    onPressed: isDownloadAvailable ? onDownload : null,
+                    disabledReason: isDownloadAvailable
+                        ? null
+                        : (unavailableReason ??
+                              l10n.delDownloadUnavailableTitle),
+                    analyticsAction: 'delivery_download',
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  QButton.secondary(
+                    label: l10n.delShare,
+                    icon: Icons.share_outlined,
+                    onPressed: isShareAvailable ? onShare : null,
+                    disabledReason: isShareAvailable
+                        ? null
+                        : (unavailableReason ?? l10n.delShareUnavailableTitle),
+                    analyticsAction: 'delivery_share',
                   ),
                   const SizedBox(height: AppSpacing.md),
                   // **A retry is a fourth action, not a fifth** (`PAL-20`). Offered only
