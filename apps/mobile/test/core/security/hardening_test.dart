@@ -225,6 +225,11 @@ void main() {
             calls.add(call);
             return null;
           });
+      // `const MethodChannel('test/screen_capture')` is canonicalised, so every test in
+      // this file that names it gets the SAME object — and the count this fix adds is
+      // keyed on that identity. Without this, an earlier test's surfaces that were not
+      // fully disposed would leave a stale count for the next one to inherit.
+      QProtectedSurface.resetSecureCountsForTesting();
     });
 
     testWidgets('protected on mount, released on dispose', (
@@ -270,6 +275,156 @@ void main() {
       await tester.pump();
       expect(calls, isEmpty);
     });
+  });
+
+  group('HRD1-T04b — protection is reference-counted, not per-instance '
+      '(PLAT-1 fix 1, QA-PLAT-1 AC1)', () {
+    late List<MethodCall> calls;
+    late MethodChannel channel;
+
+    setUp(() {
+      calls = <MethodCall>[];
+      channel = const MethodChannel('test/screen_capture');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+            calls.add(call);
+            return null;
+          });
+      QProtectedSurface.resetSecureCountsForTesting();
+    });
+
+    testWidgets(
+      'A mounted, B mounted, A disposed leaves it secure; B disposed releases it',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Column(
+              children: <Widget>[
+                QProtectedSurface(
+                  key: const ValueKey<String>('a'),
+                  surfaceId: 'id_capture',
+                  channel: channel,
+                  platformOverride: TargetPlatform.android,
+                  child: const Text('A'),
+                ),
+                QProtectedSurface(
+                  key: const ValueKey<String>('b'),
+                  surfaceId: 'liveness',
+                  channel: channel,
+                  platformOverride: TargetPlatform.android,
+                  child: const Text('B'),
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          calls.single.arguments,
+          <String, bool>{'secure': true},
+          reason: 'the first of the two to mount is the one that acquires it',
+        );
+
+        // A disposed. B (same key, same element) survives the rebuild.
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Column(
+              children: <Widget>[
+                QProtectedSurface(
+                  key: const ValueKey<String>('b'),
+                  surfaceId: 'liveness',
+                  channel: channel,
+                  platformOverride: TargetPlatform.android,
+                  child: const Text('B'),
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          calls,
+          hasLength(1),
+          reason:
+              'B is still mounted, so A disposing must not tell the host to release — '
+              'the old per-instance version did exactly this and left the window open',
+        );
+
+        // B disposed too. Now the count is genuinely zero.
+        await tester.pumpWidget(const MaterialApp(home: Text('elsewhere')));
+        await tester.pump();
+        expect(calls, hasLength(2));
+        expect(calls.last.arguments, <String, bool>{'secure': false});
+      },
+    );
+
+    testWidgets(
+      'sheet 2 opens as sheet 1 closes in one frame: the session is never left open',
+      (WidgetTester tester) async {
+        bool sheet1 = true;
+        bool sheet2 = false;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: StatefulBuilder(
+              builder: (BuildContext context, StateSetter setState) => Scaffold(
+                body: Column(
+                  children: <Widget>[
+                    QProtectedSurface(
+                      key: const ValueKey<String>('session'),
+                      surfaceId: 'notarial_session',
+                      channel: channel,
+                      platformOverride: TargetPlatform.android,
+                      child: TextButton(
+                        onPressed: () => setState(() {
+                          sheet1 = false;
+                          sheet2 = true;
+                        }),
+                        child: const Text('Sign now'),
+                      ),
+                    ),
+                    if (sheet1)
+                      QProtectedSurface(
+                        key: const ValueKey<String>('sheet1'),
+                        surfaceId: 'document_preview',
+                        channel: channel,
+                        platformOverride: TargetPlatform.android,
+                        child: const Text('Before you sign'),
+                      ),
+                    if (sheet2)
+                      QProtectedSurface(
+                        key: const ValueKey<String>('sheet2'),
+                        surfaceId: 'document_preview',
+                        channel: channel,
+                        platformOverride: TargetPlatform.android,
+                        child: const Text('DocOnChain signing'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(calls, hasLength(1));
+        expect(calls.single.arguments, <String, bool>{'secure': true});
+
+        // The exact production race: sheet 1's dispose and sheet 2's init happen inside
+        // the same setState/rebuild that "Sign now" triggers.
+        await tester.tap(find.text('Sign now'));
+        await tester.pump();
+
+        expect(
+          calls,
+          hasLength(1),
+          reason:
+              'the session and sheet 2 both still hold the flag between them, so '
+              'nothing should have told the host to release it — this is the exact '
+              'QA-PLAT-1 AC1 sequence, where the old code released and re-acquired in '
+              'the wrong order and left the window unprotected between the two calls',
+        );
+      },
+    );
   });
 
   group('HRD1-T05 — the root policy is the Client\'s (SEC-11, open item #15)', () {
