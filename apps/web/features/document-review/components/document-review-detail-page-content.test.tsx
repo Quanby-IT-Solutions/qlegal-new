@@ -209,7 +209,8 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getByText("Session started")).toBeVisible()
 	})
 
-	it("shows waiting for ENP after payment instead of an appointment handoff", () => {
+	it("shows waiting for the schedule window after payment instead of an appointment handoff", () => {
+		profileData = { id: "client_123", role: "user" }
 		requestData = {
 			...requestFixture,
 			status: "approved",
@@ -220,14 +221,40 @@ describe("DocumentReviewDetailPageContent", () => {
 			id: "apt_123",
 			status: "confirmed",
 			canRejoin: false,
+			canStart: false,
+			clientId: "client_123",
 		} as Appointment
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByText("Waiting for ENP to start")).toBeVisible()
+		expect(screen.getByText("Start opens at the scheduled meeting time")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Cancel appointment" })).toBeVisible()
 		expect(screen.queryByRole("link", { name: "View appointment" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Open session" })).not.toBeInTheDocument()
+	})
+
+	it("shows start meeting for the client when the schedule window is open", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canRejoin: false,
+			canStart: true,
+			clientId: "client_123",
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("link", { name: "Start meeting" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
 	})
 
 	it("hides the ENP meeting action after the appointment is cancelled", () => {
@@ -249,6 +276,7 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument()
+		expect(screen.queryByText("Start opens at the scheduled meeting time")).not.toBeInTheDocument()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 	})
 
@@ -267,6 +295,7 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
+		expect(screen.queryByText("Start opens at the scheduled meeting time")).not.toBeInTheDocument()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Join meeting" })).not.toBeInTheDocument()
 	})
@@ -342,6 +371,7 @@ describe("DocumentReviewDetailPageContent", () => {
 			Array.from(actions!.children).indexOf(startMeetingLink)
 		)
 		expect(screen.queryByRole("link", { name: "View appointment" })).not.toBeInTheDocument()
+		expect(screen.queryByText("Start opens at the scheduled meeting time")).not.toBeInTheDocument()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 	})
 
@@ -480,6 +510,7 @@ describe("DocumentReviewDetailPageContent", () => {
 			"href",
 			"/appointments/apt_123/lobby"
 		)
+		expect(screen.queryByText("Start opens at the scheduled meeting time")).not.toBeInTheDocument()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 	})
 

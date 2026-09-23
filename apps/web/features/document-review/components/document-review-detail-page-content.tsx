@@ -381,18 +381,23 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const childAppointmentIds = request.childAppointmentIds ?? []
 	const hasSplitRenChildren = childAppointmentIds.length > 0
 	const meetingEligibleForStart =
-		Boolean(approvedMeetingHref) && isAssignedEnp && !approvedMeetingStarted && !hasSplitRenChildren
+		Boolean(approvedMeetingHref) &&
+		(isAssignedEnp || isClientForApprovedMeeting) &&
+		!approvedMeetingStarted &&
+		!hasSplitRenChildren
 	const startWindowOpen = approvedMeetingQ.data?.canStart === true
 	const showStartMeeting = meetingEligibleForStart && startWindowOpen
-	const showPrepareLobby = meetingEligibleForStart && !startWindowOpen
+	const showPrepareLobby = meetingEligibleForStart && isAssignedEnp && !startWindowOpen
 	const showJoinMeeting = Boolean(
 		approvedMeetingHref && approvedMeetingStarted && !hasSplitRenChildren
 	)
-	const showWaitingForEnp = Boolean(
+	const showWaitingForSchedule = Boolean(
 		approvedMeetingHref &&
 		approvedMeeting?.status === "confirmed" &&
+		isClientForApprovedMeeting &&
 		!isAssignedEnp &&
 		!approvedMeetingStarted &&
+		!startWindowOpen &&
 		!hasSplitRenChildren
 	)
 	const progressSteps = reviewProgressSteps({ request, approvedMeeting })
@@ -572,14 +577,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Join meeting
 						</Link>
 					) : null}
-					{hasSplitRenChildren && isAssignedEnp ? (
+					{hasSplitRenChildren && (isAssignedEnp || isClientForApprovedMeeting) ? (
 						<SplitRenChildMeetingActions
 							childAppointmentIds={childAppointmentIds}
 							slots={signerSlots}
 						/>
 					) : null}
-					{showWaitingForEnp ? (
-						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
+					{showWaitingForSchedule ? (
+						<span className="text-muted-foreground text-xs">
+							Start opens at the scheduled meeting time
+						</span>
 					) : null}
 					{canOpenIen ? (
 						<Button type="button" onClick={() => void openIenSession()} disabled={quicksignBusy}>
