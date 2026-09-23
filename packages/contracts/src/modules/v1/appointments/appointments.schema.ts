@@ -237,7 +237,7 @@ export const ClientSavedPaymentCreditSchema = AppointmentReleasedPaymentCreditSc
 	availableTokens: z.number().int().nonnegative().optional(),
 })
 
-/** Deferred ₱75 cancel / no-show fees still owed by the client (billed on next paid quote). */
+/** Deferred ₱50 cancel / no-show fees still owed by the client (billed on next paid quote). */
 export const ClientPendingCancellationFeeSchema = z.object({
 	amountPhp: z.number().int().positive(),
 	count: z.number().int().positive(),
