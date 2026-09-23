@@ -587,6 +587,7 @@ export {
 	CLIENT_NO_SHOW_CANCEL_REASON,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_DECLINE_REASON_OPTIONS,
+	ENP_NO_SHOW_CANCEL_REASON,
 	labelForCancelReasonCode,
 	normalizeAppointmentCancelReasonCode,
 	resolveAppointmentCancelReason,
