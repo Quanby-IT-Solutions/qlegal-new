@@ -434,11 +434,9 @@ void main() {
       // on it — and whose Chat control opens a conversation with the first available
       // peer, which need not be the one who replied.
       expect(entry.deepLink, helpConversationDeepLink('c1'));
-      expect(
-        RouteRegistry.byPath(entry.deepLink!)?.path,
-        helpDeepLink,
-        reason: 'still Help, so the gate and the nav highlight are unchanged',
-      );
+      // **Messages now, not Help** (`WN-260`). The thread was a state of the Help screen
+      // and is its own destination at web's own address; the gate is the same one.
+      expect(RouteRegistry.byPath(entry.deepLink!)?.path, messagesDeepLink);
     });
 
     test('the body is the server\'s preview, or nothing', () {

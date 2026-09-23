@@ -416,6 +416,15 @@ class RouteRegistry {
       destination: NavDestination.notifications,
     ),
     AppRoute(
+      name: 'messages',
+      path: AppRoutes.messages,
+      // The same gate Help carries: a conversation is this user's own, and a browse-only
+      // visitor has none.
+      gate: RouteGate.session,
+      helpTopic: 'help',
+      isFullScreen: true,
+    ),
+    AppRoute(
       name: 'help',
       path: AppRoutes.help,
       gate: RouteGate.session,

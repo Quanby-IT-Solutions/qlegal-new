@@ -53,27 +53,13 @@ Future<List<SupportPeer>> supportPeers(Ref ref) async {
 /// opener and the dialler all come from `SupportScope`'s providers, so the number shown
 /// here and the number the support sheet dials cannot diverge.
 class HelpRoute extends ConsumerStatefulWidget {
-  const HelpRoute({
-    super.key,
-    required this.onRefresher,
-    this.fromPath,
-    this.conversationId,
-  });
+  const HelpRoute({super.key, required this.onRefresher, this.fromPath});
 
   /// FR-SUP-05's How-it-works refresher — ONB-2's screen, not a second copy of it.
   final VoidCallback onRefresher;
 
   /// The screen the user came from, for FR-SUP-04's contextual entry.
   final String? fromPath;
-
-  /// A conversation to open straight away (`WN-255`).
-  ///
-  /// **Set when the user followed a reply.** A notification about a message that landed
-  /// them on the channel menu was asking them to find their own way back to the thread it
-  /// was about — and the Chat control there opens a conversation with the first available
-  /// peer, which need not be the one who replied. Null for every other way in, which
-  /// leaves the menu exactly as it was.
-  final String? conversationId;
 
   @override
   ConsumerState<HelpRoute> createState() => _HelpRouteState();
@@ -94,35 +80,6 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
   List<DirectMessage> _thread = const <DirectMessage>[];
   bool _chatSending = false;
   bool _chatFailed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _openNamedConversation();
-  }
-
-  /// Opens the conversation the deep link named, if it named one.
-  ///
-  /// **Also on update, not only on mount.** Help is a shell branch, so a second
-  /// notification followed while this screen is already open changes the query without
-  /// rebuilding the state — and the user would watch a tap do nothing for the second time.
-  @override
-  void didUpdateWidget(HelpRoute oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.conversationId != oldWidget.conversationId) {
-      _openNamedConversation();
-    }
-  }
-
-  void _openNamedConversation() {
-    final String id = widget.conversationId?.trim() ?? '';
-    if (id.isEmpty || _conversation?.id == id) return;
-    // Only the id is needed: `_openThread` reads the thread from the server and the chat
-    // screen sends by id. Nothing here invents a conversation that does not exist — an id
-    // the server does not know answers with a failure, not with an empty thread presented
-    // as a real one.
-    unawaited(_openThread(SupportConversation(id: id)));
-  }
 
   @override
   Widget build(BuildContext context) {

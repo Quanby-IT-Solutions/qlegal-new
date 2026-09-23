@@ -14,6 +14,7 @@ import 'package:mobile/features/ops/domain/operational_state.dart';
 import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
+import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
@@ -199,6 +200,10 @@ class AppRoutes {
 
   /// NAV-1 — the Help tab. SUP-1 owns the content.
   static const help = '/help';
+
+  /// WN-260 — the Messages surface, at web's own address. A pushed route, not a fifth
+  /// destination: Annex A-2 fixes the bar at four and DES-04 forbids inventing another.
+  static const messages = '/messages';
 }
 
 /// Remembers a guarded location so FR-AU-04 can return the user to it.
@@ -648,6 +653,21 @@ GoRouter appRouter(Ref ref) {
         ),
       ),
       GoRoute(
+        path: AppRoutes.messages,
+        name: AppRoutes.messages,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          // `WN-260` — web's `/messages?conversation=<id>`, at the same address. A
+          // notification names its conversation and this opens it; with none named the
+          // screen lists them.
+          child: MessagesRoute(
+            conversationId: state.uri.queryParameters[conversationQueryKey],
+            onBack: () => context.pop(),
+          ),
+        ),
+      ),
+      GoRoute(
         path: AppRoutes.settings,
         name: AppRoutes.settings,
         pageBuilder: (context, state) => QPage.hierarchical(
@@ -912,10 +932,6 @@ GoRouter appRouter(Ref ref) {
                     // Read from the query rather than from history: a deep link into Help and a
                     // tap from a screen must behave the same way.
                     fromPath: state.uri.queryParameters['from'],
-                    // `WN-255` — a followed reply names its conversation, and Help opens
-                    // it rather than the channel menu.
-                    conversationId:
-                        state.uri.queryParameters[helpConversationQueryKey],
                     // FR-SUP-05's refresher opens ONB-2's approved screen, not a second copy.
                     onRefresher: () => context.go(AppRoutes.howItWorks),
                   ),

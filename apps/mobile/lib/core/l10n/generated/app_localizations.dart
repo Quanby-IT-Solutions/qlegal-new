@@ -5736,6 +5736,36 @@ abstract class AppL10n {
   /// **'Stay up to date with your notary activity, documents, and more.'**
   String get notCentreSubtitle;
 
+  /// WN-260 — the Messages screen, mobile's equivalent of web's /messages page. Reached from a notification and from Help.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get msgTitle;
+
+  /// WN-260 — nobody has written and the user has started nothing. A real state, not an error.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet'**
+  String get msgEmptyTitle;
+
+  /// WN-260 — what would put something on this screen, said plainly so an empty list does not read as a fault.
+  ///
+  /// In en, this message translates to:
+  /// **'When your notary or the QLegal team writes to you, the conversation appears here.'**
+  String get msgEmptyBody;
+
+  /// WN-260 — how many messages in one conversation are unread. Announced in words, never as a bare dot (SF-07).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unread} other{{count} unread}}'**
+  String msgUnreadBadge(num count);
+
+  /// WN-260 — a conversation that exists with nothing said in it. Distinct from a preview the server withheld.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet'**
+  String get msgNoPreview;
+
   /// WN-257 — Qee's line when nothing is unread. Shown only when it is true; with unread rows the bubble carries notUnreadCount instead.
   ///
   /// In en, this message translates to:

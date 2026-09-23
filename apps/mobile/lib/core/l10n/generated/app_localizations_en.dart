@@ -3368,6 +3368,35 @@ class AppL10nEn extends AppL10n {
       'Stay up to date with your notary activity, documents, and more.';
 
   @override
+  String get msgTitle => 'Messages';
+
+  @override
+  String get msgEmptyTitle => 'No messages yet';
+
+  @override
+  String get msgEmptyBody =>
+      'When your notary or the QLegal team writes to you, the conversation appears here.';
+
+  @override
+  String msgUnreadBadge(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString unread',
+      one: '1 unread',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get msgNoPreview => 'No messages yet';
+
+  @override
   String get notCaughtUp => 'You\'re all caught up!';
 
   @override
@@ -7744,6 +7773,35 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get notCentreSubtitle =>
       '«Šţáÿ ûp ţô ðáţé ŵîţĥ ÿôûř ñôţářÿ áçţîvîţÿ, ðôçûméñţš, áñð môřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get msgTitle => '«Méššáğéš ng ang»';
+
+  @override
+  String get msgEmptyTitle => '«Ñô méššáğéš ÿéţ ng ang»';
+
+  @override
+  String get msgEmptyBody =>
+      '«Ŵĥéñ ÿôûř ñôţářÿ ôř ţĥé QĻéğáļ ţéám ŵřîţéš ţô ÿôû, ţĥé çôñvéřšáţîôñ áppéářš ĥéřé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String msgUnreadBadge(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString ûñřéáð',
+      one: '1 ûñřéáð',
+    );
+    return '«$_temp0 ng ang mga»';
+  }
+
+  @override
+  String get msgNoPreview => '«Ñô méššáğéš ÿéţ ng ang»';
 
   @override
   String get notCaughtUp => '«Ÿôû\'řé áļļ çáûğĥţ ûp! ng ang mga»';

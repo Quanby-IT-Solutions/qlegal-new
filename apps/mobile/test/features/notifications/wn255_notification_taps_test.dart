@@ -24,11 +24,16 @@ void main() {
         title: 'The Q-Legal team replied',
       );
 
-      expect(note.deepLink, '/help?conversation=conv-7');
+      expect(note.deepLink, '/messages?conversation=conv-7');
       expect(
         note.deepLink,
         isNot(helpDeepLink),
-        reason: 'the channel menu is not the thread that replied',
+        reason: 'the Help channel menu is not the thread that replied',
+      );
+      expect(
+        note.deepLink,
+        startsWith(messagesDeepLink),
+        reason: '`WN-260` — web links a message to /messages, and so does this',
       );
     });
 
@@ -56,8 +61,11 @@ void main() {
         deepLinkPath: helpConversationDeepLink('conv-9'),
       );
 
-      expect(payload.destination(), '/help?conversation=conv-9');
-      expect(payload.toNotification().deepLink, '/help?conversation=conv-9');
+      expect(payload.destination(), '/messages?conversation=conv-9');
+      expect(
+        payload.toNotification().deepLink,
+        '/messages?conversation=conv-9',
+      );
     });
 
     test('without one there is nowhere to go, which was the defect', () {
@@ -79,7 +87,7 @@ void main() {
         'category': 'message',
         'title': 'New message',
         'body': 'body',
-        'deepLinkPath': '/help?conversation=attacker',
+        'deepLinkPath': '/messages?conversation=attacker',
         'route': 'not_a_registered_route',
       });
 
@@ -108,13 +116,13 @@ void main() {
       final AppNotification dead = stored('support-reply-conv-7');
       expect(dead.deepLink, isNull);
 
-      expect(destinationOf(dead), '/help?conversation=conv-7');
+      expect(destinationOf(dead), '/messages?conversation=conv-7');
     });
 
     test('and so does one keyed the way `WN-256` replaced', () {
       expect(
         destinationOf(stored('dm:conv-9')),
-        '/help?conversation=conv-9',
+        '/messages?conversation=conv-9',
         reason: 'every card stored before WN-256 is keyed dm:<id>',
       );
     });
@@ -126,10 +134,10 @@ void main() {
         title: 'New message',
         body: 'body',
         receivedAt: DateTime.utc(2026, 9, 23),
-        deepLink: '/help?conversation=explicit',
+        deepLink: '/messages?conversation=explicit',
       );
 
-      expect(destinationOf(withLink), '/help?conversation=explicit');
+      expect(destinationOf(withLink), '/messages?conversation=explicit');
     });
 
     test('a notification about nothing in particular still goes nowhere', () {
@@ -224,11 +232,11 @@ void main() {
   });
 
   group('a query does not make a different route', () {
-    test('the registry resolves Help with a conversation on it', () {
+    test('the registry resolves Messages with a conversation on it', () {
       expect(
-        RouteRegistry.byPath('/help?conversation=conv-7')?.name,
-        'help',
-        reason: 'an exact match would cost the nav bar its Help highlight',
+        RouteRegistry.byPath('/messages?conversation=conv-7')?.name,
+        'messages',
+        reason: 'an exact match would leave a registered route unregistered',
       );
       expect(RouteRegistry.byPath('/help#section')?.name, 'help');
       expect(RouteRegistry.byPath(AppRoutes.help)?.name, 'help');

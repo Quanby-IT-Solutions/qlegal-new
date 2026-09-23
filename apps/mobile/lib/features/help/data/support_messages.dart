@@ -182,6 +182,12 @@ abstract interface class SupportMessages {
 
   Future<void> markRead(String conversationId);
 
+  /// Every conversation this user is in, newest activity first (`WN-260`).
+  ///
+  /// The list web's Messages page is built from. [unread] is a filter over it rather than
+  /// a second request, because they are the same endpoint and the same payload.
+  Future<List<SupportConversation>> conversations();
+
   /// Conversations with unread replies, for NOT-1's notification centre.
   Future<List<SupportConversation>> unread();
 }
@@ -287,20 +293,32 @@ class HttpSupportMessages implements SupportMessages {
   }
 
   @override
-  Future<List<SupportConversation>> unread() async {
+  Future<List<SupportConversation>> conversations() async {
     final Response<Object?> response = await _dio.get<Object?>(
       conversationsEndpoint,
     );
     final Object? body = response.data;
     final Object? rows = body is Map<String, Object?> ? body['data'] : body;
     if (rows is! List) return const <SupportConversation>[];
-    return rows
+    final List<SupportConversation> all = rows
         .whereType<Map<String, Object?>>()
         .map(SupportConversation.fromJson)
         .nonNulls
-        .where((SupportConversation c) => c.hasUnread)
         .toList();
+    // Newest activity first, the order web sorts its own list by. A conversation with no
+    // timestamp sorts last rather than jumping the queue.
+    all.sort((SupportConversation a, SupportConversation b) {
+      final int at = a.lastMessageAt?.millisecondsSinceEpoch ?? 0;
+      final int bt = b.lastMessageAt?.millisecondsSinceEpoch ?? 0;
+      return bt.compareTo(at);
+    });
+    return all;
   }
+
+  @override
+  Future<List<SupportConversation>> unread() async => (await conversations())
+      .where((SupportConversation c) => c.hasUnread)
+      .toList();
 }
 
 /// Used where support cannot be messaged. Refuses.
@@ -325,6 +343,10 @@ class UnavailableSupportMessages implements SupportMessages {
 
   @override
   Future<void> markRead(String conversationId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<List<SupportConversation>> conversations() async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
@@ -454,12 +476,23 @@ String? supportConversationIdFromNotificationId(String notificationId) {
   return null;
 }
 
-/// The query Help reads to open one conversation directly.
-const String helpConversationQueryKey = 'conversation';
+/// The query the Messages screen reads to open one conversation directly.
+const String conversationQueryKey = 'conversation';
 
-/// Where a reply in [conversationId] sends the user (`WN-255`).
+/// Kept for the callers that still say `help…`; the name moved with the destination.
+@Deprecated('Use conversationQueryKey — the destination is /messages (WN-260).')
+const String helpConversationQueryKey = conversationQueryKey;
+
+/// Mobile's Messages surface, which is where a conversation now opens (`WN-260`).
+const String messagesDeepLink = '/messages';
+
+/// Where a reply in [conversationId] sends the user (`WN-255`, retargeted by `WN-260`).
 ///
-/// A query on Help's own path rather than a route of its own: the chat is a state of the
-/// Help screen, not a separate destination, and `RouteGate` already governs `/help`.
+/// **`/messages?conversation=<id>`, which is web's own address for it.** This pointed at
+/// Help, because the thread began life as a state of the Help screen — so a message from
+/// a notary about a client's own deed opened under "Help", filed beside the hotline and
+/// the FAQ. Web has a Messages page and links to it; mobile now has the same, reached as
+/// a pushed route rather than a fifth tab, so Annex A-2's four-destination bar is
+/// untouched.
 String helpConversationDeepLink(String conversationId) =>
-    '$helpDeepLink?$helpConversationQueryKey=${Uri.encodeQueryComponent(conversationId)}';
+    '$messagesDeepLink?$conversationQueryKey=${Uri.encodeQueryComponent(conversationId)}';
