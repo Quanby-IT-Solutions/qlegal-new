@@ -55,14 +55,16 @@ android {
         // Google Play account. `WN-006` raised it as a Client decision and kept the Flutter
         // placeholder so it could not be mistaken for a settled value; `WN-163` records the
         // Client settling it, and `WN-164` correcting it to `com.quanbyit.qlegal` — reverse-DNS
-        // of `quanbyit.com`, the domain the deployed hosts actually sit on and where the
-        // deep-link association files must therefore be served.
+        // of `quanbyit.com`, the domain the deployed hosts actually sit on. `WN-257` records
+        // the tech lead ruling for `ph.qlegal.app`, the id the Play listing was created with.
+        // `namespace` above stays `com.quanbyit.qlegal`: it names the Kotlin package, not the
+        // installed app, and Android supports the two differing.
         //
         // Still a build-time override (`-PqlegalApplicationId=...`) so CI can vary it per
-        // environment without a code change. It becomes irreversible at the FIRST STORE
-        // SUBMISSION, not now: changing it after release means a new listing and every
-        // existing install stranded.
-        applicationId = (project.findProperty("qlegalApplicationId") as String?) ?: "com.quanbyit.qlegal"
+        // environment without a code change. It is now irreversible: the first Play upload
+        // (1.0.1+3, 2026-09-22) was accepted under this id, and changing it means a new
+        // listing and every existing install stranded.
+        applicationId = (project.findProperty("qlegalApplicationId") as String?) ?: "ph.qlegal.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // TS-02: Android 8.0 (API 26) is the contractual minimum. Set explicitly rather than

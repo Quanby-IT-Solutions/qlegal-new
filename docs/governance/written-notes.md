@@ -10191,3 +10191,27 @@ mistake costs.
 
 **Owner action:** none beyond WN-232's open item — a mobile flow for requesting the
 certified true copy the refusal names.
+
+## WN-257 — The Android application id is `ph.qlegal.app`
+
+**Recorded:** 2026-09-23 · **Ticket:** REL-1 (release lane) · **Status: built**
+
+`WN-163` settled the id as `ph.qlegal.app`; `WN-164` moved it to `com.quanbyit.qlegal` on the
+rule that the app id and the deep-link domain should agree. The Play listing was then created
+under `ph.qlegal.app`, and the first internal-test upload (1.0.1+3) was accepted there on
+2026-09-22, built with the existing `qlegalApplicationId` override so the code default did not
+move ahead of a ruling. **The tech lead has ruled for `ph.qlegal.app`**, so the default now
+matches the listing and no build needs the override.
+
+**What changed:** the Android `applicationId` default only. `namespace` and the Kotlin package
+stay `com.quanbyit.qlegal` (the manifest resolves `.MainActivity` against the namespace, not
+the application id), iOS `PRODUCT_BUNDLE_IDENTIFIER` stays `com.quanbyit.qlegal` because the
+ruling was about the Play listing and the iOS OAuth client is bound to that bundle id.
+
+**What this costs, and who owns it:** Google sign-in on Android needs an Android OAuth client
+registered for `ph.qlegal.app` plus each signing certificate's SHA-1 (the upload key and every
+developer's debug key). Until that exists, Google sign-in fails on every Android build, store
+or local. `WN-164`'s deep-link argument is not answered by this note: App Links for
+`ph.qlegal.app` will need `assetlinks.json` served on whichever domain `WN-029` settles.
+
+**This id is now permanent.** Play has accepted an upload under it.
