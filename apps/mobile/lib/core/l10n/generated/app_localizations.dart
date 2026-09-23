@@ -4446,10 +4446,10 @@ abstract class AppL10n {
   /// **'That did not send. Check your connection and try again — your words are still here.'**
   String get supChatFailed;
 
-  /// WIR-19 — an empty support roster is a real state, and the hotline is the channel that still works (SF-26).
+  /// WIR-19 — an empty support roster is a real state. Points to Leave a message, the channel that always works (SF-26); the hotline is not configured in any build.
   ///
   /// In en, this message translates to:
-  /// **'Nobody is on chat right now. Please ring us instead.'**
+  /// **'Nobody is on chat right now. Leave us a message and we\'ll get back to you.'**
   String get supChatUnavailable;
 
   /// WIR-19 — labels a platform note, so it is not read as something a person typed.
@@ -6342,23 +6342,11 @@ abstract class AppL10n {
   /// **'Consents, my data, delete account'**
   String get setPrivacySubtitle;
 
-  /// SET-1 / FR-SET-05 — the legal documents row.
-  ///
-  /// In en, this message translates to:
-  /// **'Terms and Privacy Notice'**
-  String get setLegal;
-
   /// FR-AU-05 / SEC-05 — the purge reports a partial failure. Says what is true (signed out) and what is not (fully cleared), and why it matters (WN-099).
   ///
   /// In en, this message translates to:
   /// **'You\'re signed out, but some information couldn\'t be removed from this device. Please get in touch if you\'re using a shared phone.'**
   String get setSignOutPartial;
-
-  /// SET-1 — the legal copy is the Client's (out of scope, Sec. 10.1). Says so and names the route that works, rather than showing an empty page or invented terms.
-  ///
-  /// In en, this message translates to:
-  /// **'The final wording is being prepared. Contact us and we\'ll send you a copy.'**
-  String get setLegalUnavailable;
 
   /// SET-1 / FR-SET-05 — the version and build, which support asks for first.
   ///

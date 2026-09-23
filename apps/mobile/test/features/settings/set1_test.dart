@@ -75,7 +75,6 @@ void main() {
       onLanguage: onLanguage ?? () {},
       onNotifications: onNotifications ?? () {},
       onPrivacy: onPrivacy ?? () {},
-      onLegal: () {},
       onContact: onContact ?? () {},
       onSignOut: onSignOut ?? () {},
       onVerifyIdentity: () {},
@@ -110,9 +109,10 @@ void main() {
       // Haptic and sound toggles — FND-3, SF-32.
       expect(find.text(l10n.setHaptics), findsOneWidget);
       expect(find.text(l10n.setSounds), findsOneWidget);
-      // Privacy, legal documents, version/build, Contact us.
+      // Privacy, version/build, Contact us. No legal-documents row until the Client's
+      // copy exists: it only ever showed "the final wording is being prepared".
       expect(find.text(l10n.setSectionPrivacy), findsWidgets);
-      expect(find.text(l10n.setLegal), findsOneWidget);
+      expect(find.text('Terms and Privacy Notice'), findsNothing);
       expect(find.text(l10n.setVersion('1.0.0', '42')), findsOneWidget);
       expect(find.text(l10n.setContact), findsOneWidget);
       expect(find.text(l10n.setSignOut), findsWidgets);
@@ -1049,7 +1049,6 @@ void main() {
             onLanguage: () {},
             onNotifications: () {},
             onPrivacy: () {},
-            onLegal: () {},
             onContact: () {},
             onSignOut: () {},
             onVerifyIdentity: () {},

@@ -42,7 +42,6 @@ void main() {
       onLanguage: () {},
       onNotifications: () {},
       onPrivacy: () {},
-      onLegal: () {},
       onContact: () {},
       onSignOut: () {},
       onVerifyIdentity: () {},
@@ -53,21 +52,24 @@ void main() {
     ),
   );
 
-  group('QA-SET-1 — AC5: the verify-identity entry appears only when it is needed', () {
-    /// The unverified capture already existed; this is its pair. Without both, "offered to
-    /// an unverified account" is evidenced and "not offered to a verified one" is not —
-    /// and an entry inviting a verified user to verify again is the more confusing of the
-    /// two failures.
-    testWidgets('a verified account, at 100 / 150 / 200 %', (
-      WidgetTester tester,
-    ) async {
-      await SnapshotHarness.verify(
-        tester,
-        name: 'set-1/settings-verified',
-        builder: (BuildContext context) => settings(isVerified: true),
-      );
-    });
-  });
+  group(
+    'QA-SET-1 — AC5: the verify-identity entry appears only when it is needed',
+    () {
+      /// The unverified capture already existed; this is its pair. Without both, "offered to
+      /// an unverified account" is evidenced and "not offered to a verified one" is not —
+      /// and an entry inviting a verified user to verify again is the more confusing of the
+      /// two failures.
+      testWidgets('a verified account, at 100 / 150 / 200 %', (
+        WidgetTester tester,
+      ) async {
+        await SnapshotHarness.verify(
+          tester,
+          name: 'set-1/settings-verified',
+          builder: (BuildContext context) => settings(isVerified: true),
+        );
+      });
+    },
+  );
 
   group('QA-SET-1 — AC5: version and build, which sit below the fold', () {
     /// **Scrolled, because the capture is now the phone's viewport.** The criterion asks
@@ -117,7 +119,9 @@ void main() {
   });
 
   group('QA-SET-1 — AC1: the screens behind the persisted controls', () {
-    testWidgets('appearance, at 100 / 150 / 200 %', (WidgetTester tester) async {
+    testWidgets('appearance, at 100 / 150 / 200 %', (
+      WidgetTester tester,
+    ) async {
       await SnapshotHarness.verify(
         tester,
         name: 'set-1/appearance',

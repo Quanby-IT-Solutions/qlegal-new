@@ -2928,8 +2928,8 @@
   "supChatFailed": "That did not send. Check your connection and try again — your words are still here.",
   "@supChatFailed": { "description": "WIR-19 — says the text was not lost, which is the first thing anyone wants to know." },
 
-  "supChatUnavailable": "Nobody is on chat right now. Please ring us instead.",
-  "@supChatUnavailable": { "description": "WIR-19 — an empty support roster is a real state, and the hotline is the channel that still works (SF-26)." },
+  "supChatUnavailable": "Nobody is on chat right now. Leave us a message and we'll get back to you.",
+  "@supChatUnavailable": { "description": "WIR-19 — an empty support roster is a real state. Points to Leave a message, the channel that always works (SF-26); the hotline is not configured in any build." },
 
   "supChatNoteFrom": "Note",
   "@supChatNoteFrom": { "description": "WIR-19 — labels a platform note, so it is not read as something a person typed." },
@@ -3944,14 +3944,10 @@
   "setPrivacySubtitle": "Consents, my data, delete account",
   "@setPrivacySubtitle": { "description": "SET-1 / FR-SET-04 — verbatim from the proposed design." },
 
-  "setLegal": "Terms and Privacy Notice",
-  "@setLegal": { "description": "SET-1 / FR-SET-05 — the legal documents row." },
 
   "setSignOutPartial": "You're signed out, but some information couldn't be removed from this device. Please get in touch if you're using a shared phone.",
   "@setSignOutPartial": { "description": "FR-AU-05 / SEC-05 — the purge reports a partial failure. Says what is true (signed out) and what is not (fully cleared), and why it matters (WN-099)." },
 
-  "setLegalUnavailable": "The final wording is being prepared. Contact us and we'll send you a copy.",
-  "@setLegalUnavailable": { "description": "SET-1 — the legal copy is the Client's (out of scope, Sec. 10.1). Says so and names the route that works, rather than showing an empty page or invented terms." },
 
   "setVersion": "Version {version} ({build})",
   "@setVersion": {

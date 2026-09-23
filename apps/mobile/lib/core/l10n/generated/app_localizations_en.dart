@@ -2607,7 +2607,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get supChatUnavailable =>
-      'Nobody is on chat right now. Please ring us instead.';
+      'Nobody is on chat right now. Leave us a message and we\'ll get back to you.';
 
   @override
   String get supChatNoteFrom => 'Note';
@@ -3731,15 +3731,8 @@ class AppL10nEn extends AppL10n {
   String get setPrivacySubtitle => 'Consents, my data, delete account';
 
   @override
-  String get setLegal => 'Terms and Privacy Notice';
-
-  @override
   String get setSignOutPartial =>
       'You\'re signed out, but some information couldn\'t be removed from this device. Please get in touch if you\'re using a shared phone.';
-
-  @override
-  String get setLegalUnavailable =>
-      'The final wording is being prepared. Contact us and we\'ll send you a copy.';
 
   @override
   String setVersion(String version, String build) {
@@ -6987,7 +6980,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get supChatUnavailable =>
-      '«Ñôbôðÿ îš ôñ çĥáţ řîğĥţ ñôŵ. Pļéášé řîñğ ûš îñšţéáð. ng ang mga sa ay at ito»';
+      '«Ñôbôðÿ îš ôñ çĥáţ řîğĥţ ñôŵ. Ļéávé ûš á méššáğé áñð ŵé\'ļļ ğéţ báçķ ţô ÿôû. ng ang mga sa ay at ito para ng»';
 
   @override
   String get supChatNoteFrom => '«Ñôţé ng»';
@@ -8151,15 +8144,8 @@ class AppL10nEnXa extends AppL10nEn {
       '«Çôñšéñţš, mÿ ðáţá, ðéļéţé áççôûñţ ng ang mga sa»';
 
   @override
-  String get setLegal => '«Ţéřmš áñð Přîváçÿ Ñôţîçé ng ang mga»';
-
-  @override
   String get setSignOutPartial =>
       '«Ÿôû\'řé šîğñéð ôûţ, bûţ šômé îñfôřmáţîôñ çôûļðñ\'ţ bé řémôvéð fřôm ţĥîš ðévîçé. Pļéášé ğéţ îñ ţôûçĥ îf ÿôû\'řé ûšîñğ á šĥářéð pĥôñé. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
-
-  @override
-  String get setLegalUnavailable =>
-      '«Ţĥé fîñáļ ŵôřðîñğ îš béîñğ přépářéð. Çôñţáçţ ûš áñð ŵé\'ļļ šéñð ÿôû á çôpÿ. ng ang mga sa ay at ito para ng»';
 
   @override
   String setVersion(String version, String build) {

@@ -173,7 +173,6 @@ class SettingsRoute extends ConsumerWidget {
       onLanguage: onLanguage,
       onNotifications: onNotifications,
       onPrivacy: onPrivacy,
-      onLegal: () => _showLegalUnavailable(context),
       onContact: onContact,
       onVerifyIdentity: onVerifyIdentity,
       hapticEnabled: ref.watch(hapticEnabledProvider),
@@ -199,12 +198,6 @@ class SettingsRoute extends ConsumerWidget {
   /// The legal copy is the Client's (Sec. 10.1, out of scope). Rather than an empty page
   /// or invented terms, the app says the wording is being prepared and names the channel
   /// that can supply it today.
-  void _showLegalUnavailable(BuildContext context) {
-    final AppL10n l10n = context.l10n;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(l10n.setLegalUnavailable)));
-  }
 }
 
 /// Language selection, wired (FR-SET-02).

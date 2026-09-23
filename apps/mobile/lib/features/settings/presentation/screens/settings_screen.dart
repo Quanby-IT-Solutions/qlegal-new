@@ -25,7 +25,6 @@ class SettingsScreen extends StatelessWidget {
     required this.onLanguage,
     required this.onNotifications,
     required this.onPrivacy,
-    required this.onLegal,
     required this.onContact,
     required this.onSignOut,
     required this.onVerifyIdentity,
@@ -60,7 +59,6 @@ class SettingsScreen extends StatelessWidget {
   final VoidCallback onLanguage;
   final VoidCallback onNotifications;
   final VoidCallback onPrivacy;
-  final VoidCallback onLegal;
   final VoidCallback onContact;
   final VoidCallback onSignOut;
   final VoidCallback onVerifyIdentity;
@@ -192,12 +190,8 @@ class SettingsScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.md),
 
                   _SectionHeading(l10n.setSectionAbout),
-                  _NavigationRow(
-                    icon: Icons.gavel_outlined,
-                    title: l10n.setLegal,
-                    onTap: onLegal,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
+                  // No "Terms and Privacy Notice" row until the Client's legal copy exists
+                  // (Sec. 10.1): it only ever showed "the final wording is being prepared".
                   _NavigationRow(
                     icon: Icons.support_agent_outlined,
                     title: l10n.setContact,
