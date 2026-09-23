@@ -190,14 +190,19 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       );
     }
 
+    // WIR-19 — drawn only when somebody is there. Absent while the roster loads: a card
+    // that appears a second late is better than one that opens onto nobody.
+    final bool isChatAvailable =
+        ref.watch(supportPeersProvider).value?.isNotEmpty ?? false;
+
     final ({String title, String body})? open = _open;
     if (open != null) {
       return HelpTopicScreen(
         title: open.title,
         body: open.body,
         isOffline: isOffline,
-        onChat: chat,
-        onCall: dial,
+        onChat: isChatAvailable ? chat : null,
+        onCall: contact.isConfigured ? dial : null,
         onBack: () => setState(() => _open = null),
       );
     }
@@ -205,10 +210,7 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
     return HelpScreen(
       contact: contact,
       isOffline: isOffline,
-      // WIR-19 — drawn only when somebody is there. Absent while the roster loads: a card
-      // that appears a second late is better than one that opens onto nobody.
-      isChatAvailable:
-          ref.watch(supportPeersProvider).value?.isNotEmpty ?? false,
+      isChatAvailable: isChatAvailable,
       onChat: chat,
       onCall: dial,
       onRefresher: widget.onRefresher,

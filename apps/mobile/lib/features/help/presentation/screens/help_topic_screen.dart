@@ -22,8 +22,13 @@ class HelpTopicScreen extends StatelessWidget {
 
   final String title;
   final String body;
-  final VoidCallback onChat;
-  final VoidCallback onCall;
+
+  /// Null when nobody is on chat; the button is then not drawn, the same rule as the
+  /// Help screen's chat card (`WIR-19`).
+  final VoidCallback? onChat;
+
+  /// Null when no hotline is configured; the button is then not drawn.
+  final VoidCallback? onCall;
   final VoidCallback onBack;
   final bool isOffline;
 
@@ -60,30 +65,35 @@ class HelpTopicScreen extends StatelessWidget {
                   // FR-SUP-04 — "escalation to chat/call one tap away". On the answer
                   // screen, not only on the list: the moment a person decides the written
                   // answer is not enough is the moment they are reading it.
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.helpStillStuck,
-                      style: theme.textTheme.titleMedium,
+                  if (onChat != null || onCall != null) ...<Widget>[
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        l10n.helpStillStuck,
+                        style: theme.textTheme.titleMedium,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  QButton.primary(
-                    label: l10n.helpChat,
-                    icon: Icons.chat_bubble_outline,
-                    // Chat needs a connection; calling does not. Disabling with a reason
-                    // beats a control that opens a chat which can never connect (SF-08).
-                    onPressed: isOffline ? null : onChat,
-                    disabledReason: isOffline ? l10n.helpOfflineNotice : null,
-                    analyticsAction: 'help_escalate_chat',
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  QButton.secondary(
-                    label: l10n.helpCall,
-                    icon: Icons.call_outlined,
-                    onPressed: onCall,
-                    analyticsAction: 'help_escalate_call',
-                  ),
+                    const SizedBox(height: AppSpacing.xs),
+                  ],
+                  if (onChat != null) ...<Widget>[
+                    QButton.primary(
+                      label: l10n.helpChat,
+                      icon: Icons.chat_bubble_outline,
+                      // Chat needs a connection; calling does not. Disabling with a reason
+                      // beats a control that opens a chat which can never connect (SF-08).
+                      onPressed: isOffline ? null : onChat,
+                      disabledReason: isOffline ? l10n.helpOfflineNotice : null,
+                      analyticsAction: 'help_escalate_chat',
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                  ],
+                  if (onCall != null)
+                    QButton.secondary(
+                      label: l10n.helpCall,
+                      icon: Icons.call_outlined,
+                      onPressed: onCall,
+                      analyticsAction: 'help_escalate_call',
+                    ),
                   const SizedBox(height: AppSpacing.xl),
                 ],
               ),

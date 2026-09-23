@@ -111,33 +111,40 @@ class HelpScreen extends StatelessWidget {
                   // `IntrinsicHeight` so the two cards match: `stretch` alone asks for
                   // infinite height inside a scroll view, and letting them size themselves
                   // leaves the hero card visibly shorter than the one beside it.
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        if (isChatAvailable) ...<Widget>[
-                          Expanded(
-                            child: _ContactCard(
-                              icon: Icons.chat_bubble_outline,
-                              title: l10n.helpChat,
-                              subtitle: l10n.helpChatSubtitle,
-                              onTap: onChat,
+                  //
+                  // Each card only when it goes somewhere: chat when somebody is there, call
+                  // when a hotline is configured. A "Call us" card with no number did
+                  // nothing on tap and showed a blank subtitle.
+                  if (isChatAvailable || contact.isConfigured) ...<Widget>[
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          if (isChatAvailable)
+                            Expanded(
+                              child: _ContactCard(
+                                icon: Icons.chat_bubble_outline,
+                                title: l10n.helpChat,
+                                subtitle: l10n.helpChatSubtitle,
+                                onTap: onChat,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
+                          if (isChatAvailable && contact.isConfigured)
+                            const SizedBox(width: AppSpacing.xs),
+                          if (contact.isConfigured)
+                            Expanded(
+                              child: _ContactCard(
+                                icon: Icons.call_outlined,
+                                title: l10n.helpCall,
+                                subtitle: contact.hotline,
+                                onTap: onCall,
+                              ),
+                            ),
                         ],
-                        Expanded(
-                          child: _ContactCard(
-                            icon: Icons.call_outlined,
-                            title: l10n.helpCall,
-                            subtitle: contact.hotline,
-                            onTap: onCall,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
 
                   // FR-SUP-04 — the help for the screen the user just left, above the
                   // general questions. Someone who tapped help from the liveness step wants
