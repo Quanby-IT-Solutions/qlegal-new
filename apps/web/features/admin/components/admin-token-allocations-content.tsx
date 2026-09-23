@@ -3,8 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { AdminDoconchainSubOrg } from "@repo/contracts"
-import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
+import { TOKEN_PHP_PER_TOKEN, type AdminDoconchainSubOrg } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -172,8 +171,8 @@ export function AdminTokenAllocationsContent() {
 								<p className="text-destructive text-sm">Could not load firms</p>
 							) : firmOrgs.length === 0 ? (
 								<p className="text-muted-foreground text-sm">
-									No firms found. Create one under ENP Onboarding first, then return here to
-									credit Qredits.
+									No firms found. Create one under ENP Onboarding first, then return here to credit
+									Qredits.
 								</p>
 							) : (
 								<Select
@@ -183,9 +182,7 @@ export function AdminTokenAllocationsContent() {
 									}}
 								>
 									<SelectTrigger id="credit-firm" className="w-full">
-										<SelectValue>
-											{selectedFirm?.name ?? "Select firm"}
-										</SelectValue>
+										<SelectValue>{selectedFirm?.name ?? "Select firm"}</SelectValue>
 									</SelectTrigger>
 									<SelectContent>
 										{firmOrgs.map(org => (
