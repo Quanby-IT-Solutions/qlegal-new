@@ -5,6 +5,7 @@ import {
 	CLIENT_CANCEL_REASON_OPTIONS,
 	CLIENT_NO_SHOW_CANCEL_REASON,
 	ENP_CANCEL_REASON_OPTIONS,
+	ENP_NO_SHOW_CANCEL_REASON,
 	labelForCancelReasonCode,
 	normalizeAppointmentCancelReasonCode,
 	resolveAppointmentCancelReason,
@@ -15,6 +16,21 @@ describe("CLIENT_NO_SHOW_CANCEL_REASON", () => {
 	it("is a distinct system no-show decline reason", () => {
 		expect(CLIENT_NO_SHOW_CANCEL_REASON).toContain("no-show")
 		expect(CLIENT_NO_SHOW_CANCEL_REASON).not.toBe("client_unresponsive")
+	})
+})
+
+describe("ENP_NO_SHOW_CANCEL_REASON", () => {
+	it("is a distinct system notary no-show decline reason", () => {
+		expect(ENP_NO_SHOW_CANCEL_REASON).toContain("no-show")
+		expect(ENP_NO_SHOW_CANCEL_REASON).not.toBe("enp_unresponsive")
+	})
+})
+
+describe("normalizeAppointmentCancelReasonCode enp_unresponsive", () => {
+	it("keeps enp_unresponsive on client cancel options", () => {
+		expect(
+			normalizeAppointmentCancelReasonCode("enp_unresponsive", CLIENT_CANCEL_REASON_OPTIONS)
+		).toBe("enp_unresponsive")
 	})
 })
 
