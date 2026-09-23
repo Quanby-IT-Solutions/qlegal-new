@@ -67,82 +67,95 @@ class OffersScreen extends StatelessWidget {
           bottom: false,
           child: QRefreshable(
             onRefresh: onRefresh ?? () async {},
-            child: SingleChildScrollView(
+            // A `ListView`, never a `SingleChildScrollView` — see `QRefreshable`'s doc
+            // comment for why (`WN-183` follow-up, the iOS refresh-jitter fix).
+            child: ListView(
               // Always scrollable, or a short list cannot be pulled to refresh — and this
               // screen's content is a race with other clients, so refreshing matters.
               physics: const AlwaysScrollableScrollPhysics(),
               padding: AppLayout.pagePadding,
-              child: QReadableWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    QBackControl(label: l10n.commonBack, onPressed: onBack),
-                    const SizedBox(height: AppSpacing.md),
-
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        l10n.reqOffersTitle,
-                        style: theme.textTheme.headlineMedium,
-                      ),
-                    ),
-
-                    if (offers.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        l10n.reqOffersSubtitle(offers.length),
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-
-                    // The refusal goes above the cards, because it is about the list the
-                    // user is looking at and they should read it before tapping again.
-                    if (errorMessage case final String message) ...<Widget>[
+              // See `QRefreshable.unboundedCacheExtent` — without it a control below the
+              // fold can drop out of the semantics tree (SF-03).
+              scrollCacheExtent: QRefreshable.unboundedCacheExtent,
+              // One opaque page child, not an itemised list — see `QRefreshable`'s doc
+              // comment for what leaving indexing on does to the semantics tree.
+              addSemanticIndexes: false,
+              children: <Widget>[
+                QReadableWidth(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      QBackControl(label: l10n.commonBack, onPressed: onBack),
                       const SizedBox(height: AppSpacing.md),
-                      QCard(
-                        tone: QCardTone.tinted,
+
+                      Semantics(
+                        header: true,
                         child: Text(
-                          message,
-                          style: theme.textTheme.bodyMedium,
+                          l10n.reqOffersTitle,
+                          style: theme.textTheme.headlineMedium,
                         ),
                       ),
-                    ],
 
-                    const SizedBox(height: AppSpacing.md),
-
-                    if (offers.isEmpty)
-                      _Empty()
-                    else
-                      for (final MarketplaceOffer offer in offers) ...<Widget>[
-                        _OfferCard(
-                          offer: offer,
-                          isChoosing: offer.id == choosingOfferId,
-                          // SF-08 — every other card says why it cannot be used while one
-                          // assignment is in flight, rather than failing on a second tap.
-                          disabledReason: _isChoosing && offer.id != choosingOfferId
-                              ? l10n.reqOffersChoosing
-                              : null,
-                          onChoose: () => onChoose(offer),
+                      if (offers.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          l10n.reqOffersSubtitle(offers.length),
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                        const SizedBox(height: AppSpacing.sm),
                       ],
 
-                    // The deadline last: it qualifies the whole list, and a user who has
-                    // already chosen never needs it.
-                    if (board.closesAt case final DateTime closes) ...<Widget>[
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        l10n.reqOffersClosesAt(PhFormats.date(closes)),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                      // The refusal goes above the cards, because it is about the list the
+                      // user is looking at and they should read it before tapping again.
+                      if (errorMessage case final String message) ...<Widget>[
+                        const SizedBox(height: AppSpacing.md),
+                        QCard(
+                          tone: QCardTone.tinted,
+                          child: Text(
+                            message,
+                            style: theme.textTheme.bodyMedium,
+                          ),
                         ),
-                      ),
+                      ],
+
+                      const SizedBox(height: AppSpacing.md),
+
+                      if (offers.isEmpty)
+                        _Empty()
+                      else
+                        for (final MarketplaceOffer offer
+                            in offers) ...<Widget>[
+                          _OfferCard(
+                            offer: offer,
+                            isChoosing: offer.id == choosingOfferId,
+                            // SF-08 — every other card says why it cannot be used while one
+                            // assignment is in flight, rather than failing on a second tap.
+                            disabledReason:
+                                _isChoosing && offer.id != choosingOfferId
+                                ? l10n.reqOffersChoosing
+                                : null,
+                            onChoose: () => onChoose(offer),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                        ],
+
+                      // The deadline last: it qualifies the whole list, and a user who has
+                      // already chosen never needs it.
+                      if (board.closesAt
+                          case final DateTime closes) ...<Widget>[
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          l10n.reqOffersClosesAt(PhFormats.date(closes)),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),

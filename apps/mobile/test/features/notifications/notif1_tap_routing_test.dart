@@ -14,6 +14,7 @@ import 'package:mobile/features/notifications/domain/app_notification.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_screen.dart';
 
+import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
 
 /// QA-NOTIF-1 AC4 — a tapped notification reaches its screen (FR-NOT-03, AC-F-05).
@@ -137,7 +138,8 @@ void main() {
       expect(
         outcome.redirect,
         isNull,
-        reason: 'returning the current location is a redirect go_router reads as a loop',
+        reason:
+            'returning the current location is a redirect go_router reads as a loop',
       );
     });
   });
@@ -175,19 +177,22 @@ void main() {
       expect(pending.peek()?.state, PushDeliveryState.foreground);
     });
 
-    test('an unresolvable route parks the notification centre, not nothing', () async {
-      final PendingDeepLink pending = await parked(
-        _TapPresenter(launchTap: 'n-1|a_route_that_does_not_exist'),
-      );
+    test(
+      'an unresolvable route parks the notification centre, not nothing',
+      () async {
+        final PendingDeepLink pending = await parked(
+          _TapPresenter(launchTap: 'n-1|a_route_that_does_not_exist'),
+        );
 
-      expect(
-        pending.peek()?.path,
-        AppRoutes.notifications,
-        reason:
-            'the user tapped a banner to find out what happened, and the centre is the '
-            'list of what happened — a tap that goes nowhere is the dead end SF-26 bans',
-      );
-    });
+        expect(
+          pending.peek()?.path,
+          AppRoutes.notifications,
+          reason:
+              'the user tapped a banner to find out what happened, and the centre is the '
+              'list of what happened — a tap that goes nowhere is the dead end SF-26 bans',
+        );
+      },
+    );
 
     test('the launch tap is claimed once', () async {
       final _TapPresenter presenter = _TapPresenter(launchTap: 'n-1|documents');
@@ -197,7 +202,8 @@ void main() {
       expect(
         await presenter.takeLaunchTap(),
         isNull,
-        reason: 'a second reader would re-navigate a user who has since moved on',
+        reason:
+            'a second reader would re-navigate a user who has since moved on',
       );
     });
   });
@@ -231,6 +237,11 @@ void _captures() {
       await SnapshotHarness.verify(
         tester,
         name: 'not-1/pre-prompt-english',
+        // The screen carries its own Material/SafeArea/QRefreshable chrome (a `ListView`
+        // since the iOS refresh-jitter fix), which a sliver viewport cannot nest inside
+        // the default `PumpChrome.component`'s `SingleChildScrollView` — "Vertical
+        // viewport was given unbounded height."
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => NotificationCentreScreen(
           inbox: NotificationInbox.empty,
           now: now,
@@ -248,6 +259,7 @@ void _captures() {
       await SnapshotHarness.verify(
         tester,
         name: 'not-1/empty',
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => NotificationCentreScreen(
           inbox: NotificationInbox.empty,
           now: now,
@@ -263,6 +275,7 @@ void _captures() {
       await SnapshotHarness.verify(
         tester,
         name: 'not-1/all-read',
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => NotificationCentreScreen(
           inbox: NotificationInbox(<AppNotification>[
             note(id: 'a', isRead: true),

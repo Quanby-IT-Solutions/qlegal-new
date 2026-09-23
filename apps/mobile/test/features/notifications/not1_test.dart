@@ -15,6 +15,7 @@ import 'package:mobile/features/notifications/presentation/screens/notification_
 import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
+import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
 
 /// NOT-1 — FR-NOT-01..06, SEC-10, SF-15, INT-08, AC-F-05.
@@ -990,6 +991,11 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'not-1/notification-centre',
+        // The screen carries its own Material/SafeArea/QRefreshable chrome (a `ListView`
+        // since the iOS refresh-jitter fix), which a sliver viewport cannot nest inside
+        // the default `PumpChrome.component`'s `SingleChildScrollView` — "Vertical
+        // viewport was given unbounded height."
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => NotificationCentreScreen(
           inbox: NotificationInbox(<AppNotification>[
             note(id: 'a'),
@@ -1022,6 +1028,7 @@ void main() {
       await SnapshotHarness.verifyPseudoLocalised(
         tester,
         name: 'not-1/pre-prompt',
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => NotificationCentreScreen(
           inbox: NotificationInbox.empty,
           now: now,

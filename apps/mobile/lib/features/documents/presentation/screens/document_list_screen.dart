@@ -124,187 +124,198 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
           bottom: false,
           child: QRefreshable(
             onRefresh: widget.onRefresh ?? () async {},
-            child: SingleChildScrollView(
+            // A `ListView`, never a `SingleChildScrollView` — see `QRefreshable`'s doc
+            // comment for why (`WN-183` follow-up, the iOS refresh-jitter fix).
+            child: ListView(
               // Always scrollable, or a list shorter than the viewport cannot be pulled and
               // the gesture silently does nothing.
               physics: const AlwaysScrollableScrollPhysics(),
               padding: AppLayout.pagePadding,
-              // DES-22 on a tablet (`WN-242`): a list of documents 1366 points wide puts
-              // the title at one edge and the status at the other.
-              child: QReadableWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    // The header the reference sheet draws: the mark, the bell and the
-                    // avatar. Drawn only where the route supplied somewhere for them to go.
-                    if (widget.onOpenNotifications != null ||
-                        widget.onOpenProfile != null) ...<Widget>[
-                      _ScreenHeader(
-                        onOpenNotifications: widget.onOpenNotifications,
-                        unread: widget.unreadNotifications,
-                        onOpenProfile: widget.onOpenProfile,
-                        initials: widget.initials,
+              // See `QRefreshable.unboundedCacheExtent` — without it a control below the
+              // fold can drop out of the semantics tree (SF-03).
+              scrollCacheExtent: QRefreshable.unboundedCacheExtent,
+              // One opaque page child, not an itemised list — see `QRefreshable`'s doc
+              // comment for what leaving indexing on does to the semantics tree.
+              addSemanticIndexes: false,
+              children: <Widget>[
+                // DES-22 on a tablet (`WN-242`): a list of documents 1366 points wide puts
+                // the title at one edge and the status at the other.
+                QReadableWidth(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      // The header the reference sheet draws: the mark, the bell and the
+                      // avatar. Drawn only where the route supplied somewhere for them to go.
+                      if (widget.onOpenNotifications != null ||
+                          widget.onOpenProfile != null) ...<Widget>[
+                        _ScreenHeader(
+                          onOpenNotifications: widget.onOpenNotifications,
+                          unread: widget.unreadNotifications,
+                          onOpenProfile: widget.onOpenProfile,
+                          initials: widget.initials,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      // **Title, its sentence, and Qee beside them.** The three are one
+                      // block: he holds the document the words are about, so splitting them
+                      // across the column would leave him illustrating whatever came next.
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    l10n.docListTitle,
+                                    style: theme.textTheme.headlineLarge,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  l10n.docListSubtitle,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          const QMascotSlot(
+                            pose: QeePose.holdingId,
+                            height: AppSizing.illustrationMd,
+                            semantics: QImageSemantics.decorative(),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: AppSpacing.md),
-                    ],
 
-                    // **Title, its sentence, and Qee beside them.** The three are one
-                    // block: he holds the document the words are about, so splitting them
-                    // across the column would leave him illustrating whatever came next.
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Semantics(
-                                header: true,
-                                child: Text(
-                                  l10n.docListTitle,
-                                  style: theme.textTheme.headlineLarge,
-                                ),
+                      // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
+                      // is read before the rows it qualifies rather than after them.
+                      if (widget.list.isStale) ...<Widget>[
+                        QStaleNotice(
+                          retrievedAt: widget.list.retrievedAt,
+                          now: widget.now ?? DateTime.now(),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      if (!widget.list.isEmpty) ...<Widget>[
+                        Row(
+                          // **End, not start.** `QTextField` sets its label above the input,
+                          // so aligning the tops put the filter control level with the word
+                          // "Search" and floating above the box it belongs beside. Aligning
+                          // the bottoms lands it on the field itself, which is where the
+                          // reference sheet draws it.
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: <Widget>[
+                            Expanded(
+                              child: QTextField(
+                                label: l10n.docListSearchHint,
+                                controller: _search,
+                                keyboardType: TextInputType.text,
+                                autocorrect: false,
                               ),
-                              const SizedBox(height: AppSpacing.xs),
-                              Text(
-                                l10n.docListSubtitle,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            // The filter control only where there is more than one pile to
+                            // choose between — see the chip row's own note.
+                            if (counts.length > 1) ...<Widget>[
+                              const SizedBox(width: AppSpacing.sm),
+                              _FilterToggle(
+                                isOpen: _filtersOpen,
+                                isActive: filter != null,
+                                onPressed: () => setState(
+                                  () => _filtersOpen = !_filtersOpen,
                                 ),
                               ),
                             ],
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        const QMascotSlot(
-                          pose: QeePose.holdingId,
-                          height: AppSizing.illustrationMd,
-                          semantics: QImageSemantics.decorative(),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
-                    // is read before the rows it qualifies rather than after them.
-                    if (widget.list.isStale) ...<Widget>[
-                      QStaleNotice(
-                        retrievedAt: widget.list.retrievedAt,
-                        now: widget.now ?? DateTime.now(),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-
-                    if (!widget.list.isEmpty) ...<Widget>[
-                      Row(
-                        // **End, not start.** `QTextField` sets its label above the input,
-                        // so aligning the tops put the filter control level with the word
-                        // "Search" and floating above the box it belongs beside. Aligning
-                        // the bottoms lands it on the field itself, which is where the
-                        // reference sheet draws it.
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: <Widget>[
-                          Expanded(
-                            child: QTextField(
-                              label: l10n.docListSearchHint,
-                              controller: _search,
-                              keyboardType: TextInputType.text,
-                              autocorrect: false,
-                            ),
-                          ),
-                          // The filter control only where there is more than one pile to
-                          // choose between — see the chip row's own note.
-                          if (counts.length > 1) ...<Widget>[
-                            const SizedBox(width: AppSpacing.sm),
-                            _FilterToggle(
-                              isOpen: _filtersOpen,
-                              isActive: filter != null,
-                              onPressed: () =>
-                                  setState(() => _filtersOpen = !_filtersOpen),
-                            ),
                           ],
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                    ],
-
-                    // **The status filter, above the rows it narrows** (`WN-227`). The list
-                    // was one scroll through everything, so "which of mine is waiting on a
-                    // quote?" was answered by reading every row. Only statuses the user
-                    // actually has get a chip, and each carries its count, so the row doubles
-                    // as the summary the screen never had.
-                    //
-                    // Drawn only when there is more than one pile: a single chip beside
-                    // "All" is two controls that do the same thing.
-                    if (counts.length > 1 && _filtersOpen) ...<Widget>[
-                      _StatusFilterRow(
-                        counts: counts,
-                        selected: filter,
-                        total: searched.documents.length,
-                        onSelect: (PlainStatus? status) =>
-                            setState(() => _filter = status),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-
-                    if (widget.list.isEmpty)
-                      QGuidanceSlot(
-                        title: l10n.docListEmptyTitle,
-                        message: l10n.docListEmptyBody,
-                        tone: QCardTone.tinted,
-                        // Decorative: the title and body already say there is nothing here
-                        // and what will fill it. The picture repeats that, it does not add
-                        // to it — so announcing it would be noise (DES-11, SF-30).
-                        mascot: const QIllustration(
-                          QIllustrations.addDocument,
-                          height: AppSizing.illustrationSm,
-                          semantics: QImageSemantics.decorative(),
                         ),
-                      )
-                    else if (shown.isEmpty)
-                      // Not the same state as having no documents, and saying so matters: one
-                      // is "you have nothing", the other is "your search found nothing".
-                      QCard(
-                        tone: QCardTone.tinted,
-                        child: Text(
-                          l10n.docListNoMatches(query),
-                          style: theme.textTheme.bodyMedium,
+                        const SizedBox(height: AppSpacing.sm),
+                      ],
+
+                      // **The status filter, above the rows it narrows** (`WN-227`). The list
+                      // was one scroll through everything, so "which of mine is waiting on a
+                      // quote?" was answered by reading every row. Only statuses the user
+                      // actually has get a chip, and each carries its count, so the row doubles
+                      // as the summary the screen never had.
+                      //
+                      // Drawn only when there is more than one pile: a single chip beside
+                      // "All" is two controls that do the same thing.
+                      if (counts.length > 1 && _filtersOpen) ...<Widget>[
+                        _StatusFilterRow(
+                          counts: counts,
+                          selected: filter,
+                          total: searched.documents.length,
+                          onSelect: (PlainStatus? status) =>
+                              setState(() => _filter = status),
                         ),
-                      )
-                    else if (filter != null)
-                      // **No section headings under a filter.** The chip already names the
-                      // one status on screen, and "In Progress" over a list of cancelled
-                      // documents — which is where `isFinished` would put them — would
-                      // contradict it.
-                      _Section(
-                        documents: shown.documents,
-                        onOpen: widget.onOpen,
-                        onGetHelp: widget.onGetHelp,
-                      )
-                    else ...<Widget>[
-                      if (shown.inProgress.isNotEmpty)
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      if (widget.list.isEmpty)
+                        QGuidanceSlot(
+                          title: l10n.docListEmptyTitle,
+                          message: l10n.docListEmptyBody,
+                          tone: QCardTone.tinted,
+                          // Decorative: the title and body already say there is nothing here
+                          // and what will fill it. The picture repeats that, it does not add
+                          // to it — so announcing it would be noise (DES-11, SF-30).
+                          mascot: const QIllustration(
+                            QIllustrations.addDocument,
+                            height: AppSizing.illustrationSm,
+                            semantics: QImageSemantics.decorative(),
+                          ),
+                        )
+                      else if (shown.isEmpty)
+                        // Not the same state as having no documents, and saying so matters: one
+                        // is "you have nothing", the other is "your search found nothing".
+                        QCard(
+                          tone: QCardTone.tinted,
+                          child: Text(
+                            l10n.docListNoMatches(query),
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        )
+                      else if (filter != null)
+                        // **No section headings under a filter.** The chip already names the
+                        // one status on screen, and "In Progress" over a list of cancelled
+                        // documents — which is where `isFinished` would put them — would
+                        // contradict it.
                         _Section(
-                          title: l10n.docListSectionInProgress,
-                          detail: l10n.docListSectionInProgressDetail,
-                          tone: QStatusTone.pending,
-                          documents: shown.inProgress,
+                          documents: shown.documents,
                           onOpen: widget.onOpen,
                           onGetHelp: widget.onGetHelp,
-                        ),
-                      if (shown.completed.isNotEmpty)
-                        _Section(
-                          title: l10n.docListSectionCompleted,
-                          detail: l10n.docListSectionCompletedDetail,
-                          tone: QStatusTone.success,
-                          documents: shown.completed,
-                          onOpen: widget.onOpen,
-                          onGetHelp: widget.onGetHelp,
-                        ),
+                        )
+                      else ...<Widget>[
+                        if (shown.inProgress.isNotEmpty)
+                          _Section(
+                            title: l10n.docListSectionInProgress,
+                            detail: l10n.docListSectionInProgressDetail,
+                            tone: QStatusTone.pending,
+                            documents: shown.inProgress,
+                            onOpen: widget.onOpen,
+                            onGetHelp: widget.onGetHelp,
+                          ),
+                        if (shown.completed.isNotEmpty)
+                          _Section(
+                            title: l10n.docListSectionCompleted,
+                            detail: l10n.docListSectionCompletedDetail,
+                            tone: QStatusTone.success,
+                            documents: shown.completed,
+                            onOpen: widget.onOpen,
+                            onGetHelp: widget.onGetHelp,
+                          ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),

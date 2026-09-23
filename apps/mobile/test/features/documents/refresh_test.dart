@@ -44,11 +44,10 @@ void main() {
       );
       await tester.pump();
 
-      await tester.fling(
-        find.byType(SingleChildScrollView),
-        const Offset(0, 320),
-        1000,
-      );
+      // `ListView`, not `SingleChildScrollView` — the latter snapped a mid-drag iOS
+      // overscroll to 0 on every relayout, which is why `QRefreshable` now forbids it.
+      // See `QRefreshable`'s doc comment and `q_refreshable_test.dart`.
+      await tester.fling(find.byType(ListView), const Offset(0, 320), 1000);
       await tester.pumpAndSettle();
 
       expect(
@@ -79,11 +78,7 @@ void main() {
       );
       await tester.pump();
 
-      await tester.fling(
-        find.byType(SingleChildScrollView),
-        const Offset(0, 320),
-        1000,
-      );
+      await tester.fling(find.byType(ListView), const Offset(0, 320), 1000);
       await tester.pumpAndSettle();
       expect(refreshed, 1);
     });
