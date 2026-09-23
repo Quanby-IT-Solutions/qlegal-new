@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/support/support_context.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
@@ -90,7 +91,95 @@ class _FakeSupportMessages implements SupportMessages {
       const <SupportConversation>[];
 }
 
+/// `WN-269` — pressing "Chat with us" twice does not introduce you twice.
+class _PeerWithThread implements SupportMessages {
+  _PeerWithThread({this.existing});
+
+  final String? existing;
+  final List<String> opened = <String>[];
+  final List<String> sent = <String>[];
+
+  @override
+  Future<List<SupportPeer>> peers() async => <SupportPeer>[
+    SupportPeer(
+      id: 'peer-1',
+      name: 'Support',
+      existingConversationId: existing,
+    ),
+  ];
+
+  @override
+  Future<SupportConversation> open(String peerId) async {
+    opened.add(peerId);
+    return const SupportConversation(id: 'conv-new');
+  }
+
+  @override
+  Future<List<DirectMessage>> messages(String conversationId) async =>
+      const <DirectMessage>[];
+
+  @override
+  Future<DirectMessage> send(String conversationId, String body) async {
+    sent.add(body);
+    return DirectMessage(
+      id: 'm',
+      senderId: 'me',
+      senderName: 'You',
+      content: body,
+      sentAt: DateTime.utc(2026, 9, 23),
+    );
+  }
+
+  @override
+  Future<void> markRead(String conversationId) async {}
+
+  @override
+  Future<List<SupportConversation>> conversations() async =>
+      const <SupportConversation>[];
+
+  @override
+  Future<List<SupportConversation>> unread() async =>
+      const <SupportConversation>[];
+}
+
 void main() {
+  group(
+    '`WN-269` — the context note is a first line, not a running commentary',
+    () {
+      test(
+        'an existing thread is reopened without reintroducing the user',
+        () async {
+          final _PeerWithThread messages = _PeerWithThread(existing: 'conv-7');
+
+          final SupportConversation? opened = await PlatformSupportChat(
+            messages,
+          ).start(const SupportContext(routeName: 'help'));
+
+          expect(opened?.id, 'conv-7');
+          expect(
+            messages.sent,
+            isEmpty,
+            reason:
+                'pressing Chat three times filed three "Opened from…" lines',
+          );
+          expect(messages.opened, isEmpty, reason: 'nothing to create');
+        },
+      );
+
+      test('and a first conversation still gets its one note', () async {
+        final _PeerWithThread messages = _PeerWithThread();
+
+        final SupportConversation? opened = await PlatformSupportChat(
+          messages,
+        ).start(const SupportContext(routeName: 'help'));
+
+        expect(opened?.id, 'conv-new');
+        expect(messages.opened, <String>['peer-1']);
+        expect(messages.sent.single, startsWith('Opened from help'));
+      });
+    },
+  );
+
   late _FakeSupportMessages messages;
 
   setUp(() => messages = _FakeSupportMessages());

@@ -374,9 +374,21 @@ class PlatformSupportChat {
     if (available.isEmpty) return null;
 
     final SupportPeer peer = available.first;
-    final SupportConversation conversation = await _messages.open(peer.id);
 
+    // **An existing thread is reopened, not reintroduced** (`WN-269`). `open` gets *or
+    // creates*, and the note was posted every time — so pressing "Chat with us" three
+    // times filed three "Opened from …" lines into the same conversation, ahead of
+    // whatever the user actually wanted to say. The server already tells us whether a
+    // thread exists; the field was parsed and never read.
+    final String? existing = peer.existingConversationId?.trim();
+    if (existing != null && existing.isNotEmpty) {
+      return SupportConversation(id: existing);
+    }
+
+    final SupportConversation conversation = await _messages.open(peer.id);
     try {
+      // Once, on the conversation this call created. It is the agent's "where are you",
+      // and a first line — not a running commentary on every visit to the Help screen.
       await _messages.send(conversation.id, contextNote(context));
     } on Object {
       // The conversation is open and the user can type. Failing the whole thing because
@@ -494,5 +506,10 @@ const String messagesDeepLink = '/messages';
 /// the FAQ. Web has a Messages page and links to it; mobile now has the same, reached as
 /// a pushed route rather than a fifth tab, so Annex A-2's four-destination bar is
 /// untouched.
+/// The in-app route for one conversation. The same path a notification links to, so Help
+/// and the notification centre cannot open the same thread two different ways.
+String messagesConversationRoute(String conversationId) =>
+    helpConversationDeepLink(conversationId);
+
 String helpConversationDeepLink(String conversationId) =>
     '$messagesDeepLink?$conversationQueryKey=${Uri.encodeQueryComponent(conversationId)}';
