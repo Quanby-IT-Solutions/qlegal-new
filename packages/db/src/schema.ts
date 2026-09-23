@@ -3798,6 +3798,38 @@ export const documentReviewOffers = createTable(
 	]
 )
 
+/**
+ * One-approval-per-ENP history for open-pool uploads.
+ * After an ENP approves (claims) a request, they cannot approve it again if the
+ * client/ENP cancels and the upload returns to the open pool.
+ */
+export const documentReviewEnpApprovals = createTable(
+	"document_review_enp_approvals",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		reviewRequestId: t
+			.text("review_request_id")
+			.notNull()
+			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		approvedAt: t.timestamp("approved_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("document_review_enp_approvals_review_enp_uidx").on(
+			t.reviewRequestId,
+			t.enpUserId
+		),
+		index("document_review_enp_approvals_enp_user_id_idx").on(t.enpUserId),
+		index("document_review_enp_approvals_review_request_id_idx").on(t.reviewRequestId),
+	]
+)
+
 export const documentReviewRequestFiles = createTable(
 	"document_review_request_files",
 	t => ({
@@ -4859,6 +4891,7 @@ export const relations = defineRelations(
 		appointmentDocuments,
 		documentReviewRequests,
 		documentReviewOffers,
+		documentReviewEnpApprovals,
 		documentReviewRequestFiles,
 		enpCommissionApplications,
 		enpCommissionApplicationDocuments,
@@ -5805,6 +5838,7 @@ export const relations = defineRelations(
 			}),
 			files: r.many.documentReviewRequestFiles(),
 			offers: r.many.documentReviewOffers(),
+			enpApprovals: r.many.documentReviewEnpApprovals(),
 		},
 		documentReviewOffers: {
 			reviewRequest: r.one.documentReviewRequests({
@@ -5813,6 +5847,16 @@ export const relations = defineRelations(
 			}),
 			enp: r.one.users({
 				from: r.documentReviewOffers.enpUserId,
+				to: r.users.id,
+			}),
+		},
+		documentReviewEnpApprovals: {
+			reviewRequest: r.one.documentReviewRequests({
+				from: r.documentReviewEnpApprovals.reviewRequestId,
+				to: r.documentReviewRequests.id,
+			}),
+			enp: r.one.users({
+				from: r.documentReviewEnpApprovals.enpUserId,
 				to: r.users.id,
 			}),
 		},
@@ -6204,6 +6248,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		appointmentDocuments,
 		documentReviewRequests,
 		documentReviewOffers,
+		documentReviewEnpApprovals,
 		documentReviewRequestFiles,
 		enpCommissionApplications,
 		enpCommissionApplicationDocuments,
