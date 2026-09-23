@@ -123,13 +123,9 @@ class CompletionRoute extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => CompletionScreen(
     onViewDocument: onViewDocument,
     onBackToHome: onBackToHome,
-    // Both report themselves unavailable rather than failing on tap. A control that
-    // accepts a tap and then explains it cannot work is how a user decides the app is
-    // broken; SF-08 asks for the reason up front instead.
-    isDownloadAvailable: false,
-    isShareAvailable: false,
-    onDownload: () {},
-    onShare: () {},
+    // No Download or Share here: this direct-link route holds no document bytes, and the
+    // pair used to be drawn permanently disabled. The in-session completion and the
+    // ended-session lobby wire both for real.
   );
 }
 

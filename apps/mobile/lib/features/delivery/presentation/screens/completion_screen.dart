@@ -10,9 +10,9 @@ class CompletionScreen extends StatelessWidget {
   const CompletionScreen({
     super.key,
     required this.onViewDocument,
-    required this.onDownload,
-    required this.onShare,
     required this.onBackToHome,
+    this.onDownload,
+    this.onShare,
     this.isViewAvailable = true,
     this.isDownloadAvailable = true,
     this.isShareAvailable = true,
@@ -22,10 +22,13 @@ class CompletionScreen extends StatelessWidget {
 
   final VoidCallback onViewDocument;
 
-  /// Null-able behaviour is expressed through [isDownloadAvailable] rather than a null
-  /// handler, so the disabled state carries SF-08's required reason.
-  final VoidCallback onDownload;
-  final VoidCallback onShare;
+  /// "Not yet" is expressed through [isDownloadAvailable] rather than a null handler, so
+  /// the disabled state carries SF-08's required reason. **Null means this surface has no
+  /// such action at all, and the button is not drawn** — the direct-link route has no
+  /// document bytes to save or share, and showing both permanently disabled was two dead
+  /// controls.
+  final VoidCallback? onDownload;
+  final VoidCallback? onShare;
   final VoidCallback onBackToHome;
 
   /// Whether the document can actually be opened right now (`PAL-20`).
@@ -108,26 +111,30 @@ class CompletionScreen extends StatelessWidget {
                   // "Download" plus its icon, and the label broke mid-word ("Downloa / d") on
                   // an iPhone 16 Plus. Full width each, the same shape as the live session's
                   // own View / Download controls, holds at every supported scale.
-                  QButton.secondary(
-                    label: l10n.delDownload,
-                    icon: Icons.download_outlined,
-                    onPressed: isDownloadAvailable ? onDownload : null,
-                    disabledReason: isDownloadAvailable
-                        ? null
-                        : (unavailableReason ??
-                              l10n.delDownloadUnavailableTitle),
-                    analyticsAction: 'delivery_download',
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  QButton.secondary(
-                    label: l10n.delShare,
-                    icon: Icons.share_outlined,
-                    onPressed: isShareAvailable ? onShare : null,
-                    disabledReason: isShareAvailable
-                        ? null
-                        : (unavailableReason ?? l10n.delShareUnavailableTitle),
-                    analyticsAction: 'delivery_share',
-                  ),
+                  if (onDownload != null) ...<Widget>[
+                    QButton.secondary(
+                      label: l10n.delDownload,
+                      icon: Icons.download_outlined,
+                      onPressed: isDownloadAvailable ? onDownload : null,
+                      disabledReason: isDownloadAvailable
+                          ? null
+                          : (unavailableReason ??
+                                l10n.delDownloadUnavailableTitle),
+                      analyticsAction: 'delivery_download',
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                  ],
+                  if (onShare != null)
+                    QButton.secondary(
+                      label: l10n.delShare,
+                      icon: Icons.share_outlined,
+                      onPressed: isShareAvailable ? onShare : null,
+                      disabledReason: isShareAvailable
+                          ? null
+                          : (unavailableReason ??
+                                l10n.delShareUnavailableTitle),
+                      analyticsAction: 'delivery_share',
+                    ),
                   const SizedBox(height: AppSpacing.md),
                   // **A retry is a fourth action, not a fifth** (`PAL-20`). Offered only
                   // when the caller says the failure can be undone by asking again — a
