@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -258,7 +260,13 @@ class SnapshotHarness {
       // AC-A-02 / SF-06 — WCAG 2.1 AA contrast, checked on the same render as everything
       // else. QA-2 added it: the harness asserted five guidelines and not this one, so
       // "100% of screens pass contrast" was a claim nothing measured.
-      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      //
+      // Not the SDK's bare `textContrastGuideline`: see [ClippedTextAwareContrastGuideline]
+      // for why a fresh instance runs here instead.
+      await expectLater(
+        tester,
+        meetsGuideline(ClippedTextAwareContrastGuideline()),
+      );
     }
 
     final Size size = tester.getSize(find.byKey(key));
@@ -476,4 +484,172 @@ class _Rendered {
   /// Whether the tree rendered any text at all. Decides whether the DES-20 growth
   /// assertion applies — see [SnapshotHarness._assertGrowsWithScale].
   final bool hasText;
+}
+
+/// [MinimumTextContrastGuideline], but a text node clipped by an ancestor is treated
+/// as off-screen — the same way a node scrolled past the window edge already is.
+///
+/// ## The false positive this closes
+///
+/// The SDK guideline (`flutter_test/lib/src/accessibility.dart`,
+/// `MinimumTextContrastGuideline._evaluateElement`) samples background pixels from a
+/// text node's own **unclipped** paint bounds:
+///
+/// ```dart
+/// final Matrix4 globalTransform = renderBox.getTransformTo(null);
+/// paintBoundsWithOffset = MatrixUtils.transformRect(
+///   globalTransform,
+///   renderBox.paintBounds.inflate(4.0),
+/// );
+/// ...
+/// if (isNodeOffScreen(paintBoundsWithOffset, renderView.flutterView)) {
+///   return const Evaluation.pass();
+/// }
+/// final Map<Color, int> colorHistogram = _colorsWithinRect(
+///   byteData, paintBoundsWithOffset, image.width, image.height,
+/// );
+/// ```
+///
+/// [isNodeOffScreen] only culls a node once that rect is entirely outside the
+/// *window*:
+///
+/// ```dart
+/// bool isNodeOffScreen(Rect paintBounds, ui.FlutterView window) {
+///   final Size windowPhysicalSize = window.physicalSize * window.devicePixelRatio;
+///   return paintBounds.top < -50.0 || paintBounds.left < -50.0 ||
+///       paintBounds.bottom > windowPhysicalSize.height + 50.0 ||
+///       paintBounds.right > windowPhysicalSize.width + 50.0;
+/// }
+/// ```
+///
+/// It never asks whether an ancestor — a `SingleChildScrollView`'s viewport, a
+/// `ClipRect` — clipped part of that rect away. So a text row whose own box
+/// straddles a clip edge (visible enough at its centre to stay `hitTestable` and
+/// reach `_evaluateElement`, but with part of its rect painted behind whatever
+/// sits past the clip) gets its "background" sampled from what is *actually*
+/// painted at those clipped-away pixels — a pinned control below a scroll area,
+/// say — not from the row's real background. `booking_quote_screen.dart`'s VAT
+/// row inside `QFormLayout` hits exactly this: reported 1.10 against the required
+/// 4.5 (`7a01be15`, PAL-6 F3), although the row reads perfectly fine on screen.
+///
+/// ## The fix
+///
+/// [isNodeOffScreen] is public and called virtually from the private
+/// `_evaluateElement` above, so overriding it here reaches every call site without
+/// touching the SDK's pixel-sampling code. [evaluate] walks the render tree once,
+/// before delegating to `super.evaluate`, and for every [RenderParagraph] and
+/// [RenderEditable] — what a `Text` element and an `EditableText` element resolve
+/// to, matching the `widget is Text` / `widget is EditableText` branch right above
+/// the code quoted above — computes the SAME rect the guideline computes
+/// (`getTransformTo(null)`, then `.inflate(4.0)`), alongside its VISIBLE rect after
+/// intersecting every ancestor's [RenderObject.describeApproximatePaintClip] (also
+/// carried to the same coordinate space via that ancestor's own
+/// `getTransformTo(null)` — `describeApproximatePaintClip` returns its rect in the
+/// *ancestor's own* local coordinates, per its doc comment). A node whose visible
+/// rect differs from its full rect by more than [_tolerance] is recorded as
+/// clipped, keyed by its full (guideline-shaped) rect.
+///
+/// [isNodeOffScreen] then returns true — skip, exactly like today's off-window
+/// case — for any `paintBounds` that matches one of those recorded rects, within
+/// the same tolerance (they are computed by identical arithmetic moments apart, so
+/// this only absorbs floating-point noise). Anything else defers to `super`, so a
+/// fully visible low-contrast text node is still caught exactly as before — this
+/// only ever *skips* nodes, it never invents a pass for one `super` would fail.
+class ClippedTextAwareContrastGuideline extends MinimumTextContrastGuideline {
+  /// Creates a guideline instance for one [evaluate] call.
+  ///
+  /// Not `const` — [_clippedRects] is rebuilt at the start of every [evaluate],
+  /// so a fresh instance per check (as [SnapshotHarness] uses) never carries
+  /// state between calls; there is no reason to share one.
+  ClippedTextAwareContrastGuideline();
+
+  /// Rects recorded as ancestor-clipped by the current [evaluate] call, in the
+  /// same coordinate space the SDK passes to [isNodeOffScreen] — see the class
+  /// doc for why that is `getTransformTo(null)` space, not physical pixels.
+  final List<Rect> _clippedRects = <Rect>[];
+
+  /// How close a `paintBounds` must be to a recorded rect to count as the same
+  /// node, and how far a visible rect may differ from its full rect before it
+  /// counts as clipped at all. Both computations use identical arithmetic a few
+  /// microtasks apart, so this only absorbs floating-point noise, not real
+  /// layout difference.
+  static const double _tolerance = 0.5;
+
+  @override
+  Future<Evaluation> evaluate(WidgetTester tester) {
+    _recordClips(tester);
+    return super.evaluate(tester);
+  }
+
+  @override
+  bool isNodeOffScreen(Rect paintBounds, ui.FlutterView window) {
+    for (final Rect clipped in _clippedRects) {
+      if (_rectsMatch(clipped, paintBounds)) return true;
+    }
+    return super.isNodeOffScreen(paintBounds, window);
+  }
+
+  void _recordClips(WidgetTester tester) {
+    _clippedRects.clear();
+    final RenderObject? root = tester.binding.rootElement?.renderObject;
+    if (root == null) return;
+    void visit(RenderObject node) {
+      if (node is RenderParagraph) _recordIfClipped(node);
+      if (node is RenderEditable) _recordIfClipped(node);
+      node.visitChildren(visit);
+    }
+
+    visit(root);
+  }
+
+  void _recordIfClipped(RenderBox renderBox) {
+    if (!renderBox.attached || !renderBox.hasSize) return;
+
+    // Mirrors the guideline's own `paintBoundsWithOffset` exactly — see the
+    // class doc's quoted SDK source. Any drift here would make the rects this
+    // records fail to match what `isNodeOffScreen` is actually called with.
+    final Matrix4 transform = renderBox.getTransformTo(null);
+    final Rect fullRect = MatrixUtils.transformRect(
+      transform,
+      renderBox.paintBounds.inflate(4.0),
+    );
+
+    // Walk from the node to the root, intersecting every ancestor's paint clip
+    // (transformed into global space) to find what is actually visible. The
+    // text's own bounds are tested, NOT `fullRect`: the guideline's 4px
+    // inflation would otherwise cross the clip edge of a row that sits fully
+    // visible within 4px of it, and that row would be skipped unchecked.
+    // `fullRect` stays the key recorded below, because it is what
+    // `isNodeOffScreen` receives.
+    final Rect textRect = MatrixUtils.transformRect(
+      transform,
+      renderBox.paintBounds,
+    );
+    Rect visibleRect = textRect;
+    RenderObject child = renderBox;
+    RenderObject? parent = child.parent;
+    while (parent != null) {
+      final Rect? localClip = parent.describeApproximatePaintClip(child);
+      if (localClip != null) {
+        final Rect globalClip = MatrixUtils.transformRect(
+          parent.getTransformTo(null),
+          localClip,
+        );
+        visibleRect = visibleRect.intersect(globalClip);
+      }
+      child = parent;
+      parent = child.parent;
+    }
+
+    if (!_rectsMatch(textRect, visibleRect)) {
+      _clippedRects.add(fullRect);
+    }
+  }
+
+  static bool _rectsMatch(Rect a, Rect b) {
+    return (a.left - b.left).abs() <= _tolerance &&
+        (a.top - b.top).abs() <= _tolerance &&
+        (a.right - b.right).abs() <= _tolerance &&
+        (a.bottom - b.bottom).abs() <= _tolerance;
+  }
 }

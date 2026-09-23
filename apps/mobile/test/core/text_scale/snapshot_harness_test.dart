@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
+import '../../support/evidence.dart';
 import '../../support/snapshot_harness.dart';
 
 /// The harness itself (SF-03, AC-A-01).
@@ -190,6 +191,202 @@ void main() {
         throwsA(isA<TestFailure>()),
       );
     });
+  });
+
+  // ── The contrast guideline's own false positive (PAL-6 F3, 7a01be15) ─────────
+  //
+  // The SDK's `MinimumTextContrastGuideline` samples a text node's own UNCLIPPED
+  // paint bounds against the rendered frame. A row whose box straddles an
+  // ancestor clip — a scroll viewport's edge, here stood in for by a plain
+  // `ClipRect` — is still `hitTestable` at its centre, so the guideline samples
+  // part of its "background" from whatever is actually painted past the clip
+  // (the dark strip below, standing in for `booking_quote_screen.dart`'s pinned
+  // action area), not from the row's real white background. That corrupted
+  // sample is what reported 1.10 against a required 4.5 on the VAT row.
+  // `ClippedTextAwareContrastGuideline` is the fix; these pin its two required
+  // properties directly, without going through a whole screen.
+  group('the contrast guideline ignores ancestor clips, and the fix for it', () {
+    // A thin 6-logical-pixel slice, centred on a line of black-on-white text,
+    // inside a `ClipRect`. The slice deliberately straddles the text's own
+    // centre so `find.text(...).hitTestable()` still finds it (hit-testing uses
+    // the node's own unclipped centre point — see
+    // `flutter_test/lib/src/finders.dart`, `_HitTestableWidgetFinder.filter`).
+    // Almost all of the text's own (inflated) paint bounds is therefore clipped
+    // away, and paints over a `0xFF999999` strip instead of the row's real white
+    // background.
+    //
+    // **Must render with a real font**, not `flutter test`'s placeholder (a
+    // solid filled square per glyph — see `ensureEvidenceFonts`'s doc comment).
+    // The false positive depends on how much of the thin slice is glyph ink
+    // versus background, which the placeholder's solid blocks get wrong; confirmed
+    // empirically to reproduce (STOCK guideline: 2.85 against the 4.5 required)
+    // only once real Roboto metrics are in play, which is what every actual
+    // screen ticket renders with anyway.
+    WidgetBuilder clippedRow(String? fontFamily) =>
+        (BuildContext context) => SizedBox(
+          height: 40,
+          width: 200,
+          child: Stack(
+            children: <Widget>[
+              const Positioned.fill(
+                child: ColoredBox(color: Color(0xFF999999)),
+              ),
+              Positioned(
+                top: 17,
+                height: 6,
+                left: 0,
+                right: 0,
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.center,
+                    minHeight: 0,
+                    maxHeight: double.infinity,
+                    child: ColoredBox(
+                      color: Colors.white,
+                      child: Center(
+                        child: Text(
+                          'Clipped row',
+                          style: TextStyle(
+                            color: Colors.black,
+                            fontSize: 14,
+                            fontFamily: fontFamily,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+
+    testWidgets('a text row clipped by an ancestor is skipped', (
+      WidgetTester tester,
+    ) async {
+      // `finally`, not `addTearDown` — see `SnapshotHarness.verify`'s own comment
+      // on why: the framework verifies no handle is outstanding *before*
+      // tear-downs run, so an `addTearDown` fails every test that uses it.
+      final SemanticsHandle handle = tester.ensureSemantics();
+      try {
+        final String? fontFamily = await ensureEvidenceFonts(tester);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: Builder(builder: clippedRow(fontFamily))),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final Evaluation result = await ClippedTextAwareContrastGuideline()
+            .evaluate(tester);
+        expect(result.passed, isTrue, reason: result.reason);
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets(
+      'the same row fails the STOCK guideline — proves this is a real bug, '
+      'not a change in what counts as a pass',
+      (WidgetTester tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        try {
+          final String? fontFamily = await ensureEvidenceFonts(tester);
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(body: Builder(builder: clippedRow(fontFamily))),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final Evaluation result = await const MinimumTextContrastGuideline()
+              .evaluate(tester);
+          expect(result.passed, isFalse);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'a fully visible low-contrast text is still reported — real failures '
+      'survive the fix',
+      (WidgetTester tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        try {
+          final String? fontFamily = await ensureEvidenceFonts(tester);
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: ColoredBox(
+                  color: Colors.white,
+                  child: Text(
+                    'Fully visible low contrast',
+                    style: TextStyle(
+                      color: const Color(0xFFCCCCCC),
+                      fontSize: 14,
+                      fontFamily: fontFamily,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final Evaluation result = await ClippedTextAwareContrastGuideline()
+              .evaluate(tester);
+          expect(result.passed, isFalse);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'low-contrast text fully inside a clip, within 4px of its edge, is still '
+      'reported — the inflated sampling rect is not what decides "clipped"',
+      (WidgetTester tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        try {
+          final String? fontFamily = await ensureEvidenceFonts(tester);
+          // The text sits 2px inside the ClipRect's top-left, so it is wholly
+          // visible, but the guideline's 4px-inflated rect crosses the edge.
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: Align(
+                  alignment: Alignment.topLeft,
+                  child: ClipRect(
+                    child: ColoredBox(
+                      color: Colors.white,
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Text(
+                          'Near the edge, low contrast',
+                          style: TextStyle(
+                            color: const Color(0xFFCCCCCC),
+                            fontSize: 14,
+                            fontFamily: fontFamily,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final Evaluation result = await ClippedTextAwareContrastGuideline()
+              .evaluate(tester);
+          expect(result.passed, isFalse);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
   });
 }
 
