@@ -2772,6 +2772,9 @@
   "reqReviewFeeNotarial": "Notarial fee",
   "@reqReviewFeeNotarial": { "description": "REQ-1 — fee line, from MeetingFeeBreakdownSchema." },
 
+  "reqReviewFeePlatform": "Platform fee",
+  "@reqReviewFeePlatform": { "description": "PAL-16 — fee line for qreditsFeePhp, shown only when it is above zero. Same wording as the web client's MeetingFeeBreakdownView so the two never disagree." },
+
   "reqReviewFeeConvenience": "Service fee",
   "@reqReviewFeeConvenience": { "description": "REQ-1 — fee line for convenienceFeePhp, named the way a receipt would." },
 

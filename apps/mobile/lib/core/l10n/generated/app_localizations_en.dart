@@ -2423,6 +2423,9 @@ class AppL10nEn extends AppL10n {
   String get reqReviewFeeNotarial => 'Notarial fee';
 
   @override
+  String get reqReviewFeePlatform => 'Platform fee';
+
+  @override
   String get reqReviewFeeConvenience => 'Service fee';
 
   @override
@@ -6708,6 +6711,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqReviewFeeNotarial => '«Ñôţářîáļ féé ng ang»';
+
+  @override
+  String get reqReviewFeePlatform => '«Pļáţfôřm féé ng ang»';
 
   @override
   String get reqReviewFeeConvenience => '«Šéřvîçé féé ng ang»';

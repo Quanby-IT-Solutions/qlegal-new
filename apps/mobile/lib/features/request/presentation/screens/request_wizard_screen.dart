@@ -523,6 +523,15 @@ class RequestFeeCard extends StatelessWidget {
               label: l10n.reqReviewFeeNotarial,
               amountPhp: fee.notarialFeePhp,
             ),
+            // PAL-16 — only when there is one, same condition the web client's
+            // `MeetingFeeBreakdownView` uses (`qreditsFeePhp > 0`). A zero Qredits fee is
+            // not a session that has none; it means the row would say "Platform fee ₱0"
+            // beside a genuine charge, so it is omitted rather than shown at zero.
+            if (fee.qreditsFeePhp > 0)
+              _FeeLine(
+                label: l10n.reqReviewFeePlatform,
+                amountPhp: fee.qreditsFeePhp,
+              ),
             _FeeLine(
               label: l10n.reqReviewFeeConvenience,
               amountPhp: fee.convenienceFeePhp,

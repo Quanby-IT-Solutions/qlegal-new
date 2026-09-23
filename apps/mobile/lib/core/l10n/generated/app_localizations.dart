@@ -4152,6 +4152,12 @@ abstract class AppL10n {
   /// **'Notarial fee'**
   String get reqReviewFeeNotarial;
 
+  /// PAL-16 — fee line for qreditsFeePhp, shown only when it is above zero. Same wording as the web client's MeetingFeeBreakdownView so the two never disagree.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform fee'**
+  String get reqReviewFeePlatform;
+
   /// REQ-1 — fee line for convenienceFeePhp, named the way a receipt would.
   ///
   /// In en, this message translates to:
