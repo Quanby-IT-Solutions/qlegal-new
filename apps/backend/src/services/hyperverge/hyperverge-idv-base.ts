@@ -41,7 +41,10 @@ export function hypervergeIdvFallbackBase(primary = hypervergeIdvApiBase()): str
  */
 export function hypervergeResultsApiBase(): string {
 	const configured = (env.HYPERVERGE_API_URL?.trim() || HYPERVERGE_IDV_DEFAULT).replace(/\/$/, "")
-	if (configured.includes("sgp.idv.hyperverge") || configured.includes("sgp-state.idv.hyperverge")) {
+	if (
+		configured.includes("sgp.idv.hyperverge") ||
+		configured.includes("sgp-state.idv.hyperverge")
+	) {
 		return configured.includes("sgp-state") ? HYPERVERGE_IDV_DEFAULT : configured
 	}
 	return HYPERVERGE_IDV_DEFAULT
@@ -99,4 +102,3 @@ export function hypervergeHostedStartBases(): string[] {
 		(host, index, all) => all.indexOf(host) === index
 	)
 }
-

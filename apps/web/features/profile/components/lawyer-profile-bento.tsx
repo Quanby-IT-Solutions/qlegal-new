@@ -29,7 +29,9 @@ function SectionLabel({
 				<HugeiconsIcon icon={icon} className="size-3.5" strokeWidth={2} />
 				{children}
 			</div>
-			{hint ? <p className="text-muted-foreground max-w-md text-xs leading-relaxed">{hint}</p> : null}
+			{hint ? (
+				<p className="text-muted-foreground max-w-md text-xs leading-relaxed">{hint}</p>
+			) : null}
 		</div>
 	)
 }

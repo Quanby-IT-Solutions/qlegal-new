@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import type { Route } from "next"
+import Link from "next/link"
 import {
 	ArrowDown01Icon,
 	ArrowLeft01Icon,
@@ -13,26 +13,21 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
-import {
-	Card,
-	CardContent,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import {
 	Collapsible,
 	CollapsibleContent,
 	CollapsibleTrigger,
 } from "@/core/components/ui/collapsible"
 import { cn } from "@/core/lib/utils"
-import { EventAnalyticsCards } from "@/features/sales-events/components/event-analytics-cards"
-import { EventQrCard } from "@/features/sales-events/components/event-qr-card"
-import { EventSignInChart } from "@/features/sales-events/components/event-sign-in-chart"
 import {
 	useSalesEventQuery,
 	useSalesEventStatsQuery,
 	type SalesEventStatus,
 } from "@/features/sales-events/api/sales-events.hooks"
+import { EventAnalyticsCards } from "@/features/sales-events/components/event-analytics-cards"
+import { EventQrCard } from "@/features/sales-events/components/event-qr-card"
+import { EventSignInChart } from "@/features/sales-events/components/event-sign-in-chart"
 
 function formatDate(value: Date | string | null): string {
 	if (!value) return "Not scheduled"
@@ -201,7 +196,10 @@ function AuditMetadata({
 					<span className="text-sm font-medium">Audit metadata</span>
 					<HugeiconsIcon
 						icon={ArrowDown01Icon}
-						className={cn("text-muted-foreground size-4 transition-transform", open && "rotate-180")}
+						className={cn(
+							"text-muted-foreground size-4 transition-transform",
+							open && "rotate-180"
+						)}
 						strokeWidth={2}
 					/>
 				</CollapsibleTrigger>

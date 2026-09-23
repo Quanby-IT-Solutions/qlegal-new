@@ -124,8 +124,8 @@ describe("SalesEventsService", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
-		;(db.transaction as jest.Mock).mockImplementation(async (callback: (tx: typeof db) => unknown) =>
-			callback(db)
+		;(db.transaction as jest.Mock).mockImplementation(
+			async (callback: (tx: typeof db) => unknown) => callback(db)
 		)
 		jest.useFakeTimers().setSystemTime(now)
 		service = new SalesEventsService()
@@ -184,14 +184,19 @@ describe("SalesEventsService", () => {
 		selectRowsOnce([createEvent()])
 
 		await expect(
-			service.createQr({ id: "event-1", expiresAt: new Date("2026-09-22T09:59:59.000Z") }, "sales-1")
+			service.createQr(
+				{ id: "event-1", expiresAt: new Date("2026-09-22T09:59:59.000Z") },
+				"sales-1"
+			)
 		).rejects.toThrow(ConflictException)
 	})
 
 	it("rejects an invalid public token without leaking lookup details", async () => {
 		selectRowsOnce([])
 
-		await expect(service.resolvePublic({ token: "a".repeat(32) })).rejects.toThrow(NotFoundException)
+		await expect(service.resolvePublic({ token: "a".repeat(32) })).rejects.toThrow(
+			NotFoundException
+		)
 	})
 
 	it("records a first sign-in and updates duplicate scans without increasing unique attendance", async () => {

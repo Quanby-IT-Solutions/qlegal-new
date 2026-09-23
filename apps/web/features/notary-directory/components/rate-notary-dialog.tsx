@@ -100,7 +100,7 @@ export function RateNotaryDialog({
 										onMouseEnter={() => setHoverRating(value)}
 										onMouseLeave={() => setHoverRating(0)}
 										onClick={() => setRating(value)}
-										className="rounded-md p-1 transition-colors hover:bg-muted"
+										className="hover:bg-muted rounded-md p-1 transition-colors"
 									>
 										<HugeiconsIcon
 											icon={StarIcon}

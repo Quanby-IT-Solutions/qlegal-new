@@ -24,13 +24,13 @@ import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
-import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
-import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 import {
 	accountRoleBadgeLabel,
 	isLawyerAccount,
 	resolveProfileAccountRoleBadge,
 } from "@/features/profile/lib/account-role-badge"
+import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
+import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 import {
 	getNotarialFormFieldErrors,
 	NOTARIAL_FIELD_DOM_IDS,
@@ -53,7 +53,9 @@ import { ProfileDatePicker } from "./profile-date-picker"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
-function roleDisplayLabel(profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">): string {
+function roleDisplayLabel(
+	profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">
+): string {
 	if (
 		profile.role === "admin" ||
 		profile.role === "super_admin" ||

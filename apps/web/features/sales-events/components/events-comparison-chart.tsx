@@ -2,6 +2,7 @@
 
 import { Cell, Label, Pie, PieChart } from "recharts"
 
+import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import {
 	ChartContainer,
 	ChartLegend,
@@ -10,7 +11,6 @@ import {
 	ChartTooltipContent,
 	type ChartConfig,
 } from "@/core/components/ui/chart"
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import type { SalesEventListRow } from "@/features/sales-events/api/sales-events.hooks"
 
 const CHART_COLORS = [
@@ -127,11 +127,7 @@ export function EventsComparisonChart({ events }: { events: SalesEventListRow[] 
 													>
 														{totalSignIns}
 													</tspan>
-													<tspan
-														x={cx}
-														y={cy + 14}
-														className="fill-muted-foreground text-[11px]"
-													>
+													<tspan x={cx} y={cy + 14} className="fill-muted-foreground text-[11px]">
 														Total
 													</tspan>
 												</text>

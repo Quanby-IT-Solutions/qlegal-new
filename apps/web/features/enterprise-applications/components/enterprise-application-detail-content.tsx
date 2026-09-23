@@ -30,8 +30,8 @@ import {
 import { Separator } from "@/core/components/ui/separator"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn } from "@/core/lib/utils"
-import { env } from "@/env"
 import { orpcClient } from "@/services/orpc/client"
+import { env } from "@/env"
 
 type ApplicationDocument = EnterpriseApplication["documents"][number]
 
@@ -244,11 +244,7 @@ export function EnterpriseApplicationDetailContent({
 													})
 												}
 											>
-												<HugeiconsIcon
-													icon={Download01Icon}
-													className="size-3.5"
-													strokeWidth={2}
-												/>
+												<HugeiconsIcon icon={Download01Icon} className="size-3.5" strokeWidth={2} />
 												Download
 											</Button>
 										</div>

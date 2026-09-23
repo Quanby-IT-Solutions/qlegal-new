@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 
-import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
+import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 
 export const metadata: Metadata = {
 	title: "Talk to Sales",

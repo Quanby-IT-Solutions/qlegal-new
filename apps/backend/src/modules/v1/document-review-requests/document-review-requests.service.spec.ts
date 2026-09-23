@@ -64,6 +64,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 			'if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId)))'
 		)
 		expect(claimFn).toContain("enpAlreadyApprovedReview")
+		expect(claimFn).toContain("isEnpApproveLimitEnabled")
 		expect(claimFn).toContain("enpAtExclusiveUploadLimit")
 		expect(claimFn).toContain("recordEnpApproval")
 		expect(claimFn).not.toMatch(

@@ -90,7 +90,11 @@ export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 	)
 }
 
-export function VoidRequestStatusBadge({ voidRequest }: { voidRequest: SignedDocumentVoidRequest }) {
+export function VoidRequestStatusBadge({
+	voidRequest,
+}: {
+	voidRequest: SignedDocumentVoidRequest
+}) {
 	if (voidRequest.status === "pending") {
 		return (
 			<Badge

@@ -177,7 +177,7 @@ export function SidebarAccountMenu({
 				) : isLawyer ? (
 					<Badge
 						variant="outline"
-						className="border-amber-600/40 text-amber-800 hidden h-8 px-3 text-xs font-semibold sm:inline-flex dark:text-amber-300"
+						className="hidden h-8 border-amber-600/40 px-3 text-xs font-semibold text-amber-800 sm:inline-flex dark:text-amber-300"
 					>
 						Lawyer
 					</Badge>
@@ -279,9 +279,7 @@ export function SidebarAccountMenu({
 												variant="outline"
 												className="text-muted-foreground text-[10px] font-semibold"
 											>
-												{activeContext === "firm"
-													? (availableFirm?.name ?? "Firm")
-													: "Personal"}
+												{activeContext === "firm" ? (availableFirm?.name ?? "Firm") : "Personal"}
 											</Badge>
 										) : null}
 									</div>

@@ -165,7 +165,7 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "POST",
 			path: "/document-review-requests/{id}/claim",
-				summary:
+			summary:
 				"Certified ENP approves an open client upload (exclusive claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once",
 			tags: ["Document Review Requests"],
 		})

@@ -107,10 +107,7 @@ function ReviewsSummary({ reviews }: { reviews: FindNotarySampleReview[] }) {
 
 			<ul className="flex list-none flex-col gap-1.5" aria-label="Rating distribution">
 				{distribution.map(bucket => (
-					<li
-						key={bucket.stars}
-						className="grid grid-cols-[2rem_1fr_1.5rem] items-center gap-2"
-					>
+					<li key={bucket.stars} className="grid grid-cols-[2rem_1fr_1.5rem] items-center gap-2">
 						<span className="text-muted-foreground text-[0.65rem] font-medium tabular-nums">
 							{bucket.stars}★
 						</span>
@@ -192,7 +189,7 @@ export function FindNotaryProfileDialog({
 				{notary ? (
 					isBooking ? (
 						<>
-							<div className="shrink-0 space-y-1 border-b px-6 pt-6 pb-4 pr-12">
+							<div className="shrink-0 space-y-1 border-b px-6 pt-6 pr-12 pb-4">
 								<DialogHeader className="gap-1 text-left">
 									<DialogTitle className="text-lg">Book with {notary.displayName}</DialogTitle>
 									<DialogDescription>
@@ -230,11 +227,7 @@ export function FindNotaryProfileDialog({
 										className="flex-1"
 										disabled={!selectedSlot}
 										onClick={() => {
-											onConfirmBook(
-												notary,
-												selectedSlot,
-												DEFAULT_CONSULTATION_DURATION_MINUTES
-											)
+											onConfirmBook(notary, selectedSlot, DEFAULT_CONSULTATION_DURATION_MINUTES)
 											onOpenChange(false)
 										}}
 									>
@@ -253,14 +246,12 @@ export function FindNotaryProfileDialog({
 						</>
 					) : (
 						<>
-							<div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain md:overflow-hidden md:flex-row">
+							<div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain md:flex-row md:overflow-hidden">
 								<aside className="border-border/70 flex w-full flex-col border-b md:h-full md:min-h-0 md:w-[22rem] md:shrink-0 md:overflow-hidden md:border-r md:border-b-0 lg:w-96">
-									<div className="shrink-0 space-y-4 px-5 pt-6 pb-4 pr-12 md:pr-5">
+									<div className="shrink-0 space-y-4 px-5 pt-6 pr-12 pb-4 md:pr-5">
 										<div className="flex items-start gap-3">
 											<Avatar className="size-16 shrink-0 after:hidden sm:size-20">
-												{notary.avatarUrl ? (
-													<AvatarImage src={notary.avatarUrl} alt="" />
-												) : null}
+												{notary.avatarUrl ? <AvatarImage src={notary.avatarUrl} alt="" /> : null}
 												<AvatarFallback className="bg-primary/10 text-primary text-lg font-semibold">
 													{notary.initials}
 												</AvatarFallback>
@@ -324,7 +315,7 @@ export function FindNotaryProfileDialog({
 									</div>
 								</aside>
 
-								<div className="flex w-full min-h-0 flex-col px-5 py-4 sm:px-6 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain">
+								<div className="flex min-h-0 w-full flex-col px-5 py-4 sm:px-6 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain">
 									<FindNotaryAvailabilityPanel notaryId={notary.id} interactive={false} />
 								</div>
 							</div>
@@ -334,11 +325,7 @@ export function FindNotaryProfileDialog({
 									Tap a date to preview open times. Press Book Now to choose a slot.
 								</p>
 								<div className="flex gap-2">
-									<Button
-										type="button"
-										className="flex-1"
-										onClick={() => onModeChange("book")}
-									>
+									<Button type="button" className="flex-1" onClick={() => onModeChange("book")}>
 										Book Now
 									</Button>
 									<Button

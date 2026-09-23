@@ -367,16 +367,16 @@ export class SessionLivenessService {
 				const startUrl = result.result?.startKycUrl
 				if (startUrl) return startUrl
 			} catch (e) {
-			lastError = e
-			const msg = e instanceof Error ? e.message : String(e)
-			const lower = msg.toLowerCase()
-			if (lower.includes("rate limit")) throw e
-			const inputRelated =
-				lower.includes("input") ||
-				lower.includes("workflow inputs") ||
-				lower.includes("unexpected")
-			if (!inputRelated) throw e
-		}
+				lastError = e
+				const msg = e instanceof Error ? e.message : String(e)
+				const lower = msg.toLowerCase()
+				if (lower.includes("rate limit")) throw e
+				const inputRelated =
+					lower.includes("input") ||
+					lower.includes("workflow inputs") ||
+					lower.includes("unexpected")
+				if (!inputRelated) throw e
+			}
 		}
 		if (lastError) throw lastError
 		throw new Error("No startKycUrl returned from HyperVerge")

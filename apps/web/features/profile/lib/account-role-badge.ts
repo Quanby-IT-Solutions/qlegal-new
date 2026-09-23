@@ -47,14 +47,19 @@ export function resolveProfileAccountRoleBadge(profile: {
 }
 
 /** Lawyer accounts stay on the ENP shell but are consultation-only. */
-export function isLawyerAccount(profile: {
-	accountRoleBadge?: AccountRoleBadge
-	role?: string
-	hasEnpProfile?: boolean
-	rollNumber?: string | null
-	commissionNumber?: string | null
-	commissionValidation?: { blocked?: boolean } | null
-} | null | undefined): boolean {
+export function isLawyerAccount(
+	profile:
+		| {
+				accountRoleBadge?: AccountRoleBadge
+				role?: string
+				hasEnpProfile?: boolean
+				rollNumber?: string | null
+				commissionNumber?: string | null
+				commissionValidation?: { blocked?: boolean } | null
+		  }
+		| null
+		| undefined
+): boolean {
 	if (!profile) return false
 	return resolveProfileAccountRoleBadge(profile) === "lawyer"
 }

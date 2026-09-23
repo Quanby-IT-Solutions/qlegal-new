@@ -2,13 +2,13 @@
 
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
+import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import {
 	ChartContainer,
 	ChartTooltip,
 	ChartTooltipContent,
 	type ChartConfig,
 } from "@/core/components/ui/chart"
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import type { SalesEventTimeBucket } from "@/features/sales-events/api/sales-events.hooks"
 
 const chartConfig = {
@@ -73,8 +73,10 @@ function buildHourlyBuckets({
 	let rangeStart = floorToHour(new Date(dataHours[0]!))
 	let rangeEnd = floorToHour(new Date(dataHours[dataHours.length - 1]!))
 
-	if (eventStart) rangeStart = floorToHour(eventStart.getTime() < rangeStart.getTime() ? eventStart : rangeStart)
-	if (eventEnd) rangeEnd = floorToHour(eventEnd.getTime() > rangeEnd.getTime() ? eventEnd : rangeEnd)
+	if (eventStart)
+		rangeStart = floorToHour(eventStart.getTime() < rangeStart.getTime() ? eventStart : rangeStart)
+	if (eventEnd)
+		rangeEnd = floorToHour(eventEnd.getTime() > rangeEnd.getTime() ? eventEnd : rangeEnd)
 
 	// Cap padding so sparse multi-day events stay readable (max 48 hours around activity).
 	const maxSpanMs = 48 * 60 * 60 * 1000
