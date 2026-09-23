@@ -129,6 +129,10 @@ class AppRoutes {
   /// INV-1 — the resolved form, with the token.
   static const invitationWithToken = '/invitation/:token';
 
+  /// The concrete path for one invitation — `context.go`, and the [ReturnPath] the
+  /// switch-account control records to come back here once the invited account signs in.
+  static String invitationFor(String token) => '$invitation/$token';
+
   /// SGN-1 — onboarding intent (b). Matches `IntentDestination.signRoute`, which ONB-3
   /// reserved so the mapping could be proven before the flow existed.
   static const signing = '/sign';

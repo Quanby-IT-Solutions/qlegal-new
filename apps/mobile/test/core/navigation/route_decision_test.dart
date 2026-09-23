@@ -207,6 +207,24 @@ void main() {
       expect(RouteRules.isAuthRoute(AppRoutes.welcome), isFalse);
     });
 
+    test(
+      '[isSignInRoute] is narrower than [isAuthRoute] — the invitation is not on it',
+      () {
+        expect(RouteRules.isSignInRoute(AppRoutes.login), isTrue);
+        expect(RouteRules.isSignInRoute(AppRoutes.loginCode), isTrue);
+        expect(RouteRules.isSignInRoute(AppRoutes.mfaOtp), isTrue);
+        expect(RouteRules.isSignInRoute(AppRoutes.recovery), isTrue);
+        expect(RouteRules.isSignInRoute(AppRoutes.recoveryEmail), isTrue);
+        expect(
+          RouteRules.isSignInRoute('${AppRoutes.invitation}/tok'),
+          isFalse,
+          reason:
+              'still an [isAuthRoute] for rules 1 and 3, but rule 4 must not '
+              'evict a signed-in user from it',
+        );
+      },
+    );
+
     test('a session issued mid-onboarding does not eject the user (WN-094)', () {
       // ONB-6 issues the first session, by AUTH-1's design. Before this, the moment the
       // one-time code was accepted the user was redirected to **sign-in** — from the very
@@ -313,6 +331,63 @@ void main() {
         isFalse,
       );
       expect(RouteRules.isSuccess(AppRoutes.onboardingSuccess), isTrue);
+    });
+  });
+
+  group('NAV1-T25 — the invitation screen survives a signed-in visitor (FR-INV-06)', () {
+    test('rule 4 used to bounce a signed-in visitor home before the screen could '
+        'render at all', () {
+      // The email-mismatch outcome exists **only** while signed in. Before
+      // `isSignInRoute` replaced the broad `isAuthRoute` check in rule 4, this was
+      // the actual behaviour: landing on the invitation link with a session
+      // redirected straight past the screen, so the outcome this route exists for
+      // could never be seen.
+      expect(
+        go(
+          '${AppRoutes.invitation}/abc123',
+          isOnboardingDone: true,
+          hasSession: true,
+        ),
+        isNull,
+        reason:
+            'a signed-in invitee must actually see the screen — ready or '
+            'mismatched — not be evicted from it',
+      );
+    });
+
+    test('and the whole round trip: signing in redirects to the invitation, '
+        'which then holds', () {
+      // The two passes `onSwitchAccount` relies on, chained the way the router
+      // actually runs them. `AppRoutes.invitationFor` is the concrete shape it
+      // records — a path segment, not a query param a mail client could strip
+      // — and it is the same builder used in `route_decision.dart`'s own doc
+      // comment and in `inv1_switch_account_test.dart`.
+      final String invitation = AppRoutes.invitationFor('abc123');
+
+      // Pass 1 — still on `/login`, `hasSession` just flipped true: rule 4 spends
+      // the recorded return path.
+      expect(
+        RouteRules.resolve(
+          location: AppRoutes.login,
+          isOnboardingDone: true,
+          hasSession: true,
+          returnTo: invitation,
+          resume: null,
+          resumeApplied: true,
+        ).redirect,
+        invitation,
+      );
+
+      // Pass 2 — the router immediately re-evaluates for that new location. The
+      // return path has already been spent (the app clears it once used), so
+      // this is exactly the earlier "does the invitation evict a signed-in
+      // visitor" check, but reached the way it actually happens: as the second
+      // half of a redirect chain, not a fresh navigation.
+      expect(
+        go(invitation, isOnboardingDone: true, hasSession: true),
+        isNull,
+        reason: 'a second eviction here would land the user on Home anyway',
+      );
     });
   });
 

@@ -6,6 +6,7 @@ import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/auth.dart';
+import 'package:mobile/core/auth/sign_out_confirmation.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -141,7 +142,6 @@ class SettingsRoute extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final AppL10n l10n = context.l10n;
     final ReleaseTag release = ReleaseTag.current();
     // **The server's verdict, never our inference** (`WN-130`).
     //
@@ -183,29 +183,10 @@ class SettingsRoute extends ConsumerWidget {
       onSoundChanged: (bool on) =>
           ref.read(soundEnabledProvider.notifier).set(enabled: on),
       onSignOut: () async {
-        // SF-24 — signing out clears every local artefact, including notarized documents.
-        // Confirmed, and the consequence says both what goes and what does not.
-        final bool confirmed = await QConfirmationDialog.show(
-          context,
-          title: l10n.setSignOutConfirmTitle,
-          consequence: l10n.setSignOutConfirmBody,
-          confirmLabel: l10n.setSignOut,
-          cancelLabel: l10n.commonCancel,
-        );
-        if (!confirmed) return;
-        // The session is cleared before this can throw (`WN-099`), so a purge that fails
-        // still signs the user out and the router still moves them. What is left is telling
-        // them the truth: something on the device could not be cleared, which on a shared
-        // handset is worth knowing.
-        try {
-          await ref.read(sessionControllerProvider).signOut();
-        } on Object {
-          if (context.mounted) {
-            ScaffoldMessenger.maybeOf(
-              context,
-            )?.showSnackBar(SnackBar(content: Text(l10n.setSignOutPartial)));
-          }
-        }
+        // SF-24, the confirmation copy and the partial-purge handling all live in
+        // `confirmAndSignOut`, shared with the invitation screen's switch-account control.
+        final bool signedOut = await confirmAndSignOut(context, ref);
+        if (!signedOut) return;
         // **Not `onBack`** (`WN-159`). Settings is pushed now, so back means *pop*, and
         // popping after a sign-out returns the user to the signed-in screen they came from
         // — briefly, until the redirect notices and sends them to sign-in. `WN-107` records

@@ -68,6 +68,26 @@ abstract final class RouteRules {
         at.startsWith(AppRoutes.invitation);
   }
 
+  /// The ways in that a signed-in user has no reason to be on — rule 4's set.
+  ///
+  /// **Narrower than [isAuthRoute] on purpose.** Rules 1 and 3 need the invitation route in
+  /// [isAuthRoute] so a signed-out invitee can still open it — but rule 4 used to read the
+  /// same broad set to decide who gets evicted, and that folded the invitation in too: a
+  /// **signed-in** invitee landing on `/invitation/:token` was redirected to `returnTo ??
+  /// home` before the screen could render, so FR-INV-06's `emailMismatch` outcome — which
+  /// exists *only* while signed in — could never actually be seen. A user sent to sign in
+  /// as the invited account and returned here afterward would hit the identical wall a
+  /// second time, which is what this rule change was written to fix. Sign-in and its
+  /// dependents are still evicted; the invitation is content, not a way in, and stays.
+  static bool isSignInRoute(String location) {
+    final String at = path(location);
+    return at == AppRoutes.login ||
+        at == AppRoutes.loginCode ||
+        at == AppRoutes.mfaOtp ||
+        at == AppRoutes.recovery ||
+        at == AppRoutes.recoveryEmail;
+  }
+
   /// The identity screens — and the ones that **outlive onboarding** (`WN-126`).
   ///
   /// They are Annex A screens 7–9, so rule 1 must treat them as onboarding. They are also
@@ -304,7 +324,10 @@ abstract final class RouteRules {
     // with in-progress data preserved" — and until `WN-120` this always said `home`, so a
     // session that expired mid-task returned the user to the front page having lost their
     // place, which is the outcome the criterion exists to prevent.
-    if (onAuthRoute) {
+    //
+    // **[isSignInRoute], not [onAuthRoute]** — see its doc comment. The invitation route
+    // needs the broader set for rules 1 and 3; it must not be evicted here.
+    if (isSignInRoute(location)) {
       return (redirect: returnTo ?? AppRoutes.home, applyResume: false);
     }
 
