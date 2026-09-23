@@ -161,6 +161,24 @@ void main() {
           body: '',
           receivedAt: DateTime.utc(2026, 9, 23),
         ),
+        // **The id actually on users' phones** (`WN-264`). Cards written before `WN-256`
+        // are keyed `dm:<id>`, and removing only the new-style id left exactly the dead
+        // card this is meant to clear.
+        AppNotification(
+          id: 'dm:conv-gone',
+          category: NotificationCategory.message,
+          title: 'New message',
+          body: '',
+          receivedAt: DateTime.utc(2026, 9, 22),
+        ),
+        // An unrelated card must survive.
+        AppNotification(
+          id: 'support-reply-conv-other',
+          category: NotificationCategory.message,
+          title: 'New message from someone else',
+          body: '',
+          receivedAt: DateTime.utc(2026, 9, 21),
+        ),
       ]),
     );
 
@@ -171,7 +189,12 @@ void main() {
       vault: vault,
     );
 
-    expect((await store.readInbox()).notifications, isEmpty);
+    final List<AppNotification> left = (await store.readInbox()).notifications;
+    expect(
+      left.map((AppNotification n) => n.id),
+      <String>['support-reply-conv-other'],
+      reason: 'both keyings of the dead conversation go; nothing else does',
+    );
   });
 
   testWidgets('a list that will not load shows a way out too', (

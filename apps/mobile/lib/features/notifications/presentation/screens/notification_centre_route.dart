@@ -334,7 +334,15 @@ class NotificationCentre extends _$NotificationCentre {
   /// need no help: they come from `unread()` and a deleted conversation simply stops being
   /// listed. This is for the stored ones, which nothing else would ever clear.
   Future<void> forgetConversation(String conversationId) async {
-    final String id = supportConversationNotificationId(conversationId);
+    // **Every id this conversation has ever been keyed by** (`WN-264`). The card on a
+    // user's phone today was written as `dm:<id>`; `WN-256` changed new ones to
+    // `support-reply-<id>`. Constructing one id and deleting that removed nothing from
+    // the only inboxes that still hold a dead card. The resolver is the same one the tap
+    // already uses to find the conversation, so the two cannot disagree about which rows
+    // belong to it.
+    bool belongsToConversation(AppNotification n) =>
+        supportConversationIdFromNotificationId(n.id) == conversationId;
+
     // **The store first, and not only the state.** This is called from the Messages
     // screen, which can be reached from a deep link without the centre ever having been
     // built — and an unbuilt provider has a null `state.value`, so writing to state alone
@@ -342,13 +350,15 @@ class NotificationCentre extends _$NotificationCentre {
     // disk is the durable thing; the state is a view of it.
     final NotificationStore store = ref.read(notificationStoreProvider);
     final NotificationInbox stored = await store.readInbox();
-    final NotificationInbox next = stored.withoutId(id);
+    final NotificationInbox next = stored.withoutWhere(belongsToConversation);
     if (next.notifications.length != stored.notifications.length) {
       await store.saveInbox(next);
     }
     final NotificationInbox? current = state.value;
     if (current != null) {
-      state = AsyncValue<NotificationInbox>.data(current.withoutId(id));
+      state = AsyncValue<NotificationInbox>.data(
+        current.withoutWhere(belongsToConversation),
+      );
     }
   }
 

@@ -173,7 +173,9 @@ class DeviceNotificationPresenter implements NotificationPresenter {
       final String? raw = details?.notificationResponse?.payload;
       return (raw == null || raw.isEmpty) ? null : raw;
     } on Object catch (error) {
-      QDiagnostics.debugPrint('[messages] could not read the launch tap: $error');
+      QDiagnostics.debugPrint(
+        '[messages] could not read the launch tap: $error',
+      );
       return null;
     }
   }
