@@ -1,12 +1,18 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/delivery/data/delivery_seams.dart';
+import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/http_session_runtime.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
@@ -21,17 +27,34 @@ import 'package:mobile/features/settings/presentation/screens/settings_route.dar
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// `PAL-20` (QA-DEL-1) — the route wires the completion screen from the same signing
-/// journey it already reads, and the socket listener it already had keeps working once
-/// the call has ended.
+/// journey it already reads, and it fetches the sealed PDF exactly once, on entering the
+/// completion state.
 ///
-/// **Why these three and not the callback-invocation case too.** `onViewDocument` /
-/// `onDownloadDocument` are computed exactly as before this ticket (`_journey.stage ==
-/// SigningStage.complete && _journey.notarizedPdfReady`, unchanged lines) and still call
-/// `_shareNotarizedDocument` / `_downloadNotarizedDocument`, unchanged — this ticket only
-/// changes *when the screen shows the buttons at all*. `pal20_completion_screen_test.dart`
-/// proves the completion screen invokes whatever handler it is given; what only the route
-/// can prove is that it now supplies one under the new ended-and-complete-and-sealed
-/// condition, which is what these check via the buttons' `onPressed`.
+/// **The backend gate this reacts to, verified against the code, not the ticket text
+/// quoting it.** `WN-232`'s governance note (2026-09-18) describes
+/// `assertMeetingNotarizedPdfViewAllowed` refusing a client both on unpaid session fees
+/// AND on a missing certified-true-copy (CTC) grant. Reading the function as it exists on
+/// `origin/mobile` today (`apps/backend/src/modules/v1/appointments/lib/
+/// meeting-payment-gates.ts`), the CTC half is gone — commit `f7f141dc5` ("DEL-1: a party
+/// to the act may read the act", 2026-09-22, on `origin/mobile`) removed it, with the
+/// function's own doc comment explaining why: "This used to additionally require the
+/// booking client to hold a granted certified-true-copy request... FR-DEL-01..05 promise
+/// the client can view, download and share their notarized document... a gate on viewing
+/// contradicted all four." The function now throws exactly one code —
+/// `session_fee_payment_required` — never `certified_true_copy_required` or
+/// `certified_true_copy_payment_required`. Those two codes are dead as a *view* refusal;
+/// `certifiedTrueCopy` survives elsewhere in the backend as the unrelated third-party
+/// access feature. So the mechanism below is deliberately code-generic (it reads
+/// `FailureCopy.of` and `QFailure.recovery`, never a hardcoded CTC string), and the tests
+/// exercise the one refusal the server can actually send plus a generic transient one —
+/// not the two dead codes, which `wn232_view_refusal_test.dart` already covers at the
+/// mapper level and which would misrepresent the server as still gating on CTC today.
+///
+/// **Why route-level tests for the fetch, when the first PAL-20 commit deliberately
+/// stayed at the screen level for the file-write plumbing.** That plumbing was pre-existing
+/// and unchanged; the caching this file adds — one fetch shared by the automatic prefetch
+/// and every tap — is genuinely new, so it is exercised here with `PathProviderPlatform`
+/// faked to a temp directory.
 void main() {
   const String uuid = '11111111-2222-3333-4444-555555555555';
   const JoinTicket ticket = JoinTicket(
@@ -41,6 +64,17 @@ void main() {
     sessionRoomId: uuid,
     displayName: 'Client',
   );
+
+  late Directory tempRoot;
+
+  setUp(() async {
+    tempRoot = await Directory.systemTemp.createTemp('pal20-notarized');
+    PathProviderPlatform.instance = _FakePathProvider(tempRoot);
+  });
+
+  tearDown(() async {
+    if (tempRoot.existsSync()) await tempRoot.delete(recursive: true);
+  });
 
   // **No `List<Override>` parameter.** `Override` is `riverpod`'s internal sealed class
   // for what `ProviderScope.overrides` takes — every override list in this codebase's
@@ -69,6 +103,9 @@ void main() {
       if (enb != null) enbSigningClientProvider.overrideWithValue(enb),
       if (attestation != null)
         ienAttestationClientProvider.overrideWithValue(attestation),
+      // Share isn't exercised by every test, but a real `PlatformShareSheet` would hit a
+      // platform channel this environment has none of — always fake it.
+      shareSheetProvider.overrideWithValue(_FakeShareSheet()),
     ],
     child: MaterialApp(
       theme: AppTheme.light(),
@@ -154,16 +191,40 @@ void main() {
     usesProviderSignature: true,
   );
 
-  testWidgets(
-    'ended, complete and sealed shows the completion screen with both '
-    'controls enabled',
-    (WidgetTester tester) async {
-      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
-      final _StreamingVideo video = _StreamingVideo();
-      final _FeedEvents events = _FeedEvents();
-      addTearDown(video.dispose);
-      addTearDown(events.shutDown);
+  /// Gives whatever real file I/O the completion prefetch just started a genuine moment
+  /// of wall-clock time to finish, then lets Flutter pick up the `setState` that follows
+  /// it. See `enterCompletion`'s note for why this is necessary at all.
+  Future<void> settleRealWork(WidgetTester tester) async {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+  }
 
+  /// Drives a harness straight to "ended, complete and sealed" — every test below starts
+  /// from here and then varies what the PDF fetch itself does.
+  ///
+  /// **`pumpWidget` runs inside `runAsync`, and that is load-bearing, not incidental.**
+  /// `AutomatedTestWidgetsFlutterBinding` fakes `Timer`/microtask delivery for whatever
+  /// zone is active when a listener subscribes; `_videoRoom.changes.listen(...)` and the
+  /// signing socket's listener both subscribe during `initState`, so if `pumpWidget` runs
+  /// in the test's ordinary (fake) zone, every callback that listener ever fires —
+  /// including, three calls later, the real `dart:io` write inside
+  /// `_fetchNotarizedFile` — is bound to that same fake zone and its `Future` never
+  /// resolves; `pumpAndSettle` returns having genuinely waited forever for nothing,
+  /// because Flutter's own frame scheduler sees no pending frame to wait for. Proved by
+  /// direct experiment before writing this: the identical write hung under a bare
+  /// `pumpWidget`, and completed in milliseconds once `pumpWidget` itself moved inside
+  /// `runAsync`. `settleRealWork` (above) is what lets the *later* real I/O this triggers
+  /// actually elapse in wall-clock time once that binding is in place.
+  Future<void> enterCompletion(
+    WidgetTester tester, {
+    required _StreamingVideo video,
+    required _FeedEvents events,
+    required IenSigningClient signingClient,
+  }) async {
+    await tester.runAsync(() async {
       await tester.pumpWidget(
         harness(
           video: video,
@@ -172,19 +233,44 @@ void main() {
           appointmentId: 'apt-1',
           reader: const _FakeReader('doc-1'),
           profile: const _FakeProfile('me@example.com'),
-          signingClient: _FakeSigningClient(
-            roster: completeRoster(notarizedPdfReady: true),
-          ),
+          signingClient: signingClient,
           enb: const _FakeEnb(bookCompleted),
           attestation: const _FakeAttestation(),
         ),
       );
-      await tester.pumpAndSettle();
+    });
+    await tester.pumpAndSettle();
+    video.emit(const VideoRoomState(phase: VideoPhase.disconnected));
+    await settleRealWork(tester);
+  }
 
-      video.emit(const VideoRoomState(phase: VideoPhase.disconnected));
+  testWidgets(
+    '(a) the fetched bytes are cached — enabled controls, one fetch for the '
+    'prefetch and every tap after it',
+    (WidgetTester tester) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      final _StreamingVideo video = _StreamingVideo();
+      final _FeedEvents events = _FeedEvents();
+      addTearDown(video.dispose);
+      addTearDown(events.shutDown);
+
+      final _FakeSigningClient signingClient = _FakeSigningClient(
+        roster: completeRoster(notarizedPdfReady: true),
+      );
+      await enterCompletion(
+        tester,
+        video: video,
+        events: events,
+        signingClient: signingClient,
+      );
       await tester.pumpAndSettle();
 
       expect(find.text(l10n.delCompletedTitle), findsOneWidget);
+      expect(
+        signingClient.pdfCalls,
+        1,
+        reason: 'entering completion prefetches once, on its own',
+      );
 
       final QButton download = tester.widget<QButton>(
         find.widgetWithText(QButton, l10n.delDownload),
@@ -192,12 +278,24 @@ void main() {
       final QButton share = tester.widget<QButton>(
         find.widgetWithText(QButton, l10n.delShare),
       );
-      expect(
-        download.onPressed,
-        isNotNull,
-        reason: 'the sealed PDF exists, so download is offered',
-      );
+      expect(download.onPressed, isNotNull);
       expect(share.onPressed, isNotNull);
+
+      await tester.tap(find.text(l10n.delDownload));
+      await tester.pumpAndSettle();
+      expect(
+        signingClient.pdfCalls,
+        1,
+        reason: 'Download reuses the prefetched bytes — no second network read',
+      );
+
+      await tester.tap(find.text(l10n.delShare));
+      await tester.pumpAndSettle();
+      expect(
+        signingClient.pdfCalls,
+        1,
+        reason: 'Share reuses the same cached file Download just used',
+      );
     },
   );
 
@@ -232,8 +330,110 @@ void main() {
     expect(find.text(l10n.delCompletedTitle), findsNothing);
   });
 
+  testWidgets('the seal arriving after the call ends swaps the screen to completion, '
+      'and then fetches', (WidgetTester tester) async {
+    final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+    final _StreamingVideo video = _StreamingVideo();
+    final _FeedEvents events = _FeedEvents();
+    addTearDown(video.dispose);
+    addTearDown(events.shutDown);
+
+    final _FakeSigningClient signingClient = _FakeSigningClient(
+      roster: completeRoster(notarizedPdfReady: false),
+    );
+    await enterCompletion(
+      tester,
+      video: video,
+      events: events,
+      signingClient: signingClient,
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(l10n.vidEndedTitle),
+      findsOneWidget,
+      reason: 'the act is complete but the notary\'s seal has not landed yet',
+    );
+    expect(find.text(l10n.delCompletedTitle), findsNothing);
+    expect(signingClient.pdfCalls, 0, reason: 'nothing to fetch yet');
+
+    // The server seals the PDF and the gateway nudges the client — the same
+    // `signingChanged` listener the route already had, still live because the widget
+    // was never disposed (leaving the screen would drop it, staying on it does not).
+    signingClient.roster = completeRoster(notarizedPdfReady: true);
+    events.feed.add(SessionEvent.signingChanged);
+    await settleRealWork(tester);
+
+    expect(
+      find.text(l10n.delCompletedTitle),
+      findsOneWidget,
+      reason:
+          'no new poller was added — this is the existing '
+          'signingChanged -> _refreshSigning path, still subscribed after the call ended',
+    );
+    expect(find.text(l10n.vidEndedTitle), findsNothing);
+    expect(
+      signingClient.pdfCalls,
+      1,
+      reason: 'the flip to notarizedPdfReady triggers the one prefetch',
+    );
+  });
+
   testWidgets(
-    'the seal arriving after the call ends swaps the screen to completion',
+    '(e) while the fetch is in flight, both controls are unavailable with a '
+    'fetching reason',
+    (WidgetTester tester) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      final _StreamingVideo video = _StreamingVideo();
+      final _FeedEvents events = _FeedEvents();
+      addTearDown(video.dispose);
+      addTearDown(events.shutDown);
+
+      final Completer<List<int>> pdf = Completer<List<int>>();
+      final _FakeSigningClient signingClient = _FakeSigningClient(
+        roster: completeRoster(notarizedPdfReady: true),
+        pdfResult: () => pdf.future,
+      );
+      await enterCompletion(
+        tester,
+        video: video,
+        events: events,
+        signingClient: signingClient,
+      );
+      // `enterCompletion` already settled real work once; the prefetch it started is
+      // still pending because `pdf` (above) has not been completed yet, so the screen
+      // is caught mid-fetch — exactly the state under test.
+
+      expect(find.text(l10n.delCompletedTitle), findsOneWidget);
+      expect(find.text(l10n.vidDocumentPreparing), findsWidgets);
+
+      final QButton download = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.delDownload),
+      );
+      final QButton share = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.delShare),
+      );
+      final QButton view = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.delViewDocument),
+      );
+      expect(download.onPressed, isNull);
+      expect(share.onPressed, isNull);
+      expect(view.onPressed, isNull);
+
+      pdf.complete(const <int>[1, 2, 3]);
+      await settleRealWork(tester);
+      expect(
+        tester
+            .widget<QButton>(find.widgetWithText(QButton, l10n.delDownload))
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
+
+  testWidgets(
+    '(b) session_fee_payment_required refuses the fetch, names why, and '
+    'offers no retry',
     (WidgetTester tester) async {
       final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
       final _StreamingVideo video = _StreamingVideo();
@@ -242,51 +442,120 @@ void main() {
       addTearDown(events.shutDown);
 
       final _FakeSigningClient signingClient = _FakeSigningClient(
-        roster: completeRoster(notarizedPdfReady: false),
-      );
-
-      await tester.pumpWidget(
-        harness(
-          video: video,
-          runtime: _CountingRuntime(),
-          events: events,
-          appointmentId: 'apt-1',
-          reader: const _FakeReader('doc-1'),
-          profile: const _FakeProfile('me@example.com'),
-          signingClient: signingClient,
-          enb: const _FakeEnb(bookCompleted),
-          attestation: const _FakeAttestation(),
+        roster: completeRoster(notarizedPdfReady: true),
+        pdfResult: () async => throw FailureMapper.of(
+          FailureKind.forbidden,
+          serverCode: 'session_fee_payment_required',
         ),
       );
-      await tester.pumpAndSettle();
-
-      video.emit(const VideoRoomState(phase: VideoPhase.disconnected));
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text(l10n.vidEndedTitle),
-        findsOneWidget,
-        reason: 'the act is complete but the notary\'s seal has not landed yet',
+      await enterCompletion(
+        tester,
+        video: video,
+        events: events,
+        signingClient: signingClient,
       );
-      expect(find.text(l10n.delCompletedTitle), findsNothing);
-
-      // The server seals the PDF and the gateway nudges the client — the same
-      // `signingChanged` listener the route already had, still live because the widget
-      // was never disposed (leaving the screen would drop it, staying on it does not).
-      signingClient.roster = completeRoster(notarizedPdfReady: true);
-      events.feed.add(SessionEvent.signingChanged);
       await tester.pumpAndSettle();
 
+      expect(find.text(l10n.delCompletedTitle), findsOneWidget);
       expect(
-        find.text(l10n.delCompletedTitle),
-        findsOneWidget,
+        find.text(l10n.vidDocSessionFeeRequired),
+        findsWidgets,
+        reason: 'the same catalogue copy WN-232 approved for this refusal',
+      );
+
+      final QButton download = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.delDownload),
+      );
+      expect(download.onPressed, isNull);
+      expect(
+        find.text(l10n.shellRetryAction),
+        findsNothing,
         reason:
-            'no new poller was added — this is the existing '
-            'signingChanged -> _refreshSigning path, still subscribed after the call ended',
+            'FailureKind.forbidden maps to FailureRecovery.contactSupport — '
+            'asking again gets the identical refusal',
       );
-      expect(find.text(l10n.vidEndedTitle), findsNothing);
     },
   );
+
+  testWidgets('(d) a retryable failure offers retry, and retrying fetches again', (
+    WidgetTester tester,
+  ) async {
+    final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+    final _StreamingVideo video = _StreamingVideo();
+    final _FeedEvents events = _FeedEvents();
+    addTearDown(video.dispose);
+    addTearDown(events.shutDown);
+
+    bool shouldFail = true;
+    final _FakeSigningClient signingClient = _FakeSigningClient(
+      roster: completeRoster(notarizedPdfReady: true),
+      pdfResult: () async {
+        if (shouldFail) {
+          throw DioException(
+            requestOptions: RequestOptions(path: '/notarized-pdf'),
+            type: DioExceptionType.connectionTimeout,
+          );
+        }
+        return const <int>[1, 2, 3];
+      },
+    );
+    await enterCompletion(
+      tester,
+      video: video,
+      events: events,
+      signingClient: signingClient,
+    );
+    await tester.pumpAndSettle();
+
+    expect(signingClient.pdfCalls, 1);
+    expect(
+      tester
+          .widget<QButton>(find.widgetWithText(QButton, l10n.delDownload))
+          .onPressed,
+      isNull,
+    );
+    expect(find.text(l10n.shellRetryAction), findsOneWidget);
+
+    shouldFail = false;
+    // The tap itself, not only the wait after it, needs the real zone: `onPressed` is
+    // an ordinary closure, bound to whatever zone is current when Flutter actually
+    // invokes it — the fake one, if `tap` is called from plain test code — unlike the
+    // stream listeners `enterCompletion`'s note covers, which bind their zone once, at
+    // `initState`, regardless of where the event that fires them comes from.
+    await tester.runAsync(() => tester.tap(find.text(l10n.shellRetryAction)));
+    await settleRealWork(tester);
+
+    expect(
+      signingClient.pdfCalls,
+      2,
+      reason: 'retry asks the server again, exactly once',
+    );
+    expect(
+      tester
+          .widget<QButton>(find.widgetWithText(QButton, l10n.delDownload))
+          .onPressed,
+      isNotNull,
+    );
+    expect(find.text(l10n.shellRetryAction), findsNothing);
+  });
+}
+
+/// Fakes `getApplicationDocumentsDirectory()` onto a temp folder, so the completion
+/// prefetch and every tap can genuinely write and re-read the sealed PDF (`PAL-20`).
+class _FakePathProvider extends PathProviderPlatform {
+  _FakePathProvider(this.root);
+  final Directory root;
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => root.path;
+}
+
+class _FakeShareSheet implements ShareSheet {
+  @override
+  Future<bool> shareFile(String path, {required String title}) async => true;
+
+  @override
+  Future<bool> shareText(String text) async => true;
 }
 
 /// A room whose state this test drives by hand (same shape as `qa_sess_2_session_truth_test.dart`).
@@ -444,10 +713,14 @@ class _FakeEnb implements EnbSigningClient {
 }
 
 /// The roster this test drives by hand — mutable so "the seal arrives after the call
-/// ends" can move the server's answer while the screen is already up.
+/// ends" can move the server's answer while the screen is already up. `pdfResult`, when
+/// set, replaces the default success so a test can make the fetch fail, hang, or fail
+/// once and then succeed (`PAL-20`).
 class _FakeSigningClient implements IenSigningClient {
-  _FakeSigningClient({required this.roster});
+  _FakeSigningClient({required this.roster, this.pdfResult});
   MeetingDocumentSigners roster;
+  final Future<List<int>> Function()? pdfResult;
+  int pdfCalls = 0;
 
   @override
   Future<MeetingDocumentSigners> signers({
@@ -460,7 +733,10 @@ class _FakeSigningClient implements IenSigningClient {
   Future<List<int>> notarizedPdf({
     required String meetingId,
     required String documentId,
-  }) async => const <int>[1, 2, 3];
+  }) async {
+    pdfCalls++;
+    return pdfResult != null ? await pdfResult!() : const <int>[1, 2, 3];
+  }
 
   @override
   Future<String> openSigningLink({

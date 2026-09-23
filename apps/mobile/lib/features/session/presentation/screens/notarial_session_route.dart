@@ -154,6 +154,9 @@ class NotarialSessionRoute extends ConsumerStatefulWidget {
       _NotarialSessionRouteState();
 }
 
+/// Where the completion screen's one-time fetch of the sealed PDF stands (`PAL-20`).
+enum _NotarizedFetchState { idle, fetching, ready, failed }
+
 class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   NotarialSessionState _state = const NotarialSessionState();
   bool _available = true;
@@ -403,6 +406,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // but only the server knows whether the session is over. Asked once here — if it
     // answers `completed`, `_readState` flips the screen to ended on its authority.
     if (room.phase == VideoPhase.dropped) unawaited(_readState());
+    // `VideoPhase.disconnected` maps straight to `ConnectionPhase.ended` above, with no
+    // server round trip in between — so the completion prefetch has to be triggered from
+    // here too, not only from `_readState`'s own callers (`PAL-20`).
+    _maybePrefetchNotarizedDocument();
   }
 
   VideoRoomState _room = const VideoRoomState();
@@ -480,6 +487,22 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// is the thing they are being asked to sign.
   bool _preferCamera = false;
 
+  /// The completion screen's one-time fetch of the sealed PDF (`PAL-20`).
+  ///
+  /// **A roster saying `notarizedPdfReady` is not a phone holding the bytes.** The server
+  /// still refuses the fetch to a client after the session ends unless session fees are
+  /// settled (`WN-232`), so the completion screen has three real states beyond "the act is
+  /// done": still asking, has it, or was refused — and this is which.
+  _NotarizedFetchState _notarizedFetchState = _NotarizedFetchState.idle;
+
+  /// Why the fetch failed, when it did. Read for its copy (`FailureCopy.of`) and its
+  /// [FailureRecovery] (whether a retry is worth offering).
+  QFailure? _notarizedFetchFailure;
+
+  /// The sealed PDF, once fetched and written — cached so View, Download and Share never
+  /// ask the server twice for the same bytes (`PAL-20`).
+  File? _notarizedFile;
+
   /// Reflects the server's status, including the notary having ended the session.
   Future<void> _readState() async {
     final String? room = widget.ticket?.sessionRoomId;
@@ -493,11 +516,63 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // socket has not said otherwise is the ambiguity FR-VID-04 exists to remove.
       if (remote.status.isOver) {
         setState(() => _state = _state.copyWith(phase: ConnectionPhase.ended));
+        _maybePrefetchNotarizedDocument();
       }
     } on Object {
       // The status could not be read. The screen keeps what it has rather than declaring
       // an outcome it does not know.
     }
+  }
+
+  /// Whether the completion screen would show right now (`PAL-20`).
+  ///
+  /// The same condition the screen is given: the call is over, and this signer's journey
+  /// is complete with the sealed document ready. Kept as one getter so the trigger below
+  /// and the screen's own gate can never read it differently.
+  bool get _showsCompletion =>
+      _state.phase == ConnectionPhase.ended &&
+      _journey.stage == SigningStage.complete &&
+      _journey.notarizedPdfReady;
+
+  /// Starts the one-time fetch the moment [_showsCompletion] would first be true
+  /// (`PAL-20`).
+  ///
+  /// **Called after every state change that could newly satisfy it** — the video room
+  /// ending, `_readState`'s server read, and a signing refresh — rather than from
+  /// `build()`, which must stay free of side effects. A no-op once a fetch has started or
+  /// finished, so calling it defensively from three places costs nothing: this is also
+  /// what lets the seal arriving *after* the session already reads as ended still trigger
+  /// the fetch, through the same `signingChanged` listener `_refreshSigning` already runs
+  /// on.
+  void _maybePrefetchNotarizedDocument() {
+    if (!_showsCompletion) return;
+    if (_notarizedFetchState != _NotarizedFetchState.idle) return;
+    unawaited(_fetchNotarizedDocumentForCompletion());
+  }
+
+  Future<void> _fetchNotarizedDocumentForCompletion() async {
+    setState(() => _notarizedFetchState = _NotarizedFetchState.fetching);
+    try {
+      await _fetchNotarizedFile();
+      if (!mounted) return;
+      setState(() => _notarizedFetchState = _NotarizedFetchState.ready);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _notarizedFetchFailure = FailureMapper.map(error);
+        _notarizedFetchState = _NotarizedFetchState.failed;
+      });
+    }
+  }
+
+  /// Tries the fetch again (`PAL-20`). Offered only when the refusal is one retrying can
+  /// fix — see the route's `onRetryDocument` wiring below.
+  void _retryNotarizedDocument() {
+    setState(() {
+      _notarizedFetchState = _NotarizedFetchState.idle;
+      _notarizedFetchFailure = null;
+    });
+    _maybePrefetchNotarizedDocument();
   }
 
   @override
@@ -693,6 +768,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     }
 
     _logJourney();
+    // Covers both directions: the roster or book phase completing the journey while the
+    // call is still ending, and the seal arriving after the screen already reads as ended
+    // (`PAL-20`) — the scenario `signingChanged` exists to notify this method about.
+    _maybePrefetchNotarizedDocument();
   }
 
   /// The stage the last log line named, so a poll that changes nothing stays quiet.
@@ -831,7 +910,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// Fetches the sealed PDF, saves it, and lets the caller say what happens next.
   ///
   /// Shared by view and download so the two cannot disagree about which bytes they took,
-  /// where they were written, or whether the password came with them.
+  /// where they were written, or whether the password came with them. **And, since
+  /// `PAL-20`, with the completion screen's own prefetch** — [_fetchNotarizedFile] is the
+  /// one place that asks the server, so whichever of the three runs first is the only one
+  /// that does.
   Future<void> _withNotarizedDocument(
     Future<String> Function(File file, AppL10n l10n) then,
   ) async {
@@ -845,19 +927,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       _signingNoticeIsError = false;
     });
     try {
-      final List<int> bytes = await ref
-          .read(ienSigningClientProvider)
-          .notarizedPdf(meetingId: id, documentId: doc);
-
-      // App-private, never the shared Documents folder: a notarised instrument sitting
-      // where every app can read it is the rule `HttpNotarizedDocumentDownloader` keeps,
-      // and it holds just as well for this copy.
-      final Directory root = await getApplicationDocumentsDirectory();
-      final Directory folder = Directory('${root.path}/notarized');
-      if (!folder.existsSync()) folder.createSync(recursive: true);
-      final File file = File('${folder.path}/$doc.pdf');
-      await file.writeAsBytes(bytes, flush: true);
-
+      final File file = await _fetchNotarizedFile();
       if (!mounted) return;
       // Before anything opens, so the viewer's password prompt can be pasted into rather
       // than sending the signer back here to read it off the panel.
@@ -886,6 +956,34 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         _signingNoticeIsError = true;
       });
     }
+  }
+
+  /// Fetches and writes the sealed PDF exactly once per screen (`PAL-20`).
+  ///
+  /// **The cache, not a second door to the network.** `_notarizedFile` is set only after a
+  /// successful write, so a failed attempt leaves it null and the next call — a retry, a
+  /// different button — tries again rather than replaying a refusal.
+  Future<File> _fetchNotarizedFile() async {
+    final File? cached = _notarizedFile;
+    if (cached != null) return cached;
+    final String? id = widget.appointmentId;
+    final String? doc = _documentFileId;
+    if (id == null || doc == null) throw FailureMapper.of(FailureKind.unknown);
+
+    final List<int> bytes = await ref
+        .read(ienSigningClientProvider)
+        .notarizedPdf(meetingId: id, documentId: doc);
+
+    // App-private, never the shared Documents folder: a notarised instrument sitting
+    // where every app can read it is the rule `HttpNotarizedDocumentDownloader` keeps,
+    // and it holds just as well for this copy.
+    final Directory root = await getApplicationDocumentsDirectory();
+    final Directory folder = Directory('${root.path}/notarized');
+    if (!folder.existsSync()) folder.createSync(recursive: true);
+    final File file = File('${folder.path}/$doc.pdf');
+    await file.writeAsBytes(bytes, flush: true);
+    _notarizedFile = file;
+    return file;
   }
 
   /// against the account anyway — it is a check, not a choice.
@@ -1275,6 +1373,29 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // for this signer before the server has produced the PDF.
       isSigningComplete: _journey.stage == SigningStage.complete,
       notarizedPdfReady: _journey.notarizedPdfReady,
+      // **Whether the phone has actually got the bytes** (`PAL-20`), independent of the
+      // two above: the server can still refuse the fetch (`WN-232` — a client's session
+      // fee unsettled), and that refusal has nothing to do with whether the act is done.
+      isDocumentReady: _notarizedFetchState == _NotarizedFetchState.ready,
+      documentUnavailableReason: switch (_notarizedFetchState) {
+        _NotarizedFetchState.idle ||
+        _NotarizedFetchState.fetching => context.l10n.vidDocumentPreparing,
+        _NotarizedFetchState.ready => null,
+        _NotarizedFetchState.failed => FailureCopy.of(
+          context.l10n,
+          _notarizedFetchFailure!,
+        ).body,
+      },
+      // **No retry for a refusal retrying cannot fix** (`PAL-20`). `FailureRecovery`
+      // already draws this line everywhere else in the app (`QErrorView`'s own three
+      // endings): `contactSupport` is what a named 403 — the session-fee gate, or a
+      // certified-true-copy code if that gate is ever reinstated — maps to, and asking
+      // the server again gets the identical refusal.
+      onRetryDocument:
+          _notarizedFetchState == _NotarizedFetchState.failed &&
+              _notarizedFetchFailure!.recovery != FailureRecovery.contactSupport
+          ? _retryNotarizedDocument
+          : null,
       // **Whichever signature is actually owed** (`WN-218`). The act has two, and the
       // server says which one is next: the document while it is this signer's turn, then
       // the notarial book entry once it has one waiting. Nothing is offered while the

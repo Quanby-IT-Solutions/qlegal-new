@@ -142,6 +142,11 @@ dev_dependencies:
   # imported directly.
   fake_async: ^1.3.1
 
+  # PAL-20: fakes `PathProviderPlatform.instance` so a route test can prove the sealed
+  # PDF is actually written to disk. Already present transitively via path_provider;
+  # declared because it is imported directly.
+  path_provider_platform_interface: ^2.1.2
+
   # Code generation
   build_runner: ^2.4.14
   freezed: ^3.0.0

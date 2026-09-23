@@ -52,6 +52,9 @@ class NotarialSessionScreen extends StatelessWidget {
     this.onSwitchToAudioOnly,
     this.isSigningComplete = false,
     this.notarizedPdfReady = false,
+    this.isDocumentReady = true,
+    this.documentUnavailableReason,
+    this.onRetryDocument,
   });
 
   final NotarialSessionState state;
@@ -194,6 +197,23 @@ class NotarialSessionScreen extends StatelessWidget {
   /// [isSigningComplete] alone.
   final bool notarizedPdfReady;
 
+  /// Whether the sealed PDF has actually been fetched (`PAL-20`).
+  ///
+  /// **A third, independent gate.** `isSigningComplete` and `notarizedPdfReady` say the
+  /// server has the file; this says the phone has it. The server refuses the fetch for a
+  /// client after the session ends unless session fees are settled (`WN-232`), so a
+  /// document the roster calls "ready" can still fail to open — the route fetches once,
+  /// on entering completion, and this reports how that went.
+  final bool isDocumentReady;
+
+  /// Why the document is not ready, when it is not (`PAL-20`). Shown on every disabled
+  /// control at once — see [CompletionScreen.unavailableReason].
+  final String? documentUnavailableReason;
+
+  /// Retries the fetch. Null when [isDocumentReady] is true or the refusal is not one a
+  /// retry can fix (`PAL-20`).
+  final VoidCallback? onRetryDocument;
+
   String get _stepName => switch (state.phase) {
     ConnectionPhase.connected => 'session_live',
     ConnectionPhase.reconnectingSelf => 'session_reconnecting',
@@ -294,14 +314,17 @@ class NotarialSessionScreen extends StatelessWidget {
     onDownload: onDownloadDocument ?? _noop,
     onShare: onViewDocument ?? _noop,
     onBackToHome: onDone,
-    // **Independently derived, even though today they always agree.** Both handlers are
-    // gated identically on the route (`_journey.stage == complete && notarizedPdfReady`,
-    // the same condition that gets this screen shown at all) — mirrored here rather than
-    // hard-coded `true`, because the live session's own inline controls use exactly this
-    // non-null check for "offered or not" and nothing here should assume the two can never
-    // diverge.
-    isDownloadAvailable: onDownloadDocument != null,
-    isShareAvailable: onViewDocument != null,
+    // **`isDocumentReady` gates all three, not `onViewDocument`/`onDownloadDocument`
+    // being non-null** (`PAL-20`). Those two are non-null the moment the act is complete
+    // and sealed, which is also the condition that gets this screen shown at all — but
+    // "the server has the file" and "the phone has fetched it" are different facts.
+    // `WN-232` still refuses the fetch to a client whose session fee is unsettled, so a
+    // roster that says "ready" is not the same as bytes in hand.
+    isViewAvailable: isDocumentReady,
+    isDownloadAvailable: isDocumentReady,
+    isShareAvailable: isDocumentReady,
+    unavailableReason: isDocumentReady ? null : documentUnavailableReason,
+    onRetry: onRetryDocument,
   );
 
   static void _noop() {}
