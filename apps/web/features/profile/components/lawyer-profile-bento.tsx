@@ -93,9 +93,9 @@ export function LawyerProfileBento({
 				<SectionLabel icon={CheckmarkCircle02Icon} hint="Verify identity and track your ENP path">
 					<span id="lawyer-profile-readiness">Practice readiness</span>
 				</SectionLabel>
-				<div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
-					<BentoCell className="h-full">{identityCard}</BentoCell>
-					<BentoCell className="h-full">{upgradeCta}</BentoCell>
+				<div className="grid items-start gap-4 lg:grid-cols-2">
+					<BentoCell>{identityCard}</BentoCell>
+					<BentoCell>{upgradeCta}</BentoCell>
 				</div>
 			</section>
 

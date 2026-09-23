@@ -41,8 +41,8 @@ import { DailyLivenessCard } from "./daily-liveness-card"
 import { EditableCard } from "./editable-card"
 import { EnpAvailabilityCalendarCard } from "./enp-availability-calendar-card"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"
+import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
-import { EnpProfileHero } from "./enp-profile-hero"
 import { EnpReviewsCard } from "./enp-reviews-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { LawyerProfileBento } from "./lawyer-profile-bento"
@@ -221,36 +221,49 @@ export function ProfilePageSkeleton({ variant }: { variant: ProfileSkeletonVaria
 	const isEnp = variant === "enp"
 
 	return (
-		<div className={isEnp ? "flex flex-col gap-5" : "space-y-6"} aria-busy="true">
+		<div className={isEnp ? "flex flex-col gap-8" : "space-y-6"} aria-busy="true">
 			<span className="sr-only">Loading profile...</span>
 			{isEnp ? (
 				<>
-					<div className="grid gap-4 lg:grid-cols-2">
-						<ProfileCardSkeleton titleWidth="w-28" rows={2} />
-						<ProfileCardSkeleton titleWidth="w-36" rows={3} />
+					<div className="border-border/60 space-y-4 rounded-2xl border px-5 py-6 sm:px-7 sm:py-7">
+						<Skeleton className="h-3 w-36" />
+						<Skeleton className="h-4 w-full max-w-xl" />
+						<div className="flex items-center gap-5 pt-2">
+							<Skeleton className="size-32 shrink-0 rounded-full md:size-36" />
+							<div className="min-w-0 flex-1 space-y-3">
+								<Skeleton className="h-9 w-64 max-w-full" />
+								<Skeleton className="h-4 w-48" />
+								<Skeleton className="h-7 w-16 rounded-full" />
+							</div>
+						</div>
+						<Skeleton className="h-24 w-full rounded-xl" />
 					</div>
-					<ProfileCardSkeleton titleWidth="w-44" rows={4} />
+					<div className="grid gap-4 lg:grid-cols-2">
+						<ProfileCardSkeleton titleWidth="w-36" rows={3} />
+						<ProfileCardSkeleton titleWidth="w-40" rows={3} />
+					</div>
+					<div className="grid gap-4 lg:grid-cols-12">
+						<div className="space-y-4 lg:col-span-7">
+							<ProfileCardSkeleton titleWidth="w-40" rows={5} />
+							<ProfileCardSkeleton titleWidth="w-44" rows={6} />
+						</div>
+						<div className="lg:col-span-5">
+							<ProfileCardSkeleton titleWidth="w-28" rows={4} />
+						</div>
+					</div>
+					<ProfileCardSkeleton titleWidth="w-44" rows={10} />
+					<div className="grid gap-4 lg:grid-cols-2">
+						<ProfileCardSkeleton titleWidth="w-40" rows={4} />
+						<ProfileCardSkeleton titleWidth="w-36" rows={4} />
+					</div>
 				</>
 			) : (
 				<>
 					<ProfileCardSkeleton titleWidth="w-28" rows={1} />
 					<ProfileCardSkeleton titleWidth="w-44" rows={4} />
+					<ProfileCardSkeleton titleWidth="w-40" rows={5} />
 				</>
 			)}
-
-			<ProfileCardSkeleton titleWidth="w-40" rows={isEnp ? 6 : 5} />
-
-			{isEnp ? (
-				<>
-					<ProfileCardSkeleton titleWidth="w-44" rows={10} />
-					<div className="grid gap-4 lg:grid-cols-3">
-						<div className="lg:col-span-2">
-							<ProfileCardSkeleton titleWidth="w-40" rows={4} />
-						</div>
-						<ProfileCardSkeleton titleWidth="w-28" rows={2} />
-					</div>
-				</>
-			) : null}
 		</div>
 	)
 }
@@ -948,12 +961,8 @@ export function ProfilePageContent({
 					<LawyerUnlockEnpCta profile={profile} onStartEditing={openNotarialCredentials} />
 				}
 				identityCard={
-					<div className="flex h-full flex-col gap-4">
-						<IdentityVerificationCard
-							profile={profile}
-							onRefetch={refetchProfile}
-							className="flex h-full flex-col"
-						/>
+					<div className="flex flex-col gap-4">
+						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? (
 							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
 						) : null}
@@ -976,42 +985,51 @@ export function ProfilePageContent({
 
 	if (isEnp) {
 		return (
-			<div className="flex flex-col gap-5">
-				{!isNotarialCredentialsComplete(profile) ? (
-					<EnpProfileCompleteCta profile={profile} onStartEditing={openNotarialCredentials} />
-				) : null}
-				<EnpProfileHero profile={profile} />
-				<div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
-					<div className="min-w-0 space-y-5">
-						{personalInformationCard}
-						{notarialCredentialsCard}
-						<EnpAvailabilityCalendarCard />
-						<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
-							<AttestationTemplateProfileCard />
-						</div>
-					</div>
-					<aside className="min-w-0 space-y-5">
-						<IdentityVerificationCard
-							profile={profile}
-							onRefetch={refetchProfile}
-							className="flex h-full flex-col"
-						/>
+			<EnpProfileBento
+				profile={profile}
+				completeCta={
+					!isNotarialCredentialsComplete(profile) ? (
+						<EnpProfileCompleteCta profile={profile} onStartEditing={openNotarialCredentials} />
+					) : null
+				}
+				identityCard={
+					<div className="flex flex-col gap-4">
+						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? (
 							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
 						) : null}
-						<EnpReviewsCard />
-						<div id={tourAnchors.profileDocumentTypes} className="scroll-mt-24">
-							<EnpDocumentTypesCard />
-						</div>
-						{profile.firmBranding ? (
-							<FirmClientInviteQrCard
-								orgName={profile.firmBranding.name}
-								className="flex h-full flex-col"
-							/>
-						) : null}
-					</aside>
-				</div>
-			</div>
+					</div>
+				}
+				scheduleCard={
+					<EnpAvailabilityCalendarCard
+						title="Notarization availability"
+						description="Open times appear when clients book you. Block days you're unavailable for notarization."
+					/>
+				}
+				personalInformationCard={personalInformationCard}
+				credentialsCard={notarialCredentialsCard}
+				reviewsCard={
+					<EnpReviewsCard blurb="notarization reviews · filters stay in this browser session." />
+				}
+				attestationCard={
+					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
+						<AttestationTemplateProfileCard />
+					</div>
+				}
+				documentTypesCard={
+					<div id={tourAnchors.profileDocumentTypes} className="scroll-mt-24">
+						<EnpDocumentTypesCard />
+					</div>
+				}
+				firmInviteCard={
+					profile.firmBranding ? (
+						<FirmClientInviteQrCard
+							orgName={profile.firmBranding.name}
+							className="flex h-full flex-col"
+						/>
+					) : null
+				}
+			/>
 		)
 	}
 
