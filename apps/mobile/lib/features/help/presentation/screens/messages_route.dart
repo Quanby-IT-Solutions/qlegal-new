@@ -61,6 +61,12 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     final String id = widget.conversationId?.trim() ?? '';
     if (id.isNotEmpty) {
       unawaited(_openThread(SupportConversation(id: id)));
+      // **In parallel, and only for the name** (`WN-266`). A deep link carries an id and
+      // nothing else, so the thread would open headed "Message us" with no indication of
+      // who is at the other end. The list is what knows the participants; it is fetched
+      // alongside rather than before, because waiting on a list the user did not ask for
+      // to read a message they did is the delay this route exists to remove.
+      unawaited(_loadList(quiet: true));
     } else {
       unawaited(_loadList());
     }
@@ -77,7 +83,12 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     unawaited(_openThread(SupportConversation(id: id)));
   }
 
-  Future<void> _loadList() async {
+  /// Fetches the conversation list.
+  ///
+  /// [quiet] is for the parallel fetch behind an already-open thread: its only job is to
+  /// name the peer, and a failure there must not replace a thread the user is reading
+  /// with an error about a list they never asked for.
+  Future<void> _loadList({bool quiet = false}) async {
     try {
       final List<SupportConversation> rows = await ref
           .read(supportMessagesProvider)
@@ -85,10 +96,20 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       if (!mounted) return;
       setState(() {
         _conversations = rows;
-        _failure = null;
+        if (!quiet) _failure = null;
+        // Fill in the participants behind the open thread, if this is the one.
+        final SupportConversation? open = _open;
+        if (open != null && open.participantNames.isEmpty) {
+          for (final SupportConversation row in rows) {
+            if (row.id == open.id) {
+              _open = row;
+              break;
+            }
+          }
+        }
       });
     } on Object catch (error) {
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       setState(() {
         _failure = FailureMapper.map(error);
         _retry = _loadList;
@@ -164,11 +185,31 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     }
   }
 
+  /// The name the server put on the first message that is not the reader's own.
+  ///
+  /// A fallback for the moment a deep link has opened a thread and the list has not
+  /// arrived: the messages already name their sender, so the header need not wait.
+  String? _senderOfFirstIncoming() {
+    final String selfId = ref.read(currentProfileProvider).value?.id ?? '';
+    for (final DirectMessage message in _thread) {
+      if (message.senderId == selfId) continue;
+      final String name = message.senderName.trim();
+      if (name.isNotEmpty) return name;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final SupportConversation? open = _open;
     if (open != null) {
       return SupportChatScreen(
+        // Who this is, in order of how much the app can trust it: the conversation's own
+        // participants, then the name the server put on an incoming message, then nothing
+        // — which keeps the generic heading rather than inventing an attribution.
+        peerName:
+            open.peerNameFor(ref.watch(currentProfileProvider).value?.id) ??
+            _senderOfFirstIncoming(),
         messages: _thread,
         // WIR-11's profile, the only place the app knows its own user id. Empty while it
         // loads: everything then reads as incoming, which is the safer way to be wrong.

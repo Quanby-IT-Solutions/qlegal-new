@@ -70,9 +70,20 @@ class _FakeSupportMessages implements SupportMessages {
   Future<void> markRead(String conversationId) async =>
       marked.add(conversationId);
 
+  /// When true the list refuses, leaving the header to the message sender alone.
+  bool listRefused = false;
+
   @override
-  Future<List<SupportConversation>> conversations() async =>
-      const <SupportConversation>[];
+  Future<List<SupportConversation>> conversations() async {
+    if (listRefused) throw StateError('no list');
+    return <SupportConversation>[
+      const SupportConversation(
+        id: 'conv-7',
+        participantNames: <String>['You', 'Support'],
+        participantIds: <String>['me', 'peer-1'],
+      ),
+    ];
+  }
 
   @override
   Future<List<SupportConversation>> unread() async =>
@@ -128,6 +139,29 @@ void main() {
       );
     },
   );
+
+  testWidgets('`WN-266` — the thread says who you are talking to', (
+    WidgetTester tester,
+  ) async {
+    await pumpMessages(tester, conversationId: 'conv-7');
+
+    // "Message us" over a thread and a box to type in never said who was at the other
+    // end — support, or the notary writing about your own deed. Web's header has carried
+    // the peer's name and initials all along.
+    expect(find.text('Support'), findsWidgets);
+    expect(find.text('Message us'), findsNothing);
+  });
+
+  testWidgets('and falls back to the sender when the list has not arrived', (
+    WidgetTester tester,
+  ) async {
+    // A deep link carries an id and nothing else. The messages already name their
+    // sender, so the header need not wait for the conversation list.
+    messages.listRefused = true;
+    await pumpMessages(tester, conversationId: 'conv-7');
+
+    expect(find.text('Support'), findsWidgets);
+  });
 
   testWidgets('and it is marked read, because the user is looking at it', (
     WidgetTester tester,

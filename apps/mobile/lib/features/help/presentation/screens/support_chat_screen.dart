@@ -16,6 +16,7 @@ class SupportChatScreen extends StatefulWidget {
     required this.onBack,
     this.isSending = false,
     this.hasFailed = false,
+    this.peerName,
   });
 
   final List<DirectMessage> messages;
@@ -29,6 +30,18 @@ class SupportChatScreen extends StatefulWidget {
   final VoidCallback onBack;
   final bool isSending;
   final bool hasFailed;
+
+  /// Who the conversation is with (`WN-266`).
+  ///
+  /// **The screen never said.** It was headed "Message us" whoever was at the other end —
+  /// support, or the notary writing about your own deed — above a thread and a box to type
+  /// in. A person cannot judge what to write, or whether to trust what they are reading,
+  /// without knowing who they are talking to; web's thread has carried the peer's name and
+  /// initials in its header all along.
+  ///
+  /// Null where the app genuinely does not know yet, which keeps the generic heading
+  /// rather than inventing an attribution.
+  final String? peerName;
 
   @override
   State<SupportChatScreen> createState() => _SupportChatScreenState();
@@ -73,13 +86,50 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                     onPressed: widget.onBack,
                   ),
                   const SizedBox(height: AppSpacing.xs),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.supChatTitle,
-                      style: theme.textTheme.headlineMedium,
+                  if (widget.peerName case final String peer?)
+                    // Web's own header: initials beside the name. One semantic node, so a
+                    // screen reader announces who this is rather than an unlabelled
+                    // monogram followed by a name.
+                    Semantics(
+                      header: true,
+                      label: peer,
+                      excludeSemantics: true,
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            height: AppSizing.minTouchTarget,
+                            width: AppSizing.minTouchTarget,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primaryContainer,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(
+                              QScreenHeader.initialsFrom(peer) ?? '',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: theme.colorScheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              peer,
+                              style: theme.textTheme.headlineSmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        l10n.supChatTitle,
+                        style: theme.textTheme.headlineMedium,
+                      ),
                     ),
-                  ),
                   const SizedBox(height: AppSpacing.md),
 
                   if (widget.messages.isEmpty)
