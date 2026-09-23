@@ -44,7 +44,15 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   /// The list, once asked for. Null until then — distinct from an empty list, which is a
   /// real answer and renders the empty state.
   List<SupportConversation>? _conversations;
-  QFailure? _listFailure;
+
+  /// What went wrong, and what trying again would mean (`WN-261`).
+  ///
+  /// **Both, because the screen has two ways in.** Arriving with a conversation named
+  /// never loads the list, so a failure there cannot be recovered by loading one — retry
+  /// has to mean *open that thread again*. Holding only the failure would give the user a
+  /// button that retried the wrong thing.
+  QFailure? _failure;
+  Future<void> Function()? _retry;
 
   @override
   void initState() {
@@ -76,22 +84,44 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       if (!mounted) return;
       setState(() {
         _conversations = rows;
-        _listFailure = null;
+        _failure = null;
       });
     } on Object catch (error) {
       if (!mounted) return;
-      setState(() => _listFailure = FailureMapper.map(error));
+      setState(() {
+        _failure = FailureMapper.map(error);
+        _retry = _loadList;
+      });
     }
   }
 
   Future<void> _openThread(SupportConversation conversation) async {
-    final List<DirectMessage> thread = await ref
-        .read(supportMessagesProvider)
-        .messages(conversation.id);
+    // **Guarded, because this is the path with nothing behind it** (`WN-261`). Arriving
+    // from a notification opens the thread and never loads the list, so an unread throw
+    // here left `_open` and `_conversations` both null — and `build` answers that with the
+    // loading view. A stale conversation id, a dropped connection or a refusal produced a
+    // screen that said "Just a moment" for as long as the user was willing to wait.
+    final List<DirectMessage> thread;
+    try {
+      thread = await ref
+          .read(supportMessagesProvider)
+          .messages(conversation.id);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _failure = FailureMapper.map(error);
+        // Retrying means opening *this* thread again. Loading the list instead would
+        // answer a failed message with a different screen.
+        _retry = () => _openThread(conversation);
+      });
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _open = conversation;
       _thread = thread;
+      _failure = null;
+      // A send that failed in a thread the user has now left is not this thread's state.
       _failed = false;
     });
     try {
@@ -148,10 +178,10 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       );
     }
 
-    if (_listFailure case final QFailure failure?) {
+    if (_failure case final QFailure failure?) {
       return QErrorView(
         failure: failure,
-        onRetry: () => unawaited(_loadList()),
+        onRetry: () => unawaited((_retry ?? _loadList)()),
         // SF-26 — a recovery that is not a retry, so an offline load has somewhere to go.
         alternativeLabel: context.l10n.commonBack,
         onAlternative: widget.onBack,
