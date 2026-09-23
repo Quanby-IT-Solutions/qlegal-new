@@ -242,8 +242,7 @@ class RequestWizardRoute extends ConsumerWidget {
       return Scaffold(body: QLoadingView.standard(context));
     }
 
-    final bool isVerified =
-        profile.value?.identityStatus.isVerified ?? false;
+    final bool isVerified = profile.value?.identityStatus.isVerified ?? false;
     if (!isVerified) {
       return _RequestVerificationGate(
         // A failed profile fetch is not a verdict either. It reads as unverified — the
@@ -406,15 +405,9 @@ class _RequestVerificationGate extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            Text(
-              l10n.verifyNeededTitle,
-              style: theme.textTheme.headlineMedium,
-            ),
+            Text(l10n.verifyNeededTitle, style: theme.textTheme.headlineMedium),
             const SizedBox(height: AppSpacing.sm),
-            Text(
-              l10n.verifyNeededBody,
-              style: theme.textTheme.bodyMedium,
-            ),
+            Text(l10n.verifyNeededBody, style: theme.textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.lg),
             // SF-26 — never one way out. A profile that failed to load looks exactly like
             // an unverified one from here, and this is how a verified user on a bad
@@ -459,6 +452,26 @@ Future<BookingQuote?> reviewQuote(Ref ref, String requestId) async {
     rethrow;
   }
 }
+
+/// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
+///
+/// **A second, read-only fetch — never a POST.** [reviewQuote] reports what the ENP
+/// typed, which is only the notarial line; the platform's Qredits fee, processing and VAT
+/// are not in that response at all. They are on
+/// `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the same read
+/// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
+/// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
+/// effect the moment it is called — merely opening this screen must not do that.
+///
+/// **A not-found is an error here, not "no charge".** The id came from the server's own
+/// quote, so a 404 means the appointment behind it is gone (the orphaned-payment shape,
+/// where an appointment is deleted out from under its quote). Treating that as `null`
+/// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
+/// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
+/// the screen's refusal instead.
+@riverpod
+Future<QuotePayment?> reviewQuoteCharge(Ref ref, String quoteAppointmentId) =>
+    ref.read(requestClientProvider).quotePaymentStatus(quoteAppointmentId);
 
 /// The quote screen, wired (WIR-14, FR-REQ-06, FR-REQ-07).
 class BookingQuoteRoute extends ConsumerStatefulWidget {
@@ -532,39 +545,77 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
           onAlternative: widget.onBack,
         ),
       ),
-      data: (BookingQuote? value) => Scaffold(
-        body: BookingQuoteScreen(
-          quote: value,
-          isBusy: _isBusy,
-          isAccepted: _isAccepted,
-          isAwaitingPayment: _isAwaitingPayment,
-          // **Only when payments are on** (NFR-REL-05). With the module paused the screen
-          // draws no pay control and says why, rather than opening a checkout the platform
-          // has switched off.
-          onPay: ref.watch(isFeatureEnabledProvider(FeatureFlag.payments))
-              ? _pay
-              : null,
-          onCheckPayment: () => unawaited(_checkPayment()),
-          onAccept: (DateTime? slot) => _accept(slot),
-          // **Offered only where the quote itself allows it** (NPR-2). The screen already
-          // checks `allowsCashPayment`; passing the handler unconditionally would leave
-          // that the only guard, and a second guard here is how the two start disagreeing.
-          onAcceptCash: (value?.allowsCashPayment ?? false)
-              ? (DateTime? slot) => _accept(slot, payInCash: true)
-              : null,
-          // **Cancelling the booking, once there is one** (NPR-2). `_cancel` below declines
-          // an unanswered *quote*, which costs nothing; this cancels an appointment that
-          // has been agreed and possibly paid for, which is a different act with a real
-          // financial consequence — so it goes through the preview.
-          //
-          // Offered from the moment the quote is accepted, which is the moment the
-          // appointment exists. NPR-3 adds the same action to appointment tracking; both
-          // call one sheet rather than each growing a copy of the rules.
-          onCancelBooking: _isAccepted ? _cancelBooking : null,
-          onCancel: _cancel,
-          onBack: widget.onBack,
-        ),
-      ),
+      data: (BookingQuote? value) {
+        // PAL-16 — the second, read-only fetch for the real charge (`QA-PAY-1`). Only
+        // when the ENP's own quote actually has a staging appointment behind it
+        // (`quoteAppointmentId`, null on a free quote); [reviewQuoteChargeProvider] then
+        // does exactly what [reviewQuoteProvider]'s sibling [bookingQuoteProvider] already
+        // does for a named-notary quote, reading the same endpoint by a different id.
+        final String? quoteAppointmentId = value?.quoteAppointmentId;
+        final AsyncValue<QuotePayment?> charge = quoteAppointmentId == null
+            ? const AsyncValue<QuotePayment?>.data(null)
+            : ref.watch(reviewQuoteChargeProvider(quoteAppointmentId));
+
+        // **The merge, in one place.** Once the charge has loaded, [value]'s own price
+        // fields are replaced by the real ones — see [BookingQuote.withCharge] — so
+        // everything downstream of this line (the button, the price card, `isItemisable`)
+        // reads the charge without having to know it was fetched separately. Document
+        // lines, the signing plan and the offered slots are untouched: the charge
+        // endpoint carries none of them.
+        final BookingQuote? effectiveQuote = value == null
+            ? null
+            : switch (charge.value) {
+                final QuotePayment paid => value.withCharge(paid),
+                null => value,
+              };
+
+        return Scaffold(
+          body: BookingQuoteScreen(
+            quote: effectiveQuote,
+            // **Never true once the charge has resolved**, including to `null` data (a free
+            // quote, or a not-found charge) — only while a fetch for an existing
+            // `quoteAppointmentId` is genuinely still in flight.
+            isChargePending:
+                quoteAppointmentId != null &&
+                charge.isLoading &&
+                !charge.hasValue,
+            chargeFailureMessage: charge.hasError
+                ? FailureCopy.of(
+                    context.l10n,
+                    FailureMapper.map(charge.error!),
+                  ).body
+                : null,
+            isBusy: _isBusy,
+            isAccepted: _isAccepted,
+            isAwaitingPayment: _isAwaitingPayment,
+            // **Only when payments are on** (NFR-REL-05). With the module paused the screen
+            // draws no pay control and says why, rather than opening a checkout the platform
+            // has switched off.
+            onPay: ref.watch(isFeatureEnabledProvider(FeatureFlag.payments))
+                ? _pay
+                : null,
+            onCheckPayment: () => unawaited(_checkPayment()),
+            onAccept: (DateTime? slot) => _accept(slot),
+            // **Offered only where the quote itself allows it** (NPR-2). The screen already
+            // checks `allowsCashPayment`; passing the handler unconditionally would leave
+            // that the only guard, and a second guard here is how the two start disagreeing.
+            onAcceptCash: (value?.allowsCashPayment ?? false)
+                ? (DateTime? slot) => _accept(slot, payInCash: true)
+                : null,
+            // **Cancelling the booking, once there is one** (NPR-2). `_cancel` below declines
+            // an unanswered *quote*, which costs nothing; this cancels an appointment that
+            // has been agreed and possibly paid for, which is a different act with a real
+            // financial consequence — so it goes through the preview.
+            //
+            // Offered from the moment the quote is accepted, which is the moment the
+            // appointment exists. NPR-3 adds the same action to appointment tracking; both
+            // call one sheet rather than each growing a copy of the rules.
+            onCancelBooking: _isAccepted ? _cancelBooking : null,
+            onCancel: _cancel,
+            onBack: widget.onBack,
+          ),
+        );
+      },
     );
   }
 

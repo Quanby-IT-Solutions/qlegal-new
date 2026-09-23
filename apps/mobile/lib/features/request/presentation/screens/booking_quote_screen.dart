@@ -28,9 +28,16 @@ class BookingQuoteScreen extends StatefulWidget {
     this.onPay,
     this.onCheckPayment,
     this.isAwaitingPayment = false,
+    this.isChargePending = false,
+    this.chargeFailureMessage,
   });
 
   /// Null while the notary has not quoted. Not an error — see [l10n.reqQuoteWaiting].
+  ///
+  /// **Its price fields may already be the real charge.** PAL-16: whenever
+  /// [BookingQuote.quoteAppointmentId] is non-null, the caller is expected to have
+  /// overlaid [BookingQuote.withCharge] once the meeting payment status has loaded —
+  /// [isChargePending] and [chargeFailureMessage] cover the two states where it has not.
   final BookingQuote? quote;
 
   /// Called with the time the user chose, or null when none was offered.
@@ -65,6 +72,24 @@ class BookingQuoteScreen extends StatefulWidget {
   final bool isBusy;
   final bool isAccepted;
 
+  /// True while the real charge (PAL-16) is being fetched for a quote that has one
+  /// (`quote.quoteAppointmentId != null`).
+  ///
+  /// **While this is true, [quote]'s own price fields are the ENP's figure, not the
+  /// charge — never shown as if they were.** `QA-PAY-1` is the reason this exists: a
+  /// client accepted a ₱500 quote and was charged ₱750, because the screen that asked for
+  /// agreement never read the number it was about to bill. The caller (the route) sets
+  /// this from its own fetch; the screen's job is only to refuse to guess while it is true.
+  final bool isChargePending;
+
+  /// Set when the charge fetch failed (PAL-16).
+  ///
+  /// **Never a reason to fall back to [quote]'s own totalFeePhp.** An unreadable charge is
+  /// not evidence that the ENP's figure was the right one — it is evidence that the real
+  /// number has not been read yet, which is exactly the state that produced `QA-PAY-1`'s
+  /// finding. The message is the caller's own `FailureCopy` text, shown as-is.
+  final String? chargeFailureMessage;
+
   @override
   State<BookingQuoteScreen> createState() => _BookingQuoteScreenState();
 }
@@ -91,6 +116,14 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     final bool needsSlot = value?.requiresSlot ?? false;
     final bool slotMissing = needsSlot && _slot == null;
 
+    // PAL-16 — while the real charge is unresolved, [value]'s own price fields are the
+    // ENP's figure, never the charge: nothing below this point may present them as the
+    // amount that will be billed. Both only apply to a quote that actually has a charge
+    // to fetch (`quoteAppointmentId != null`); a free quote sets neither and behaves
+    // exactly as it always has.
+    final bool awaitingCharge = widget.isChargePending;
+    final bool chargeFailed = widget.chargeFailureMessage != null;
+
     /// Why Accept cannot be used, or null when it can.
     ///
     /// Every reason the control is unavailable lives here, in the order the user should be
@@ -101,6 +134,14 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
         ? l10n.reqQuoteAcceptedAlready
         : widget.isBusy
         ? l10n.shellLoadingBody
+        // PAL-16 — the button must not commit to a price, or to whether one is even owed,
+        // before the real charge has been read. This sits ahead of the
+        // `isPaymentRequired` check below on purpose: that check trusts `value`'s own
+        // figure, which is exactly what must not be trusted yet.
+        : awaitingCharge
+        ? l10n.reqQuoteCheckingTotal
+        : chargeFailed
+        ? widget.chargeFailureMessage
         // **A priced quote is paid first** (`WN-185`, `WN-186`). The server refuses an
         // unpaid one, so the primary action becomes Pay rather than Accept — and where
         // payment cannot run at all, the control still says why instead of failing.
@@ -144,8 +185,18 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
       count: 1,
       child: QFormLayout(
         primaryAction: QButton.primary(
+          // PAL-16 — `awaitingCharge`/`chargeFailed` gate the amount, not just whether the
+          // control is enabled: `blocked` already disables it in both cases, but the
+          // *label* is a separate render and would still show `value.totalFeePhp` — the
+          // ENP's figure — if it were not gated here too. Falling back to the plain
+          // Accept wording never states a number, so there is nothing on screen to be
+          // wrong about while the real charge is unresolved.
           label:
-              value != null && value.isPaymentRequired && widget.onPay != null
+              value != null &&
+                  !awaitingCharge &&
+                  !chargeFailed &&
+                  value.isPaymentRequired &&
+                  widget.onPay != null
               ? l10n.reqQuotePayAction(PhFormats.currency(value.totalFeePhp))
               : l10n.reqQuoteAccept,
           // **Accepting is its own action.** FR-REQ-06 requires the breakdown in full
@@ -195,7 +246,37 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
               ),
             )
           else ...<Widget>[
-            if (value.breakdown case final breakdown?)
+            // PAL-16 — neither of these two states may show `value.totalFeePhp`: it is
+            // the ENP's figure, and both exist precisely because that figure is not the
+            // charge. They take priority over the ordinary breakdown/total rendering
+            // below, which trusts `value` completely.
+            if (awaitingCharge)
+              QCard(
+                tone: QCardTone.tinted,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const SizedBox(
+                      width: AppSizing.iconSm,
+                      height: AppSizing.iconSm,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        l10n.reqQuoteCheckingTotal,
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else if (widget.chargeFailureMessage case final String message)
+              QCard(
+                tone: QCardTone.tinted,
+                child: Text(message, style: theme.textTheme.bodyLarge),
+              )
+            else if (value.breakdown case final breakdown?)
               RequestFeeCard(fee: breakdown)
             else
               // **The price, as one figure.** `RequestFeeCard` is the only total-bearing

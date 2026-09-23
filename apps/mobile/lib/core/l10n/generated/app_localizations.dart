@@ -4344,6 +4344,12 @@ abstract class AppL10n {
   /// **'These lines don\'t add up to the total, so this price can\'t be accepted. Ask the notary to send it again.'**
   String get reqQuoteNotItemisable;
 
+  /// PAL-16 — shown in place of the price card, and as the disabled reason on Accept/Pay, while the meeting payment status is being fetched. The notary's own figure (quoteTotalPhp) is only part of the charge, so the screen must not show it as the total while the real one is still loading (QA-PAY-1).
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re checking the exact total before you pay.'**
+  String get reqQuoteCheckingTotal;
+
   /// WIR-14 / SF-24 — the consequence is stated before the action.
   ///
   /// In en, this message translates to:

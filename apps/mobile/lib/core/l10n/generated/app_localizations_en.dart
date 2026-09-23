@@ -2545,6 +2545,10 @@ class AppL10nEn extends AppL10n {
       'These lines don\'t add up to the total, so this price can\'t be accepted. Ask the notary to send it again.';
 
   @override
+  String get reqQuoteCheckingTotal =>
+      'We\'re checking the exact total before you pay.';
+
+  @override
   String get reqCancelTitle => 'Cancel this request?';
 
   @override
@@ -6835,6 +6839,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteNotItemisable =>
       '«Ţĥéšé ļîñéš ðôñ\'ţ áðð ûp ţô ţĥé ţôţáļ, šô ţĥîš přîçé çáñ\'ţ bé áççépţéð. Ášķ ţĥé ñôţářÿ ţô šéñð îţ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get reqQuoteCheckingTotal =>
+      '«Ŵé\'řé çĥéçķîñğ ţĥé éxáçţ ţôţáļ béfôřé ÿôû páÿ. ng ang mga sa ay at»';
 
   @override
   String get reqCancelTitle => '«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»';

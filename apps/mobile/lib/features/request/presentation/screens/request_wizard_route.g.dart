@@ -833,3 +833,127 @@ final class ReviewQuoteFamily extends $Family
   @override
   String toString() => r'reviewQuoteProvider';
 }
+
+/// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
+///
+/// **A second, read-only fetch — never a POST.** [reviewQuote] reports what the ENP
+/// typed, which is only the notarial line; the platform's Qredits fee, processing and VAT
+/// are not in that response at all. They are on
+/// `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the same read
+/// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
+/// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
+/// effect the moment it is called — merely opening this screen must not do that.
+
+@ProviderFor(reviewQuoteCharge)
+const reviewQuoteChargeProvider = ReviewQuoteChargeFamily._();
+
+/// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
+///
+/// **A second, read-only fetch — never a POST.** [reviewQuote] reports what the ENP
+/// typed, which is only the notarial line; the platform's Qredits fee, processing and VAT
+/// are not in that response at all. They are on
+/// `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the same read
+/// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
+/// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
+/// effect the moment it is called — merely opening this screen must not do that.
+
+final class ReviewQuoteChargeProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<QuotePayment?>,
+          QuotePayment?,
+          FutureOr<QuotePayment?>
+        >
+    with $FutureModifier<QuotePayment?>, $FutureProvider<QuotePayment?> {
+  /// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
+  ///
+  /// **A second, read-only fetch — never a POST.** [reviewQuote] reports what the ENP
+  /// typed, which is only the notarial line; the platform's Qredits fee, processing and VAT
+  /// are not in that response at all. They are on
+  /// `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the same read
+  /// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
+  /// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
+  /// effect the moment it is called — merely opening this screen must not do that.
+  const ReviewQuoteChargeProvider._({
+    required ReviewQuoteChargeFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: null,
+         name: r'reviewQuoteChargeProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$reviewQuoteChargeHash();
+
+  @override
+  String toString() {
+    return r'reviewQuoteChargeProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<QuotePayment?> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<QuotePayment?> create(Ref ref) {
+    final argument = this.argument as String;
+    return reviewQuoteCharge(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is ReviewQuoteChargeProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$reviewQuoteChargeHash() => r'7142ac611c1b094565f6fdd487351a726a0e6ac9';
+
+/// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
+///
+/// **A second, read-only fetch — never a POST.** [reviewQuote] reports what the ENP
+/// typed, which is only the notarial line; the platform's Qredits fee, processing and VAT
+/// are not in that response at all. They are on
+/// `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the same read
+/// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
+/// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
+/// effect the moment it is called — merely opening this screen must not do that.
+
+final class ReviewQuoteChargeFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<QuotePayment?>, String> {
+  const ReviewQuoteChargeFamily._()
+    : super(
+        retry: null,
+        name: r'reviewQuoteChargeProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
+  ///
+  /// **A second, read-only fetch — never a POST.** [reviewQuote] reports what the ENP
+  /// typed, which is only the notarial line; the platform's Qredits fee, processing and VAT
+  /// are not in that response at all. They are on
+  /// `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the same read
+  /// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
+  /// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
+  /// effect the moment it is called — merely opening this screen must not do that.
+
+  ReviewQuoteChargeProvider call(String quoteAppointmentId) =>
+      ReviewQuoteChargeProvider._(argument: quoteAppointmentId, from: this);
+
+  @override
+  String toString() => r'reviewQuoteChargeProvider';
+}

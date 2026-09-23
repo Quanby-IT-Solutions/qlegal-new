@@ -709,6 +709,7 @@
   "reqQuoteAccepted": "«Přîçé áççépţéð. Ŵé ŵîļļ ţáķé ÿôû ţô páÿméñţ ñéxţ. ng ang mga sa ay at»",
   "reqQuoteCancel": "«Ðéçļîñé ţĥîš přîçé ng ang mga»",
   "reqQuoteNotItemisable": "«Ţĥéšé ļîñéš ðôñ'ţ áðð ûp ţô ţĥé ţôţáļ, šô ţĥîš přîçé çáñ'ţ bé áççépţéð. Ášķ ţĥé ñôţářÿ ţô šéñð îţ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»",
+  "reqQuoteCheckingTotal": "«Ŵé'řé çĥéçķîñğ ţĥé éxáçţ ţôţáļ béfôřé ÿôû páÿ. ng ang mga sa ay at»",
   "reqCancelTitle": "«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»",
   "reqCancelFree": "«Ţĥîš ôñé îš fřéé ţô çáñçéļ. Áñÿţĥîñğ ÿôû ĥávé páîð çôméš báçķ áš çřéðîţ ÿôû çáñ ûšé ôñ ÿôûř ñéxţ bôôķîñğ. ng ang mga sa ay at ito para ng ang mga sa»",
   "reqCancelFee": "«Çáñçéļļîñğ çôšţš {amount}. Ÿôû ářé ñôţ çĥářğéð ñôŵ — îţ îš áððéð ţô ÿôûř ñéxţ přîçé. ng ang mga sa ay at ito para ng»",

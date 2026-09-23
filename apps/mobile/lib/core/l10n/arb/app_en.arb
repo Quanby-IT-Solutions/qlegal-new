@@ -2877,6 +2877,9 @@
   "reqQuoteNotItemisable": "These lines don't add up to the total, so this price can't be accepted. Ask the notary to send it again.",
   "@reqQuoteNotItemisable": { "description": "REQ-2 / FR-REQ-06 — why Accept is blocked when the itemisation does not sum to the total. Says what is wrong and who can fix it, because the screen is terminal: nothing recalculates and the only other exit is Decline. Not REQ-1's reqReviewFeeUnavailable, which promises a later step and belongs to a quote that has not arrived yet." },
 
+  "reqQuoteCheckingTotal": "We're checking the exact total before you pay.",
+  "@reqQuoteCheckingTotal": { "description": "PAL-16 — shown in place of the price card, and as the disabled reason on Accept/Pay, while the meeting payment status is being fetched. The notary's own figure (quoteTotalPhp) is only part of the charge, so the screen must not show it as the total while the real one is still loading (QA-PAY-1)." },
+
   "reqCancelTitle": "Cancel this request?",
   "@reqCancelTitle": { "description": "WIR-14 / SF-24 — the consequence is stated before the action." },
 

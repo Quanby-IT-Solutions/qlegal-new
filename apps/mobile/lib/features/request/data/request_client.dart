@@ -211,12 +211,26 @@ class BookingQuote {
     this.documentLines = const <QuotedDocument>[],
     this.breakdown,
     this.status,
+    this.quoteAppointmentId,
   });
 
   final String appointmentId;
   final bool isPaymentRequired;
   final int totalFeePhp;
   final bool isPaid;
+
+  /// The staging appointment this quote's meeting charge lives on (PAL-16).
+  ///
+  /// **Only meaningful on a [reviewQuote] result.** `quoteTotalPhp` — what
+  /// [isPaymentRequired]/[totalFeePhp] are built from on that path — is what the ENP
+  /// typed for the document alone. The platform then adds the Qredits fee, processing and
+  /// VAT on top, so the two figures are different numbers by design, not by bug (see
+  /// `QA-PAY-1`'s "the screen states one price and the charge is another"). This id, when
+  /// present, is where the real charge can be read: `GET
+  /// /appointments/{quoteAppointmentId}/booking-quote/payment`, i.e. [RequestClient]'s own
+  /// [HttpRequestClient.quotePaymentStatus]. Null when the ENP's fee is zero — the server
+  /// creates no staging appointment for a free quote, so there is nothing further to read.
+  final String? quoteAppointmentId;
 
   /// The server's `sessionMode` for this quote (NPR-2).
   ///
@@ -294,9 +308,24 @@ class BookingQuote {
     // one case `acceptQuote` takes without payment. Requiring an itemisation of a price
     // that does not exist blocked the only quote this build can accept.
     if (totalFeePhp == 0) return true;
-    // A per-document quote is itemised when its lines account for the whole price. Checked
-    // the same way and for the same reason as the platform breakdown below: a list that
-    // does not add up explains a price the user is not being asked to agree to.
+    // **The platform breakdown is checked first, when there is one** (PAL-16, reordered).
+    // It used to be the other way round — `documentLines` first — on the assumption the
+    // two never coexist: an ENP itemises per document, the platform breakdown is the
+    // in-app payment flow's own shape, and `WN-181` documents them as alternatives. PAL-16
+    // breaks that assumption on purpose: this quote can now carry both, the ENP's lines
+    // *and* [withCharge]'s real breakdown, because the charge is read separately from a
+    // different endpoint. When it is present it is the authoritative total — the ENP's
+    // lines were never meant to sum to a platform-inclusive figure, and checking them
+    // against one first would refuse a perfectly good quote as "these lines don't add up".
+    final FeeBreakdown? parts = breakdown;
+    if (parts != null) {
+      // The itemisation must also agree with the amount actually being charged. A
+      // breakdown that adds up to its own total while the quote asks for a different one
+      // explains a price the user is not being asked to pay.
+      return parts.isConsistent && parts.totalPhp == totalFeePhp;
+    }
+    // A per-document quote is itemised when its lines account for the whole price — the
+    // ordinary ENP path, which carries no platform breakdown at all.
     if (documentLines.isNotEmpty) {
       final int summed = documentLines.fold<int>(
         0,
@@ -304,13 +333,31 @@ class BookingQuote {
       );
       return summed == totalFeePhp;
     }
-    final FeeBreakdown? parts = breakdown;
-    if (parts == null || !parts.isConsistent) return false;
-    // The itemisation must also agree with the amount actually being charged. A breakdown
-    // that adds up to its own total while the quote asks for a different one explains a
-    // price the user is not being asked to pay.
-    return parts.totalPhp == totalFeePhp;
+    return false;
   }
+
+  /// Overlays the real charge (PAL-16) onto this quote.
+  ///
+  /// **[charge]'s numbers win.** `totalFeePhp` and [isPaymentRequired] were built from the
+  /// ENP's own typed fee (`quoteTotalPhp`), which is only the notarial line; `charge` is
+  /// read from the meeting payment status the platform will actually bill
+  /// (`booking-quote/payment`), and it is always the larger and the correct one whenever
+  /// the session carries a Qredits fee. Everything else — the document lines, the signing
+  /// plan, the offered slots — is the ENP's and unaffected: the charge endpoint knows
+  /// nothing about any of it.
+  BookingQuote withCharge(QuotePayment charge) => BookingQuote(
+    appointmentId: appointmentId,
+    isPaymentRequired: charge.totalFeePhp > 0,
+    totalFeePhp: charge.totalFeePhp,
+    isPaid: isPaid,
+    notes: notes,
+    offeredSlots: offeredSlots,
+    sessionMode: sessionMode,
+    documentLines: documentLines,
+    breakdown: charge.breakdown,
+    status: status,
+    quoteAppointmentId: quoteAppointmentId,
+  );
 
   static BookingQuote? fromJson(Map<String, Object?> json) {
     final Object? id = json['appointmentId'];
@@ -594,6 +641,10 @@ class HttpRequestClient implements RequestClient {
                   plan: SigningPlan.fromJson(file),
                 ),
       ],
+      // PAL-16 — where the real charge lives, when there is one. Null on a free quote:
+      // `ensureQuoteAppointmentForRow` only runs (server-side) when the ENP's own fee
+      // total is above zero, so a free quote has no staging appointment to read.
+      quoteAppointmentId: body['quoteAppointmentId'] as String?,
     );
   }
 
