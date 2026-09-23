@@ -1169,6 +1169,7 @@ export class SessionsService {
 			meetingEndsAt: isRen ? (meetingEndsAt ? meetingEndsAt.toISOString() : null) : null,
 			sessionStartedAt: roomMeta.startedAt ? roomMeta.startedAt.toISOString() : null,
 			clientNoShowGraceMinutes: env.CLIENT_NO_SHOW_GRACE_MINUTES,
+			enpNoShowGraceMinutes: env.ENP_NO_SHOW_GRACE_MINUTES,
 		}
 	}
 

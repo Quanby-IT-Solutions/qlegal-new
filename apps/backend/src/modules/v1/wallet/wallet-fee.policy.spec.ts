@@ -1,14 +1,14 @@
 describe("client cancellation fee policy", () => {
-	const CLIENT_CANCELLATION_FEE_PHP = 75
+	const CLIENT_CANCELLATION_FEE_PHP = 50
 
-	it("charges 75 PHP after the first cancellation (deferred to next quote)", () => {
+	it("charges 50 PHP after the first cancellation (deferred to next quote)", () => {
 		function feeForCancelCount(count: number): number {
 			return count < 1 ? 0 : CLIENT_CANCELLATION_FEE_PHP
 		}
 
 		expect(feeForCancelCount(0)).toBe(0)
-		expect(feeForCancelCount(1)).toBe(75)
-		expect(feeForCancelCount(2)).toBe(75)
+		expect(feeForCancelCount(1)).toBe(50)
+		expect(feeForCancelCount(2)).toBe(50)
 	})
 
 	it("does not debit wallet at cancel time — full credit kept; fee deferred", () => {
@@ -17,7 +17,7 @@ describe("client cancellation fee policy", () => {
 		const feeDeferred = cancelCount < 1 ? 0 : CLIENT_CANCELLATION_FEE_PHP
 		const walletCreditPhp = paidPhp
 		expect(walletCreditPhp).toBe(500)
-		expect(feeDeferred).toBe(75)
+		expect(feeDeferred).toBe(50)
 	})
 
 	it("ENP cancel never creates a client cancellation fee debt", () => {
@@ -29,7 +29,7 @@ describe("client cancellation fee policy", () => {
 		expect(feeForCancel("enp", 0)).toBe(0)
 		expect(feeForCancel("enp", 5)).toBe(0)
 		expect(feeForCancel("client", 0)).toBe(0)
-		expect(feeForCancel("client", 1)).toBe(75)
+		expect(feeForCancel("client", 1)).toBe(50)
 	})
 
 	it("cancel preview never requires wallet balance for the fee", () => {
@@ -42,7 +42,7 @@ describe("client cancellation fee policy", () => {
 		const requiresCancellationFeePayment = false
 		const deferFeeToNextQuotePhp = fee
 		expect(requiresCancellationFeePayment).toBe(false)
-		expect(deferFeeToNextQuotePhp).toBe(75)
+		expect(deferFeeToNextQuotePhp).toBe(50)
 		expect(projected).toBe(0)
 	})
 })

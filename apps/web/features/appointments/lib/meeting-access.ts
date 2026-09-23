@@ -1,5 +1,6 @@
 import {
 	CLIENT_NO_SHOW_CANCEL_REASON,
+	ENP_NO_SHOW_CANCEL_REASON,
 	sessionUsesVideoMeeting,
 	type Appointment,
 	type MeetingPaymentStatus,
@@ -65,12 +66,21 @@ export function shouldRedirectUnavailablePrincipalSessionRoute(
 	return shouldRedirectEndedPrincipalLobby(apt, currentUserId)
 }
 
-/** True when the appointment was auto-cancelled because the client never joined after session start. */
+/** True when the appointment was cancelled because the client never joined after session start. */
 export function isClientNoShowCancellation(apt: Appointment): boolean {
 	return (
 		apt.status === "cancelled" &&
 		apt.cancelReasonCode === "client_unresponsive" &&
 		apt.declineReason === CLIENT_NO_SHOW_CANCEL_REASON
+	)
+}
+
+/** True when the appointment was cancelled because the ENP never joined after session start. */
+export function isEnpNoShowCancellation(apt: Appointment): boolean {
+	return (
+		apt.status === "cancelled" &&
+		apt.cancelReasonCode === "enp_unresponsive" &&
+		apt.declineReason === ENP_NO_SHOW_CANCEL_REASON
 	)
 }
 

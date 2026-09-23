@@ -160,6 +160,8 @@ export const JoinTokenPayloadSchema = z.object({
 	sessionStartedAt: z.string().datetime().nullable().optional(),
 	/** Minutes after session start before ENP may cancel as client no-show. */
 	clientNoShowGraceMinutes: z.number().int().positive().optional(),
+	/** Minutes after session start before client may cancel as ENP no-show. */
+	enpNoShowGraceMinutes: z.number().int().positive().optional(),
 })
 
 export const IssueGuestJoinTokenInputSchema = z.object({
