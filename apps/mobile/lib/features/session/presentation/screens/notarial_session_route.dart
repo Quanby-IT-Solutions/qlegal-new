@@ -1189,14 +1189,25 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         }
         return;
       }
-      await _recordSignature(alreadyRefreshed: true);
+      // **Not a claim that they signed.** The server still says pending, and a closed
+      // sheet is not evidence either way. Asking it to mark-signed is what lets a real
+      // signature through when DocOnChain has not synced yet — the server re-checks the
+      // provider — but if it refuses, the user did not sign, and must not be told they did.
+      await _recordSignature(alreadyRefreshed: true, providerConfirmed: false);
     } finally {
       if (mounted) setState(() => _reconciling = false);
     }
   }
 
   /// Tells the server this signer is done, and re-reads what that changed.
-  Future<void> _recordSignature({bool alreadyRefreshed = false}) async {
+  ///
+  /// [providerConfirmed] is whether the provider itself reported a signature (a parsed
+  /// `signing_complete` return). It decides what a refusal means: see
+  /// [signingRefusalNotice].
+  Future<void> _recordSignature({
+    bool alreadyRefreshed = false,
+    bool providerConfirmed = true,
+  }) async {
     final String? id = widget.appointmentId;
     final String? doc = _documentFileId;
     final AppL10n l10n = context.l10n;
@@ -1227,7 +1238,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       QDiagnostics.debugPrint('[signing] could not mark signed: $error');
       if (mounted) {
         setState(() {
-          _signingNotice = l10n.vidSignMarkFailed;
+          _signingNotice = signingRefusalNotice(
+            l10n,
+            providerConfirmed: providerConfirmed,
+          );
           _signingNoticeIsError = true;
         });
       }
@@ -1583,3 +1597,17 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     ),
   );
 }
+
+/// What to tell the signer when the server refuses to mark their signature (`PAL-25`).
+///
+/// **Only a provider-confirmed signature may be called one.** After a parsed
+/// `signing_complete` return the signature exists and only the telling failed, so the
+/// notary is named as the way forward ([AppL10n.vidSignMarkFailed]). After a plain close —
+/// the user's own Close, or DocOnChain's completion page, which is reported the same way
+/// on purpose — the server's refusal means it found no signature, so the sheet is said to
+/// have closed without one ([AppL10n.vidSignNotRecorded]). Observed on 2026-09-23: a
+/// signer who closed the sheet without signing was told "You've signed, but we couldn't
+/// tell your notary" while both signature rows stayed `pending`.
+@visibleForTesting
+String signingRefusalNotice(AppL10n l10n, {required bool providerConfirmed}) =>
+    providerConfirmed ? l10n.vidSignMarkFailed : l10n.vidSignNotRecorded;
