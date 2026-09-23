@@ -1270,6 +1270,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           : context.l10n.vidSwapToScreen,
       isShowingScreenShare: _showingScreenShare,
       unreadMessages: _unread,
+      // **Whether the completion screen replaces the plain "it's over" state** (`PAL-20`).
+      // Both are needed: the notary seals and the file follows, so a session can finish
+      // for this signer before the server has produced the PDF.
+      isSigningComplete: _journey.stage == SigningStage.complete,
+      notarizedPdfReady: _journey.notarizedPdfReady,
       // **Whichever signature is actually owed** (`WN-218`). The act has two, and the
       // server says which one is next: the document while it is this signer's turn, then
       // the notarial book entry once it has one waiting. Nothing is offered while the

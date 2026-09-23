@@ -4,6 +4,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/delivery/presentation/screens/completion_screen.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -49,6 +50,8 @@ class NotarialSessionScreen extends StatelessWidget {
     this.documentPasswordCopied = false,
     this.onCopyDocumentPassword,
     this.onSwitchToAudioOnly,
+    this.isSigningComplete = false,
+    this.notarizedPdfReady = false,
   });
 
   final NotarialSessionState state;
@@ -177,6 +180,20 @@ class NotarialSessionScreen extends StatelessWidget {
   /// Whether [signingStatus] reports something that went wrong, rather than progress.
   final bool signingStatusIsError;
 
+  /// Whether this signer has finished everything the act requires (`PAL-20`).
+  ///
+  /// Mirrors `_journey.stage == SigningStage.complete` on the route. Kept as a plain flag
+  /// here rather than the signing feature's own enum, so this screen stays a dumb one.
+  final bool isSigningComplete;
+
+  /// Whether the sealed PDF exists (`PAL-20`).
+  ///
+  /// **Both this and [isSigningComplete] are needed, and neither is the other.** The
+  /// notary seals, and the file follows — a session can finish for this signer before the
+  /// server has produced the PDF, which is why [_completion] is not offered on
+  /// [isSigningComplete] alone.
+  final bool notarizedPdfReady;
+
   String get _stepName => switch (state.phase) {
     ConnectionPhase.connected => 'session_live',
     ConnectionPhase.reconnectingSelf => 'session_reconnecting',
@@ -203,7 +220,9 @@ class NotarialSessionScreen extends StatelessWidget {
             child: !isAvailable
                 ? _unavailable(context, l10n)
                 : state.phase == ConnectionPhase.ended
-                ? _ended(context, l10n)
+                ? (isSigningComplete && notarizedPdfReady)
+                      ? _completion(context, l10n)
+                      : _ended(context, l10n)
                 : _live(context, l10n),
           ),
         ),
@@ -253,6 +272,39 @@ class NotarialSessionScreen extends StatelessWidget {
       ],
     ],
   );
+
+  /// `PAL-20` (QA-DEL-1) — the call ending is not the same fact as the act finishing for
+  /// this signer. When it is both over *and* done, the notarised document is the reason
+  /// the signer is still on this screen, so it takes over from the plain "it's over" state
+  /// above.
+  ///
+  /// **In place, not a route.** The earlier attempt navigated to `CompletionRoute`, which
+  /// read an empty `deliveredDocumentsProvider` and tore the live session down doing it —
+  /// see `_shareNotarizedDocument`'s note on the route. Drawing the same screen here,
+  /// inside the same [QProtectedSurface] this build wraps everything in, reaches the
+  /// notarised-document context without the trip.
+  ///
+  /// **One session action, offered under two labels.** The route exposes exactly two
+  /// handlers for the sealed PDF — [onViewDocument] and [onDownloadDocument] — and
+  /// `onViewDocument` is already what "share" does underneath (`WN-240`). So
+  /// `CompletionScreen.onShare` reuses it rather than the screen inventing a third path
+  /// the session does not have.
+  Widget _completion(BuildContext context, AppL10n l10n) => CompletionScreen(
+    onViewDocument: onViewDocument ?? _noop,
+    onDownload: onDownloadDocument ?? _noop,
+    onShare: onViewDocument ?? _noop,
+    onBackToHome: onDone,
+    // **Independently derived, even though today they always agree.** Both handlers are
+    // gated identically on the route (`_journey.stage == complete && notarizedPdfReady`,
+    // the same condition that gets this screen shown at all) — mirrored here rather than
+    // hard-coded `true`, because the live session's own inline controls use exactly this
+    // non-null check for "offered or not" and nothing here should assume the two can never
+    // diverge.
+    isDownloadAvailable: onDownloadDocument != null,
+    isShareAvailable: onViewDocument != null,
+  );
+
+  static void _noop() {}
 
   Widget _live(BuildContext context, AppL10n l10n) {
     final Widget session = _session(context, l10n);
