@@ -73,9 +73,7 @@ import {
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
 import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
-import {
-	isLawyerAccount,
-} from "@/features/profile/lib/account-role-badge"
+import { isLawyerAccount } from "@/features/profile/lib/account-role-badge"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 interface EnpSidebarShellProps {

@@ -1898,6 +1898,11 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	tokenPurchaseEnabled: t.boolean("token_purchase_enabled").notNull().default(false),
 	/** When false, online session/booking payments are off and UIs show Coming soon. */
 	paymentsEnabled: t.boolean("payments_enabled").notNull().default(false),
+	/**
+	 * When true, ENPs may hold at most 3 concurrent open-pool exclusive approvals.
+	 * When false, there is no concurrent cap (per-upload one-time approve still applies).
+	 */
+	enpApproveLimitEnabled: t.boolean("enp_approve_limit_enabled").notNull().default(false),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),
@@ -3821,10 +3826,7 @@ export const documentReviewEnpApprovals = createTable(
 		approvedAt: t.timestamp("approved_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("document_review_enp_approvals_review_enp_uidx").on(
-			t.reviewRequestId,
-			t.enpUserId
-		),
+		uniqueIndex("document_review_enp_approvals_review_enp_uidx").on(t.reviewRequestId, t.enpUserId),
 		index("document_review_enp_approvals_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_enp_approvals_review_request_id_idx").on(t.reviewRequestId),
 	]

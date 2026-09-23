@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { UserProfile } from "@repo/contracts"
 
 import {
+	isGovernmentIdOcrReady,
 	isProfileGovernmentIdDetailsPending,
 	pollProfileAfterKycSuccess,
 } from "@/features/kyc/lib/profile-government-id-details-pending"
@@ -27,8 +28,14 @@ function baseProfile(overrides: Partial<UserProfile> = {}): UserProfile {
 }
 
 describe("isProfileGovernmentIdDetailsPending", () => {
-	it("is pending when verified client has unknown kind and no ID type", () => {
-		expect(isProfileGovernmentIdDetailsPending(baseProfile())).toBe(true)
+	it("is not pending for default unknown with no ID type (avoids infinite loading)", () => {
+		expect(isProfileGovernmentIdDetailsPending(baseProfile())).toBe(false)
+	})
+
+	it("is pending when verified client has null kind and no ID type", () => {
+		expect(
+			isProfileGovernmentIdDetailsPending(baseProfile({ governmentIdExpiryKind: null }))
+		).toBe(true)
 	})
 
 	it("is not pending when ID type is populated", () => {
@@ -53,6 +60,29 @@ describe("isProfileGovernmentIdDetailsPending", () => {
 				baseProfile({ role: "admin", identityStatus: "verified" })
 			)
 		).toBe(false)
+	})
+})
+
+describe("isGovernmentIdOcrReady", () => {
+	it("is not ready for default unknown with no type", () => {
+		expect(isGovernmentIdOcrReady(baseProfile())).toBe(false)
+	})
+
+	it("is ready when ID type is populated", () => {
+		expect(
+			isGovernmentIdOcrReady(baseProfile({ governmentIdType: "Philippine National ID" }))
+		).toBe(true)
+	})
+
+	it("is ready when expiry kind is dated", () => {
+		expect(
+			isGovernmentIdOcrReady(
+				baseProfile({
+					governmentIdExpiryKind: "dated",
+					governmentIdExpiry: "2030-01-01",
+				})
+			)
+		).toBe(true)
 	})
 })
 

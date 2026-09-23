@@ -7,10 +7,7 @@ import { ROLES_KEY } from "@/shared/decorators/roles.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
-import {
-	PublicSalesEventsController,
-	SalesEventsController,
-} from "./sales-events.controller"
+import { PublicSalesEventsController, SalesEventsController } from "./sales-events.controller"
 
 jest.mock("@thallesp/nestjs-better-auth", () => ({
 	AllowAnonymous:
@@ -40,10 +37,7 @@ jest.mock("@/config/env.config", () => ({
 
 describe("SalesEventsController", () => {
 	it("permits exactly sales and super_admin management roles", () => {
-		expect(Reflect.getMetadata(ROLES_KEY, SalesEventsController)).toEqual([
-			"sales",
-			"super_admin",
-		])
+		expect(Reflect.getMetadata(ROLES_KEY, SalesEventsController)).toEqual(["sales", "super_admin"])
 	})
 
 	it.each(["sales", "super_admin"] as const)("allows %s through RoleGuard", async role => {
@@ -73,7 +67,9 @@ describe("PublicSalesEventsController", () => {
 			)
 		).toBe(true)
 		expect(() =>
-			guard.canActivate(createPublicContext(PublicSalesEventsController.prototype.signInPublic, null))
+			guard.canActivate(
+				createPublicContext(PublicSalesEventsController.prototype.signInPublic, null)
+			)
 		).toThrow(UnauthorizedException)
 		expect(
 			guard.canActivate(

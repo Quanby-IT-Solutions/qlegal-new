@@ -519,8 +519,7 @@ export const appointmentsContract = {
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/client-no-show",
-			summary:
-				"ENP cancels an in-session meeting as client no-show after grace (₱50 deferred fee)",
+			summary: "ENP cancels an in-session meeting as client no-show after grace (₱50 deferred fee)",
 			tags: ["Appointments"],
 		})
 		.input(AppointmentIdSchema)

@@ -6,12 +6,12 @@ import { useRouter } from "next/navigation"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
-import { env } from "@/env"
 import { authClient } from "@/services/better-auth/auth-client"
 import {
 	usePublicSalesEventResolveQuery,
 	usePublicSalesEventSignInMutation,
 } from "@/features/sales-events/api/sales-events.hooks"
+import { env } from "@/env"
 
 function signInHref(token: string): Route<string> {
 	const appUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
@@ -40,7 +40,12 @@ export function EventSignInGate({ token }: { token: string }) {
 	}, [isAuthenticated, router, sessionPending, token])
 
 	React.useEffect(() => {
-		if (!resolveQ.data || sessionPending || !isAuthenticated || attemptedTokenRef.current === token) {
+		if (
+			!resolveQ.data ||
+			sessionPending ||
+			!isAuthenticated ||
+			attemptedTokenRef.current === token
+		) {
 			return
 		}
 		attemptedTokenRef.current = token
@@ -58,7 +63,9 @@ export function EventSignInGate({ token }: { token: string }) {
 	}, [isAuthenticated, resolveQ.data, router, sessionPending, signIn, token])
 
 	if (sessionPending || !isAuthenticated) {
-		return <GateShell title="Redirecting to sign in" description="Checking your sign-in status..." />
+		return (
+			<GateShell title="Redirecting to sign in" description="Checking your sign-in status..." />
+		)
 	}
 
 	if (resolveQ.isPending) {

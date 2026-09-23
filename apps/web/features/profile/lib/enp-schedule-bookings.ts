@@ -16,12 +16,7 @@ export interface EnpScheduleBooking {
 	scheduledAtIso: string
 }
 
-const ACTIVE_APPOINTMENT_STATUSES = new Set([
-	"pending",
-	"quote_sent",
-	"confirmed",
-	"in_session",
-])
+const ACTIVE_APPOINTMENT_STATUSES = new Set(["pending", "quote_sent", "confirmed", "in_session"])
 
 const PENDING_REVIEW_STATUSES = new Set(["pending", "quote_sent"])
 
@@ -37,11 +32,7 @@ function sessionLabel(input: {
 	sessionMode: Appointment["sessionMode"] | DocumentReviewRequest["sessionMode"]
 }): string {
 	const mode =
-		input.sessionMode === "remote"
-			? "REN"
-			: input.sessionMode === "in_person"
-				? "IEN"
-				: "Hybrid"
+		input.sessionMode === "remote" ? "REN" : input.sessionMode === "in_person" ? "IEN" : "Hybrid"
 	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
 		return `Consult · ${mode}`
 	}
@@ -156,9 +147,7 @@ export function mergeScheduleBookings(
 		...bookingsFromAppointments(appointments, timeZone),
 		...bookingsFromPendingReviews(reviews, timeZone),
 	]
-	return merged.toSorted(
-		(a, b) => Date.parse(a.scheduledAtIso) - Date.parse(b.scheduledAtIso)
-	)
+	return merged.toSorted((a, b) => Date.parse(a.scheduledAtIso) - Date.parse(b.scheduledAtIso))
 }
 
 export function bookingsForDate(

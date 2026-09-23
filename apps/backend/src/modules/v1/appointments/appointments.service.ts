@@ -179,10 +179,7 @@ import {
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
-import {
-	computeCanStart,
-	formatRenMeetingStartBlockedMessage,
-} from "./lib/compute-can-start"
+import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
 import {
 	buildDirectoryFirmScopeClause,

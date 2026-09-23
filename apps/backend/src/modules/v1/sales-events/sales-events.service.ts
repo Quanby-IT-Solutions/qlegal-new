@@ -72,7 +72,11 @@ export class SalesEventsService {
 
 	async get(input: EventIdInput): Promise<EventDetail> {
 		const event = await this.getEventOrThrow(input.id)
-		return this.toDetail(event, await this.getActiveQr(event.id), await this.getEventSignIns(event.id))
+		return this.toDetail(
+			event,
+			await this.getActiveQr(event.id),
+			await this.getEventSignIns(event.id)
+		)
 	}
 
 	async create(input: CreateEventInput, actorId: string): Promise<EventDetail> {
@@ -113,7 +117,11 @@ export class SalesEventsService {
 			.where(eq(salesEvents.id, input.id))
 			.returning()
 		if (!event) throw new InternalServerErrorException("Sales event update failed")
-		return this.toDetail(event, await this.getActiveQr(event.id), await this.getEventSignIns(event.id))
+		return this.toDetail(
+			event,
+			await this.getActiveQr(event.id),
+			await this.getEventSignIns(event.id)
+		)
 	}
 
 	async delete(input: EventIdInput): Promise<V1Outputs["salesEvent"]["delete"]> {
@@ -126,7 +134,10 @@ export class SalesEventsService {
 		return { id: input.id, deleted: true }
 	}
 
-	async createQr(input: CreateQrInput, actorId: string): Promise<V1Outputs["salesEvent"]["createQr"]> {
+	async createQr(
+		input: CreateQrInput,
+		actorId: string
+	): Promise<V1Outputs["salesEvent"]["createQr"]> {
 		const event = await this.getEventOrThrow(input.id)
 		if (event.status === "archived" || event.status === "ended") {
 			throw new ConflictException("Inactive events cannot generate QR codes")
@@ -375,7 +386,8 @@ export class SalesEventsService {
 			scanCount,
 			todaySignIns: rows.filter(row => row.firstSignedInAt >= todayStart).length,
 			last24HourSignIns: rows.filter(row => row.firstSignedInAt >= last24HourStart).length,
-			scanToUniqueRate: scanCount === 0 ? 0 : Number(((uniqueSignIns / scanCount) * 100).toFixed(2)),
+			scanToUniqueRate:
+				scanCount === 0 ? 0 : Number(((uniqueSignIns / scanCount) * 100).toFixed(2)),
 			buckets: Array.from(buckets.values())
 				.sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
 				.map(bucket => ({

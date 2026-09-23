@@ -39,8 +39,8 @@ import {
 	appointmentReassignmentProposals,
 	appointments,
 	clientProfiles,
-	documentReviewOffers,
 	documentReviewEnpApprovals,
+	documentReviewOffers,
 	documentReviewRequestDocumentTypes,
 	documentReviewRequestFiles,
 	documentReviewRequests,
@@ -83,6 +83,7 @@ import {
 import { FilesService } from "../files/files.service"
 import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
+import { isEnpApproveLimitEnabled } from "../platform-modules/lib/enp-approve-limit-module"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
@@ -944,7 +945,7 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		if (await this.enpAtExclusiveUploadLimit(ctx.userId)) {
+		if ((await isEnpApproveLimitEnabled()) && (await this.enpAtExclusiveUploadLimit(ctx.userId))) {
 			throw new ORPCError("FORBIDDEN", {
 				message: `You already have ${DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS} active approved uploads. Finish or release one before approving another from the pool`,
 			})
@@ -3307,7 +3308,10 @@ export class DocumentReviewRequestsService {
 		return enp?.certificateStatus === "certified"
 	}
 
-	private async enpAlreadyApprovedReview(reviewRequestId: string, enpUserId: string): Promise<boolean> {
+	private async enpAlreadyApprovedReview(
+		reviewRequestId: string,
+		enpUserId: string
+	): Promise<boolean> {
 		const [row] = await db
 			.select({ id: documentReviewEnpApprovals.id })
 			.from(documentReviewEnpApprovals)
@@ -4460,9 +4464,10 @@ export class DocumentReviewRequestsService {
 					rows.map(r => r.id)
 				)
 			: new Set<string>()
-		const viewerBusyWithExclusiveUpload = viewerUserId
-			? await this.enpAtExclusiveUploadLimit(viewerUserId)
-			: false
+		const viewerBusyWithExclusiveUpload =
+			viewerUserId && (await isEnpApproveLimitEnabled())
+				? await this.enpAtExclusiveUploadLimit(viewerUserId)
+				: false
 
 		const userIds = [
 			...new Set(

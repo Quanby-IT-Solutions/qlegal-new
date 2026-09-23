@@ -43,11 +43,11 @@ import { PasswordInput } from "@/features/auth/components/password-input"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { NavigationLayoutSwitcher } from "@/features/navigation/components/navigation-layout-switcher"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
-import { profilePath } from "@/features/profile/lib/profile-routes"
 import {
 	accountRoleBadgeLongLabel,
 	resolveProfileAccountRoleBadge,
 } from "@/features/profile/lib/account-role-badge"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 import {
 	useChangePasswordMutation,
 	useEmailMfaPreferenceQuery,
@@ -120,7 +120,9 @@ function validateAccountForm({ name, phone }: { name: string; phone: string }) {
 	return errors
 }
 
-function roleLabel(profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">): string {
+function roleLabel(
+	profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">
+): string {
 	if (
 		profile.role === "admin" ||
 		profile.role === "super_admin" ||

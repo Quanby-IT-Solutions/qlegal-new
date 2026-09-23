@@ -30,10 +30,6 @@ import {
 	type BookingQuotePaymentReturnSynced,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import {
-	isConsultationOnlyPurpose,
-	isLawyerAccount,
-} from "@/features/profile/lib/account-role-badge"
 import { EnpIenLiveDemoPanel } from "@/features/guided-tours/components/enp-ien-live-demo-panel"
 import { EnpIenSessionApprovedCard } from "@/features/guided-tours/components/enp-ien-session-approved-card"
 import { EnpSendQuoteDemoDialog } from "@/features/guided-tours/components/enp-send-quote-demo-dialog"
@@ -49,6 +45,10 @@ import {
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { BookNotarizationPageActions } from "@/features/notary-directory/components/book-notarization-page-actions"
+import {
+	isConsultationOnlyPurpose,
+	isLawyerAccount,
+} from "@/features/profile/lib/account-role-badge"
 
 import {
 	useCancelDocumentReviewRequestMutation,

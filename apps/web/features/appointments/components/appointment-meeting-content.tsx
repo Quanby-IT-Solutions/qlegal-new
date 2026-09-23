@@ -126,8 +126,8 @@ import {
 } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
-import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
+import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
 import {
 	DynamicEnbSigningModal,
 	DynamicMeetingPaymentPanel,
@@ -2304,13 +2304,12 @@ export function AppointmentMeetingContent({
 							<AlertDialogDescription>
 								{apt?.enpName ? (
 									<>
-										<strong>{apt.enpName}</strong> did not join within the{" "}
-										{enpNoShowGraceMinutes}-minute grace period.
+										<strong>{apt.enpName}</strong> did not join within the {enpNoShowGraceMinutes}
+										-minute grace period.
 									</>
 								) : (
 									<>
-										The notary did not join within the {enpNoShowGraceMinutes}-minute grace
-										period.
+										The notary did not join within the {enpNoShowGraceMinutes}-minute grace period.
 									</>
 								)}
 							</AlertDialogDescription>
@@ -2323,12 +2322,14 @@ export function AppointmentMeetingContent({
 							</div>
 							<div>
 								<strong>Cancel appointment immediately</strong> ends the booking now. Any held
-								online payment is refunded in full to your wallet. You may reschedule with this
-								or another notary at no cancellation fee.
+								online payment is refunded in full to your wallet. You may reschedule with this or
+								another notary at no cancellation fee.
 							</div>
 						</div>
 						<AlertDialogFooter>
-							<AlertDialogCancel disabled={applyEnpNoShow.isPending}>Keep waiting</AlertDialogCancel>
+							<AlertDialogCancel disabled={applyEnpNoShow.isPending}>
+								Keep waiting
+							</AlertDialogCancel>
 							<AlertDialogAction
 								variant="destructive"
 								disabled={applyEnpNoShow.isPending}
@@ -2354,11 +2355,13 @@ export function AppointmentMeetingContent({
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground text-sm">
-							Any held online payment is returned in full to your wallet. No client cancellation
-							fee applies.
+							Any held online payment is returned in full to your wallet. No client cancellation fee
+							applies.
 						</div>
 						<AlertDialogFooter>
-							<AlertDialogCancel disabled={applyEnpNoShow.isPending}>Keep waiting</AlertDialogCancel>
+							<AlertDialogCancel disabled={applyEnpNoShow.isPending}>
+								Keep waiting
+							</AlertDialogCancel>
 							<AlertDialogAction
 								variant="destructive"
 								disabled={applyEnpNoShow.isPending}
@@ -2492,8 +2495,8 @@ function EnpNoShowEndedPanel({
 							<li className="flex gap-3">
 								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 								<span>
-									The client may reschedule with this or another notary without a cancellation
-									fee for this missed session.
+									The client may reschedule with this or another notary without a cancellation fee
+									for this missed session.
 								</span>
 							</li>
 							{isClient ? (

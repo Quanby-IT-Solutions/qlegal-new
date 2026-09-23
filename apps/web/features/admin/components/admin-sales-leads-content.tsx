@@ -210,7 +210,7 @@ export function AdminSalesLeadsContent({
 								Create enterprise form
 							</DialogTrigger>
 							<DialogContent className="max-h-[92vh] w-[min(94vw,56rem)] max-w-[min(94vw,56rem)] overflow-y-auto p-0 sm:max-w-none">
-								<DialogHeader className="px-4 pr-12 pt-4">
+								<DialogHeader className="px-4 pt-4 pr-12">
 									<DialogTitle>Create enterprise form</DialogTitle>
 									<DialogDescription>
 										Prefill the enterprise application, lock any fields the customer can&apos;t
@@ -229,7 +229,7 @@ export function AdminSalesLeadsContent({
 							}}
 						>
 							<DialogContent className="max-h-[92vh] w-[min(94vw,56rem)] max-w-[min(94vw,56rem)] overflow-y-auto p-0 sm:max-w-none">
-								<DialogHeader className="px-4 pr-12 pt-4">
+								<DialogHeader className="px-4 pt-4 pr-12">
 									<DialogTitle>Edit enterprise form draft</DialogTitle>
 									<DialogDescription>
 										Update the prepared values and customer-editable fields before generating a
@@ -325,7 +325,7 @@ export function AdminSalesLeadsContent({
 											const form = row.form
 											return (
 												<TableRow key={`prepared-form-${form.id}`}>
-													<TableCell className="whitespace-nowrap text-sm">
+													<TableCell className="text-sm whitespace-nowrap">
 														{new Date(form.createdAt).toLocaleString()}
 													</TableCell>
 													<TableCell className="max-w-[18rem]">
@@ -364,15 +364,15 @@ export function AdminSalesLeadsContent({
 																>
 																	Edit draft
 																</Button>
-												<Button
-													type="button"
-													variant="outline"
-													size="sm"
-													disabled={deletePreparedDraft.isPending}
-													onClick={() => setDraftToDelete(form)}
-												>
-													Delete
-												</Button>
+																<Button
+																	type="button"
+																	variant="outline"
+																	size="sm"
+																	disabled={deletePreparedDraft.isPending}
+																	onClick={() => setDraftToDelete(form)}
+																>
+																	Delete
+																</Button>
 															</div>
 														) : form.status === "submitted" && form.submittedApplicationId ? (
 															<Button
@@ -398,7 +398,7 @@ export function AdminSalesLeadsContent({
 										const lead = row.lead
 										return (
 											<TableRow key={`sales-lead-${lead.id}`}>
-												<TableCell className="whitespace-nowrap text-sm">
+												<TableCell className="text-sm whitespace-nowrap">
 													{new Date(lead.createdAt).toLocaleString()}
 												</TableCell>
 												<TableCell className="max-w-[18rem]">

@@ -170,9 +170,9 @@ describe("SalesEventDetailContent", () => {
 		arrange()
 
 		const chartCard = screen.getByText("Sign-ins over time").closest("[data-slot='card']")
-		const chartContainer = screen
-			.getByRole("list", { name: "Event sign-ins by time bucket" })
-			.nextElementSibling
+		const chartContainer = screen.getByRole("list", {
+			name: "Event sign-ins by time bucket",
+		}).nextElementSibling
 
 		expect(chartCard).not.toHaveClass("h-full")
 		expect(chartContainer).toHaveClass("h-[220px]", "sm:h-[240px]")
@@ -212,7 +212,9 @@ describe("SalesEventDetailContent", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Generate QR" }))
 
 		expect(createQr.mutateAsync).toHaveBeenCalledWith({ id: "event-1" })
-		expect(await screen.findByDisplayValue("https://stg-qlegal.quanbyit.com/event/raw-token")).toBeInTheDocument()
+		expect(
+			await screen.findByDisplayValue("https://stg-qlegal.quanbyit.com/event/raw-token")
+		).toBeInTheDocument()
 		await userEvent.click(screen.getByRole("button", { name: "Copy link" }))
 		await waitFor(() => {
 			expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
@@ -229,7 +231,9 @@ describe("SalesEventDetailContent", () => {
 		expect(
 			screen.getByDisplayValue("https://stg-qlegal.quanbyit.com/event/persisted-token")
 		).toBeInTheDocument()
-		expect(screen.queryByText("An active QR exists. Regenerate to reveal a fresh public URL.")).toBeNull()
+		expect(
+			screen.queryByText("An active QR exists. Regenerate to reveal a fresh public URL.")
+		).toBeNull()
 	})
 
 	it("keeps the freshly generated QR visible when the event query refreshes before a persisted URL is available", async () => {
@@ -244,7 +248,9 @@ describe("SalesEventDetailContent", () => {
 		const view = arrange({ event: eventDetail({ activeQrCode: null }), createQr })
 
 		await userEvent.click(screen.getByRole("button", { name: "Generate QR" }))
-		expect(await screen.findByDisplayValue("https://stg-qlegal.quanbyit.com/event/raw-token")).toBeInTheDocument()
+		expect(
+			await screen.findByDisplayValue("https://stg-qlegal.quanbyit.com/event/raw-token")
+		).toBeInTheDocument()
 
 		hooks.useSalesEventQuery.mockReturnValue({
 			data: eventDetail({
@@ -264,12 +270,18 @@ describe("SalesEventDetailContent", () => {
 		})
 		view.rerender(<SalesEventDetailContent eventId="event-1" />)
 
-		expect(screen.getByDisplayValue("https://stg-qlegal.quanbyit.com/event/raw-token")).toBeInTheDocument()
-		expect(screen.queryByText("An active QR exists. Regenerate to reveal a fresh public URL.")).toBeNull()
+		expect(
+			screen.getByDisplayValue("https://stg-qlegal.quanbyit.com/event/raw-token")
+		).toBeInTheDocument()
+		expect(
+			screen.queryByText("An active QR exists. Regenerate to reveal a fresh public URL.")
+		).toBeNull()
 	})
 
 	it("revokes active QR codes and disables QR actions for ended events", async () => {
-		const revokeQr = mutation({ mutateAsync: vi.fn().mockResolvedValue({ eventId: "event-1", revoked: true }) })
+		const revokeQr = mutation({
+			mutateAsync: vi.fn().mockResolvedValue({ eventId: "event-1", revoked: true }),
+		})
 		arrange({ revokeQr })
 
 		await userEvent.click(screen.getByRole("button", { name: "Revoke QR" }))

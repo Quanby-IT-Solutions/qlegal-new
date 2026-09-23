@@ -106,7 +106,9 @@ export function defaultAvailableTimesForWeekday(weekday: number): string[] {
 }
 
 /** Business-hour grid (09:00–16:30); `availableTimes` marks which slots are open. */
-export function buildDaySlotTemplate(availableTimes: Iterable<string> = []): EnpAvailabilityTimeSlot[] {
+export function buildDaySlotTemplate(
+	availableTimes: Iterable<string> = []
+): EnpAvailabilityTimeSlot[] {
 	const available = new Set(availableTimes)
 	return BUSINESS_HOUR_TIMES.map(time => ({
 		time,
@@ -210,7 +212,9 @@ export function getAvailableSlotsForDate(
 	schedule: EnpWeekSchedule,
 	dateKey: string
 ): EnpAvailabilityTimeSlot[] {
-	return mergeDaySlots(schedule[dateKey], weekdayFromDateKey(dateKey)).filter(slot => slot.available)
+	return mergeDaySlots(schedule[dateKey], weekdayFromDateKey(dateKey)).filter(
+		slot => slot.available
+	)
 }
 
 export function isSampleDayFullyUnavailable(schedule: EnpWeekSchedule, dateKey: string): boolean {
@@ -234,9 +238,7 @@ export function restoreDefaultBusinessDayAvailability(
 ): EnpWeekSchedule {
 	return {
 		...schedule,
-		[dateKey]: buildDaySlotTemplate(
-			defaultAvailableTimesForWeekday(weekdayFromDateKey(dateKey))
-		),
+		[dateKey]: buildDaySlotTemplate(defaultAvailableTimesForWeekday(weekdayFromDateKey(dateKey))),
 	}
 }
 

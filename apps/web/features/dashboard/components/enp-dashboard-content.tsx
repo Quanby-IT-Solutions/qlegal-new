@@ -120,7 +120,9 @@ function MaintenanceNoticesBanner({ notices }: { notices: MaintenanceWindow[] })
 
 type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 
-function roleDisplayLabel(profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">): string {
+function roleDisplayLabel(
+	profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">
+): string {
 	if (
 		profile.role === "admin" ||
 		profile.role === "super_admin" ||

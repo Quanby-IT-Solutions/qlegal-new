@@ -586,7 +586,7 @@ export function DocumentReviewCard({
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
 									{isEnp
-										? "Approve this upload to claim it exclusively, then send a quote. You can hold up to 3 open-pool approvals at a time."
+										? "Approve this upload to claim it exclusively, then send a quote."
 										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
 								</p>
 								{!isEnp ? (
@@ -676,12 +676,10 @@ export function DocumentReviewCard({
 
 					{r.status === "open" && (
 						<ReviewCallout className="bg-muted/50">
-							<p className="font-medium">
-								{isEnp ? "New client upload" : "Waiting for a notary"}
-							</p>
+							<p className="font-medium">{isEnp ? "New client upload" : "Waiting for a notary"}</p>
 							<p className="text-muted-foreground mt-0.5">
 								{isEnp
-									? "Approve this upload to claim it exclusively, then send a quote. You can hold up to 3 open-pool approvals at a time."
+									? "Approve this upload to claim it exclusively, then send a quote."
 									: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
 							</p>
 							{!isEnp ? (

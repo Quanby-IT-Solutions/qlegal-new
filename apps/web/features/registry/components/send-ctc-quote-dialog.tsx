@@ -76,7 +76,7 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 
 				{activeRequest.registryActTitle ? (
 					<p
-						className="bg-muted/40 text-foreground rounded-lg px-3 py-2 text-xs font-medium wrap-break-word [overflow-wrap:anywhere]"
+						className="bg-muted/40 text-foreground rounded-lg px-3 py-2 text-xs font-medium [overflow-wrap:anywhere] wrap-break-word"
 						title={activeRequest.registryActTitle}
 					>
 						{activeRequest.registryActTitle}

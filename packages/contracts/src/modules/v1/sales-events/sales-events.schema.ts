@@ -12,7 +12,11 @@ export const SalesEventIdSchema = z.object({
 	id: z.string().min(1),
 })
 
-export const SalesEventPublicTokenSchema = z.string().min(32).max(200).regex(/^[A-Za-z0-9_-]+$/)
+export const SalesEventPublicTokenSchema = z
+	.string()
+	.min(32)
+	.max(200)
+	.regex(/^[A-Za-z0-9_-]+$/)
 
 export const SalesEventPublicTokenInputSchema = z.object({
 	token: SalesEventPublicTokenSchema,
