@@ -336,7 +336,16 @@ class _PrivacyRouteState extends ConsumerState<PrivacyRoute> {
       // BEN-3 — both real now. Consents are available once the list has loaded; a screen
       // that offered the control before knowing would offer one that might have nothing
       // behind it.
+      //
+      // **Found while wiring per-row withdraw, fixed here rather than filed separately**
+      // (scope discipline: a defect the build reveals in a surface the ticket already
+      // touches gets fixed in the same pass). `consents` itself was never passed —
+      // `areConsentsAvailable` alone drives `PrivacyScreen`'s `if (areConsentsAvailable &&
+      // consents != null)` branch, and a null `consents` always took the `else`. So the
+      // consent list has been rendering "We can't show your agreements here yet" in
+      // production regardless of what `/privacy/consents` actually returns.
       areRightsAvailable: true,
+      consents: ref.watch(consentRecordsProvider).value,
       areConsentsAvailable:
           ref.watch(consentRecordsProvider).value?.isNotEmpty ?? false,
       onExercise: (DataRight right) async {
@@ -354,6 +363,32 @@ class _PrivacyRouteState extends ConsumerState<PrivacyRoute> {
         if (!mounted) return;
         setState(() => _receipt = receipt);
       },
+      // BEN-3 — the defect this replaces: withdrawal used to run through `onExercise`
+      // with `right.name` ('viewConsents' / 'withdrawConsent') as the purpose, matching no
+      // consent row. Each row now carries its own real purpose, and only a row the server
+      // marked withdrawable offers this at all — see `_ConsentCard`.
+      onWithdraw: (ConsentRecordSummary consent) async {
+        final bool confirmed = await QConfirmationDialog.show(
+          context,
+          title: l10n.setConsentWithdrawConfirmTitle(consent.purpose),
+          consequence: l10n.setConsentWithdrawConsequence,
+          confirmLabel: l10n.setConsentWithdraw,
+          cancelLabel: l10n.commonCancel,
+          // Reversible in effect (the server reports the request back before it lands)
+          // and the ticket never asked for it to gate on the destructive dialog style —
+          // same non-destructive treatment the old withdrawConsent right had.
+          isDestructive: false,
+        );
+        if (!confirmed) return;
+        final DataRightReceipt receipt = await ref
+            .read(dataRightsClientProvider)
+            .withdraw(consent.purpose);
+        if (!mounted) return;
+        setState(() => _receipt = receipt);
+        // The withdrawn row itself, and any other row whose isWithdrawable/blockedReason
+        // changed as a side effect, only update once this refetches.
+        ref.invalidate(consentRecordsProvider);
+      },
       // FR-SET-06 — the warning is on the card; the edit itself needs `/profile/me`, which
       // is cookie-authenticated (`R-01`), so it routes to support rather than opening a
       // form that cannot save.
@@ -362,8 +397,6 @@ class _PrivacyRouteState extends ConsumerState<PrivacyRoute> {
   }
 
   Future<DataRightReceipt> _run(DataRight right) async => switch (right) {
-    DataRight.viewConsents || DataRight.withdrawConsent =>
-      ref.read(dataRightsClientProvider).withdraw(right.name),
     DataRight.requestCopy => ref.read(dataRightsClientProvider).requestCopy(),
     DataRight.deleteAccount =>
       ref.read(dataRightsClientProvider).requestDeletion(),

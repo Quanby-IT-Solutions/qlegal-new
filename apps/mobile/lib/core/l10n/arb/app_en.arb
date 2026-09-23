@@ -3992,18 +3992,6 @@
   "setRightsHeading": "Your rights over your data",
   "@setRightsHeading": { "description": "SET-1 / FR-SET-04 / SEC-12 — the Data Privacy Act rights section." },
 
-  "setRightConsents": "See what I agreed to",
-  "@setRightConsents": { "description": "SET-1 / FR-SET-04 — viewing the consents ONB-7 recorded." },
-
-  "setRightConsentsConsequence": "Shows the date you agreed and what each agreement covers. Nothing changes by looking.",
-  "@setRightConsentsConsequence": { "description": "SET-1 / FR-SET-04 — the required plain consequence statement. Says explicitly that looking is safe, because people avoid privacy screens for fear of triggering something." },
-
-  "setRightWithdraw": "Withdraw an agreement",
-  "@setRightWithdraw": { "description": "SET-1 / FR-SET-04 — withdrawing consent where lawful." },
-
-  "setRightWithdrawConsequence": "Some agreements can't be withdrawn while a notarization is in progress, because the law requires us to keep the record. We'll tell you which before anything changes.",
-  "@setRightWithdrawConsequence": { "description": "SET-1 / FR-SET-04 — 'where lawful' stated as a plain consequence rather than a legal caveat." },
-
   "setRightCopy": "Get a copy of my data",
   "@setRightCopy": { "description": "SET-1 / FR-SET-04 / SEC-12 — the data-portability right." },
 
@@ -4039,6 +4027,24 @@
 
   "setConsentsUnavailable": "We can't show your agreements here yet. Contact us and we'll send you what we hold.",
   "@setConsentsUnavailable": { "description": "SET-1 — the backend keeps one acceptance timestamp, not per-purpose consent records, so there is nothing granular to list. See WN-058." },
+
+  "setConsentWithdraw": "Withdraw",
+  "@setConsentWithdraw": { "description": "BEN-3 — the per-consent withdraw button, and the confirm label in the dialog it opens. Replaces the old top-level 'Withdraw an agreement' right, which withdrew nothing because it never named a real consent." },
+
+  "setConsentWithdrawConfirmTitle": "Withdraw {purpose}?",
+  "@setConsentWithdrawConfirmTitle": {
+    "description": "BEN-3 / SF-24 — names the specific agreement being withdrawn, not a generic 'this agreement'. {purpose} is the consent's own purpose text, already shown as the card's heading.",
+    "placeholders": { "purpose": { "type": "String", "example": "Marketing communications" } }
+  },
+
+  "setConsentWithdrawConsequence": "We'll stop relying on this agreement right away. If we need it again later, we'll ask you to agree once more.",
+  "@setConsentWithdrawConsequence": { "description": "BEN-3 / FR-SET-04 / SF-24 — the plain consequence for the per-consent withdraw confirmation. Not destructive: the request is reported back before it takes effect, same as the other non-erasure rights." },
+
+  "setConsentWithdrawnOn": "Withdrawn on {date}",
+  "@setConsentWithdrawnOn": {
+    "description": "BEN-3 / SEC-08 — shown on a consent card in place of the Withdraw button once the server reports withdrawnAt set.",
+    "placeholders": { "date": { "type": "String", "example": "Sep 20, 2026" } }
+  },
 
   "commonSelected": "Selected",
   "@commonSelected": { "description": "SET-1 / SF-07 / SF-30 — announces the chosen item in a list of options. A tick alone tells a screen-reader user nothing about which of five languages is in use. Shared, because SET-1 will not be the last list of choices." },

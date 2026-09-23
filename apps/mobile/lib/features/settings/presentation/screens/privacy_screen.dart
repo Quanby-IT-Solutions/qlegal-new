@@ -14,6 +14,7 @@ class PrivacyScreen extends StatelessWidget {
     required this.onContact,
     required this.onEditLegalName,
     required this.onBack,
+    required this.onWithdraw,
     this.consents,
     this.areRightsAvailable = false,
     this.areConsentsAvailable = false,
@@ -25,6 +26,10 @@ class PrivacyScreen extends StatelessWidget {
   final VoidCallback onContact;
   final VoidCallback onEditLegalName;
   final VoidCallback onBack;
+
+  /// Withdraws one consent row (BEN-3). Only ever called for a row the server has already
+  /// marked [ConsentRecordSummary.isWithdrawable] — see [_ConsentCard].
+  final void Function(ConsentRecordSummary consent) onWithdraw;
 
   final List<ConsentRecordSummary>? consents;
 
@@ -71,33 +76,15 @@ class PrivacyScreen extends StatelessWidget {
                     const SizedBox(height: AppSpacing.md),
                   ],
 
-                  // The consents ONB-7 recorded (SEC-08).
+                  // The consents ONB-7 recorded (SEC-08), each with its own withdraw
+                  // control now (BEN-3) — the server decides per row, never the client.
                   if (areConsentsAvailable && consents != null) ...<Widget>[
                     for (final ConsentRecordSummary consent in consents!)
                       Padding(
                         padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                        child: QCard(
-                          semanticLabel:
-                              '${consent.purpose}. '
-                              '${l10n.setConsentRecordedOn(PhFormats.date(consent.agreedAt))}',
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                consent.purpose,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: AppSpacing.xxs),
-                              Text(
-                                l10n.setConsentRecordedOn(
-                                  PhFormats.date(consent.agreedAt),
-                                ),
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
+                        child: _ConsentCard(
+                          consent: consent,
+                          onWithdraw: () => onWithdraw(consent),
                         ),
                       ),
                     const SizedBox(height: AppSpacing.md),
@@ -228,6 +215,75 @@ class _RightCard extends StatelessWidget {
                   : l10n.setRightsUnavailableTitle,
               analyticsAction: 'privacy_right_${right.name}',
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One consent, with the withdraw control the server's own answer allows (BEN-3, SEC-08).
+///
+/// **Exactly one of three trailing states, decided by the server — never guessed here.**
+/// Already withdrawn beats blocked beats withdrawable, because `withdrawnAt` is the
+/// strongest fact available: a row the server marked withdrawn stays "Withdrawn on …" even
+/// if it also happens to read as blocked (e.g. a notarization that started afterwards).
+class _ConsentCard extends StatelessWidget {
+  const _ConsentCard({required this.consent, required this.onWithdraw});
+
+  final ConsentRecordSummary consent;
+
+  /// Fires only from the Withdraw button, which only ever renders when
+  /// [ConsentRecordSummary.isWithdrawable] is true.
+  final VoidCallback onWithdraw;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final String dateLine = l10n.setConsentRecordedOn(
+      PhFormats.date(consent.agreedAt),
+    );
+    final DateTime? withdrawnAt = consent.withdrawnAt;
+    final String? blockedReason = consent.blockedReason;
+
+    final String? trailingLine = withdrawnAt != null
+        ? l10n.setConsentWithdrawnOn(PhFormats.date(withdrawnAt))
+        : (consent.isWithdrawable ? null : blockedReason);
+
+    return QCard(
+      semanticLabel: trailingLine == null
+          ? '${consent.purpose}. $dateLine'
+          : '${consent.purpose}. $dateLine. $trailingLine',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(consent.purpose, style: theme.textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            dateLine,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (withdrawnAt != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              l10n.setConsentWithdrawnOn(PhFormats.date(withdrawnAt)),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ] else if (consent.isWithdrawable) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            QButton.tertiary(
+              label: l10n.setConsentWithdraw,
+              onPressed: onWithdraw,
+              analyticsAction: 'privacy_consent_withdraw',
+            ),
+          ] else if (blockedReason != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(blockedReason, style: theme.textTheme.bodyMedium),
+          ],
         ],
       ),
     );

@@ -3782,20 +3782,6 @@ class AppL10nEn extends AppL10n {
   String get setRightsHeading => 'Your rights over your data';
 
   @override
-  String get setRightConsents => 'See what I agreed to';
-
-  @override
-  String get setRightConsentsConsequence =>
-      'Shows the date you agreed and what each agreement covers. Nothing changes by looking.';
-
-  @override
-  String get setRightWithdraw => 'Withdraw an agreement';
-
-  @override
-  String get setRightWithdrawConsequence =>
-      'Some agreements can\'t be withdrawn while a notarization is in progress, because the law requires us to keep the record. We\'ll tell you which before anything changes.';
-
-  @override
   String get setRightCopy => 'Get a copy of my data';
 
   @override
@@ -3833,6 +3819,23 @@ class AppL10nEn extends AppL10n {
   @override
   String get setConsentsUnavailable =>
       'We can\'t show your agreements here yet. Contact us and we\'ll send you what we hold.';
+
+  @override
+  String get setConsentWithdraw => 'Withdraw';
+
+  @override
+  String setConsentWithdrawConfirmTitle(String purpose) {
+    return 'Withdraw $purpose?';
+  }
+
+  @override
+  String get setConsentWithdrawConsequence =>
+      'We\'ll stop relying on this agreement right away. If we need it again later, we\'ll ask you to agree once more.';
+
+  @override
+  String setConsentWithdrawnOn(String date) {
+    return 'Withdrawn on $date';
+  }
 
   @override
   String get commonSelected => 'Selected';
@@ -8199,20 +8202,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get setRightsHeading => '«Ÿôûř řîğĥţš ôvéř ÿôûř ðáţá ng ang mga»';
 
   @override
-  String get setRightConsents => '«Šéé ŵĥáţ Î áğřééð ţô ng ang mga»';
-
-  @override
-  String get setRightConsentsConsequence =>
-      '«Šĥôŵš ţĥé ðáţé ÿôû áğřééð áñð ŵĥáţ éáçĥ áğřééméñţ çôvéřš. Ñôţĥîñğ çĥáñğéš bÿ ļôôķîñğ. ng ang mga sa ay at ito para ng ang»';
-
-  @override
-  String get setRightWithdraw => '«Ŵîţĥðřáŵ áñ áğřééméñţ ng ang mga»';
-
-  @override
-  String get setRightWithdrawConsequence =>
-      '«Šômé áğřééméñţš çáñ\'ţ bé ŵîţĥðřáŵñ ŵĥîļé á ñôţářîžáţîôñ îš îñ přôğřéšš, béçáûšé ţĥé ļáŵ řéqûîřéš ûš ţô ķéép ţĥé řéçôřð. Ŵé\'ļļ ţéļļ ÿôû ŵĥîçĥ béfôřé áñÿţĥîñğ çĥáñğéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga»';
-
-  @override
   String get setRightCopy => '«Ğéţ á çôpÿ ôf mÿ ðáţá ng ang mga»';
 
   @override
@@ -8250,6 +8239,23 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get setConsentsUnavailable =>
       '«Ŵé çáñ\'ţ šĥôŵ ÿôûř áğřééméñţš ĥéřé ÿéţ. Çôñţáçţ ûš áñð ŵé\'ļļ šéñð ÿôû ŵĥáţ ŵé ĥôļð. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get setConsentWithdraw => '«Ŵîţĥðřáŵ ng ang»';
+
+  @override
+  String setConsentWithdrawConfirmTitle(String purpose) {
+    return '«Ŵîţĥðřáŵ $purpose? ng ang mga»';
+  }
+
+  @override
+  String get setConsentWithdrawConsequence =>
+      '«Ŵé\'ļļ šţôp řéļÿîñğ ôñ ţĥîš áğřééméñţ řîğĥţ áŵáÿ. Îf ŵé ñééð îţ áğáîñ ļáţéř, ŵé\'ļļ ášķ ÿôû ţô áğřéé ôñçé môřé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String setConsentWithdrawnOn(String date) {
+    return '«Ŵîţĥðřáŵñ ôñ $date ng ang»';
+  }
 
   @override
   String get commonSelected => '«Šéļéçţéð ng ang»';

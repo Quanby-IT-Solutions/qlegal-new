@@ -6432,30 +6432,6 @@ abstract class AppL10n {
   /// **'Your rights over your data'**
   String get setRightsHeading;
 
-  /// SET-1 / FR-SET-04 — viewing the consents ONB-7 recorded.
-  ///
-  /// In en, this message translates to:
-  /// **'See what I agreed to'**
-  String get setRightConsents;
-
-  /// SET-1 / FR-SET-04 — the required plain consequence statement. Says explicitly that looking is safe, because people avoid privacy screens for fear of triggering something.
-  ///
-  /// In en, this message translates to:
-  /// **'Shows the date you agreed and what each agreement covers. Nothing changes by looking.'**
-  String get setRightConsentsConsequence;
-
-  /// SET-1 / FR-SET-04 — withdrawing consent where lawful.
-  ///
-  /// In en, this message translates to:
-  /// **'Withdraw an agreement'**
-  String get setRightWithdraw;
-
-  /// SET-1 / FR-SET-04 — 'where lawful' stated as a plain consequence rather than a legal caveat.
-  ///
-  /// In en, this message translates to:
-  /// **'Some agreements can\'t be withdrawn while a notarization is in progress, because the law requires us to keep the record. We\'ll tell you which before anything changes.'**
-  String get setRightWithdrawConsequence;
-
   /// SET-1 / FR-SET-04 / SEC-12 — the data-portability right.
   ///
   /// In en, this message translates to:
@@ -6515,6 +6491,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We can\'t show your agreements here yet. Contact us and we\'ll send you what we hold.'**
   String get setConsentsUnavailable;
+
+  /// BEN-3 — the per-consent withdraw button, and the confirm label in the dialog it opens. Replaces the old top-level 'Withdraw an agreement' right, which withdrew nothing because it never named a real consent.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw'**
+  String get setConsentWithdraw;
+
+  /// BEN-3 / SF-24 — names the specific agreement being withdrawn, not a generic 'this agreement'. {purpose} is the consent's own purpose text, already shown as the card's heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw {purpose}?'**
+  String setConsentWithdrawConfirmTitle(String purpose);
+
+  /// BEN-3 / FR-SET-04 / SF-24 — the plain consequence for the per-consent withdraw confirmation. Not destructive: the request is reported back before it takes effect, same as the other non-erasure rights.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll stop relying on this agreement right away. If we need it again later, we\'ll ask you to agree once more.'**
+  String get setConsentWithdrawConsequence;
+
+  /// BEN-3 / SEC-08 — shown on a consent card in place of the Withdraw button once the server reports withdrawnAt set.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawn on {date}'**
+  String setConsentWithdrawnOn(String date);
 
   /// SET-1 / SF-07 / SF-30 — announces the chosen item in a list of options. A tick alone tells a screen-reader user nothing about which of five languages is in use. Shared, because SET-1 will not be the last list of choices.
   ///

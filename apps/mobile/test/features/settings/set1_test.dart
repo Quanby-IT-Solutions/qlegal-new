@@ -17,6 +17,7 @@ import 'package:mobile/features/settings/domain/data_right.dart';
 import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -243,10 +244,12 @@ void main() {
       List<ConsentRecordSummary>? consents,
       DataRightReceipt? receipt,
       void Function(DataRight)? onExercise,
+      void Function(ConsentRecordSummary)? onWithdraw,
       VoidCallback? onContact,
     }) => wrap(
       PrivacyScreen(
         onExercise: onExercise ?? (DataRight _) {},
+        onWithdraw: onWithdraw ?? (ConsentRecordSummary _) {},
         onContact: onContact ?? () {},
         onEditLegalName: () {},
         onBack: () {},
@@ -260,11 +263,14 @@ void main() {
 
     test('every right carries its own consequence statement', () {
       // FR-SET-04 requires a plain consequence per right. Held as a property of the enum,
-      // so the fifth right cannot ship without one.
-      expect(DataRight.values, hasLength(4));
+      // so the next right cannot ship without one.
+      //
+      // BEN-3 dropped `viewConsents` and `withdrawConsent`: both ran `withdraw(right.name)`
+      // — a purpose of the literal string 'viewConsents' / 'withdrawConsent', matching no
+      // consent row — and `viewConsents` duplicated the consent list already at the top of
+      // this screen. Withdrawal is now per-row; see the SET1-T02b group below.
+      expect(DataRight.values, hasLength(2));
       expect(DataRight.values.map((DataRight r) => r.name), <String>[
-        'viewConsents',
-        'withdrawConsent',
         'requestCopy',
         'deleteAccount',
       ]);
@@ -429,6 +435,218 @@ void main() {
   });
 
   // ───────────────────────────────────────────────────────────────────────────────────
+  // BEN-3 defect fix — per-consent withdraw. `viewConsents` / `withdrawConsent` used to
+  // run `withdraw(right.name)`, sending 'viewConsents' / 'withdrawConsent' as the purpose
+  // (matching no consent row); withdrawal is now a control on the consent row itself,
+  // shown only when the server says the row is withdrawable.
+  // ───────────────────────────────────────────────────────────────────────────────────
+  group('SET1-T02b — BEN-3: withdraw is a per-consent control', () {
+    Widget privacy({
+      required List<ConsentRecordSummary> consents,
+      void Function(ConsentRecordSummary)? onWithdraw,
+    }) => wrap(
+      PrivacyScreen(
+        onExercise: (DataRight _) {},
+        onWithdraw: onWithdraw ?? (ConsentRecordSummary _) {},
+        onContact: () {},
+        onEditLegalName: () {},
+        onBack: () {},
+        consents: consents,
+        areConsentsAvailable: true,
+      ),
+      key: 'ben3-${consents.length}',
+    );
+
+    testWidgets('a withdrawable consent shows the Withdraw button', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        privacy(
+          consents: <ConsentRecordSummary>[
+            ConsentRecordSummary(
+              purpose: 'Marketing communications',
+              agreedAt: DateTime.utc(2026, 8, 1),
+              isWithdrawable: true,
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      final AppL10n l10n = AppL10n.of(
+        tester.element(find.byType(PrivacyScreen)),
+      );
+      expect(find.text(l10n.setConsentWithdraw), findsOneWidget);
+    });
+
+    testWidgets(
+      'a non-withdrawable consent with no blocked reason shows neither',
+      (WidgetTester tester) async {
+        // A legal-obligation consent, e.g.: never withdrawable, and never blocked either
+        // — there is nothing to explain, so nothing extra renders.
+        await tester.pumpWidget(
+          privacy(
+            consents: <ConsentRecordSummary>[
+              ConsentRecordSummary(
+                purpose: 'Notarial record',
+                agreedAt: DateTime.utc(2026, 8, 1),
+              ),
+            ],
+          ),
+        );
+        await tester.pump();
+        final AppL10n l10n = AppL10n.of(
+          tester.element(find.byType(PrivacyScreen)),
+        );
+        expect(find.text(l10n.setConsentWithdraw), findsNothing);
+      },
+    );
+
+    testWidgets('a blocked consent shows the server\'s reason, not a button', (
+      WidgetTester tester,
+    ) async {
+      const String reason =
+          'A notarization is in progress. This consent can be withdrawn once it has '
+          'finished.';
+      await tester.pumpWidget(
+        privacy(
+          consents: <ConsentRecordSummary>[
+            ConsentRecordSummary(
+              purpose: 'Identity verification',
+              agreedAt: DateTime.utc(2026, 8, 1),
+              blockedReason: reason,
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      final AppL10n l10n = AppL10n.of(
+        tester.element(find.byType(PrivacyScreen)),
+      );
+      expect(find.text(reason), findsOneWidget);
+      expect(find.text(l10n.setConsentWithdraw), findsNothing);
+    });
+
+    testWidgets('a withdrawn consent says so, in place of the button', (
+      WidgetTester tester,
+    ) async {
+      final DateTime withdrawnAt = DateTime.utc(2026, 9, 15);
+      await tester.pumpWidget(
+        privacy(
+          consents: <ConsentRecordSummary>[
+            ConsentRecordSummary(
+              purpose: 'Marketing communications',
+              agreedAt: DateTime.utc(2026, 8, 1),
+              withdrawnAt: withdrawnAt,
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      final AppL10n l10n = AppL10n.of(
+        tester.element(find.byType(PrivacyScreen)),
+      );
+      expect(
+        find.text(l10n.setConsentWithdrawnOn(PhFormats.date(withdrawnAt))),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.setConsentWithdraw), findsNothing);
+    });
+
+    testWidgets('tapping Withdraw reports the row itself, not a DataRight', (
+      WidgetTester tester,
+    ) async {
+      ConsentRecordSummary? tapped;
+      final ConsentRecordSummary consent = ConsentRecordSummary(
+        purpose: 'Marketing communications',
+        agreedAt: DateTime.utc(2026, 8, 1),
+        isWithdrawable: true,
+      );
+      await tester.pumpWidget(
+        privacy(
+          consents: <ConsentRecordSummary>[consent],
+          onWithdraw: (ConsentRecordSummary c) => tapped = c,
+        ),
+      );
+      await tester.pump();
+      final AppL10n l10n = AppL10n.of(
+        tester.element(find.byType(PrivacyScreen)),
+      );
+      await tester.tap(find.text(l10n.setConsentWithdraw));
+      await tester.pump();
+      expect(tapped?.purpose, 'Marketing communications');
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────────────
+  // BEN-3 regression: the wiring that actually sends the withdrawal, through the real
+  // route and provider stack, confirming the purpose sent is the row's own — never a
+  // `DataRight` name (the literal defect: `withdraw(right.name)` sent 'viewConsents' /
+  // 'withdrawConsent', which matches no consent row).
+  // ───────────────────────────────────────────────────────────────────────────────────
+  group('SET1-T02c — BEN-3 regression: the wired route sends the real purpose', () {
+    testWidgets(
+      'confirming Withdraw on a row sends that row\'s purpose to the client',
+      (WidgetTester tester) async {
+        final _RecordingDataRightsClient client = _RecordingDataRightsClient(
+          consents: <ConsentRecordSummary>[
+            ConsentRecordSummary(
+              purpose: 'marketing_communications',
+              agreedAt: DateTime.utc(2026, 8, 1),
+              isWithdrawable: true,
+            ),
+          ],
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            // No `List<Override>` — `Override` is riverpod's internal sealed class and
+            // the public API does not export the name; every override list in this
+            // codebase's tests is an inline literal, inferred from context.
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(prefs),
+              dataRightsClientProvider.overrideWithValue(client),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              locale: AppLocale.english,
+              localizationsDelegates: AppL10n.localizationsDelegates,
+              supportedLocales: AppLocale.supported,
+              home: PrivacyRoute(onContact: () {}, onBack: () {}),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final AppL10n l10n = AppL10n.of(
+          tester.element(find.byType(PrivacyScreen)),
+        );
+
+        await tester.ensureVisible(find.text(l10n.setConsentWithdraw));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.setConsentWithdraw));
+        await tester.pumpAndSettle();
+
+        // The confirmation dialog reuses the same label for its confirm button — the row
+        // button is still in the tree underneath the barrier, so scope the tap to the
+        // dialog.
+        await tester.tap(
+          find.descendant(
+            of: find.byType(QConfirmationDialog),
+            matching: find.text(l10n.setConsentWithdraw),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(client.withdrawnPurposes, <String>['marketing_communications']);
+        // The regression this guards: the old code sent the enum's `.name`
+        // ('viewConsents' / 'withdrawConsent'), never the row's real purpose.
+        expect(
+          client.withdrawnPurposes,
+          isNot(anyElement(anyOf('viewConsents', 'withdrawConsent'))),
+        );
+      },
+    );
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────────────
   // AC 3 — the legal-name warning (FR-SET-06).
   // ───────────────────────────────────────────────────────────────────────────────────
   group('SET1-T03 — FR-SET-06: changing a legal name', () {
@@ -439,6 +657,7 @@ void main() {
         wrap(
           PrivacyScreen(
             onExercise: (DataRight _) {},
+            onWithdraw: (ConsentRecordSummary _) {},
             onContact: () {},
             onEditLegalName: () {},
             onBack: () {},
@@ -796,6 +1015,7 @@ void main() {
         name: 'set-1/privacy',
         builder: (BuildContext context) => PrivacyScreen(
           onExercise: (DataRight _) {},
+          onWithdraw: (ConsentRecordSummary _) {},
           onContact: () {},
           onEditLegalName: () {},
           onBack: () {},
@@ -821,4 +1041,45 @@ void main() {
       );
     });
   });
+}
+
+/// A [DataRightsClient] that answers from a fixed consent list and records every purpose
+/// [withdraw] is called with (SET1-T02c, BEN-3's regression test).
+///
+/// The defect it guards against sent a `DataRight` enum name as the purpose — a real
+/// client would never accept that as a match, so this fake only needs to capture what was
+/// sent, not simulate the server's matching logic.
+class _RecordingDataRightsClient implements DataRightsClient {
+  _RecordingDataRightsClient({required List<ConsentRecordSummary> consents})
+    : _consents = consents;
+
+  final List<ConsentRecordSummary> _consents;
+  final List<String> withdrawnPurposes = <String>[];
+
+  @override
+  Future<List<ConsentRecordSummary>> consents() async => _consents;
+
+  @override
+  Future<DataRightReceipt> withdraw(String purpose) async {
+    withdrawnPurposes.add(purpose);
+    return DataRightReceipt(
+      right: null,
+      reference: 'WDR-TEST',
+      submittedAt: DateTime.utc(2026, 9, 23),
+    );
+  }
+
+  @override
+  Future<DataRightReceipt> requestCopy() async => DataRightReceipt(
+    right: DataRight.requestCopy,
+    reference: 'CPY-TEST',
+    submittedAt: DateTime.utc(2026, 9, 23),
+  );
+
+  @override
+  Future<DataRightReceipt> requestDeletion() async => DataRightReceipt(
+    right: DataRight.deleteAccount,
+    reference: 'DEL-TEST',
+    submittedAt: DateTime.utc(2026, 9, 23),
+  );
 }

@@ -171,15 +171,14 @@ void main() {
       }
     });
 
-    test('each right comes back tagged as itself', () async {
+    test('each enumerated right comes back tagged as itself', () async {
       final HttpDataRightsClient client = HttpDataRightsClient(
         shellLike(_Adapter(body: receiptBody)),
       );
       expect((await client.requestCopy()).right, DataRight.requestCopy);
-      expect(
-        (await client.withdraw('marketing')).right,
-        DataRight.withdrawConsent,
-      );
+      // A withdrawal isn't one of the enumerated `DataRight`s any more (BEN-3 defect fix,
+      // `data_right.dart`) — it's a per-consent action — so its receipt carries no right.
+      expect((await client.withdraw('marketing')).right, isNull);
     });
   });
 
