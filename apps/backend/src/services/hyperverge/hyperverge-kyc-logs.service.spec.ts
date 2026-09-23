@@ -230,7 +230,9 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 		await service.getKycLogs("tid-budget-1")
 
 		global.fetch = jest.fn() as unknown as typeof fetch
-		await expect(service.getKycLogs("tid-budget-2")).rejects.toBeInstanceOf(HypervergeRateLimitError)
+		await expect(service.getKycLogs("tid-budget-2")).rejects.toBeInstanceOf(
+			HypervergeRateLimitError
+		)
 		expect(global.fetch).not.toHaveBeenCalled()
 	})
 

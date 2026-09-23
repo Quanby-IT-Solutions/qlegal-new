@@ -290,8 +290,7 @@ function SignedSessionCard({
 								</Badge>
 							) : null}
 							<Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">
-								{group.documents.length}{" "}
-								{group.documents.length === 1 ? "document" : "documents"}
+								{group.documents.length} {group.documents.length === 1 ? "document" : "documents"}
 							</Badge>
 						</div>
 						<p className="text-muted-foreground text-xs leading-relaxed">

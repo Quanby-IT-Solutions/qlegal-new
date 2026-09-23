@@ -7,6 +7,7 @@ import {
 	AppointmentSessionModeEnum,
 	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
+import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
@@ -67,6 +68,9 @@ export type { DocumentUploadLimitMb, DocumentUploadLimitTargetMb } from "./docum
 
 /** Open-pool competing-quote window (5 minutes). Server rolls it forward until the client accepts. */
 export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = 300_000
+
+/** Max concurrent exclusive open-pool approvals an ENP may hold at once. */
+export const DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS = 3
 
 export const DocumentReviewOfferStatusEnum = z.enum(["active", "accepted", "withdrawn"])
 
@@ -151,6 +155,11 @@ export const DocumentReviewRequestSchema = z.object({
 	sessionMode: AppointmentSessionModeEnum,
 	signingMode: SigningModeEnum,
 	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+	/**
+	 * Hybrid only: how the booking principal plans to appear (in person vs on video).
+	 * Null for remote / in-person sessions.
+	 */
+	clientAppearanceMode: SignerAppearanceModeEnum.nullable().optional().default(null),
 	clientRecordingRequested: z.boolean().default(false),
 	enpRecordingRequested: z.boolean().default(false),
 	status: DocumentReviewRequestStatusEnum,
@@ -190,13 +199,23 @@ export const DocumentReviewRequestSchema = z.object({
 	/** Aggregate upload cap for this request (15 free; 25/50 after paid upgrade). */
 	uploadLimitMb: DocumentUploadLimitMbSchema.default(DOCUMENT_UPLOAD_LIMIT_BASE_MB),
 	/**
-	 * Open-pool marketplace window end (ISO). Null for directed ENP uploads.
-	 * While in the future, certified ENPs may View Details and send competing quotes.
-	 * When the window ends, the server extends it by another window until the client accepts an offer.
+	 * Legacy marketplace window end (ISO). Null for directed ENP uploads and for the
+	 * restored approve → send-quote exclusivity flow (open pool no longer uses a timer).
 	 */
 	offersOpenUntil: z.string().nullable().default(null),
-	/** Competing ENP quotes for open-pool uploads (empty for directed pending reviews). */
+	/** Legacy competing ENP quotes (unused by the approve → send-quote flow). */
 	offers: z.array(DocumentReviewOfferSchema).default([]),
+	/**
+	 * True when the current ENP has already approved (claimed) this upload once.
+	 * After a cancel/decline/reject release, that ENP cannot approve it again.
+	 */
+	alreadyApprovedByViewer: z.boolean().optional().default(false),
+	/**
+	 * True when the current ENP already holds the max concurrent exclusive uploads
+	 * (pending, quoted, or approved notarization still in progress).
+	 * Finishing or releasing one frees a slot to approve another open upload.
+	 */
+	viewerBusyWithExclusiveUpload: z.boolean().optional().default(false),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -216,6 +235,11 @@ export const CreateDocumentReviewRequestSchema = z
 		signingMode: SigningModeEnum.default("live").optional(),
 		/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
 		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+		/**
+		 * Hybrid only: booking principal appearance preference (in person vs on video).
+		 * Ignored for remote / in-person; server defaults hybrid to in_person when omitted.
+		 */
+		clientAppearanceMode: SignerAppearanceModeEnum.optional(),
 		/** Client opt-in for REN room recording (ignored for in-person). */
 		clientRecordingRequested: z.boolean().default(false).optional(),
 		/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */

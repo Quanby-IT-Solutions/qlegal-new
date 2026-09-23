@@ -49,7 +49,6 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
-import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
 import { enpIdentitySeedFromClient } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
@@ -59,6 +58,7 @@ import {
 	isEnpOnboardingComplete,
 	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
+import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 import { isAppointmentsModuleEnabled } from "@/modules/v1/platform-modules/lib/appointments-module"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notarize-module"

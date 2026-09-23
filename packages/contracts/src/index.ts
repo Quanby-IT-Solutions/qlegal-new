@@ -179,6 +179,7 @@ export {
 } from "./modules/v1/appointments/edst.schema.js"
 export {
 	defaultSignerAppearance,
+	resolveClientAppearanceModeForSession,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
 } from "./modules/v1/appointments/session-mode.js"
@@ -587,6 +588,7 @@ export {
 	CLIENT_NO_SHOW_CANCEL_REASON,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_DECLINE_REASON_OPTIONS,
+	ENP_NO_SHOW_CANCEL_REASON,
 	labelForCancelReasonCode,
 	normalizeAppointmentCancelReasonCode,
 	resolveAppointmentCancelReason,
@@ -773,6 +775,7 @@ export type {
 	UploadLimitPaymentStatus,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
 	CONSULTATION_DURATION_STEP_MINUTES,

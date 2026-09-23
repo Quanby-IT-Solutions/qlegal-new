@@ -23,7 +23,12 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import type { NotaryProfile } from "@/features/notary-directory/lib/fixtures"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
-import { REVIEW_SESSION_MODES, type WizardSessionMode } from "../lib/constants"
+import {
+	HYBRID_CLIENT_APPEARANCE_OPTIONS,
+	REVIEW_SESSION_MODES,
+	type WizardClientAppearanceMode,
+	type WizardSessionMode,
+} from "../lib/constants"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import {
 	hasUploadedDocuments,
@@ -36,6 +41,7 @@ function availableSessionModes(notary: NotaryProfile): typeof REVIEW_SESSION_MOD
 	if (!modes.length) return [...REVIEW_SESSION_MODES]
 	return REVIEW_SESSION_MODES.filter(option => {
 		if (option.value === "remote") return modes.includes("remote")
+		if (option.value === "hybrid") return modes.includes("hybrid")
 		return modes.includes("in-person")
 	})
 }
@@ -62,6 +68,8 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode>(
 		sessionModeOptions[0]?.value ?? "remote"
 	)
+	const [clientAppearanceMode, setClientAppearanceMode] =
+		React.useState<WizardClientAppearanceMode>("in_person")
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -71,6 +79,10 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 			setSessionMode(sessionModeOptions[0]?.value ?? "remote")
 		}
 	}, [sessionMode, sessionModeOptions])
+
+	React.useEffect(() => {
+		if (sessionMode !== "hybrid") setClientAppearanceMode("in_person")
+	}, [sessionMode])
 
 	const selectedMode =
 		sessionModeOptions.find(option => option.value === sessionMode) ?? sessionModeOptions[0]
@@ -93,6 +105,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 				title,
 				note: note.trim() || undefined,
 				sessionMode,
+				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
 				appointmentPurpose: "notarization",
 				documentTypeIds: [],
 				documents: uploadedDocs.map(doc => ({
@@ -152,6 +165,34 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{selectedMode.description}
 						</p>
+					) : null}
+
+					{sessionMode === "hybrid" ? (
+						<div className="space-y-1.5">
+							<Label htmlFor="review-client-appearance">Your appearance</Label>
+							<Select
+								value={clientAppearanceMode}
+								onValueChange={v => setClientAppearanceMode(v as WizardClientAppearanceMode)}
+							>
+								<SelectTrigger id="review-client-appearance" className="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{HYBRID_CLIENT_APPEARANCE_OPTIONS.map(option => (
+										<SelectItem key={option.value} value={option.value}>
+											{option.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{
+									HYBRID_CLIENT_APPEARANCE_OPTIONS.find(
+										option => option.value === clientAppearanceMode
+									)?.description
+								}
+							</p>
+						</div>
 					) : null}
 
 					<div className="space-y-1.5">

@@ -148,7 +148,7 @@ export function RegistryCtcRequestsSection({
 												{row.lawfulPurpose}
 											</p>
 										</TableCell>
-										<TableCell className="text-muted-foreground whitespace-nowrap text-xs">
+										<TableCell className="text-muted-foreground text-xs whitespace-nowrap">
 											{new Date(row.requestedAt).toLocaleDateString()}
 										</TableCell>
 										<TableCell>

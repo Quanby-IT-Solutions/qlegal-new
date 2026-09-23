@@ -103,4 +103,24 @@ export const platformModulesContract = {
 		})
 		.input(SetPlatformModuleSchema)
 		.output(PlatformModuleStatusSchema),
+
+	getEnpApproveLimit: oc
+		.route({
+			method: "GET",
+			path: "/platform-modules/enp-approve-limit",
+			summary: "Get ENP concurrent open-pool approve limit (3) enabled state (public)",
+			tags: ["PlatformModules"],
+		})
+		.input(z.object({}).default({}))
+		.output(PlatformModuleStatusSchema),
+
+	setEnpApproveLimit: oc
+		.route({
+			method: "POST",
+			path: "/admin/platform-modules/enp-approve-limit",
+			summary: "Toggle ENP concurrent open-pool approve limit of 3 (super_admin)",
+			tags: ["PlatformModules"],
+		})
+		.input(SetPlatformModuleSchema)
+		.output(PlatformModuleStatusSchema),
 }

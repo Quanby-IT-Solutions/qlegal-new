@@ -21,6 +21,8 @@ type PlatformModulesClient = {
 		setTokenPurchase: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getPayments: () => Promise<PlatformModuleStatus>
 		setPayments: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		getEnpApproveLimit: () => Promise<PlatformModuleStatus>
+		setEnpApproveLimit: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 	}
 }
 
@@ -117,5 +119,25 @@ export function useSetPaymentsModuleMutation() {
 			modulesClient.platformModules.setPayments(input),
 		onSuccess: async () =>
 			invalidateModule(queryClient, () => api.platformModules.getPayments.key()),
+	})
+}
+
+export function useEnpApproveLimitStatusQuery() {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getEnpApproveLimit.queryOptions({ staleTime: 30 * 1000 }),
+	})
+}
+
+export function useSetEnpApproveLimitMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setEnpApproveLimit(input),
+		onSuccess: async () => {
+			await Promise.all([
+				invalidateModule(queryClient, () => api.platformModules.getEnpApproveLimit.key()),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+			])
+		},
 	})
 }

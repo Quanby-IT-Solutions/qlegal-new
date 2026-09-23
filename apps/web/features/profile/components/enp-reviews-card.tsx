@@ -20,8 +20,8 @@ import {
 	filterSampleReviewsByRating,
 	filterSampleReviewsBySessionType,
 	getSampleEnpRatingDistribution,
-	getSampleEnpReviewSummary,
 	getSampleEnpReviews,
+	getSampleEnpReviewSummary,
 	type EnpSampleReview,
 	type SampleRatingFilter,
 } from "@/features/profile/lib/enp-sample-reviews"
@@ -94,7 +94,7 @@ export function EnpReviewsCard({
 	return (
 		<Card
 			id={tourAnchors.profileClientReviews}
-			className={cn("flex h-full flex-col scroll-mt-24", className)}
+			className={cn("flex h-full scroll-mt-24 flex-col", className)}
 		>
 			<CardHeader>
 				<CardTitle>Client Reviews</CardTitle>
@@ -183,12 +183,7 @@ export function EnpReviewsCard({
 					<Select
 						value={sessionFilter}
 						onValueChange={value => {
-							if (
-								value === "all" ||
-								value === "REN" ||
-								value === "IEN" ||
-								value === "Hybrid"
-							) {
+							if (value === "all" || value === "REN" || value === "IEN" || value === "Hybrid") {
 								setSessionFilter(value)
 							}
 						}}
@@ -209,10 +204,7 @@ export function EnpReviewsCard({
 				{filtered.length > 0 ? (
 					<ul className="max-h-72 flex-1 list-none space-y-3 overflow-y-auto overscroll-contain pr-1">
 						{filtered.map(review => (
-							<li
-								key={review.id}
-								className="border-border/70 bg-muted/20 rounded-xl border p-3.5"
-							>
+							<li key={review.id} className="border-border/70 bg-muted/20 rounded-xl border p-3.5">
 								<div className="flex items-start gap-3">
 									<Avatar className="size-9 shrink-0">
 										<AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
@@ -222,10 +214,7 @@ export function EnpReviewsCard({
 									<div className="min-w-0 flex-1 space-y-1.5">
 										<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
 											<p className="text-sm leading-none font-semibold">{review.name}</p>
-											<Badge
-												variant="outline"
-												className="h-5 px-1.5 text-[0.65rem] font-medium"
-											>
+											<Badge variant="outline" className="h-5 px-1.5 text-[0.65rem] font-medium">
 												{review.sessionType}
 											</Badge>
 										</div>
@@ -235,9 +224,7 @@ export function EnpReviewsCard({
 												{review.relativeTime}
 											</span>
 										</div>
-										<p className="text-muted-foreground text-xs leading-relaxed">
-											{review.body}
-										</p>
+										<p className="text-muted-foreground text-xs leading-relaxed">{review.body}</p>
 									</div>
 								</div>
 							</li>

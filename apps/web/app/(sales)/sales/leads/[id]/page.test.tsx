@@ -20,7 +20,11 @@ vi.mock("@/features/admin/components/admin-sales-lead-detail-content", () => ({
 		leadId: number
 		leadsBasePath?: string
 	}) => (
-		<div data-testid="sales-lead-detail-content" data-lead-id={leadId} data-base-path={leadsBasePath}>
+		<div
+			data-testid="sales-lead-detail-content"
+			data-lead-id={leadId}
+			data-base-path={leadsBasePath}
+		>
 			Prepare form workflow
 		</div>
 	),

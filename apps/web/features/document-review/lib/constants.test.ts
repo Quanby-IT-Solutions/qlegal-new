@@ -10,6 +10,11 @@ import {
 describe("reviewSessionModesForPurpose", () => {
 	it("returns notarization session modes by default", () => {
 		expect(reviewSessionModesForPurpose("notarization")).toEqual(REVIEW_SESSION_MODES)
+		expect(reviewSessionModesForPurpose("notarization").map(m => m.value)).toEqual([
+			"remote",
+			"in_person",
+			"hybrid",
+		])
 	})
 
 	it("returns consultation-specific session modes", () => {
