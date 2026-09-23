@@ -158,7 +158,7 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.getByRole("dialog", { name: "Review notary quote" })).toBeVisible()
 	})
 
-	it("shows a waiting state instead of lobby access until the ENP starts", () => {
+	it("shows a waiting state until the schedule window opens for the client", () => {
 		appointmentData = {
 			...appointmentFixture,
 			status: "confirmed",
@@ -166,13 +166,36 @@ describe("AppointmentDetailPageContent", () => {
 			confirmedAt: "2026-08-10T10:00:00.000Z",
 			bookingPaymentMethod: "online",
 			canRejoin: false,
+			canStart: false,
 		}
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-		expect(screen.getByText("Waiting for ENP to start")).toBeVisible()
+		expect(screen.getByText("Start opens at the scheduled meeting time")).toBeVisible()
 		expect(screen.queryByRole("link", { name: "Open lobby" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Join meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+	})
+
+	it("shows start meeting for the client when the schedule window is open", () => {
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canRejoin: false,
+			canStart: true,
+			scheduledAt: new Date().toISOString(),
+			durationMinutes: 60,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByRole("link", { name: "Start meeting" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
 	})
 
 	it("shows start meeting for the ENP on a paid confirmed appointment", () => {
@@ -209,6 +232,7 @@ describe("AppointmentDetailPageContent", () => {
 		expect(Array.from(actions!.children).indexOf(cancelButton)).toBeLessThan(
 			Array.from(actions!.children).indexOf(startMeetingLink)
 		)
+		expect(screen.queryByText("Start opens at the scheduled meeting time")).not.toBeInTheDocument()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Back to appointment list" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument()

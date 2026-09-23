@@ -2206,7 +2206,7 @@ export type ClientCancellationFeeDebtReason = "client_cancel" | "client_no_show"
 export type ClientCancellationFeeDebtStatus = "pending" | "collected" | "waived"
 
 /**
- * Deferred ₱75 cancellation / no-show fees billed on the client's next paid quote.
+ * Deferred ₱50 cancellation / no-show fees billed on the client's next paid quote.
  * Credited to the source appointment's ENP when collected.
  */
 export const clientCancellationFeeDebts = createTable(

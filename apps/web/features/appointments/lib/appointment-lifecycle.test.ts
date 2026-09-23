@@ -62,6 +62,8 @@ describe("appointment lifecycle", () => {
 				viewer: "client",
 				isAssignedEnp: false,
 			})
-		).toBe("Wait for the ENP to start the live notarial session.")
+		).toBe(
+			"Start the live session when the schedule window opens, or join if the notary already started."
+		)
 	})
 })

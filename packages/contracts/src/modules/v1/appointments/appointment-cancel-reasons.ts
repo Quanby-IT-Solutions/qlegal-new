@@ -9,12 +9,19 @@ export const APPOINTMENT_CANCEL_REASON_OTHER = "other" as const
 export const CLIENT_NO_SHOW_CANCEL_REASON =
 	"Client unresponsive (no-show after session start)" as const
 
+/**
+ * System declineReason when the client cancels because the ENP never joined LiveKit after session start.
+ */
+export const ENP_NO_SHOW_CANCEL_REASON =
+	"Notary unresponsive (no-show after session start)" as const
+
 export const CLIENT_CANCEL_REASON_OPTIONS = [
 	{ value: "schedule_conflict", label: "Schedule conflict" },
 	{ value: "change_of_plans", label: "Change of plans" },
 	{ value: "found_another_notary", label: "Found another notary" },
 	{ value: "documents_not_ready", label: "Documents not ready" },
 	{ value: "personal_emergency", label: "Personal emergency" },
+	{ value: "enp_unresponsive", label: "Notary unresponsive" },
 	{ value: APPOINTMENT_CANCEL_REASON_OTHER, label: "Other" },
 ] as const
 
