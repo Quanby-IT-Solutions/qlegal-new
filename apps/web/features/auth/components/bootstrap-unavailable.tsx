@@ -33,9 +33,7 @@ export function BootstrapUnavailable({
 			<div className="bg-muted/40 border-b px-4 py-2">
 				<div className="mx-auto flex max-w-7xl items-center gap-2 text-sm">
 					<Spinner className="size-4" />
-					<span className="text-muted-foreground">
-						Reconnecting to load your account role…
-					</span>
+					<span className="text-muted-foreground">Reconnecting to load your account role…</span>
 				</div>
 			</div>
 			<div className="flex flex-1 items-center justify-center p-8">

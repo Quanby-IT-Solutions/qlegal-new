@@ -369,9 +369,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 						<SidebarBrandLink
 							href={"/dashboard" as Route}
 							portalLabel={portalLabel}
-							brandName={
-								profile?.firmBranding?.name ?? profile?.availableContexts?.firm?.name
-							}
+							brandName={profile?.firmBranding?.name ?? profile?.availableContexts?.firm?.name}
 							logoUrl={profile?.firmBranding?.logoUrl}
 						/>
 					</SidebarHeader>

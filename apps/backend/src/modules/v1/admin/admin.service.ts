@@ -406,10 +406,7 @@ export class AdminService {
 	private async userIdsInTenant(subOrgIds: string[]): Promise<string[]> {
 		if (subOrgIds.length === 0) return []
 		const [enpRows, clientRows, ownerRows] = await Promise.all([
-			db
-				.select({ userId: enpProfiles.userId })
-				.from(enpProfiles)
-				.where(enpInAnyFirm(subOrgIds)),
+			db.select({ userId: enpProfiles.userId }).from(enpProfiles).where(enpInAnyFirm(subOrgIds)),
 			db
 				.select({ userId: clientProfiles.userId })
 				.from(clientProfiles)
@@ -3376,9 +3373,7 @@ export class AdminService {
 				...org,
 				qlegalSubOrgId,
 				enpSignupCount: qlegalSubOrgId ? (enpBySubOrg.get(qlegalSubOrgId) ?? 0) : 0,
-				enpPartnerApplicationCount: qlegalSubOrgId
-					? (appsBySubOrg.get(qlegalSubOrgId) ?? 0)
-					: 0,
+				enpPartnerApplicationCount: qlegalSubOrgId ? (appsBySubOrg.get(qlegalSubOrgId) ?? 0) : 0,
 			}
 		})
 	}

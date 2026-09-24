@@ -56,7 +56,11 @@ export default async function AdminLayout({
 		return <BootstrapUnavailable message="Restoring admin session…" />
 	}
 
-	if (profile.role !== "admin" && profile.role !== "super_admin" && profile.role !== "sub_org_admin") {
+	if (
+		profile.role !== "admin" &&
+		profile.role !== "super_admin" &&
+		profile.role !== "sub_org_admin"
+	) {
 		if (profile.role === "warehouse") {
 			redirect("/warehouse")
 		}

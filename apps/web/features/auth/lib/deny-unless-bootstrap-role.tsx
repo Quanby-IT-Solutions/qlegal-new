@@ -13,10 +13,7 @@ type BootstrapRole = SessionBootstrap["role"]
  */
 export function denyUnlessBootstrapRole(
 	profile: SessionBootstrap | null | undefined,
-	allowed:
-		| BootstrapRole
-		| readonly BootstrapRole[]
-		| ((role: string) => boolean),
+	allowed: BootstrapRole | readonly BootstrapRole[] | ((role: string) => boolean),
 	forbidden: ReactNode = <AdminForbidden />
 ): ReactNode | null {
 	if (profile == null) {

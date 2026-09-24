@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
-import { NotarizedDocumentsContent } from "@/features/compliance-audit/components/notarized-documents-content"
 import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstrap-role"
+import { NotarizedDocumentsContent } from "@/features/compliance-audit/components/notarized-documents-content"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
