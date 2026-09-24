@@ -208,9 +208,13 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     // **A `Scaffold`, so this route has somewhere to put a message** (`WN-274`). The
     // screens below are bare `Material`s and the page wrapper is a `ColoredBox`, so
     // nothing here was ever registered with the `ScaffoldMessenger` — and
-    // `showSnackBar` asserts on that rather than doing nothing. Tapping "Go to signing"
-    // crashed before the signing entry had been asked for.
-    body: _body(context),
+    // `showSnackBar` asserts on that rather than doing nothing.
+    //
+    // **The `Builder` is the other half** (`WN-275`). `Scaffold.maybeOf` searches
+    // *upwards*, and this `State`'s own context sits above the `Scaffold` it just built —
+    // so the guard still found nothing and every sentence went to the log instead of the
+    // screen. The body needs a context from beneath it.
+    body: Builder(builder: _body),
   );
 
   Widget _body(BuildContext context) {

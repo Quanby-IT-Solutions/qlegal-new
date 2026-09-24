@@ -3270,6 +3270,12 @@ export class MeetingSignersService {
 		}
 		throw new ORPCError("BAD_REQUEST", {
 			message: "Signing is only allowed during an active session",
+			// `WN-275` — a stable reason beside the sentence, the same contract `WN-232`
+			// established for the notarized-PDF gate. Without it a native client sees only
+			// "400" and renders its generic validation copy — "Please check the details you
+			// entered" — to a user who entered nothing and whose real remedy is to wait for
+			// their notary to start the session.
+			data: { code: "signing_session_not_active" },
 		})
 	}
 

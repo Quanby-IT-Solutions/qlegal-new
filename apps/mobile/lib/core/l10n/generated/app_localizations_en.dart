@@ -2586,6 +2586,13 @@ class AppL10nEn extends AppL10n {
       'Turn off your VPN and check again — it hides where you really are, and a notary has to know.';
 
   @override
+  String get signingSessionNotActiveTitle => 'Not yet';
+
+  @override
+  String get signingSessionNotActive =>
+      'You can sign once your notary starts the session. The link stays valid until then.';
+
+  @override
   String get supChatOpenSigning => 'Go to signing';
 
   @override
@@ -6967,6 +6974,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidFixBehindVpn =>
       '«Ţûřñ ôff ÿôûř VPÑ áñð çĥéçķ áğáîñ — îţ ĥîðéš ŵĥéřé ÿôû řéáļļÿ ářé, áñð á ñôţářÿ ĥáš ţô ķñôŵ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get signingSessionNotActiveTitle => '«Ñôţ ÿéţ ng»';
+
+  @override
+  String get signingSessionNotActive =>
+      '«Ÿôû çáñ šîğñ ôñçé ÿôûř ñôţářÿ šţářţš ţĥé šéššîôñ. Ţĥé ļîñķ šţáÿš váļîð ûñţîļ ţĥéñ. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get supChatOpenSigning => '«Ğô ţô šîğñîñğ ng ang»';

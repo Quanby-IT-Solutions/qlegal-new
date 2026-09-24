@@ -36,7 +36,8 @@ class FailureCopy {
     // real remedy is a request the user can make. The codes are ours (the backend's own
     // gates), the copy is the catalogue's, and an unrecognised code falls through to the
     // kind exactly as before.
-    final (String, String)? specific = switch (failure.serverCode?.toLowerCase()) {
+    final (String, String)? specific = switch (failure.serverCode
+        ?.toLowerCase()) {
       'certified_true_copy_required' => (
         l10n.shellErrorForbiddenTitle,
         l10n.vidDocCtcRequired,
@@ -48,6 +49,12 @@ class FailureCopy {
       'session_fee_payment_required' => (
         l10n.shellErrorForbiddenTitle,
         l10n.vidDocSessionFeeRequired,
+      ),
+      // `WN-275` — a 400 whose remedy is to wait, not to correct something. The generic
+      // validation copy asks the user to check details they never entered.
+      'signing_session_not_active' => (
+        l10n.signingSessionNotActiveTitle,
+        l10n.signingSessionNotActive,
       ),
       _ => null,
     };

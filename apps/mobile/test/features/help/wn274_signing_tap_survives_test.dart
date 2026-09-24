@@ -73,6 +73,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('`WN-275` — a Scaffold below the caller is still found', (
+    WidgetTester tester,
+  ) async {
+    // `Scaffold.maybeOf` searches *upwards*. A route that builds its own `Scaffold` and
+    // then calls this from the `State`'s own context is above it, so the guard found
+    // nothing and every sentence went to the log instead of the screen. The body has to
+    // hand down a context from beneath.
+    final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+    final _StubEntry entry = _StubEntry(const IenEntryNoDocument());
+    late BuildContext below;
+    late WidgetRef ref;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [ienSessionEntryProvider.overrideWithValue(entry)],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          locale: AppLocale.english,
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppLocale.supported,
+          home: Scaffold(
+            body: Builder(
+              builder: (BuildContext inner) => Consumer(
+                builder: (BuildContext _, WidgetRef r, Widget? child) {
+                  below = inner;
+                  ref = r;
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await openAppointmentSigning(below, ref, 'apt-1');
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SnackBar), findsWidgets);
+    expect(
+      find.text(l10n.apptEntryOpening).evaluate().isNotEmpty ||
+          find.text(l10n.apptEntryNoDocument).evaluate().isNotEmpty,
+      isTrue,
+    );
+  });
+
   testWidgets('and one with a Scaffold says what happened', (
     WidgetTester tester,
   ) async {

@@ -4410,6 +4410,18 @@ abstract class AppL10n {
   /// **'Turn off your VPN and check again — it hides where you really are, and a notary has to know.'**
   String get vidFixBehindVpn;
 
+  /// WN-275 — the server refuses signing outside an active session. A heading that is not an error, because waiting for your notary is not a fault.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get signingSessionNotActiveTitle;
+
+  /// WN-275 — replaces the generic 400 copy "Please check the details you entered", which was shown to a user who entered nothing and whose remedy is to wait.
+  ///
+  /// In en, this message translates to:
+  /// **'You can sign once your notary starts the session. The link stays valid until then.'**
+  String get signingSessionNotActive;
+
   /// WN-272 — a message whose link names an appointment the app already has. The app opens it, checking the acknowledgement and resolving a current signer link, rather than handing a possibly-stale URL to a browser.
   ///
   /// In en, this message translates to:
