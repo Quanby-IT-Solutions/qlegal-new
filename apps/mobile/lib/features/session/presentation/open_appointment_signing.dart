@@ -7,19 +7,55 @@ import 'package:mobile/features/documents/presentation/screens/document_list_rou
 import 'package:mobile/features/session/data/ien_session_entry.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// The appointment id a signing link names, or null when it names none (`WN-272`).
+/// What an in-app link points at: an appointment, and what to do when you get there.
+enum AppointmentLinkKind {
+  /// `…/appointments/{id}/ien-sign?documentFileId=…&role=…` — the signing page.
+  signing,
+
+  /// `…/appointments/{id}/lobby` — the session lobby, which mobile has its own route for.
+  lobby,
+}
+
+/// An in-app destination a link names (`WN-272`, corrected by `WN-273`).
+class AppointmentLink {
+  const AppointmentLink({required this.appointmentId, required this.kind});
+
+  final String appointmentId;
+  final AppointmentLinkKind kind;
+}
+
+/// The appointment a link names, or null when it names none (`WN-273`).
 ///
-/// The server builds these as `…/ien/{appointmentId}/{fileObjectId}/{role}` — the shape
-/// `quicksign.service.spec.ts` pins — so a link pasted into a message is not an opaque
-/// address: it says which appointment it is for, and the app already has that appointment.
-String? signingAppointmentIdFrom(Uri link) {
+/// **Read from the builders, not from a test.** `WN-272` matched
+/// `…/ien/{appointmentId}/{fileObjectId}/{role}`, which is the shape
+/// `quicksign.service.spec.ts` *mocks* — no code builds it. The real ones are
+/// `IenAttestationService.buildIenSignPageUrl`, producing
+/// `…/appointments/{id}/ien-sign?documentFileId=…&role=…`, and the lobby link
+/// `…/appointments/{id}/lobby`. Nothing matched, so every signing link fell through to
+/// the browser wearing an "Open link" label.
+AppointmentLink? appointmentLinkFrom(Uri link) {
   final List<String> parts = link.pathSegments
       .where((String s) => s.isNotEmpty)
       .toList();
-  final int ien = parts.indexOf('ien');
-  if (ien < 0 || ien + 1 >= parts.length) return null;
-  final String id = parts[ien + 1].trim();
-  return id.isEmpty ? null : id;
+  final int at = parts.indexOf('appointments');
+  if (at < 0 || at + 2 >= parts.length) return null;
+
+  final String id = parts[at + 1].trim();
+  if (id.isEmpty) return null;
+
+  return switch (parts[at + 2]) {
+    'ien-sign' => AppointmentLink(
+      appointmentId: id,
+      kind: AppointmentLinkKind.signing,
+    ),
+    'lobby' => AppointmentLink(
+      appointmentId: id,
+      kind: AppointmentLinkKind.lobby,
+    ),
+    // An appointment path this build does not recognise is not an in-app destination:
+    // guessing one would send the user somewhere the link did not ask for.
+    _ => null,
+  };
 }
 
 /// Opens an appointment's signing surface through the app (`WN-272`).

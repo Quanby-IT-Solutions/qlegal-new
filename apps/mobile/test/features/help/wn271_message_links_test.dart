@@ -46,33 +46,55 @@ void main() {
     });
   });
 
-  group(
-    '`WN-272` — a signing link names an appointment the app already has',
-    () {
-      test('the server\'s own shape gives up its appointment', () {
-        // `…/ien/{appointmentId}/{fileObjectId}/{role}`, as pinned by
-        // `quicksign.service.spec.ts`.
-        expect(
-          signingAppointmentIdFrom(
-            Uri.parse('https://app.test/ien/apt-1/file-1/enp'),
-          ),
-          'apt-1',
-        );
-      });
+  group('`WN-273` — the shapes the server actually builds', () {
+    test('the signing page, from `buildIenSignPageUrl`', () {
+      // `WN-272` matched `/ien/{id}/{file}/{role}` — the shape
+      // `quicksign.service.spec.ts` *mocks*. Nothing builds it, so every real signing
+      // link fell through to the browser wearing an "Open link" label.
+      final AppointmentLink? target = appointmentLinkFrom(
+        Uri.parse(
+          'https://app.test/appointments/apt-1/ien-sign'
+          '?documentFileId=file-1&role=client',
+        ),
+      );
 
-      test('and an ordinary link names none, so it stays an ordinary link', () {
-        expect(
-          signingAppointmentIdFrom(Uri.parse('https://example.ph/help')),
-          isNull,
-        );
-        expect(
-          signingAppointmentIdFrom(Uri.parse('https://app.test/ien')),
-          isNull,
-          reason: 'the segment after /ien is the id, and there is none',
-        );
-      });
-    },
-  );
+      expect(target?.appointmentId, 'apt-1');
+      expect(target?.kind, AppointmentLinkKind.signing);
+    });
+
+    test('and the lobby link, which mobile owns outright', () {
+      final AppointmentLink? target = appointmentLinkFrom(
+        Uri.parse('https://app.test/appointments/apt-2/lobby'),
+      );
+
+      expect(target?.appointmentId, 'apt-2');
+      expect(target?.kind, AppointmentLinkKind.lobby);
+    });
+
+    test('the mocked shape is not one of them', () {
+      expect(
+        appointmentLinkFrom(Uri.parse('https://app.test/ien/apt-1/file-1/enp')),
+        isNull,
+        reason: 'no builder produces this; matching it was the defect',
+      );
+    });
+
+    test('an ordinary link stays an ordinary link', () {
+      expect(appointmentLinkFrom(Uri.parse('https://example.ph/help')), isNull);
+      expect(
+        appointmentLinkFrom(Uri.parse('https://app.test/appointments/apt-1')),
+        isNull,
+        reason: 'an appointment with no action named is not a destination',
+      );
+      expect(
+        appointmentLinkFrom(
+          Uri.parse('https://app.test/appointments/apt-1/something-new'),
+        ),
+        isNull,
+        reason: 'guessing would send the user where the link did not ask',
+      );
+    });
+  });
 
   group('the bubble', () {
     Widget chat({
@@ -106,14 +128,15 @@ void main() {
     );
 
     testWidgets(
-      '`WN-272` — a signing link is labelled for the app, not a browser',
+      '`WN-273` — a signing link is labelled for the app, not a browser',
       (WidgetTester tester) async {
         final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
         await pumpComponent(
           tester,
           chat(
             content:
-                'Open this link to sign:\nhttps://app.test/ien/apt-1/f-1/client',
+                'Open this link to sign:\n'
+                'https://app.test/appointments/apt-1/ien-sign?role=client',
             onOpenLink: (Uri _) async => true,
           ),
           chrome: PumpChrome.bare,

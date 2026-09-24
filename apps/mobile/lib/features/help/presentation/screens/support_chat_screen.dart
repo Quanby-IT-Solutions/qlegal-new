@@ -275,10 +275,10 @@ class _BubbleState extends State<_Bubble> {
                     // opens that appointment in the app; anything else leaves for the
                     // browser, and a control that says "Open link" for both would
                     // describe neither.
-                    label: signingAppointmentIdFrom(link) != null
+                    label: appointmentLinkFrom(link) != null
                         ? l10n.supChatOpenSigning
                         : l10n.supChatOpenLink,
-                    icon: signingAppointmentIdFrom(link) != null
+                    icon: appointmentLinkFrom(link) != null
                         ? Icons.draw_outlined
                         : Icons.open_in_new,
                     onPressed: () => unawaited(_open(link)),

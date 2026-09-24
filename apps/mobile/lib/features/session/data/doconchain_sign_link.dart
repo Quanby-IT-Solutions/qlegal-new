@@ -98,4 +98,3 @@ String? cleartextUpgradeTarget(String url) {
   if (parsed == null || parsed.scheme != 'http') return null;
   return parsed.replace(scheme: 'https').toString();
 }
-

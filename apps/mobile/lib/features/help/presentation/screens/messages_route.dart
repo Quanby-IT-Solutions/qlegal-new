@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
@@ -226,12 +228,19 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         //
         // Anything else is an ordinary outbound link and is handed to the platform.
         onOpenLink: (Uri link) async {
-          final String? appointmentId = signingAppointmentIdFrom(link);
-          if (appointmentId == null) {
+          final AppointmentLink? target = appointmentLinkFrom(link);
+          if (target == null) {
             return launchUrl(link, mode: LaunchMode.externalApplication);
           }
           if (!mounted) return false;
-          await openAppointmentSigning(context, ref, appointmentId);
+          switch (target.kind) {
+            case AppointmentLinkKind.signing:
+              await openAppointmentSigning(context, ref, target.appointmentId);
+            case AppointmentLinkKind.lobby:
+              // The session lobby is a screen this app owns outright — no provider page
+              // at the end of it, so the link never needs a browser.
+              context.push(AppRoutes.sessionLobbyFor(target.appointmentId));
+          }
           // Handled in-app: there is no launcher outcome to report, and the entry has
           // already said whatever there was to say.
           return true;
