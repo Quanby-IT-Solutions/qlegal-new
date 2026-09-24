@@ -462,6 +462,35 @@ const String helpDeepLink = '/help';
 String supportConversationNotificationId(String conversationId) =>
     'support-reply-$conversationId';
 
+/// The first web link in [content], or null when there is none (`WN-271`).
+///
+/// **Because the server sends links as prose.** A signing request arrives as
+/// "Open this link to sign:" followed by a bare URL on its own line — composed for an
+/// email, where a client can click it. On a phone it rendered as plain `Text`: not
+/// tappable, not even selectable, so the one action the message exists to offer could not
+/// be taken.
+///
+/// Deliberately conservative. Only `http` and `https`, only the first match, and trailing
+/// punctuation is trimmed — a sentence ending "…/sign." must not produce a URL with a full
+/// stop in it. Anything it cannot read confidently is left as text, which is the state the
+/// message was already in.
+Uri? firstLinkIn(String content) {
+  for (final String word in content.split(RegExp(r'\s+'))) {
+    // Punctuation around the address belongs to the sentence: "(https://…/a)" and
+    // "…/sign." are a link in brackets and a link ending a sentence, not addresses with
+    // brackets and full stops in them.
+    final String candidate = word
+        .replaceAll(RegExp(r'^[(\[<]+'), '')
+        .replaceAll(RegExp(r'[)\]>.,;:]+$'), '');
+    if (!candidate.startsWith('http://') && !candidate.startsWith('https://')) {
+      continue;
+    }
+    final Uri? uri = Uri.tryParse(candidate);
+    if (uri != null && uri.host.isNotEmpty) return uri;
+  }
+  return null;
+}
+
 /// The legacy id direct-message alerts were stored under before `WN-256`.
 const String _legacyDmIdPrefix = 'dm:';
 

@@ -4410,6 +4410,18 @@ abstract class AppL10n {
   /// **'Turn off your VPN and check again — it hides where you really are, and a notary has to know.'**
   String get vidFixBehindVpn;
 
+  /// WN-271 — a message carrying a web link (a signing request, for one) gets a real control. The link used to render as plain text a phone could not act on.
+  ///
+  /// In en, this message translates to:
+  /// **'Open link'**
+  String get supChatOpenLink;
+
+  /// WN-271 / SF-26 — the launcher declined, and the alternative is named rather than leaving the user with a control that did nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open that link. Copy it into your browser.'**
+  String get supChatLinkFailed;
+
   /// WIR-19 / FR-SUP-01 — the support conversation screen.
   ///
   /// In en, this message translates to:

@@ -2586,6 +2586,13 @@ class AppL10nEn extends AppL10n {
       'Turn off your VPN and check again — it hides where you really are, and a notary has to know.';
 
   @override
+  String get supChatOpenLink => 'Open link';
+
+  @override
+  String get supChatLinkFailed =>
+      'We couldn\'t open that link. Copy it into your browser.';
+
+  @override
   String get supChatTitle => 'Message us';
 
   @override
@@ -6959,6 +6966,13 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ţûřñ ôff ÿôûř VPÑ áñð çĥéçķ áğáîñ — îţ ĥîðéš ŵĥéřé ÿôû řéáļļÿ ářé, áñð á ñôţářÿ ĥáš ţô ķñôŵ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
+  String get supChatOpenLink => '«Ôpéñ ļîñķ ng ang»';
+
+  @override
+  String get supChatLinkFailed =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ţĥáţ ļîñķ. Çôpÿ îţ îñţô ÿôûř břôŵšéř. ng ang mga sa ay at ito»';
+
+  @override
   String get supChatTitle => '«Méššáğé ûš ng ang»';
 
   @override
@@ -8231,7 +8245,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String setConsentWithdrawConfirmTitle(String purpose) {
-    return '«Ŵîţĥðřáŵ $purpose? ng ang mga»';
+    return '«Ŵîţĥðřáŵ $purpose? ng ang»';
   }
 
   @override

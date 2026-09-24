@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
@@ -17,6 +19,7 @@ class SupportChatScreen extends StatefulWidget {
     this.isSending = false,
     this.hasFailed = false,
     this.peerName,
+    this.onOpenLink,
   });
 
   final List<DirectMessage> messages;
@@ -42,6 +45,17 @@ class SupportChatScreen extends StatefulWidget {
   /// Null where the app genuinely does not know yet, which keeps the generic heading
   /// rather than inventing an attribution.
   final String? peerName;
+
+  /// Opens a web link a message carries (`WN-271`).
+  ///
+  /// **Because the server sends links as prose.** A signing request arrives as "Open this
+  /// link to sign:" and a bare URL — composed for an email, where it is clickable. Here it
+  /// was plain `Text`: not tappable, not selectable, so the one action the message exists
+  /// to offer could not be taken on a phone.
+  ///
+  /// Null where the caller has no way to open one, which draws no control rather than one
+  /// that would do nothing.
+  final Future<bool> Function(Uri link)? onOpenLink;
 
   @override
   State<SupportChatScreen> createState() => _SupportChatScreenState();
@@ -143,6 +157,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                         isMine:
                             widget.selfId.isNotEmpty &&
                             message.senderId == widget.selfId,
+                        onOpenLink: widget.onOpenLink,
                       ),
 
                   const SizedBox(height: AppSpacing.md),
@@ -196,37 +211,83 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   }
 }
 
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.isMine});
+class _Bubble extends StatefulWidget {
+  const _Bubble({
+    required this.message,
+    required this.isMine,
+    required this.onOpenLink,
+  });
 
   final DirectMessage message;
   final bool isMine;
+  final Future<bool> Function(Uri link)? onOpenLink;
+
+  @override
+  State<_Bubble> createState() => _BubbleState();
+}
+
+class _BubbleState extends State<_Bubble> {
+  /// Set when the launcher declined, so the message names the alternative (SF-26).
+  bool _failed = false;
+
+  /// Hands the link to the platform, and says so when it will not go.
+  Future<void> _open(Uri link) async {
+    final bool opened = await widget.onOpenLink!(link);
+    if (!mounted) return;
+    setState(() => _failed = !opened);
+  }
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final DirectMessage message = widget.message;
     final String who = message.isSystem
         ? l10n.supChatNoteFrom
-        : (isMine ? l10n.reqReviewYou : message.senderName);
+        : (widget.isMine ? l10n.reqReviewYou : message.senderName);
+    // The message is shown exactly as sent — this only *adds* a way to act on it.
+    final Uri? link = widget.onOpenLink == null
+        ? null
+        : firstLinkIn(message.content);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Align(
-        alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
+        alignment: widget.isMine ? Alignment.centerRight : Alignment.centerLeft,
         child: Semantics(
           // One node per message: who said it and what they said. Two fragments read
           // separately is how a screen-reader user loses track of who is speaking.
           label: '$who. ${message.content}',
           excludeSemantics: true,
           child: QCard(
-            tone: isMine ? QCardTone.tinted : QCardTone.surface,
+            tone: widget.isMine ? QCardTone.tinted : QCardTone.surface,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(who, style: theme.textTheme.labelMedium),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(message.content, style: theme.textTheme.bodyLarge),
+                if (link != null) ...<Widget>[
+                  const SizedBox(height: AppSpacing.sm),
+                  QButton.secondary(
+                    label: l10n.supChatOpenLink,
+                    icon: Icons.open_in_new,
+                    onPressed: () => unawaited(_open(link)),
+                    analyticsAction: 'support_chat_open_link',
+                  ),
+                ],
+                if (_failed) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xxs),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      l10n.supChatLinkFailed,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

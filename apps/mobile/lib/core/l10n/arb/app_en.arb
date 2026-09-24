@@ -2910,6 +2910,12 @@
   "vidFixBehindVpn": "Turn off your VPN and check again — it hides where you really are, and a notary has to know.",
   "@vidFixBehindVpn": { "description": "WIR-16 — says why it matters, so it does not read as an arbitrary rule." },
 
+  "supChatOpenLink": "Open link",
+  "@supChatOpenLink": { "description": "WN-271 — a message carrying a web link (a signing request, for one) gets a real control. The link used to render as plain text a phone could not act on." },
+
+  "supChatLinkFailed": "We couldn't open that link. Copy it into your browser.",
+  "@supChatLinkFailed": { "description": "WN-271 / SF-26 — the launcher declined, and the alternative is named rather than leaving the user with a control that did nothing." },
+
   "supChatTitle": "Message us",
   "@supChatTitle": { "description": "WIR-19 / FR-SUP-01 — the support conversation screen." },
 

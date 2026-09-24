@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
@@ -216,6 +217,13 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         selfId: ref.watch(currentProfileProvider).value?.id ?? '',
         isSending: _sending,
         hasFailed: _failed,
+        // **Externally, the way every other outbound link in the app is opened**
+        // (`WN-271`). A signing request arrives as prose with a bare URL, composed for an
+        // email; the provider's page is web and the app has never pretended otherwise —
+        // `document_list_route` hands the IEN sign URL to the platform in the same way.
+        // What was missing was any way to tap it.
+        onOpenLink: (Uri link) =>
+            launchUrl(link, mode: LaunchMode.externalApplication),
         onSend: (String body) => _send(open.id, body),
         onBack: () {
           // Back from a thread goes to the list, unless the thread *was* the destination —
