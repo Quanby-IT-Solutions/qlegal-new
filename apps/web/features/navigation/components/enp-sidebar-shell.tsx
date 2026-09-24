@@ -369,7 +369,9 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 						<SidebarBrandLink
 							href={"/dashboard" as Route}
 							portalLabel={portalLabel}
-							brandName={profile?.firmBranding?.name}
+							brandName={
+								profile?.firmBranding?.name ?? profile?.availableContexts?.firm?.name
+							}
 							logoUrl={profile?.firmBranding?.logoUrl}
 						/>
 					</SidebarHeader>
@@ -383,7 +385,9 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					</SidebarContent>
 
 					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
-						{profile?.role === "enp" && !profile.firmBranding ? (
+						{profile?.role === "enp" &&
+						!profile.firmBranding &&
+						!profile.availableContexts?.firm ? (
 							<EnpClientInviteSidebarQr enabled />
 						) : null}
 						{user ? <EnpUserMenu user={user} /> : null}
@@ -398,7 +402,9 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
 							<span className="text-sm font-semibold md:hidden">
-								{profile?.firmBranding?.name ?? LANDING_BRAND.name}
+								{profile?.firmBranding?.name ??
+									profile?.availableContexts?.firm?.name ??
+									LANDING_BRAND.name}
 							</span>
 							<div className="min-w-0 flex-1" />
 							<HeaderExpiryWarningIndicator />

@@ -90,6 +90,7 @@ import {
 	clientProfiles,
 	clientTokenLedger,
 	doconchainSubOrgCredentials,
+	doconchainSubOrgInviteClaims,
 	doconchainSubOrgInvites,
 	enbAccessRequests,
 	enpPartnerApplications,
@@ -150,7 +151,7 @@ import {
 	hashIntegrationApiKey,
 	integrationApiKeyPrefix,
 } from "@/modules/v1/external-api/lib/integration-api-key"
-import { firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { enpInAnyFirm, enpInFirm, firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
@@ -398,7 +399,7 @@ export class AdminService {
 			.select({ value: count() })
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(and(eq(enpProfiles.subOrgId, subOrgId), isNull(users.deletedAt)))
+			.where(and(enpInFirm(subOrgId), isNull(users.deletedAt)))
 		return Number(coveredEnpCount)
 	}
 
@@ -408,7 +409,7 @@ export class AdminService {
 			db
 				.select({ userId: enpProfiles.userId })
 				.from(enpProfiles)
-				.where(inArray(enpProfiles.subOrgId, subOrgIds)),
+				.where(enpInAnyFirm(subOrgIds)),
 			db
 				.select({ userId: clientProfiles.userId })
 				.from(clientProfiles)
@@ -1069,7 +1070,7 @@ export class AdminService {
 		const enpIds = await db
 			.select({ userId: enpProfiles.userId })
 			.from(enpProfiles)
-			.where(eq(enpProfiles.subOrgId, org.id))
+			.where(enpInFirm(org.id))
 		const clientIds = await db
 			.select({ userId: clientProfiles.userId })
 			.from(clientProfiles)
@@ -1247,7 +1248,7 @@ export class AdminService {
 		const [enpTotal] = await db
 			.select({ n: count() })
 			.from(enpProfiles)
-			.where(inArray(enpProfiles.subOrgId, subOrgIds))
+			.where(enpInAnyFirm(subOrgIds))
 		const [clientTotal] = await db
 			.select({ n: count() })
 			.from(clientProfiles)
@@ -1366,7 +1367,7 @@ export class AdminService {
 		}
 
 		if (input.subOrgId) {
-			filters.push(eq(enpProfiles.subOrgId, input.subOrgId))
+			filters.push(enpInFirm(input.subOrgId))
 		}
 
 		const search = input.search?.trim()
@@ -1416,7 +1417,10 @@ export class AdminService {
 				.leftJoin(
 					subOrgs,
 					and(
-						eq(subOrgs.id, enpProfiles.subOrgId),
+						or(
+							eq(subOrgs.id, enpProfiles.firmSubOrgId),
+							and(eq(subOrgs.id, enpProfiles.subOrgId), isNull(enpProfiles.firmSubOrgId))
+						),
 						eq(subOrgs.kind, "firm"),
 						isNull(subOrgs.deletedAt)
 					)
@@ -3320,28 +3324,51 @@ export class AdminService {
 
 		const subOrgIds = Array.from(
 			new Set(inviteLinks.map(link => link.qlegalSubOrgId).filter(Boolean))
-		)
+		) as string[]
+		// Firm membership lives on firmSubOrgId (personal workspace keeps subOrgId).
+		const firmKey = sql<string>`coalesce(${enpProfiles.firmSubOrgId}, ${enpProfiles.subOrgId})`
 		const enpCounts = subOrgIds.length
 			? await db
-					.select({ subOrgId: enpProfiles.subOrgId, n: count() })
+					.select({ subOrgId: firmKey, n: count() })
 					.from(enpProfiles)
-					.where(inArray(enpProfiles.subOrgId, subOrgIds as string[]))
-					.groupBy(enpProfiles.subOrgId)
+					.where(enpInAnyFirm(subOrgIds))
+					.groupBy(firmKey)
 			: []
-		const appCounts = subOrgIds.length
+		// DocOnChain invite claims (QR/join) — partner-application form is a separate funnel.
+		const claimCounts = subOrgIds.length
+			? await db
+					.select({
+						subOrgId: doconchainSubOrgInvites.qlegalSubOrgId,
+						n: count(),
+					})
+					.from(doconchainSubOrgInviteClaims)
+					.innerJoin(
+						doconchainSubOrgInvites,
+						eq(doconchainSubOrgInviteClaims.inviteId, doconchainSubOrgInvites.id)
+					)
+					.where(inArray(doconchainSubOrgInvites.qlegalSubOrgId, subOrgIds))
+					.groupBy(doconchainSubOrgInvites.qlegalSubOrgId)
+			: []
+		const partnerAppCounts = subOrgIds.length
 			? await db
 					.select({ subOrgId: enpPartnerApplications.subOrgId, n: count() })
 					.from(enpPartnerApplications)
-					.where(inArray(enpPartnerApplications.subOrgId, subOrgIds as string[]))
+					.where(inArray(enpPartnerApplications.subOrgId, subOrgIds))
 					.groupBy(enpPartnerApplications.subOrgId)
 			: []
 
 		const enpBySubOrg = new Map(
 			enpCounts.filter(r => r.subOrgId).map(r => [r.subOrgId as string, Number(r.n)])
 		)
-		const appBySubOrg = new Map(
-			appCounts.filter(r => r.subOrgId).map(r => [r.subOrgId as string, Number(r.n)])
-		)
+		const appsBySubOrg = new Map<string, number>()
+		for (const row of claimCounts) {
+			if (!row.subOrgId) continue
+			appsBySubOrg.set(row.subOrgId, (appsBySubOrg.get(row.subOrgId) ?? 0) + Number(row.n))
+		}
+		for (const row of partnerAppCounts) {
+			if (!row.subOrgId) continue
+			appsBySubOrg.set(row.subOrgId, (appsBySubOrg.get(row.subOrgId) ?? 0) + Number(row.n))
+		}
 
 		return orgs.map(org => {
 			const qlegalSubOrgId = qlegalByKey.get(org.uuid) ?? qlegalByKey.get(org.id) ?? null
@@ -3349,7 +3376,9 @@ export class AdminService {
 				...org,
 				qlegalSubOrgId,
 				enpSignupCount: qlegalSubOrgId ? (enpBySubOrg.get(qlegalSubOrgId) ?? 0) : 0,
-				enpPartnerApplicationCount: qlegalSubOrgId ? (appBySubOrg.get(qlegalSubOrgId) ?? 0) : 0,
+				enpPartnerApplicationCount: qlegalSubOrgId
+					? (appsBySubOrg.get(qlegalSubOrgId) ?? 0)
+					: 0,
 			}
 		})
 	}
@@ -4065,7 +4094,7 @@ export class AdminService {
 				})
 				.from(enpProfiles)
 				.innerJoin(users, eq(enpProfiles.userId, users.id))
-				.where(and(eq(enpProfiles.subOrgId, invite.qlegalSubOrgId), isNull(users.deletedAt)))
+				.where(and(enpInFirm(invite.qlegalSubOrgId), isNull(users.deletedAt)))
 			const members = rows
 				.map(row => {
 					const email = row.email.trim().toLowerCase()
@@ -4161,6 +4190,15 @@ export class AdminService {
 				const existing = await this.dc.fetchSubOrganizationMembers(target.uuid)
 				const already = existing.find(m => m.email.trim().toLowerCase() === email)
 				if (already?.id) {
+					// Still attach on QLegal — DocOnChain membership can exist without firmSubOrgId.
+					const [invite] = await db
+						.select({ qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId })
+						.from(doconchainSubOrgInvites)
+						.where(eq(doconchainSubOrgInvites.subOrganizationUuid, target.uuid))
+						.limit(1)
+					if (invite?.qlegalSubOrgId) {
+						await this.doconchainInvites.attachExistingEnpByEmail(email, invite.qlegalSubOrgId)
+					}
 					return {
 						id: already.id,
 						organizationId: target.id,
