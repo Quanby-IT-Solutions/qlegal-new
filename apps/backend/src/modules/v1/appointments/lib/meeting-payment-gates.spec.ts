@@ -25,20 +25,10 @@ jest.mock("@repo/db/schema", () => ({
 		amountPhp: "amountPhp",
 		entryType: "entryType",
 	},
-	enbAccessRequests: {
-		id: "id",
-		requesterUserId: "requesterUserId",
-		appointmentId: "appointmentId",
-		documentFileObjectId: "documentFileObjectId",
-		certifiedTrueCopy: "certifiedTrueCopy",
-		outcome: "outcome",
-		requesterPaymentMethod: "requesterPaymentMethod",
-	},
 	fileObjects: { id: "id", purpose: "purpose", deletedAt: "deletedAt" },
 	paymentIntents: {
 		id: "id",
 		appointmentId: "appointmentId",
-		enbAccessRequestId: "enbAccessRequestId",
 		purpose: "purpose",
 		status: "status",
 		paidAt: "paidAt",
@@ -147,103 +137,14 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 		).resolves.toBeUndefined()
 	})
 
-	it("blocks ended-session client without a granted CTC request", async () => {
-		mockSelectResolved([])
-		mockSelectLimit([])
-
-		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
-				appointmentStatus: "ended",
-				clientUserId: "client-1",
-				documentFileObjectId: "doc-1",
-			})
-		).rejects.toMatchObject({
-			code: "FORBIDDEN",
-			message:
-				"View and download are available after your notary approves your certified true copy request",
-		})
-	})
-
-	it("allows ended-session client with granted cash CTC", async () => {
-		mockSelectResolved([])
-		mockSelectLimit([
-			{
-				id: "req-1",
-				requesterPaymentMethod: "cash",
-			},
-		])
-
-		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
-				appointmentStatus: "ended",
-				clientUserId: "client-1",
-				documentFileObjectId: "doc-1",
-			})
-		).resolves.toBeUndefined()
-	})
-
-	it("blocks ended-session client with online CTC until CTC payment succeeds", async () => {
-		mockSelectResolved([])
-		mockSelectLimit([
-			{
-				id: "req-1",
-				requesterPaymentMethod: "online",
-			},
-		])
-		mockSelectLimit([], { withOrderBy: true })
-
-		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
-				appointmentStatus: "ended",
-				clientUserId: "client-1",
-				documentFileObjectId: "doc-1",
-			})
-		).rejects.toMatchObject({
-			code: "FORBIDDEN",
-			message:
-				"Complete your certified true copy fee payment before viewing or downloading this document",
-		})
-	})
-
-	it("allows ended-session client after online CTC payment succeeds", async () => {
-		mockSelectResolved([])
-		mockSelectLimit([
-			{
-				id: "req-1",
-				requesterPaymentMethod: "online",
-			},
-		])
-		mockSelectLimit([{ id: "pi-ctc" }], { withOrderBy: true })
-
-		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
-				appointmentStatus: "ended",
-				clientUserId: "client-1",
-				documentFileObjectId: "doc-1",
-			})
-		).resolves.toBeUndefined()
-	})
-
-	it("skips CTC gate for non-client viewers after session ends", async () => {
-		mockSelectResolved([])
-
-		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "witness-1", "enp-1", {
-				appointmentStatus: "ended",
-				clientUserId: "client-1",
-				documentFileObjectId: "doc-1",
-			})
-		).resolves.toBeUndefined()
-	})
-
-	it("skips CTC gate when documentFileObjectId is blank", async () => {
+	it("allows ended-session client without a certified true copy request", async () => {
 		mockSelectResolved([])
 
 		await expect(
 			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
 				appointmentStatus: "ended",
 				clientUserId: "client-1",
-				documentFileObjectId: "   ",
+				documentFileObjectId: "doc-1",
 			})
 		).resolves.toBeUndefined()
 	})

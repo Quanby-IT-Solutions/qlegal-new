@@ -3712,6 +3712,7 @@ export class AdminService {
 				token: existing.token,
 				inviteUrl: `${publicAppUrl()}/join/dc/${existing.token}`,
 				createdAt: existing.createdAt.toISOString(),
+				qlegalSubOrgId,
 			}
 		}
 
@@ -3752,6 +3753,7 @@ export class AdminService {
 				token: row.token,
 				inviteUrl: `${publicAppUrl()}/join/dc/${row.token}`,
 				createdAt: row.createdAt.toISOString(),
+				qlegalSubOrgId: row.qlegalSubOrgId,
 			}
 		}
 
@@ -3783,6 +3785,7 @@ export class AdminService {
 			token: row.token,
 			inviteUrl: `${publicAppUrl()}/join/dc/${row.token}`,
 			createdAt: row.createdAt.toISOString(),
+			qlegalSubOrgId: row.qlegalSubOrgId,
 		}
 	}
 

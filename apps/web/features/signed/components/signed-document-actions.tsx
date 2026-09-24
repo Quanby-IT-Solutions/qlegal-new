@@ -151,7 +151,6 @@ export function SignedDocumentActions({
 	const paymentDue = Boolean(quoteReady && !ctcRequest?.paymentPaid)
 	const awaitingQuote = Boolean(ctcPending && !quoteReady)
 	const canRequestCtc = !ctcPending && !ctcGranted
-	const canViewNotarizedPdf = ctcGranted && !paymentDue
 	const isVoided = voidRequest?.status === "voided"
 	const voidPending = voidRequest?.status === "pending"
 
@@ -198,16 +197,13 @@ export function SignedDocumentActions({
 	if (ctcRequest?.outcome === "granted" && paymentDue) {
 		statusNotes.push(
 			<StatusNote key="ctc-pay">
-				Your notary approved this request. Pay the certified true copy fee to unlock view and
-				download.
+				Your notary approved this certified true copy request. Pay the quoted fee to complete it.
 			</StatusNote>
 		)
 	}
 	if (ctcRequest?.outcome === "granted" && !paymentDue) {
 		statusNotes.push(
-			<StatusNote key="ctc-ok">
-				Your notary approved this request. View and download are now available.
-			</StatusNote>
+			<StatusNote key="ctc-ok">Your notary approved this certified true copy request.</StatusNote>
 		)
 	}
 	if (ctcRequest?.outcome === "pending") {
@@ -228,7 +224,7 @@ export function SignedDocumentActions({
 	return (
 		<div className="flex w-full flex-col gap-2.5 lg:items-end">
 			<div className="flex flex-wrap items-center gap-2 lg:justify-end">
-				{canViewNotarizedPdf && !isVoided ? (
+				{!isVoided ? (
 					<>
 						<Button
 							type="button"

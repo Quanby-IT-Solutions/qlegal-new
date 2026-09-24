@@ -893,9 +893,12 @@ export class MeetingSignersService {
 				if (refreshedQs) qs = refreshedQs
 			}
 
+			if (!qs.notarizedPdfEmailedAt) {
+				// Keep re-arming until emailed — sealed PDF often lags; do not one-shot forever.
+				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
+			}
 			if (!this.completedBackgroundJobsScheduled.has(quicksignProjectId)) {
 				this.completedBackgroundJobsScheduled.add(quicksignProjectId)
-				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
 				this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId)
 			}
 		}
