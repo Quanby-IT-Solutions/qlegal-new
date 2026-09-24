@@ -132,9 +132,22 @@ Mobile config is compiled in per environment from `apps/mobile/config/<env>.json
 | `GOOGLE_SERVER_CLIENT_ID` | Same as backend `GOOGLE_CLIENT_ID` **for that environment** | staging, production |
 | `GOOGLE_IOS_CLIENT_ID` | The iOS client ID from §1a | all environments |
 
-`dev.json` is done. Staging and production are deliberately empty — they point at different
-backends and should be set from their own secret stores rather than inheriting a development
-value.
+`dev.json` is done. Staging and production were meant to be set from their own secret stores
+rather than inheriting a development value — they point at different backends.
+
+**They share project `530689628523` instead, deliberately** (`WN-277`). A staging audience was
+tried and withdrawn: no Google account the team administers can see the project it named, so the
+Android and iOS clients it would need cannot be created and its test-user list cannot be edited.
+An audience nobody can administer is not a configuration, it is a dead end — the sign-in sheet
+renders from the Android client and then fails silently at token issuance, which is a day to
+diagnose and no way to fix from here.
+
+`530689628523` holds all three clients (Web, Android, iOS) under `software@quanbyit.com`, so one
+project serves both platforms and every environment. Splitting staging onto its own project
+remains correct and stays open: it needs a project the team owns, with its own Web, Android and
+iOS clients, and the backend's `GOOGLE_CLIENT_ID` moved in step. Until then the two environments
+share an audience, and the backend's value must match this one exactly or every exchange is
+rejected.
 
 **A client ID is a public identifier.** It appears in the page source of every site offering
 Google sign-in, so it is safe in these files. `GOOGLE_CLIENT_SECRET` is a secret, stays on the
