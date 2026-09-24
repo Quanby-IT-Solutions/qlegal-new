@@ -14,12 +14,12 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
-import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { env } from "@/env"
 

@@ -91,8 +91,8 @@ export function EnpProfileBento({
 						</p>
 						<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
 							Manage credentials, availability, and how clients find you for electronic
-							notarization. Keep Roll Number, NPN, and commission current for your seal and
-							registry sync.
+							notarization. Keep Roll Number, NPN, and commission current for your seal and registry
+							sync.
 						</p>
 					</div>
 					<EnpProfileHero profile={profile} />
@@ -100,7 +100,10 @@ export function EnpProfileBento({
 			</header>
 
 			<section className="space-y-3" aria-labelledby="enp-profile-readiness">
-				<SectionLabel icon={CheckmarkCircle02Icon} hint="Verify identity and finish notarial credentials">
+				<SectionLabel
+					icon={CheckmarkCircle02Icon}
+					hint="Verify identity and finish notarial credentials"
+				>
 					<span id="enp-profile-readiness">Practice readiness</span>
 				</SectionLabel>
 				<div

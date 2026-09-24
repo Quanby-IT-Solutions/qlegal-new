@@ -25,10 +25,10 @@ import {
 	quicksignProjects,
 } from "@repo/db/schema"
 
+import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
-import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { CtcPaymentService } from "./ctc-payment.service"

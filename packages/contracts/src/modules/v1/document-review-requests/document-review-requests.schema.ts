@@ -7,10 +7,10 @@ import {
 	AppointmentSessionModeEnum,
 	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
-import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
+import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
 import { PaymentIntentStatusEnum } from "../shared/enums.js"
 import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
