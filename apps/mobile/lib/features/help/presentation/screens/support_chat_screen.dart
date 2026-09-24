@@ -6,6 +6,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// A conversation with a person at QLegal (WIR-19, FR-SUP-01, FR-SUP-02).
@@ -270,8 +271,16 @@ class _BubbleState extends State<_Bubble> {
                 if (link != null) ...<Widget>[
                   const SizedBox(height: AppSpacing.sm),
                   QButton.secondary(
-                    label: l10n.supChatOpenLink,
-                    icon: Icons.open_in_new,
+                    // **Named for what it does** (`WN-272`). A link naming an appointment
+                    // opens that appointment in the app; anything else leaves for the
+                    // browser, and a control that says "Open link" for both would
+                    // describe neither.
+                    label: signingAppointmentIdFrom(link) != null
+                        ? l10n.supChatOpenSigning
+                        : l10n.supChatOpenLink,
+                    icon: signingAppointmentIdFrom(link) != null
+                        ? Icons.draw_outlined
+                        : Icons.open_in_new,
                     onPressed: () => unawaited(_open(link)),
                     analyticsAction: 'support_chat_open_link',
                   ),

@@ -2586,6 +2586,9 @@ class AppL10nEn extends AppL10n {
       'Turn off your VPN and check again — it hides where you really are, and a notary has to know.';
 
   @override
+  String get supChatOpenSigning => 'Go to signing';
+
+  @override
   String get supChatOpenLink => 'Open link';
 
   @override
@@ -6964,6 +6967,9 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidFixBehindVpn =>
       '«Ţûřñ ôff ÿôûř VPÑ áñð çĥéçķ áğáîñ — îţ ĥîðéš ŵĥéřé ÿôû řéáļļÿ ářé, áñð á ñôţářÿ ĥáš ţô ķñôŵ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get supChatOpenSigning => '«Ğô ţô šîğñîñğ ng ang»';
 
   @override
   String get supChatOpenLink => '«Ôpéñ ļîñķ ng ang»';

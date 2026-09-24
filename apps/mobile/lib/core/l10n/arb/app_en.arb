@@ -2910,6 +2910,9 @@
   "vidFixBehindVpn": "Turn off your VPN and check again — it hides where you really are, and a notary has to know.",
   "@vidFixBehindVpn": { "description": "WIR-16 — says why it matters, so it does not read as an arbitrary rule." },
 
+  "supChatOpenSigning": "Go to signing",
+  "@supChatOpenSigning": { "description": "WN-272 — a message whose link names an appointment the app already has. The app opens it, checking the acknowledgement and resolving a current signer link, rather than handing a possibly-stale URL to a browser." },
+
   "supChatOpenLink": "Open link",
   "@supChatOpenLink": { "description": "WN-271 — a message carrying a web link (a signing request, for one) gets a real control. The link used to render as plain text a phone could not act on." },
 

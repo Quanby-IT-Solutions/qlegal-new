@@ -4410,6 +4410,12 @@ abstract class AppL10n {
   /// **'Turn off your VPN and check again — it hides where you really are, and a notary has to know.'**
   String get vidFixBehindVpn;
 
+  /// WN-272 — a message whose link names an appointment the app already has. The app opens it, checking the acknowledgement and resolving a current signer link, rather than handing a possibly-stale URL to a browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to signing'**
+  String get supChatOpenSigning;
+
   /// WN-271 — a message carrying a web link (a signing request, for one) gets a real control. The link used to render as plain text a phone could not act on.
   ///
   /// In en, this message translates to:

@@ -11,6 +11,7 @@ import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_screen.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
+import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
 /// The Messages surface, wired (`WN-260`).
@@ -217,13 +218,24 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         selfId: ref.watch(currentProfileProvider).value?.id ?? '',
         isSending: _sending,
         hasFailed: _failed,
-        // **Externally, the way every other outbound link in the app is opened**
-        // (`WN-271`). A signing request arrives as prose with a bare URL, composed for an
-        // email; the provider's page is web and the app has never pretended otherwise —
-        // `document_list_route` hands the IEN sign URL to the platform in the same way.
-        // What was missing was any way to tap it.
-        onOpenLink: (Uri link) =>
-            launchUrl(link, mode: LaunchMode.externalApplication),
+        // **A signing link goes through the app, not the browser** (`WN-272`). The URL
+        // names an appointment — `…/ien/{appointmentId}/…` — and the app already has it,
+        // so following one runs the same entry the documents list runs: the
+        // acknowledgement is checked, a missing document is named, and the signer link is
+        // resolved *now* rather than reused from a message that may be days old.
+        //
+        // Anything else is an ordinary outbound link and is handed to the platform.
+        onOpenLink: (Uri link) async {
+          final String? appointmentId = signingAppointmentIdFrom(link);
+          if (appointmentId == null) {
+            return launchUrl(link, mode: LaunchMode.externalApplication);
+          }
+          if (!mounted) return false;
+          await openAppointmentSigning(context, ref, appointmentId);
+          // Handled in-app: there is no launcher outcome to report, and the entry has
+          // already said whatever there was to say.
+          return true;
+        },
         onSend: (String body) => _send(open.id, body),
         onBack: () {
           // Back from a thread goes to the list, unless the thread *was* the destination —

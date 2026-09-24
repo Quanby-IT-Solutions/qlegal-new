@@ -7,7 +7,6 @@ import 'package:mobile/features/documents/data/document_file_reader.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
-import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -28,6 +27,7 @@ import 'package:mobile/features/documents/data/resumable_uploader.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/domain/session_entry.dart';
 import 'package:mobile/features/session/data/ien_session_entry.dart';
+import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
@@ -287,29 +287,9 @@ class DocumentListRoute extends ConsumerWidget {
       return;
     }
 
-    _say(context, l10n.apptEntryOpening);
-    try {
-      final IenEntryResult result = await ref
-          .read(ienSessionEntryProvider)
-          .open(entry.appointmentId);
-      if (!context.mounted) return;
-      switch (result) {
-        case IenEntryReady(:final String signUrl):
-          final bool opened = await launchUrl(
-            Uri.parse(signUrl),
-            mode: LaunchMode.externalApplication,
-          );
-          if (!context.mounted) return;
-          if (!opened) _say(context, l10n.apptEntryCouldNotOpen);
-        case IenEntryNoDocument():
-          _say(context, l10n.apptEntryNoDocument);
-        case IenEntryNeedsAcknowledgement():
-          _say(context, l10n.apptEntryAcknowledgementFirst);
-      }
-    } on Object catch (error) {
-      if (!context.mounted) return;
-      _say(context, FailureCopy.of(l10n, FailureMapper.map(error)).body);
-    }
+    // `WN-272` — one path, shared with a signing link followed from a message, so the
+    // gating and the copy cannot differ by how the user got here.
+    await openAppointmentSigning(context, ref, entry.appointmentId);
   }
 
   static void _say(BuildContext context, String message) {

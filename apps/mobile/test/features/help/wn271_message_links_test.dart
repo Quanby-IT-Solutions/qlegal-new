@@ -5,6 +5,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
+import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 
 import '../../support/harness.dart';
 
@@ -45,6 +46,34 @@ void main() {
     });
   });
 
+  group(
+    '`WN-272` — a signing link names an appointment the app already has',
+    () {
+      test('the server\'s own shape gives up its appointment', () {
+        // `…/ien/{appointmentId}/{fileObjectId}/{role}`, as pinned by
+        // `quicksign.service.spec.ts`.
+        expect(
+          signingAppointmentIdFrom(
+            Uri.parse('https://app.test/ien/apt-1/file-1/enp'),
+          ),
+          'apt-1',
+        );
+      });
+
+      test('and an ordinary link names none, so it stays an ordinary link', () {
+        expect(
+          signingAppointmentIdFrom(Uri.parse('https://example.ph/help')),
+          isNull,
+        );
+        expect(
+          signingAppointmentIdFrom(Uri.parse('https://app.test/ien')),
+          isNull,
+          reason: 'the segment after /ien is the id, and there is none',
+        );
+      });
+    },
+  );
+
   group('the bubble', () {
     Widget chat({
       required String content,
@@ -74,6 +103,31 @@ void main() {
           ),
         ],
       ),
+    );
+
+    testWidgets(
+      '`WN-272` — a signing link is labelled for the app, not a browser',
+      (WidgetTester tester) async {
+        final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+        await pumpComponent(
+          tester,
+          chat(
+            content:
+                'Open this link to sign:\nhttps://app.test/ien/apt-1/f-1/client',
+            onOpenLink: (Uri _) async => true,
+          ),
+          chrome: PumpChrome.bare,
+          surfaceSize: const Size(420, 1400),
+        );
+
+        expect(find.text(l10n.supChatOpenSigning), findsOneWidget);
+        expect(
+          find.text(l10n.supChatOpenLink),
+          findsNothing,
+          reason:
+              'the app opens this one; "Open link" would describe a browser',
+        );
+      },
     );
 
     testWidgets('a message carrying a link gets a control', (
