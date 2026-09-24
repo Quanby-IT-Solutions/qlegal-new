@@ -107,6 +107,7 @@ import {
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
@@ -355,7 +356,8 @@ export class AppointmentsService {
 		>,
 		private readonly messages: MessagesService,
 		private readonly ienAttestation: IenAttestationService,
-		private readonly googleCalendar: GoogleCalendarService
+		private readonly googleCalendar: GoogleCalendarService,
+		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService
 	) {}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
@@ -397,6 +399,45 @@ export class AppointmentsService {
 					)
 				)
 		}
+
+		await this.scheduleNotarizedPdfDeliveryForMeeting(appointmentId, enpUserId)
+	}
+
+	/**
+	 * Ensure sealed-PDF email delivery is armed for every completed document on this meeting.
+	 * Safe to call repeatedly — delivery service is idempotent until notarizedPdfEmailedAt is set.
+	 */
+	private async scheduleNotarizedPdfDeliveryForMeeting(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<void> {
+		const docRows = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+
+		const fileIds = docRows.map(d => d.fileObjectId).filter(Boolean)
+		if (fileIds.length === 0) return
+
+		const projects = await db
+			.select({
+				id: quicksignProjects.id,
+				status: quicksignProjects.status,
+				notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, enpUserId),
+					inArray(quicksignProjects.documentFileObjectId, fileIds)
+				)
+			)
+
+		for (const project of projects) {
+			if (project.status !== "completed") continue
+			if (project.notarizedPdfEmailedAt) continue
+			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(project.id)
+		}
 	}
 
 	/** Populate notarial registry from DocOnChain project details (end session only). */
@@ -416,6 +457,10 @@ export class AppointmentsService {
 				if (created > 0) {
 					this.log.log(
 						`Registry populate (${label}): ${created} act(s) for meeting ${appointmentId} (${skipped} skipped)`
+					)
+				} else if (skipped > 0) {
+					this.log.log(
+						`Registry populate (${label}): finalized ${skipped} existing act(s) for meeting ${appointmentId}`
 					)
 				}
 			} catch (e) {
@@ -456,6 +501,7 @@ export class AppointmentsService {
 
 		if (row.status === "ended") {
 			this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
+			await this.scheduleNotarizedPdfDeliveryForMeeting(appointmentId, enpUserId)
 			return true
 		}
 

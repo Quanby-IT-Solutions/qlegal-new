@@ -4912,7 +4912,13 @@ export class DoconchainAdapterService {
 		sourceUrl: string,
 		trustPublished = false
 	): boolean {
-		if (this.isInterimSignOnlyNotarizedPdf(buf)) return false
+		if (buf.length < 256) return false
+		// Match vault acceptance: never reject completed/published sealed PDFs solely because
+		// latin1 seal-text scan fails (compressed content streams). That was rejecting valid
+		// DocOnChain exports and leaving notarial-book View with NOTARIZED_PDF_NOT_READY.
+		if (pdfLooksLikeDoconchainCertificateOfCompletion(buf)) return false
+		if (pdfHasBlankNotarialTemplateLines(buf)) return false
+		if (pdfHasQlegalFooterWithoutDoconchainSeal(buf)) return false
 		if (pdfHasDoconchainSealedExportEvidence(buf)) return true
 		if (trustPublished) return isAcceptableSealedNotarizedPdf(buf, true)
 		if (!this.isLikelyInterimSignedWithoutNotarialSeal(sourceUrl)) {
@@ -4943,6 +4949,8 @@ export class DoconchainAdapterService {
 			const cached = await readNotarizedPdfBytesCache(projectUuid)
 			if (cached?.length && cached.subarray(0, 4).toString("ascii") === "%PDF") {
 				if (!this.isInterimSignOnlyNotarizedPdf(cached)) return cached
+				// Completed projects: keep compressed sealed PDFs that fail latin1 seal scans.
+				if (trustPublished && isAcceptableSealedNotarizedPdf(cached, true)) return cached
 				await deleteNotarizedPdfBytesCache(projectUuid)
 			}
 		}

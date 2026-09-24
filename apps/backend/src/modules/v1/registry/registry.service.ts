@@ -18,6 +18,7 @@ import {
 	isNull,
 	like,
 	lt,
+	ne,
 	or,
 	sql,
 } from "drizzle-orm"
@@ -883,6 +884,10 @@ export class RegistryService {
 				return { created: 0, skipped: 0 }
 			}
 
+			/** Mid-session ENB drafts stay incomplete until End Session publishes the book entry. */
+			const publishToNotarialBook = !args.allowDuringActiveSession
+			const midSessionIncompleteReason = "Awaiting end of notarization session"
+
 			const enpEmail = await this.loadEnpEmail(args.enpUserId)
 			if (!enpEmail) {
 				this.log.warn(
@@ -1187,6 +1192,19 @@ export class RegistryService {
 								doconchainDocumentCode,
 								isPreSignedProject ? "pre_signed" : null
 							),
+							...(publishToNotarialBook
+								? {
+										completionStatus: "completed" as const,
+										incompleteReason: null,
+										incompleteCircumstances: null,
+									}
+								: existingAct.completionStatus === "void"
+									? {}
+									: {
+											completionStatus: "incomplete" as const,
+											incompleteReason:
+												existingAct.incompleteReason?.trim() || midSessionIncompleteReason,
+										}),
 							updatedAt: refreshNow,
 						})
 						.where(eq(registryActs.id, existingAct.id))
@@ -1197,6 +1215,21 @@ export class RegistryService {
 						link.fileObjectId,
 						args.appointmentId
 					)
+					if (publishToNotarialBook) {
+						const [fresh] = await db
+							.select()
+							.from(registryActs)
+							.where(eq(registryActs.id, existingAct.id))
+							.limit(1)
+						if (fresh && !fresh.scSyncedAt) {
+							void this.tryScSyncRegistryActAfterInsert({
+								enpUserId: args.enpUserId,
+								row: fresh,
+								sessionMode: appt.sessionMode,
+								meetingDocumentType: link.notarizationType ?? link.documentType,
+							})
+						}
+					}
 					skipped++
 					continue
 				}
@@ -1245,6 +1278,20 @@ export class RegistryService {
 							actType: candidate.actType,
 							feePhp: candidate.feePhp,
 							description: candidate.description,
+							...(publishToNotarialBook
+								? {
+										completionStatus: "completed" as const,
+										incompleteReason: null,
+										incompleteCircumstances: null,
+									}
+								: existingBeforeInsert.completionStatus === "void"
+									? {}
+									: {
+											completionStatus: "incomplete" as const,
+											incompleteReason:
+												existingBeforeInsert.incompleteReason?.trim() ||
+												midSessionIncompleteReason,
+										}),
 							updatedAt: refreshNow,
 						})
 						.where(eq(registryActs.id, existingBeforeInsert.id))
@@ -1255,6 +1302,22 @@ export class RegistryService {
 						candidate.link.fileObjectId,
 						args.appointmentId
 					)
+					if (publishToNotarialBook) {
+						const [fresh] = await db
+							.select()
+							.from(registryActs)
+							.where(eq(registryActs.id, existingBeforeInsert.id))
+							.limit(1)
+						if (fresh && !fresh.scSyncedAt) {
+							void this.tryScSyncRegistryActAfterInsert({
+								enpUserId: args.enpUserId,
+								row: fresh,
+								sessionMode: appt.sessionMode,
+								meetingDocumentType:
+									candidate.link.notarizationType ?? candidate.link.documentType,
+							})
+						}
+					}
 					skipped++
 					continue
 				}
@@ -1269,6 +1332,8 @@ export class RegistryService {
 					actNumber,
 					pageNo,
 					executedAt: candidate.executedAt,
+					completionStatus: publishToNotarialBook ? "completed" : "incomplete",
+					incompleteReason: publishToNotarialBook ? null : midSessionIncompleteReason,
 				})
 				const [inserted] = await db
 					.insert(registryActs)
@@ -1307,7 +1372,7 @@ export class RegistryService {
 					)
 					// Mid-session ENB populate must not SC-sync yet — early NRIDs race onto sibling
 					// stamp rows and surface as duplicate Synced entries (often with ₱0 fees).
-					if (!args.allowDuringActiveSession) {
+					if (publishToNotarialBook) {
 						void this.tryScSyncRegistryActAfterInsert({
 							enpUserId: args.enpUserId,
 							row: inserted,
@@ -1491,7 +1556,8 @@ export class RegistryService {
 					meetingEndedAt: apt.status === "ended" ? apt.updatedAt : new Date(),
 					allowDuringActiveSession: apt.status !== "ended",
 					allowWhenMeetingSignaturesComplete: true,
-					allowPartialMeetingSignatures: true,
+					// Never deepen partial mid-session book rows from a book-maintenance refresh.
+					allowPartialMeetingSignatures: false,
 				})
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
@@ -1554,7 +1620,15 @@ export class RegistryService {
 			.where(
 				and(
 					eq(registryActs.enpUserId, enpUserId),
-					or(isNull(registryActs.appointmentId), eq(appointments.status, "ended"))
+					// Hide mid-session ENB drafts (incomplete + still in session). Standalone
+					// incomplete acts without an appointment stay hidden until completed/voided.
+					or(
+						and(
+							isNull(registryActs.appointmentId),
+							ne(registryActs.completionStatus, "incomplete")
+						),
+						eq(appointments.status, "ended")
+					)
 				)
 			)
 			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
@@ -1618,6 +1692,7 @@ export class RegistryService {
 		)
 		const pendingScWhere = and(
 			eq(registryActs.enpUserId, enpUserId),
+			ne(registryActs.completionStatus, "incomplete"),
 			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
 			inArray(registryActs.scStatus, [
 				"draft",
@@ -1630,6 +1705,7 @@ export class RegistryService {
 		)
 		const syncedWhere = and(
 			eq(registryActs.enpUserId, enpUserId),
+			ne(registryActs.completionStatus, "incomplete"),
 			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
 			inArray(registryActs.scStatus, ["synced", "approved"])
 		)
