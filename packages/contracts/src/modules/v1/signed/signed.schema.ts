@@ -59,6 +59,8 @@ export const SignedDocumentSchema = z.object({
 	registryEntryHint: z.string().nullable(),
 	/** Linked notarial book entry id when available. */
 	registryActId: z.string().nullable(),
+	/** Sealed notarized PDF open-password (from DocOnChain / QuickSign project). */
+	documentPassword: z.string().nullable(),
 	/** Latest certified true copy request for this document, if any. */
 	ctcRequest: SignedDocumentCtcRequestSchema.nullable(),
 	/** Client void request / ENP void status for this document's registry entry. */

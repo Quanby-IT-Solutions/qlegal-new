@@ -19,6 +19,7 @@ import {
 	notarizedPdfOpenErrorMessage,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { env } from "@/env"
 
@@ -28,6 +29,7 @@ interface SignedDocumentActionsProps {
 	appointmentId: string
 	documentFileId: string
 	documentTitle: string
+	documentPassword: string | null
 	ctcRequest: SignedDocumentCtcRequest | null
 	voidRequest: SignedDocumentVoidRequest | null
 	canRequestVoid: boolean
@@ -129,6 +131,7 @@ export function SignedDocumentActions({
 	appointmentId,
 	documentFileId,
 	documentTitle,
+	documentPassword,
 	ctcRequest,
 	voidRequest,
 	canRequestVoid,
@@ -223,6 +226,7 @@ export function SignedDocumentActions({
 
 	return (
 		<div className="flex w-full flex-col gap-2.5 lg:items-end">
+			<DocumentPasswordCopy password={documentPassword} className="w-full max-w-sm lg:max-w-xs" />
 			<div className="flex flex-wrap items-center gap-2 lg:justify-end">
 				{!isVoided ? (
 					<>
