@@ -204,7 +204,16 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Scaffold(
+    // **A `Scaffold`, so this route has somewhere to put a message** (`WN-274`). The
+    // screens below are bare `Material`s and the page wrapper is a `ColoredBox`, so
+    // nothing here was ever registered with the `ScaffoldMessenger` — and
+    // `showSnackBar` asserts on that rather than doing nothing. Tapping "Go to signing"
+    // crashed before the signing entry had been asked for.
+    body: _body(context),
+  );
+
+  Widget _body(BuildContext context) {
     final SupportConversation? open = _open;
     if (open != null) {
       return SupportChatScreen(

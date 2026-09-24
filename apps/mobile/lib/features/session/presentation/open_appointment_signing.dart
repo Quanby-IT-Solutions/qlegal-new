@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/session/data/ien_session_entry.dart';
@@ -80,8 +81,24 @@ Future<void> openAppointmentSigning(
 ) async {
   final AppL10n l10n = context.l10n;
   final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(context);
-  void say(String message) =>
-      messenger?.showSnackBar(SnackBar(content: Text(message)));
+
+  // **A messenger is not somewhere to show a message** (`WN-274`).
+  //
+  // `ScaffoldMessenger.maybeOf` finds the one `MaterialApp` installs at the root, so it is
+  // never null — but `showSnackBar` asserts unless a `Scaffold` is *registered with it*,
+  // and a pushed route whose screen is a bare `Material` has none. This threw on every tap
+  // from a message, fatally, before the signing entry had even been asked for.
+  //
+  // Checked rather than caught: the assert is debug-only, so catching would leave a
+  // release build silently dropping the one sentence that explains what happened.
+  final bool canShow = Scaffold.maybeOf(context) != null;
+  void say(String message) {
+    if (!canShow) {
+      QDiagnostics.debugPrint('[signing] no scaffold to say: $message');
+      return;
+    }
+    messenger?.showSnackBar(SnackBar(content: Text(message)));
+  }
 
   say(l10n.apptEntryOpening);
   try {
