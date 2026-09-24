@@ -2586,6 +2586,20 @@ class AppL10nEn extends AppL10n {
       'Turn off your VPN and check again — it hides where you really are, and a notary has to know.';
 
   @override
+  String get signingPresenceRequiredTitle => 'One step first';
+
+  @override
+  String get signingPresenceRequired =>
+      'Stand near your notary and complete the presence check. The document opens once that is done.';
+
+  @override
+  String get signingScheduleNotOpenTitle => 'Not open yet';
+
+  @override
+  String get signingScheduleNotOpen =>
+      'Your signing window hasn\'t opened yet. Try again closer to your appointment time.';
+
+  @override
   String get signingSessionNotActiveTitle => 'Not yet';
 
   @override
@@ -6974,6 +6988,20 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidFixBehindVpn =>
       '«Ţûřñ ôff ÿôûř VPÑ áñð çĥéçķ áğáîñ — îţ ĥîðéš ŵĥéřé ÿôû řéáļļÿ ářé, áñð á ñôţářÿ ĥáš ţô ķñôŵ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get signingPresenceRequiredTitle => '«Ôñé šţép fîřšţ ng ang»';
+
+  @override
+  String get signingPresenceRequired =>
+      '«Šţáñð ñéář ÿôûř ñôţářÿ áñð çômpļéţé ţĥé přéšéñçé çĥéçķ. Ţĥé ðôçûméñţ ôpéñš ôñçé ţĥáţ îš ðôñé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get signingScheduleNotOpenTitle => '«Ñôţ ôpéñ ÿéţ ng ang»';
+
+  @override
+  String get signingScheduleNotOpen =>
+      '«Ÿôûř šîğñîñğ ŵîñðôŵ ĥášñ\'ţ ôpéñéð ÿéţ. Ţřÿ áğáîñ çļôšéř ţô ÿôûř áppôîñţméñţ ţîmé. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get signingSessionNotActiveTitle => '«Ñôţ ÿéţ ng»';

@@ -52,6 +52,17 @@ class FailureCopy {
       ),
       // `WN-275` — a 400 whose remedy is to wait, not to correct something. The generic
       // validation copy asks the user to check details they never entered.
+      // `WN-276` — the refusals a client meets on the signing endpoint, each with a
+      // remedy of its own. All of them are 400s, and a 400 with no code reads as "check
+      // the details you entered" to someone who entered nothing.
+      'ien_sign_presence_required' => (
+        l10n.signingPresenceRequiredTitle,
+        l10n.signingPresenceRequired,
+      ),
+      'ien_sign_schedule_not_open' => (
+        l10n.signingScheduleNotOpenTitle,
+        l10n.signingScheduleNotOpen,
+      ),
       'signing_session_not_active' => (
         l10n.signingSessionNotActiveTitle,
         l10n.signingSessionNotActive,

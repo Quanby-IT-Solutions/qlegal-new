@@ -2910,6 +2910,18 @@
   "vidFixBehindVpn": "Turn off your VPN and check again — it hides where you really are, and a notary has to know.",
   "@vidFixBehindVpn": { "description": "WIR-16 — says why it matters, so it does not read as an arbitrary rule." },
 
+  "signingPresenceRequiredTitle": "One step first",
+  "@signingPresenceRequiredTitle": { "description": "WN-276 — the server refuses signing until the in-person presence check is done. Not an error heading: the user has something to do, and it is the next thing." },
+
+  "signingPresenceRequired": "Stand near your notary and complete the presence check. The document opens once that is done.",
+  "@signingPresenceRequired": { "description": "WN-276 — replaces the generic 400 copy, which asked the user to check details they never entered. Names the act and where it happens." },
+
+  "signingScheduleNotOpenTitle": "Not open yet",
+  "@signingScheduleNotOpenTitle": { "description": "WN-276 — the signing window has not opened. A time, not a fault." },
+
+  "signingScheduleNotOpen": "Your signing window hasn't opened yet. Try again closer to your appointment time.",
+  "@signingScheduleNotOpen": { "description": "WN-276 — the server's own sentence names the exact time, and FR-GEN-05 keeps server prose out, so this says the shape of the answer without it." },
+
   "signingSessionNotActiveTitle": "Not yet",
   "@signingSessionNotActiveTitle": { "description": "WN-275 — the server refuses signing outside an active session. A heading that is not an error, because waiting for your notary is not a fault." },
 

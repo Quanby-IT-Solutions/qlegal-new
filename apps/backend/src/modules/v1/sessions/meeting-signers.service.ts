@@ -2152,6 +2152,7 @@ export class MeetingSignersService {
 		throw new ORPCError("BAD_REQUEST", {
 			message:
 				"Complete your in-person presence check near the ENP before opening the document to sign.",
+			data: { code: "ien_sign_presence_required" },
 		})
 	}
 

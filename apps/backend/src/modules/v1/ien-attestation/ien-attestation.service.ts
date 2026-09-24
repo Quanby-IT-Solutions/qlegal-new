@@ -378,7 +378,10 @@ export class IenAttestationService {
 			.where(eq(users.id, ctx.userId))
 			.limit(1)
 		if (!user?.email) {
-			throw new ORPCError("BAD_REQUEST", { message: "Signer email is required" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signer email is required",
+				data: { code: "ien_sign_email_required" },
+			})
 		}
 
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
@@ -528,6 +531,7 @@ export class IenAttestationService {
 		if (!(apt.sessionMode === "in_person" && apt.kind === "quicksign")) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "IEN sign URLs apply only to in-person QuickSign sessions",
+				data: { code: "ien_sign_wrong_session_kind" },
 			})
 		}
 
@@ -544,6 +548,7 @@ export class IenAttestationService {
 		) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: formatSignerScheduleNotOpenMessage(scheduledAt),
+				data: { code: "ien_sign_schedule_not_open" },
 			})
 		}
 
@@ -574,6 +579,7 @@ export class IenAttestationService {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
 						"Complete your in-person presence check near the ENP before opening the document to sign.",
+					data: { code: "ien_sign_presence_required" },
 				})
 			}
 		} else {
@@ -587,6 +593,7 @@ export class IenAttestationService {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
 						"Complete your in-person presence check near the ENP before opening the document to sign.",
+					data: { code: "ien_sign_presence_required" },
 				})
 			}
 		}
@@ -1008,11 +1015,7 @@ export class IenAttestationService {
 		}
 		if (!apt || !this.isAttestationRequired(apt)) return none
 
-		const role = await this.resolveUserAttestationRole(
-			apt,
-			viewer.documentFileId,
-			viewer.userId
-		)
+		const role = await this.resolveUserAttestationRole(apt, viewer.documentFileId, viewer.userId)
 		if (!role) return none
 
 		// A recorded snapshot always wins: it is what was actually filed, and re-resolving

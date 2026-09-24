@@ -4410,6 +4410,30 @@ abstract class AppL10n {
   /// **'Turn off your VPN and check again — it hides where you really are, and a notary has to know.'**
   String get vidFixBehindVpn;
 
+  /// WN-276 — the server refuses signing until the in-person presence check is done. Not an error heading: the user has something to do, and it is the next thing.
+  ///
+  /// In en, this message translates to:
+  /// **'One step first'**
+  String get signingPresenceRequiredTitle;
+
+  /// WN-276 — replaces the generic 400 copy, which asked the user to check details they never entered. Names the act and where it happens.
+  ///
+  /// In en, this message translates to:
+  /// **'Stand near your notary and complete the presence check. The document opens once that is done.'**
+  String get signingPresenceRequired;
+
+  /// WN-276 — the signing window has not opened. A time, not a fault.
+  ///
+  /// In en, this message translates to:
+  /// **'Not open yet'**
+  String get signingScheduleNotOpenTitle;
+
+  /// WN-276 — the server's own sentence names the exact time, and FR-GEN-05 keeps server prose out, so this says the shape of the answer without it.
+  ///
+  /// In en, this message translates to:
+  /// **'Your signing window hasn\'t opened yet. Try again closer to your appointment time.'**
+  String get signingScheduleNotOpen;
+
   /// WN-275 — the server refuses signing outside an active session. A heading that is not an error, because waiting for your notary is not a fault.
   ///
   /// In en, this message translates to:
