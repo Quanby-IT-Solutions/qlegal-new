@@ -25,10 +25,10 @@ import {
 	quicksignProjects,
 } from "@repo/db/schema"
 
+import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
-import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { CtcPaymentService } from "./ctc-payment.service"
@@ -153,6 +153,7 @@ export class SignedService {
 				status: string
 				completedAt: Date | null
 				notarizedPdfEmailedAt: Date | null
+				documentPassword: string | null
 			}
 		>()
 		const enpFilePairs = [
@@ -169,6 +170,7 @@ export class SignedService {
 					status: quicksignProjects.status,
 					completedAt: quicksignProjects.completedAt,
 					notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
+					documentPassword: quicksignProjects.documentPassword,
 				})
 				.from(quicksignProjects)
 				.where(
@@ -189,6 +191,7 @@ export class SignedService {
 						status: q.status,
 						completedAt: q.completedAt,
 						notarizedPdfEmailedAt: q.notarizedPdfEmailedAt,
+						documentPassword: q.documentPassword?.trim() || null,
 					})
 				}
 			}
@@ -319,6 +322,7 @@ export class SignedService {
 				completedAt: dateToIsoOrEpoch(completedAt),
 				registryEntryHint: entryHints.get(dedupeKey) ?? null,
 				registryActId: meta?.registryActId ?? null,
+				documentPassword: qs?.documentPassword ?? null,
 				ctcRequest: ctc
 					? (() => {
 							const paymentStatus = succeededCtcRequestIds.has(ctc.id)

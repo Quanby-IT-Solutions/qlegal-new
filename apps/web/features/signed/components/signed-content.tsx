@@ -347,6 +347,7 @@ function SignedSessionCard({
 											appointmentId={doc.appointmentId}
 											documentFileId={doc.documentFileId}
 											documentTitle={doc.documentTitle}
+											documentPassword={doc.documentPassword}
 											ctcRequest={doc.ctcRequest}
 											voidRequest={doc.voidRequest}
 											canRequestVoid={Boolean(doc.registryActId)}

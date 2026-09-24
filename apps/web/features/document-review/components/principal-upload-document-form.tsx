@@ -32,7 +32,11 @@ import {
 	useUploadLimitPaymentRealtimeSync,
 	useUploadLimitPaymentStatusQuery,
 } from "../api/document-review.hooks"
-import type { WizardAppointmentPurpose, WizardClientAppearanceMode, WizardSessionMode } from "../lib/constants"
+import type {
+	WizardAppointmentPurpose,
+	WizardClientAppearanceMode,
+	WizardSessionMode,
+} from "../lib/constants"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import { canSubmitDocumentUploadWithOfflineSchedule } from "../lib/firm-offline-schedule-gate"
 import {

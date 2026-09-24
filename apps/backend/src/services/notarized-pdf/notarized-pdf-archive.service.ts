@@ -615,20 +615,7 @@ export class NotarizedPdfArchiveService {
 			asAttachment: opts?.download === true,
 			filename: "notarized-document.pdf",
 		}
-		// Short registry delays only when we already have a local S3 archive. Without one,
-		// signing-complete entries still need the full wait/archive loop (otherwise book View
-		// throws NOTARIZED_PDF_NOT_READY after ~7s even though every party already signed).
-		const hasLocalArchive = Boolean(row.notarizedFileObjectId?.trim())
-		const retryDelaysMs =
-			opts?.registryResolve && hasLocalArchive
-				? REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS
-				: opts?.registryResolve
-					? VIEW_RESOLVE_RETRY_DELAYS_MS
-					: undefined
-
-		if (opts?.registryResolve && !hasLocalArchive) {
-			this.scheduleArchiveToS3(quicksignProjectId, { force: true })
-		}
+		const retryDelaysMs = opts?.registryResolve ? REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS : undefined
 
 		if (this.servesPreSignedOriginalPdf(row)) {
 			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)

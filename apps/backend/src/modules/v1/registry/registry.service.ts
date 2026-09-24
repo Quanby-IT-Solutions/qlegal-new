@@ -1289,8 +1289,7 @@ export class RegistryService {
 									: {
 											completionStatus: "incomplete" as const,
 											incompleteReason:
-												existingBeforeInsert.incompleteReason?.trim() ||
-												midSessionIncompleteReason,
+												existingBeforeInsert.incompleteReason?.trim() || midSessionIncompleteReason,
 										}),
 							updatedAt: refreshNow,
 						})
@@ -1313,8 +1312,7 @@ export class RegistryService {
 								enpUserId: args.enpUserId,
 								row: fresh,
 								sessionMode: appt.sessionMode,
-								meetingDocumentType:
-									candidate.link.notarizationType ?? candidate.link.documentType,
+								meetingDocumentType: candidate.link.notarizationType ?? candidate.link.documentType,
 							})
 						}
 					}
