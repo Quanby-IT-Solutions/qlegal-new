@@ -32,7 +32,7 @@ import {
 	STATUS_LABELS,
 	type AppointmentStatus,
 } from "../lib/labels"
-import { canAccessMeetingLobby } from "../lib/meeting-access"
+import { canAccessMeetingLobby, viewerIsHybridIenBookingClient } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -110,9 +110,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		)
 	}
 
-	const usesMeetingLobby = canAccessMeetingLobby(appointment)
+	const usesMeetingLobby = canAccessMeetingLobby(appointment, {
+		viewerUserId: profile?.id,
+	})
 	const isClientForAppointment = Boolean(profile?.id && appointment.clientId === profile.id)
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
+	const clientUsesIenSigning = viewerIsHybridIenBookingClient(appointment, profile?.id)
+	const showIenSigningAction =
+		clientUsesIenSigning &&
+		kycVerified &&
+		(appointment.status === "confirmed" || appointment.status === "in_session")
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
 	const childAppointmentIds = appointment.childAppointmentIds ?? []
 	const hasSplitRenChildren = childAppointmentIds.length > 0
@@ -188,6 +195,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					appointment={appointment}
 					onCancelled={() => void appointmentQ.refetch()}
 				/>
+			) : null}
+			{showIenSigningAction ? (
+				<Link
+					href={`/appointments/${appointment.id}/ien-sign?role=principal` as Route}
+					className={buttonVariants()}
+				>
+					Open signing link
+				</Link>
 			) : null}
 			{showStartAction ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>

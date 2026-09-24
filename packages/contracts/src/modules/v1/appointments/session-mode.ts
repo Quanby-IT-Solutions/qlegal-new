@@ -13,6 +13,28 @@ export function sessionIsInPersonOnly(mode: AppointmentSessionMode): boolean {
 }
 
 /**
+ * Whether this signer joins LiveKit. Hybrid in-person parties use IEN signing
+ * instead of the video room; remote hybrid and full REN join the meeting.
+ */
+export function signerUsesVideoMeeting(
+	sessionMode: AppointmentSessionMode,
+	appearanceMode?: SignerAppearanceMode | null
+): boolean {
+	if (!sessionUsesVideoMeeting(sessionMode)) return false
+	if (sessionMode === "hybrid" && appearanceMode === "in_person") return false
+	return true
+}
+
+/** IEN signing path (ien-sign + presence): pure IEN, or hybrid with in-person appearance. */
+export function signerUsesIenSigningPath(
+	sessionMode: AppointmentSessionMode,
+	appearanceMode?: SignerAppearanceMode | null
+): boolean {
+	if (sessionMode === "in_person") return true
+	return sessionMode === "hybrid" && appearanceMode === "in_person"
+}
+
+/**
  * Persist only for hybrid sessions. Non-hybrid bookings store null.
  * When hybrid and the uploader did not choose, default the booking principal to in-person.
  */

@@ -6,6 +6,7 @@ import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import {
 	canAccessRenSessionRecording,
 	sessionUsesVideoMeeting,
+	signerUsesIenSigningPath,
 	shouldAutoStartRenRoomRecording,
 	type InviteSessionGuestInput,
 	type JoinTokenPayload,
@@ -831,7 +832,12 @@ export class SessionsService {
 	async inviteSessionGuest(
 		ctx: QlegalSessionContext | null,
 		input: InviteSessionGuestInput
-	): Promise<{ guestInviteToken: string; expiresAt: string; joinMeetingUrl: string }> {
+	): Promise<{
+		guestInviteToken: string
+		expiresAt: string
+		joinMeetingUrl: string
+		inviteKind: "meeting" | "signing"
+	}> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [apt] = await db
@@ -900,7 +906,19 @@ export class SessionsService {
 			input.intendedRole,
 			apt.scheduledAt
 		)
-		const joinMeetingUrl = this.buildGuestMeetingUrl(input.appointmentId, token)
+
+		const usesIenSigningInvite = signerUsesIenSigningPath(
+			apt.sessionMode,
+			input.appearanceMode ?? null
+		)
+		const inviteKind = usesIenSigningInvite ? ("signing" as const) : ("meeting" as const)
+		const intendedRole =
+			input.intendedRole === "principal" || input.intendedRole === "witness"
+				? input.intendedRole
+				: "witness"
+		const joinMeetingUrl = usesIenSigningInvite
+			? await this.buildHybridInPersonSigningInviteUrl(input.appointmentId, intendedRole)
+			: this.buildGuestMeetingUrl(input.appointmentId, token)
 
 		await this.registerInvitedGuestForSignerList(
 			room.id,
@@ -927,6 +945,7 @@ export class SessionsService {
 				sessionMode: apt.sessionMode,
 				appearanceMode: input.appearanceMode,
 				scheduledAtLabel,
+				inviteKind,
 			})
 			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
 		}
@@ -935,6 +954,7 @@ export class SessionsService {
 			guestInviteToken: token,
 			expiresAt: expiresAt.toISOString(),
 			joinMeetingUrl,
+			inviteKind,
 		}
 	}
 
@@ -1177,6 +1197,25 @@ export class SessionsService {
 		const base = publicAppUrl().replace(/\/$/, "")
 		const q = new URLSearchParams({ guest: guestInviteToken })
 		return `${base}/appointments/${appointmentId}/meeting?${q.toString()}`
+	}
+
+	/**
+	 * Hybrid in-person guests skip LiveKit and use the IEN signing page (like pure IEN).
+	 * Prefer a document already on the appointment; without one the page waits for assignment.
+	 */
+	private async buildHybridInPersonSigningInviteUrl(
+		appointmentId: string,
+		role: "principal" | "witness"
+	): Promise<string> {
+		const base = publicAppUrl().replace(/\/$/, "")
+		const [doc] = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+			.limit(1)
+		const params = new URLSearchParams({ role })
+		if (doc?.fileObjectId) params.set("documentFileId", doc.fileObjectId)
+		return `${base}/appointments/${encodeURIComponent(appointmentId)}/ien-sign?${params.toString()}`
 	}
 
 	private async registerInvitedGuestForSignerList(

@@ -79,7 +79,10 @@ export const InviteSessionGuestInputSchema = z.object({
 export const InviteSessionGuestOutputSchema = z.object({
 	guestInviteToken: z.string(),
 	expiresAt: z.string(),
+	/** Meeting join URL (REN / hybrid remote) or IEN signing URL (hybrid in-person). */
 	joinMeetingUrl: z.string().url(),
+	/** How the invitee should use the link. */
+	inviteKind: z.enum(["meeting", "signing"]).default("meeting"),
 })
 
 export const IssueJoinTokenInputSchema = z.object({

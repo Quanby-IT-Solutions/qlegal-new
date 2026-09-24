@@ -182,6 +182,8 @@ export {
 	resolveClientAppearanceModeForSession,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
+	signerUsesIenSigningPath,
+	signerUsesVideoMeeting,
 } from "./modules/v1/appointments/session-mode.js"
 export type {
 	AppointmentSessionMode,

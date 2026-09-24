@@ -244,8 +244,16 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		role === "witness" && meetingSignersQ.isError && !meetingSignersQ.isLoading
 	)
 
-	// In-person QuickSign: all signers (principal, witness, ENP) verify liveness + location at signing time.
-	const isInPersonQuickSign = apt?.sessionMode === "in_person" && apt?.kind === "quicksign"
+	// IEN path: pure in-person QuickSign, or hybrid when this user was assigned in person.
+	const assignedAppearance = React.useMemo(() => {
+		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
+		const assigned = userId ? signers?.find(s => s.userId === userId)?.appearanceMode : undefined
+		return assigned === "in_person" || assigned === "remote" ? assigned : undefined
+	}, [meetingSignersQ.data, userId])
+	const isInPersonQuickSign =
+		apt?.kind === "quicksign" &&
+		(apt.sessionMode === "in_person" ||
+			(apt.sessionMode === "hybrid" && assignedAppearance !== "remote"))
 
 	const presenceStatusQ = usePresenceStatusQuery(appointmentId, {
 		enabled: Boolean(userId && isInPersonQuickSign),
@@ -482,9 +490,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return (
 			<Card className="mx-auto max-w-lg">
 				<CardHeader>
-					<CardTitle className="text-base">Invalid signing link</CardTitle>
+					<CardTitle className="text-base">Waiting for document assignment</CardTitle>
 					<CardDescription>
-						This link is incomplete. Open the signing link from your invite email again.
+						You are invited to sign in person. When the notary assigns you to a document, open this
+						link again from your invite email — or ask them for an updated signing link.
 					</CardDescription>
 				</CardHeader>
 			</Card>

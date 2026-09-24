@@ -23,7 +23,7 @@ import { getClientNotaryRating } from "@/features/notary-directory/lib/client-no
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
-import { canAccessMeetingLobby } from "../lib/meeting-access"
+import { canAccessMeetingLobby, viewerIsHybridIenBookingClient } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -63,12 +63,17 @@ export function ClientAppointmentCard({
 	const meetingStarted = a.status === "in_session" && a.canRejoin
 	const meetingConfirmed = a.status === "confirmed"
 	const startWindowOpen = a.canStart === true
-	const canOpenMeetingLobby = canAccessMeetingLobby(a)
+	const canOpenMeetingLobby = canAccessMeetingLobby(a, { viewerUserId: a.clientId })
+	const clientUsesIenSigning = viewerIsHybridIenBookingClient(a, a.clientId)
+	const showIenSigning =
+		clientUsesIenSigning &&
+		kycVerified &&
+		(a.status === "confirmed" || a.status === "in_session")
 	const showJoinSlot = canOpenMeetingLobby && (meetingStarted || meetingConfirmed) && kycVerified
 	const showClientStart = showJoinSlot && meetingConfirmed && startWindowOpen && !meetingStarted
 	const showClientWaitingForWindow =
 		showJoinSlot && meetingConfirmed && !startWindowOpen && !meetingStarted
-	const showKycHint = canOpenMeetingLobby && !kycVerified
+	const showKycHint = (canOpenMeetingLobby || clientUsesIenSigning) && !kycVerified
 	const modeLabel =
 		a.sessionMode === "in_person"
 			? SESSION_MODE_LABELS.in_person
@@ -153,6 +158,17 @@ export function ClientAppointmentCard({
 				<Button type="button" size={joinButtonSize} onClick={() => setQuoteReviewOpen(true)}>
 					Review quote
 				</Button>
+			) : null}
+			{showIenSigning ? (
+				<Link
+					href={`/appointments/${a.id}/ien-sign?role=principal` as Route}
+					className={cn(
+						buttonVariants({ size: joinButtonSize, variant: "default" }),
+						"inline-flex"
+					)}
+				>
+					Open signing link
+				</Link>
 			) : null}
 			{showJoinSlot ? (
 				meetingStarted ? (

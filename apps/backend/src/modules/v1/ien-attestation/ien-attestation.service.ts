@@ -7,6 +7,7 @@ import {
 	notarialActAttestationHeading,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
+	signerUsesIenSigningPath,
 	witnessAttestationApplies,
 	type AttestationTemplate,
 	type AttestationTemplateKey,
@@ -16,6 +17,7 @@ import {
 	type NotarialAttestationActType,
 	type NotarialAttestationSessionMode,
 	type ResolveIenSignUrlResponse,
+	type SignerAppearanceMode,
 	type SigningMode,
 	type TemplateReadinessInput,
 	type TemplateReadinessResponse,
@@ -522,7 +524,12 @@ export class IenAttestationService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const apt = await this.loadAppointment(appointmentId)
-		if (!(apt.sessionMode === "in_person" && apt.kind === "quicksign")) {
+		const appearanceMode = await this.loadSignerAppearanceMode(
+			appointmentId,
+			documentFileId,
+			ctx.userId
+		)
+		if (!(apt.kind === "quicksign" && signerUsesIenSigningPath(apt.sessionMode, appearanceMode))) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "IEN sign URLs apply only to in-person QuickSign sessions",
 			})
@@ -548,7 +555,7 @@ export class IenAttestationService {
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
 		await this.assertTemplatesReadyForAppointmentDocument(ctx, appointmentId, documentFileId)
 
-		if (this.isAttestationRequired(apt)) {
+		if (this.isAttestationRequired(apt, appearanceMode)) {
 			const rows = await this.loadAttestationRows(project.id)
 			const hasAttestation = rows.some(r => r.role === role && r.userId === ctx.userId)
 			if (!hasAttestation) {
@@ -758,8 +765,36 @@ export class IenAttestationService {
 			.where(eq(ienNotarialAttestations.quicksignProjectId, projectId))
 	}
 
-	private isAttestationRequired(apt: AppointmentRow): boolean {
-		return requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
+	private isAttestationRequired(
+		apt: AppointmentRow,
+		appearanceMode?: SignerAppearanceMode | null
+	): boolean {
+		return requiresNotarialAttestation({
+			kind: apt.kind,
+			sessionMode: apt.sessionMode,
+			appearanceMode,
+		})
+	}
+
+	private async loadSignerAppearanceMode(
+		appointmentId: string,
+		documentFileId: string,
+		userId: string
+	): Promise<SignerAppearanceMode | null> {
+		const [row] = await db
+			.select({ appearanceMode: meetingSignatureRequests.appearanceMode })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+			.limit(1)
+		return row?.appearanceMode === "in_person" || row?.appearanceMode === "remote"
+			? row.appearanceMode
+			: null
 	}
 
 	private async resolveAttestationText(args: {

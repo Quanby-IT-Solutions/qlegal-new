@@ -468,16 +468,27 @@ export class QuicksignService {
 		documentIndex?: number
 		documentCount?: number
 		skipPresenceAssert?: boolean
+		/** Hybrid: only email witnesses assigned appearanceMode=in_person. */
+		inPersonAppearanceOnly?: boolean
 		scheduleCtx?: {
 			slots: SessionSignerSlot[] | null
 			appointmentScheduledAt: Date | null
 		} | null
 	}): Promise<void> {
-		const witnessInviteTargets = await this.loadWitnessInviteTargets({
+		let witnessInviteTargets = await this.loadWitnessInviteTargets({
 			projectSigners: args.projectSigners,
 			appointmentId: args.appointmentId,
 			documentFileObjectId: args.documentFileObjectId,
 		})
+		if (args.inPersonAppearanceOnly) {
+			const inPersonUserIds = await this.loadInPersonAppearanceSignerUserIds(
+				args.appointmentId,
+				args.documentFileObjectId
+			)
+			witnessInviteTargets = witnessInviteTargets.filter(
+				w => w.userId && inPersonUserIds.has(w.userId)
+			)
+		}
 		if (!witnessInviteTargets.length) return
 
 		if (!args.skipPresenceAssert) {
@@ -3229,7 +3240,9 @@ export class QuicksignService {
 				.from(appointments)
 				.where(eq(appointments.id, appointmentId))
 				.limit(1)
-			if (apt?.sessionMode !== "in_person" || apt?.kind !== "quicksign") return
+			if (!(await this.isIenSequentialInviteAppointment(apt, appointmentId, row.documentFileObjectId))) {
+				return
+			}
 
 			const reqRows = await db
 				.select({
@@ -3251,7 +3264,7 @@ export class QuicksignService {
 				row.enpSigningInviteSentAt = claimedAt
 				const enpRow = await this.loadEnpRow(row.enpUserId)
 				const enpName = enpRow ? formatEnpName(enpRow) : "ENP"
-				const notarizationTypeLabel = this.formatNotarizationLabel(apt.notarizationType)
+				const notarizationTypeLabel = this.formatNotarizationLabel(apt!.notarizationType)
 				const appBase = publicAppUrl()
 				const lobbyUrl = `${appBase}/appointments/${appointmentId}/lobby`
 				const signDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
@@ -3283,7 +3296,9 @@ export class QuicksignService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (apt?.sessionMode !== "in_person" || apt?.kind !== "quicksign") return
+		if (!(await this.isIenSequentialInviteAppointment(apt, appointmentId, row.documentFileObjectId))) {
+			return
+		}
 
 		const reqRows = await db
 			.select({
@@ -3312,7 +3327,7 @@ export class QuicksignService {
 			: reqRows.filter(r => r.signerRole !== "notary").every(r => r.status === "signed")
 
 		const enpName = enpRow ? formatEnpName(enpRow) : "ENP"
-		const notarizationTypeLabel = this.formatNotarizationLabel(apt.notarizationType)
+		const notarizationTypeLabel = this.formatNotarizationLabel(apt!.notarizationType)
 		const appBase = publicAppUrl()
 		const lobbyUrl = `${appBase}/appointments/${appointmentId}/lobby`
 
@@ -3333,6 +3348,7 @@ export class QuicksignService {
 				projectSigners: localSigners,
 				documentIndex: ordinal?.documentIndex,
 				documentCount: ordinal?.documentCount,
+				inPersonAppearanceOnly: apt!.sessionMode === "hybrid",
 			})
 		}
 
@@ -3357,6 +3373,58 @@ export class QuicksignService {
 			})
 			await this.email.sendQuicksignSessionInvite(enpEmail, invite)
 		}
+	}
+
+	private async isIenSequentialInviteAppointment(
+		apt:
+			| {
+					sessionMode: "remote" | "in_person" | "hybrid"
+					kind: "standard" | "quicksign" | "commission_hearing"
+					notarizationType: string
+			  }
+			| undefined,
+		appointmentId: string,
+		documentFileObjectId: string
+	): Promise<boolean> {
+		if (!apt || apt.kind !== "quicksign") return false
+		if (apt.sessionMode === "in_person") return true
+		if (apt.sessionMode !== "hybrid") return false
+		return this.hasHybridInPersonSignatureRequest(appointmentId, documentFileObjectId)
+	}
+
+	private async hasHybridInPersonSignatureRequest(
+		appointmentId: string,
+		documentFileObjectId: string
+	): Promise<boolean> {
+		const [row] = await db
+			.select({ id: meetingSignatureRequests.id })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId),
+					eq(meetingSignatureRequests.appearanceMode, "in_person")
+				)
+			)
+			.limit(1)
+		return Boolean(row)
+	}
+
+	private async loadInPersonAppearanceSignerUserIds(
+		appointmentId: string,
+		documentFileObjectId: string
+	): Promise<Set<string>> {
+		const rows = await db
+			.select({ userId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId),
+					eq(meetingSignatureRequests.appearanceMode, "in_person")
+				)
+			)
+		return new Set(rows.map(r => r.userId))
 	}
 
 	private async syncSigningProgressForProject(

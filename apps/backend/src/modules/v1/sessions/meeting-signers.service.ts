@@ -5,7 +5,7 @@ import type { Response } from "express"
 
 import {
 	defaultSignerAppearance,
-	sessionUsesVideoMeeting,
+	signerUsesVideoMeeting,
 	type DocoChainSignLinkResult,
 	type InitiateMeetingSigningResult,
 	type ListMeetingDocumentSignerAssignmentsResult,
@@ -446,11 +446,10 @@ export class MeetingSignersService {
 		const participants = await this.listMeetingSignerParticipants(ctx, meetingId)
 		const participantIds = new Set(participants.filter(p => !p.pendingJoin).map(p => p.userId))
 		/**
-		 * Remote/hybrid meetings require LiveKit (or invite) participation before assignment.
-		 * In-person IEN has no session room — physically present witnesses/principals are
-		 * assigned from the quote roster without joining video.
+		 * Remote / hybrid-remote require LiveKit (or invite) participation before assignment.
+		 * Pure IEN and hybrid in-person parties skip the video room — assign from the roster
+		 * like IEN when they have an account.
 		 */
-		const requireLiveParticipants = sessionUsesVideoMeeting(apt.sessionMode)
 		for (const s of signers) {
 			if (isPendingInviteSignerUserId(s.userId)) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -458,7 +457,18 @@ export class MeetingSignersService {
 						"That invitee must join (or have an account) before they can be assigned as a signer",
 				})
 			}
-			if (requireLiveParticipants && !participantIds.has(s.userId)) {
+			const appearanceForGate: SignerAppearanceMode | undefined =
+				s.appearanceMode === "in_person" || s.appearanceMode === "remote"
+					? s.appearanceMode
+					: apt.sessionMode === "hybrid"
+						? defaultSignerAppearance({
+								sessionMode: "hybrid",
+								isAppointmentClient: s.userId === apt.clientUserId,
+								clientPreferredAppearance: apt.clientAppearanceMode,
+							})
+						: undefined
+			const needsLiveJoin = signerUsesVideoMeeting(apt.sessionMode, appearanceForGate)
+			if (needsLiveJoin && !participantIds.has(s.userId)) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "All signers must be meeting participants",
 				})
