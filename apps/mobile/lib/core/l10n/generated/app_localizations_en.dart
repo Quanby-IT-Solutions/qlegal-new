@@ -1320,7 +1320,7 @@ class AppL10nEn extends AppL10n {
   String get signInSuccessBody => 'You have signed in successfully.';
 
   @override
-  String get signInNoAccountPrompt => 'Don\'t have an account?';
+  String get signInNoAccountPrompt => 'New here?';
 
   @override
   String get signInCreateAccountAction => 'Create an account';
@@ -6179,7 +6179,7 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôû ĥávé šîğñéð îñ šûççéššfûļļÿ. ng ang mga sa»';
 
   @override
-  String get signInNoAccountPrompt => '«Ðôñ\'ţ ĥávé áñ áççôûñţ? ng ang mga»';
+  String get signInNoAccountPrompt => '«Ñéŵ ĥéřé? ng ang»';
 
   @override
   String get signInCreateAccountAction => '«Çřéáţé áñ áççôûñţ ng ang»';

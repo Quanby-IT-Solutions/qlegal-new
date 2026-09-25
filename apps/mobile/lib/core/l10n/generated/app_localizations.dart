@@ -2388,10 +2388,10 @@ abstract class AppL10n {
   /// **'You have signed in successfully.'**
   String get signInSuccessBody;
 
-  /// AUTH-1 — precedes the sign-up entry at the foot of the sign-in screen. Was hardcoded English on the screen.
+  /// AUTH-1 — precedes the sign-up entry at the foot of the sign-in screen. Was hardcoded English on the screen. NPH-OB-7: shortened from "Don't have an account?" so it and "Create an account" share one line above the trust footer.
   ///
   /// In en, this message translates to:
-  /// **'Don\'t have an account?'**
+  /// **'New here?'**
   String get signInNoAccountPrompt;
 
   /// AUTH-1 — opens Annex A screen 3, which is where a NotarioPH account is actually made; there is no separate registration form. Was hardcoded English on the screen.

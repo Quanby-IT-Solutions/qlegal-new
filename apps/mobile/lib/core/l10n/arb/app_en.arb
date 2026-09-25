@@ -1907,9 +1907,9 @@
     "description": "AUTH-1 — body of the sign-in confirmation. Was hardcoded English on the screen."
   },
 
-  "signInNoAccountPrompt": "Don't have an account?",
+  "signInNoAccountPrompt": "New here?",
   "@signInNoAccountPrompt": {
-    "description": "AUTH-1 — precedes the sign-up entry at the foot of the sign-in screen. Was hardcoded English on the screen."
+    "description": "AUTH-1 — precedes the sign-up entry at the foot of the sign-in screen. Was hardcoded English on the screen. NPH-OB-7: shortened from \"Don't have an account?\" so it and \"Create an account\" share one line above the trust footer."
   },
 
   "signInCreateAccountAction": "Create an account",

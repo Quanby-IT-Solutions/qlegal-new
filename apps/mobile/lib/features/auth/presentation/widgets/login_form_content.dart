@@ -229,11 +229,14 @@ class LoginFormContent extends StatelessWidget {
                   ] else
                     _OrDivider(label: l10n.signInOrDivider.toUpperCase()),
                   const SizedBox(height: AppSpacing.md),
-                  // Prompt and action stacked and centred (`NPH-OB-7`). As one `Wrap`
-                  // the wider Montserrat pushed the action onto a second line anyway,
-                  // unplanned, below the fold.
-                  Column(
+                  // "New here? Create an account" on one line (`NPH-OB-7`). With the
+                  // longer "Don't have an account?" the wider Montserrat wrapped the action
+                  // under the trust footer on a 402x874 phone. Still a `Wrap`, so at large
+                  // text sizes the action drops to its own line instead of overflowing.
+                  Wrap(
                     key: const Key('login-last-content'),
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
                       Text(
                         l10n.signInNoAccountPrompt,
