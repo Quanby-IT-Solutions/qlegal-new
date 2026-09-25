@@ -88,17 +88,15 @@ void main() {
     final Rect categoryGroup = tester.getRect(
       find.byKey(const Key('notification-category-group')),
     );
-    final Rect firstCue = tester.getRect(
-      find.byKey(const Key('notification-continuation')),
-    );
+    // NPH-UI-4: no "Quiet hours" divider; the switch carries the words.
+    expect(find.byKey(const Key('notification-continuation')), findsNothing);
     final Rect quietHours = tester.getRect(
       find.byKey(const Key('notification-quiet-hours-group')),
     );
     final Rect override = tester.getRect(
       find.byKey(const Key('notification-quiet-hours-override-group')),
     );
-    expect(firstCue.top - categoryGroup.bottom, lessThanOrEqualTo(16));
-    expect(quietHours.top - firstCue.bottom, lessThanOrEqualTo(96));
+    expect(quietHours.top - categoryGroup.bottom, lessThanOrEqualTo(112));
     expect(override.top - quietHours.bottom, lessThanOrEqualTo(24));
   });
 

@@ -5,7 +5,6 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/settings/presentation/widgets/compact_settings_switch.dart';
-import 'package:mobile/shared/widgets/q_continuation_cue.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Notification preferences (SET-1, FR-SET-03; NOT-1 owns the rules).
@@ -101,12 +100,9 @@ class NotificationPreferencesScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   categoryGroup,
-                  const SizedBox(height: AppSpacing.xs),
-                  QContinuationCue(
-                    key: const Key('notification-continuation'),
-                    label: l10n.notQuietHours,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
+                  // No "Quiet hours" divider here (`NPH-UI-4`): the switch just below
+                  // carries the same words, so the screen said it twice in a row.
+                  const SizedBox(height: AppSpacing.md),
                   Text(
                     l10n.notQuietHoursRange(
                       (quiet ?? QuietHours.nightly).describeFrom(),
