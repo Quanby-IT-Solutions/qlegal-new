@@ -21,8 +21,14 @@ import 'package:mobile/shared/widgets/q_icon.dart';
 /// string, and the ring as a whole is one semantic node — a screen reader should hear the
 /// product's name once, not five orbiting nouns.
 class QBrandOrbit extends StatelessWidget {
-  const QBrandOrbit({super.key, required this.diameter, this.compact = false})
-    : assert(diameter > 0, 'an orbit with no diameter cannot be drawn');
+  const QBrandOrbit({
+    super.key,
+    required this.diameter,
+    this.compact = false,
+    this.turn = 0,
+    this.reveal = 1,
+  }) : assert(diameter > 0, 'an orbit with no diameter cannot be drawn'),
+       assert(reveal >= 0 && reveal <= 1, 'reveal is a fraction');
 
   /// The outer ring's diameter. The lockup and the inner ring are derived from it, so a
   /// caller sizes the whole composition with one number and cannot distort it.
@@ -33,6 +39,20 @@ class QBrandOrbit extends StatelessWidget {
   /// For the dashboard's hero card, which is landscape and has room for a mark but not for
   /// five labels — the card's own copy already says what the chips would.
   final bool compact;
+
+  /// How far the chips have travelled round the ring, in radians.
+  ///
+  /// **Zero everywhere the orbit is at rest**, which is everywhere but the launch screen
+  /// (`NPH-OB-8`). There the ring turns for a moment and stops, which is the one kind of
+  /// motion the note above allows: it settles. The chips only move; they never rotate, so
+  /// their words stay upright at every angle.
+  final double turn;
+
+  /// How much of the rings and chips is drawn, from 0 (the mark alone) to 1.
+  ///
+  /// The launch screen starts at 0 so its first frame is the native launch image, mark
+  /// for mark, and fades the rest in. The mark itself is never faded.
+  final double reveal;
 
   /// The web's ratio: the inner ring sits at 1.58× the outer radius… inverted here,
   /// because the web measures its rings outward from the logo and this measures inward
@@ -76,6 +96,7 @@ class QBrandOrbit extends StatelessWidget {
           painter: _Rings(
             colour: colours.outlineVariant,
             innerFactor: _innerRingFactor,
+            opacity: reveal,
           ),
           child: Stack(
             alignment: Alignment.center,
@@ -93,13 +114,19 @@ class QBrandOrbit extends StatelessWidget {
               ),
               if (chipsOnRing)
                 for (final (int index, _Chip chip) in chips.indexed)
-                  _ChipOnRing(
-                    chip: chip,
-                    // Five chips, evenly spaced, starting at the top rather than at the
-                    // three-o'clock the maths defaults to — the first one reads as a
-                    // label on the mark when it sits above it.
-                    angle: -math.pi / 2 + index * 2 * math.pi / chips.length,
-                    radius: diameter / 2,
+                  Opacity(
+                    opacity: reveal,
+                    child: _ChipOnRing(
+                      chip: chip,
+                      // Five chips, evenly spaced, starting at the top rather than at the
+                      // three-o'clock the maths defaults to — the first one reads as a
+                      // label on the mark when it sits above it.
+                      angle:
+                          -math.pi / 2 +
+                          turn +
+                          index * 2 * math.pi / chips.length,
+                      radius: diameter / 2,
+                    ),
                   ),
             ],
           ),
@@ -114,13 +141,16 @@ class QBrandOrbit extends StatelessWidget {
       children: <Widget>[
         rings,
         const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: AppSpacing.xs,
-          runSpacing: AppSpacing.xs,
-          children: <Widget>[
-            for (final _Chip chip in chips) _ChipPill(chip: chip),
-          ],
+        Opacity(
+          opacity: reveal,
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: <Widget>[
+              for (final _Chip chip in chips) _ChipPill(chip: chip),
+            ],
+          ),
         ),
       ],
     );
@@ -207,10 +237,18 @@ class _ChipPill extends StatelessWidget {
 }
 
 class _Rings extends CustomPainter {
-  const _Rings({required this.colour, required this.innerFactor});
+  const _Rings({
+    required this.colour,
+    required this.innerFactor,
+    this.opacity = 1,
+  });
 
   final Color colour;
   final double innerFactor;
+
+  /// [QBrandOrbit.reveal], applied to the stroke rather than through an `Opacity` layer,
+  /// which would fade the mark the rings are painted behind.
+  final double opacity;
 
   /// The outer ring is the fainter of the two, so the pair reads as depth rather than as
   /// a target.
@@ -229,12 +267,18 @@ class _Rings extends CustomPainter {
       ..drawCircle(
         centre,
         outer,
-        stroke..color = colour.withValues(alpha: _outerAlpha),
+        stroke..color = colour.withValues(alpha: _outerAlpha * opacity),
       )
-      ..drawCircle(centre, outer * innerFactor, stroke..color = colour);
+      ..drawCircle(
+        centre,
+        outer * innerFactor,
+        stroke..color = colour.withValues(alpha: colour.a * opacity),
+      );
   }
 
   @override
   bool shouldRepaint(_Rings old) =>
-      old.colour != colour || old.innerFactor != innerFactor;
+      old.colour != colour ||
+      old.innerFactor != innerFactor ||
+      old.opacity != opacity;
 }
