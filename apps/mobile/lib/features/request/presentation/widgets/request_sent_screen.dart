@@ -194,8 +194,8 @@ class _ReferenceCard extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Text(
-                    l10n.reqSentReferenceLabel.toUpperCase(),
-                    style: theme.extension<QTypography>()!.eyebrow.copyWith(
+                    l10n.reqSentReferenceLabel,
+                    style: theme.textTheme.labelLarge?.copyWith(
                       color: semantic.success,
                     ),
                   ),

@@ -4,7 +4,6 @@ import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/widgets/booking_quote_content.dart';
@@ -235,8 +234,8 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                 ),
                 children: <Widget>[
                   Text(
-                    l10n.reqEyebrow.toUpperCase(),
-                    style: theme.extension<QTypography>()!.eyebrow.copyWith(
+                    l10n.reqEyebrow,
+                    style: theme.textTheme.labelLarge?.copyWith(
                       color: theme.colorScheme.primary,
                     ),
                   ),

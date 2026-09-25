@@ -2814,12 +2814,6 @@ abstract class AppL10n {
   /// **'On this phone, Drive or iCloud'**
   String get docSourceFileSubtitle;
 
-  /// DOC-1 — the letterspaced line above the add-document heading, verbatim from the approved reference. Rendered in caps by the screen.
-  ///
-  /// In en, this message translates to:
-  /// **'Add document'**
-  String get docAddEyebrow;
-
   /// DOC-1 / FR-DOC-03 — heads the accepted types on the facts card, verbatim from the approved reference. The list itself is docFactsFormatsDetail, transcribed from the server rather than from the reference.
   ///
   /// In en, this message translates to:
@@ -5679,7 +5673,7 @@ abstract class AppL10n {
   /// NOT-1 / FR-NOT-02 — says what will be sent AND what will not, because the reason people decline notifications is the fear of the second. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'We\'ll send you a message when your notary is ready and when your document arrives. Nothing else — no offers, no reminders you didn\'t ask for.'**
+  /// **'We\'ll send you a message when your notary is ready and when your document arrives. Nothing else, no offers, no reminders you didn\'t ask for.'**
   String get notPrePromptBody;
 
   /// NOT-1 / FR-NOT-02 — proceeds to the OS prompt. Named as the answer to the question rather than as 'Allow', which is the OS dialog's word.

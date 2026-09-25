@@ -4,7 +4,6 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/documents/domain/upload_constraints.dart';
@@ -185,13 +184,8 @@ class AddDocumentScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text(
-                        l10n.docAddEyebrow.toUpperCase(),
-                        style: theme.extension<QTypography>()!.eyebrow.copyWith(
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
+                      // No eyebrow (`NPH-UI-5`): it read "Add document" over the title
+                      // "Add document".
                       Text(
                         l10n.docAddTitle,
                         style: theme.textTheme.displaySmall,

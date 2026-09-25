@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
@@ -71,8 +70,8 @@ class RequestReviewStep extends StatelessWidget {
       ),
       children: <Widget>[
         Text(
-          l10n.reqEyebrow.toUpperCase(),
-          style: theme.extension<QTypography>()!.eyebrow.copyWith(
+          l10n.reqEyebrow,
+          style: theme.textTheme.labelLarge?.copyWith(
             color: theme.colorScheme.primary,
           ),
         ),

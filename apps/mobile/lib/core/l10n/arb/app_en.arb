@@ -2164,10 +2164,6 @@
 
 
 
-  "docAddEyebrow": "Add document",
-  "@docAddEyebrow": {
-    "description": "DOC-1 — the letterspaced line above the add-document heading, verbatim from the approved reference. Rendered in caps by the screen."
-  },
 
   "docFactsFormatsTitle": "Supported formats",
   "@docFactsFormatsTitle": {
@@ -3805,7 +3801,7 @@
   "notPrePromptTitle": "Shall we let you know?",
   "@notPrePromptTitle": { "description": "NOT-1 / FR-NOT-02 / SEC-10 — the plain pre-prompt, asked at a meaningful moment and never on first launch. A question, because the answer is the user's." },
 
-  "notPrePromptBody": "We'll send you a message when your notary is ready and when your document arrives. Nothing else — no offers, no reminders you didn't ask for.",
+  "notPrePromptBody": "We'll send you a message when your notary is ready and when your document arrives. Nothing else, no offers, no reminders you didn't ask for.",
   "@notPrePromptBody": { "description": "NOT-1 / FR-NOT-02 — says what will be sent AND what will not, because the reason people decline notifications is the fear of the second. Developer-authored pending the Copy Deck." },
 
   "notPrePromptAllow": "Yes, tell me",

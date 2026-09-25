@@ -5,7 +5,6 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/auth/recovery.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -93,11 +92,10 @@ class RecoveryScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           Text(
-                            l10n.authEyebrow.toUpperCase(),
-                            style: theme
-                                .extension<QTypography>()!
-                                .eyebrow
-                                .copyWith(color: theme.colorScheme.primary),
+                            l10n.authEyebrow,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: theme.colorScheme.primary,
+                            ),
                           ),
                           const SizedBox(height: AppSpacing.xxs),
                           Text(

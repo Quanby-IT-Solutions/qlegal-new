@@ -4,7 +4,6 @@ import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/capture_session.dart';
 import 'package:mobile/features/documents/presentation/widgets/capture_page_row.dart';
@@ -92,8 +91,8 @@ class CapturePagesScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       Text(
-                        l10n.docCaptureEyebrow.toUpperCase(),
-                        style: theme.extension<QTypography>()!.eyebrow.copyWith(
+                        l10n.docCaptureEyebrow,
+                        style: theme.textTheme.labelLarge?.copyWith(
                           color: theme.colorScheme.primary,
                         ),
                       ),

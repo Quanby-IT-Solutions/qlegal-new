@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -56,8 +55,8 @@ class _RequestActStepState extends State<RequestActStep> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              l10n.reqEyebrow.toUpperCase(),
-              style: theme.extension<QTypography>()!.eyebrow.copyWith(
+              l10n.reqEyebrow,
+              style: theme.textTheme.labelLarge?.copyWith(
                 color: theme.colorScheme.primary,
               ),
             ),
@@ -175,11 +174,10 @@ class RequestModeStep extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              l10n.reqEyebrow.toUpperCase(),
-              style: Theme.of(context)
-                  .extension<QTypography>()!
-                  .eyebrow
-                  .copyWith(color: Theme.of(context).colorScheme.primary),
+              l10n.reqEyebrow,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: Theme.of(context).colorScheme.primary,
+              ),
             ),
             const SizedBox(height: AppSpacing.xxs),
             Text(

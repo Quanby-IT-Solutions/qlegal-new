@@ -1558,9 +1558,6 @@ class AppL10nEn extends AppL10n {
   String get docSourceFileSubtitle => 'On this phone, Drive or iCloud';
 
   @override
-  String get docAddEyebrow => 'Add document';
-
-  @override
   String get docFactsFormatsTitle => 'Supported formats';
 
   @override
@@ -3294,7 +3291,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get notPrePromptBody =>
-      'We\'ll send you a message when your notary is ready and when your document arrives. Nothing else — no offers, no reminders you didn\'t ask for.';
+      'We\'ll send you a message when your notary is ready and when your document arrives. Nothing else, no offers, no reminders you didn\'t ask for.';
 
   @override
   String get notPrePromptAllow => 'Yes, tell me';
@@ -6404,9 +6401,6 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ôñ ţĥîš pĥôñé, Ðřîvé ôř îÇļôûð ng ang mga sa»';
 
   @override
-  String get docAddEyebrow => '«Áðð ðôçûméñţ ng ang»';
-
-  @override
   String get docFactsFormatsTitle => '«Šûppôřţéð fôřmáţš ng ang»';
 
   @override
@@ -8188,7 +8182,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get notPrePromptBody =>
-      '«Ŵé\'ļļ šéñð ÿôû á méššáğé ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ áñð ŵĥéñ ÿôûř ðôçûméñţ ářřîvéš. Ñôţĥîñğ éļšé — ñô ôfféřš, ñô řémîñðéřš ÿôû ðîðñ\'ţ ášķ fôř. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+      '«Ŵé\'ļļ šéñð ÿôû á méššáğé ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ áñð ŵĥéñ ÿôûř ðôçûméñţ ářřîvéš. Ñôţĥîñğ éļšé, ñô ôfféřš, ñô řémîñðéřš ÿôû ðîðñ\'ţ ášķ fôř. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
 
   @override
   String get notPrePromptAllow => '«Ÿéš, ţéļļ mé ng ang»';

@@ -5,7 +5,6 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/data/booking_invite.dart';
 import 'package:mobile/shared/widgets/q_centered_scroll_composition.dart';
@@ -67,11 +66,10 @@ class BookingInviteScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
-                          _eyebrow(l10n).toUpperCase(),
-                          style: theme
-                              .extension<QTypography>()!
-                              .eyebrow
-                              .copyWith(color: theme.colorScheme.primary),
+                          _eyebrow(l10n),
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
                         ),
                         const SizedBox(height: AppSpacing.xxs),
                         Semantics(
