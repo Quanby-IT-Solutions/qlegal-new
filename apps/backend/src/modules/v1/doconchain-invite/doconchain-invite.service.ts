@@ -13,6 +13,7 @@ import {
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { enpInFirm } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { decideAttachEnpToFirm } from "./lib/attach-enp-to-firm"
 import { decideDetachEnpFromFirm } from "./lib/detach-enp-from-firm"
@@ -382,11 +383,7 @@ export class DoconchainInviteService {
 			.from(enpProfiles)
 			.innerJoin(users, eq(enpProfiles.userId, users.id))
 			.where(
-				and(
-					sql`lower(${users.email}) = ${normalized}`,
-					isNull(users.deletedAt),
-					eq(enpProfiles.subOrgId, firmId)
-				)
+				and(sql`lower(${users.email}) = ${normalized}`, isNull(users.deletedAt), enpInFirm(firmId))
 			)
 			.limit(1)
 		return Boolean(row)

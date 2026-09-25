@@ -531,8 +531,14 @@ export class AdminService {
 			type: org.type,
 			status: org.status,
 			photoUrl: org.photoUrl,
-			totalCredits: org.totalCredits,
-			remainingCredits: org.remainingCredits,
+			totalCredits:
+				typeof org.totalCredits === "number" && Number.isFinite(org.totalCredits)
+					? org.totalCredits
+					: null,
+			remainingCredits:
+				typeof org.remainingCredits === "number" && Number.isFinite(org.remainingCredits)
+					? org.remainingCredits
+					: null,
 			createdAt: org.createdAt,
 			updatedAt: org.updatedAt,
 			clientId,
@@ -3244,7 +3250,16 @@ export class AdminService {
 	}
 
 	async listDoconchainSubOrgs(ctx?: QlegalSessionContext | null) {
-		const orgs = await this.dc.fetchSubOrganizations()
+		let orgs: Awaited<ReturnType<DoconchainAdapterService["fetchSubOrganizations"]>>
+		try {
+			orgs = await this.dc.fetchSubOrganizations()
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			this.log.error(`DocOnChain sub-org list failed: ${message}`)
+			throw new BadRequestException(
+				`DocOnChain sub-organizations unavailable: ${message.slice(0, 240)}`
+			)
+		}
 		const scope = tenantSubOrgIds(ctx)
 		const scopedOrgs = await this.filterDoconchainOrgsForTenant(orgs, scope)
 		let credentialsByOrgKey = new Map<string, StoredDoconchainSubOrgCredential>()
@@ -4012,9 +4027,24 @@ export class AdminService {
 		ctx?: QlegalSessionContext | null
 	) {
 		await this.assertDoconchainUuidInTenant(subOrganizationUuid, ctx)
-		const members = await this.dc.fetchSubOrganizationMembers(subOrganizationUuid)
 		const parentOrgEmail = doconchainOrgEmailFallback()?.trim().toLowerCase() ?? ""
 		const qlegal = await this.qlegalFirmMembersForDoconchainUuid(subOrganizationUuid)
+
+		let members: Awaited<ReturnType<DoconchainAdapterService["fetchSubOrganizationMembers"]>> = []
+		try {
+			members = await this.dc.fetchSubOrganizationMembers(subOrganizationUuid)
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			this.log.error(`DocOnChain members list failed for ${subOrganizationUuid}: ${message}`)
+			// Still return QLegal firm leftovers so admin can detach stuck ENPs when DC is down.
+			if (qlegal.members.length === 0) {
+				throw new BadRequestException(`DocOnChain members unavailable: ${message.slice(0, 240)}`)
+			}
+			this.log.warn(
+				`Returning ${qlegal.members.length} QLegal-only member(s) after DocOnChain members failure`
+			)
+		}
+
 		// Hide Owner + parent-org service account (they appear when DC nests the creator under the sub-org).
 		const listed = members
 			.filter(m => {
@@ -4026,8 +4056,11 @@ export class AdminService {
 			})
 			.map(m => ({
 				...m,
+				name: m.name || m.email || "Unknown",
+				email: (m.email ?? "").trim(),
 				qlegalMember: qlegal.emails.has((m.email ?? "").trim().toLowerCase()),
 			}))
+			.filter(m => Boolean(m.email))
 		const listedEmails = new Set(
 			listed.map(m => (m.email ?? "").trim().toLowerCase()).filter(Boolean)
 		)
