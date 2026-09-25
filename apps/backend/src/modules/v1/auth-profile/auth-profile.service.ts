@@ -457,27 +457,41 @@ export class AuthProfileService {
 				const now = new Date()
 				const previousSubOrgId = enpBefore.subOrgId
 				await db.transaction(async tx => {
+					let personalId = previousSubOrgId
+					const [personalOrg] = await tx
+						.select({ id: subOrgs.id, kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
+						.from(subOrgs)
+						.where(eq(subOrgs.id, previousSubOrgId))
+						.limit(1)
+					if (!personalOrg || personalOrg.kind !== "personal" || personalOrg.deletedAt) {
+						const [created] = await tx
+							.insert(subOrgs)
+							.values({
+								ownerId: userId,
+								name:
+									`${enpBefore.firstName ?? ""} ${enpBefore.lastName ?? ""}`.trim() ||
+									"ENP workspace",
+								kind: "personal",
+								createdAt: now,
+								updatedAt: now,
+							})
+							.returning({ id: subOrgs.id })
+						if (!created) throw new NotFoundException("Failed to create personal workspace")
+						personalId = created.id
+					}
 					await tx
 						.update(enpProfiles)
 						.set({
-							subOrgId: selectedSubOrg.id,
+							subOrgId: personalId,
+							firmSubOrgId: selectedSubOrg.id,
 							onboardingPartnerLocked: Boolean(input.enpOnboardingSubOrgLocked),
 							updatedAt: now,
 						})
 						.where(eq(enpProfiles.userId, userId))
-					if (previousSubOrgId && previousSubOrgId !== selectedSubOrg.id) {
-						await tx
-							.update(subOrgs)
-							.set({ deletedAt: now, updatedAt: now })
-							.where(
-								and(
-									eq(subOrgs.id, previousSubOrgId),
-									eq(subOrgs.ownerId, userId),
-									eq(subOrgs.kind, "personal"),
-									isNull(subOrgs.deletedAt)
-								)
-							)
-					}
+					await tx
+						.update(users)
+						.set({ activeWorkspace: "firm", updatedAt: now })
+						.where(eq(users.id, userId))
 				})
 			}
 			await this.tryAutoJoinDoconchainOrganization(userRow)
@@ -516,11 +530,23 @@ export class AuthProfileService {
 		const subOrgLocked = Boolean(input.enpOnboardingSubOrgLocked)
 
 		await db.transaction(async tx => {
-			let subOrgId: string
-			if (firmClaim) {
-				subOrgId = firmClaim.qlegalSubOrgId
-			} else if (selectedSubOrg) {
-				subOrgId = selectedSubOrg.id
+			let personalId: string
+			let firmSubOrgId: string | null = null
+
+			if (firmClaim || selectedSubOrg) {
+				firmSubOrgId = firmClaim?.qlegalSubOrgId ?? selectedSubOrg!.id
+				const [personal] = await tx
+					.insert(subOrgs)
+					.values({
+						ownerId: userId,
+						name: `${firstName} ${lastName}`.trim() || "ENP workspace",
+						kind: "personal",
+						createdAt: now,
+						updatedAt: now,
+					})
+					.returning()
+				if (!personal) throw new NotFoundException("Failed to create sub-organization for ENP")
+				personalId = personal.id
 			} else {
 				const [sub] = await tx
 					.insert(subOrgs)
@@ -533,12 +559,13 @@ export class AuthProfileService {
 					})
 					.returning()
 				if (!sub) throw new NotFoundException("Failed to create sub-organization for ENP")
-				subOrgId = sub.id
+				personalId = sub.id
 			}
 
 			await tx.insert(enpProfiles).values({
 				userId,
-				subOrgId,
+				subOrgId: personalId,
+				firmSubOrgId,
 				firstName,
 				middleName,
 				lastName,
@@ -547,6 +574,12 @@ export class AuthProfileService {
 				createdAt: now,
 				updatedAt: now,
 			})
+			if (firmSubOrgId) {
+				await tx
+					.update(users)
+					.set({ activeWorkspace: "firm", updatedAt: now })
+					.where(eq(users.id, userId))
+			}
 		})
 
 		if (firmClaim) {
@@ -948,6 +981,9 @@ export class AuthProfileService {
 			email: userRow.email,
 			name: userRow.name,
 		} as typeof users.$inferSelect)
+
+		// Heal ENP firm membership before workspace resolve so firm name / signup counts stick.
+		await this.doconchainInvites.healFirmMembershipFromInviteClaims(userId, userRow.email)
 
 		const [
 			[enpRow],

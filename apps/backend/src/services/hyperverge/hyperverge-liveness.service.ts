@@ -6,7 +6,11 @@ import {
 } from "@/services/hyperverge/hyperverge-results-rate-limit"
 import { env } from "@/config/env.config"
 
-import { hypervergeIdvApiBase, hypervergeIdvFallbackBase } from "./hyperverge-idv-base"
+import {
+	hypervergeHostedStartBases,
+	hypervergeResultsApiBase,
+	hypervergeResultsFallbackBase,
+} from "./hyperverge-idv-base"
 
 export interface LivenessDecisionResult {
 	isLive: boolean
@@ -256,6 +260,9 @@ function parseHyperVergeErrorMessage(responseText: string): string {
 	return responseText
 }
 
+/** Prefer the last host that successfully started a hosted workflow (avoids SGP→429 loops). */
+let lastSuccessfulHostedStartBase: string | null = null
+
 @Injectable()
 export class HypervergeLivenessService {
 	private readonly logger = new Logger(HypervergeLivenessService.name)
@@ -294,40 +301,70 @@ export class HypervergeLivenessService {
 				body: JSON.stringify(requestBody),
 			})
 
-		const idvBase = hypervergeIdvApiBase()
-		const primary = `${idvBase}/v1/link-kyc/start`
-		const fallback = `${hypervergeIdvFallbackBase(idvBase)}/v1/link-kyc/start`
+		// Logs/Output stay on Singapore (Rohan). Hosted start prefers India while SGP returns 500.
+		const preferred = lastSuccessfulHostedStartBase
+		const bases = [
+			...(preferred ? [preferred] : []),
+			...hypervergeHostedStartBases().filter(host => host !== preferred),
+		]
+		let lastError = ""
 
-		let response: Response
-		try {
-			response = await post(primary)
-		} catch (e) {
-			this.logger.warn(`Primary link-kyc failed: ${String(e)}`)
-			response = await post(fallback)
+		for (let i = 0; i < bases.length; i++) {
+			const url = `${bases[i]}/v1/link-kyc/start`
+			let response: Response
+			try {
+				response = await post(url)
+			} catch (e) {
+				lastError = `network ${String(e)}`
+				this.logger.warn(`link-kyc/start failed (${url}): ${lastError}`)
+				continue
+			}
+
+			const responseText = await response.text()
+			if (response.status === 429) {
+				throw new Error(
+					"HyperVerge rate limit exceeded while starting liveness. Wait about a minute, then try again."
+				)
+			}
+			if (!response.ok) {
+				lastError = `HTTP ${response.status} ${parseHyperVergeErrorMessage(responseText).slice(0, 200)}`
+				this.logger.warn(
+					`link-kyc/start error on ${url}: ${lastError}${
+						i < bases.length - 1 ? "; trying next host" : ""
+					}`
+				)
+				continue
+			}
+
+			let result: HostedWorkflowResponse
+			try {
+				result = JSON.parse(responseText) as HostedWorkflowResponse
+			} catch {
+				lastError = `non-JSON body: ${responseText.slice(0, 200)}`
+				this.logger.warn(`link-kyc/start returned non-JSON from ${url}`)
+				continue
+			}
+
+			const startUrl = result.result?.startKycUrl
+			if (result.status !== "success" || !startUrl) {
+				lastError =
+					typeof result.result?.error === "string" && result.result.error.length > 0
+						? result.result.error
+						: `Unexpected response: ${responseText.slice(0, 200)}`
+				this.logger.warn(`link-kyc/start unexpected body from ${url}: ${lastError}`)
+				continue
+			}
+
+			lastSuccessfulHostedStartBase = bases[i]!
+			if (i > 0 || preferred) {
+				this.logger.warn(`link-kyc/start succeeded via host ${bases[i]}`)
+			}
+			return result
 		}
 
-		if (!response.ok && (response.status === 404 || response.status === 502)) {
-			response = await post(fallback)
-		}
-
-		const responseText = await response.text()
-		if (!response.ok) {
-			throw new Error(
-				`HyperVerge link-kyc API error: ${response.status} - ${parseHyperVergeErrorMessage(responseText)}`
-			)
-		}
-
-		const result = JSON.parse(responseText) as HostedWorkflowResponse
-		const startUrl = result.result?.startKycUrl
-		if (result.status !== "success" || !startUrl) {
-			const err =
-				typeof result.result?.error === "string" && result.result.error.length > 0
-					? result.result.error
-					: `Unexpected response: ${responseText.slice(0, 400)}`
-			throw new Error(`HyperVerge link-kyc error: ${err}`)
-		}
-
-		return result
+		throw new Error(
+			`HyperVerge link-kyc API error: exhausted hosts — ${lastError || "no healthy upstream"}`
+		)
 	}
 
 	/** Full module results + flagsFound (what the HyperVerge QC dashboard shows). */
@@ -353,9 +390,9 @@ export class HypervergeLivenessService {
 				body: JSON.stringify(requestBody),
 			})
 
-		const idvBase = hypervergeIdvApiBase()
+		const idvBase = hypervergeResultsApiBase()
 		const primary = `${idvBase}/v1/link-kyc/results`
-		const fallback = `${hypervergeIdvFallbackBase(idvBase)}/v1/link-kyc/results`
+		const fallback = `${hypervergeResultsFallbackBase()}/v1/link-kyc/results`
 
 		let response: Response
 		try {
@@ -389,9 +426,9 @@ export class HypervergeLivenessService {
 				body: JSON.stringify(requestBody),
 			})
 
-		const idvBase = hypervergeIdvApiBase()
+		const idvBase = hypervergeResultsApiBase()
 		const primary = `${idvBase}/v1/output`
-		const fallback = `${hypervergeIdvFallbackBase(idvBase)}/v1/output`
+		const fallback = `${hypervergeResultsFallbackBase()}/v1/output`
 
 		let response: Response
 		try {

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 
 import { env } from "@/config/env.config"
 
-import { hypervergeIdvApiBase, hypervergeIdvFallbackBase } from "./hyperverge-idv-base"
+import { hypervergeAuthTokenBases } from "./hyperverge-idv-base"
 import type { HypervergeWorkflowKind } from "./hyperverge-workflow"
 
 const DEFAULT_ONBOARDING_WORKFLOW = "workflow_onboarding"
@@ -23,10 +23,6 @@ interface AuthTokenApiResponse {
 	result?: {
 		authToken: string
 	}
-}
-
-function idvPrimaryBase(): string {
-	return hypervergeIdvApiBase()
 }
 
 /**
@@ -68,9 +64,6 @@ export class HypervergeClient {
 			return null
 		}
 
-		const primary = `${idvPrimaryBase()}/v2/auth/token`
-		const fallback = `${hypervergeIdvFallbackBase()}/v2/auth/token`
-
 		const body = JSON.stringify({
 			appId,
 			appKey,
@@ -87,50 +80,55 @@ export class HypervergeClient {
 				body,
 			})
 
-		let response: Response
-		try {
-			response = await post(primary)
-		} catch (networkErr) {
-			this.logger.warn(
-				`Hyperverge auth token primary fetch failed (network): ${String(networkErr)}`
-			)
-			try {
-				response = await post(fallback)
-			} catch (fallbackErr) {
-				this.logger.warn(`Hyperverge auth token fallback fetch failed: ${String(fallbackErr)}`)
-				return null
-			}
-		}
+		const bases = hypervergeAuthTokenBases()
+		let lastError = ""
 
-		if (!response.ok && (response.status === 404 || response.status === 502)) {
+		for (let i = 0; i < bases.length; i++) {
+			const url = `${bases[i]}/v2/auth/token`
+			let response: Response
 			try {
-				response = await post(fallback)
+				response = await post(url)
+			} catch (networkErr) {
+				lastError = `network ${String(networkErr)}`
+				this.logger.warn(`Hyperverge auth token fetch failed (${url}): ${lastError}`)
+				continue
+			}
+
+			const text = await response.text()
+			if (!response.ok) {
+				lastError = `HTTP ${response.status} ${text.slice(0, 200)}`
+				this.logger.warn(
+					`Hyperverge auth token error on ${url}: ${lastError}${
+						i < bases.length - 1 ? "; trying next host" : ""
+					}`
+				)
+				continue
+			}
+
+			let parsed: AuthTokenApiResponse
+			try {
+				parsed = JSON.parse(text) as AuthTokenApiResponse
 			} catch {
-				return null
+				lastError = "non-JSON body"
+				this.logger.warn(`Hyperverge auth token returned non-JSON from ${url}`)
+				continue
 			}
+
+			const token = parsed.result?.authToken
+			if (parsed.status !== "success" || typeof token !== "string" || token.length === 0) {
+				lastError = text.slice(0, 200)
+				this.logger.warn(`Hyperverge auth token unexpected body from ${url}: ${lastError}`)
+				continue
+			}
+
+			if (i > 0) {
+				this.logger.warn(`Hyperverge auth token minted via fallback host ${bases[i]}`)
+			}
+			return token
 		}
 
-		const text = await response.text()
-		if (!response.ok) {
-			this.logger.warn(`Hyperverge auth token error: HTTP ${response.status} ${text.slice(0, 400)}`)
-			return null
-		}
-
-		let parsed: AuthTokenApiResponse
-		try {
-			parsed = JSON.parse(text) as AuthTokenApiResponse
-		} catch {
-			this.logger.warn("Hyperverge auth token returned non-JSON")
-			return null
-		}
-
-		const token = parsed.result?.authToken
-		if (parsed.status !== "success" || typeof token !== "string" || token.length === 0) {
-			this.logger.warn(`Hyperverge auth token unexpected body: ${text.slice(0, 400)}`)
-			return null
-		}
-
-		return token
+		this.logger.warn(`Hyperverge auth token exhausted all hosts; last error: ${lastError}`)
+		return null
 	}
 
 	/**
