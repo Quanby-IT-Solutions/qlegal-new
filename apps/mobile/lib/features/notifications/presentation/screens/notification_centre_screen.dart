@@ -104,22 +104,10 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Center(
-                      child: QBrandLockup(
-                        height: AppSizing.brandLockupHeight,
-                        semantics: QImageSemantics.informative(l10n.appTitle),
-                      ),
-                    ),
-                    Text(
-                      l10n.notCentreEyebrow.toUpperCase(),
-                      style: theme.extension<QTypography>()!.eyebrow.copyWith(
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    // **The heading and "Mark all as read" share a line**, as the
-                    // reference sets them — and wrap onto two once the text is large
-                    // enough that they would otherwise squeeze each other (SF-03).
+                    // **The mark comes from one place or the other, never both.**
+                    // `QScreenHeader` draws the lockup itself; keeping the centred one as
+                    // well put two NotarioPH marks on the screen.
+                    //
                     // The avatar, drawn only where the route supplied somewhere for it to
                     // go. The bell is omitted deliberately: this *is* the bell's
                     // destination, and a control that leads back to the screen you are
@@ -130,7 +118,23 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                         initials: widget.initials,
                       ),
                       const SizedBox(height: AppSpacing.sm),
-                    ],
+                    ] else
+                      Center(
+                        child: QBrandLockup(
+                          height: AppSizing.brandLockupHeight,
+                          semantics: QImageSemantics.informative(l10n.appTitle),
+                        ),
+                      ),
+                    Text(
+                      l10n.notCentreEyebrow.toUpperCase(),
+                      style: theme.extension<QTypography>()!.eyebrow.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    // **The heading and "Mark all as read" share a line**, as the
+                    // reference sets them — and wrap onto two once the text is large
+                    // enough that they would otherwise squeeze each other (SF-03).
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,

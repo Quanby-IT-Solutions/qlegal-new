@@ -133,13 +133,11 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    QBrandLockup(
-                      height: AppSizing.brandLockupHeight,
-                      semantics: QImageSemantics.informative(l10n.appTitle),
-                    ),
-                    // The bell and the avatar, drawn only where the route supplied
-                    // somewhere for them to go — a control with no destination is worse
-                    // than no control.
+                    // **The mark comes from one place or the other, never both.**
+                    // `QScreenHeader` draws the lockup itself alongside the bell and the
+                    // avatar; adding it here as well put two NotarioPH marks one under
+                    // the other. The header wins where the route gave its controls
+                    // somewhere to go, and the bare lockup stands in where it did not.
                     if (widget.onOpenNotifications != null ||
                         widget.onOpenProfile != null) ...<Widget>[
                       QScreenHeader(
@@ -149,7 +147,11 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                         initials: widget.initials,
                       ),
                       const SizedBox(height: AppSpacing.sm),
-                    ],
+                    ] else
+                      QBrandLockup(
+                        height: AppSizing.brandLockupHeight,
+                        semantics: QImageSemantics.informative(l10n.appTitle),
+                      ),
                     Text(
                       l10n.authEyebrow.toUpperCase(),
                       style: theme.extension<QTypography>()!.eyebrow.copyWith(
