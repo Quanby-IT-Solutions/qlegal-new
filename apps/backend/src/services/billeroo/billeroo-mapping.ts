@@ -81,6 +81,33 @@ export function billerooContactFromPhoneE164(phoneE164: string): string {
 	return phoneE164.trim()
 }
 
+/**
+ * Normalize free-form PH admin phone (09… / +63… / 917…) to E.164 (+63…).
+ * Returns null when digits are too short to be a mobile number.
+ */
+export function normalizeBillerooPhoneE164(raw: string): string | null {
+	const digits = raw.replace(/\D/g, "")
+	if (!digits) return null
+	let national = digits
+	if (digits.startsWith("63") && digits.length >= 12) {
+		national = digits.slice(2)
+	} else if (digits.startsWith("0") && digits.length >= 11) {
+		national = digits.slice(1)
+	}
+	if (national.length < 10) return null
+	return `+63${national}`
+}
+
+/** Split `users.name` into first/last for Billeroo purchase-request fields. */
+export function splitBillerooDisplayName(name: string): { firstName: string; lastName: string } {
+	const t = name.trim()
+	if (!t) return { firstName: "Admin", lastName: "User" }
+	const i = t.indexOf(" ")
+	if (i < 0) return { firstName: t, lastName: "User" }
+	const last = t.slice(i + 1).trim()
+	return { firstName: t.slice(0, i), lastName: last || "User" }
+}
+
 export function billerooEnpDisplayName(firstName: string, lastName: string): string {
 	return `${firstName.trim()} ${lastName.trim()}`.trim() || "ENP"
 }
