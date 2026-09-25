@@ -4,7 +4,6 @@ import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/auth/presentation/widgets/login_problem.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -109,14 +108,9 @@ class LoginFormContent extends StatelessWidget {
                       semantics: QImageSemantics.informative(l10n.appTitle),
                     ),
                   ),
+                  // No letter-spaced eyebrow here (`NPH-OB-7`): the heading says where
+                  // the user is, and the line cost the height the sign-up action needs.
                   const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    l10n.authEyebrow.toUpperCase(),
-                    style: theme.extension<QTypography>()!.eyebrow.copyWith(
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
                   Text(
                     l10n.signInTitle,
                     key: const Key('login-title'),
@@ -234,10 +228,12 @@ class LoginFormContent extends StatelessWidget {
                     ),
                   ] else
                     _OrDivider(label: l10n.signInOrDivider.toUpperCase()),
-                  Wrap(
+                  const SizedBox(height: AppSpacing.md),
+                  // Prompt and action stacked and centred (`NPH-OB-7`). As one `Wrap`
+                  // the wider Montserrat pushed the action onto a second line anyway,
+                  // unplanned, below the fold.
+                  Column(
                     key: const Key('login-last-content'),
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
                       Text(
                         l10n.signInNoAccountPrompt,

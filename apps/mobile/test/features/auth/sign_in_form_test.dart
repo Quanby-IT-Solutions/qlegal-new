@@ -96,6 +96,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('402x874 shows the sign-up action without scrolling', (
+    WidgetTester tester,
+  ) async {
+    // NPH-OB-7 AC5. After the wider Montserrat, "Create an account" wrapped out of
+    // sight on an iPhone 17 Pro. Nothing is dragged here: the point is what a user sees
+    // before touching the screen. The test font and the absent support pill do not
+    // reproduce that squeeze, so the geometry below passes either way; the dropped
+    // eyebrow is what pins the fix, and the device measurement is the evidence.
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+
+    final Rect lastContent = tester.getRect(
+      find.byKey(const Key('login-last-content')),
+    );
+    expect(lastContent.bottom, lessThanOrEqualTo(874));
+    expect(find.text('Create an account').hitTestable(), findsOneWidget);
+    expect(
+      find.text('ANYWHERE IN THE PHILIPPINES'),
+      findsNothing,
+      reason: 'the eyebrow was dropped to make the room',
+    );
+  });
+
   testWidgets('a seven-character password is refused before it is sent', (
     WidgetTester tester,
   ) async {
