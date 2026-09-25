@@ -79,12 +79,9 @@ class HomeDashboard extends StatelessWidget {
           child: SingleChildScrollView(
             // Always scrollable, or a short dashboard cannot be pulled.
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              AppLayout.pageGutter,
-              AppSpacing.md,
-              AppLayout.pageGutter,
-              AppSpacing.xl,
-            ),
+            // 24 at the top like the other tabs (`NPH-UI-6`), so the shared header does not
+            // jump 8dp when switching to or from Home.
+            padding: AppLayout.pagePadding,
             child: QReadableWidth(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
