@@ -103,13 +103,16 @@ void main() {
       final Map<String, Object?> json = d.toJson();
       expect(json['subject'], 'Cannot sign in [identity_verification]');
       expect(json.keys, isNot(contains('helpTopic')));
-      // The route's own field names, from `CreateTicketSchema`.
+      // The route's own field names, from `CreateTicketSchema` / `CreateMyTicketSchema` —
+      // `category` among them since `WN-268`, because the authenticated route requires
+      // what the anonymous one defaults.
       expect(json.keys.toSet(), <String>{
         'name',
         'email',
         'subject',
         'concern',
         'priority',
+        'category',
       });
     });
 

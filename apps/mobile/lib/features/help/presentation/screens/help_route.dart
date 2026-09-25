@@ -10,6 +10,8 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/core/auth/auth_provider.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/data/support_tickets.dart';
@@ -149,9 +151,17 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
             _failed = false;
           });
           try {
+            // **Attached to the account when there is one** (`WN-268`). The anonymous
+            // route writes a ticket with no author, which leaves it out of the sender's
+            // own list and leaves a reply no conversation to arrive in. A signed-out
+            // caller — the ticket form is reachable before sign-in — still gets the
+            // anonymous route, which is what it is for.
             final SupportTicketReceipt receipt = await ref
                 .read(supportTicketsProvider)
-                .submit(ticket);
+                .submit(
+                  ticket,
+                  asSignedInUser: ref.read(hasValidSessionProvider),
+                );
             if (!mounted) return;
             setState(() {
               _sending = false;
@@ -221,16 +231,28 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
           setState(() => _open = (title: entry.title, body: entry.body)),
       onOpenFaq: (FaqItem item) =>
           setState(() => _open = (title: item.question, body: item.answer)),
-      onLeaveMessage: () => setState(
-        () => _ticket = SupportTicketDraft(
-          // The only context attached automatically, and it names a **screen** rather than
-          // a document or a person: a support form that quietly attaches context is a form
-          // that leaks it.
-          helpTopic: widget.fromPath == null
-              ? null
-              : RouteRegistry.byPath(widget.fromPath!)?.helpTopic,
-        ),
-      ),
+      onLeaveMessage: () {
+        // **Their own name and address, not a second chance to mistype them** (`WN-268`).
+        // The queue identifies a sender by these two fields, and the form asked a
+        // signed-in user to write out what the app already holds — so a typo was the only
+        // identity the ticket carried. Prefilled rather than hidden: they stay editable,
+        // because someone may want a reply somewhere other than their account address.
+        //
+        // Empty for a signed-out caller, who types them as before.
+        final UserProfile? profile = ref.read(currentProfileProvider).value;
+        setState(
+          () => _ticket = SupportTicketDraft(
+            name: profile?.name ?? '',
+            email: profile?.email ?? '',
+            // The only *context* attached automatically, and it names a **screen** rather
+            // than a document or a person: a support form that quietly attaches context is
+            // a form that leaks it.
+            helpTopic: widget.fromPath == null
+                ? null
+                : RouteRegistry.byPath(widget.fromPath!)?.helpTopic,
+          ),
+        );
+      },
     );
   }
 

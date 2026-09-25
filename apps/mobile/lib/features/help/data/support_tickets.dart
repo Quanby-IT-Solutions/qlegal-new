@@ -45,16 +45,24 @@ class SupportTicketDraft {
     helpTopic: helpTopic ?? this.helpTopic,
   );
 
-  /// The route's own field names, from `CreateTicketSchema`.
+  /// The route's own field names, from `CreateTicketSchema` / `CreateMyTicketSchema`.
   ///
   /// The help topic is appended to the **subject** rather than sent as a field the route
   /// does not have. Inventing a field the server ignores would look like it worked.
+  ///
+  /// `category` is sent explicitly because `CreateMyTicketSchema` requires it where
+  /// `CreateTicketSchema` defaults it — and it is sent as `other`, which is that default.
+  /// The form does not ask for a category, and deriving one from [helpTopic] would mean
+  /// guessing at half the mapping: "invitations" and "notifications" have no honest home in
+  /// the server's ten. A wrong triage label is worse for whoever reads the queue than the
+  /// same `other` every ticket already carries, and the topic is in the subject either way.
   Map<String, Object?> toJson() => <String, Object?>{
     'name': name.trim(),
     'email': email.trim(),
     'subject': _subjectLine(),
     'concern': concern.trim(),
     'priority': 'medium',
+    'category': 'other',
   };
 
   String _subjectLine() {
@@ -90,7 +98,12 @@ class SupportTicketReceipt {
 
 /// Sends a support message (WIR-4).
 abstract interface class SupportTickets {
-  Future<SupportTicketReceipt> submit(SupportTicketDraft draft);
+  /// [asSignedInUser] picks the route: the ticket is attached to the account when it can
+  /// be, and sent anonymously when there is no session to attach it to.
+  Future<SupportTicketReceipt> submit(
+    SupportTicketDraft draft, {
+    bool asSignedInUser = false,
+  });
 }
 
 /// The shipped implementation — **a real one**.
@@ -104,12 +117,30 @@ class HttpSupportTickets implements SupportTickets {
 
   final Dio _dio;
 
+  /// `POST /tickets` — the anonymous route. `TicketsService.submit` inserts no
+  /// `author_id`.
   static String get endpoint => '${ApiConstants.versionedUrl}/tickets';
 
+  /// `POST /tickets/mine` — the same insert **plus `author_id`** (`WN-268`).
+  ///
+  /// **Every ticket sent from this app arrived unattached to its sender.** The app is
+  /// authenticated — the bearer interceptor puts a token on every request — and it still
+  /// posted the anonymous route, so `TicketsService.submit` wrote a row with a null author.
+  /// Three things followed: the ticket never appeared in the sender's own list, which
+  /// `listMine` filters on `authorId`; whoever read the queue knew them only by the name
+  /// and address they had typed by hand; and a reply could not reach them, because
+  /// `findLinkedSupportReply` matches a message in a conversation with the *author*, and
+  /// there was none. Web's own dialog has always used this route.
+  static String get mineEndpoint =>
+      '${ApiConstants.versionedUrl}/tickets/mine';
+
   @override
-  Future<SupportTicketReceipt> submit(SupportTicketDraft draft) async {
+  Future<SupportTicketReceipt> submit(
+    SupportTicketDraft draft, {
+    bool asSignedInUser = false,
+  }) async {
     final Response<Object?> response = await _dio.post<Object?>(
-      endpoint,
+      asSignedInUser ? mineEndpoint : endpoint,
       data: draft.toJson(),
     );
     final Object? body = response.data;
@@ -131,6 +162,8 @@ class UnavailableSupportTickets implements SupportTickets {
   const UnavailableSupportTickets();
 
   @override
-  Future<SupportTicketReceipt> submit(SupportTicketDraft draft) async =>
-      throw FailureMapper.of(FailureKind.unknown);
+  Future<SupportTicketReceipt> submit(
+    SupportTicketDraft draft, {
+    bool asSignedInUser = false,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
 }
