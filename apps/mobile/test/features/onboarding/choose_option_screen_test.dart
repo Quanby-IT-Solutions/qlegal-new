@@ -79,7 +79,10 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text('GET STARTED WITH NOTARIOPH'), findsOneWidget);
+      // The letter-spaced eyebrow belongs to Welcome alone (`NPH-OB-1` AC8).
+      expect(find.text('GET STARTED WITH NOTARIOPH'), findsNothing);
+      // Not a step, so no counter: the count starts on Your name (`NPH-OB-1` AC7).
+      expect(find.byType(QStepDots), findsNothing);
       expect(find.text('Choose an option.'), findsOneWidget);
       expect(
         find.text(

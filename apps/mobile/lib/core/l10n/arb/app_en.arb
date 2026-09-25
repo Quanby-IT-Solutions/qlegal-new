@@ -102,23 +102,7 @@
     "description": "Annex A screen 2 — the paragraph under the headline."
   },
 
-  "onbHowItWorksPhase": "Step {current} of {total}",
-  "@onbHowItWorksPhase": {
-    "description": "Annex A screen 2 — the header step indicator's drawn label. Counts the getting-started phase, not the whole ten-step flow; onbHowItWorksPhaseSpoken is what says so out loud.",
-    "placeholders": {
-      "current": { "type": "int", "example": "2" },
-      "total": { "type": "int", "example": "3" }
-    }
-  },
 
-  "onbHowItWorksPhaseSpoken": "Step {current} of {total}, getting started",
-  "@onbHowItWorksPhaseSpoken": {
-    "description": "Annex A screen 2 — what the header indicator announces. Names the phase, because a bare \u0027step 2 of 3\u0027 would describe a three-screen journey that does not exist: onboarding is ten steps and this counts the first three.",
-    "placeholders": {
-      "current": { "type": "int", "example": "2" },
-      "total": { "type": "int", "example": "3" }
-    }
-  },
 
   "onbHowStepUploadLine": "Choose a PDF, JPG or PNG.",
   "@onbHowStepUploadLine": {
@@ -774,6 +758,10 @@
 ,
 
 
+  "onbHaveAccountPrompt": "Already have an account?",
+  "@onbHaveAccountPrompt": {
+    "description": "NPH-OB-1 AC6 — precedes the Sign in link under the main action on every onboarding step after Welcome, replacing the second full-width Sign in button."
+  },
   "onbWelcomeSignInAction": "Sign in",
   "@onbWelcomeSignInAction": {
     "description": "ONB-1 — the subordinate sign-in action. Rendered as a tertiary control at full touch-target size (SF-10), so it is subordinate in weight without being harder to hit."
@@ -861,10 +849,6 @@
     "description": "Annex A screen 3 — heading, verbatim (DES-33)."
   },
 
-  "onbChooseOptionEyebrow": "Get started with NotarioPH",
-  "@onbChooseOptionEyebrow": {
-    "description": "Annex A screen 3 — the phase line above the headline. Stored in sentence case and rendered in capitals by the screen."
-  },
 
   "onbChooseOptionHeadline": "Choose an option.",
   "@onbChooseOptionHeadline": {
@@ -876,23 +860,7 @@
     "description": "Annex A screen 3 — the paragraph under the headline."
   },
 
-  "onbChooseOptionPhase": "Step {current} of {total}",
-  "@onbChooseOptionPhase": {
-    "description": "Annex A screen 3 — the header step indicator's drawn label. Counts the getting-started phase, not the whole ten-step flow.",
-    "placeholders": {
-      "current": { "type": "int", "example": "3" },
-      "total": { "type": "int", "example": "3" }
-    }
-  },
 
-  "onbChooseOptionPhaseSpoken": "Step {current} of {total}, getting started",
-  "@onbChooseOptionPhaseSpoken": {
-    "description": "Annex A screen 3 — what the header indicator announces. Names the phase, because a bare count would describe a three-screen journey that does not exist.",
-    "placeholders": {
-      "current": { "type": "int", "example": "3" },
-      "total": { "type": "int", "example": "3" }
-    }
-  },
 
   "onbIntentNotarizeDetail": "Start a new online notarization request.",
   "@onbIntentNotarizeDetail": {

@@ -66,16 +66,6 @@ class AppL10nEn extends AppL10n {
       'A simple 4-step process to complete your notarization securely, wherever you are in the Philippines.';
 
   @override
-  String onbHowItWorksPhase(int current, int total) {
-    return 'Step $current of $total';
-  }
-
-  @override
-  String onbHowItWorksPhaseSpoken(int current, int total) {
-    return 'Step $current of $total, getting started';
-  }
-
-  @override
   String get onbHowStepUploadLine => 'Choose a PDF, JPG or PNG.';
 
   @override
@@ -508,6 +498,9 @@ class AppL10nEn extends AppL10n {
       'You are offline. Your work is saved.';
 
   @override
+  String get onbHaveAccountPrompt => 'Already have an account?';
+
+  @override
   String get onbWelcomeSignInAction => 'Sign in';
 
   @override
@@ -556,24 +549,11 @@ class AppL10nEn extends AppL10n {
   String get onbChooseOptionTitle => 'What would you like to do today?';
 
   @override
-  String get onbChooseOptionEyebrow => 'Get started with NotarioPH';
-
-  @override
   String get onbChooseOptionHeadline => 'Choose an option.';
 
   @override
   String get onbChooseOptionBody =>
       'Tell us what you need today so we can guide you to the right next step.';
-
-  @override
-  String onbChooseOptionPhase(int current, int total) {
-    return 'Step $current of $total';
-  }
-
-  @override
-  String onbChooseOptionPhaseSpoken(int current, int total) {
-    return 'Step $current of $total, getting started';
-  }
 
   @override
   String get onbIntentNotarizeDetail =>
@@ -4869,16 +4849,6 @@ class AppL10nEnXa extends AppL10nEn {
       '«Á šîmpļé 4-šţép přôçéšš ţô çômpļéţé ÿôûř ñôţářîžáţîôñ šéçûřéļÿ, ŵĥéřévéř ÿôû ářé îñ ţĥé Pĥîļîppîñéš. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
-  String onbHowItWorksPhase(int current, int total) {
-    return '«Šţép $current ôf $total ng ang»';
-  }
-
-  @override
-  String onbHowItWorksPhaseSpoken(int current, int total) {
-    return '«Šţép $current ôf $total, ğéţţîñğ šţářţéð ng ang mga»';
-  }
-
-  @override
   String get onbHowStepUploadLine => '«Çĥôôšé á PÐF, ĴPĞ ôř PÑĞ. ng ang mga»';
 
   @override
@@ -5337,6 +5307,9 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôû ářé ôffļîñé. Ÿôûř ŵôřķ îš šávéð. ng ang mga sa ay»';
 
   @override
+  String get onbHaveAccountPrompt => '«Áļřéáðÿ ĥávé áñ áççôûñţ? ng ang mga»';
+
+  @override
   String get onbWelcomeSignInAction => '«Šîğñ îñ ng»';
 
   @override
@@ -5388,25 +5361,11 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ŵĥáţ ŵôûļð ÿôû ļîķé ţô ðô ţôðáÿ? ng ang mga sa»';
 
   @override
-  String get onbChooseOptionEyebrow =>
-      '«Ğéţ šţářţéð ŵîţĥ ÑôţářîôPĤ ng ang mga»';
-
-  @override
   String get onbChooseOptionHeadline => '«Çĥôôšé áñ ôpţîôñ. ng ang»';
 
   @override
   String get onbChooseOptionBody =>
       '«Ţéļļ ûš ŵĥáţ ÿôû ñééð ţôðáÿ šô ŵé çáñ ğûîðé ÿôû ţô ţĥé řîğĥţ ñéxţ šţép. ng ang mga sa ay at ito para»';
-
-  @override
-  String onbChooseOptionPhase(int current, int total) {
-    return '«Šţép $current ôf $total ng ang»';
-  }
-
-  @override
-  String onbChooseOptionPhaseSpoken(int current, int total) {
-    return '«Šţép $current ôf $total, ğéţţîñğ šţářţéð ng ang mga»';
-  }
 
   @override
   String get onbIntentNotarizeDetail =>

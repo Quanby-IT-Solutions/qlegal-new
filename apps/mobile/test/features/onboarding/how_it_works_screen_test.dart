@@ -57,7 +57,8 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text('DIGITAL. SECURE. TRUSTED.'), findsOneWidget);
+      // The letter-spaced eyebrow belongs to Welcome alone (`NPH-OB-1` AC8).
+      expect(find.text('DIGITAL. SECURE. TRUSTED.'), findsNothing);
       expect(find.text('How online notarization works'), findsOneWidget);
       expect(
         find.text(
@@ -199,32 +200,17 @@ void main() {
     });
   });
 
-  group('ONB2-T03 — the progress indicator is graphic *and* text (SF-20)', () {
-    testWidgets('it draws the phase and announces which phase it is', (
+  group('ONB2-T03 — no step counter on an intro screen (NPH-OB-1 AC7)', () {
+    testWidgets('the count starts on Your name and never restarts', (
       WidgetTester tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(390, 1400));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final SemanticsHandle handle = tester.ensureSemantics();
+      // It read "Step 2 of 3" here and "Step 1 of 4" two screens later, which reads as
+      // going backwards. This screen asks nothing of the user, so it is not a step
+      // (Miguel, 2026-09-25).
       await tester.pumpWidget(screen());
       await tester.pump();
-
-      try {
-        final QStepDots dots = tester.widget<QStepDots>(find.byType(QStepDots));
-        expect(dots.currentStep, 2);
-        expect(dots.totalSteps, 3);
-        expect(find.text('STEP 2 OF 3'), findsOneWidget);
-
-        // **The drawn label counts a phase; the spoken one says so.** Onboarding is ten
-        // steps and this counts the first three, so a bare "step 2 of 3" would describe
-        // a journey that does not exist to the one user who cannot see the eyebrow.
-        expect(
-          find.bySemanticsLabel('Step 2 of 3, getting started'),
-          findsOneWidget,
-        );
-      } finally {
-        handle.dispose();
-      }
+      expect(find.byType(QStepDots), findsNothing);
+      expect(find.textContaining('STEP'), findsNothing);
     });
   });
 

@@ -4,7 +4,6 @@ import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -56,15 +55,9 @@ class ChooseOptionScreen extends StatelessWidget {
   /// The current choice, so returning to this screen shows what was picked (AC 3).
   final OnboardingIntent? selected;
 
-  /// The last screen of the getting-started phase. See [QStepDots] on why the header
-  /// counts three while the funnel counts ten.
-  static const int phaseStep = 3;
-  static const int phaseLength = 3;
-
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final QTypography typography = theme.extension<QTypography>()!;
     final AppL10n l10n = context.l10n;
 
     final List<(OnboardingIntent, String, String, String)> options =
@@ -110,161 +103,135 @@ class ChooseOptionScreen extends StatelessWidget {
         body: Column(
           children: <Widget>[
             Expanded(
-              child: SingleChildScrollView(
-                child: QReadableWidth(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          AppLayout.pageGutter,
-                          MediaQuery.paddingOf(context).top + AppSpacing.xxs,
-                          AppLayout.pageGutter,
-                          0,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            SizedBox(
-                              width: double.infinity,
-                              child: Wrap(
-                                alignment: WrapAlignment.spaceBetween,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                runSpacing: AppSpacing.xs,
-                                children: <Widget>[
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      QBackControl(
-                                        label: l10n.commonBack,
-                                        onPressed: onBack,
-                                        showLabel: false,
-                                      ),
-                                      const SizedBox(width: AppSpacing.xxs),
-                                      QBrandLockup(
-                                        height: AppSizing.brandLockupHeight,
-                                        semantics: QImageSemantics.informative(
-                                          l10n.appTitle,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  QStepDots(
-                                    currentStep: phaseStep,
-                                    totalSteps: phaseLength,
-                                    label: l10n.onbChooseOptionPhase(
-                                      phaseStep,
-                                      phaseLength,
-                                    ),
-                                    semanticLabel: l10n
-                                        .onbChooseOptionPhaseSpoken(
-                                          phaseStep,
-                                          phaseLength,
-                                        ),
-                                  ),
-                                ],
+              // Inside the safe area, so scrolled content stops below the clock
+              // (`NPH-OB-3` AC8).
+              child: SafeArea(
+                bottom: false,
+                child: SingleChildScrollView(
+                  child: QReadableWidth(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppLayout.pageGutter,
+                        AppSpacing.xxs,
+                        AppLayout.pageGutter,
+                        AppSpacing.md,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          // No step counter and no eyebrow (`NPH-OB-1` AC7, AC8): this
+                          // screen is a choice, not a step, and the count starts on Your name.
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              QBackControl(
+                                label: l10n.commonBack,
+                                onPressed: onBack,
+                                showLabel: false,
                               ),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            Text(
-                              l10n.onbChooseOptionEyebrow.toUpperCase(),
-                              style: typography.eyebrow.copyWith(
-                                color: theme.colorScheme.primary,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.xxs),
-                            Text(
-                              key: const Key('choose-option-title'),
-                              l10n.onbChooseOptionHeadline,
-                              style: theme.textTheme.headlineLarge,
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            Text(
-                              l10n.onbChooseOptionBody,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-
-                            // Each option is its own focusable node (AC 4), announced with
-                            // whether it is the current choice so a screen-reader user learns
-                            // what is selected without having to guess from a drawn ring.
-                            Semantics(
-                              container: true,
-                              label: l10n.onbChooseOptionListLabel,
-                              explicitChildNodes: true,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  for (final (
-                                        OnboardingIntent intent,
-                                        String icon,
-                                        String title,
-                                        String detail,
-                                      )
-                                      in options) ...<Widget>[
-                                    QJourneyRow(
-                                      key: intent == OnboardingIntent.explore
-                                          ? const Key(
-                                              'choose-option-last-content',
-                                            )
-                                          : null,
-                                      icon: icon,
-                                      title: title,
-                                      detail: detail,
-                                      selected: selected == intent,
-                                      onTap: () {
-                                        // Announced on selection: the screen no longer changes
-                                        // under the user, so nothing else confirms the tap
-                                        // landed (SF-30).
-                                        QSemantics.announce(
-                                          context,
-                                          l10n.onbIntentSelected(title),
-                                        );
-                                        onChoose(intent);
-                                      },
-                                    ),
-                                    const SizedBox(
-                                      height: AppSizing.minNeighbourSpacing,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            QButton.primary(
-                              key: const Key('choose-option-primary'),
-                              label: l10n.onbChooseOptionContinue,
-                              // SF-08: unavailable until there is something to continue with,
-                              // and it says so rather than sitting grey and silent.
-                              onPressed: selected == null ? null : onContinue,
-                              disabledReason: selected == null
-                                  ? l10n.onbChooseOptionNoChoiceYet
-                                  : null,
-                              icon: Icons.arrow_forward,
-                              iconAlignment: IconAlignment.end,
-                              analyticsAction: 'continue_from_choose_option',
-                            ),
-                            if (onSignIn != null) ...<Widget>[
-                              const SizedBox(height: AppSpacing.xs),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.primaryContainer,
-                                  borderRadius: AppRadius.controlAll,
-                                ),
-                                child: QButton.tertiary(
-                                  label: l10n.onbWelcomeSignInAction,
-                                  onPressed: onSignIn,
-                                  fullWidth: true,
-                                  analyticsAction: 'sign_in_from_choose_option',
+                              const SizedBox(width: AppSpacing.xxs),
+                              QBrandLockup(
+                                height: AppSizing.brandLockupHeight,
+                                semantics: QImageSemantics.informative(
+                                  l10n.appTitle,
                                 ),
                               ),
                             ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            key: const Key('choose-option-title'),
+                            l10n.onbChooseOptionHeadline,
+                            style: theme.textTheme.headlineLarge,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            l10n.onbChooseOptionBody,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+
+                          // Each option is its own focusable node (AC 4), announced with
+                          // whether it is the current choice so a screen-reader user learns
+                          // what is selected without having to guess from a drawn ring.
+                          Semantics(
+                            container: true,
+                            label: l10n.onbChooseOptionListLabel,
+                            explicitChildNodes: true,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                for (final (
+                                      OnboardingIntent intent,
+                                      String icon,
+                                      String title,
+                                      String detail,
+                                    )
+                                    in options) ...<Widget>[
+                                  QJourneyRow(
+                                    key: intent == OnboardingIntent.explore
+                                        ? const Key(
+                                            'choose-option-last-content',
+                                          )
+                                        : null,
+                                    icon: icon,
+                                    title: title,
+                                    detail: detail,
+                                    selected: selected == intent,
+                                    onTap: () {
+                                      // Announced on selection: the screen no longer changes
+                                      // under the user, so nothing else confirms the tap
+                                      // landed (SF-30).
+                                      QSemantics.announce(
+                                        context,
+                                        l10n.onbIntentSelected(title),
+                                      );
+                                      onChoose(intent);
+                                    },
+                                  ),
+                                  // 12dp apart, with 12 inside each card (`NPH-OB-2`
+                                  // AC4): at 8 apart and 4 inside, the four read as one
+                                  // block. AC4 asked for 16; at 16 the fourth choice
+                                  // drops below the fold on a 390x844 phone (ONB3-T06),
+                                  // and seeing every choice at once matters more here.
+                                  if (intent != OnboardingIntent.explore)
+                                    const SizedBox(height: AppSpacing.sm),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+                          QButton.primary(
+                            key: const Key('choose-option-primary'),
+                            label: l10n.onbChooseOptionContinue,
+                            // SF-08: unavailable until there is something to continue with,
+                            // and it says so rather than sitting grey and silent.
+                            onPressed: selected == null ? null : onContinue,
+                            disabledReason: selected == null
+                                ? l10n.onbChooseOptionNoChoiceYet
+                                : null,
+                            icon: Icons.arrow_forward,
+                            iconAlignment: IconAlignment.end,
+                            analyticsAction: 'continue_from_choose_option',
+                          ),
+                          if (onSignIn != null) ...<Widget>[
+                            const SizedBox(height: AppSpacing.xs),
+                            Center(
+                              child: QPromptLine(
+                                key: const Key('choose-option-sign-in'),
+                                prompt: l10n.onbHaveAccountPrompt,
+                                actionLabel: l10n.onbWelcomeSignInAction,
+                                onPressed: onSignIn!,
+                                analyticsAction: 'sign_in_from_choose_option',
+                              ),
+                            ),
                           ],
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),

@@ -198,18 +198,6 @@ abstract class AppL10n {
   /// **'A simple 4-step process to complete your notarization securely, wherever you are in the Philippines.'**
   String get onbHowItWorksBody;
 
-  /// Annex A screen 2 — the header step indicator's drawn label. Counts the getting-started phase, not the whole ten-step flow; onbHowItWorksPhaseSpoken is what says so out loud.
-  ///
-  /// In en, this message translates to:
-  /// **'Step {current} of {total}'**
-  String onbHowItWorksPhase(int current, int total);
-
-  /// Annex A screen 2 — what the header indicator announces. Names the phase, because a bare 'step 2 of 3' would describe a three-screen journey that does not exist: onboarding is ten steps and this counts the first three.
-  ///
-  /// In en, this message translates to:
-  /// **'Step {current} of {total}, getting started'**
-  String onbHowItWorksPhaseSpoken(int current, int total);
-
   /// Annex A screen 2 — step 1 detail.
   ///
   /// In en, this message translates to:
@@ -978,6 +966,12 @@ abstract class AppL10n {
   /// **'You are offline. Your work is saved.'**
   String get shellOfflineIndicatorSemantics;
 
+  /// NPH-OB-1 AC6 — precedes the Sign in link under the main action on every onboarding step after Welcome, replacing the second full-width Sign in button.
+  ///
+  /// In en, this message translates to:
+  /// **'Already have an account?'**
+  String get onbHaveAccountPrompt;
+
   /// ONB-1 — the subordinate sign-in action. Rendered as a tertiary control at full touch-target size (SF-10), so it is subordinate in weight without being harder to hit.
   ///
   /// In en, this message translates to:
@@ -1074,12 +1068,6 @@ abstract class AppL10n {
   /// **'What would you like to do today?'**
   String get onbChooseOptionTitle;
 
-  /// Annex A screen 3 — the phase line above the headline. Stored in sentence case and rendered in capitals by the screen.
-  ///
-  /// In en, this message translates to:
-  /// **'Get started with NotarioPH'**
-  String get onbChooseOptionEyebrow;
-
   /// Annex A screen 3 — the headline.
   ///
   /// In en, this message translates to:
@@ -1091,18 +1079,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Tell us what you need today so we can guide you to the right next step.'**
   String get onbChooseOptionBody;
-
-  /// Annex A screen 3 — the header step indicator's drawn label. Counts the getting-started phase, not the whole ten-step flow.
-  ///
-  /// In en, this message translates to:
-  /// **'Step {current} of {total}'**
-  String onbChooseOptionPhase(int current, int total);
-
-  /// Annex A screen 3 — what the header indicator announces. Names the phase, because a bare count would describe a three-screen journey that does not exist.
-  ///
-  /// In en, this message translates to:
-  /// **'Step {current} of {total}, getting started'**
-  String onbChooseOptionPhaseSpoken(int current, int total);
 
   /// Annex A screen 3 — what the notarize choice does.
   ///

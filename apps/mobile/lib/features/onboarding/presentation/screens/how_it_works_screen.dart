@@ -4,7 +4,6 @@ import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -47,20 +46,9 @@ class HowItWorksScreen extends StatelessWidget {
 
   final VoidCallback? onSignIn;
 
-  /// How many screens the getting-started phase is, and where this one sits in it.
-  ///
-  /// **Three, not ten.** The references count within short named phases rather than across
-  /// the whole flow, and this is the second of Welcome → How it works → Choose an option.
-  /// The funnel still records step 2 of 10 below: they are two true statements about
-  /// different things, and only the spoken label has to disambiguate them for a user who
-  /// cannot see the eyebrow naming the phase.
-  static const int phaseStep = 2;
-  static const int phaseLength = 3;
-
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final QTypography typography = theme.extension<QTypography>()!;
     final AppL10n l10n = context.l10n;
 
     return QAnalyticsStep(
@@ -77,129 +65,91 @@ class HowItWorksScreen extends StatelessWidget {
         body: Column(
           children: <Widget>[
             Expanded(
-              child: SingleChildScrollView(
-                child: QReadableWidth(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          AppLayout.pageGutter,
-                          MediaQuery.paddingOf(context).top + AppSpacing.xxs,
-                          AppLayout.pageGutter,
-                          0,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            // **A `Wrap`, not a `Row`.** Identity on the left and position on
-                            // the right is the reference's header, and it fits at every size
-                            // this app ships at — but not at 200% font scale, where the
-                            // indicator's label alone is wider than the two together. Wrapping
-                            // puts the indicator on its own line instead of overflowing, which
-                            // is the difference between a header that bends and one that breaks.
-                            // **The row has to be told to fill the width.** A `Wrap` inside a
-                            // start-aligned `Column` gets loose constraints and shrinks to its
-                            // children, so `spaceBetween` had no free space to distribute: the
-                            // lockup and the indicator ended up touching, with the gap they
-                            // should have been holding left over on the right instead.
-                            SizedBox(
-                              width: double.infinity,
-                              child: Wrap(
-                                alignment: WrapAlignment.spaceBetween,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                runSpacing: AppSpacing.xs,
-                                children: <Widget>[
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      // Arrow only, as the references draw it. The label is still
-                                      // announced — `showLabel` governs the ink, not the
-                                      // semantics.
-                                      QBackControl(
-                                        label: l10n.commonBack,
-                                        onPressed: onBack,
-                                        showLabel: false,
-                                      ),
-                                      const SizedBox(width: AppSpacing.xxs),
-                                      QBrandLockup(
-                                        height: AppSizing.brandLockupHeight,
-                                        semantics: QImageSemantics.informative(
-                                          l10n.appTitle,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  QStepDots(
-                                    currentStep: phaseStep,
-                                    totalSteps: phaseLength,
-                                    label: l10n.onbHowItWorksPhase(
-                                      phaseStep,
-                                      phaseLength,
-                                    ),
-                                    semanticLabel: l10n
-                                        .onbHowItWorksPhaseSpoken(
-                                          phaseStep,
-                                          phaseLength,
-                                        ),
-                                  ),
-                                ],
+              // **The scroll view sits inside the safe area** (`NPH-OB-3` AC8). With the
+              // inset as padding inside it, scrolled content slid under the clock.
+              child: SafeArea(
+                bottom: false,
+                child: SingleChildScrollView(
+                  child: QReadableWidth(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppLayout.pageGutter,
+                        AppSpacing.xxs,
+                        AppLayout.pageGutter,
+                        AppSpacing.md,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          // **No step counter here** (`NPH-OB-1` AC7, Miguel 2026-09-25).
+                          // This screen asks nothing of the user, so it is not a step; the
+                          // count starts at "Step 1 of 4" on Your name and never restarts.
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              // Arrow only, as the references draw it. The label is still
+                              // announced: `showLabel` governs the ink, not the semantics.
+                              QBackControl(
+                                label: l10n.commonBack,
+                                onPressed: onBack,
+                                showLabel: false,
                               ),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            Text(
-                              l10n.brandEyebrowTrusted.toUpperCase(),
-                              style: typography.eyebrow.copyWith(
-                                color: theme.colorScheme.primary,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.xxs),
-                            Text(
-                              key: const Key('how-it-works-title'),
-                              l10n.onbHowItWorksHeadline,
-                              // A step below screen 1's display setting, because this headline
-                              // is four words longer. At 40 pt it broke across three lines and
-                              // the reference sets it in two — matching the block the reference
-                              // draws matters more here than matching its point size.
-                              style: theme.textTheme.headlineLarge,
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            Text(
-                              l10n.onbHowItWorksBody,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            _Steps(key: const Key('how-it-works-last-content')),
-                            const SizedBox(height: AppSpacing.md),
-                            QButton.primary(
-                              key: const Key('how-it-works-primary'),
-                              label: l10n.onbHowItWorksContinue,
-                              onPressed: onContinue,
-                              icon: Icons.arrow_forward,
-                              iconAlignment: IconAlignment.end,
-                              analyticsAction: 'continue_from_how_it_works',
-                            ),
-                            if (onSignIn != null) ...<Widget>[
-                              const SizedBox(height: AppSpacing.xs),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.primaryContainer,
-                                  borderRadius: AppRadius.controlAll,
-                                ),
-                                child: QButton.tertiary(
-                                  label: l10n.onbWelcomeSignInAction,
-                                  onPressed: onSignIn,
-                                  fullWidth: true,
-                                  analyticsAction: 'sign_in_from_how_it_works',
+                              const SizedBox(width: AppSpacing.xxs),
+                              QBrandLockup(
+                                height: AppSizing.brandLockupHeight,
+                                semantics: QImageSemantics.informative(
+                                  l10n.appTitle,
                                 ),
                               ),
                             ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          // The letter-spaced eyebrow belongs to Welcome alone
+                          // (`NPH-OB-1` AC8): repeated on every screen it stopped reading
+                          // as a headline and started reading as noise.
+                          Text(
+                            key: const Key('how-it-works-title'),
+                            l10n.onbHowItWorksHeadline,
+                            // A step below screen 1's display setting, because this headline
+                            // is four words longer. At 40 pt it broke across three lines and
+                            // the reference sets it in two.
+                            style: theme.textTheme.headlineLarge,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            l10n.onbHowItWorksBody,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+                          _Steps(key: const Key('how-it-works-last-content')),
+                          const SizedBox(height: AppSpacing.xl),
+                          QButton.primary(
+                            key: const Key('how-it-works-primary'),
+                            label: l10n.onbHowItWorksContinue,
+                            onPressed: onContinue,
+                            icon: Icons.arrow_forward,
+                            iconAlignment: IconAlignment.end,
+                            analyticsAction: 'continue_from_how_it_works',
+                          ),
+                          if (onSignIn != null) ...<Widget>[
+                            const SizedBox(height: AppSpacing.xs),
+                            // The big Sign in button lives on Welcome alone (`NPH-OB-1`
+                            // AC6); here it is one quiet line under the one main action.
+                            Center(
+                              child: QPromptLine(
+                                key: const Key('how-it-works-sign-in'),
+                                prompt: l10n.onbHaveAccountPrompt,
+                                actionLabel: l10n.onbWelcomeSignInAction,
+                                onPressed: onSignIn!,
+                                analyticsAction: 'sign_in_from_how_it_works',
+                              ),
+                            ),
                           ],
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -243,10 +193,12 @@ class _Steps extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           for (int i = 0; i < steps.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(height: AppSpacing.xs),
+            if (i > 0) const SizedBox(height: AppSpacing.md),
+            // **One marker per row: the icon** (`NPH-OB-1` AC5). A number disc beside an
+            // icon tile was two symbols saying one thing; the order already says which
+            // step comes first, and the list is announced as the four steps.
             QJourneyRow(
               icon: steps[i].$1,
-              number: i + 1,
               title: steps[i].$2,
               detail: steps[i].$3,
             ),
