@@ -383,7 +383,7 @@ class RequestDraft {
         documentId: decoded['documentId'] as String?,
         documentTitle: decoded['documentTitle'] as String?,
         documentMimeType: decoded['documentMimeType'] as String?,
-            mode: SessionMode.fromWire(decoded['mode'] as String?),
+        mode: SessionMode.fromWire(decoded['mode'] as String?),
         notaryId: decoded['notaryId'] as String?,
         notaryName: decoded['notaryName'] as String?,
         signers: <AdditionalSigner>[

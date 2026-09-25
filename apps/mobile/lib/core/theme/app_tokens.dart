@@ -167,9 +167,6 @@ class AppSizing {
   /// framing guide on the ID capture step, where the picture is the instruction.
   static const double illustrationLg = 180;
 
-  /// Compact dashboard campaign media from reference-board screen 4.
-  static const double campaignStripHeight = 136;
-
   /// Height of the progress bar.
   static const double progressBarHeight = 6;
 

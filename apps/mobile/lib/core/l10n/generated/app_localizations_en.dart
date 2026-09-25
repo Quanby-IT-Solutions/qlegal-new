@@ -37,17 +37,11 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get campaignAnywhereInPh => 'Anywhere in the Philippines';
-
-  @override
-  String get campaignFromSiargao => 'From Siargao. Notarized.';
-
-  @override
-  String get onbWelcomeHeadline => 'Let\'s make notarization simple.';
+  String get onbWelcomeHeadline => 'Get Your Document Notarized Online.';
 
   @override
   String get onbWelcomeBody =>
-      'Complete important transactions online with clear guidance and a commissioned notary.';
+      'Connect with a Supreme Court–accredited Electronic Notary Public (ENP) through secure online or in-person electronic notarization, anywhere in the Philippines.';
 
   @override
   String get onbStepUploadTitle => 'Upload your document';
@@ -1308,9 +1302,6 @@ class AppL10nEn extends AppL10n {
   String get signInAction => 'Sign in';
 
   @override
-  String get authEyebrow => 'Anywhere in the Philippines';
-
-  @override
   String get signInForgotPassword => 'Forgot password?';
 
   @override
@@ -1510,9 +1501,6 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get homeDocumentsSeeAll => 'View all';
-
-  @override
-  String get homeHeroEyebrow => 'Same Nadine. A bigger tomorrow.';
 
   @override
   String get homePrimaryBody =>
@@ -4736,6 +4724,67 @@ class AppL10nEn extends AppL10n {
   @override
   String get vidLobbyEndedBody =>
       'Your notary already finished this session. If your document is still being prepared, you\'ll find it in Documents once it\'s ready.';
+
+  @override
+  String get brandEyebrowTrusted => 'Digital. Secure. Trusted.';
+
+  @override
+  String get onbWelcomeHeadlineAccent => 'Online';
+
+  @override
+  String get brandScriptAccessible => '24/7 Accessible.';
+
+  @override
+  String get brandScriptMinutes => 'Done in Minutes.';
+
+  @override
+  String get trustCourtTitle => 'Supreme Court-accredited ENP';
+
+  @override
+  String get trustCourtBody => 'Compliant electronic notarization';
+
+  @override
+  String get trustVerifiedTitle => 'Verified ENPs';
+
+  @override
+  String get trustVerifiedBody => 'Licensed and commissioned';
+
+  @override
+  String get trustIdentityTitle => 'Secure identity verification';
+
+  @override
+  String get trustIdentityBody => 'Your identity, our priority';
+
+  @override
+  String get trustRecordsTitle => 'Digital records and verification';
+
+  @override
+  String get trustRecordsBody => 'Tamper-evident and secure';
+
+  @override
+  String get orbitChipCompliant => 'Compliant';
+
+  @override
+  String get orbitChipESign => 'E-sign';
+
+  @override
+  String get orbitChipWorkflows => 'Workflows';
+
+  @override
+  String get orbitChipRegistry => 'Registry';
+
+  @override
+  String get orbitChipSessions => 'Sessions';
+
+  @override
+  String get sealSupremeCourtLabel =>
+      'Seal of the Supreme Court of the Philippines';
+
+  @override
+  String get sealEnsLabel => 'Supreme Court Electronic Notary Services seal';
+
+  @override
+  String get authEyebrow => 'Anywhere in the Philippines';
 }
 
 /// The translations for English (`en_XA`).
@@ -4771,18 +4820,12 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get campaignAnywhereInPh => '«Áñÿŵĥéřé îñ ţĥé Pĥîļîppîñéš ng ang mga»';
-
-  @override
-  String get campaignFromSiargao => '«Fřôm Šîářğáô. Ñôţářîžéð. ng ang mga»';
-
-  @override
   String get onbWelcomeHeadline =>
-      '«Ļéţ\'š máķé ñôţářîžáţîôñ šîmpļé. ng ang mga sa»';
+      '«Ğéţ Ÿôûř Ðôçûméñţ Ñôţářîžéð Ôñļîñé. ng ang mga sa»';
 
   @override
   String get onbWelcomeBody =>
-      '«Çômpļéţé împôřţáñţ ţřáñšáçţîôñš ôñļîñé ŵîţĥ çļéář ğûîðáñçé áñð á çômmîššîôñéð ñôţářÿ. ng ang mga sa ay at ito para ng ang»';
+      '«Çôññéçţ ŵîţĥ á Šûpřémé Çôûřţ–áççřéðîţéð Éļéçţřôñîç Ñôţářÿ Pûbļîç (ÉÑP) ţĥřôûğĥ šéçûřé ôñļîñé ôř îñ-péřšôñ éļéçţřôñîç ñôţářîžáţîôñ, áñÿŵĥéřé îñ ţĥé Pĥîļîppîñéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get onbStepUploadTitle => '«Ûpļôáð ÿôûř ðôçûméñţ ng ang mga»';
@@ -6100,9 +6143,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get signInAction => '«Šîğñ îñ ng»';
 
   @override
-  String get authEyebrow => '«Áñÿŵĥéřé îñ ţĥé Pĥîļîppîñéš ng ang mga»';
-
-  @override
   String get signInForgotPassword => '«Fôřğôţ páššŵôřð? ng ang»';
 
   @override
@@ -6308,10 +6348,6 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get homeDocumentsSeeAll => '«Vîéŵ áļļ ng ang»';
-
-  @override
-  String get homeHeroEyebrow =>
-      '«Šámé Ñáðîñé. Á bîğğéř ţômôřřôŵ. ng ang mga sa»';
 
   @override
   String get homePrimaryBody =>
@@ -9625,4 +9661,69 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidLobbyEndedBody =>
       '«Ÿôûř ñôţářÿ áļřéáðÿ fîñîšĥéð ţĥîš šéššîôñ. Îf ÿôûř ðôçûméñţ îš šţîļļ béîñğ přépářéð, ÿôû\'ļļ fîñð îţ îñ Ðôçûméñţš ôñçé îţ\'š řéáðÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get brandEyebrowTrusted => '«Ðîğîţáļ. Šéçûřé. Ţřûšţéð. ng ang mga»';
+
+  @override
+  String get onbWelcomeHeadlineAccent => '«Ôñļîñé ng»';
+
+  @override
+  String get brandScriptAccessible => '«24/7 Áççéššîbļé. ng ang»';
+
+  @override
+  String get brandScriptMinutes => '«Ðôñé îñ Mîñûţéš. ng ang»';
+
+  @override
+  String get trustCourtTitle => '«Šûpřémé Çôûřţ-áççřéðîţéð ÉÑP ng ang mga sa»';
+
+  @override
+  String get trustCourtBody =>
+      '«Çômpļîáñţ éļéçţřôñîç ñôţářîžáţîôñ ng ang mga sa»';
+
+  @override
+  String get trustVerifiedTitle => '«Véřîfîéð ÉÑPš ng ang»';
+
+  @override
+  String get trustVerifiedBody => '«Ļîçéñšéð áñð çômmîššîôñéð ng ang mga»';
+
+  @override
+  String get trustIdentityTitle =>
+      '«Šéçûřé îðéñţîţÿ véřîfîçáţîôñ ng ang mga sa»';
+
+  @override
+  String get trustIdentityBody => '«Ÿôûř îðéñţîţÿ, ôûř přîôřîţÿ ng ang mga»';
+
+  @override
+  String get trustRecordsTitle =>
+      '«Ðîğîţáļ řéçôřðš áñð véřîfîçáţîôñ ng ang mga sa»';
+
+  @override
+  String get trustRecordsBody => '«Ţámpéř-évîðéñţ áñð šéçûřé ng ang mga»';
+
+  @override
+  String get orbitChipCompliant => '«Çômpļîáñţ ng ang»';
+
+  @override
+  String get orbitChipESign => '«É-šîğñ ng»';
+
+  @override
+  String get orbitChipWorkflows => '«Ŵôřķfļôŵš ng ang»';
+
+  @override
+  String get orbitChipRegistry => '«Řéğîšţřÿ ng ang»';
+
+  @override
+  String get orbitChipSessions => '«Šéššîôñš ng ang»';
+
+  @override
+  String get sealSupremeCourtLabel =>
+      '«Šéáļ ôf ţĥé Šûpřémé Çôûřţ ôf ţĥé Pĥîļîppîñéš ng ang mga sa ay at»';
+
+  @override
+  String get sealEnsLabel =>
+      '«Šûpřémé Çôûřţ Éļéçţřôñîç Ñôţářÿ Šéřvîçéš šéáļ ng ang mga sa ay at»';
+
+  @override
+  String get authEyebrow => '«Áñÿŵĥéřé îñ ţĥé Pĥîļîppîñéš ng ang mga»';
 }

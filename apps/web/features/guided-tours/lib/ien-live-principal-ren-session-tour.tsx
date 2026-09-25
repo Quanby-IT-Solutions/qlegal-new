@@ -1,5 +1,6 @@
 import type { Tour } from "nextstepjs"
 
+import { PRESIGNED_ENB_SIGN_BUTTON_LABEL } from "@/features/appointments/lib/labels"
 import { REN_LIVE_PRINCIPAL_SESSION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 
@@ -22,7 +23,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 			icon: tourIcon.calendar,
 			title: "Go to Appointments",
 			content:
-				"Your confirmed remote booking shows here in Book Appointment. Open the Appointments tab to reach the scheduled session.",
+				"Your confirmed remote booking shows here in Upload. Open the Appointments tab to reach the scheduled session.",
 			selector: `#${tourAnchors.renPrincipalGoToAppts}`,
 			side: "bottom",
 		},
@@ -74,7 +75,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 		{
 			...pageStepOptions,
 			icon: tourIcon.book,
-			title: "Sign notarial book",
+			title: PRESIGNED_ENB_SIGN_BUTTON_LABEL,
 			content:
 				"Rule §4 requires each principal to sign the Electronic Notarial Book (ENB) entry. Open it from the session header.",
 			selector: `#${tourAnchors.renPrincipalSignBookBtn}`,

@@ -7,17 +7,33 @@ import { toast } from "sonner"
 
 import { IEN_ATTESTATION_ROLE_LABELS, type EnbAccessRequest } from "@repo/contracts"
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
+import { Label } from "@/core/components/ui/label"
+import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
+	registryNotarizedPdfFetchOptions,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { env } from "@/env"
 
-import { useRegistryRefreshNotarizedDocumentMutation } from "../api/registry.hooks"
+import {
+	useRegistryRefreshNotarizedDocumentMutation,
+	useVoidRegistryActMutation,
+} from "../api/registry.hooks"
 import {
 	displayDocNo,
 	displayEntryNumber,
@@ -27,6 +43,10 @@ import {
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
 import { EnbSignaturePreview } from "./enb-signature-preview"
 import { ProtestProceedingsForm } from "./protest-proceedings-form"
+import {
+	RegistryStorageStatusBadge,
+	RegistryUpgradeStorageButton,
+} from "./registry-storage-controls"
 
 function formatRegistryDateTime(iso: string): string {
 	const date = new Date(iso)
@@ -123,12 +143,20 @@ export function RegistryExpandPanel({
 	variant?: "inline" | "dialog"
 }) {
 	const refreshNotarizedDocument = useRegistryRefreshNotarizedDocumentMutation()
+	const voidActMutation = useVoidRegistryActMutation()
 	const [documentCode, setDocumentCode] = useState<string | null>(act.documentCode)
 	const [openingPdf, setOpeningPdf] = useState(false)
+	const [voidConfirmOpen, setVoidConfirmOpen] = useState(false)
+	const [voidReason, setVoidReason] = useState("")
 
 	useEffect(() => {
 		setDocumentCode(act.documentCode)
 	}, [act.id, act.documentCode])
+
+	useEffect(() => {
+		if (!voidConfirmOpen) return
+		setVoidReason(act.voidRequestReason?.trim() || act.voidReason?.trim() || "")
+	}, [voidConfirmOpen, act.voidRequestReason, act.voidReason])
 
 	const scActLabel = scNotarialActLabel(act.actType)
 	const scMode = scNotarizationMode(act.sessionMode)
@@ -146,6 +174,12 @@ export function RegistryExpandPanel({
 	})()
 	const hasEnbSignatures = act.principalEnbSignatures.length > 0
 	const hasIenAttestations = act.ienNotarialAttestations.length > 0
+	const isVoid = act.completionStatus === "void"
+	const hasPendingVoidRequest = Boolean(
+		!isVoid && act.voidRequestReason?.trim() && act.voidRequestedAt
+	)
+	const trimmedVoidReason = voidReason.trim()
+	const canConfirmVoid = trimmedVoidReason.length > 0 && !voidActMutation.isPending
 
 	const meetingDocId = act.documentFileObjectId?.trim() || ""
 	const canProxyNotarizedPdf = Boolean(meetingDocId)
@@ -154,6 +188,17 @@ export function RegistryExpandPanel({
 	const viewHref = `${apiBase}/v1/registry/acts/${act.id}/notarized-pdf`
 	const downloadHref = `${viewHref}?download=1`
 	const downloadName = notarizedPdfDownloadFilename(act)
+
+	const handleVoidAct = async () => {
+		if (isVoid || !canConfirmVoid) return
+		try {
+			await voidActMutation.mutateAsync({ actId: act.id, reason: trimmedVoidReason })
+			setVoidConfirmOpen(false)
+			toast.success("Entry marked as void")
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not void this entry")
+		}
+	}
 
 	const loadVerificationCode = async () => {
 		if (documentCode?.trim()) {
@@ -178,7 +223,7 @@ export function RegistryExpandPanel({
 		if (canProxyNotarizedPdf) {
 			setOpeningPdf(true)
 			try {
-				await viewNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
+				await viewNotarizedPdfFromApiUrl(viewHref, registryNotarizedPdfFetchOptions)
 			} catch (e) {
 				const message = notarizedPdfOpenErrorMessage(e)
 				if (message) toast.error(message)
@@ -196,7 +241,11 @@ export function RegistryExpandPanel({
 		if (canProxyNotarizedPdf) {
 			setOpeningPdf(true)
 			try {
-				await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName, { bypassCache: true })
+				await downloadNotarizedPdfFromApiUrl(
+					downloadHref,
+					downloadName,
+					registryNotarizedPdfFetchOptions
+				)
 			} catch (e) {
 				const message = notarizedPdfOpenErrorMessage(e)
 				if (message) toast.error(message)
@@ -247,6 +296,17 @@ export function RegistryExpandPanel({
 								Incomplete
 							</Badge>
 						) : null}
+						{isVoid ? (
+							<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
+								Void
+							</Badge>
+						) : null}
+						{hasPendingVoidRequest ? (
+							<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
+								Void request
+							</Badge>
+						) : null}
+						<RegistryStorageStatusBadge act={act} />
 					</div>
 					<h3 className="text-base leading-snug font-semibold wrap-break-word">
 						{act.documentTitle}
@@ -267,6 +327,17 @@ export function RegistryExpandPanel({
 							Incomplete
 						</Badge>
 					) : null}
+					{isVoid ? (
+						<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
+							Void
+						</Badge>
+					) : null}
+					{hasPendingVoidRequest ? (
+						<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
+							Void request
+						</Badge>
+					) : null}
+					<RegistryStorageStatusBadge act={act} />
 				</div>
 			)}
 
@@ -284,6 +355,100 @@ export function RegistryExpandPanel({
 					) : null}
 				</div>
 			) : null}
+
+			{hasPendingVoidRequest ? (
+				<div className="border-destructive/30 bg-destructive/5 rounded-lg border p-4 text-sm">
+					<p className="font-medium">Client void request</p>
+					<p className="mt-1">
+						<span className="font-medium">Reason:</span> {act.voidRequestReason}
+					</p>
+					{act.voidRequestedAt ? (
+						<p className="text-muted-foreground mt-1 text-xs">
+							Requested {formatRegistryDateTime(act.voidRequestedAt)}
+						</p>
+					) : null}
+				</div>
+			) : null}
+
+			{isVoid ? (
+				<div className="border-destructive/30 bg-destructive/5 rounded-lg border p-4 text-sm">
+					<p className="font-medium">This notarial book entry is void.</p>
+					{act.voidReason ? (
+						<p className="mt-1">
+							<span className="font-medium">Reason:</span> {act.voidReason}
+						</p>
+					) : null}
+					{act.voidRequestReason && act.voidRequestReason !== act.voidReason ? (
+						<p className="text-muted-foreground mt-1 text-xs">
+							Client request: {act.voidRequestReason}
+						</p>
+					) : null}
+				</div>
+			) : (
+				<div className="flex flex-wrap gap-2">
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						className="border-destructive/40 text-destructive hover:bg-destructive/10"
+						disabled={voidActMutation.isPending}
+						onClick={() => setVoidConfirmOpen(true)}
+					>
+						{hasPendingVoidRequest ? "Review & mark void" : "Mark as void"}
+					</Button>
+					<AlertDialog
+						open={voidConfirmOpen}
+						onOpenChange={open => {
+							setVoidConfirmOpen(open)
+							if (!open) setVoidReason("")
+						}}
+					>
+						<AlertDialogContent size="sm">
+							<AlertDialogHeader>
+								<AlertDialogTitle>Mark this entry as void?</AlertDialogTitle>
+								<AlertDialogDescription>
+									This marks the notarial book entry as Void. Enter the void reason
+									{hasPendingVoidRequest ? " (use the same reason the client provided)." : "."} You
+									cannot undo this from the book list.
+								</AlertDialogDescription>
+							</AlertDialogHeader>
+							{hasPendingVoidRequest ? (
+								<div className="bg-muted/40 rounded-md border px-3 py-2 text-sm">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Client reason
+									</p>
+									<p className="mt-1">{act.voidRequestReason}</p>
+								</div>
+							) : null}
+							<div className="space-y-2">
+								<Label htmlFor={`void-reason-${act.id}`}>Void reason</Label>
+								<Textarea
+									id={`void-reason-${act.id}`}
+									value={voidReason}
+									onChange={e => setVoidReason(e.target.value)}
+									placeholder="Enter the void reason…"
+									rows={3}
+									maxLength={2000}
+									disabled={voidActMutation.isPending}
+								/>
+							</div>
+							<AlertDialogFooter>
+								<AlertDialogCancel disabled={voidActMutation.isPending}>Cancel</AlertDialogCancel>
+								<AlertDialogAction
+									variant="destructive"
+									disabled={!canConfirmVoid}
+									onClick={event => {
+										event.preventDefault()
+										void handleVoidAct()
+									}}
+								>
+									{voidActMutation.isPending ? "Voiding…" : "Mark as void"}
+								</AlertDialogAction>
+							</AlertDialogFooter>
+						</AlertDialogContent>
+					</AlertDialog>
+				</div>
+			)}
 
 			{act.actType === "protest" ? <ProtestProceedingsForm registryActId={act.id} /> : null}
 
@@ -451,27 +616,31 @@ export function RegistryExpandPanel({
 						{documentCode ? "Copy verification code" : "Load verification code"}
 					</Button>
 					{canOpenPdf ? (
-						<>
-							<Button
-								type="button"
-								size="sm"
-								variant="outline"
-								disabled={openingPdf}
-								onClick={() => void handleViewPdf()}
-							>
-								{openingPdf ? "Loading…" : "View"}
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								variant="outline"
-								disabled={openingPdf}
-								onClick={() => void handleDownloadPdf()}
-							>
-								<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" />
-								Download
-							</Button>
-						</>
+						act.storageStatus === "expired" ? (
+							<RegistryUpgradeStorageButton actId={act.id} />
+						) : (
+							<>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={openingPdf}
+									onClick={() => void handleViewPdf()}
+								>
+									{openingPdf ? "Loading…" : "View"}
+								</Button>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={openingPdf}
+									onClick={() => void handleDownloadPdf()}
+								>
+									<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" />
+									Download
+								</Button>
+							</>
+						)
 					) : null}
 					{documentCode ? (
 						<Button

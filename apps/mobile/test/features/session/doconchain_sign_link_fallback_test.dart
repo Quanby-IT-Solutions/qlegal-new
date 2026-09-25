@@ -46,9 +46,13 @@ class _Router implements HttpClientAdapter {
         );
       }
     }
-    return ResponseBody.fromString('{}', 200, headers: <String, List<String>>{
-      Headers.contentTypeHeader: <String>[Headers.jsonContentType],
-    });
+    return ResponseBody.fromString(
+      '{}',
+      200,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+      },
+    );
   }
 }
 
@@ -57,18 +61,24 @@ Future<String> _open(_Router router) => HttpIenSigningClient(
 ).openSigningLink(meetingId: 'm1', documentId: 'd1', email: 'a@b.test');
 
 void main() {
-  test('initiate answering with a link is used directly, with no second call', () async {
-    final _Router router = _Router(<String, String>{
-      'initiate-signing': jsonEncode(<String, Object?>{
-        'projectUuid': 'p1',
-        'link': signUrl,
-        'kind': 'sign',
-      }),
-    });
+  test(
+    'initiate answering with a link is used directly, with no second call',
+    () async {
+      final _Router router = _Router(<String, String>{
+        'initiate-signing': jsonEncode(<String, Object?>{
+          'projectUuid': 'p1',
+          'link': signUrl,
+          'kind': 'sign',
+        }),
+      });
 
-    expect(await _open(router), signUrl);
-    expect(router.paths.where((String p) => p.contains('sign-link')), isEmpty);
-  });
+      expect(await _open(router), signUrl);
+      expect(
+        router.paths.where((String p) => p.contains('sign-link')),
+        isEmpty,
+      );
+    },
+  );
 
   test('a link inside a data envelope is read rather than refused', () async {
     final _Router router = _Router(<String, String>{
@@ -104,7 +114,11 @@ void main() {
     await expectLater(
       _open(router),
       throwsA(
-        isA<QFailure>().having((QFailure f) => f.kind, 'kind', FailureKind.conflict),
+        isA<QFailure>().having(
+          (QFailure f) => f.kind,
+          'kind',
+          FailureKind.conflict,
+        ),
       ),
     );
   });
@@ -115,7 +129,11 @@ void main() {
     await expectLater(
       _open(router),
       throwsA(
-        isA<QFailure>().having((QFailure f) => f.kind, 'kind', FailureKind.server),
+        isA<QFailure>().having(
+          (QFailure f) => f.kind,
+          'kind',
+          FailureKind.server,
+        ),
       ),
     );
   });

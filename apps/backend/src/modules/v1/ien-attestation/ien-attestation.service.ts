@@ -35,11 +35,17 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { publicAppUrl } from "@/config/env.config"
+import { env, publicAppUrl } from "@/config/env.config"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
+import {
+	findSignerSlotScheduledAt,
+	formatSignerScheduleNotOpenMessage,
+	isSignerScheduleWindowOpen,
+} from "@/modules/v1/sessions/lib/signer-schedule-window"
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import {
 	hasCapturedInPersonPresence,
+	hasFreshEnpPresenceAnchor,
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
 
@@ -525,6 +531,22 @@ export class IenAttestationService {
 			})
 		}
 
+		const scheduleIso = findSignerSlotScheduledAt({
+			slots: apt.sessionSignerSlots,
+			role,
+		})
+		const scheduledAt = scheduleIso ? new Date(scheduleIso) : apt.scheduledAt
+		if (
+			!isSignerScheduleWindowOpen({
+				scheduledAt,
+				leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+			})
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: formatSignerScheduleNotOpenMessage(scheduledAt),
+			})
+		}
+
 		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
 		await this.assertTemplatesReadyForAppointmentDocument(ctx, appointmentId, documentFileId)
@@ -543,14 +565,15 @@ export class IenAttestationService {
 
 		if (role === "enp") {
 			if (project.signingMode !== "pre_signed") {
-				await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
+				await this.assertNonNotarySignersComplete(appointmentId, documentFileId, apt.enpUserId)
 			}
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
 			const priorPresence = await hasCapturedInPersonPresence(ctx.userId, appointmentId)
-			if (!gateOpen && !priorPresence) {
+			const freshAnchor = await hasFreshEnpPresenceAnchor(appointmentId)
+			if (!gateOpen && !priorPresence && !freshAnchor) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"Complete your in-person presence check (liveness + location) before opening the document to sign.",
+						"Complete your in-person presence check near the ENP before opening the document to sign.",
 				})
 			}
 		} else {
@@ -563,7 +586,7 @@ export class IenAttestationService {
 			if (!gateOpen) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"Complete your in-person presence check (liveness + location) before opening the document to sign.",
+						"Complete your in-person presence check near the ENP before opening the document to sign.",
 				})
 			}
 		}
@@ -686,28 +709,23 @@ export class IenAttestationService {
 
 	private async assertNonNotarySignersComplete(
 		appointmentId: string,
-		documentFileId: string
+		documentFileId: string,
+		enpUserId: string
 	): Promise<void> {
-		const rows = await db
-			.select({
-				status: meetingSignatureRequests.status,
-				signerRole: meetingSignatureRequests.signerRole,
-			})
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, appointmentId),
-					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
-				)
-			)
-
-		const pending = rows.filter(r => r.signerRole !== "notary" && r.status !== "signed")
-		if (pending.length) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Wait for the principal and all witnesses to finish signing before opening your notary signing link",
-			})
+		const [enp] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, enpUserId))
+			.limit(1)
+		if (!enp?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
 		}
+		await this.meetingSigners.assertIenLiveNonNotaryPartiesComplete(
+			appointmentId,
+			documentFileId,
+			enpUserId,
+			enp.email.trim()
+		)
 	}
 
 	private async assertPrincipalSignedBeforeEnp(
@@ -774,7 +792,7 @@ export class IenAttestationService {
 		if (text) return text
 
 		throw new ORPCError("BAD_REQUEST", {
-			message: `No notarial attestation text is configured for role ${args.role}`,
+			message: `No attestation template is configured for role ${args.role}`,
 		})
 	}
 

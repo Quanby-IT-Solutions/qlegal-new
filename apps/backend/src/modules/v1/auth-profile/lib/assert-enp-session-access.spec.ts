@@ -36,6 +36,9 @@ function createCtx(overrides?: Partial<QlegalSessionContext>): QlegalSessionCont
 		role: "client",
 		subOrgIds: [],
 		complianceAuditAccess: false,
+		activeContext: "personal",
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 		...overrides,
 	}
 }

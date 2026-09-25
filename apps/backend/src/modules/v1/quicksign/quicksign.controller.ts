@@ -47,6 +47,9 @@ function resolveQlegalAuth(
 		role: "none",
 		subOrgIds: [],
 		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 	}
 }
 
@@ -109,13 +112,23 @@ export class QuicksignController {
 		})
 	}
 
+	@Implement(v1.quicksign.setQuoteSigners)
+	async setQuoteSigners(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.quicksign.setQuoteSigners).handler(async ({ input, context }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "QuickSign Project")
+			const qlegal = resolveQlegalAuth(context, session, req)
+			return this.service.setQuoteSigners(qlegal, input)
+		})
+	}
+
 	@Implement(v1.quicksign.setWitnesses)
 	async setWitnesses(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.setWitnesses).handler(async ({ input, context }) => {
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "QuickSign Project")
 			const qlegal = resolveQlegalAuth(context, session, req)
-			return this.service.setWitnesses(qlegal, input)
+			return this.service.setQuoteSigners(qlegal, input)
 		})
 	}
 

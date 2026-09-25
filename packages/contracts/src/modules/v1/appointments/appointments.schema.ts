@@ -8,9 +8,18 @@ import {
 import { AppointmentStatusEnum } from "../shared/enums.js"
 import {
 	BoundedJsonRecordSchema,
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	ExpectedSessionSignerCountSchema,
 	PaginatedResponseMeta,
 	PaginationInputSchema,
+	RequiredSessionSignerSlotsSchema,
+	rolesFromSessionSignerSlots,
+	SessionSignerRolesSchema,
+	SessionSignerSlotsSchema,
 	TimestampFields,
+	validateSessionSignerRolesForSigningMode,
+	validateSessionSignerSlots,
+	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
 import { EdstCountSchema } from "./edst.schema.js"
 
@@ -52,6 +61,31 @@ export const AppointmentAppliedSavedPaymentCreditSchema = z.object({
 	...PaymentSettlementFieldsSchema.shape,
 })
 
+export const AppointmentReassignmentProposalStatusEnum = z.enum([
+	"pending",
+	"accepted",
+	"denied",
+	"withdrawn",
+	"expired",
+])
+
+export const AppointmentReassignmentProposalSchema = z.object({
+	id: z.string(),
+	appointmentId: z.string(),
+	originalEnpUserId: z.string(),
+	originalEnpName: z.string(),
+	proposedEnpUserId: z.string(),
+	proposedEnpName: z.string(),
+	status: AppointmentReassignmentProposalStatusEnum,
+	secretaryNote: z.string().nullable(),
+	clientDecisionReason: z.string().nullable(),
+	acceptedReplacementAppointmentId: z.string().nullable(),
+	decidedAt: z.string().nullable(),
+	expiresAt: z.string().nullable(),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
 export const AppointmentSchema = z.object({
 	id: z.string(),
 	clientId: z.string(),
@@ -71,6 +105,15 @@ export const AppointmentSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
 	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+	/**
+	 * Hybrid only: booking principal appearance preference (in person vs on video).
+	 * Null for remote / in-person sessions.
+	 */
+	clientAppearanceMode: z.enum(["in_person", "remote"]).nullable().optional().default(null),
+	/** Client opted into room recording; requires their tab/screen share in REN. */
+	clientRecordingRequested: z.boolean().default(false),
+	/** ENP opted into room recording; requires their tab/screen share in REN. */
+	enpRecordingRequested: z.boolean().default(false),
 	kind: z.enum(["standard", "quicksign", "commission_hearing"]).default("standard"),
 	declineReason: z.string().nullable().optional(),
 	cancelledBy: z.enum(["client", "enp"]).nullable().optional(),
@@ -98,6 +141,19 @@ export const AppointmentSchema = z.object({
 	releasedPaymentCredit: AppointmentReleasedPaymentCreditSchema.nullable().optional(),
 	/** Present when this appointment was paid using saved credit from a cancelled booking. */
 	appliedSavedPaymentCredit: AppointmentAppliedSavedPaymentCreditSchema.nullable().optional(),
+	/** Pending or recently decided ENP replacement request tied to this cancelled appointment. */
+	activeReassignmentProposal: AppointmentReassignmentProposalSchema.nullable().optional(),
+	/** Total signers expected in session (ENP + principal + co-signers). */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	),
+	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
+	/** Per-signer role + schedule; empty when not yet quoted with schedules. */
+	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
+	/** When set, this REN meeting is a child of a split multi-signer booking. */
+	parentAppointmentId: z.string().nullable().optional(),
+	/** Child REN meetings when this appointment is the split-schedule parent shell. */
+	childAppointmentIds: z.array(z.string()).optional().default([]),
 	...TimestampFields,
 })
 
@@ -114,6 +170,13 @@ export const CreateAppointmentSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
 	appointmentPurpose: AppointmentPurposeEnum.default("notarization").optional(),
+	/**
+	 * Hybrid only: booking principal appearance preference.
+	 * Ignored for remote / in-person; server defaults hybrid to in_person when omitted.
+	 */
+	clientAppearanceMode: z.enum(["in_person", "remote"]).optional(),
+	/** Client opt-in for REN room recording (ignored for in-person). */
+	clientRecordingRequested: z.boolean().default(false).optional(),
 	/** ENP-configured document type IDs selected by the client (1+ required). */
 	documentTypeIds: z.array(z.string().min(1)).min(1).max(10),
 	/** PDFs uploaded at booking (via `/files/for-notary`). At least one required. */
@@ -128,6 +191,10 @@ export const CreateAppointmentSchema = z.object({
 		.max(20),
 	/** Plaintext invite token when booking via an ENP share link */
 	bookingInviteToken: z.string().min(8).max(128).optional(),
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	).optional(),
+	sessionSignerRoles: SessionSignerRolesSchema.optional(),
 })
 
 export const AppointmentIdSchema = z.object({
@@ -139,8 +206,19 @@ export const GetMeetingPaymentStatusInputSchema = AppointmentIdSchema.extend({
 	paymentOptionCode: z.string().min(1).optional(),
 })
 
+const BooleanQueryParamSchema = z.preprocess(value => {
+	if (value === "true") return true
+	if (value === "false") return false
+	return value
+}, z.boolean())
+
 export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	status: AppointmentStatusEnum.optional(),
+	/**
+	 * ENP Sessions tab should show REN/video/hybrid appointments only. In-person QuickSign
+	 * IEN appointments are resumed from the dedicated In-Person Session tab.
+	 */
+	excludeInPersonQuicksign: BooleanQueryParamSchema.optional(),
 })
 
 /** Per-status totals for inbox tabs (independent of the current page filter). */
@@ -169,7 +247,7 @@ export const ClientSavedPaymentCreditSchema = AppointmentReleasedPaymentCreditSc
 	availableTokens: z.number().int().nonnegative().optional(),
 })
 
-/** Deferred ₱75 cancel / no-show fees still owed by the client (billed on next paid quote). */
+/** Deferred ₱50 cancel / no-show fees still owed by the client (billed on next paid quote). */
 export const ClientPendingCancellationFeeSchema = z.object({
 	amountPhp: z.number().int().positive(),
 	count: z.number().int().positive(),
@@ -238,6 +316,9 @@ export const AppointmentAttachmentSchema = z.object({
 	feePhp: z.number().int().positive().optional(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.optional(),
+	/** Signers for this instrument (includes notary), set when the ENP sent the quote. */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
+	sessionSignerRoles: SessionSignerRolesSchema.optional(),
 	/** Live vs pre-signed when a QuickSign project or review link applies. */
 	signingMode: SigningModeEnum.optional(),
 })
@@ -261,7 +342,8 @@ export const LinkMeetingDocumentInputSchema = z
 		/** Instrument title from Document type dropdown (e.g. Affidavit of Loss) */
 		documentType: z.string().min(1).max(255),
 		enpDocumentTypeId: z.string().min(1).optional(),
-		feePhp: z.number().int().positive(),
+		/** Notarization requires > 0; consultation may use 0. */
+		feePhp: z.number().int().nonnegative(),
 	})
 	.strict()
 
@@ -308,6 +390,10 @@ export const DeleteMeetingDocumentResultSchema = z.object({
 
 export const MeetingFeeBreakdownSchema = z.object({
 	notarialFeePhp: z.number().int().nonnegative(),
+	/** Flat session Qredits consumed (1 per signer); pass-through billed to the client in PHP. */
+	qreditsConsumed: z.number().int().nonnegative().default(0),
+	/** `qreditsConsumed × TOKEN_PHP_PER_TOKEN` — client-paid Qredit line. */
+	qreditsFeePhp: z.number().int().nonnegative().default(0),
 	convenienceFeePhp: z.number().int().nonnegative(),
 	processingFeePhp: z.number().int().nonnegative(),
 	vatPhp: z.number().int().nonnegative(),
@@ -434,18 +520,120 @@ export const UpdateAppointmentStatusSchema = z.object({
 	reasonCode: z.string().min(1).max(64).optional(),
 })
 
-export const BookingQuoteLineItemSchema = z.object({
-	fileObjectId: z.string().min(1),
-	notarizationType: AppointmentNotarizationTypeEnum,
-	feePhp: z.number().int().positive(),
-	enpDocumentTypeId: z.string().min(1).optional(),
-	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
-	edstCount: EdstCountSchema.optional().default(0),
+/** ENP reschedules per-signer IEN signing windows on a live QuickSign appointment. */
+export const RescheduleIenSignerSlotsSchema = AppointmentIdSchema.extend({
+	sessionSignerSlots: RequiredSessionSignerSlotsSchema,
+}).superRefine((data, ctx) => {
+	const slotError = validateSessionSignerSlotsForReschedule(data.sessionSignerSlots, "live")
+	if (slotError) {
+		ctx.addIssue({
+			code: "custom",
+			message: slotError,
+			path: ["sessionSignerSlots"],
+		})
+	}
 })
+
+/** ENP reschedules Client/Witness meeting times on a confirmed REN (remote/hybrid) appointment. */
+export const RescheduleRenSignerSlotsSchema = AppointmentIdSchema.extend({
+	sessionSignerSlots: RequiredSessionSignerSlotsSchema,
+}).superRefine((data, ctx) => {
+	const slotError = validateSessionSignerSlotsForReschedule(data.sessionSignerSlots, "live")
+	if (slotError) {
+		ctx.addIssue({
+			code: "custom",
+			message: slotError,
+			path: ["sessionSignerSlots"],
+		})
+	}
+})
+
+export const BookingQuoteLineItemSchema = z
+	.object({
+		fileObjectId: z.string().min(1),
+		notarizationType: AppointmentNotarizationTypeEnum,
+		feePhp: z.number().int().nonnegative(),
+		enpDocumentTypeId: z.string().min(1).optional(),
+		/** ENP sets per document: live = unsigned, pre_signed = signed. */
+		signingMode: SigningModeEnum.optional(),
+		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
+		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
+		/** ENP sets the role for each expected session signer. */
+		sessionSignerRoles: SessionSignerRolesSchema.optional(),
+		/** Preferred: role + schedule per signer (Send Quote). */
+		sessionSignerSlots: RequiredSessionSignerSlotsSchema.optional(),
+		/** Free-text instrument name when ENP classifies without a catalog entry. */
+		documentType: z.string().min(1).max(255).optional(),
+		/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
+		edstCount: EdstCountSchema.optional().default(0),
+	})
+	.superRefine((data, ctx) => {
+		const signingMode = data.signingMode ?? "live"
+		const slots = data.sessionSignerSlots
+		if (slots && slots.length > 0) {
+			const slotError = validateSessionSignerSlots(slots, signingMode)
+			if (slotError) {
+				ctx.addIssue({
+					code: "custom",
+					message: slotError,
+					path: ["sessionSignerSlots"],
+				})
+			}
+			if (
+				data.expectedSessionSignerCount !== undefined &&
+				data.expectedSessionSignerCount !== slots.length
+			) {
+				ctx.addIssue({
+					code: "custom",
+					message: "expectedSessionSignerCount must match sessionSignerSlots length",
+					path: ["expectedSessionSignerCount"],
+				})
+			}
+			if (data.sessionSignerRoles) {
+				const derived = rolesFromSessionSignerSlots(slots)
+				if (
+					data.sessionSignerRoles.length !== derived.length ||
+					data.sessionSignerRoles.some((role, index) => role !== derived[index])
+				) {
+					ctx.addIssue({
+						code: "custom",
+						message: "sessionSignerRoles must match sessionSignerSlots roles",
+						path: ["sessionSignerRoles"],
+					})
+				}
+			}
+			return
+		}
+
+		const roles = data.sessionSignerRoles
+		if (!roles) return
+
+		const roleError = validateSessionSignerRolesForSigningMode(roles, signingMode)
+		if (roleError) {
+			ctx.addIssue({
+				code: "custom",
+				message: roleError,
+				path: ["sessionSignerRoles"],
+			})
+		}
+
+		if (
+			data.expectedSessionSignerCount !== undefined &&
+			data.expectedSessionSignerCount !== roles.length
+		) {
+			ctx.addIssue({
+				code: "custom",
+				message: "expectedSessionSignerCount must match sessionSignerRoles length",
+				path: ["expectedSessionSignerCount"],
+			})
+		}
+	})
 
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	notes: z.string().max(2000).optional(),
 	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(20),
+	/** ENP opt-in for REN room recording (requires their tab/screen share). */
+	enpRecordingRequested: z.boolean().default(false).optional(),
 })
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
@@ -459,6 +647,11 @@ export const CancelAppointmentSchema = AppointmentIdSchema.extend({
 })
 
 export const GetClientCancelPreviewInputSchema = AppointmentIdSchema
+
+export const DecideAppointmentReassignmentInputSchema = AppointmentIdSchema.extend({
+	proposalId: z.string().min(1),
+	reason: z.string().trim().max(1000).optional(),
+})
 
 export const SigningScreenShareTargetKindSchema = z.enum(["document", "enb_entry"])
 export const SigningScreenShareSignerRoleSchema = z.enum(["notary", "principal", "witness", "enp"])
@@ -624,7 +817,70 @@ export const NotaryDirectoryEntrySchema = z.object({
 	availableModes: z.array(AppointmentSessionModeEnum),
 	rating: z.number(),
 	reviewCount: z.number().int().nonnegative(),
+	/** Live presence from WebSocket heartbeat (within 3 minutes). */
+	isOnline: z.boolean(),
+	/** Profile photo from the user account when set. */
+	avatarUrl: z.string().nullable(),
 })
+
+/** Firm client: list bookable open slots for an offline firm ENP. */
+export const ListEnpOpenSlotsInputSchema = z.object({
+	enpId: z.string().min(1),
+	/** Inclusive window start (ISO). Defaults applied server-side when omitted. */
+	from: z.string().datetime({ offset: true }).optional(),
+	/** Exclusive window end (ISO). Capped to 14 days from `from`. */
+	to: z.string().datetime({ offset: true }).optional(),
+})
+
+export const ListEnpOpenSlotsResultSchema = z.object({
+	enpId: z.string(),
+	timeZone: z.string(),
+	slotDurationMinutes: z.number().int().positive(),
+	slots: z.array(z.string().datetime({ offset: true })),
+})
+
+/** Local calendar date key `YYYY-MM-DD`. */
+export const EnpAvailabilityDateKeySchema = z
+	.string()
+	.regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD")
+
+/** 24h clock `HH:mm` on a 30-minute grid. */
+export const EnpAvailabilityTimeSchema = z
+	.string()
+	.regex(/^([01]\d|2[0-3]):(00|30)$/, "Expected HH:mm on a 30-minute step")
+
+export const EnpAvailabilityDaysSchema = z
+	.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema).max(48))
+	.refine(days => Object.keys(days).length <= 60, {
+		message: "Update at most 60 days at a time",
+	})
+
+export const GetMyEnpAvailabilityInputSchema = z.object({
+	/** Inclusive local date range start (`YYYY-MM-DD`). */
+	fromDate: EnpAvailabilityDateKeySchema,
+	/** Inclusive local date range end (`YYYY-MM-DD`). */
+	toDate: EnpAvailabilityDateKeySchema,
+})
+
+export const GetMyEnpAvailabilityResultSchema = z.object({
+	/** True when the ENP has never saved a schedule (clients still see default hours). */
+	configured: z.boolean(),
+	timeZone: z.string(),
+	slotDurationMinutes: z.number().int().positive(),
+	/**
+	 * Available times for each date in the requested window.
+	 * Explicitly saved days override defaults (empty array = unavailable).
+	 * Unsaved dates use Mon–Fri 09:00–17:00.
+	 */
+	days: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
+})
+
+export const UpdateMyEnpAvailabilitySchema = z.object({
+	/** Merge these date → available-times maps into the saved schedule. */
+	days: EnpAvailabilityDaysSchema,
+})
+
+export const UpdateMyEnpAvailabilityResultSchema = GetMyEnpAvailabilityResultSchema
 
 export const ResolveBookingInviteInputSchema = z.object({
 	token: z.string().min(16),
@@ -652,8 +908,12 @@ export const PendingPrincipalIenQuicksignSchema = z.object({
 	enpName: z.string(),
 	scheduledAt: z.string(),
 	signerRole: z.enum(["principal", "witness"]),
-	/** True when prior signers in the turn order have finished. */
+	/** True after the ENP has sent this signer's IEN document signing link. */
+	signingLinksSent: z.boolean(),
+	/** True when prior signers in the turn order have finished and the schedule window is open (links may already be in Messages). */
 	canSignNow: z.boolean(),
+	/** When set and in the future, Continue stays disabled until this ISO time (minus lead is already applied server-side). */
+	availableAt: z.string().datetime().nullable().optional(),
 	appointmentStatus: AppointmentStatusEnum,
 })
 
@@ -666,11 +926,18 @@ export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
 export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
 export type MeetingDocumentTypePreset = z.infer<typeof MeetingDocumentTypePresetEnum>
 export type Appointment = z.infer<typeof AppointmentSchema>
+export type AppointmentReassignmentProposal = z.infer<typeof AppointmentReassignmentProposalSchema>
+export type DecideAppointmentReassignmentInput = z.infer<
+	typeof DecideAppointmentReassignmentInputSchema
+>
 export type ClientSavedPaymentCredit = z.infer<typeof ClientSavedPaymentCreditSchema>
 export type ClientPendingCancellationFee = z.infer<typeof ClientPendingCancellationFeeSchema>
 export type AppointmentListResponse = z.infer<typeof AppointmentListResponseSchema>
 export type AppointmentStatusCounts = z.infer<typeof AppointmentStatusCountsSchema>
 export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
+export type UpdateAppointmentStatus = z.infer<typeof UpdateAppointmentStatusSchema>
+export type RescheduleIenSignerSlots = z.infer<typeof RescheduleIenSignerSlotsSchema>
+export type RescheduleRenSignerSlots = z.infer<typeof RescheduleRenSignerSlotsSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
@@ -682,6 +949,12 @@ export type CreateBookingQuotePaymentResult = z.infer<typeof CreateBookingQuoteP
 export type ListAppointmentsInput = z.infer<typeof ListAppointmentsInputSchema>
 export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
 export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>
+export type ListEnpOpenSlotsInput = z.infer<typeof ListEnpOpenSlotsInputSchema>
+export type ListEnpOpenSlotsResult = z.infer<typeof ListEnpOpenSlotsResultSchema>
+export type GetMyEnpAvailabilityInput = z.infer<typeof GetMyEnpAvailabilityInputSchema>
+export type GetMyEnpAvailabilityResult = z.infer<typeof GetMyEnpAvailabilityResultSchema>
+export type UpdateMyEnpAvailability = z.infer<typeof UpdateMyEnpAvailabilitySchema>
+export type UpdateMyEnpAvailabilityResult = z.infer<typeof UpdateMyEnpAvailabilityResultSchema>
 export type ResolvedBookingInvite = z.infer<typeof ResolvedBookingInviteSchema>
 export type MeetingFeeBreakdown = z.infer<typeof MeetingFeeBreakdownSchema>
 export type MeetingPaymentStatus = z.infer<typeof MeetingPaymentStatusSchema>

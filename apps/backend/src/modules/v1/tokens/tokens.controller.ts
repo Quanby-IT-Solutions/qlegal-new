@@ -38,6 +38,9 @@ function resolveQlegalAuth(
 		role: "none",
 		subOrgIds: [],
 		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
 	}
 }
 
@@ -116,5 +119,17 @@ export class TokensController {
 			const ctx = resolveQlegalAuth(context, session, req)
 			return runOrpcHandler(() => this.service.getSessionChargePreview(ctx, input.appointmentId))
 		})
+	}
+
+	@Implement(v1.tokens.getDocumentReviewTokenEstimate)
+	async getDocumentReviewTokenEstimate(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.tokens.getDocumentReviewTokenEstimate).handler(
+			async ({ input, context }) => {
+				const ctx = resolveQlegalAuth(context, session, req)
+				return runOrpcHandler(() =>
+					this.service.getDocumentReviewTokenEstimate(ctx, input.reviewRequestId)
+				)
+			}
+		)
 	}
 }

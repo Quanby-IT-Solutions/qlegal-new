@@ -38,10 +38,16 @@ void main() {
         'session_fee_payment_required',
       );
       expect(
-        FailureMapper.fromStatus(403, body: utf8.encode('<html>nope</html>')).serverCode,
+        FailureMapper.fromStatus(
+          403,
+          body: utf8.encode('<html>nope</html>'),
+        ).serverCode,
         isNull,
       );
-      expect(FailureMapper.fromStatus(403, body: 'plain words').serverCode, isNull);
+      expect(
+        FailureMapper.fromStatus(403, body: 'plain words').serverCode,
+        isNull,
+      );
     });
 
     test('an oversized body is not decoded', () {
@@ -56,7 +62,9 @@ void main() {
       // FR-GEN-05: the prose stays out; only the code-shaped value crosses.
       final QFailure failure = FailureMapper.fromStatus(
         403,
-        body: utf8.encode('{"message":"a sentence naming someone","code":"x y z"}'),
+        body: utf8.encode(
+          '{"message":"a sentence naming someone","code":"x y z"}',
+        ),
       );
       expect(failure.serverCode, isNull, reason: 'spaces are not code-shaped');
     });

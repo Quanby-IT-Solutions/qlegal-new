@@ -1,0 +1,228 @@
+import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
+
+import type { DoconchainAdapterService } from "../doconchain-adapter.service"
+import {
+	ensureDoconchainEnpMembershipForProjectCreate,
+	isDoconchainUnauthorizedError,
+	loadSubOrgJoinTargetForEnp,
+} from "./ensure-doconchain-enp-project-access"
+import { resolveDoconchainApiCredentialsForEmail } from "./resolve-doconchain-api-credentials"
+import { resolveDoconchainFirmQlegalSubOrgId } from "./resolve-doconchain-workspace-scope"
+
+jest.mock("@/config/env.config", () => ({
+	env: {
+		DOCONCHAIN_ORGANIZATION_ID: "156",
+		DOCONCHAIN_ORGANIZATION_MEMBER_ROLE: "Member",
+	},
+	doconchainOrgEmailFallback: () => "prelive_quanby@maildrop.cc",
+}))
+
+jest.mock("@repo/db/schema", () => ({
+	doconchainSubOrgInvites: {
+		qlegalSubOrgId: "doconchain_sub_org_invites.qlegal_sub_org_id",
+		doconchainOrganizationId: "doconchain_sub_org_invites.doconchain_organization_id",
+		subOrganizationUuid: "doconchain_sub_org_invites.sub_organization_uuid",
+		updatedAt: "doconchain_sub_org_invites.updated_at",
+	},
+}))
+
+jest.mock("@/common/database/database.client", () => ({
+	db: {
+		select: jest.fn(),
+	},
+}))
+
+jest.mock("./resolve-doconchain-api-credentials", () => ({
+	resolveDoconchainApiCredentialsForEmail: jest.fn(),
+}))
+
+jest.mock("./resolve-doconchain-workspace-scope", () => ({
+	resolveDoconchainFirmQlegalSubOrgId: jest.fn(),
+}))
+
+function mockInviteQuery(rows: unknown[]) {
+	const query = {
+		from: jest.fn(),
+		where: jest.fn(),
+		orderBy: jest.fn(),
+		limit: jest.fn().mockResolvedValue(rows),
+	}
+	query.from.mockReturnValue(query)
+	query.where.mockReturnValue(query)
+	query.orderBy.mockReturnValue(query)
+	;(db.select as jest.Mock).mockReturnValue(query)
+	return query
+}
+
+describe("isDoconchainUnauthorizedError", () => {
+	it("detects 401 and E_UNAUTHORIZED_ACCESS", () => {
+		expect(
+			isDoconchainUnauthorizedError('DC create project 401: {"message":"E_UNAUTHORIZED_ACCESS"}')
+		).toBe(true)
+		expect(isDoconchainUnauthorizedError("Unauthorized access")).toBe(true)
+		expect(isDoconchainUnauthorizedError("project not found")).toBe(false)
+	})
+})
+
+describe("loadSubOrgJoinTargetForEnp", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+	})
+
+	it("returns null in personal workspace", async () => {
+		;(resolveDoconchainFirmQlegalSubOrgId as jest.Mock).mockResolvedValue(null)
+		await expect(loadSubOrgJoinTargetForEnp("enp-1", "personal")).resolves.toBeNull()
+		expect(db.select).not.toHaveBeenCalled()
+	})
+
+	it("returns null when no invite row exists for the firm", async () => {
+		;(resolveDoconchainFirmQlegalSubOrgId as jest.Mock).mockResolvedValue("firm-1")
+		mockInviteQuery([])
+		await expect(loadSubOrgJoinTargetForEnp("enp-1", "firm")).resolves.toBeNull()
+	})
+
+	it("returns the firm DocOnChain invite for an active firm workspace", async () => {
+		;(resolveDoconchainFirmQlegalSubOrgId as jest.Mock).mockResolvedValue("firm-1")
+		mockInviteQuery([
+			{
+				doconchainOrganizationId: "201",
+				subOrganizationUuid: "sub-uuid",
+			},
+		])
+		await expect(loadSubOrgJoinTargetForEnp("enp-1", "firm")).resolves.toEqual({
+			doconchainOrganizationId: "201",
+			subOrganizationUuid: "sub-uuid",
+		})
+	})
+})
+
+describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
+	const dc = {
+		joinMemberToDoconchainSubOrganization: jest.fn().mockResolvedValue(undefined),
+		isEmailMemberOfConfiguredParentOrganization: jest.fn().mockResolvedValue(false),
+		getAccessToken: jest.fn().mockResolvedValue("org-token"),
+		autoJoinMemberInOrganization: jest
+			.fn()
+			.mockResolvedValue({ memberId: "1", alreadyMember: false }),
+		moveExistingOrganizationMemberToOrganization: jest.fn().mockResolvedValue(true),
+		invalidateOrganizationMemberCaches: jest.fn(),
+	} as unknown as DoconchainAdapterService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		;(resolveDoconchainFirmQlegalSubOrgId as jest.Mock).mockResolvedValue("firm-1")
+		mockInviteQuery([
+			{
+				doconchainOrganizationId: "201",
+				subOrganizationUuid: "sub-uuid",
+			},
+		])
+		;(dc.moveExistingOrganizationMemberToOrganization as jest.Mock).mockResolvedValue(true)
+		;(dc.autoJoinMemberInOrganization as jest.Mock).mockResolvedValue({
+			memberId: "1",
+			alreadyMember: false,
+		})
+	})
+
+	it("parent-joins then joins firm ENPs to their DocOnChain sub-org", async () => {
+		;(resolveDoconchainApiCredentialsForEmail as jest.Mock).mockResolvedValue({
+			source: "sub-org",
+			clientKey: "firm-key",
+			clientSecret: "firm-secret",
+		})
+
+		await ensureDoconchainEnpMembershipForProjectCreate(dc, {
+			enpUserId: "enp-1",
+			email: "vega.clarence.09@gmail.com",
+			firstName: "Clarence",
+			lastName: "Vega",
+			activeContext: "firm",
+		})
+
+		expect(dc.autoJoinMemberInOrganization).toHaveBeenCalled()
+		expect(dc.joinMemberToDoconchainSubOrganization).toHaveBeenCalledWith(
+			expect.objectContaining({
+				email: "vega.clarence.09@gmail.com",
+				subOrganizationUuid: "sub-uuid",
+				knownMemberId: "1",
+			})
+		)
+		expect(dc.moveExistingOrganizationMemberToOrganization).not.toHaveBeenCalled()
+	})
+
+	it("skips firm sub-org join in personal workspace", async () => {
+		;(resolveDoconchainApiCredentialsForEmail as jest.Mock).mockResolvedValue({
+			source: "parent",
+			clientKey: "parent-key",
+			clientSecret: "parent-secret",
+		})
+		;(resolveDoconchainFirmQlegalSubOrgId as jest.Mock).mockResolvedValue(null)
+
+		await ensureDoconchainEnpMembershipForProjectCreate(dc, {
+			enpUserId: "enp-1",
+			email: "vega.clarence.09@gmail.com",
+			firstName: "Clarence",
+			lastName: "Vega",
+			activeContext: "personal",
+		})
+
+		expect(dc.joinMemberToDoconchainSubOrganization).not.toHaveBeenCalled()
+		expect(dc.autoJoinMemberInOrganization).toHaveBeenCalled()
+		expect(dc.moveExistingOrganizationMemberToOrganization).not.toHaveBeenCalled()
+	})
+
+	it("moves onto parent org when personal auto-join hits already-in-another-org", async () => {
+		;(resolveDoconchainApiCredentialsForEmail as jest.Mock).mockResolvedValue({
+			source: "parent",
+			clientKey: "parent-key",
+			clientSecret: "parent-secret",
+		})
+		;(resolveDoconchainFirmQlegalSubOrgId as jest.Mock).mockResolvedValue(null)
+		;(dc.autoJoinMemberInOrganization as jest.Mock).mockRejectedValue(
+			new Error(
+				'DC auto-join 400: {"message":"You cannot add an email that already exist in your or another organization."}'
+			)
+		)
+
+		await ensureDoconchainEnpMembershipForProjectCreate(dc, {
+			enpUserId: "enp-1",
+			email: "vega.clarence.09@gmail.com",
+			firstName: "Clarence",
+			lastName: "Vega",
+			activeContext: "personal",
+		})
+
+		expect(dc.joinMemberToDoconchainSubOrganization).not.toHaveBeenCalled()
+		expect(dc.moveExistingOrganizationMemberToOrganization).toHaveBeenCalledWith({
+			email: "vega.clarence.09@gmail.com",
+			organizationId: "156",
+			role: "Member",
+		})
+	})
+
+	it("rethrows when personal auto-join conflict cannot be resolved by move", async () => {
+		;(resolveDoconchainApiCredentialsForEmail as jest.Mock).mockResolvedValue({
+			source: "parent",
+			clientKey: "parent-key",
+			clientSecret: "parent-secret",
+		})
+		;(resolveDoconchainFirmQlegalSubOrgId as jest.Mock).mockResolvedValue(null)
+		;(dc.autoJoinMemberInOrganization as jest.Mock).mockRejectedValue(
+			new Error(
+				'DC auto-join 400: {"message":"You cannot add an email that already exist in your or another organization."}'
+			)
+		)
+		;(dc.moveExistingOrganizationMemberToOrganization as jest.Mock).mockResolvedValue(false)
+
+		await expect(
+			ensureDoconchainEnpMembershipForProjectCreate(dc, {
+				enpUserId: "enp-1",
+				email: "vega.clarence.09@gmail.com",
+				firstName: "Clarence",
+				lastName: "Vega",
+				activeContext: "personal",
+			})
+		).rejects.toThrow(/could not place .* on parent org 156/i)
+	})
+})

@@ -32,17 +32,30 @@ export function PrincipalIenSigningCard({
 	layout?: ClientAppointmentsLayout
 }) {
 	const isGrid = layout === "grid"
-	const hint = item.canSignNow
-		? "Open the signing page to complete your signature on this document."
-		: "Another signer must finish first. Check back here when it is your turn."
+	const isWaitingForEno = !item.signingLinksSent
+	const waitingForSchedule = Boolean(item.availableAt) && !item.canSignNow
+	const canContinueSigning = item.signingLinksSent && item.canSignNow
+	const hint = isWaitingForEno
+		? "The notary has not sent the signing link yet. Check back here after the ENO sends it."
+		: waitingForSchedule && item.availableAt
+			? `Available at ${format(parseISO(item.availableAt), "MMM d, yyyy · h:mm a")}`
+			: item.canSignNow
+				? "Open the signing page to complete your signature on this document."
+				: "Another signer must finish first. Check back here when it is your turn."
 
 	const statusBadge = (
-		<Badge variant={item.canSignNow ? "default" : "secondary"} className="shrink-0">
-			{item.canSignNow ? "Your turn" : "Waiting"}
+		<Badge variant={canContinueSigning ? "default" : "secondary"} className="shrink-0">
+			{canContinueSigning
+				? "Your turn"
+				: isWaitingForEno
+					? "Waiting for ENO"
+					: waitingForSchedule
+						? "Scheduled"
+						: "Waiting"}
 		</Badge>
 	)
 
-	const signAction = item.canSignNow ? (
+	const signAction = canContinueSigning ? (
 		<Link
 			href={buildIenSignHref(item)}
 			target="_blank"

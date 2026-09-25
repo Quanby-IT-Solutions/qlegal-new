@@ -15,7 +15,10 @@ const String plotUrl =
 void main() {
   group('extractDoconchainLink reads every shape the endpoints answer in', () {
     test('bare link — what mobile already handled', () {
-      expect(extractDoconchainLink(<String, Object?>{'link': signUrl}), signUrl);
+      expect(
+        extractDoconchainLink(<String, Object?>{'link': signUrl}),
+        signUrl,
+      );
     });
 
     test('signLink — the sign-link route answers with this name', () {
@@ -63,94 +66,102 @@ void main() {
     });
   });
 
-  group('isDoconchainPlotWorkspaceLink separates the plotter from a signer session', () {
-    test('the ENP workspace is recognised', () {
-      expect(isDoconchainPlotWorkspaceLink(plotUrl), isTrue);
-    });
+  group(
+    'isDoconchainPlotWorkspaceLink separates the plotter from a signer session',
+    () {
+      test('the ENP workspace is recognised', () {
+        expect(isDoconchainPlotWorkspaceLink(plotUrl), isTrue);
+      });
 
-    test('a signer link is not', () {
-      expect(isDoconchainPlotWorkspaceLink(signUrl), isFalse);
-    });
+      test('a signer link is not', () {
+        expect(isDoconchainPlotWorkspaceLink(signUrl), isFalse);
+      });
 
-    test('both markers are required, not either', () {
-      expect(
-        isDoconchainPlotWorkspaceLink(
-          'https://x.doconchain.com/p?user_type=ENTERPRISE_API',
-        ),
-        isFalse,
-      );
-      expect(
-        isDoconchainPlotWorkspaceLink('https://x.doconchain.com/p?rm=true'),
-        isFalse,
-      );
-    });
+      test('both markers are required, not either', () {
+        expect(
+          isDoconchainPlotWorkspaceLink(
+            'https://x.doconchain.com/p?user_type=ENTERPRISE_API',
+          ),
+          isFalse,
+        );
+        expect(
+          isDoconchainPlotWorkspaceLink('https://x.doconchain.com/p?rm=true'),
+          isFalse,
+        );
+      });
 
-    test('an unparseable value is not claimed to be the workspace', () {
-      expect(isDoconchainPlotWorkspaceLink('::::'), isFalse);
-    });
-  });
+      test('an unparseable value is not claimed to be the workspace', () {
+        expect(isDoconchainPlotWorkspaceLink('::::'), isFalse);
+      });
+    },
+  );
 
-  group('extractMeetingSignLink refuses what must not open in a signer web view', () {
-    test('the plotting workspace is not a signing link', () {
-      expect(
-        extractMeetingSignLink(<String, Object?>{'link': plotUrl}),
-        isNull,
-      );
-    });
+  group(
+    'extractMeetingSignLink refuses what must not open in a signer web view',
+    () {
+      test('the plotting workspace is not a signing link', () {
+        expect(
+          extractMeetingSignLink(<String, Object?>{'link': plotUrl}),
+          isNull,
+        );
+      });
 
-    test('a payload naming itself something other than sign is ignored', () {
-      expect(
-        extractMeetingSignLink(<String, Object?>{
-          'kind': 'plot',
-          'link': signUrl,
-        }),
-        isNull,
-      );
-    });
+      test('a payload naming itself something other than sign is ignored', () {
+        expect(
+          extractMeetingSignLink(<String, Object?>{
+            'kind': 'plot',
+            'link': signUrl,
+          }),
+          isNull,
+        );
+      });
 
-    test('kind: sign passes, as does an absent kind', () {
-      expect(
-        extractMeetingSignLink(<String, Object?>{
-          'kind': 'sign',
-          'link': signUrl,
-        }),
-        signUrl,
-      );
-      expect(
-        extractMeetingSignLink(<String, Object?>{'link': signUrl}),
-        signUrl,
-      );
-    });
-  });
+      test('kind: sign passes, as does an absent kind', () {
+        expect(
+          extractMeetingSignLink(<String, Object?>{
+            'kind': 'sign',
+            'link': signUrl,
+          }),
+          signUrl,
+        );
+        expect(
+          extractMeetingSignLink(<String, Object?>{'link': signUrl}),
+          signUrl,
+        );
+      });
+    },
+  );
 
-  group('a cleartext sign link is upgraded, because the device will not open one', () {
-    test('the exact link that failed on a handset', () {
-      // Reported as "-1 net::ERR_CLEARTEXT_NOT_PERMITTED — link.doconchain.com".
-      expect(
-        upgradeInsecureSignLink('http://link.doconchain.com/s/AbCd1234'),
-        'https://link.doconchain.com/s/AbCd1234',
-      );
-    });
+  group(
+    'a cleartext sign link is upgraded, because the device will not open one',
+    () {
+      test('the exact link that failed on a handset', () {
+        // Reported as "-1 net::ERR_CLEARTEXT_NOT_PERMITTED — link.doconchain.com".
+        expect(
+          upgradeInsecureSignLink('http://link.doconchain.com/s/AbCd1234'),
+          'https://link.doconchain.com/s/AbCd1234',
+        );
+      });
 
-    test('an https link is returned untouched', () {
-      expect(
-        upgradeInsecureSignLink(signUrl),
-        signUrl,
-      );
-    });
+      test('an https link is returned untouched', () {
+        expect(upgradeInsecureSignLink(signUrl), signUrl);
+      });
 
-    test('the query survives the upgrade', () {
-      // Rewriting these leaves added signers stuck on "SIGNING IN PROGRESS…".
-      expect(
-        upgradeInsecureSignLink('http://link.doconchain.com/s/x?token=abc&page=1'),
-        'https://link.doconchain.com/s/x?token=abc&page=1',
-      );
-    });
+      test('the query survives the upgrade', () {
+        // Rewriting these leaves added signers stuck on "SIGNING IN PROGRESS…".
+        expect(
+          upgradeInsecureSignLink(
+            'http://link.doconchain.com/s/x?token=abc&page=1',
+          ),
+          'https://link.doconchain.com/s/x?token=abc&page=1',
+        );
+      });
 
-    test('a value that is not a URL is handed back rather than mangled', () {
-      expect(upgradeInsecureSignLink('not a url'), 'not a url');
-    });
-  });
+      test('a value that is not a URL is handed back rather than mangled', () {
+        expect(upgradeInsecureSignLink('not a url'), 'not a url');
+      });
+    },
+  );
 
   group('every navigation hop is checked, not just the first', () {
     test('a redirect to cleartext is re-issued over https', () {
@@ -169,7 +180,10 @@ void main() {
     test('non-http schemes are left for the WebView to handle', () {
       // A deep link or mailto is not ours to rewrite.
       expect(cleartextUpgradeTarget('mailto:a@b.test'), isNull);
-      expect(cleartextUpgradeTarget('intent://x#Intent;scheme=https;end'), isNull);
+      expect(
+        cleartextUpgradeTarget('intent://x#Intent;scheme=https;end'),
+        isNull,
+      );
       expect(cleartextUpgradeTarget('about:blank'), isNull);
     });
 

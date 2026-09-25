@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common"
+import { Injectable, Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, eq } from "drizzle-orm"
@@ -23,7 +23,6 @@ import type { V1Outputs } from "@/config/contract-types"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
-import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
@@ -80,11 +79,12 @@ function completedStepsBefore(
 
 @Injectable()
 export class OnboardingService {
+	private readonly log = new Logger(OnboardingService.name)
+
 	constructor(
 		private readonly hypervergeClient: HypervergeClient,
 		private readonly integration: IntegrationService,
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
-		private readonly tokens: TokensService,
 		private readonly lmsSync: LmsSyncService,
 		private readonly files: FilesService
 	) {}
@@ -97,6 +97,26 @@ export class OnboardingService {
 			{ kycLogs: this.hypervergeKycLogs, files: this.files },
 			{ txnId: txn.id, userId: txn.userId, hvTransactionId }
 		)
+	}
+
+	/** Respond to the Web SDK immediately; HyperVerge OCR sync can take several seconds. */
+	private scheduleKycSuccessSideEffects(
+		txn: { id: string; userId: string },
+		hvTransactionId: string
+	): void {
+		void (async () => {
+			try {
+				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, hvTransactionId)
+				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, hvTransactionId)
+				this.scheduleKycArtifactSync(txn, hvTransactionId)
+				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`KYC success side effects failed for user ${txn.userId} transaction ${hvTransactionId}: ${msg}`
+				)
+			}
+		})()
 	}
 
 	/**
@@ -261,11 +281,7 @@ export class OnboardingService {
 			})
 		}
 
-		/** Gate start so ENPs with 0 tokens cannot begin identity KYC; charge happens on success.
-		 * Clients do not pay for Profile KYC. */
-		if (workflow === "onboarding" && enp) {
-			await this.tokens.assertMinimumAvailableTokens(userId, 1)
-		}
+		/** Profile KYC is free for clients and ENPs — Qredits are only consumed by notarization sessions. */
 
 		const attempt = await this.hypervergeClient.startAttempt(userId, workflow)
 		const now = new Date()
@@ -330,14 +346,7 @@ export class OnboardingService {
 				now,
 			})
 			if (dbStatus === "success" && workflowKind !== "liveness") {
-				await this.tokens.chargeKycToken({
-					userId: txn.userId,
-					hypervergeTransactionId: txn.id,
-				})
-				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-				this.scheduleKycArtifactSync(txn, tid)
-				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+				this.scheduleKycSuccessSideEffects(txn, tid)
 			}
 			return { ok: true as const }
 		}
@@ -453,14 +462,7 @@ export class OnboardingService {
 		})
 
 		if (dbStatus === "success" && workflowKind !== "liveness") {
-			await this.tokens.chargeKycToken({
-				userId: txn.userId,
-				hypervergeTransactionId: txn.id,
-			})
-			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-			this.scheduleKycArtifactSync(txn, tid)
-			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			this.scheduleKycSuccessSideEffects(txn, tid)
 		}
 
 		return { ok: true as const }

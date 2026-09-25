@@ -2,7 +2,7 @@ import { z } from "zod"
 
 export const HELP_OPTIONS = [
 	{ value: "demo", label: "Request a product demo" },
-	{ value: "enterprise", label: "Enterprise pricing and plans" },
+	{ value: "enterprise", label: "Enterprise firm setup / pricing" },
 	{ value: "integration", label: "API / system integration" },
 	{ value: "partnership", label: "Partnership opportunity" },
 	{ value: "other", label: "Something else" },

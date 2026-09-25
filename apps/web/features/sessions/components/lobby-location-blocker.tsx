@@ -38,6 +38,11 @@ import { LocationErrorDialog } from "@/features/sessions/components/dialogs/loca
 import { VpnDetectedDialog } from "@/features/sessions/components/dialogs/vpn-detected-dialog"
 import { formatDistance } from "@/features/sessions/lib/location-reverification-copy"
 import {
+	buildProgressiveGeolocationOptions,
+	locationStatusFromGeoErrorCode,
+	shouldSilentRetryGeolocationError,
+} from "@/features/sessions/lib/progressive-geolocation"
+import {
 	isQuickVpnCheckPassed,
 	shouldTreatAsVpnBlock,
 	vpnInfoFromCheckResult,
@@ -58,17 +63,30 @@ type LocationStatus =
 	| "unavailable"
 	| "timeout"
 
+export interface VerifiedLobbyLocation {
+	latitude: number
+	longitude: number
+	accuracyMeters?: number
+}
+
 interface LobbyLocationBlockerProps {
 	appointmentId: string
 	role: LobbyUserRole
 	/** When false, VPN/GPS are not requested (liveness must complete first). */
 	livenessVerified: boolean
 	onVerifiedChange: (verified: boolean) => void
+	onVerifiedLocationChange?: (location: VerifiedLobbyLocation | null) => void
 	className?: string
 	/** Denser card for bento / side-by-side gates. */
 	compact?: boolean
 	/** When false, copy omits the liveness prerequisite (e.g. ENA hearing lobby). Default true. */
 	requiresPriorLiveness?: boolean
+	title?: string
+	compactDescription?: string
+	description?: string
+	awaitingLivenessMessage?: string
+	permissionPromptMessage?: string
+	geolocationTimeoutMs?: number
 }
 
 interface VpnInfo {
@@ -110,7 +128,8 @@ function resetPipelineState() {
  * 4-gate lobby location pipeline (mirrors quanby-legal):
  *   1. Quick VPN check (`session.locationVerification.checkVpn`) before any prompt.
  *   2. High-accuracy geolocation via the browser's Geolocation API.
- *   3. Server `verifyLocation` (Google Maps reverse-geocode + PH-only country check).
+ *   3. Server `verifyLocation` (OSM Nominatim reverse-geocode + PH-only country check;
+ *      optional Google Geocoding fallback when configured).
  *   4. WebRTC ICE candidate scan vs server-reported public IP.
  *
  * The pipeline runs only after `livenessVerified` is true so a HyperVerge redirect
@@ -121,9 +140,16 @@ export function LobbyLocationBlocker({
 	role,
 	livenessVerified,
 	onVerifiedChange,
+	onVerifiedLocationChange,
 	className,
 	compact = false,
 	requiresPriorLiveness = true,
+	title = "Confirm your location",
+	compactDescription,
+	description,
+	awaitingLivenessMessage = "Complete identity liveness above first. Location access will be requested after that step succeeds.",
+	permissionPromptMessage = "Your browser may show a permission prompt — please allow location access.",
+	geolocationTimeoutMs = 45_000,
 }: LobbyLocationBlockerProps) {
 	const { verifyLocation } = useLocationVerification()
 	const {
@@ -144,8 +170,13 @@ export function LobbyLocationBlocker({
 	const [hasAttemptedVerification, setHasAttemptedVerification] = React.useState(false)
 	const [isRetryingLocation, setIsRetryingLocation] = React.useState(false)
 	const [isRetryingVpn, setIsRetryingVpn] = React.useState(false)
+	/** Progressive stage: 0 = high-accuracy fresh, 1 = network/cached fallback. */
+	const [geoAttempt, setGeoAttempt] = React.useState(0)
+	/** Bumped on manual retry so the geolocation effect remounts even when stage resets to 0. */
+	const [geoCycle, setGeoCycle] = React.useState(0)
 	const quickVpnCheckedForAppointmentId = React.useRef<string | null>(null)
 	const livenessWasVerifiedRef = React.useRef(false)
+	const handledGeoErrorRef = React.useRef<GeolocationPositionError | null>(null)
 
 	const pipelineActive = livenessVerified
 
@@ -154,8 +185,8 @@ export function LobbyLocationBlocker({
 	const maxGpsAccuracyMeters = env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M
 
 	const geolocationOptions = React.useMemo<PositionOptions>(
-		() => ({ enableHighAccuracy: true, timeout: 30_000, maximumAge: 0 }),
-		[]
+		() => buildProgressiveGeolocationOptions(geoAttempt, geolocationTimeoutMs),
+		[geoAttempt, geoCycle, geolocationTimeoutMs]
 	)
 
 	const quickVpnPassed = isQuickVpnCheckPassed(vpnCheckResult)
@@ -167,8 +198,18 @@ export function LobbyLocationBlocker({
 	} = useGeolocation(geolocationOptions, quickVpnPassed && pipelineActive)
 
 	React.useEffect(() => {
-		onVerifiedChange(livenessVerified && locationStatus === "verified")
-	}, [livenessVerified, locationStatus, onVerifiedChange])
+		const verified = livenessVerified && locationStatus === "verified"
+		onVerifiedChange(verified)
+		onVerifiedLocationChange?.(
+			verified && position
+				? {
+						latitude: position.coords.latitude,
+						longitude: position.coords.longitude,
+						accuracyMeters: position.coords.accuracy,
+					}
+				: null
+		)
+	}, [livenessVerified, locationStatus, onVerifiedChange, onVerifiedLocationChange, position])
 
 	// Start a fresh location pipeline once liveness completes (including after HyperVerge redirect).
 	React.useEffect(() => {
@@ -188,6 +229,8 @@ export function LobbyLocationBlocker({
 		setExpectedIp(reset.expectedIp)
 		setIsClientValidationPending(reset.isClientValidationPending)
 		setHasAttemptedVerification(reset.hasAttemptedVerification)
+		setGeoAttempt(0)
+		handledGeoErrorRef.current = null
 		quickVpnCheckedForAppointmentId.current = null
 	}, [livenessVerified])
 
@@ -218,21 +261,30 @@ export function LobbyLocationBlocker({
 		setLocationStatus(prev => (prev === "checking_vpn" ? "checking_location" : prev))
 	}, [vpnCheckResult, isDebug, pipelineActive])
 
-	// Step 2 error handler — map browser geolocation errors to dialog states.
+	// Step 2 error handler — silent progressive retry for unavailable/timeout before dialog.
 	React.useEffect(() => {
 		if (!pipelineActive) return
 		if (!geoError || hasAttemptedVerification) return
-		// eslint-disable-next-line no-console
-		if (isDebug) console.log("[Location Verification Debug] Geolocation error", geoError)
+		if (handledGeoErrorRef.current === geoError) return
+		handledGeoErrorRef.current = geoError
 
-		if (geoError.code === 1) {
-			setLocationStatus("permission_denied")
-		} else if (geoError.code === 2) {
-			setLocationStatus("unavailable")
-		} else if (geoError.code === 3) {
-			setLocationStatus("timeout")
-		} else {
-			setLocationStatus("error")
+		// eslint-disable-next-line no-console
+		if (isDebug) {
+			console.log("[Location Verification Debug] Geolocation error", {
+				code: geoError.code,
+				message: geoError.message,
+				geoAttempt,
+			})
+		}
+
+		if (shouldSilentRetryGeolocationError(geoError.code, geoAttempt)) {
+			setGeoAttempt(attempt => attempt + 1)
+			return
+		}
+
+		const status = locationStatusFromGeoErrorCode(geoError.code)
+		setLocationStatus(status)
+		if (status === "error") {
 			setVerificationResult({
 				allowed: false,
 				reason: "geolocation_error",
@@ -248,7 +300,7 @@ export function LobbyLocationBlocker({
 			})
 		}
 		setHasAttemptedVerification(true)
-	}, [geoError, hasAttemptedVerification, isDebug, pipelineActive])
+	}, [geoError, geoAttempt, hasAttemptedVerification, isDebug, pipelineActive])
 
 	// Step 3: server reverse-geocode + PH-only decision (only after VPN pre-check passed).
 	React.useEffect(() => {
@@ -414,9 +466,10 @@ export function LobbyLocationBlocker({
 		setVpnInfo(null)
 		setExpectedIp(null)
 		setIsClientValidationPending(false)
-		// Geolocation results are cached by the browser; a full reload is the
-		// simplest way to re-trigger the prompt and the watchPosition cycle.
-		if (typeof window !== "undefined") window.location.reload()
+		handledGeoErrorRef.current = null
+		setGeoAttempt(0)
+		setGeoCycle(cycle => cycle + 1)
+		setIsRetryingLocation(false)
 	}, [isRetryingLocation])
 
 	const showVpnDialog = pipelineActive && locationStatus === "vpn_detected"
@@ -489,17 +542,17 @@ export function LobbyLocationBlocker({
 			<div className={cn("flex h-full min-h-0 flex-col", className)}>
 				<Card className="flex h-full flex-col shadow-xs">
 					<CardHeader className={compact ? "gap-1 px-3 py-3 pb-2" : undefined}>
-						<CardTitle className={compact ? "text-sm" : "text-base"}>
-							Confirm your location
-						</CardTitle>
+						<CardTitle className={compact ? "text-sm" : "text-base"}>{title}</CardTitle>
 						<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
 							{compact
-								? requiresPriorLiveness
-									? "After liveness, we check for VPN/proxy, then verify GPS in the Philippines."
-									: "We check for VPN/proxy, then verify GPS in the Philippines."
-								: requiresPriorLiveness
-									? "After identity liveness is complete, we check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."
-									: "We check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."}
+								? (compactDescription ??
+									(requiresPriorLiveness
+										? "After liveness, we check for VPN/proxy, then verify GPS in the Philippines."
+										: "We check for VPN/proxy, then verify GPS in the Philippines."))
+								: (description ??
+									(requiresPriorLiveness
+										? "After identity liveness is complete, we check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."
+										: "We check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."))}
 						</CardDescription>
 					</CardHeader>
 					<CardContent className={cn(compact ? "mt-auto px-3 pt-0 pb-3" : undefined)}>
@@ -521,19 +574,14 @@ export function LobbyLocationBlocker({
 										</p>
 									)}
 								{!livenessVerified ? (
-									<p className="text-muted-foreground text-xs">
-										Complete identity liveness above first. Location access will be requested after
-										that step succeeds.
-									</p>
+									<p className="text-muted-foreground text-xs">{awaitingLivenessMessage}</p>
 								) : locationStatus === "vpn_detected" ? (
 									<p className="text-muted-foreground text-xs">
 										Disconnect your VPN or proxy, then tap &quot;Try again&quot; in the dialog to
 										continue.
 									</p>
 								) : locationStatus !== "verified" ? (
-									<p className="text-muted-foreground text-xs">
-										Your browser may show a permission prompt — please allow location access.
-									</p>
+									<p className="text-muted-foreground text-xs">{permissionPromptMessage}</p>
 								) : null}
 							</div>
 						</div>

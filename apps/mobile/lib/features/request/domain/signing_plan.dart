@@ -139,14 +139,16 @@ class SigningPlan {
   /// `shouldSplitRenIntoChildMeetings`. NPR-3 uses the same answer to decide which child
   /// appointment the principal joins; here it decides only whether the quote shows one time
   /// or several.
-  bool get hasSplitSchedules =>
-      !schedulesAreShared && nonEnpSlots.isNotEmpty;
+  bool get hasSplitSchedules => !schedulesAreShared && nonEnpSlots.isNotEmpty;
 
   /// The distinct instants, earliest first — what a shared schedule collapses to one of.
   List<DateTime> get distinctScheduledInstants {
     final Map<String, DateTime> byMinute = <String, DateTime>{};
     for (final SessionSignerSlot slot in slots) {
-      byMinute.putIfAbsent(_minuteKey(slot.scheduledAt), () => slot.scheduledAt);
+      byMinute.putIfAbsent(
+        _minuteKey(slot.scheduledAt),
+        () => slot.scheduledAt,
+      );
     }
     final List<DateTime> out = byMinute.values.toList()
       ..sort((DateTime a, DateTime b) => a.compareTo(b));
@@ -178,7 +180,8 @@ class SigningPlan {
         if (slots is List)
           for (final Object? slot in slots)
             if (slot is Map<String, Object?>)
-              if (SessionSignerSlot.fromJson(slot) case final SessionSignerSlot s)
+              if (SessionSignerSlot.fromJson(slot)
+                  case final SessionSignerSlot s)
                 s,
       ],
     );

@@ -53,9 +53,15 @@ export interface RegistryAct {
 	registryNo: string
 	/** Canonical SC-format ENB entry number (doc-page-month-year). */
 	entryNumber: string | null
-	completionStatus: "completed" | "incomplete"
+	completionStatus: "completed" | "incomplete" | "void"
 	incompleteReason: string | null
 	incompleteCircumstances: string | null
+	/** Client reason when requesting ENP to void this entry. */
+	voidRequestReason: string | null
+	voidRequestedAt: string | null
+	voidRequestedByUserId: string | null
+	/** Reason recorded by ENP when marking void. */
+	voidReason: string | null
 	/** ISO timestamp of notarization (SC date & time column). */
 	executedAt: string
 	date: string
@@ -114,6 +120,10 @@ export interface RegistryAct {
 	documentPassword: string | null
 	/** ENB inspect/copy and CTC requests linked to this registry entry. */
 	enbAccessRequests: EnbAccessRequest[]
+	/** Free/paid ENB PDF storage entitlement end (ISO). */
+	storageExpiresAt: string
+	storageStatus: "active" | "expiring" | "expired"
+	storageDaysRemaining: number
 	scFailureReason: string | null
 	scFailureTimestamp: string | null
 	pdfUploadPending: boolean
@@ -129,6 +139,44 @@ export function notarizedPdfDownloadFilename(
 	return /\.pdf$/i.test(safe)
 		? `${safe.replace(/\.pdf$/i, "")}-notarized.pdf`
 		: `${safe}-notarized.pdf`
+}
+
+/**
+ * SC col. 10 / CSV “Not Completed — Reasons”: incomplete circumstances, or void + reason.
+ * Used by PDF ledger export and CSV export so both stay aligned.
+ */
+export function formatNotCompletedReasons(
+	act: Pick<
+		RegistryAct,
+		| "completionStatus"
+		| "incompleteReason"
+		| "incompleteCircumstances"
+		| "voidReason"
+		| "voidRequestReason"
+		| "scSync"
+		| "scFailureReason"
+		| "pdfUploadPending"
+	>
+): string {
+	if (act.completionStatus === "void") {
+		const reason = act.voidReason?.trim() || act.voidRequestReason?.trim()
+		return reason ? `Void. Reason: ${reason}` : "Void"
+	}
+	if (act.completionStatus === "incomplete") {
+		const reason = act.incompleteReason?.trim()
+		const circumstances = act.incompleteCircumstances?.trim()
+		if (reason && circumstances) return `${reason}. Circumstances: ${circumstances}`
+		if (reason) return reason
+		if (circumstances) return circumstances
+		return "Electronic notarial act not completed"
+	}
+	if (act.scSync === "failed" && act.scFailureReason?.trim()) {
+		return `Not completed for registry purposes: ${act.scFailureReason.trim()}`
+	}
+	if (act.pdfUploadPending) {
+		return "Not completed: notarized electronic document pending upload to ENF"
+	}
+	return "Act completed"
 }
 
 export function generateCsvContent(acts: RegistryAct[]): string {
@@ -155,10 +203,7 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 			.join("; ")
 		const mode =
 			a.sessionMode === "in_person" ? "IEN" : a.sessionMode === "hybrid" ? "Hybrid" : "REN"
-		const incomplete =
-			a.completionStatus === "incomplete"
-				? [a.incompleteReason, a.incompleteCircumstances].filter(Boolean).join("; ")
-				: ""
+		const incomplete = formatNotCompletedReasons(a)
 		const access = (a.enbAccessRequests ?? [])
 			.map(
 				r =>

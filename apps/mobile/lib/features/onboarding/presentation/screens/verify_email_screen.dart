@@ -191,7 +191,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       child: Scaffold(
         // No `SafeArea`: the content pads itself clear of the status bar and the campaign
         // band takes the bottom, so FND-4's pill floats over artwork rather than a
-        // control. See [QCampaignFooter].
+        // control. See [QTrustFooter].
         body: VerifyEmailContent(
           data: VerifyEmailContentData(
             email: widget.email,

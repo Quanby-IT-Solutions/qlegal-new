@@ -18,6 +18,7 @@ import {
 	useSessionLivenessStatusQuery,
 	useStartHostedLivenessMutation,
 } from "@/features/appointments/api/session-liveness.hooks"
+import { mapHypervergeWorkflowFlagsForUser } from "@/features/kyc/lib/map-hyperverge-workflow-flag-for-user"
 
 interface LivenessDecision {
 	isLive: boolean
@@ -46,6 +47,10 @@ interface LobbyHypervergeLivenessCheckProps {
 	className?: string
 	/** Denser card for bento / side-by-side gates. */
 	compact?: boolean
+	title?: string
+	compactDescription?: string
+	description?: string
+	verifiedMessage?: string
 }
 
 function decisionBadgeLabel(decision: LivenessDecision | null | undefined, isVerified: boolean) {
@@ -69,7 +74,7 @@ function LivenessDecisionFlags({
 }) {
 	const approved = decision.isApproved
 	const textSize = compact ? "text-xs" : "text-sm"
-	const flags = Array.from(new Set(decision.qualityIssues ?? [])).filter(Boolean)
+	const flags = mapHypervergeWorkflowFlagsForUser(decision.qualityIssues ?? [])
 	const onlyEmptyFlagsMessage =
 		approved && flags.length === 1 && flags[0]!.toLowerCase().includes("no flags were found")
 
@@ -99,7 +104,7 @@ function LivenessDecisionFlags({
 				</p>
 			) : null}
 			<div className="space-y-1">
-				<p className={cn("text-muted-foreground font-medium", textSize)}>Flags</p>
+				<p className={cn("text-muted-foreground font-medium", textSize)}>What to fix</p>
 				{flags.length > 0 ? (
 					<ul className={cn("list-disc space-y-0.5 pl-4", textSize)}>
 						{flags.map(issue => (
@@ -139,7 +144,23 @@ export function LobbyHypervergeLivenessCheck({
 	onVerifiedChange,
 	className,
 	compact = false,
+	title,
+	compactDescription,
+	description,
+	verifiedMessage,
 }: LobbyHypervergeLivenessCheckProps) {
+	const isGuest = Boolean(guestInviteToken?.trim())
+	const resolvedTitle = title ?? (isGuest ? "Session liveness" : "Today's liveness")
+	const resolvedCompactDescription =
+		compactDescription ??
+		(isGuest
+			? "Quick selfie check to confirm you are the guest invite account holder."
+			: "Once-per-day selfie check (Asia/Manila). Complete on Profile or here.")
+	const resolvedDescription =
+		description ??
+		(isGuest
+			? "Complete a quick selfie liveness check so we can confirm you are the guest invite account holder before the encrypted meeting opens."
+			: "Complete today's HyperVerge selfie check once per calendar day (Asia/Manila). REN lobby and IEN presence reuse this daily pass — you do not need a new run per appointment.")
 	const statusQ = useSessionLivenessStatusQuery(appointmentId, guestInviteToken)
 	const startMut = useStartHostedLivenessMutation()
 	const [lastError, setLastError] = React.useState<string | null>(null)
@@ -172,7 +193,7 @@ export function LobbyHypervergeLivenessCheck({
 				...(guestInviteToken ? { guestInviteToken } : {}),
 			})
 			if (result.alreadyVerified) {
-				toast.success("Identity check complete")
+				toast.success(isGuest ? "Identity check complete" : "Today's liveness check is complete")
 				await statusQ.refetch()
 				onVerifiedChange(true)
 				return
@@ -185,7 +206,9 @@ export function LobbyHypervergeLivenessCheck({
 		} catch (e) {
 			const msg = getOrpcMutationErrorMessage(
 				e,
-				"Could not start liveness verification. Complete Profile identity verification first if prompted."
+				isGuest
+					? "Could not start liveness verification. Complete government ID verification first if prompted."
+					: "Could not start today's liveness check. Complete Profile identity verification first if prompted."
 			)
 			setLastError(msg)
 			toast.error(msg)
@@ -195,11 +218,9 @@ export function LobbyHypervergeLivenessCheck({
 	return (
 		<Card className={cn("flex h-full flex-col shadow-xs", className)}>
 			<CardHeader className={compact ? "gap-1 px-3 py-3 pb-2" : undefined}>
-				<CardTitle className={compact ? "text-sm" : "text-base"}>Identity liveness</CardTitle>
+				<CardTitle className={compact ? "text-sm" : "text-base"}>{resolvedTitle}</CardTitle>
 				<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
-					{compact
-						? "Quick selfie check to confirm you are the signed-in account holder."
-						: "Complete a quick selfie liveness check so we can confirm you are the signed-in account holder before the encrypted meeting opens."}
+					{compact ? resolvedCompactDescription : resolvedDescription}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className={cn("space-y-3", compact && "mt-auto space-y-2 px-3 pt-0 pb-3")}>
@@ -225,10 +246,16 @@ export function LobbyHypervergeLivenessCheck({
 						{busy
 							? "Starting…"
 							: isVerified
-								? "Re-run liveness check"
+								? isGuest
+									? "Re-run liveness check"
+									: "Re-run today's check"
 								: decision?.isApproved === false
-									? "Try liveness check again"
-									: "Run liveness check"}
+									? isGuest
+										? "Try liveness check again"
+										: "Try today's check again"
+									: isGuest
+										? "Run liveness check"
+										: "Run today's liveness"}
 					</Button>
 				</div>
 				{isVerified ? (
@@ -238,7 +265,8 @@ export function LobbyHypervergeLivenessCheck({
 							compact ? "text-xs" : "text-sm"
 						)}
 					>
-						{compact ? "Confirm location next." : "Confirm your location below to continue."}
+						{verifiedMessage ??
+							(compact ? "Confirm location next." : "Confirm your location below to continue.")}
 					</p>
 				) : null}
 				{lastError ? <p className="text-destructive text-sm break-words">{lastError}</p> : null}

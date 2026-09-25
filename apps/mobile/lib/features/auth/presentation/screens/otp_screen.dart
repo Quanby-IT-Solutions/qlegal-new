@@ -260,8 +260,8 @@ class OtpScreenState extends State<OtpScreen> {
                     : OtpUnavailableContent(onBack: widget.onBack),
               ),
               // The campaign band is pinned below everything so FND-4's pill floats over
-              // artwork rather than over the primary action. See [QCampaignFooter].
-              const QCampaignFooter(),
+              // artwork rather than over the primary action. See [QTrustFooter].
+              const QTrustFooter(),
             ],
           ),
         ),

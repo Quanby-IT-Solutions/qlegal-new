@@ -35,180 +35,180 @@ const RequestDraft _draft = RequestDraft(
   documentType: 'Deed of Sale',
   mode: SessionMode.remote,
 );
-final List<NotarioScreenEntry> notarioRequestPaymentScreens =
-    <NotarioScreenEntry>[
-      _entry(
-        'request_wizard',
-        '29-request-document-step-final.png',
-        (_) => _wizard(RequestStep.document),
-      ),
-      _entry(
-        'add_document',
-        '30-request-add-document-final.png',
-        (_) => AddDocumentScreen(onChoose: _ignoreSource, onBack: _noop),
-      ),
-      _entry(
-        'add_document',
-        '31-request-capture-pages-final.png',
-        (_) => CapturePagesScreen(
-          session: CaptureSession(<CapturedPage>[
-            const CapturedPage(id: 'a', path: '/tmp/a.jpg'),
-            const CapturedPage(id: 'b', path: '/tmp/b.jpg'),
-          ]),
-          onAddPage: _noop,
-          onRetake: _ignoreString,
-          onRemove: _ignoreString,
-          onMoveUp: _ignoreString,
-          onMoveDown: _ignoreString,
-          onDone: _noop,
-          onBack: _noop,
-        ),
-      ),
-      _entry(
-        'request_wizard',
-        '32-request-session-mode-step-final.png',
-        (_) => _wizard(RequestStep.mode),
-      ),
-      // The marketplace pool (`WN-255`): several prices to compare, before the quote.
-      _entry(
-        'request_offers',
-        '33-request-offers-final.png',
-        (_) => OffersScreen(
-          board: MarketplaceOfferBoard(
-            offers: <MarketplaceOffer>[
-              MarketplaceOffer(
-                id: 'offer-1',
-                requestId: 'request-1',
-                enpId: 'enp-1',
-                enpName: 'Atty. Maria Santos',
-                status: MarketplaceOfferStatus.active,
-                totalPhp: 689,
-                durationMinutes: 30,
-                proposedSlots: <DateTime>[DateTime.utc(2026, 9, 1, 6)],
-              ),
-              MarketplaceOffer(
-                id: 'offer-2',
-                requestId: 'request-1',
-                enpId: 'enp-2',
-                enpName: 'Atty. Jose Rizal',
-                status: MarketplaceOfferStatus.active,
-                totalPhp: 750,
-                durationMinutes: 45,
-                proposedSlots: <DateTime>[DateTime.utc(2026, 9, 1, 8)],
-              ),
-            ],
-            closesAt: DateTime.utc(2026, 9, 1, 4),
+final List<NotarioScreenEntry>
+notarioRequestPaymentScreens = <NotarioScreenEntry>[
+  _entry(
+    'request_wizard',
+    '29-request-document-step-final.png',
+    (_) => _wizard(RequestStep.document),
+  ),
+  _entry(
+    'add_document',
+    '30-request-add-document-final.png',
+    (_) => AddDocumentScreen(onChoose: _ignoreSource, onBack: _noop),
+  ),
+  _entry(
+    'add_document',
+    '31-request-capture-pages-final.png',
+    (_) => CapturePagesScreen(
+      session: CaptureSession(<CapturedPage>[
+        const CapturedPage(id: 'a', path: '/tmp/a.jpg'),
+        const CapturedPage(id: 'b', path: '/tmp/b.jpg'),
+      ]),
+      onAddPage: _noop,
+      onRetake: _ignoreString,
+      onRemove: _ignoreString,
+      onMoveUp: _ignoreString,
+      onMoveDown: _ignoreString,
+      onDone: _noop,
+      onBack: _noop,
+    ),
+  ),
+  _entry(
+    'request_wizard',
+    '32-request-session-mode-step-final.png',
+    (_) => _wizard(RequestStep.mode),
+  ),
+  // The marketplace pool (`WN-255`): several prices to compare, before the quote.
+  _entry(
+    'request_offers',
+    '33-request-offers-final.png',
+    (_) => OffersScreen(
+      board: MarketplaceOfferBoard(
+        offers: <MarketplaceOffer>[
+          MarketplaceOffer(
+            id: 'offer-1',
+            requestId: 'request-1',
+            enpId: 'enp-1',
+            enpName: 'Atty. Maria Santos',
+            status: MarketplaceOfferStatus.active,
+            totalPhp: 689,
+            durationMinutes: 30,
+            proposedSlots: <DateTime>[DateTime.utc(2026, 9, 1, 6)],
           ),
-          onChoose: _ignoreOffer,
-          onBack: _noop,
-        ),
-      ),
-      _entry(
-        'request_wizard',
-        '34-request-review-step-final.png',
-        (_) => _wizard(RequestStep.review),
-      ),
-      _entry(
-        'request_wizard',
-        '35-request-sent-final.png',
-        (_) => RequestSentScreen(
-          request: const SubmittedRequest(
-            id: 'request-1',
-            reference: 'NPH-2026-0914-001',
+          MarketplaceOffer(
+            id: 'offer-2',
+            requestId: 'request-1',
+            enpId: 'enp-2',
+            enpName: 'Atty. Jose Rizal',
+            status: MarketplaceOfferStatus.active,
+            totalPhp: 750,
+            durationMinutes: 45,
+            proposedSlots: <DateTime>[DateTime.utc(2026, 9, 1, 8)],
           ),
-          onDone: _noop,
-        ),
+        ],
+        closesAt: DateTime.utc(2026, 9, 1, 4),
       ),
-      _entry(
-        'request_quote',
-        '36-request-notary-quote-final.png',
-        (_) => BookingQuoteScreen(
-          quote: const BookingQuote(
-            appointmentId: 'appointment-1',
-            isPaymentRequired: true,
-            totalFeePhp: 689,
-            isPaid: false,
-            breakdown: _fee,
-          ),
-          onAccept: _ignoreDate,
-          onCancel: _noop,
-          onBack: _noop,
-        ),
+      onChoose: _ignoreOffer,
+      onBack: _noop,
+    ),
+  ),
+  _entry(
+    'request_wizard',
+    '34-request-review-step-final.png',
+    (_) => _wizard(RequestStep.review),
+  ),
+  _entry(
+    'request_wizard',
+    '35-request-sent-final.png',
+    (_) => RequestSentScreen(
+      request: const SubmittedRequest(
+        id: 'request-1',
+        reference: 'NPH-2026-0914-001',
       ),
-      _entry(
-        'request_payment',
-        '37-payment-handoff-final.png',
-        (_) => PaymentScreen(amountPhp: 689, onBack: _noop, onHandOff: _noop),
+      onDone: _noop,
+    ),
+  ),
+  _entry(
+    'request_quote',
+    '36-request-notary-quote-final.png',
+    (_) => BookingQuoteScreen(
+      quote: const BookingQuote(
+        appointmentId: 'appointment-1',
+        isPaymentRequired: true,
+        totalFeePhp: 689,
+        isPaid: false,
+        breakdown: _fee,
       ),
-      _entry(
-        'request_payment',
-        '38-payment-success-final.png',
-        (_) => PaymentScreen(
-          amountPhp: 689,
-          attempt: const PaymentAttempt(
-            intentId: 'payment-1',
-            outcome: PaymentOutcome.succeeded,
-            amountPhp: 689,
-            referenceNumber: 'PAY-2026-0914-001',
-          ),
-          onBack: _noop,
-          onViewReceipt: _noop,
-        ),
+      onAccept: _ignoreDate,
+      onCancel: _noop,
+      onBack: _noop,
+    ),
+  ),
+  _entry(
+    'request_payment',
+    '37-payment-handoff-final.png',
+    (_) => PaymentScreen(amountPhp: 689, onBack: _noop, onHandOff: _noop),
+  ),
+  _entry(
+    'request_payment',
+    '38-payment-success-final.png',
+    (_) => PaymentScreen(
+      amountPhp: 689,
+      attempt: const PaymentAttempt(
+        intentId: 'payment-1',
+        outcome: PaymentOutcome.succeeded,
+        amountPhp: 689,
+        referenceNumber: 'PAY-2026-0914-001',
       ),
-      _entry(
-        'bookingInvite',
-        '39-booking-link-ready-final.png',
-        (_) => _booking(BookingInviteOutcome.ready),
+      onBack: _noop,
+      onViewReceipt: _noop,
+    ),
+  ),
+  _entry(
+    'bookingInvite',
+    '39-booking-link-ready-final.png',
+    (_) => _booking(BookingInviteOutcome.ready),
+  ),
+  _entry(
+    'bookingInvite',
+    '40-booking-link-expired-final.png',
+    (_) => _booking(BookingInviteOutcome.notFoundOrExpired),
+  ),
+  _entry(
+    'bookingInvite',
+    '41-booking-link-unavailable-final.png',
+    (_) => _booking(BookingInviteOutcome.couldNotCheck),
+  ),
+  _entry(
+    'invitation',
+    '42-signing-invitation-ready-final.png',
+    (_) => InvitationScreen(
+      invitation: const ResolvedInvitation(
+        outcome: InvitationOutcome.ready,
+        senderName: 'Maria Santos',
+        documentTitle: 'Deed of Sale',
       ),
-      _entry(
-        'bookingInvite',
-        '40-booking-link-expired-final.png',
-        (_) => _booking(BookingInviteOutcome.notFoundOrExpired),
+      onOpen: _noop,
+      onGetHelp: _noop,
+      onBack: _noop,
+    ),
+  ),
+  _entry(
+    'invitation',
+    '43-signing-invitation-mismatch-final.png',
+    (_) => InvitationScreen(
+      invitation: const ResolvedInvitation(
+        outcome: InvitationOutcome.emailMismatch,
+        invitedEmail: 'maria@example.ph',
       ),
-      _entry(
-        'bookingInvite',
-        '41-booking-link-unavailable-final.png',
-        (_) => _booking(BookingInviteOutcome.couldNotCheck),
-      ),
-      _entry(
-        'invitation',
-        '42-signing-invitation-ready-final.png',
-        (_) => InvitationScreen(
-          invitation: const ResolvedInvitation(
-            outcome: InvitationOutcome.ready,
-            senderName: 'Maria Santos',
-            documentTitle: 'Deed of Sale',
-          ),
-          onOpen: _noop,
-          onGetHelp: _noop,
-          onBack: _noop,
-        ),
-      ),
-      _entry(
-        'invitation',
-        '43-signing-invitation-mismatch-final.png',
-        (_) => InvitationScreen(
-          invitation: const ResolvedInvitation(
-            outcome: InvitationOutcome.emailMismatch,
-            invitedEmail: 'maria@example.ph',
-          ),
-          signedInEmail: 'juan@example.ph',
-          onOpen: _noop,
-          onGetHelp: _noop,
-          onSwitchAccount: _noop,
-          onBack: _noop,
-        ),
-      ),
-      _entry(
-        'invitation_entry',
-        '44-signing-holding-final.png',
-        (_) => SigningHoldingScreen(
-          onNotarizeInstead: _noop,
-          onGetHelp: _noop,
-          onBack: _noop,
-        ),
-      ),
-    ];
+      signedInEmail: 'juan@example.ph',
+      onOpen: _noop,
+      onGetHelp: _noop,
+      onSwitchAccount: _noop,
+      onBack: _noop,
+    ),
+  ),
+  _entry(
+    'invitation_entry',
+    '44-signing-holding-final.png',
+    (_) => SigningHoldingScreen(
+      onNotarizeInstead: _noop,
+      onGetHelp: _noop,
+      onBack: _noop,
+    ),
+  ),
+];
 
 NotarioScreenEntry _entry(
   String routeName,

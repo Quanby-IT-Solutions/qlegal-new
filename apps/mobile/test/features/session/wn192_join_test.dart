@@ -77,7 +77,9 @@ void main() {
         // The hand-off gained `withCamera` (VID-2 AC3 — joining audio-only), so the
         // record is three fields now. Still a record the router destructures, which is
         // the point: the session route cannot mint its own token.
-        contains('({JoinTicket ticket, String appointmentId, bool withCamera})'),
+        contains(
+          '({JoinTicket ticket, String appointmentId, bool withCamera})',
+        ),
         reason:
             'NotarialSessionRoute cannot mint its own token — that would be a '
             'second door into the room with none of FR-VID-03 in front of it',

@@ -1,16 +1,13 @@
 import type { Metadata } from "next"
-
-import { BusinessRegisterForm } from "@/features/auth/register/components/business-register-form"
-import { redirectAuthenticatedFromGuestAuth } from "@/features/auth/server/redirect-authenticated-from-guest-auth"
+import { redirect } from "next/navigation"
 
 export const metadata: Metadata = {
-	title: "Join Quanby Legal for Business",
+	title: "Talk to Sales",
 	description:
-		"Create a Quanby Legal business account for your firm, ENP practice, or enterprise team.",
+		"Talk to QLegal sales about enterprise setup. Sales prepares and sends your secure application link.",
 }
 
-export default async function BusinessRegisterPage() {
-	await redirectAuthenticatedFromGuestAuth()
-
-	return <BusinessRegisterForm />
+/** Legacy business self-signup path — Enterprise is sales-led, not account creation. */
+export default function BusinessRegisterPage() {
+	redirect("/talk-to-sales")
 }

@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
+import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import { EXPECTED_SESSION_SIGNER_COUNT_DEFAULT, type UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -17,6 +18,11 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useCreateAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
+import { ExpectedSessionSignerCountField } from "@/features/appointments/components/expected-session-signer-count-field"
+import {
+	RenRecordingPreferenceCheckbox,
+	shouldNudgeRenRecordingPreference,
+} from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	DocumentsUploadStep,
@@ -76,6 +82,16 @@ export function AppointmentRequestForm({
 	const [selectedTypeIds, setSelectedTypeIds] = React.useState<string[]>([])
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
+	const [expectedSessionSignerCount, setExpectedSessionSignerCount] = React.useState<number>(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	)
+	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
+	const [clientAppearanceMode, setClientAppearanceMode] = React.useState<"in_person" | "remote">(
+		"in_person"
+	)
+	const [highlightRecording, setHighlightRecording] = React.useState(false)
+	const recordingNudgeShownRef = React.useRef(false)
+	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const createAppointment = useCreateAppointmentMutation()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -89,12 +105,27 @@ export function AppointmentRequestForm({
 	const isValid =
 		form.title.trim() !== "" && form.mode !== "" && typeIds.length > 0 && uploadedDocs.length > 0
 
-	async function handleSubmit(e: React.FormEvent) {
+	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!kycVerified || !isValid || createAppointment.isPending || docsUploading) return
 
 		const mode = form.mode as SessionMode
 		const title = form.title.trim()
+		const apiSessionMode = toApiSessionMode(mode)
+
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode: apiSessionMode,
+				recordingRequested: clientRecordingRequested,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded.")
+			return
+		}
 
 		createAppointment.mutate(
 			{
@@ -105,12 +136,18 @@ export function AppointmentRequestForm({
 				durationMinutes: 60,
 				/** Booking no longer collects act type; ENP sets act at document upload. */
 				notarizationType: "acknowledgment",
-				sessionMode: toApiSessionMode(mode),
+				sessionMode: apiSessionMode,
+				...(apiSessionMode === "hybrid" ? { clientAppearanceMode } : {}),
+				clientRecordingRequested:
+					apiSessionMode === "remote" || apiSessionMode === "hybrid"
+						? clientRecordingRequested
+						: false,
 				documentTypeIds: typeIds,
 				bookingDocuments: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
 				})),
+				expectedSessionSignerCount,
 			},
 			{
 				onSuccess: () => onSubmitted(),
@@ -151,7 +188,14 @@ export function AppointmentRequestForm({
 							<Select
 								value={form.mode}
 								onValueChange={v => {
-									patch({ mode: v as SessionMode })
+									const next = v as SessionMode
+									patch({ mode: next })
+									const apiMode = toApiSessionMode(next)
+									if (apiMode !== "remote" && apiMode !== "hybrid") {
+										setClientRecordingRequested(false)
+									}
+									setHighlightRecording(false)
+									recordingNudgeShownRef.current = false
 								}}
 							>
 								<SelectTrigger id="req-mode" className="w-full">
@@ -171,6 +215,45 @@ export function AppointmentRequestForm({
 							</Select>
 						</div>
 					</div>
+
+					{form.mode && toApiSessionMode(form.mode as SessionMode) === "hybrid" ? (
+						<div className="space-y-1.5">
+							<Label htmlFor="req-appearance">Your appearance</Label>
+							<Select
+								value={clientAppearanceMode}
+								onValueChange={v => setClientAppearanceMode(v as "in_person" | "remote")}
+							>
+								<SelectTrigger id="req-appearance" className="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="in_person">I will appear in person</SelectItem>
+									<SelectItem value="remote">I will appear on video</SelectItem>
+								</SelectContent>
+							</Select>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{clientAppearanceMode === "remote"
+									? "You join the hybrid session remotely while others may appear in person."
+									: "You meet the notary at their office for this session."}
+							</p>
+						</div>
+					) : null}
+
+					{form.mode &&
+					(toApiSessionMode(form.mode as SessionMode) === "remote" ||
+						toApiSessionMode(form.mode as SessionMode) === "hybrid") ? (
+						<RenRecordingPreferenceCheckbox
+							id="appointment-client-recording"
+							checked={clientRecordingRequested}
+							onCheckedChange={checked => {
+								setClientRecordingRequested(checked)
+								if (checked) setHighlightRecording(false)
+							}}
+							disabled={createAppointment.isPending}
+							highlighted={highlightRecording}
+							containerRef={recordingCheckboxRef}
+						/>
+					) : null}
 
 					<div className="grid gap-4 sm:grid-cols-2">
 						<div className="space-y-1.5">
@@ -221,10 +304,6 @@ export function AppointmentRequestForm({
 
 					<div className="space-y-1.5">
 						<Label>Documents to notarize</Label>
-						<p className="text-muted-foreground text-xs">
-							Upload the PDFs your notary will review. They will propose the notarial act and fee
-							for each file.
-						</p>
 						<DocumentsUploadStep
 							notaryId={notary.id}
 							uploaded={uploadedDocs}
@@ -232,6 +311,11 @@ export function AppointmentRequestForm({
 							onUploadingChange={setDocsUploading}
 						/>
 					</div>
+
+					<ExpectedSessionSignerCountField
+						value={expectedSessionSignerCount}
+						onChange={setExpectedSessionSignerCount}
+					/>
 
 					{createAppointment.isError && (
 						<p className="text-destructive text-xs">

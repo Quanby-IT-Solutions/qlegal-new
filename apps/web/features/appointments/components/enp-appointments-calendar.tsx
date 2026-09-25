@@ -20,6 +20,7 @@ import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
 
 import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
+import { sortAppointmentsEarliestFirst } from "../lib/appointment-sorting"
 import type { EnpAppointmentsLayout } from "../lib/enp-appointments-layout"
 import { NOTARIZATION_TYPE_LABELS, SESSION_MODE_LABELS, STATUS_LABELS } from "../lib/labels"
 import { AppointmentRow } from "./appointment-row"
@@ -101,22 +102,26 @@ function formatCount(count: number, singular: string, plural = `${singular}s`): 
 
 export function EnpAppointmentsCalendar({
 	appointments,
+	initialSelectedDate,
 	layout,
 	onLayoutChange,
 	onConfirm,
 	onSendQuote,
 	onCancel,
 	onJoinLobby,
+	onReschedule,
 	kycVerified,
 	commissionBlocked,
 }: {
 	appointments: Appointment[]
+	initialSelectedDate?: Date
 	layout: EnpAppointmentsLayout
 	onLayoutChange: (layout: EnpAppointmentsLayout) => void
 	onConfirm: (id: string) => void
 	onSendQuote: (appointment: AppointmentRowModel) => void
 	onCancel: (id: string) => void
 	onJoinLobby: (id: string) => void
+	onReschedule: (appointment: AppointmentRowModel) => void
 	kycVerified: boolean
 	commissionBlocked: boolean
 }) {
@@ -134,13 +139,14 @@ export function EnpAppointmentsCalendar({
 			}
 		}
 		for (const list of map.values()) {
-			list.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+			const sorted = sortAppointmentsEarliestFirst(list)
+			list.splice(0, list.length, ...sorted)
 		}
 		return map
 	}, [appointments])
 
 	const [selected, setSelected] = React.useState<Date | undefined>(() =>
-		pickInitialSelectedDay(appointmentsByDay, new Date())
+		pickInitialSelectedDay(appointmentsByDay, initialSelectedDate ?? new Date())
 	)
 	const [month, setMonth] = React.useState<Date>(() => selected ?? new Date())
 	const [search, setSearch] = React.useState("")
@@ -150,11 +156,17 @@ export function EnpAppointmentsCalendar({
 
 	React.useEffect(() => {
 		if (appointmentsByDay.size === 0) return
+		if (initialSelectedDate) {
+			setSelected(initialSelectedDate)
+			setMonth(initialSelectedDate)
+			setPage(1)
+			return
+		}
 		setSelected(prev => {
 			if (prev && appointmentsByDay.has(dayKey(prev))) return prev
 			return pickInitialSelectedDay(appointmentsByDay, new Date())
 		})
-	}, [appointmentsByDay])
+	}, [appointmentsByDay, initialSelectedDate])
 
 	React.useEffect(() => {
 		if (!selected) return
@@ -471,6 +483,7 @@ export function EnpAppointmentsCalendar({
 									onSendQuote={onSendQuote}
 									onCancel={onCancel}
 									onJoinLobby={onJoinLobby}
+									onReschedule={onReschedule}
 									kycVerified={kycVerified}
 									commissionBlocked={commissionBlocked}
 								/>

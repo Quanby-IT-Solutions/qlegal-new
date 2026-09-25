@@ -148,7 +148,7 @@ class HowItWorksScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: AppSpacing.md),
                             Text(
-                              l10n.campaignAnywhereInPh.toUpperCase(),
+                              l10n.brandEyebrowTrusted.toUpperCase(),
                               style: typography.eyebrow.copyWith(
                                 color: theme.colorScheme.primary,
                               ),
@@ -204,7 +204,7 @@ class HowItWorksScreen extends StatelessWidget {
                 ),
               ),
             ),
-            const QCampaignFooter(),
+            const QTrustFooter(),
           ],
         ),
       ),

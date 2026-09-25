@@ -1,12 +1,25 @@
 "use client"
 
 import * as React from "react"
+import { usePathname } from "next/navigation"
+import { Link04Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { format } from "date-fns"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
 import { Separator } from "@/core/components/ui/separator"
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+	SheetTrigger,
+} from "@/core/components/ui/sheet"
 import { cn, getInitials } from "@/core/lib/utils"
+import { SalesPrefilledEnterpriseForm } from "@/features/enterprise-prefilled-forms/components/sales-prefilled-enterprise-form"
 import { useDmPeerProfileQuery, type DmPeerProfile } from "@/features/messages/api/messages.hooks"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
@@ -19,6 +32,8 @@ import {
 
 export function MessagesDetailsPanel() {
 	const { selectedConversation, userId } = useMessagesContext()
+	const pathname = usePathname()
+	const [enterpriseFormOpen, setEnterpriseFormOpen] = React.useState(false)
 	const peerId = React.useMemo(() => {
 		if (!selectedConversation || !userId) return null
 		return selectedConversation.participantIds.find(id => id !== userId) ?? null
@@ -30,6 +45,10 @@ export function MessagesDetailsPanel() {
 		Boolean(userId) &&
 		Boolean(selectedConversation) &&
 		isQuanbyLegalConversation(selectedConversation!, userId)
+	const canPrepareEnterpriseForm =
+		Boolean(selectedConversation) &&
+		!isQuanbyLegal &&
+		(pathname?.startsWith("/sales/messages") || pathname?.startsWith("/admin/messages"))
 
 	if (!selectedConversation || !peerId) {
 		return (
@@ -80,6 +99,33 @@ export function MessagesDetailsPanel() {
 			</div>
 
 			<Separator className="my-4" />
+
+			{canPrepareEnterpriseForm ? (
+				<>
+					<Sheet open={enterpriseFormOpen} onOpenChange={setEnterpriseFormOpen}>
+						<SheetTrigger
+							render={<Button type="button" className="w-full justify-start" variant="outline" />}
+						>
+							<HugeiconsIcon icon={Link04Icon} className="size-4" strokeWidth={2} />
+							Prepare enterprise application form
+						</SheetTrigger>
+						<SheetContent className="w-full overflow-y-auto sm:max-w-3xl" side="right">
+							<SheetHeader>
+								<SheetTitle>Prepare enterprise application form</SheetTitle>
+								<SheetDescription>
+									Prefill the form from documents shared in this QChat, then generate the customer
+									link for this conversation.
+								</SheetDescription>
+							</SheetHeader>
+							<div className="px-4 pb-6">
+								<SalesPrefilledEnterpriseForm conversationId={selectedConversation.id} />
+							</div>
+						</SheetContent>
+					</Sheet>
+
+					<Separator className="my-4" />
+				</>
+			) : null}
 
 			{isQuanbyLegal ? (
 				<>

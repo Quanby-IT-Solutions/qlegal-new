@@ -10,8 +10,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsContent } from "@/features/appointments/components/appointments-content"
 import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
+import { WalletTopUpReturnHandler } from "@/features/appointments/components/wallet-top-up-return-handler"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
+import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
 import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -21,6 +23,7 @@ import {
 } from "@/features/notary-directory/lib/book-appointment-tabs"
 
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
+import { FindNotaryContent } from "./find-notary-content"
 
 export function BookNotarizationContent() {
 	const router = useRouter()
@@ -53,6 +56,8 @@ export function BookNotarizationContent() {
 
 	return (
 		<div className="space-y-6">
+			{!isEnp ? <WalletTopUpReturnHandler /> : null}
+			<LandingUploadResumeHandler />
 			{activeTab === "uploads" ? <BookNotarizationBookingQuotes /> : null}
 			{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 			<Tabs
@@ -61,8 +66,9 @@ export function BookNotarizationContent() {
 				className="w-full space-y-4"
 			>
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-					<TabsList className="h-auto w-full max-w-lg flex-wrap justify-start sm:w-auto">
+					<TabsList className="h-auto w-full max-w-2xl flex-wrap justify-start sm:w-auto">
 						<TabsTrigger value="uploads">Uploads</TabsTrigger>
+						<TabsTrigger value="find-notary">Find a Lawyer</TabsTrigger>
 						<TabsTrigger id={tourAnchors.sidebarAppointments} value="appointments">
 							Appointments
 						</TabsTrigger>
@@ -79,6 +85,10 @@ export function BookNotarizationContent() {
 
 				<TabsContent value="uploads" className="mt-0">
 					<DocumentReviewsContent showBookNotarizationActions />
+				</TabsContent>
+
+				<TabsContent value="find-notary" className="mt-0">
+					<FindNotaryContent />
 				</TabsContent>
 
 				<TabsContent value="appointments" className="mt-0">

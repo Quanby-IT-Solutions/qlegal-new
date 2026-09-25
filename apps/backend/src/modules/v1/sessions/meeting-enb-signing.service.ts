@@ -21,7 +21,6 @@ import {
 	meetingSignatureRequests,
 	quicksignProjects,
 	registryActs,
-	sessionRoomGuests,
 	sessionRooms,
 	users,
 } from "@repo/db/schema"
@@ -31,12 +30,14 @@ import { DocumentSigningRegistry } from "@/services/document-signing/document-si
 import type { DocumentSigningProvider } from "@/services/document-signing/document-signing.types"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
+import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { isUsableImageDataUrl } from "@/common/media/image-data-url"
 import { publicAppUrl } from "@/config/env.config"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
+import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
@@ -106,6 +107,7 @@ export class MeetingEnbSigningService {
 		private readonly events: EventsService,
 		private readonly ienAttestation: IenAttestationService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
+		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly dc: DoconchainAdapterService,
 		private readonly signing: DocumentSigningRegistry,
 		private readonly messages: MessagesService,
@@ -171,6 +173,11 @@ export class MeetingEnbSigningService {
 		if (ctx!.userId !== apt.enpUserId) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only the assigned notary can start ENB signing",
+			})
+		}
+		if ((apt.appointmentPurpose ?? "notarization") === "consultation") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Complete notarization is not available for consultation sessions.",
 			})
 		}
 		if (!this.enbOperationsAllowed(apt)) {
@@ -1182,12 +1189,27 @@ export class MeetingEnbSigningService {
 				allowWhenMeetingSignaturesComplete: true,
 			})
 			await this.appointments.completeIenQuicksignAppointmentForNotarialBook(apt.id, apt.enpUserId)
-			const projects = await db
-				.select({ id: quicksignProjects.id })
-				.from(quicksignProjects)
-				.where(eq(quicksignProjects.appointmentId, apt.id))
+			const fileIds = docs.map(d => d.fileObjectId).filter(Boolean)
+			const projects =
+				fileIds.length > 0
+					? await db
+							.select({
+								id: quicksignProjects.id,
+								notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
+							})
+							.from(quicksignProjects)
+							.where(
+								and(
+									eq(quicksignProjects.enpUserId, apt.enpUserId),
+									inArray(quicksignProjects.documentFileObjectId, fileIds)
+								)
+							)
+					: []
 			for (const project of projects) {
 				this.notarizedArchive.scheduleArchiveToS3(project.id, { force: true })
+				if (!project.notarizedPdfEmailedAt) {
+					this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(project.id)
+				}
 			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
@@ -2011,27 +2033,7 @@ export class MeetingEnbSigningService {
 		ctx: QlegalSessionContext,
 		apt: typeof appointments.$inferSelect
 	) {
-		if (ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId) return
-
-		const [room] = await db
-			.select({ id: sessionRooms.id })
-			.from(sessionRooms)
-			.where(eq(sessionRooms.appointmentId, apt.id))
-			.limit(1)
-		if (!room?.id) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
-		}
-
-		const [guest] = await db
-			.select({ userId: sessionRoomGuests.userId })
-			.from(sessionRoomGuests)
-			.where(
-				and(eq(sessionRoomGuests.sessionRoomId, room.id), eq(sessionRoomGuests.userId, ctx.userId))
-			)
-			.limit(1)
-		if (!guest) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
-		}
+		await assertMeetingParticipantAccess(ctx, apt)
 	}
 
 	private isIenQuicksignAppointment(apt: typeof appointments.$inferSelect): boolean {

@@ -320,11 +320,9 @@ void main() {
         isNull,
       );
       // A field this build does not understand must not cost the others.
-      final RequestDraft
-      partial = RequestDraft.fromDraftValues(<String, String>{
-        'draft':
-            '{"documentTitle":"Deed","mode":"teleport"}',
-      });
+      final RequestDraft partial = RequestDraft.fromDraftValues(
+        <String, String>{'draft': '{"documentTitle":"Deed","mode":"teleport"}'},
+      );
       expect(partial.documentTitle, 'Deed');
       expect(
         partial.mode,
@@ -430,7 +428,7 @@ void main() {
       expect(send.onPressed, isNull);
       expect(send.disabledReason, isNotNull);
       expect(confirmed, isFalse);
-  });
+    });
   });
 
   group('REQ1-T08 — every scale, and the pseudo-locale', () {

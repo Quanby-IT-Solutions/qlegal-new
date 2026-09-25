@@ -71,19 +71,16 @@ void main() {
         });
 
     test('mode, count, roles and slots all survive the read', () {
-      final SigningPlan plan = planFrom(
-        <Map<String, Object?>>[
-          <String, Object?>{
-            'role': 'principal',
-            'scheduledAt': '2026-09-01T06:00:00.000Z',
-          },
-          <String, Object?>{
-            'role': 'enp',
-            'scheduledAt': '2026-09-01T06:00:00.000Z',
-          },
-        ],
-        count: 3,
-      );
+      final SigningPlan plan = planFrom(<Map<String, Object?>>[
+        <String, Object?>{
+          'role': 'principal',
+          'scheduledAt': '2026-09-01T06:00:00.000Z',
+        },
+        <String, Object?>{
+          'role': 'enp',
+          'scheduledAt': '2026-09-01T06:00:00.000Z',
+        },
+      ], count: 3);
 
       expect(plan.signingMode, SigningMode.live);
       expect(plan.expectedSignerCount, 3);
@@ -169,20 +166,23 @@ void main() {
       );
     });
 
-    test('a slot with an unreadable time is dropped, not shown at the epoch', () {
-      final SigningPlan plan = SigningPlan.fromJson(<String, Object?>{
-        'sessionSignerSlots': <Object?>[
-          <String, Object?>{'role': 'principal', 'scheduledAt': 'soon'},
-          <String, Object?>{
-            'role': 'witness',
-            'scheduledAt': '2026-09-01T06:00:00.000Z',
-          },
-        ],
-      });
+    test(
+      'a slot with an unreadable time is dropped, not shown at the epoch',
+      () {
+        final SigningPlan plan = SigningPlan.fromJson(<String, Object?>{
+          'sessionSignerSlots': <Object?>[
+            <String, Object?>{'role': 'principal', 'scheduledAt': 'soon'},
+            <String, Object?>{
+              'role': 'witness',
+              'scheduledAt': '2026-09-01T06:00:00.000Z',
+            },
+          ],
+        });
 
-      expect(plan.slots.length, 1);
-      expect(plan.slots.single.role, SessionSignerRole.witness);
-    });
+        expect(plan.slots.length, 1);
+        expect(plan.slots.single.role, SessionSignerRole.witness);
+      },
+    );
 
     test('the quote reads its plan from the quoted document lines', () {
       final BookingQuote value = quote(
@@ -190,15 +190,12 @@ void main() {
           QuotedDocument(
             label: 'Deed of Sale',
             feePhp: 500,
-            plan: planFrom(
-              <Map<String, Object?>>[
-                <String, Object?>{
-                  'role': 'principal',
-                  'scheduledAt': '2026-09-01T06:00:00.000Z',
-                },
-              ],
-              count: 2,
-            ),
+            plan: planFrom(<Map<String, Object?>>[
+              <String, Object?>{
+                'role': 'principal',
+                'scheduledAt': '2026-09-01T06:00:00.000Z',
+              },
+            ], count: 2),
           ),
         ],
       );
@@ -259,7 +256,8 @@ void main() {
       expect(
         paymentFrom(<String, Object?>{'paid': true}).hasReceipt,
         isFalse,
-        reason: 'a receipt with no reference is a number nobody can quote to support',
+        reason:
+            'a receipt with no reference is a number nobody can quote to support',
       );
     });
 

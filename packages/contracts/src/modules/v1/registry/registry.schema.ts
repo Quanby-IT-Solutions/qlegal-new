@@ -6,7 +6,7 @@ import { ActTypeEnum, ScStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 import { EnbAccessRequestSchema } from "./enb-compliance.schema.js"
 
-export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete"])
+export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete", "void"])
 
 export const RegistryEnbSignerRoleEnum = z.enum(["principal", "witness"])
 
@@ -41,6 +41,12 @@ export const RegistryActSchema = z.object({
 	completionStatus: RegistryCompletionStatusEnum,
 	incompleteReason: z.string().nullable(),
 	incompleteCircumstances: z.string().nullable(),
+	/** Client reason when requesting the ENP to void this entry (pending until voided). */
+	voidRequestReason: z.string().nullable(),
+	voidRequestedAt: z.string().nullable(),
+	voidRequestedByUserId: z.string().nullable(),
+	/** Reason recorded by the ENP when marking the entry void. */
+	voidReason: z.string().nullable(),
 	actType: ActTypeEnum,
 	title: z.string(),
 	parties: z.array(z.object({ name: z.string(), role: z.string() })),
@@ -79,6 +85,12 @@ export const RegistryActSchema = z.object({
 	partyIdentityEvidence: z.array(RegistryPartyIdentityEvidenceSchema).default([]),
 	/** ENB inspect/copy and certified true copy requests linked to this entry. */
 	enbAccessRequests: z.array(EnbAccessRequestSchema).default([]),
+	/** Free/paid ENB PDF storage entitlement end (ISO). Default: executedAt + 90 days. */
+	storageExpiresAt: z.string(),
+	/** Derived from storageExpiresAt vs now. */
+	storageStatus: z.enum(["active", "expiring", "expired"]),
+	/** Whole days until storageExpiresAt (negative when expired). */
+	storageDaysRemaining: z.number().int(),
 	...TimestampFields,
 })
 
@@ -108,6 +120,11 @@ export const CreateRegistryActSchema = z.object({
 
 export const RegistryActIdSchema = z.object({
 	id: z.coerce.string(),
+})
+
+export const VoidRegistryActSchema = RegistryActIdSchema.extend({
+	/** Reason for voiding — typically the same text the client submitted on the void request. */
+	reason: z.string().min(1, "Void reason is required").max(2000),
 })
 
 export const BulkScSyncInputSchema = z.object({
@@ -146,6 +163,7 @@ export const SubmitMonthlyNotarialBookResultSchema = z.object({
 
 export type RegistryAct = z.infer<typeof RegistryActSchema>
 export type CreateRegistryAct = z.infer<typeof CreateRegistryActSchema>
+export type VoidRegistryAct = z.infer<typeof VoidRegistryActSchema>
 export type BulkScSyncResult = z.infer<typeof BulkScSyncResultSchema>
 export type SubmitMonthlyNotarialBook = z.infer<typeof SubmitMonthlyNotarialBookSchema>
 export type SubmitMonthlyNotarialBookResult = z.infer<typeof SubmitMonthlyNotarialBookResultSchema>
@@ -193,6 +211,7 @@ export {
 	EnbAccessRequestSchema,
 	ProtestProceedingsSchema,
 	RecordIncompleteActSchema,
+	SendCtcQuoteSchema,
 	UpsertProtestProceedingsSchema,
 } from "./enb-compliance.schema.js"
 export type {
@@ -201,5 +220,6 @@ export type {
 	EnbAccessRequest,
 	ProtestProceedings,
 	RecordIncompleteAct,
+	SendCtcQuote,
 	UpsertProtestProceedings,
 } from "./enb-compliance.schema.js"

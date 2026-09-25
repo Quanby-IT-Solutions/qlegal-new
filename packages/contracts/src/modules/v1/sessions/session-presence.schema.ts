@@ -20,6 +20,14 @@ export const PresenceBlockedReasonEnum = z.enum([
 	"gps_accuracy_low",
 ])
 
+export const PresenceAnchorBlockedReasonEnum = z.enum([
+	"anchor_missing",
+	"anchor_stale",
+	"enp_liveness_missing",
+	"enp_location_missing",
+	"gps_accuracy_low",
+])
+
 export const CapturePresenceInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 	latitude: z.number().min(-90).max(90),
@@ -27,7 +35,13 @@ export const CapturePresenceInputSchema = z.object({
 	accuracyMeters: z.number().min(0).optional(),
 })
 
+export const CapturePresenceAnchorInputSchema = CapturePresenceInputSchema
+
 export const PresenceStatusInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+})
+
+export const PresenceAnchorStatusInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 })
 
@@ -62,8 +76,26 @@ export const PresenceCaptureResultSchema = PresenceStatusResultSchema.extend({
 	captured: z.boolean(),
 })
 
+export const PresenceAnchorStatusResultSchema = z.object({
+	anchorCaptured: z.boolean(),
+	anchorFresh: z.boolean(),
+	anchorCapturedAt: z.string().datetime().nullable(),
+	radiusMeters: z.number(),
+	freshnessTtlMinutes: z.number(),
+	blockedReason: PresenceAnchorBlockedReasonEnum.nullable(),
+})
+
+export const PresenceAnchorCaptureResultSchema = PresenceAnchorStatusResultSchema.extend({
+	captured: z.boolean(),
+})
+
 export type PresenceBlockedReason = z.infer<typeof PresenceBlockedReasonEnum>
+export type PresenceAnchorBlockedReason = z.infer<typeof PresenceAnchorBlockedReasonEnum>
 export type CapturePresenceInput = z.infer<typeof CapturePresenceInputSchema>
+export type CapturePresenceAnchorInput = z.infer<typeof CapturePresenceAnchorInputSchema>
 export type PresenceStatusInput = z.infer<typeof PresenceStatusInputSchema>
+export type PresenceAnchorStatusInput = z.infer<typeof PresenceAnchorStatusInputSchema>
 export type PresenceStatusResult = z.infer<typeof PresenceStatusResultSchema>
 export type PresenceCaptureResult = z.infer<typeof PresenceCaptureResultSchema>
+export type PresenceAnchorStatusResult = z.infer<typeof PresenceAnchorStatusResultSchema>
+export type PresenceAnchorCaptureResult = z.infer<typeof PresenceAnchorCaptureResultSchema>

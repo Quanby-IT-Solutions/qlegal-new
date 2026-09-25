@@ -1,0 +1,54 @@
+import { redirect } from "next/navigation"
+
+import { resolveProtectedSession } from "@/services/better-auth/auth-server"
+import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
+import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
+import { InternalPortalSidebarShell } from "@/features/navigation/components/internal-portal-sidebar-shell"
+import { salesNavItems } from "@/features/navigation/nav-config"
+import { SalesForbidden } from "@/features/sales/components/sales-forbidden"
+
+export default async function SalesLayout({
+	children,
+}: Readonly<{
+	children: React.ReactNode
+}>) {
+	const auth = await resolveProtectedSession()
+
+	if (auth.kind === "unauthenticated") {
+		redirect("/sales/signin")
+	}
+
+	if (auth.kind === "recoverable") {
+		return (
+			<SessionRecoveryShell>
+				<div className="flex min-h-screen items-center justify-center p-8">
+					<p className="text-muted-foreground text-sm">Restoring sales session…</p>
+				</div>
+			</SessionRecoveryShell>
+		)
+	}
+
+	const session = auth.session
+	const [mfa, profile] = await Promise.all([loadEmailMfaStatus(), loadSessionBootstrap()])
+	if (mfa?.mfaVerified === false) {
+		redirect("/mfa")
+	}
+	if (profile?.role !== "sales") {
+		return <SalesForbidden />
+	}
+
+	return (
+		<InternalPortalSidebarShell
+			user={{ name: session.user.name, email: session.user.email, image: session.user.image }}
+			profile={profile}
+			homeHref="/sales"
+			badgeLabel="Sales"
+			mobileTitle="Sales"
+			navGroupLabel="Pipeline"
+			navItems={salesNavItems}
+		>
+			{children}
+		</InternalPortalSidebarShell>
+	)
+}

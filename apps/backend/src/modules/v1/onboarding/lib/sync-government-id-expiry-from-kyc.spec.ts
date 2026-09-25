@@ -1,8 +1,15 @@
+import { HypervergeTransactionNotFoundError } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+
 import { syncGovernmentIdExpiryFromKyc } from "./sync-government-id-expiry-from-kyc"
 
 const mockUpdateSet = jest.fn()
 const mockUpdateWhere = jest.fn()
 const mockSelectLimit = jest.fn()
+const mockIsSkipped = jest.fn(async () => false)
+
+jest.mock("./hyperverge-txn-not-found", () => ({
+	isHypervergeTxnPermanentlySkippedByHvId: (...args: unknown[]) => mockIsSkipped(...args),
+}))
 
 jest.mock("@repo/db/schema", () => ({
 	enpProfiles: { userId: "userId" },
@@ -34,13 +41,28 @@ jest.mock("drizzle-orm", () => ({
 }))
 
 jest.mock("@/services/hyperverge/hyperverge-kyc-logs-retry", () => ({
-	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS: [0],
+	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS: [0, 1, 1],
 	sleepMs: jest.fn(async () => undefined),
 }))
+
+jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => {
+	class HypervergeTransactionNotFoundError extends Error {
+		transactionId: string
+		status: number
+		constructor(transactionId: string, status: number, body: string) {
+			super(body)
+			this.name = "HypervergeTransactionNotFoundError"
+			this.transactionId = transactionId
+			this.status = status
+		}
+	}
+	return { HypervergeTransactionNotFoundError }
+})
 
 describe("syncGovernmentIdExpiryFromKyc", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockIsSkipped.mockResolvedValue(false)
 		mockSelectLimit.mockResolvedValueOnce([{ userId: "u1" }]) // enp
 		mockUpdateWhere.mockResolvedValue(undefined)
 	})
@@ -67,12 +89,12 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 		expect(result).toEqual({
 			saved: true,
 			expiryYmd: "2031-06-01",
-			typeLabel: "Driver's License",
+			typeLabel: "LTO Driver's License",
 			expiryKind: "dated",
 		})
 		expect(mockUpdateSet).toHaveBeenCalledWith(
 			expect.objectContaining({
-				governmentIdType: "Driver's License",
+				governmentIdType: "LTO Driver's License",
 				governmentIdExpiryKind: "dated",
 				governmentIdValidUntil: new Date("2031-06-01T12:00:00.000Z"),
 			})
@@ -112,6 +134,32 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 		)
 	})
 
+	it("stops calling Logs after HypervergeTransactionNotFoundError", async () => {
+		const getKycLogs = jest.fn(async () => {
+			throw new HypervergeTransactionNotFoundError("txn-missing", 404, "transaction id not found")
+		})
+
+		const result = await syncGovernmentIdExpiryFromKyc({ getKycLogs } as never, "u1", "txn-missing")
+		expect(getKycLogs).toHaveBeenCalledTimes(1)
+		expect(result).toEqual({
+			saved: false,
+			expiryYmd: null,
+			typeLabel: null,
+			expiryKind: "unknown",
+			transactionNotFound: true,
+		})
+	})
+
+	it("does not call Logs when txn is already permanently skipped", async () => {
+		mockIsSkipped.mockResolvedValueOnce(true)
+		const getKycLogs = jest.fn()
+
+		const result = await syncGovernmentIdExpiryFromKyc({ getKycLogs } as never, "u1", "txn-skipped")
+		expect(getKycLogs).not.toHaveBeenCalled()
+		expect(result.transactionNotFound).toBe(true)
+		expect(result.saved).toBe(false)
+	})
+
 	it("marks license without expiry as unknown", async () => {
 		const kycLogs = {
 			getKycLogs: jest.fn(async () => ({
@@ -131,7 +179,7 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 
 		const result = await syncGovernmentIdExpiryFromKyc(kycLogs as never, "u1", "txn-3")
 		expect(result.expiryKind).toBe("unknown")
-		expect(result.typeLabel).toBe("Driver's License")
+		expect(result.typeLabel).toBe("LTO Driver's License")
 		expect(mockUpdateSet).toHaveBeenCalledWith(
 			expect.objectContaining({
 				governmentIdExpiryKind: "unknown",

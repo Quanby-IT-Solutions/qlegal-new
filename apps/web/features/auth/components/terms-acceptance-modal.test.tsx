@@ -25,6 +25,29 @@ vi.mock("@/services/orpc/client", () => ({
 	},
 }))
 
+vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
+	useHyperVergeSdk: () => ({
+		error: null,
+		isLoading: false,
+		launch: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({
+		data: undefined,
+		refetch: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/kyc/api/identity-workflow-flags.hooks", () => ({
+	useIdentityLatestWorkflowFlagsQuery: () => ({
+		data: { workflowFlags: [] },
+		isLoading: false,
+		refetch: vi.fn(),
+	}),
+}))
+
 vi.mock("@/features/auth/api/session.hooks", () => ({
 	useSignOutMutation: () => ({
 		isPending: false,
@@ -42,7 +65,11 @@ function renderModal() {
 
 	return render(
 		<QueryClientProvider client={queryClient}>
-			<TermsAcceptanceModal />
+			<TermsAcceptanceModal
+				initialTermsAcceptedAt={null}
+				initialIdentityStatus="verified"
+				role="client"
+			/>
 		</QueryClientProvider>
 	)
 }
@@ -52,6 +79,7 @@ describe("TermsAcceptanceModal", () => {
 		acceptTerms.mockReset()
 		refresh.mockReset()
 		signOutMutate.mockReset()
+		sessionStorage.clear()
 	})
 
 	it("shows the consent checkbox only after all three documents are reached", async () => {
@@ -59,7 +87,9 @@ describe("TermsAcceptanceModal", () => {
 		renderModal()
 
 		expect(screen.getByRole("heading", { name: /before you enter the platform/i })).toBeTruthy()
-		expect(screen.getByText(/read all 3 documents to continue/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/read all 3 documents, verify your identity on the final step/i)
+		).toBeInTheDocument()
 		expect(screen.queryByText(/document 1 of 3/i)).toBeNull()
 		expect(screen.getByText(/republic act no\. 10173/i)).toBeInTheDocument()
 		expect(screen.queryByRole("checkbox", { name: /i have read and accept the terms/i })).toBeNull()
@@ -84,11 +114,27 @@ describe("TermsAcceptanceModal", () => {
 		const finalConsentCheckbox = screen.getByRole("checkbox", {
 			name: /i have read and accept the terms/i,
 		})
-		expect(finalConsentCheckbox).toHaveClass("border-[#6d18d8]")
-		expect(finalConsentCheckbox.closest("label")).toHaveClass("border-[#6d18d8]")
+		expect(finalConsentCheckbox).toHaveClass("border-primary")
+		expect(finalConsentCheckbox.closest("label")).toHaveClass("border-primary")
 
 		await user.click(finalConsentCheckbox)
 
 		expect(acceptButton).toBeEnabled()
+	})
+
+	it("uses OAuth pre-consent to enable final acceptance after identity is verified", async () => {
+		const user = userEvent.setup()
+		sessionStorage.setItem("ql-terms-consented", "1")
+
+		renderModal()
+
+		await user.click(screen.getByRole("button", { name: /continue to next document/i }))
+		await user.click(screen.getByRole("button", { name: /continue to next document/i }))
+
+		expect(
+			screen.getByRole("checkbox", { name: /i have read and accept the terms/i })
+		).toBeChecked()
+		expect(screen.getByRole("button", { name: /accept.*enter platform/i })).toBeEnabled()
+		expect(sessionStorage.getItem("ql-terms-consented")).toBeNull()
 	})
 })

@@ -48,25 +48,15 @@
 
 
 
-  "campaignAnywhereInPh": "Anywhere in the Philippines",
-  "@campaignAnywhereInPh": {
-    "description": "The campaign reach line above an entry-screen headline, on every screen that carries one. Stored in sentence case and rendered in capitals by the screen, so a locale written in a script that has no capitals is never asked for them."
-  },
 
-  "campaignFromSiargao": "From Siargao. Notarized.",
-  "@campaignFromSiargao": {
-    "description": "The campaign script lockup's screen-reader label — the supplied artwork's own phrase, exposed as the campaign zip's accessibility note requires when the phrase is not otherwise visible on the screen."
-  },
-
-
-  "onbWelcomeHeadline": "Let's make notarization simple.",
+  "onbWelcomeHeadline": "Get Your Document Notarized Online.",
   "@onbWelcomeHeadline": {
-    "description": "Annex A screen 1 — the headline. Deliberately the same promise as onbHowItWorksTitle: the entry screen makes it and screen 2 expands it."
+    "description": "The entry screen headline, taken from the web app's hero so the app and notario.ph make the same promise in the same words. Held whole rather than split in two: onbWelcomeHeadlineAccent names the word the screen draws in red, so a translator never receives half a sentence."
   },
 
-  "onbWelcomeBody": "Complete important transactions online with clear guidance and a commissioned notary.",
+  "onbWelcomeBody": "Connect with a Supreme Court–accredited Electronic Notary Public (ENP) through secure online or in-person electronic notarization, anywhere in the Philippines.",
   "@onbWelcomeBody": {
-    "description": "Annex A screen 1 — the paragraph under the headline."
+    "description": "The paragraph under the headline, from the web app's hero subhead. Names the accreditation because that is the one fact a first-time user needs to trust the rest."
   },
 
 
@@ -1886,11 +1876,6 @@
   "@signInAction": {
     "description": "AUTH-1 — the primary sign-in button. Matches onbWelcomeSignInAction, which is the same act named on Annex A screen 1."
   },
-  "authEyebrow": "Anywhere in the Philippines",
-  "@authEyebrow": {
-    "description": "AUTH-1/AUTH-2 — the letterspaced line above the heading on the auth screens, verbatim from the approved references. Rendered in caps by the screen, so the catalogue keeps it in sentence case for locales with no case."
-  },
-
   "signInForgotPassword": "Forgot password?",
   "@signInForgotPassword": {
     "description": "AUTH-1 — the recovery entry on the sign-in screen, verbatim from the approved reference. Deliberately narrower than recoveryEntry (\"Can't get in?\"), which titles the screen it opens and covers more than a forgotten password."
@@ -2120,11 +2105,6 @@
 
   "homeDocumentsSeeAll": "View all",
   "@homeDocumentsSeeAll": { "description": "NAV-1 — Annex A-2 screen 1, verbatim. Goes to the Documents tab." },
-
-  "homeHeroEyebrow": "Same Nadine. A bigger tomorrow.",
-  "@homeHeroEyebrow": {
-    "description": "NAV-1 — the campaign line over the hero photograph, verbatim from the approved reference. Client campaign copy (DES-32): it names the campaign's face and is not ours to reword. Rendered in caps by the screen, so the catalogue keeps it in sentence case for locales with no case."
-  },
 
   "homePrimaryBody": "Get your documents notarized online, anywhere in the Philippines.",
   "@homePrimaryBody": {
@@ -5694,5 +5674,125 @@
 
   "@vidLobbyEndedBody": {
     "description": "session end fix — states the fact plainly and names the one place a status update will show up, so the screen is a destination rather than a dead end."
+  },
+
+  "brandEyebrowTrusted": "Digital. Secure. Trusted.",
+
+  "@brandEyebrowTrusted": {
+    "description": "The brand eyebrow above an entry-screen headline, from the web app's hero. Stored in sentence case and capitalised by the screen, the same way the reach line it replaces was."
+  },
+
+  "onbWelcomeHeadlineAccent": "Online",
+
+  "@onbWelcomeHeadlineAccent": {
+    "description": "The word inside onbWelcomeHeadline that the hero draws in the accent red under a hand-drawn swoosh, as the web hero does. A substring of the headline, not a fragment to concatenate — the screen finds it and styles that run. A translation whose headline does not contain this exact word simply renders without the accent."
+  },
+
+  "brandScriptAccessible": "24/7 Accessible.",
+
+  "@brandScriptAccessible": {
+    "description": "First line of the hero's handwritten accent, from the web hero. Decorative emphasis: the claim it makes is repeated in plain type by the trust tiles below it."
+  },
+
+  "brandScriptMinutes": "Done in Minutes.",
+
+  "@brandScriptMinutes": {
+    "description": "Second line of the hero's handwritten accent, from the web hero."
+  },
+
+  "trustCourtTitle": "Supreme Court-accredited ENP",
+
+  "@trustCourtTitle": {
+    "description": "Hero trust tile 1 title, from the web hero's trust grid."
+  },
+
+  "trustCourtBody": "Compliant electronic notarization",
+
+  "@trustCourtBody": {
+    "description": "Hero trust tile 1 subtitle."
+  },
+
+  "trustVerifiedTitle": "Verified ENPs",
+
+  "@trustVerifiedTitle": {
+    "description": "Hero trust tile 2 title, from the web hero's trust grid."
+  },
+
+  "trustVerifiedBody": "Licensed and commissioned",
+
+  "@trustVerifiedBody": {
+    "description": "Hero trust tile 2 subtitle."
+  },
+
+  "trustIdentityTitle": "Secure identity verification",
+
+  "@trustIdentityTitle": {
+    "description": "Hero trust tile 3 title, from the web hero's trust grid."
+  },
+
+  "trustIdentityBody": "Your identity, our priority",
+
+  "@trustIdentityBody": {
+    "description": "Hero trust tile 3 subtitle."
+  },
+
+  "trustRecordsTitle": "Digital records and verification",
+
+  "@trustRecordsTitle": {
+    "description": "Hero trust tile 4 title, from the web hero's trust grid. The web writes this with an ampersand; spelled out here because the tile is read aloud as often as it is read."
+  },
+
+  "trustRecordsBody": "Tamper-evident and secure",
+
+  "@trustRecordsBody": {
+    "description": "Hero trust tile 4 subtitle."
+  },
+
+  "orbitChipCompliant": "Compliant",
+
+  "@orbitChipCompliant": {
+    "description": "Hero orbit chip, from the web hero's rotating ring."
+  },
+
+  "orbitChipESign": "E-sign",
+
+  "@orbitChipESign": {
+    "description": "Hero orbit chip."
+  },
+
+  "orbitChipWorkflows": "Workflows",
+
+  "@orbitChipWorkflows": {
+    "description": "Hero orbit chip. The web's full label is “Official workflows”, shortened here because the chip sits on a ring rather than in a row and has no room to wrap."
+  },
+
+  "orbitChipRegistry": "Registry",
+
+  "@orbitChipRegistry": {
+    "description": "Hero orbit chip."
+  },
+
+  "orbitChipSessions": "Sessions",
+
+  "@orbitChipSessions": {
+    "description": "Hero orbit chip."
+  },
+
+  "sealSupremeCourtLabel": "Seal of the Supreme Court of the Philippines",
+
+  "@sealSupremeCourtLabel": {
+    "description": "Screen-reader label for the Supreme Court seal in the trust band. The artwork's rim lettering is not legible at band size, so this is where the seal actually says what it is."
+  },
+
+  "sealEnsLabel": "Supreme Court Electronic Notary Services seal",
+
+  "@sealEnsLabel": {
+    "description": "Screen-reader label for the ENS seal in the trust band."
+  },
+
+  "authEyebrow": "Anywhere in the Philippines",
+
+  "@authEyebrow": {
+    "description": "AUTH-1/AUTH-2 — the letterspaced line above the heading on the auth screens, verbatim from the approved references. Rendered in caps by the screen, so the catalogue keeps it in sentence case for locales with no case."
   }
 }

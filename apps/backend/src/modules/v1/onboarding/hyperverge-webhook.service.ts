@@ -6,12 +6,13 @@ import {
 	OnModuleInit,
 	UnauthorizedException,
 } from "@nestjs/common"
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
 import {
 	mergeTxnRawWithWebhook,
 	workflowKindFromTxnRaw,
@@ -20,11 +21,15 @@ import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import {
+	applyLivenessDecisionFromHypervergeOutput,
+	isLivenessWebhookDeferredStatus,
+} from "./lib/apply-liveness-from-hyperverge-output"
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
+import { markHypervergeTxnNotFound } from "./lib/hyperverge-txn-not-found"
 import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
@@ -32,26 +37,10 @@ import {
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
-
-function readHeader(headers: Record<string, unknown>, name: string): string | undefined {
-	const lower = name.toLowerCase()
-	for (const [k, v] of Object.entries(headers)) {
-		if (k.toLowerCase() === lower) {
-			if (Array.isArray(v)) return typeof v[0] === "string" ? v[0] : undefined
-			return typeof v === "string" ? v : undefined
-		}
-	}
-	return undefined
-}
-
-function verifySignature(rawBody: Buffer, provided: string, secret: string): boolean {
-	const normalized = provided.replace(/^sha256=/i, "").trim()
-	const expected = createHmac("sha256", secret).update(rawBody).digest("hex")
-	const a = Buffer.from(expected, "utf8")
-	const b = Buffer.from(normalized, "utf8")
-	if (a.length !== b.length) return false
-	return timingSafeEqual(a, b)
-}
+import {
+	assertHypervergeWebhookSignature,
+	HV_LEGACY_SIGNATURE_HEADER_DEFAULT,
+} from "./lib/verify-hyperverge-webhook-signature"
 
 function extractTransactionId(o: Record<string, unknown>): string {
 	const id = o.transactionId ?? o.transaction_id ?? o.requestId ?? o.id
@@ -64,7 +53,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 
 	constructor(
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
-		private readonly tokens: TokensService,
+		private readonly hypervergeLiveness: HypervergeLivenessService,
 		private readonly lmsSync: LmsSyncService,
 		private readonly files: FilesService
 	) {}
@@ -87,26 +76,26 @@ export class HypervergeWebhookService implements OnModuleInit {
 		}
 	}
 
-	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer): void {
+	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer, payload: unknown): void {
 		const secret = env.HYPERVERGE_WEBHOOK_SECRET?.trim()
 		if (!secret) {
 			throw new UnauthorizedException("Hyperverge webhook is not configured")
 		}
-		const headerName = env.HYPERVERGE_WEBHOOK_SIGNATURE_HEADER?.trim() || "x-hyperverge-signature"
-		const sig = readHeader(headers, headerName)
-		if (!sig) {
-			throw new UnauthorizedException("Missing webhook signature")
-		}
-		if (!verifySignature(rawBody, sig, secret)) {
-			throw new UnauthorizedException("Invalid webhook signature")
-		}
+		assertHypervergeWebhookSignature({
+			headers,
+			rawBody,
+			payload,
+			secret,
+			legacyHeaderName:
+				env.HYPERVERGE_WEBHOOK_SIGNATURE_HEADER?.trim() || HV_LEGACY_SIGNATURE_HEADER_DEFAULT,
+		})
 	}
 
 	/**
 	 * Authoritative identity outcome: updates `hyperverge_transactions`, denormalizes identity on `enp_profiles` or
 	 * `client_profiles`, and increments `retake_count` on first-time failed processing per transaction row.
 	 */
-	async handleVerifiedJsonPayload(json: unknown): Promise<void> {
+	async handleVerifiedJsonPayload(json: unknown): Promise<{ transactionNotFound?: boolean }> {
 		if (!json || typeof json !== "object") {
 			throw new BadRequestException("Invalid JSON body")
 		}
@@ -145,17 +134,23 @@ export class HypervergeWebhookService implements OnModuleInit {
 				sdkCallbackAt: txn.sdkCallbackAt,
 				now,
 			})
-			if (dbStatus === "success" && workflowKind !== "liveness") {
-				await this.tokens.chargeKycToken({
-					userId: txn.userId,
-					hypervergeTransactionId: txn.id,
-				})
-				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
-				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
-				this.scheduleKycArtifactSync(txn, transactionId)
-				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			if (workflowKind === "liveness" && !isLivenessWebhookDeferredStatus(hyperStatus)) {
+				try {
+					await applyLivenessDecisionFromHypervergeOutput(
+						{ liveness: this.hypervergeLiveness },
+						transactionId
+					)
+				} catch (e) {
+					this.log.warn(
+						`Liveness Logs enrich failed for ${transactionId}: ${e instanceof Error ? e.message : String(e)}`
+					)
+				}
+				return {}
 			}
-			return
+			if (dbStatus === "success" && workflowKind !== "liveness") {
+				return await this.runSuccessSideEffects(txn, transactionId)
+			}
+			return {}
 		}
 		const mergedRaw = mergeTxnRawWithWebhook(txn.rawResponseJson, o, workflowKind)
 
@@ -190,7 +185,12 @@ export class HypervergeWebhookService implements OnModuleInit {
 					eventType: "hyperverge_liveness_webhook",
 					targetTable: "hyperverge_transactions",
 					targetId: txn.id,
-					payload: { status: dbStatus, transactionId, workflowKind },
+					payload: {
+						status: dbStatus,
+						transactionId,
+						workflowKind,
+						applicationStatus: hyperStatus,
+					},
 					occurredAt: now,
 				})
 				return
@@ -259,15 +259,54 @@ export class HypervergeWebhookService implements OnModuleInit {
 			})
 		})
 
-		if (dbStatus === "success" && workflowKind !== "liveness") {
-			await this.tokens.chargeKycToken({
-				userId: txn.userId,
-				hypervergeTransactionId: txn.id,
-			})
-			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
-			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
-			this.scheduleKycArtifactSync(txn, transactionId)
-			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+		if (workflowKind === "liveness") {
+			if (!isLivenessWebhookDeferredStatus(hyperStatus)) {
+				try {
+					await applyLivenessDecisionFromHypervergeOutput(
+						{ liveness: this.hypervergeLiveness },
+						transactionId
+					)
+				} catch (e) {
+					this.log.warn(
+						`Liveness Logs enrich failed for ${transactionId}: ${e instanceof Error ? e.message : String(e)}`
+					)
+				}
+			}
+			return {}
 		}
+
+		if (dbStatus === "success") {
+			return await this.runSuccessSideEffects(txn, transactionId)
+		}
+		return {}
+	}
+
+	private async runSuccessSideEffects(
+		txn: { id: string; userId: string },
+		transactionId: string
+	): Promise<{ transactionNotFound?: boolean }> {
+		const govId = await syncGovernmentIdExpiryFromKyc(
+			this.hypervergeKycLogs,
+			txn.userId,
+			transactionId
+		)
+		const platformName = await syncPlatformNameFromKyc(
+			this.hypervergeKycLogs,
+			txn.userId,
+			transactionId
+		)
+		const transactionNotFound = Boolean(
+			govId.transactionNotFound || platformName.transactionNotFound
+		)
+		if (transactionNotFound) {
+			await markHypervergeTxnNotFound(transactionId)
+			this.log.warn(
+				`KYC success side effects permanently skipped missing HyperVerge transaction ${transactionId}`
+			)
+			return { transactionNotFound: true }
+		}
+		this.scheduleKycArtifactSync(txn, transactionId)
+		void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+		return {}
 	}
 }

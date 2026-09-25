@@ -8,6 +8,7 @@ import type { IenAttestationRole } from "@repo/contracts"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { isDocusignEmbeddedReturnPath } from "@/features/appointments/lib/docusign-return-path"
 import {
 	extractMeetingSignLink,
 	isDoconchainPlotWorkspaceLink,
@@ -37,7 +38,7 @@ function popupReturnedFromDocusign(win: Window): boolean {
 	try {
 		const href = win.location.href
 		return (
-			href.includes("/quicksign/docusign-return") ||
+			isDocusignEmbeddedReturnPath(href) ||
 			(href.includes("/appointments") && !href.includes("/appointments/"))
 		)
 	} catch {

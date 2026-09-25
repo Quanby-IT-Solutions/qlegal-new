@@ -177,6 +177,7 @@ export function StepCreateMeeting({
 		{
 			enabled: effectiveMeetingCreated,
 			onUpdated: () => {
+				void meetingSignersQ.refetch()
 				if (quicksignProjectId) void projectQuery.refetch()
 			},
 		}
@@ -709,8 +710,8 @@ export function StepCreateMeeting({
 						</p>
 					) : signingComplete && reviewQueue && reviewQueue.totalDocuments > 1 ? (
 						<p className="text-muted-foreground rounded-md border border-dashed p-2 text-[11px] leading-snug">
-							Other documents from this review may still need signatures. Use Appointments →
-							QuickSign to resume any in-progress document.
+							Other documents from this review may still need signatures. Use Appointments → IEN
+							Session to resume any in-progress document.
 						</p>
 					) : null}
 

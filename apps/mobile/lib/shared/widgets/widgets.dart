@@ -10,9 +10,9 @@ library;
 
 export 'package:mobile/shared/widgets/google_sign_in_button.dart';
 export 'package:mobile/shared/widgets/q_back_control.dart';
+export 'package:mobile/shared/widgets/q_brand_atmosphere.dart';
+export 'package:mobile/shared/widgets/q_brand_orbit.dart';
 export 'package:mobile/shared/widgets/q_button.dart';
-export 'package:mobile/shared/widgets/q_campaign_strip.dart';
-export 'package:mobile/shared/widgets/q_campaign_footer.dart';
 export 'package:mobile/shared/widgets/q_card.dart';
 export 'package:mobile/shared/widgets/q_checkmark_list.dart';
 export 'package:mobile/shared/widgets/q_dashed_frame.dart';
@@ -37,4 +37,6 @@ export 'package:mobile/shared/widgets/q_step_list.dart';
 export 'package:mobile/shared/widgets/q_step_dots.dart';
 export 'package:mobile/shared/widgets/q_tap_target.dart';
 export 'package:mobile/shared/widgets/q_text_field.dart';
+export 'package:mobile/shared/widgets/q_trust_footer.dart';
+export 'package:mobile/shared/widgets/q_trust_grid.dart';
 export 'q_refreshable.dart';

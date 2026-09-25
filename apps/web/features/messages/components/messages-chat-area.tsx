@@ -1,10 +1,14 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
 import {
 	ArrowLeft01Icon,
 	Attachment01Icon,
 	Cancel01Icon,
+	Link04Icon,
 	Sent02Icon,
 	Tick01Icon,
 	TickDouble01Icon,
@@ -19,9 +23,18 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Separator } from "@/core/components/ui/separator"
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+	SheetTrigger,
+} from "@/core/components/ui/sheet"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn, getInitials } from "@/core/lib/utils"
+import { SalesPrefilledEnterpriseForm } from "@/features/enterprise-prefilled-forms/components/sales-prefilled-enterprise-form"
 import {
 	DM_MESSAGE_MAX_LENGTH,
 	getPeerName,
@@ -95,6 +108,7 @@ function hasGroupBreak(previous: Message | undefined, current: Message): boolean
 }
 
 export function MessagesChatArea() {
+	const pathname = usePathname()
 	const {
 		selectedConversation,
 		selectedId,
@@ -122,6 +136,7 @@ export function MessagesChatArea() {
 	const scrollRef = React.useRef<HTMLDivElement>(null)
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
 	const [pendingFile, setPendingFile] = React.useState<File | null>(null)
+	const [enterpriseFormOpen, setEnterpriseFormOpen] = React.useState(false)
 	const pendingScrollRestoreRef = React.useRef<number | null>(null)
 
 	const peerId = React.useMemo(() => {
@@ -228,6 +243,10 @@ export function MessagesChatArea() {
 	const isQuanbyLegalChat = selectedConversation
 		? isQuanbyLegalConversation(selectedConversation, userId)
 		: false
+	const canPrepareEnterpriseForm =
+		Boolean(selectedConversation) &&
+		!isQuanbyLegalChat &&
+		(pathname.startsWith("/sales/messages") || pathname.startsWith("/admin/messages"))
 
 	return (
 		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -276,6 +295,26 @@ export function MessagesChatArea() {
 									: "Direct message"}
 					</p>
 				</div>
+				{canPrepareEnterpriseForm && selectedConversation ? (
+					<Sheet open={enterpriseFormOpen} onOpenChange={setEnterpriseFormOpen}>
+						<SheetTrigger render={<Button type="button" variant="outline" size="sm" />}>
+							<HugeiconsIcon icon={Link04Icon} className="size-4" strokeWidth={2} />
+							<span className="hidden sm:inline">Prepare form</span>
+						</SheetTrigger>
+						<SheetContent className="w-full overflow-y-auto sm:max-w-3xl" side="right">
+							<SheetHeader>
+								<SheetTitle>Prepare enterprise application form</SheetTitle>
+								<SheetDescription>
+									Prefill the form from documents shared in this QChat, then generate the customer
+									link for this conversation.
+								</SheetDescription>
+							</SheetHeader>
+							<div className="px-4 pb-6">
+								<SalesPrefilledEnterpriseForm conversationId={selectedConversation.id} />
+							</div>
+						</SheetContent>
+					</Sheet>
+				) : null}
 			</div>
 
 			<div
@@ -504,6 +543,22 @@ function MessageBubble({
 	isLast: boolean
 	peerImage: string | null
 }) {
+	const pathname = usePathname()
+	const ticketHref =
+		message.ticketId && message.ticketCode
+			? ((pathname.startsWith("/admin")
+					? `/admin/tickets/${message.ticketId}`
+					: `/submit-ticket?ticketId=${message.ticketId}`) as Route)
+			: null
+	const ticketLink = ticketHref ? (
+		<Link
+			href={ticketHref}
+			className="bg-background/15 hover:bg-background/25 inline-flex max-w-full rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide underline-offset-2 hover:underline"
+		>
+			{message.ticketCode}
+		</Link>
+	) : null
+
 	if (message.type === "system" || message.type === "notification") {
 		const passwordNotice = parseDocumentPasswordNotice(message.content)
 		const hearingNotice = passwordNotice ? null : parseCommissionHearingNotice(message.content)
@@ -513,6 +568,7 @@ function MessageBubble({
 					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#f3b11c]">
 						{systemSenderDisplayName(message.senderName)}
 					</p>
+					{ticketLink ? <div className="mt-2 text-center">{ticketLink}</div> : null}
 					{passwordNotice ? (
 						<div className="mt-2 space-y-2 text-left">
 							{passwordNotice.documentName ? (
@@ -610,6 +666,7 @@ function MessageBubble({
 				fallback={avatarFallback}
 			/>
 			<div className="space-y-0.5">
+				{ticketLink}
 				{showCaption ? (
 					<Chat.BubbleMessage>
 						<LinkifiedText

@@ -52,7 +52,7 @@ function BookNotarizationScreen() {
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-4">
 			<div className="space-y-1">
-				<h1 className="text-xl font-semibold tracking-tight">Book Appointment</h1>
+				<h1 className="text-xl font-semibold tracking-tight">Upload</h1>
 				<p className="text-muted-foreground text-sm">
 					Your uploaded documents and their notarization status appear here.
 				</p>
@@ -468,7 +468,7 @@ function MeetingScreen({ step }: { step: number }) {
 						className="h-8 text-xs"
 						tabIndex={-1}
 					>
-						Sign notarial book
+						Sign Acknowledgement
 					</Button>
 					<Button size="sm" variant="outline" className="h-8 text-xs" tabIndex={-1}>
 						Leave meeting

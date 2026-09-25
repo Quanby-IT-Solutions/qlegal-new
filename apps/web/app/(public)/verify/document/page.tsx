@@ -7,6 +7,7 @@ export const metadata: Metadata = {
 	title: "Verify Notarized Document",
 	description:
 		"Verify the authenticity of a notarized document issued through Quanby Legal using DocOnChain DOC Verify.",
+	alternates: { canonical: "/verify/document" },
 }
 
 export default function VerifyDocumentPage() {

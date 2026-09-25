@@ -4,8 +4,10 @@ import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/rea
 import type {
 	AppointmentAttachment,
 	CreateMeetingPaymentResult,
+	MeetingClientKycId,
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
+	MeetingEnpKycId,
 	MeetingPaymentBrands,
 	MeetingPaymentStatus,
 	MeetingRecording,
@@ -86,7 +88,14 @@ export function useStartSessionRecordingMutation() {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.startRecording({ id: sessionRoomId }) as Promise<{
 				recordingActive: boolean
-				reason?: "started" | "already_active" | "not_configured" | "ended" | "finalized" | "failed"
+				reason?:
+					| "started"
+					| "already_active"
+					| "not_configured"
+					| "ended"
+					| "finalized"
+					| "failed"
+					| "skipped"
 				message?: string | null
 				recordingStartedAt?: string | null
 			}>,
@@ -467,7 +476,6 @@ export function useListMeetingDocumentSignersQuery(
 	documentId: string | undefined,
 	options?: { pollWhileSigning?: boolean }
 ) {
-
 	return useQuery({
 		...api.session.listMeetingDocumentSigners.queryOptions({
 			input: {
@@ -493,6 +501,7 @@ export function useListMeetingDocumentSignersQuery(
 						doconchainProjectUuid?: string | null
 						totalCount?: number
 						notarizedPdfReady?: boolean
+						signedCount?: number
 				  }
 				| undefined
 			// **No data is not the same as "nothing to poll for"** (`WN-224`). A query in an
@@ -525,6 +534,34 @@ export function useListMeetingDocumentSignersQuery(
 	})
 }
 
+/** ENP government ID images for in-meeting document preview (participants only). */
+export function useMeetingEnpKycIdQuery(
+	meetingId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery<MeetingEnpKycId>({
+		...api.session.getMeetingEnpKycId.queryOptions({
+			input: { meetingId: meetingId ?? "__skip__" },
+		}),
+		enabled: Boolean(meetingId) && (options?.enabled ?? true),
+		staleTime: 60_000,
+	})
+}
+
+/** Client government ID images for ENP in-meeting document preview (ENP/secretary only). */
+export function useMeetingClientKycIdQuery(
+	meetingId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery<MeetingClientKycId>({
+		...api.session.getMeetingClientKycId.queryOptions({
+			input: { meetingId: meetingId ?? "__skip__" },
+		}),
+		enabled: Boolean(meetingId) && (options?.enabled ?? true),
+		staleTime: 60_000,
+	})
+}
+
 /** Refetch meeting signer status immediately when a participant finishes signing. */
 export function useMeetingSigningUpdatedSync(
 	meetingId: string | undefined,
@@ -548,6 +585,17 @@ export function useMeetingSigningUpdatedSync(
 				void queryClient.invalidateQueries({
 					queryKey: api.session.listMeetingDocumentSigners.key({
 						input: { meetingId, documentId },
+					}),
+				})
+				// Also refetch the syncing variant used while parties are still signing.
+				void queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSigners.key({
+						input: { meetingId, documentId, awaitDoconchainSync: true },
+					}),
+				})
+				void queryClient.refetchQueries({
+					queryKey: api.session.listMeetingDocumentSigners.key({
+						input: { meetingId, documentId, awaitDoconchainSync: true },
 					}),
 				})
 				void queryClient.invalidateQueries({

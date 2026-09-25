@@ -27,6 +27,9 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 			role: "none",
 			subOrgIds: [],
 			complianceAuditAccess: false,
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		}
 	}
 	if (qlegal.userId !== session.user!.id) {
@@ -40,6 +43,24 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 @Controller()
 export class SessionPresenceController {
 	constructor(private readonly service: SessionPresenceService) {}
+
+	@Implement(v1.session.presence.captureEnpAnchor)
+	async captureEnpAnchor(@Session() session: UserSession) {
+		return implement(v1.session.presence.captureEnpAnchor).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.captureEnpAnchor(qlegal, input)
+		})
+	}
+
+	@Implement(v1.session.presence.getEnpAnchorStatus)
+	async getEnpAnchorStatus(@Session() session: UserSession) {
+		return implement(v1.session.presence.getEnpAnchorStatus).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.getEnpAnchorStatus(qlegal, input.appointmentId)
+		})
+	}
 
 	@Implement(v1.session.presence.capturePresence)
 	async capturePresence(@Session() session: UserSession) {

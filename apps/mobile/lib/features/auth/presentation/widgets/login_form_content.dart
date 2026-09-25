@@ -86,7 +86,7 @@ class LoginFormContent extends StatelessWidget {
     // so the action is on screen anyway.
     //
     // The campaign band is pinned below the scroll view so FND-4's pill floats over
-    // artwork rather than over a control. See [QCampaignFooter].
+    // artwork rather than over a control. See [QTrustFooter].
     return Column(
       children: <Widget>[
         Expanded(
@@ -257,7 +257,7 @@ class LoginFormContent extends StatelessWidget {
             ),
           ),
         ),
-        const QCampaignFooter(),
+        const QTrustFooter(),
       ],
     );
   }

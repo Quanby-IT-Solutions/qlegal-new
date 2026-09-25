@@ -71,6 +71,10 @@ vi.mock("@/features/navigation/components/enp-quote-paid-notifier", () => ({
 	EnpQuotePaidNotifier: () => null,
 }))
 
+vi.mock("@/features/navigation/components/client-enp-reassignment-notifier", () => ({
+	ClientEnpReassignmentNotifier: () => null,
+}))
+
 vi.mock("@/features/navigation/components/principal-document-approved-notifier", () => ({
 	PrincipalDocumentApprovedNotifier: () => null,
 }))
@@ -168,11 +172,15 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: false,
+		accountRoleBadge: "client",
 		ibpDate: null,
 		ibpNumber: null,
 		id: "user-1",
 		identityLastExpiredAt: null,
 		identityStatus: "verified",
+		dailyLivenessRequired: false,
+		dailyLivenessComplete: true,
+		dailyLivenessValidForDate: null,
 		identityVerificationValidityDays: 365,
 		lmsCertificationEnabled: false,
 		commissionApplicationsModuleEnabled: false,
@@ -180,6 +188,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		appointmentsModuleEnabled: false,
 		tokenPurchaseModuleEnabled: false,
 		tokenGrantFromSubOrg: false,
+		requiresTokenPurchaseSupplementAcknowledgement: false,
 		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,
@@ -204,6 +213,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		updatedAt: "2026-01-01T00:00:00.000Z",
 		...profileOverrides,
 		firmBranding,
+		activeContext: "personal" as const,
+		availableContexts: { personal: true, firm: null },
 	}
 }
 
@@ -268,7 +279,15 @@ describe("SiteNav account controls", () => {
 	}, 15_000)
 
 	it("shows an ENP certified badge instead of the application button for ENPs", () => {
-		renderSiteNav(profile({ role: "enp" }))
+		renderSiteNav(
+			profile({
+				role: "enp",
+				hasEnpProfile: true,
+				accountRoleBadge: "enp",
+				rollNumber: "12345",
+				commissionNumber: "NPN-001",
+			})
+		)
 
 		expect(screen.getByText("ENP Certified")).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /apply as enp/i })).not.toBeInTheDocument()

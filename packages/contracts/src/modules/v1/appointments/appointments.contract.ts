@@ -27,6 +27,7 @@ import {
 	CreateMeetingDocumentProjectInputSchema,
 	CreateMeetingPaymentInputSchema,
 	CreateMeetingPaymentResultSchema,
+	DecideAppointmentReassignmentInputSchema,
 	DeclineBookingQuoteSchema,
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
@@ -35,16 +36,22 @@ import {
 	GetBookingQuotePaymentStatusInputSchema,
 	GetClientCancelPreviewInputSchema,
 	GetMeetingPaymentStatusInputSchema,
+	GetMyEnpAvailabilityInputSchema,
+	GetMyEnpAvailabilityResultSchema,
 	GetSigningScreenShareStatusSchema,
 	LinkMeetingDocumentInputSchema,
 	LinkMeetingRecordingInputSchema,
 	ListAppointmentsInputSchema,
+	ListEnpOpenSlotsInputSchema,
+	ListEnpOpenSlotsResultSchema,
 	ListPendingPrincipalIenQuicksignResponseSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingPaymentBrandsSchema,
 	MeetingPaymentStatusSchema,
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
+	RescheduleIenSignerSlotsSchema,
+	RescheduleRenSignerSlotsSchema,
 	ResolveBookingInviteInputSchema,
 	ResolvedBookingInviteSchema,
 	RotateBookingInviteResponseSchema,
@@ -52,6 +59,8 @@ import {
 	SigningScreenShareStatusSchema,
 	UpdateAppointmentStatusSchema,
 	UpdateMeetingDocumentFeeInputSchema,
+	UpdateMyEnpAvailabilityResultSchema,
+	UpdateMyEnpAvailabilitySchema,
 	VisaSrcCheckoutInputSchema,
 	VisaSrcCheckoutResultSchema,
 	VisaSrcCompleteValidationInputSchema,
@@ -76,6 +85,36 @@ export const appointmentsContract = {
 		})
 		.input(DirectorySearchSchema)
 		.output(z.array(NotaryDirectoryEntrySchema)),
+
+	listEnpOpenSlots: oc
+		.route({
+			method: "GET",
+			path: "/appointments/enp-open-slots",
+			summary: "List open booking slots for a same-firm ENP (firm clients)",
+			tags: ["Appointments"],
+		})
+		.input(ListEnpOpenSlotsInputSchema)
+		.output(ListEnpOpenSlotsResultSchema),
+
+	getMyEnpAvailability: oc
+		.route({
+			method: "GET",
+			path: "/appointments/my-enp-availability",
+			summary: "Get the signed-in ENP open availability for a date range",
+			tags: ["Appointments"],
+		})
+		.input(GetMyEnpAvailabilityInputSchema)
+		.output(GetMyEnpAvailabilityResultSchema),
+
+	updateMyEnpAvailability: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/my-enp-availability",
+			summary: "Save open availability days for the signed-in ENP",
+			tags: ["Appointments"],
+		})
+		.input(UpdateMyEnpAvailabilitySchema)
+		.output(UpdateMyEnpAvailabilityResultSchema),
 
 	resolveBookingInvite: oc
 		.route({
@@ -316,6 +355,26 @@ export const appointmentsContract = {
 		.input(UpdateAppointmentStatusSchema)
 		.output(AppointmentSchema),
 
+	rescheduleIenSignerSlots: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/ien-signer-slots",
+			summary: "ENP reschedules per-signer IEN signing windows (QuickSign in-person)",
+			tags: ["Appointments"],
+		})
+		.input(RescheduleIenSignerSlotsSchema)
+		.output(AppointmentSchema),
+
+	rescheduleRenSignerSlots: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/ren-signer-slots",
+			summary: "ENP reschedules Client/Witness meeting times on a REN appointment",
+			tags: ["Appointments"],
+		})
+		.input(RescheduleRenSignerSlotsSchema)
+		.output(AppointmentSchema),
+
 	sendBookingQuote: oc
 		.route({
 			method: "POST",
@@ -450,7 +509,7 @@ export const appointmentsContract = {
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/cancel",
-			summary: "ENP or client cancels an appointment (client: first free, then ₱75 wallet fee)",
+			summary: "ENP or client cancels an appointment (client: first free, then ₱50 wallet fee)",
 			tags: ["Appointments"],
 		})
 		.input(CancelAppointmentSchema)
@@ -460,8 +519,18 @@ export const appointmentsContract = {
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/client-no-show",
+			summary: "ENP cancels an in-session meeting as client no-show after grace (₱50 deferred fee)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(AppointmentSchema),
+
+	applyEnpNoShow: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/enp-no-show",
 			summary:
-				"ENP cancels an in-session meeting as client no-show after grace (₱75 from held payment)",
+				"Client cancels an in-session meeting as ENP no-show after grace (full refund to client wallet)",
 			tags: ["Appointments"],
 		})
 		.input(AppointmentIdSchema)
@@ -476,6 +545,26 @@ export const appointmentsContract = {
 		})
 		.input(GetClientCancelPreviewInputSchema)
 		.output(ClientCancelPreviewSchema),
+
+	acceptEnpReassignment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/enp-reassignment/accept",
+			summary: "Accept a proposed replacement ENP for a cancelled appointment",
+			tags: ["Appointments"],
+		})
+		.input(DecideAppointmentReassignmentInputSchema)
+		.output(AppointmentSchema),
+
+	denyEnpReassignment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/enp-reassignment/deny",
+			summary: "Deny a proposed replacement ENP and keep cancellation credit in wallet",
+			tags: ["Appointments"],
+		})
+		.input(DecideAppointmentReassignmentInputSchema)
+		.output(AppointmentSchema),
 
 	recordIenAttestation: oc
 		.route({

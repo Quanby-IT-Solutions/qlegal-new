@@ -56,7 +56,7 @@ class RecoveryScreen extends StatelessWidget {
       count: 2,
       child: Scaffold(
         // The campaign band is pinned below the scroll view so FND-4's pill floats over
-        // artwork rather than over a control. See [QCampaignFooter].
+        // artwork rather than over a control. See [QTrustFooter].
         body: SafeArea(
           bottom: false,
           child: Column(
@@ -148,7 +148,7 @@ class RecoveryScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const QCampaignFooter(),
+              const QTrustFooter(),
             ],
           ),
         ),

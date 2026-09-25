@@ -57,7 +57,7 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text('ANYWHERE IN THE PHILIPPINES'), findsOneWidget);
+      expect(find.text('DIGITAL. SECURE. TRUSTED.'), findsOneWidget);
       expect(find.text('How online notarization works'), findsOneWidget);
       expect(
         find.text(

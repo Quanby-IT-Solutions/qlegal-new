@@ -228,10 +228,7 @@ class _OfferCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Expanded(
-                child: Text(
-                  offer.enpName,
-                  style: theme.textTheme.titleMedium,
-                ),
+                child: Text(offer.enpName, style: theme.textTheme.titleMedium),
               ),
               const SizedBox(width: AppSpacing.sm),
               Text(price, style: theme.textTheme.titleMedium),

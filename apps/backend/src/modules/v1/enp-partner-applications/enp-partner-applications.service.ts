@@ -1,6 +1,7 @@
-import { Injectable, InternalServerErrorException } from "@nestjs/common"
+import { BadRequestException, Injectable, InternalServerErrorException } from "@nestjs/common"
+import { and, eq, isNull } from "drizzle-orm"
 
-import { enpPartnerApplications } from "@repo/db/schema"
+import { enpPartnerApplications, subOrgs } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { type V1Inputs } from "@/config/contract-types"
@@ -10,6 +11,20 @@ type CreateEnpPartnerApplicationInput = V1Inputs["enpPartnerApplication"]["submi
 @Injectable()
 export class EnpPartnerApplicationsService {
 	async submit({ payload }: { payload: CreateEnpPartnerApplicationInput }) {
+		const subOrgId = payload.subOrgId.trim()
+		if (!subOrgId) {
+			throw new BadRequestException("Partner group is required")
+		}
+
+		const [subOrg] = await db
+			.select({ id: subOrgs.id, name: subOrgs.name })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.id, subOrgId), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			.limit(1)
+		if (!subOrg) {
+			throw new BadRequestException("Unknown or inactive ENP onboarding group")
+		}
+
 		const [application] = await db
 			.insert(enpPartnerApplications)
 			.values({
@@ -36,6 +51,7 @@ export class EnpPartnerApplicationsService {
 				enfName: payload.affiliatedWithEnf === "yes" ? payload.enfName.trim() || null : null,
 				enfAccreditation:
 					payload.affiliatedWithEnf === "yes" ? payload.enfAccreditation.trim() || null : null,
+				subOrgId: subOrg.id,
 				hasElectronicSeal: payload.hasElectronicSeal,
 				serviceCoverageJson: payload.serviceCoverage,
 				availabilityJson: payload.availability,
@@ -62,10 +78,13 @@ export class EnpPartnerApplicationsService {
 			throw new InternalServerErrorException("ENP partner application not created")
 		}
 
-		return this.toApplication(application)
+		return this.toApplication(application, subOrg.name)
 	}
 
-	private toApplication(row: typeof enpPartnerApplications.$inferSelect) {
+	private toApplication(
+		row: typeof enpPartnerApplications.$inferSelect,
+		subOrgName?: string | null
+	) {
 		return {
 			id: row.id,
 			fullName: row.fullName,
@@ -90,6 +109,8 @@ export class EnpPartnerApplicationsService {
 			affiliatedWithEnf: row.affiliatedWithEnf,
 			enfName: row.enfName ?? "",
 			enfAccreditation: row.enfAccreditation ?? "",
+			subOrgId: row.subOrgId ?? "",
+			subOrgName: subOrgName ?? null,
 			hasElectronicSeal: row.hasElectronicSeal,
 			serviceCoverage: row.serviceCoverageJson,
 			availability: row.availabilityJson,

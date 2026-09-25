@@ -3,18 +3,23 @@ import { oc } from "@orpc/contract"
 import {
 	CreateCancellationFeePaymentInputSchema,
 	CreateCancellationFeePaymentResultSchema,
+	CreateWalletTopUpInputSchema,
+	CreateWalletTopUpResultSchema,
 	EnpWalletListLedgerInputSchema,
 	EnpWalletListLedgerResultSchema,
 	EnpWalletSchema,
+	GetWalletTopUpStatusInputSchema,
 	WalletApplyToQuoteInputSchema,
 	WalletApplyToQuoteResultSchema,
 	WalletListLedgerInputSchema,
 	WalletListLedgerResultSchema,
+	WalletPaymentBrandsSchema,
 	WalletRemoveFromQuoteInputSchema,
 	WalletRemoveFromQuoteResultSchema,
 	WalletRequestRefundInputSchema,
 	WalletRequestRefundResultSchema,
 	WalletSchema,
+	WalletTopUpStatusSchema,
 } from "./wallet.schema.js"
 
 export const walletContract = {
@@ -90,9 +95,38 @@ export const walletContract = {
 		.route({
 			method: "POST",
 			path: "/wallet/cancellation-fee-payment",
-			summary: "Create a ₱75 cancellation fee payment when wallet balance is insufficient",
+			summary: "Create a ₱50 cancellation fee payment when wallet balance is insufficient",
 			tags: ["Wallet"],
 		})
 		.input(CreateCancellationFeePaymentInputSchema)
 		.output(CreateCancellationFeePaymentResultSchema),
+
+	listTopUpBrands: oc
+		.route({
+			method: "GET",
+			path: "/wallet/top-up/payment-brands",
+			summary: "List AltPayNet TLPE brands for peso wallet top-up",
+			tags: ["Wallet"],
+		})
+		.output(WalletPaymentBrandsSchema),
+
+	createTopUp: oc
+		.route({
+			method: "POST",
+			path: "/wallet/top-up",
+			summary: "Create AltPayNet checkout to top up the peso QLegal Wallet",
+			tags: ["Wallet"],
+		})
+		.input(CreateWalletTopUpInputSchema)
+		.output(CreateWalletTopUpResultSchema),
+
+	getTopUpStatus: oc
+		.route({
+			method: "GET",
+			path: "/wallet/top-up/{paymentIntentId}",
+			summary: "Get wallet top-up payment status (optional TLPE sync)",
+			tags: ["Wallet"],
+		})
+		.input(GetWalletTopUpStatusInputSchema)
+		.output(WalletTopUpStatusSchema),
 }

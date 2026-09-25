@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
+import { TOKEN_PHP_PER_TOKEN, type AdminDoconchainSubOrg } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -32,7 +32,11 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { useAdminSubOrgsQuery } from "@/features/admin/api/admin.hooks"
+import {
+	useAdminDoconchainSubOrgsQuery,
+	useAdminSubOrgsQuery,
+	useEnsureAdminDoconchainSubOrgInviteMutation,
+} from "@/features/admin/api/admin.hooks"
 import {
 	useApproveSubOrgTokenAllocationMutation,
 	useCreditSubOrgTokensMutation,
@@ -44,31 +48,98 @@ function formatPhp(n: number): string {
 	return `₱${n.toLocaleString("en-PH")}`
 }
 
+function isActiveDoconchainOrg(org: AdminDoconchainSubOrg): boolean {
+	const status = org.status?.trim().toLowerCase()
+	return !status || status === "active"
+}
+
+type FirmOption = {
+	/** Stable select value (DocOnChain uuid or QLegal firm id). */
+	selectId: string
+	/** QLegal firm wallet id when already provisioned. */
+	qlegalSubOrgId: string | null
+	name: string
+	doconchain?: Pick<AdminDoconchainSubOrg, "uuid" | "id" | "name">
+}
+
 export function AdminTokenAllocationsContent() {
+	const dcOrgsQ = useAdminDoconchainSubOrgsQuery()
 	const subOrgsQ = useAdminSubOrgsQuery()
+	const ensureInviteM = useEnsureAdminDoconchainSubOrgInviteMutation()
 	const creditM = useCreditSubOrgTokensMutation()
 	const listQ = useSubOrgTokenAllocationsQuery()
 	const approveM = useApproveSubOrgTokenAllocationMutation()
 	const rejectM = useRejectSubOrgTokenAllocationMutation()
 
-	const [subOrgId, setSubOrgId] = React.useState("")
+	const [selectedId, setSelectedId] = React.useState("")
 	const [tokens, setTokens] = React.useState("100")
 
-	const firmOrgs = (subOrgsQ.data ?? []).filter(org => org.kind === "firm" && org.isActive)
+	const firmOrgs = React.useMemo((): FirmOption[] => {
+		const bySelectId = new Map<string, FirmOption>()
+		const linkedQlegalIds = new Set<string>()
+
+		for (const org of dcOrgsQ.data ?? []) {
+			if (!isActiveDoconchainOrg(org)) continue
+			const qlegalSubOrgId = org.qlegalSubOrgId?.trim() || null
+			if (qlegalSubOrgId) linkedQlegalIds.add(qlegalSubOrgId)
+			bySelectId.set(org.uuid, {
+				selectId: org.uuid,
+				qlegalSubOrgId,
+				name: org.name,
+				doconchain: { uuid: org.uuid, id: org.id, name: org.name },
+			})
+		}
+
+		// Always include QLegal firm workspaces that are not already linked via DocOnChain.
+		for (const org of subOrgsQ.data ?? []) {
+			if (org.kind !== "firm" || !org.isActive) continue
+			if (linkedQlegalIds.has(org.id) || bySelectId.has(org.id)) continue
+			bySelectId.set(org.id, {
+				selectId: org.id,
+				qlegalSubOrgId: org.id,
+				name: org.name,
+			})
+		}
+
+		return [...bySelectId.values()].toSorted((a, b) => a.name.localeCompare(b.name))
+	}, [dcOrgsQ.data, subOrgsQ.data])
+
+	const selectedFirm = firmOrgs.find(o => o.selectId === selectedId) ?? null
 	const parsedTokens = Math.floor(Number(tokens))
 	const tokensValid = Number.isFinite(parsedTokens) && parsedTokens > 0
 	const expectedPhp = tokensValid ? parsedTokens * TOKEN_PHP_PER_TOKEN : 0
+	const firmsLoading = dcOrgsQ.isPending || subOrgsQ.isPending
+	const firmsError = dcOrgsQ.isError && subOrgsQ.isError
+	const submitting = creditM.isPending || ensureInviteM.isPending
 
 	const pendingLegacy = (listQ.data?.items ?? []).filter(row => row.status === "pending")
+
+	async function resolveQlegalSubOrgId(firm: FirmOption): Promise<string> {
+		if (firm.qlegalSubOrgId) return firm.qlegalSubOrgId
+		if (!firm.doconchain) {
+			throw new Error("This firm is missing a QLegal workspace link")
+		}
+		const ensured = await ensureInviteM.mutateAsync({
+			subOrganizationUuid: firm.doconchain.uuid,
+			doconchainOrganizationId: firm.doconchain.id,
+			name: firm.doconchain.name,
+		})
+		const linkedId = ensured.qlegalSubOrgId?.trim()
+		if (!linkedId) {
+			throw new Error("Could not provision a QLegal firm wallet for this sub-organization")
+		}
+		return linkedId
+	}
 
 	return (
 		<div className="space-y-6">
 			<Card>
 				<CardHeader>
-					<CardTitle>Credit firm tokens</CardTitle>
+					<CardTitle>Credit firm Qredits</CardTitle>
 					<CardDescription>
-						After confirming an offline bank transfer to Quanby, credit tokens from the NotarioPH
-						inventory to that firm ({formatPhp(TOKEN_PHP_PER_TOKEN)} per token reference rate).
+						After confirming an offline bank transfer to Quanby, credit Qredits from the NotarioPH
+						by QLegal inventory to that firm ({formatPhp(TOKEN_PHP_PER_TOKEN)} per Qredit reference
+						rate).
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -76,49 +147,52 @@ export function AdminTokenAllocationsContent() {
 						className="grid max-w-xl gap-4"
 						onSubmit={e => {
 							e.preventDefault()
-							if (!subOrgId) {
+							if (!selectedFirm) {
 								toast.error("Choose a firm")
 								return
 							}
 							if (!tokensValid) {
-								toast.error("Enter a positive token amount")
+								toast.error("Enter a positive Qredit amount")
 								return
 							}
-							creditM.mutate(
-								{ subOrgId, tokens: parsedTokens },
-								{
-									onSuccess: result => {
-										toast.success(
-											`Credited ${result.tokensCredited.toLocaleString("en-PH")} tokens to ${result.subOrgName}`
-										)
-										setTokens("100")
-									},
-									onError: err => toast.error(getOrpcMutationErrorMessage(err)),
+							void (async () => {
+								try {
+									const subOrgId = await resolveQlegalSubOrgId(selectedFirm)
+									await creditM.mutateAsync({ subOrgId, tokens: parsedTokens })
+									toast.success(
+										`Credited ${parsedTokens.toLocaleString("en-PH")} Qredits to ${selectedFirm.name}`
+									)
+									setTokens("100")
+								} catch (err) {
+									toast.error(getOrpcMutationErrorMessage(err))
 								}
-							)
+							})()
 						}}
 					>
 						<div className="space-y-2">
 							<Label htmlFor="credit-firm">Firm / sub-organization</Label>
-							{subOrgsQ.isPending ? (
+							{firmsLoading ? (
 								<p className="text-muted-foreground text-sm">Loading firms…</p>
-							) : subOrgsQ.isError ? (
+							) : firmsError ? (
 								<p className="text-destructive text-sm">Could not load firms</p>
+							) : firmOrgs.length === 0 ? (
+								<p className="text-muted-foreground text-sm">
+									No firms found. Create one under ENP Onboarding first, then return here to credit
+									Qredits.
+								</p>
 							) : (
 								<Select
-									value={subOrgId}
+									value={selectedId}
 									onValueChange={value => {
-										if (typeof value === "string") setSubOrgId(value)
+										if (typeof value === "string") setSelectedId(value)
 									}}
 								>
 									<SelectTrigger id="credit-firm" className="w-full">
-										<SelectValue>
-											{firmOrgs.find(o => o.id === subOrgId)?.name ?? "Select firm"}
-										</SelectValue>
+										<SelectValue>{selectedFirm?.name ?? "Select firm"}</SelectValue>
 									</SelectTrigger>
 									<SelectContent>
 										{firmOrgs.map(org => (
-											<SelectItem key={org.id} value={org.id}>
+											<SelectItem key={org.selectId} value={org.selectId}>
 												{org.name}
 											</SelectItem>
 										))}
@@ -127,7 +201,7 @@ export function AdminTokenAllocationsContent() {
 							)}
 						</div>
 						<div className="space-y-2">
-							<Label htmlFor="credit-tokens">Tokens to credit</Label>
+							<Label htmlFor="credit-tokens">Qredits to credit</Label>
 							<Input
 								id="credit-tokens"
 								inputMode="numeric"
@@ -142,9 +216,9 @@ export function AdminTokenAllocationsContent() {
 						</div>
 						<Button
 							type="submit"
-							disabled={creditM.isPending || !subOrgId || !tokensValid || firmOrgs.length === 0}
+							disabled={submitting || !selectedFirm || !tokensValid || firmOrgs.length === 0}
 						>
-							{creditM.isPending ? "Crediting…" : "Confirm funds received & credit"}
+							{submitting ? "Crediting…" : "Confirm funds received & credit"}
 						</Button>
 					</form>
 				</CardContent>
@@ -168,7 +242,7 @@ export function AdminTokenAllocationsContent() {
 									<TableRow>
 										<TableHead>Sub-org</TableHead>
 										<TableHead>Requested by</TableHead>
-										<TableHead className="text-right">Tokens</TableHead>
+										<TableHead className="text-right">Qredits</TableHead>
 										<TableHead className="text-right">Expected</TableHead>
 										<TableHead>Status</TableHead>
 										<TableHead className="text-right">Actions</TableHead>
@@ -201,7 +275,7 @@ export function AdminTokenAllocationsContent() {
 																{ requestId: row.id },
 																{
 																	onSuccess: () =>
-																		toast.success("Funds confirmed — tokens transferred"),
+																		toast.success("Funds confirmed — Qredits transferred"),
 																	onError: err => toast.error(getOrpcMutationErrorMessage(err)),
 																}
 															)

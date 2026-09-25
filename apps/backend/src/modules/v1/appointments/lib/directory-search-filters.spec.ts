@@ -104,6 +104,7 @@ describe("directory search filters", () => {
 		expect(query.inlined).toContain("enp_profiles.directory_base_fee_php <= 750")
 		expect(query.inlined).toContain(legacySpecializationFilter(input.notarizationType!))
 		expect(query.inlined).toContain(legacySessionModeFilter(input.sessionMode!))
+		expect(query.inlined).toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
 	})
 })
 
@@ -123,6 +124,8 @@ describe("directory firm audience", () => {
 		})
 		const firm = render(buildDirectoryFirmScopeClause({ mode: "firm", subOrgId: "firm-1" }))
 		expect(firm.params).toContain("firm-1")
+		expect(firm.inlined).toContain("firm_sub_org_id")
+		expect(firm.inlined).toContain("sub_org_id")
 		expect(firm.inlined).toContain("firm")
 	})
 })

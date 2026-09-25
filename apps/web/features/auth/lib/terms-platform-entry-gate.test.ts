@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest"
+
+import type { SessionBootstrap } from "@repo/contracts"
+
+import {
+	canCompletePlatformEntry,
+	needsPlatformEntryModal,
+} from "@/features/auth/lib/terms-platform-entry-gate"
+
+function bootstrap(overrides: Partial<SessionBootstrap> = {}): SessionBootstrap {
+	return {
+		id: "user-1",
+		email: "user@example.com",
+		name: "User",
+		role: "client",
+		accountRoleBadge: "client",
+		avatarUrl: null,
+		termsAcceptedAt: null,
+		hasEnpProfile: false,
+		onboardingStep: "complete",
+		identityStatus: "unverified",
+		dailyLivenessRequired: false,
+		dailyLivenessComplete: true,
+		dailyLivenessValidForDate: null,
+		complianceAuditAccess: false,
+		commissionApplicationsModuleEnabled: false,
+		notarizeModuleEnabled: true,
+		appointmentsModuleEnabled: true,
+		tokenPurchaseModuleEnabled: true,
+		paymentsModuleEnabled: true,
+		firmBranding: null,
+		activeContext: "personal",
+		availableContexts: { personal: true, firm: null },
+		...overrides,
+	}
+}
+
+describe("needsPlatformEntryModal", () => {
+	it("requires modal when terms are not accepted", () => {
+		expect(needsPlatformEntryModal(bootstrap())).toBe(true)
+	})
+
+	it("requires modal when terms accepted but identity is unverified", () => {
+		expect(
+			needsPlatformEntryModal(
+				bootstrap({ termsAcceptedAt: "2026-01-01T00:00:00.000Z", identityStatus: "unverified" })
+			)
+		).toBe(true)
+	})
+
+	it("clears modal when terms accepted and identity verified", () => {
+		expect(
+			needsPlatformEntryModal(
+				bootstrap({ termsAcceptedAt: "2026-01-01T00:00:00.000Z", identityStatus: "verified" })
+			)
+		).toBe(false)
+	})
+})
+
+describe("canCompletePlatformEntry", () => {
+	it("requires acknowledgement when terms are not yet accepted", () => {
+		expect(
+			canCompletePlatformEntry({
+				isFinalStep: true,
+				kycVerified: true,
+				termsAlreadyAccepted: false,
+				acknowledgementChecked: false,
+			})
+		).toBe(false)
+		expect(
+			canCompletePlatformEntry({
+				isFinalStep: true,
+				kycVerified: true,
+				termsAlreadyAccepted: false,
+				acknowledgementChecked: true,
+			})
+		).toBe(true)
+	})
+
+	it("allows OAuth pre-consent path when terms already accepted and KYC verified", () => {
+		expect(
+			canCompletePlatformEntry({
+				isFinalStep: true,
+				kycVerified: true,
+				termsAlreadyAccepted: true,
+				acknowledgementChecked: false,
+			})
+		).toBe(true)
+	})
+
+	it("blocks accept until KYC is verified", () => {
+		expect(
+			canCompletePlatformEntry({
+				isFinalStep: true,
+				kycVerified: false,
+				termsAlreadyAccepted: false,
+				acknowledgementChecked: true,
+			})
+		).toBe(false)
+	})
+})

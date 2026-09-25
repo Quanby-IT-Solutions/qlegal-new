@@ -95,7 +95,7 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
       count: 10,
       child: Scaffold(
         // The campaign band is pinned below the scroll view so FND-4's pill always floats
-        // over it rather than over a control. See [QCampaignFooter].
+        // over it rather than over a control. See [QTrustFooter].
         body: Column(
           children: <Widget>[
             Expanded(
@@ -263,7 +263,7 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                 ),
               ),
             ),
-            const QCampaignFooter(),
+            const QTrustFooter(),
           ],
         ),
       ),

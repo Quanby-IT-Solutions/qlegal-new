@@ -21,7 +21,7 @@ function BreakdownRow({
 }) {
 	return (
 		<div className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3", className)}>
-			<span className="text-muted-foreground min-w-0 font-sans leading-snug">
+			<span className="text-muted-foreground min-w-0 leading-snug">
 				{label}
 				{hint ? <span className="mt-0.5 block text-[10px]">{hint}</span> : null}
 			</span>
@@ -40,8 +40,15 @@ export function MeetingFeeBreakdownView({
 	className?: string
 }) {
 	const feeRows: { label: string; amountPhp: number; hint?: string }[] = [
-		{ label: "Notarial fee", amountPhp: breakdown.notarialFeePhp },
-		{ label: "Platform fee (5%)", amountPhp: breakdown.convenienceFeePhp },
+		{ label: "ENP notarial act fee", amountPhp: breakdown.notarialFeePhp },
+		...(breakdown.qreditsFeePhp > 0
+			? [
+					{
+						label: "Platform fee",
+						amountPhp: breakdown.qreditsFeePhp,
+					},
+				]
+			: []),
 		{
 			label: "Processing fee",
 			amountPhp: breakdown.processingFeePhp,
@@ -52,7 +59,7 @@ export function MeetingFeeBreakdownView({
 
 	return (
 		<div
-			className={cn("space-y-2 font-mono text-xs", compact ? "text-[11px]" : "text-xs", className)}
+			className={cn("space-y-2 text-xs", compact ? "text-[11px]" : "text-xs", className)}
 			aria-label="Session fee breakdown"
 		>
 			{feeRows
@@ -71,9 +78,7 @@ export function MeetingFeeBreakdownView({
 					compact && "pt-1.5"
 				)}
 			>
-				<span className="text-foreground font-sans text-xs font-semibold tracking-wide uppercase">
-					Total
-				</span>
+				<span className="text-foreground text-xs font-semibold tracking-wide uppercase">Total</span>
 				<span
 					className={cn("text-right font-semibold tabular-nums", compact ? "text-sm" : "text-base")}
 				>

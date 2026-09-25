@@ -1,5 +1,7 @@
 import {
 	CLIENT_NO_SHOW_CANCEL_REASON,
+	ENP_NO_SHOW_CANCEL_REASON,
+	sessionUsesVideoMeeting,
 	type Appointment,
 	type MeetingPaymentStatus,
 } from "@repo/contracts"
@@ -10,9 +12,42 @@ export const MEETING_ENDED_BY_NOTARY_STORAGE_KEY = "qlegal-meeting-ended-by-nota
 /**
  * True when the participant may open the lobby and join the LiveKit room.
  * Confirmed bookings always get a lobby path (ENP starts session from there); `canStart` is only a time-window hint from the API.
+ * Pure in-person IEN appointments never use a LiveKit lobby.
  */
 export function canAccessMeetingLobby(apt: Appointment): boolean {
+	if (!sessionUsesVideoMeeting(apt.sessionMode)) return false
 	return apt.status === "confirmed" || (apt.status === "in_session" && apt.canRejoin)
+}
+
+/** In-person QuickSign (IEN) — signing uses `/ien-sign`, not a LiveKit lobby. */
+export function isInPersonQuicksignAppointment(
+	apt: Pick<Appointment, "kind" | "sessionMode">
+): boolean {
+	return apt.kind === "quicksign" && apt.sessionMode === "in_person"
+}
+
+/**
+ * Resolve the IEN sign path when someone opens the lobby URL for an in-person QuickSign appointment.
+ * Role: ENP → enp, appointment client → principal, otherwise witness (invite guests).
+ */
+export function resolveIenSignPathFromLobby(args: {
+	appointmentId: string
+	documentFileId: string
+	currentUserId: string | undefined
+	enpId: string
+	clientId: string
+}): string {
+	const role =
+		args.currentUserId && args.currentUserId === args.enpId
+			? "enp"
+			: args.currentUserId && args.currentUserId === args.clientId
+				? "principal"
+				: "witness"
+	const params = new URLSearchParams({
+		documentFileId: args.documentFileId,
+		role,
+	})
+	return `/appointments/${args.appointmentId}/ien-sign?${params.toString()}`
 }
 
 /** True when a principal hits a lobby URL after the ENP has ended the session. */
@@ -31,7 +66,7 @@ export function shouldRedirectUnavailablePrincipalSessionRoute(
 	return shouldRedirectEndedPrincipalLobby(apt, currentUserId)
 }
 
-/** True when the appointment was auto-cancelled because the client never joined after session start. */
+/** True when the appointment was cancelled because the client never joined after session start. */
 export function isClientNoShowCancellation(apt: Appointment): boolean {
 	return (
 		apt.status === "cancelled" &&
@@ -40,10 +75,23 @@ export function isClientNoShowCancellation(apt: Appointment): boolean {
 	)
 }
 
-/** True when session fees were paid and no further meeting documents may be uploaded. */
+/** True when the appointment was cancelled because the ENP never joined after session start. */
+export function isEnpNoShowCancellation(apt: Appointment): boolean {
+	return (
+		apt.status === "cancelled" &&
+		apt.cancelReasonCode === "enp_unresponsive" &&
+		apt.declineReason === ENP_NO_SHOW_CANCEL_REASON
+	)
+}
+
+/** True when session fees were paid and no further meeting documents may be uploaded.
+ * Consultation meetings keep uploads open after payment (mutual mid-session sharing).
+ */
 export function isMeetingDocumentUploadLocked(
-	paymentStatus?: MeetingPaymentStatus | null
+	paymentStatus?: MeetingPaymentStatus | null,
+	options?: { isConsultation?: boolean }
 ): boolean {
+	if (options?.isConsultation) return false
 	if (!paymentStatus?.required) return false
 	return paymentStatus.paid === true && paymentStatus.status === "succeeded"
 }

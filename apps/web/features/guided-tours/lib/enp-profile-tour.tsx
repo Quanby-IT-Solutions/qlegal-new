@@ -30,9 +30,9 @@ export const enpProfileTour: Tour = {
 		{
 			...sectionStepOptions,
 			icon: tourIcon.creditCard,
-			title: "Available tokens",
+			title: "Available Qredits",
 			content:
-				"This balance is used for identity checks, LiveKit session usage, and notarized documents. Use Buy Tokens when you need to top up.",
+				"This balance is used for notarization sessions at 1 Qredit per signer (including you). Use Buy Qredits when you need to top up.",
 			selector: `#${tourAnchors.profileTokens}`,
 		},
 		{
@@ -157,11 +157,29 @@ export const enpProfileTour: Tour = {
 		},
 		{
 			...sectionStepOptions,
+			side: "top",
+			icon: tourIcon.calendar,
+			title: "Schedule & Availability",
+			content:
+				"Tap times to open or block them (or Block day for the whole day), then Save schedule so clients see the update on Find a Lawyer.",
+			selector: `#${tourAnchors.profileScheduleAvailability}`,
+		},
+		{
+			...sectionStepOptions,
 			icon: tourIcon.document,
-			title: "Attestation text",
+			title: "Attestation template",
 			content:
 				"Manage the checkbox statements shown during notarial signing. Use the session tabs and act cards to edit the exact statement for each scenario.",
 			selector: `#${tourAnchors.profileAttestationText}`,
+		},
+		{
+			...sectionStepOptions,
+			side: "top",
+			icon: tourIcon.chat,
+			title: "Client Reviews",
+			content:
+				"See feedback from completed sessions. Filter by rating or session type (REN, IEN, Hybrid), then scroll the list to read more reviews. Ratings shown here are sample data until live reviews are connected.",
+			selector: `#${tourAnchors.profileClientReviews}`,
 		},
 		{
 			...sectionStepOptions,

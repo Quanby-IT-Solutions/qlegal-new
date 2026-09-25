@@ -77,7 +77,7 @@ void main() {
   );
 
   group('ONB1-T06 — the screen matches the approved entry reference', () {
-    testWidgets('the photograph, the promise and the actions are present', (
+    testWidgets('the brand, the promise and the actions are present', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(screen());
@@ -85,30 +85,42 @@ void main() {
 
       expect(find.bySemanticsLabel('NotarioPH'), findsWidgets);
       expect(find.byType(QBrandLockup), findsOneWidget);
-      expect(find.text('ANYWHERE IN THE PHILIPPINES'), findsOneWidget);
-      expect(find.text("Let's make notarization simple."), findsOneWidget);
+      // The web's own eyebrow and promise, so the app and notario.ph say the same thing.
+      expect(find.text('DIGITAL. SECURE. TRUSTED.'), findsOneWidget);
       expect(
-        find.text(
-          'Complete important transactions online with clear guidance and '
-          'a commissioned notary.',
-        ),
+        find.textContaining('Get Your Document Notarized'),
         findsOneWidget,
+      );
+      expect(
+        find.textContaining('Supreme Court'),
+        findsWidgets,
+        reason:
+            'the accreditation is the one fact a first-time user needs to trust the rest',
       );
       expect(find.text('Get started'), findsOneWidget);
       // No help row: FND-4's pill floats over this route already.
       expect(find.text('Need help?'), findsNothing);
 
-      final Iterable<Image> images = tester.widgetList<Image>(
-        find.byType(Image),
+      // **The orbit, and no photograph.** The screen used to be led by a stock portrait
+      // on a beach; the web it was meant to match has no photographic hero at all, so the
+      // assertion is now that the brand mark carries the screen — and that the retired
+      // artwork has not crept back in.
+      expect(find.byType(QBrandOrbit), findsOneWidget);
+      expect(find.byType(QTrustGrid), findsOneWidget);
+
+      final Iterable<String> assets = tester
+          .widgetList<Image>(find.byType(Image))
+          .map((Image image) => image.image)
+          .whereType<AssetImage>()
+          .map((AssetImage image) => image.assetName);
+      expect(
+        assets,
+        contains('assets/brand/notarioph-stacked.webp'),
+        reason: 'the stacked lockup is the orbit centre, as it is on the web',
       );
       expect(
-        images.where(
-          (Image image) =>
-              image.image is AssetImage &&
-              (image.image as AssetImage).assetName ==
-                  'assets/brand/campaign-intro.webp',
-        ),
-        isNotEmpty,
+        assets.where((String name) => name.contains('campaign-intro')),
+        isEmpty,
       );
     });
 
@@ -390,17 +402,19 @@ void main() {
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));
 
-      // The approved design is taller than a phone, so the action is below the fold at
-      // rest. What must hold is that it is *reachable* and still laid out inside the
-      // surface horizontally once scrolled to.
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('welcome-primary')),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
+      // **No scroll needed any more, and that is the assertion.** This used to have to
+      // `scrollUntilVisible` because the photograph took the first screenful and pushed
+      // the action below the fold. The brand furniture now sits *below* the actions — the
+      // order notario.ph itself uses at phone width — so the one control this screen
+      // exists to offer is in the first screenful. If a future change pushes it back
+      // under the fold, this fails rather than quietly scrolling to find it.
       final Rect action = tester.getRect(
         find.byKey(const Key('welcome-primary')),
+      );
+      expect(
+        action.bottom,
+        lessThanOrEqualTo(844),
+        reason: 'the primary action must be reachable without scrolling',
       );
       expectInsideTask2Surface(action);
       expectVerticallySeparated(

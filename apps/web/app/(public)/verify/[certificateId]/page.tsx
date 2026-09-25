@@ -4,6 +4,9 @@ import { VerifyCertificateContent } from "@/features/certificate-verification/co
 
 export const metadata: Metadata = {
 	title: "Verify Certificate",
+	description:
+		"Verify a Quanby Legal certificate or notarized document record using its certificate ID.",
+	robots: { index: false, follow: false },
 }
 
 export default async function VerifyCertificatePage({

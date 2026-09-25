@@ -1,10 +1,4 @@
-import {
-	BadRequestException,
-	Inject,
-	Injectable,
-	Logger,
-	NotFoundException,
-} from "@nestjs/common"
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
 import { readFile, stat, unlink, writeFile } from "node:fs/promises"
@@ -13,6 +7,55 @@ import { basename, join } from "node:path"
 import { finished, pipeline } from "node:stream/promises"
 import { and, eq, inArray, isNull, like, or } from "drizzle-orm"
 import type { Express, Response } from "express"
+
+import { canAccessRenSessionRecording } from "@repo/contracts"
+import {
+	appointmentDocuments,
+	appointments,
+	clientProfiles,
+	commissionHearingRooms,
+	dmConversations,
+	dmMessages,
+	documentReviewRequestFiles,
+	documentReviewRequests,
+	enpCommissionApplicationDocuments,
+	enpCommissionApplications,
+	enpCommissions,
+	enpProfiles,
+	fileObjects,
+	fileScanJobs,
+	quicksignProjects,
+	subOrgs,
+	users,
+} from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
+import {
+	assertSameFirmOrIndependent,
+	enpMayTakeOpenUpload,
+	firmSubOrgIdForClientUser,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
+
+import { type AiCompressionReport } from "./ai-compression-agent"
+import { AiCompressionAgentService } from "./ai-compression-agent.service"
+import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
+import {
+	assertFileSizeForBucket,
+	assertFileSizeForPurpose,
+	assertMimeAllowedForBucket,
+	assertMimeAllowedForPurpose,
+	assertPurposeForBucket,
+	DM_ATTACHMENT_MAX_BYTES,
+	type QlegalFileBucket,
+	type QlegalFilePurpose,
+} from "./file-buckets"
+import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
+import { shouldOptimizeForSigning } from "./lib/should-optimize-for-signing"
+import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 
 /**
  * The Word formats LibreOffice converts. `.doc` is here and `.docx` is not enough: the
@@ -47,58 +90,18 @@ const CONVERTIBLE_MIMES = new Set<string>([
 /** A conversion that has not answered by now is not going to save this upload. */
 const CONVERT_TIMEOUT_MS = 30_000
 
-
 /** Gotenberg's own default. Legibility is a legal requirement, so this is not tuned down. */
 const COMPRESS_IMAGE_QUALITY = 80
 
 /** Longer than the Word conversion: a 40MB scan is a lot of images to re-encode. */
 const COMPRESS_TIMEOUT_MS = 120_000
 
-import {
-	appointmentDocuments,
-	appointments,
-	clientProfiles,
-	commissionHearingRooms,
-	dmConversations,
-	dmMessages,
-	documentReviewRequestFiles,
-	documentReviewRequests,
-	enpCommissionApplicationDocuments,
-	enpCommissionApplications,
-	enpCommissions,
-	enpProfiles,
-	fileObjects,
-	fileScanJobs,
-	quicksignProjects,
-	subOrgs,
-	users,
-} from "@repo/db/schema"
-
-import { db } from "@/common/database/database.client"
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
-import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
-import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
-import {
-	assertSameFirmOrIndependent,
-	enpMayTakeOpenUpload,
-	firmSubOrgIdForClientUser,
-} from "@/modules/v1/sub-orgs/lib/firm-scope"
-
-import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
-import {
-	assertFileSizeForBucket,
-	assertFileSizeForPurpose,
-	assertMimeAllowedForBucket,
-	assertMimeAllowedForPurpose,
-	assertPurposeForBucket,
-	DM_ATTACHMENT_MAX_BYTES,
-	type QlegalFileBucket,
-	type QlegalFilePurpose,
-} from "./file-buckets"
-import { shouldOptimizeForSigning } from "./lib/should-optimize-for-signing"
-import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
-import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
+export type FileUploadResult = {
+	fileObjectId: string
+	/** The mime actually stored, after conversion and compression (`WN-222`). */
+	mimeType: string
+	compression?: AiCompressionReport
+}
 
 function splitClientDisplayName(name: string): { firstName: string; lastName: string } {
 	const trimmed = name.trim()
@@ -166,7 +169,8 @@ export class FilesService {
 
 	constructor(
 		@Inject(FILE_STORAGE_ADAPTER)
-		private readonly storage: FileStorageAdapter
+		private readonly storage: FileStorageAdapter,
+		private readonly compressionAgent: AiCompressionAgentService
 	) {}
 
 	async uploadMultipart(args: {
@@ -182,7 +186,7 @@ export class FilesService {
 		 * Defaults to `userId` (file owner).
 		 */
 		storagePersonUserId?: string
-	}): Promise<{ fileObjectId: string; mimeType: string }> {
+	}): Promise<FileUploadResult> {
 		const bucket = parseBucket(args.rawBucket)
 		const purpose = parsePurpose(args.rawPurpose)
 
@@ -220,7 +224,48 @@ export class FilesService {
 		assertFileSizeForBucket(bucket, file.size)
 		assertFileSizeForPurpose(purpose, file.size)
 
-		const sha256 = await sha256File(file.path)
+		// The compression agent runs on what the converter produced, not on what arrived: a
+		// photograph is a PDF by now, and compressing the JPEG we already replaced would
+		// measure and store the wrong file.
+		let uploadPath = file.path
+		let uploadMime = file.mimetype
+		let uploadSize = file.size
+		let uploadOriginalName = file.originalname
+		let compressionReport: AiCompressionReport | undefined
+		let compressedTempPath: string | undefined
+
+		const compression = await this.compressionAgent.optimizeUpload({
+			filePath: file.path,
+			mime: file.mimetype,
+			originalName: file.originalname,
+			originalSizeBytes: file.size,
+			purpose,
+		})
+
+		if (compression) {
+			compressionReport = {
+				agent: compression.agent,
+				version: compression.version,
+				status: compression.status,
+				originalBytes: compression.originalBytes,
+				finalBytes: compression.finalBytes,
+				savedBytes: compression.savedBytes,
+				reason: compression.reason,
+			}
+			if (compression.status === "applied" && compression.outputPath) {
+				compressedTempPath = compression.outputPath
+				uploadPath = compression.outputPath
+				uploadMime = compression.mime
+				uploadSize = compression.finalBytes
+				if (compression.suggestedFileName) {
+					uploadOriginalName = compression.suggestedFileName
+				}
+				assertFileSizeForBucket(bucket, uploadSize)
+				assertFileSizeForPurpose(purpose, uploadSize)
+			}
+		}
+
+		const sha256 = await sha256File(uploadPath)
 		const objectId = randomUUID()
 		const labels = await resolveDocumentStorageLabels({
 			subOrgId: args.subOrgId,
@@ -231,16 +276,34 @@ export class FilesService {
 			personName: labels.personName,
 			subOrgId: args.subOrgId,
 			objectId,
-			originalName: file.originalname,
+			originalName: uploadOriginalName,
 		})
 
 		try {
+			if (compression?.status === "applied") {
+				try {
+					await this.storage.putObjectFromFile({
+						bucket,
+						key: `${s3Key}.original`,
+						subOrgId: args.subOrgId,
+						filePath: args.file.path,
+						contentType: args.file.mimetype,
+					})
+				} catch (error) {
+					this.log.warn(
+						`AI Compression Agent could not store original sidecar for ${objectId}: ${
+							error instanceof Error ? error.message : "unknown"
+						}`
+					)
+				}
+			}
+
 			await this.storage.putObjectFromFile({
 				bucket,
 				key: s3Key,
 				subOrgId: args.subOrgId,
-				filePath: file.path,
-				contentType: file.mimetype,
+				filePath: uploadPath,
+				contentType: uploadMime,
 			})
 
 			const row = await db.transaction(async tx => {
@@ -252,8 +315,8 @@ export class FilesService {
 						ownerUserId: args.userId,
 						bucket,
 						s3Key,
-						mime: file.mimetype,
-						sizeBytes: file.size,
+						mime: uploadMime,
+						sizeBytes: uploadSize,
 						sha256,
 						purpose,
 						virusScanStatus: "pending",
@@ -265,17 +328,22 @@ export class FilesService {
 			})
 
 			// **The stored mime, not the declared one** (`WN-222`). By this point
-			// `asPdfIfConvertible` has already run, so a `.docx` that converted reports
-			// `application/pdf` and one that did not reports the Word type it still is. That
-			// difference is the only thing that lets a client say which file the notary will
-			// actually open, and it is the fact the mobile upload card now shows.
-			return { fileObjectId: row!.id, mimeType: file.mimetype }
+			// `asPdfIfConvertible` and the compression agent have both run, so a `.docx` that
+			// converted reports `application/pdf` and one that did not reports the Word type it
+			// still is. That difference is the only thing that lets a client say which file the
+			// notary will actually open, and it is the fact the mobile upload card now shows.
+			return {
+				fileObjectId: row!.id,
+				mimeType: uploadMime,
+				...(compressionReport ? { compression: compressionReport } : {}),
+			}
 		} finally {
 			try {
 				await unlink(file.path)
 			} catch {
 				// temp file may already be removed
 			}
+			await this.compressionAgent.cleanupOutput(compressedTempPath)
 		}
 	}
 
@@ -289,7 +357,7 @@ export class FilesService {
 		notaryUserId: string
 		userId: string
 		file: Express.Multer.File
-	}): Promise<{ fileObjectId: string; mimeType: string }> {
+	}): Promise<FileUploadResult> {
 		const [notary] = await db
 			.select({
 				subOrgId: enpProfiles.subOrgId,
@@ -320,6 +388,36 @@ export class FilesService {
 	}
 
 	/**
+	 * Secretary uploads a document-review attachment owned by the client under the
+	 * assigned ENP's sub-org (so create-on-behalf can assert client file ownership).
+	 */
+	async uploadAppointmentAttachmentForNotaryOnBehalf(args: {
+		secretaryUserId: string
+		clientUserId: string
+		notaryUserId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		if (!(await secretaryCanActForEnp(args.secretaryUserId, args.notaryUserId))) {
+			throw new BadRequestException("You can only upload for ENPs assigned to you")
+		}
+		const [client] = await db
+			.select({ userId: clientProfiles.userId })
+			.from(clientProfiles)
+			.innerJoin(users, eq(users.id, clientProfiles.userId))
+			.where(and(eq(clientProfiles.userId, args.clientUserId), isNull(users.deletedAt)))
+			.limit(1)
+		if (!client) {
+			throw new BadRequestException("Client not found")
+		}
+		await assertSameFirmOrIndependent(args.clientUserId, args.notaryUserId)
+		return this.uploadAppointmentAttachmentForNotary({
+			notaryUserId: args.notaryUserId,
+			userId: args.clientUserId,
+			file: args.file,
+		})
+	}
+
+	/**
 	 * Principal open-pool upload: stores under the client's personal sub-org so any
 	 * certified ENP can view after the request is posted (via document-review access).
 	 *
@@ -334,8 +432,9 @@ export class FilesService {
 	 */
 	async uploadOpenDocumentForClient(args: {
 		userId: string
+		activeContext?: "personal" | "firm" | null
 		file: Express.Multer.File
-	}): Promise<{ fileObjectId: string; mimeType: string }> {
+	}): Promise<FileUploadResult> {
 		this.assertConvertibleImage(args.file)
 		const firmSubOrgId = await firmSubOrgIdForClientUser(args.userId)
 		const subOrgId = firmSubOrgId ?? (await this.ensureClientPersonalSubOrgId(args.userId))
@@ -519,9 +618,7 @@ export class FilesService {
 		// same value, read where a unit test can still reach the file.
 		const converter = process.env["DOCUMENT_CONVERTER_URL"]
 		if (!converter) {
-			this.log.log(
-				`Storing ${file.mimetype} unconverted: DOCUMENT_CONVERTER_URL is not set`
-			)
+			this.log.log(`Storing ${file.mimetype} unconverted: DOCUMENT_CONVERTER_URL is not set`)
 		}
 		if (!converter) return file
 
@@ -534,10 +631,11 @@ export class FilesService {
 				new Blob([new Uint8Array(source)], { type: file.mimetype }),
 				file.originalname
 			)
-			const response = await fetch(
-				`${converter.replace(/\/$/, "")}/forms/libreoffice/convert`,
-				{ method: "POST", body: form, signal: AbortSignal.timeout(CONVERT_TIMEOUT_MS) }
-			)
+			const response = await fetch(`${converter.replace(/\/$/, "")}/forms/libreoffice/convert`, {
+				method: "POST",
+				body: form,
+				signal: AbortSignal.timeout(CONVERT_TIMEOUT_MS),
+			})
 			if (!response.ok) throw new Error(`converter answered ${response.status}`)
 
 			const pdf = Buffer.from(await response.arrayBuffer())
@@ -563,11 +661,7 @@ export class FilesService {
 				size: pdf.length,
 				// Any convertible extension, not just Word's: a photograph called
 				// `IMG_0421.jpg` must not be stored as `IMG_0421.jpg.pdf`.
-				originalname:
-					file.originalname.replace(
-						/\.(docx?|jpe?g|png|tiff?|bmp|gif)$/i,
-						""
-					) + ".pdf",
+				originalname: file.originalname.replace(/\.(docx?|jpe?g|png|tiff?|bmp|gif)$/i, "") + ".pdf",
 			} as Express.Multer.File
 		} catch (error: unknown) {
 			// Still stored, still not fatal — but no longer invisible.
@@ -850,6 +944,11 @@ export class FilesService {
 				appointmentId: appointmentDocuments.appointmentId,
 				clientUserId: appointments.clientUserId,
 				enpUserId: appointments.enpUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				kind: appointments.kind,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointmentDocuments)
 			.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
@@ -857,15 +956,34 @@ export class FilesService {
 			.limit(1)
 
 		if (appointment) {
-			const isParty =
-				appointment.clientUserId === ctx.userId || appointment.enpUserId === ctx.userId
+			const isEnpParty = appointment.enpUserId === ctx.userId
+			const isClientParty = appointment.clientUserId === ctx.userId
+			const isParty = isEnpParty || isClientParty
 			const isGuest = isParty
 				? false
 				: await isSessionRoomGuestForAppointment(appointment.appointmentId, ctx.userId)
-			if (isParty || isGuest) {
-				return row
+			const isSecretary =
+				!isParty && !isGuest
+					? await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)
+					: false
+
+			if (row.purpose === "session_recording") {
+				const viewerRole = isEnpParty || isSecretary ? "enp" : isClientParty ? "client" : "guest"
+				if (
+					!canAccessRenSessionRecording({
+						sessionMode: appointment.sessionMode,
+						appointmentPurpose: appointment.appointmentPurpose,
+						kind: appointment.kind,
+						viewerRole,
+						clientRecordingRequested: appointment.clientRecordingRequested,
+						enpRecordingRequested: appointment.enpRecordingRequested,
+					})
+				) {
+					return null
+				}
 			}
-			if (await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)) {
+
+			if (isParty || isGuest || isSecretary) {
 				return row
 			}
 		}

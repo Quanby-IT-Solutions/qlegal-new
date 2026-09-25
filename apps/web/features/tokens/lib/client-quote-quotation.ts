@@ -1,0 +1,93 @@
+import {
+	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	defaultSessionSignerRoles,
+	estimateSessionTokenCharge,
+	pickSessionSignerRolesForEstimate,
+	sessionUsesVideoMeeting,
+	type SessionSignerRole,
+} from "@repo/contracts"
+
+import type { SessionQuotationBreakdownLine } from "@/features/tokens/components/session-quotation-breakdown"
+
+export type ClientQuoteQuotationInput = {
+	notarialFeePhp: number
+	sessionMode: "remote" | "in_person" | "hybrid"
+	appointmentPurpose?: "notarization" | "consultation" | null
+	expectedSessionSignerCount?: number | null
+	sessionSignerRoles?: SessionSignerRole[] | null
+	documentCount?: number
+	durationMinutes?: number | null
+	clientRecordingRequested?: boolean | null
+	enpRecordingRequested?: boolean | null
+	/** Per-file rows when available (document review quote). */
+	files?: Array<{
+		expectedSessionSignerCount?: number | null
+		sessionSignerRoles?: SessionSignerRole[] | null
+		signingMode?: "live" | "pre_signed" | null
+		feePhp?: number | null
+	}>
+}
+
+export type ClientQuoteQuotationModel = {
+	show: boolean
+	qreditLines: SessionQuotationBreakdownLine[]
+	qreditsConsumed: number
+	notarialFeePhp: number
+	isConsultation: boolean
+	signerCountLabel: string
+}
+
+export function buildClientQuoteQuotation(
+	input: ClientQuoteQuotationInput
+): ClientQuoteQuotationModel {
+	const appointmentPurpose = input.appointmentPurpose ?? "notarization"
+	const isConsultation = appointmentPurpose === "consultation"
+	const show = !isConsultation || sessionUsesVideoMeeting(input.sessionMode)
+
+	const quotedFiles = (input.files ?? []).filter(
+		f => typeof f.feePhp === "number" && (f.feePhp ?? 0) > 0
+	)
+	const fileCounts = quotedFiles
+		.map(f => f.expectedSessionSignerCount)
+		.filter((n): n is number => typeof n === "number" && n > 0)
+	const declaredCount =
+		fileCounts.length > 0
+			? Math.max(...fileCounts)
+			: Math.max(2, Math.floor(input.expectedSessionSignerCount ?? 2))
+	const declaredRoles =
+		quotedFiles.length > 0
+			? pickSessionSignerRolesForEstimate(
+					quotedFiles.map(f => ({
+						expectedSessionSignerCount: f.expectedSessionSignerCount ?? undefined,
+						sessionSignerRoles: f.sessionSignerRoles ?? undefined,
+						signingMode: f.signingMode ?? undefined,
+					}))
+				)
+			: (input.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount))
+
+	const durationMinutes = input.durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
+	const estimate = estimateSessionTokenCharge({
+		expectedSessionSignerCount: declaredCount,
+		sessionSignerRoles: declaredRoles,
+		documentCount: input.documentCount ?? quotedFiles.length,
+		sessionMode: input.sessionMode,
+		appointmentPurpose,
+		durationMinutes,
+		clientRecordingRequested: Boolean(input.clientRecordingRequested),
+		enpRecordingRequested: Boolean(input.enpRecordingRequested),
+		enpUserId: "client-preview",
+	})
+
+	const signerCountLabel = isConsultation
+		? `Estimated from a ${durationMinutes} min session (1 Qredit / 30 min).`
+		: `${estimate.expectedSessionSignerCount} signer${estimate.expectedSessionSignerCount === 1 ? "" : "s"} for this session (includes notary).`
+
+	return {
+		show,
+		qreditLines: estimate.breakdown,
+		qreditsConsumed: estimate.totalTokens,
+		notarialFeePhp: Math.max(0, Math.floor(input.notarialFeePhp)),
+		isConsultation,
+		signerCountLabel,
+	}
+}

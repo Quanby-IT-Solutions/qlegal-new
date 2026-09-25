@@ -5,10 +5,13 @@ import {
 	BootstrapRoleSchema,
 	DismissCommissionExpiryWarningSchema,
 	DismissGovernmentIdExpiryWarningSchema,
+	EnpOnboardingSubOrgListResultSchema,
 	HypervergeTransactionSchema,
+	IdentityLatestWorkflowFlagsSchema,
 	SessionBootstrapSchema,
 	SnoozeCommissionExpiryWarningSchema,
 	SnoozeGovernmentIdExpiryWarningSchema,
+	SwitchWorkspaceSchema,
 	UpdateProfileSchema,
 	UserProfileSchema,
 } from "./auth-profile.schema.js"
@@ -42,6 +45,15 @@ export const authProfileContract = {
 		})
 		.input(UpdateProfileSchema)
 		.output(UserProfileSchema),
+
+	listEnpOnboardingSubOrgs: oc
+		.route({
+			method: "GET",
+			path: "/profile/enp-onboarding-sub-orgs",
+			summary: "List firm sub-organizations available for ENP onboarding selection",
+			tags: ["Auth Profile"],
+		})
+		.output(EnpOnboardingSubOrgListResultSchema),
 
 	bootstrapRole: oc
 		.route({
@@ -79,6 +91,16 @@ export const authProfileContract = {
 			tags: ["Auth Profile"],
 		})
 		.output(z.array(HypervergeTransactionSchema)),
+
+	identityLatestWorkflowFlags: oc
+		.route({
+			method: "GET",
+			path: "/profile/identity-latest-workflow-flags",
+			summary:
+				"HyperVerge workflow flags for the latest onboarding identity attempt (declined / needs review)",
+			tags: ["Auth Profile"],
+		})
+		.output(IdentityLatestWorkflowFlagsSchema),
 
 	dismissIdentityExpiryNotice: oc
 		.route({
@@ -137,4 +159,14 @@ export const authProfileContract = {
 			tags: ["Auth Profile"],
 		})
 		.output(z.object({ acceptedAt: z.string().datetime() })),
+
+	switchWorkspace: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/switch-workspace",
+			summary: "Switch active Personal vs Firm workspace for the current session",
+			tags: ["Auth Profile"],
+		})
+		.input(SwitchWorkspaceSchema)
+		.output(UserProfileSchema),
 }

@@ -144,28 +144,16 @@ abstract class AppL10n {
   /// **'Page not found: {location}'**
   String routeNotFound(String location);
 
-  /// The campaign reach line above an entry-screen headline, on every screen that carries one. Stored in sentence case and rendered in capitals by the screen, so a locale written in a script that has no capitals is never asked for them.
+  /// The entry screen headline, taken from the web app's hero so the app and notario.ph make the same promise in the same words. Held whole rather than split in two: onbWelcomeHeadlineAccent names the word the screen draws in red, so a translator never receives half a sentence.
   ///
   /// In en, this message translates to:
-  /// **'Anywhere in the Philippines'**
-  String get campaignAnywhereInPh;
-
-  /// The campaign script lockup's screen-reader label — the supplied artwork's own phrase, exposed as the campaign zip's accessibility note requires when the phrase is not otherwise visible on the screen.
-  ///
-  /// In en, this message translates to:
-  /// **'From Siargao. Notarized.'**
-  String get campaignFromSiargao;
-
-  /// Annex A screen 1 — the headline. Deliberately the same promise as onbHowItWorksTitle: the entry screen makes it and screen 2 expands it.
-  ///
-  /// In en, this message translates to:
-  /// **'Let\'s make notarization simple.'**
+  /// **'Get Your Document Notarized Online.'**
   String get onbWelcomeHeadline;
 
-  /// Annex A screen 1 — the paragraph under the headline.
+  /// The paragraph under the headline, from the web app's hero subhead. Names the accreditation because that is the one fact a first-time user needs to trust the rest.
   ///
   /// In en, this message translates to:
-  /// **'Complete important transactions online with clear guidance and a commissioned notary.'**
+  /// **'Connect with a Supreme Court–accredited Electronic Notary Public (ENP) through secure online or in-person electronic notarization, anywhere in the Philippines.'**
   String get onbWelcomeBody;
 
   /// The upload step, named. Shown on Annex A screen 2.
@@ -2364,12 +2352,6 @@ abstract class AppL10n {
   /// **'Sign in'**
   String get signInAction;
 
-  /// AUTH-1/AUTH-2 — the letterspaced line above the heading on the auth screens, verbatim from the approved references. Rendered in caps by the screen, so the catalogue keeps it in sentence case for locales with no case.
-  ///
-  /// In en, this message translates to:
-  /// **'Anywhere in the Philippines'**
-  String get authEyebrow;
-
   /// AUTH-1 — the recovery entry on the sign-in screen, verbatim from the approved reference. Deliberately narrower than recoveryEntry ("Can't get in?"), which titles the screen it opens and covers more than a forgotten password.
   ///
   /// In en, this message translates to:
@@ -2717,12 +2699,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'View all'**
   String get homeDocumentsSeeAll;
-
-  /// NAV-1 — the campaign line over the hero photograph, verbatim from the approved reference. Client campaign copy (DES-32): it names the campaign's face and is not ours to reword. Rendered in caps by the screen, so the catalogue keeps it in sentence case for locales with no case.
-  ///
-  /// In en, this message translates to:
-  /// **'Same Nadine. A bigger tomorrow.'**
-  String get homeHeroEyebrow;
 
   /// NAV-1 — the line beneath the hero card's heading, verbatim from the approved reference.
   ///
@@ -8093,6 +8069,126 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your notary already finished this session. If your document is still being prepared, you\'ll find it in Documents once it\'s ready.'**
   String get vidLobbyEndedBody;
+
+  /// The brand eyebrow above an entry-screen headline, from the web app's hero. Stored in sentence case and capitalised by the screen, the same way the reach line it replaces was.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital. Secure. Trusted.'**
+  String get brandEyebrowTrusted;
+
+  /// The word inside onbWelcomeHeadline that the hero draws in the accent red under a hand-drawn swoosh, as the web hero does. A substring of the headline, not a fragment to concatenate — the screen finds it and styles that run. A translation whose headline does not contain this exact word simply renders without the accent.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get onbWelcomeHeadlineAccent;
+
+  /// First line of the hero's handwritten accent, from the web hero. Decorative emphasis: the claim it makes is repeated in plain type by the trust tiles below it.
+  ///
+  /// In en, this message translates to:
+  /// **'24/7 Accessible.'**
+  String get brandScriptAccessible;
+
+  /// Second line of the hero's handwritten accent, from the web hero.
+  ///
+  /// In en, this message translates to:
+  /// **'Done in Minutes.'**
+  String get brandScriptMinutes;
+
+  /// Hero trust tile 1 title, from the web hero's trust grid.
+  ///
+  /// In en, this message translates to:
+  /// **'Supreme Court-accredited ENP'**
+  String get trustCourtTitle;
+
+  /// Hero trust tile 1 subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Compliant electronic notarization'**
+  String get trustCourtBody;
+
+  /// Hero trust tile 2 title, from the web hero's trust grid.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified ENPs'**
+  String get trustVerifiedTitle;
+
+  /// Hero trust tile 2 subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Licensed and commissioned'**
+  String get trustVerifiedBody;
+
+  /// Hero trust tile 3 title, from the web hero's trust grid.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure identity verification'**
+  String get trustIdentityTitle;
+
+  /// Hero trust tile 3 subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity, our priority'**
+  String get trustIdentityBody;
+
+  /// Hero trust tile 4 title, from the web hero's trust grid. The web writes this with an ampersand; spelled out here because the tile is read aloud as often as it is read.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital records and verification'**
+  String get trustRecordsTitle;
+
+  /// Hero trust tile 4 subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tamper-evident and secure'**
+  String get trustRecordsBody;
+
+  /// Hero orbit chip, from the web hero's rotating ring.
+  ///
+  /// In en, this message translates to:
+  /// **'Compliant'**
+  String get orbitChipCompliant;
+
+  /// Hero orbit chip.
+  ///
+  /// In en, this message translates to:
+  /// **'E-sign'**
+  String get orbitChipESign;
+
+  /// Hero orbit chip. The web's full label is “Official workflows”, shortened here because the chip sits on a ring rather than in a row and has no room to wrap.
+  ///
+  /// In en, this message translates to:
+  /// **'Workflows'**
+  String get orbitChipWorkflows;
+
+  /// Hero orbit chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Registry'**
+  String get orbitChipRegistry;
+
+  /// Hero orbit chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get orbitChipSessions;
+
+  /// Screen-reader label for the Supreme Court seal in the trust band. The artwork's rim lettering is not legible at band size, so this is where the seal actually says what it is.
+  ///
+  /// In en, this message translates to:
+  /// **'Seal of the Supreme Court of the Philippines'**
+  String get sealSupremeCourtLabel;
+
+  /// Screen-reader label for the ENS seal in the trust band.
+  ///
+  /// In en, this message translates to:
+  /// **'Supreme Court Electronic Notary Services seal'**
+  String get sealEnsLabel;
+
+  /// AUTH-1/AUTH-2 — the letterspaced line above the heading on the auth screens, verbatim from the approved references. Rendered in caps by the screen, so the catalogue keeps it in sentence case for locales with no case.
+  ///
+  /// In en, this message translates to:
+  /// **'Anywhere in the Philippines'**
+  String get authEyebrow;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

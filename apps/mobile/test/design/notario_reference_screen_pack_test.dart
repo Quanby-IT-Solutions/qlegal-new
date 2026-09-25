@@ -81,82 +81,83 @@ void main() {
     },
   );
 
-  testWidgets('the notifications frame ignores an inherited 80dp primary scroll offset', (
-    WidgetTester tester,
-  ) async {
-    await _withTargetPlatform(TargetPlatform.android, () async {
-      final ScreenPackRunOutput output = ScreenPackRunOutput.create();
-      addTearDown(output.disposeTemporary);
-      final ScrollController inherited = ScrollController(
-        initialScrollOffset: 80,
-      );
-      addTearDown(inherited.dispose);
-      final List<NotarioScreenEntry> screens = NotarioScreenManifest.screens(
-        preferences,
-      );
-      final NotarioScreenEntry frame53 = screens.singleWhere(
-        (NotarioScreenEntry screen) =>
-            screen.fileName.endsWith('-settings-notifications-final.png'),
-      );
-      final File baseline = await captureNotarioScreenPackEntry(
-        tester,
-        runId: output.runId,
-        name: 'settings-notifications-baseline.png',
-        outputDirectory: output.directory,
-        builder: frame53.builder,
-      );
-      await SnapshotHarness.verify(
-        tester,
-        name: 'notario-screen-pack-scroll-seed',
-        builder: (_) => PrimaryScrollController(
-          controller: inherited,
-          child: Builder(builder: frame53.builder),
-        ),
-        scales: const <double>[1],
-        locale: AppLocale.english,
-        checkGuardRail: false,
-        checkAccessibility: false,
-        capture: false,
-        surfaceSize: const Size(390, 844),
-        chrome: PumpChrome.page,
-        capturePadding: EdgeInsets.zero,
-      );
-      inherited.jumpTo(80);
-      await tester.pump();
-      final ScrollableState seeded = tester.state<ScrollableState>(
-        find.descendant(
+  testWidgets(
+    'the notifications frame ignores an inherited 80dp primary scroll offset',
+    (WidgetTester tester) async {
+      await _withTargetPlatform(TargetPlatform.android, () async {
+        final ScreenPackRunOutput output = ScreenPackRunOutput.create();
+        addTearDown(output.disposeTemporary);
+        final ScrollController inherited = ScrollController(
+          initialScrollOffset: 80,
+        );
+        addTearDown(inherited.dispose);
+        final List<NotarioScreenEntry> screens = NotarioScreenManifest.screens(
+          preferences,
+        );
+        final NotarioScreenEntry frame53 = screens.singleWhere(
+          (NotarioScreenEntry screen) =>
+              screen.fileName.endsWith('-settings-notifications-final.png'),
+        );
+        final File baseline = await captureNotarioScreenPackEntry(
+          tester,
+          runId: output.runId,
+          name: 'settings-notifications-baseline.png',
+          outputDirectory: output.directory,
+          builder: frame53.builder,
+        );
+        await SnapshotHarness.verify(
+          tester,
+          name: 'notario-screen-pack-scroll-seed',
+          builder: (_) => PrimaryScrollController(
+            controller: inherited,
+            child: Builder(builder: frame53.builder),
+          ),
+          scales: const <double>[1],
+          locale: AppLocale.english,
+          checkGuardRail: false,
+          checkAccessibility: false,
+          capture: false,
+          surfaceSize: const Size(390, 844),
+          chrome: PumpChrome.page,
+          capturePadding: EdgeInsets.zero,
+        );
+        inherited.jumpTo(80);
+        await tester.pump();
+        final ScrollableState seeded = tester.state<ScrollableState>(
+          find.descendant(
+            of: find.byKey(const Key('settings-detail-scroll')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        expect(seeded.position.pixels, 80);
+        expect(find.byType(QBackControl).hitTestable(), findsNothing);
+        expect(tester.getTopLeft(find.byType(QBackControl)).dy, -56);
+
+        final File isolated = await captureNotarioScreenPackEntry(
+          tester,
+          runId: output.runId,
+          name: frame53.fileName,
+          outputDirectory: output.directory,
+          builder: frame53.builder,
+          ancestorPrimaryScrollController: inherited,
+        );
+        expect(isolated.readAsBytesSync(), baseline.readAsBytesSync());
+
+        final Finder currentScroll = find.descendant(
           of: find.byKey(const Key('settings-detail-scroll')),
           matching: find.byType(Scrollable),
-        ),
-      );
-      expect(seeded.position.pixels, 80);
-      expect(find.byType(QBackControl).hitTestable(), findsNothing);
-      expect(tester.getTopLeft(find.byType(QBackControl)).dy, -56);
-
-      final File isolated = await captureNotarioScreenPackEntry(
-        tester,
-        runId: output.runId,
-        name: frame53.fileName,
-        outputDirectory: output.directory,
-        builder: frame53.builder,
-        ancestorPrimaryScrollController: inherited,
-      );
-      expect(isolated.readAsBytesSync(), baseline.readAsBytesSync());
-
-      final Finder currentScroll = find.descendant(
-        of: find.byKey(const Key('settings-detail-scroll')),
-        matching: find.byType(Scrollable),
-      );
-      final ScrollableState current = tester.state<ScrollableState>(
-        currentScroll,
-      );
-      expect(inherited.hasClients, isFalse);
-      expect(inherited.positions, isNot(contains(current.position)));
-      expect(current.position.pixels, 0);
-      expect(find.byType(QBackControl).hitTestable(), findsOneWidget);
-      expect(tester.getTopLeft(find.byType(QBackControl)).dy, 24);
-    });
-  });
+        );
+        final ScrollableState current = tester.state<ScrollableState>(
+          currentScroll,
+        );
+        expect(inherited.hasClients, isFalse);
+        expect(inherited.positions, isNot(contains(current.position)));
+        expect(current.position.pixels, 0);
+        expect(find.byType(QBackControl).hitTestable(), findsOneWidget);
+        expect(tester.getTopLeft(find.byType(QBackControl)).dy, 24);
+      });
+    },
+  );
 
   testWidgets('screen pack exports exact English 2x PNG frames', (
     WidgetTester tester,

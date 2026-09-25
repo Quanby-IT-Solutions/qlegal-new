@@ -36,6 +36,7 @@ import { GuidedToursProvider } from "@/features/guided-tours/components/guided-t
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
+import { ClientEnpReassignmentNotifier } from "@/features/navigation/components/client-enp-reassignment-notifier"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
 import { EnpDocumentUploadNotifier } from "@/features/navigation/components/enp-document-upload-notifier"
 import { EnpQuotePaidNotifier } from "@/features/navigation/components/enp-quote-paid-notifier"
@@ -56,6 +57,11 @@ import {
 	type NavItem,
 	type SiteRole,
 } from "@/features/navigation/nav-config"
+import {
+	accountRoleBadgeLabel,
+	isLawyerAccount,
+	resolveProfileAccountRoleBadge,
+} from "@/features/profile/lib/account-role-badge"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
@@ -338,7 +344,12 @@ export function SiteNav({
 						<EnpQuotePaidNotifier />
 					</>
 				) : null}
-				{isClientRole ? <PrincipalDocumentApprovedNotifier /> : null}
+				{isClientRole ? (
+					<>
+						<ClientEnpReassignmentNotifier />
+						<PrincipalDocumentApprovedNotifier />
+					</>
+				) : null}
 				{node}
 				<GuidedTourLaunchers role={activeRole} />
 			</GuidedToursProvider>
@@ -359,7 +370,12 @@ export function SiteNav({
 						<EnpQuotePaidNotifier />
 					</>
 				) : null}
-				{isClientRole ? <PrincipalDocumentApprovedNotifier /> : null}
+				{isClientRole ? (
+					<>
+						<ClientEnpReassignmentNotifier />
+						<PrincipalDocumentApprovedNotifier />
+					</>
+				) : null}
 				<main className="flex flex-1 flex-col">{children}</main>
 			</div>
 		)
@@ -389,7 +405,9 @@ export function SiteNav({
 	})
 	const { primary: primaryNavItems, overflow: overflowNavItems } =
 		partitionNavItems(visibleNavItems)
-	const overflowActive = overflowNavItems.some(item => isNavItemActive(pathname, item.href))
+	const overflowActive = overflowNavItems.some(item =>
+		isNavItemActive(pathname, item.href, item.activeMatch)
+	)
 
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
@@ -400,36 +418,31 @@ export function SiteNav({
 	const accountImage = profile?.avatarUrl ?? user?.image ?? null
 	const isKycVerified = profile?.identityStatus === "verified"
 	const kycStatusLabel = isKycVerified ? "KYC verified" : "KYC not verified"
-	const isCertifiedEnp = activeRole === "enp" || activeRole === "attorney_enp"
+	const isCertifiedEnp = resolveProfileAccountRoleBadge(profile ?? { role: activeRole }) === "enp"
+	const isLawyer = isLawyerAccount(profile)
+	const accountBadge = resolveProfileAccountRoleBadge(profile ?? { role: activeRole })
 
-	const getRoleGradientPill = (userRole: SiteRole) => {
-		switch (userRole) {
+	const getRoleGradientPill = (userRole: SiteRole, badge: string) => {
+		switch (badge) {
+			case "lawyer":
+				return "from-amber-600 to-orange-500 shadow-amber-500/10 text-white font-medium"
+			case "enp":
+				return "from-primary to-accent shadow-purple-500/10 text-white font-medium"
 			case "client":
 				return "from-pink-500 to-rose-400 shadow-pink-500/10 text-white font-medium"
-			case "enp":
-			case "attorney_enp":
-				return "from-primary to-accent shadow-purple-500/10 text-white font-medium"
-			case "admin":
-				return "bg-primary shadow-purple-950/20 text-white font-medium"
 			default:
+				if (userRole === "admin") return "bg-primary shadow-purple-950/20 text-white font-medium"
 				return "from-pink-500 to-rose-400 text-white"
 		}
 	}
 
-	const getRoleDisplay = (userRole: SiteRole) => {
-		switch (userRole) {
-			case "client":
-				return "Client"
-			case "enp":
-			case "attorney_enp":
-				return "ENP"
-			case "admin":
-				return "Admin"
-			case "witness":
-				return "Witness"
-			default:
-				return "Client"
-		}
+	const getRoleDisplay = (
+		userRole: SiteRole,
+		badge: ReturnType<typeof resolveProfileAccountRoleBadge>
+	) => {
+		if (userRole === "admin" || userRole === "super_admin") return "Admin"
+		if (userRole === "witness") return "Witness"
+		return accountRoleBadgeLabel(badge)
 	}
 
 	const accountLinks = [
@@ -488,7 +501,7 @@ export function SiteNav({
 								<DesktopNavLink
 									key={item.href}
 									item={item}
-									isActive={isNavItemActive(pathname, item.href)}
+									isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
 									unreadMsgCount={unreadMsgCount}
 								/>
 							))}
@@ -523,7 +536,7 @@ export function SiteNav({
 									</DropdownMenuTrigger>
 									<DropdownMenuContent align="center" className="min-w-44">
 										{overflowNavItems.map(item => {
-											const isActive = isNavItemActive(pathname, item.href)
+											const isActive = isNavItemActive(pathname, item.href, item.activeMatch)
 											return (
 												<DropdownMenuItem
 													key={item.href}
@@ -644,6 +657,13 @@ export function SiteNav({
 								>
 									ENP Certified
 								</Badge>
+							) : isLawyer ? (
+								<Badge
+									variant="outline"
+									className="hidden h-8 border-amber-600/40 px-3 text-xs font-semibold text-amber-800 sm:inline-flex dark:text-amber-300"
+								>
+									Lawyer
+								</Badge>
 							) : (
 								<ApplyAsEnpButton profile={profile} />
 							)
@@ -695,10 +715,10 @@ export function SiteNav({
 														<Badge
 															className={cn(
 																"bg-gradient-to-tr text-[10px] font-semibold tracking-wide text-white uppercase shadow-sm",
-																getRoleGradientPill(activeRole)
+																getRoleGradientPill(activeRole, accountBadge)
 															)}
 														>
-															{getRoleDisplay(activeRole)}
+															{getRoleDisplay(activeRole, accountBadge)}
 														</Badge>
 														<Badge
 															variant={isKycVerified ? "secondary" : "outline"}
@@ -804,7 +824,7 @@ export function SiteNav({
 									onClick={() => setMobileMenuOpen(false)}
 									className={cn(
 										"font-poppins rounded-lg px-2 py-2.5 text-xl font-medium transition-colors",
-										isNavItemActive(pathname, item.href)
+										isNavItemActive(pathname, item.href, item.activeMatch)
 											? "bg-muted text-foreground"
 											: "text-muted-foreground hover:text-foreground"
 									)}
@@ -824,7 +844,7 @@ export function SiteNav({
 											onClick={() => setMobileMenuOpen(false)}
 											className={cn(
 												"font-poppins rounded-lg px-2 py-2.5 text-lg font-medium transition-colors",
-												isNavItemActive(pathname, item.href)
+												isNavItemActive(pathname, item.href, item.activeMatch)
 													? "bg-muted text-foreground"
 													: "text-muted-foreground hover:text-foreground"
 											)}

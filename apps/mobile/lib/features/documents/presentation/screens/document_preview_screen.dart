@@ -436,7 +436,9 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
             // wants their own copy should not have to go through a share sheet to get it.
             if (canDownload) ...<Widget>[
               QButton.secondary(
-                label: _downloaded ? l10n.docPreviewDownloaded : l10n.delDownload,
+                label: _downloaded
+                    ? l10n.docPreviewDownloaded
+                    : l10n.delDownload,
                 onPressed: _downloading || _downloaded ? null : _download,
                 isLoading: _downloading,
                 loadingLabel: l10n.docPreviewDownloading,
@@ -446,7 +448,8 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
             ],
             // The password the sealed PDF will ask for, shown as soon as it is known
             // rather than only after Open has run (`WN-251`).
-            if (_password ?? widget.documentPassword case final String password?) ...<Widget>[
+            if (_password ?? widget.documentPassword
+                case final String password?) ...<Widget>[
               QDocumentPasswordPanel(
                 password: password,
                 copied: _passwordCopied,

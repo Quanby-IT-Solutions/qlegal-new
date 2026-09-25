@@ -1,3 +1,5 @@
+import { env } from "@/env"
+
 export interface EnpGuideExternalLink {
 	label: string
 	href: string
@@ -41,6 +43,8 @@ export interface EnpGuideCta {
 	description: string
 }
 
+const APP_URL = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
+
 const SC_PORTAL = "https://portal.judiciary.gov.ph/"
 const SC_APPLICATION_FORM = "https://sc.judiciary.gov.ph/enotarization/enp-application-form/"
 const JEPS = "https://epayment.judiciary.gov.ph/"
@@ -60,11 +64,16 @@ export const ENP_COMMISSION_GUIDE = {
 			paragraphs: [
 				[
 					{
-						text: "Create your QLegal account and complete the ENP Application Form with your personal, professional, and notarial information.",
+						text: "Create your QLegal FREE account",
 					},
 				],
 			],
-			links: [{ label: "Create QLegal account", href: "/register" }],
+			links: [
+				{
+					label: "Create QLegal account",
+					href: `${APP_URL}/register`,
+				},
+			],
 		},
 		{
 			id: "verify",
@@ -72,7 +81,7 @@ export const ENP_COMMISSION_GUIDE = {
 			paragraphs: [
 				[
 					{
-						text: "Submit the required information and supporting documents for identity, professional, and eligibility verification.",
+						text: "Verify your identity by Liveness and KYC. Click Apply as ENP in your dashboard. Fill up and save your professional information.",
 					},
 				],
 			],
@@ -83,7 +92,7 @@ export const ENP_COMMISSION_GUIDE = {
 			paragraphs: [
 				[
 					{
-						text: "Complete the QLegal course covering electronic notarization, QLegal workflows, security, data privacy, compliance, and ENP responsibilities. Upon passing, you will receive your ",
+						text: "Click open course on QLearn. Complete the QLegal course covering electronic notarization, QLegal workflows, security, data privacy, compliance, and ENP responsibilities. Upon passing, you will automatically receive your ",
 					},
 					{ text: "QLegal ENP Certificate", bold: true },
 					{ text: "." },
@@ -95,7 +104,7 @@ export const ENP_COMMISSION_GUIDE = {
 			title: "Step 4 — Apply for Your Supreme Court ENP Commission",
 			paragraphs: [
 				[
-					{ text: "Prepare and submit your application through the " },
+					{ text: "Download and save your certificate. Start your application through the " },
 					{
 						text: "Supreme Court Electronic Notarization Portal",
 						href: SC_PORTAL,
@@ -118,7 +127,9 @@ export const ENP_COMMISSION_GUIDE = {
 				{ text: "IBP Certificate of No Pending Case" },
 				{ text: "MCLE Certificate" },
 				{ text: "Current Professional Tax Receipt (PTR)" },
-				{ text: "Electronic Notarization Facility (ENF) Provider Certification" },
+				{
+					text: "Electronic Notarization Facility (ENF) Provider Certification (QLegal ENP Certificate)",
+				},
 			],
 			links: [
 				{ label: "Supreme Court Electronic Notarization Portal", href: SC_PORTAL },
@@ -164,13 +175,19 @@ export const ENP_COMMISSION_GUIDE = {
 			paragraphs: [
 				[
 					{
-						text: "Upload your Supreme Court ENP Commission Certificate to your QLegal dashboard and message QLegal Tech Support for verification.",
+						text: "Upload your Supreme Court ENP Commission Certificate to your QLegal dashboard and message QLegal Tech Support for ENP account activation.",
 					},
 				],
 			],
 			links: [
-				{ label: "Go to dashboard", href: "/login" },
-				{ label: "Contact support", href: "/talk-to-sales" },
+				{
+					label: "Go to dashboard",
+					href: `${APP_URL}/login`,
+				},
+				{
+					label: "Contact support",
+					href: `${APP_URL}/talk-to-sales`,
+				},
 			],
 		},
 		{
@@ -178,7 +195,7 @@ export const ENP_COMMISSION_GUIDE = {
 			title: "Step 6 — Activate Your QLegal ENP Account",
 			paragraphs: [
 				[
-					{ text: "Once verified, your Applicant-ENP account is upgraded to a " },
+					{ text: "Once certified, your Applicant-ENP account is upgraded to a " },
 					{ text: "Certified ENP Account", bold: true },
 					{
 						text: ", giving you access to the applicable QLegal electronic notarization tools and enabling you to serve clients through the platform.",
@@ -186,7 +203,7 @@ export const ENP_COMMISSION_GUIDE = {
 				],
 				[
 					{
-						text: "Once certified, you may now join the QLegal ENP Partner Network.",
+						text: "Once certified, you are now part of QLegal ENP Partner Network.",
 					},
 				],
 			],
@@ -214,7 +231,8 @@ export const ENP_COMMISSION_GUIDE = {
 	},
 	cta: {
 		title: "Ready to become a QLegal ENP Partner?",
-		subtitle: "Start enrollment, or contact our team if you already have your commission.",
+		subtitle:
+			"Quanby Legal is the ENP onboarding hub. Start enrollment, or contact our team if you already have your commission.",
 		actions: [
 			{
 				label: "Start ENP Enrollment",

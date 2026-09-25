@@ -27,6 +27,14 @@ function formatTlpeAmount(amountPhp: number): number {
 	return Math.round(Math.max(1, amountPhp) * 100) / 100
 }
 
+/**
+ * AltPayNet live checkout returns ER.01.00 when `payment.description` contains ₱
+ * (confirmed against api.tlpe.io). Keep PHP as ASCII "PHP ".
+ */
+export function sanitizeTlpePaymentDescription(description: string): string {
+	return description.replace(/₱/g, "PHP ").replace(/\s+/g, " ").trim().slice(0, 200)
+}
+
 export interface BuildTlpeTransactionPayloadInput {
 	amountPhp: number
 	transactionId: string
@@ -84,7 +92,7 @@ export function buildTlpeTransactionPayload(input: BuildTlpeTransactionPayloadIn
 				contact: { email, mobile },
 			},
 			payment: {
-				description: input.description.slice(0, 200),
+				description: sanitizeTlpePaymentDescription(input.description),
 				amount: formatTlpeAmount(input.amountPhp),
 				currency: "PHP",
 				option: input.paymentOptionCode,

@@ -43,13 +43,15 @@ void main() {
     final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
     bool asked = false;
 
-    await tester.pumpWidget(screen(
+    await tester.pumpWidget(
+      screen(
         onOpen: () async {
           asked = true;
           // No password on this row; the fetch answering null is the ordinary case.
           return null;
         },
-      ));
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text(l10n.docPreviewNoInline), findsOneWidget);

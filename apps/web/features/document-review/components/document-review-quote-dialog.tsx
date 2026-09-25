@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import {
 	sessionUsesVideoMeeting,
+	TOKEN_PHP_PER_TOKEN,
 	type Appointment,
 	type DocumentReviewRequest,
 } from "@repo/contracts"
@@ -23,15 +24,19 @@ import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
-import { BookingQuotePaymentDialog } from "@/features/appointments/components/booking-quote-payment-dialog"
+import { BookingQuotePaymentContent } from "@/features/appointments/components/booking-quote-payment-content"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
+import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
+import { buildClientQuoteQuotation } from "@/features/tokens/lib/client-quote-quotation"
+import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
 import {
 	useAcceptDocumentReviewQuoteMutation,
 	useDeclineDocumentReviewQuoteMutation,
 	useEnsureDocumentReviewQuoteAppointmentMutation,
 } from "../api/document-review.hooks"
+import { QuoteLineSessionDetails } from "./quote-line-session-details"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -42,7 +47,7 @@ interface DocumentReviewQuoteDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	onResponded?: () => void
-	/** Open the payment step immediately (e.g. after TLPE redirect). */
+	/** Kept for TLPE return deep-links; payment is inline in this dialog. */
 	openPaymentInitially?: boolean
 }
 
@@ -50,13 +55,16 @@ function resolveQuoteTotalPhp(
 	request: DocumentReviewRequest | null,
 	quotedLines: { feePhp?: number | null }[]
 ): number {
-	if (typeof request?.quoteTotalPhp === "number" && request.quoteTotalPhp > 0) {
-		return request.quoteTotalPhp
+	if (request?.quoteTotalPhp !== null && request?.quoteTotalPhp !== undefined) {
+		const fromRequest = Number(request.quoteTotalPhp)
+		if (Number.isFinite(fromRequest) && fromRequest >= 0) {
+			return Math.floor(fromRequest)
+		}
 	}
-	return quotedLines.reduce(
-		(sum, line) => sum + (typeof line.feePhp === "number" && line.feePhp > 0 ? line.feePhp : 0),
-		0
-	)
+	return quotedLines.reduce((sum, line) => {
+		const fee = Number(line.feePhp)
+		return sum + (Number.isFinite(fee) && fee >= 0 ? Math.floor(fee) : 0)
+	}, 0)
 }
 
 export function DocumentReviewQuoteDialog({
@@ -64,78 +72,90 @@ export function DocumentReviewQuoteDialog({
 	open,
 	onOpenChange,
 	onResponded,
-	openPaymentInitially = false,
 }: DocumentReviewQuoteDialogProps) {
 	const acceptQuote = useAcceptDocumentReviewQuoteMutation()
 	const declineQuote = useDeclineDocumentReviewQuoteMutation()
 	const ensureQuoteAppointment = useEnsureDocumentReviewQuoteAppointmentMutation()
 	const [declineReason, setDeclineReason] = React.useState("")
 	const [mode, setMode] = React.useState<"review" | "decline">("review")
-	const [paymentOpen, setPaymentOpen] = React.useState(false)
 	const [quoteAppointmentId, setQuoteAppointmentId] = React.useState<string | null>(null)
 	const [paymentAppointment, setPaymentAppointment] = React.useState<Appointment | null>(null)
 	const [selectedSlot, setSelectedSlot] = React.useState("")
-	const openPaymentInitiallyHandledRef = React.useRef(false)
+	const ensureAttemptedForRef = React.useRef<string | null>(null)
 
-	const aptQ = useAppointmentQuery(paymentOpen ? (quoteAppointmentId ?? undefined) : undefined)
-
-	const quotedLines = request?.files.filter(f => typeof f.feePhp === "number" && f.feePhp > 0) ?? []
+	const quotedLines = request?.files ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
 	const offeredSlots = request?.quoteProposedSlots ?? []
 	const requiresSlot = offeredSlots.length > 0
+	const slotReady = !requiresSlot || Boolean(selectedSlot)
+	const canPreparePayment =
+		open && mode === "review" && feeRequired && slotReady && Boolean(request)
+	const aptQ = useAppointmentQuery(
+		canPreparePayment ? (quoteAppointmentId ?? undefined) : undefined
+	)
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
+	const showSigningDetails = request?.appointmentPurpose !== "consultation"
+	const quotation = request
+		? buildClientQuoteQuotation({
+				notarialFeePhp: quoteTotalPhp,
+				sessionMode: request.sessionMode,
+				appointmentPurpose: request.appointmentPurpose,
+				expectedSessionSignerCount: request.expectedSessionSignerCount,
+				sessionSignerRoles: request.sessionSignerRoles,
+				documentCount: quotedLines.length,
+				durationMinutes: request.quoteDurationMinutes,
+				clientRecordingRequested: request.clientRecordingRequested,
+				enpRecordingRequested: request.enpRecordingRequested,
+				files: quotedLines,
+			})
+		: null
+	const quotedClientTotalPhp = quotation
+		? computeQuotationPesoPreview({
+				notarialFeePhp: quotation.notarialFeePhp,
+				qreditsConsumed: quotation.qreditsConsumed,
+				onlineFacilityFeePhp: 0,
+			}).totalPhp
+		: quoteTotalPhp
+	const quoteFeeBasePhp = quotation
+		? quotation.notarialFeePhp + quotation.qreditsConsumed * TOKEN_PHP_PER_TOKEN
+		: quoteTotalPhp
 	const videoMeetingReadyLabel =
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
+	const reviewDescription = requiresSlot
+		? feeRequired
+			? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then pay below."
+			: "Your notary reviewed your document at no charge and offered meeting times. Choose a time, then accept."
+		: isVideoMeeting
+			? feeRequired
+				? "Your notary reviewed your document and proposed fees. Pay below to start the meeting immediately."
+				: "Your notary reviewed your document at no charge. Accept to start the meeting immediately."
+			: feeRequired
+				? "Your notary reviewed your document and proposed fees. Pay below to confirm your visit."
+				: "Your notary reviewed your document at no charge. Accept to confirm your visit."
+	const meetingCardBody = requiresSlot
+		? feeRequired
+			? "Pick one of the times below. Your session is scheduled for that slot after payment."
+			: "Pick one of the times below. Your session is scheduled for that slot when you accept."
+		: isVideoMeeting
+			? feeRequired
+				? "Your encrypted meeting is created as soon as payment succeeds — no scheduling step."
+				: "Your encrypted meeting is created as soon as you accept — no scheduling step."
+			: feeRequired
+				? "Your notary visit is confirmed as soon as payment succeeds — no scheduling step."
+				: "Your notary visit is confirmed as soon as you accept — no scheduling step."
 
 	React.useEffect(() => {
 		if (!open) {
 			setDeclineReason("")
 			setMode("review")
-			setPaymentOpen(false)
 			setQuoteAppointmentId(null)
 			setPaymentAppointment(null)
 			setSelectedSlot("")
-			openPaymentInitiallyHandledRef.current = false
+			ensureAttemptedForRef.current = null
 			return
 		}
 	}, [open])
-
-	React.useEffect(() => {
-		if (!open || !openPaymentInitially || !request || !feeRequired) return
-		if (openPaymentInitiallyHandledRef.current) return
-		openPaymentInitiallyHandledRef.current = true
-		let cancelled = false
-		void (async () => {
-			try {
-				if (request.quoteAppointmentId) {
-					if (!cancelled) {
-						setQuoteAppointmentId(request.quoteAppointmentId)
-						setPaymentOpen(true)
-					}
-					return
-				}
-
-				const result = await ensureQuoteAppointment.mutateAsync({ id: request.id })
-				if (!cancelled) {
-					setQuoteAppointmentId(result.appointmentId)
-					setPaymentOpen(true)
-				}
-			} catch {
-				/* parent handles toast on explicit Pay now */
-			}
-		})()
-		return () => {
-			cancelled = true
-		}
-	}, [
-		open,
-		openPaymentInitially,
-		request?.id,
-		request?.quoteAppointmentId,
-		feeRequired,
-		ensureQuoteAppointment,
-	])
 
 	React.useEffect(() => {
 		if (request?.quoteAppointmentId) {
@@ -152,26 +172,38 @@ export function DocumentReviewQuoteDialog({
 		})
 	}, [aptQ.data])
 
-	async function handlePayNow() {
-		if (!request) return
-		if (requiresSlot && !selectedSlot) {
-			toast.error("Select one of the notary's offered meeting times")
-			return
-		}
-		try {
-			const result = await ensureQuoteAppointment.mutateAsync({
-				id: request.id,
-				...(selectedSlot ? { selectedSlot } : {}),
-			})
-			setQuoteAppointmentId(result.appointmentId)
-			if (result.reviewRequest) {
-				setPaymentAppointment(null)
+	React.useEffect(() => {
+		if (!canPreparePayment || !request) return
+		const ensureKey = `${request.id}:${selectedSlot || "none"}`
+		if (ensureAttemptedForRef.current === ensureKey) return
+		ensureAttemptedForRef.current = ensureKey
+
+		let cancelled = false
+		void (async () => {
+			try {
+				if (request.quoteAppointmentId && !requiresSlot) {
+					if (!cancelled) setQuoteAppointmentId(request.quoteAppointmentId)
+					return
+				}
+				const result = await ensureQuoteAppointment.mutateAsync({
+					id: request.id,
+					...(selectedSlot ? { selectedSlot } : {}),
+				})
+				if (!cancelled) {
+					setQuoteAppointmentId(result.appointmentId)
+					setPaymentAppointment(null)
+				}
+			} catch (e) {
+				if (!cancelled) {
+					ensureAttemptedForRef.current = null
+					toast.error(getOrpcMutationErrorMessage(e, "Could not prepare payment."))
+				}
 			}
-			setPaymentOpen(true)
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not start payment."))
+		})()
+		return () => {
+			cancelled = true
 		}
-	}
+	}, [canPreparePayment, request, selectedSlot, requiresSlot, ensureQuoteAppointment])
 
 	function handleAcceptZeroFee() {
 		if (!request || acceptQuote.isPending) return
@@ -255,7 +287,7 @@ export function DocumentReviewQuoteDialog({
 			{ id: request.id, declineReason: reason },
 			{
 				onSuccess: () => {
-					toast.success("Quote declined")
+					toast.success("Quote declined — upload returned to the open pool for other notaries")
 					onOpenChange(false)
 					onResponded?.()
 				},
@@ -277,37 +309,29 @@ export function DocumentReviewQuoteDialog({
 			: null)
 
 	return (
-		<>
-			<Dialog open={open} onOpenChange={onOpenChange}>
-				<DialogContent className="max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
-					<DialogHeader>
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+				<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
+					<DialogHeader className="gap-1.5">
 						<DialogTitle>
 							{mode === "decline" ? "Decline quote" : "Review notary quote"}
 						</DialogTitle>
 						<DialogDescription>
 							{mode === "decline"
 								? "Tell your notary why you are declining this quote."
-								: requiresSlot
-									? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then continue."
-									: isVideoMeeting
-										? "Your notary reviewed your document and proposed fees. Pay to start the meeting immediately."
-										: "Your notary reviewed your document and proposed fees. Pay to confirm your visit."}
+								: reviewDescription}
 						</DialogDescription>
 					</DialogHeader>
+				</div>
 
-					{mode === "review" ? (
-						<div className="space-y-4">
-							<div className="bg-muted/50 rounded-lg p-3 text-sm">
-								<p className="text-muted-foreground mb-1 text-xs font-medium">
+				{mode === "review" ? (
+					<>
+						<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
+							<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
+								<p className="text-muted-foreground text-xs font-medium">
 									{isVideoMeeting ? "Meeting" : "Visit"}
 								</p>
-								<p>
-									{requiresSlot
-										? "Pick one of the times below. Your session is scheduled for that slot after payment."
-										: isVideoMeeting
-											? "Your encrypted meeting is created as soon as payment succeeds — no scheduling step."
-											: "Your notary visit is confirmed as soon as payment succeeds — no scheduling step."}
-								</p>
+								<p className="text-foreground leading-relaxed">{meetingCardBody}</p>
 							</div>
 
 							{requiresSlot ? (
@@ -330,62 +354,143 @@ export function DocumentReviewQuoteDialog({
 								</div>
 							) : null}
 
-							<ul className="space-y-2">
-								{quotedLines.map(line => (
-									<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
-										<div className="flex items-start justify-between gap-3">
-											<div className="min-w-0">
-												<p className="truncate font-medium">{line.displayName ?? "Document"}</p>
-												<p className="text-muted-foreground text-xs">
-													{line.notarizationType
-														? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
-															line.notarizationType)
-														: "Notarial act"}
+							{quotedLines.length > 0 ? (
+								<ul className="space-y-2">
+									{quotedLines.map(line => (
+										<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
+											<div className="flex items-start justify-between gap-3">
+												<div className="min-w-0 flex-1 space-y-2 text-left">
+													<div>
+														<p className="truncate font-medium">{line.displayName ?? "Document"}</p>
+														<p className="text-muted-foreground text-xs">
+															{line.notarizationType
+																? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
+																	line.notarizationType)
+																: "Notarial act"}
+														</p>
+													</div>
+													<QuoteLineSessionDetails
+														documentType={line.documentType}
+														signingMode={line.signingMode ?? request?.signingMode}
+														expectedSessionSignerCount={line.expectedSessionSignerCount}
+														sessionSignerRoles={line.sessionSignerRoles}
+														sessionSignerSlots={line.sessionSignerSlots}
+														showSigningDetails={showSigningDetails}
+													/>
+												</div>
+												<p className="shrink-0 text-right font-medium tabular-nums">
+													{formatPhp(line.feePhp ?? 0)}
 												</p>
 											</div>
-											<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
-										</div>
-										<EdstQuoteAttach count={line.edstCount ?? 0} documentType={line.displayName} />
-									</li>
-								))}
-							</ul>
+											<EdstQuoteAttach
+												count={line.edstCount ?? 0}
+												documentType={line.documentType ?? line.displayName}
+												feeWaived={(line.feePhp ?? 0) <= 0}
+											/>
+										</li>
+									))}
+								</ul>
+							) : null}
 
 							{request?.quoteNotes ? (
-								<div className="bg-muted/50 rounded-lg p-3 text-sm">
-									<p className="text-muted-foreground mb-1 text-xs font-medium">Notary notes</p>
-									<p>{request.quoteNotes}</p>
+								<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
+									<p className="text-muted-foreground text-xs font-medium">Notary notes</p>
+									<p className="leading-relaxed">{request.quoteNotes}</p>
 								</div>
 							) : null}
 
-							{quoteTotalPhp > 0 ? (
-								<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
+							{quotation?.show && feeRequired ? (
+								<SessionQuotationBreakdown
+									audience="client"
+									qreditLines={quotation.qreditLines}
+									qreditsConsumed={quotation.qreditsConsumed}
+									notarialFeePhp={quotation.notarialFeePhp}
+									isEstimate={false}
+									isConsultation={quotation.isConsultation}
+									signerCountLabel={quotation.signerCountLabel}
+									onlineFacilityFeePhp={0}
+									onlineFacilityHint={null}
+								/>
+							) : (
+								<p className="text-left text-sm font-semibold tabular-nums">
+									Total: {formatPhp(quoteTotalPhp)}
+								</p>
+							)}
+
+							{feeRequired && requiresSlot && !selectedSlot ? (
+								<p className="text-muted-foreground text-sm">
+									Select a meeting time above to continue to payment.
+								</p>
 							) : null}
 
-							<DialogFooter className="gap-2 sm:justify-between">
-								<Button type="button" variant="outline" onClick={() => setMode("decline")}>
-									Decline
-								</Button>
-								{feeRequired ? (
-									<Button
-										type="button"
-										onClick={() => void handlePayNow()}
-										disabled={ensureQuoteAppointment.isPending || (requiresSlot && !selectedSlot)}
-									>
-										{ensureQuoteAppointment.isPending ? "Loading…" : "Pay now"}
-									</Button>
-								) : (
-									<Button
-										type="button"
-										onClick={handleAcceptZeroFee}
-										disabled={acceptQuote.isPending || (requiresSlot && !selectedSlot)}
-									>
-										{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
-									</Button>
-								)}
-							</DialogFooter>
+							{feeRequired && canPreparePayment && !paymentApt ? (
+								<p className="text-muted-foreground text-sm">
+									{ensureQuoteAppointment.isPending ? "Preparing payment…" : "Preparing payment…"}
+								</p>
+							) : null}
+
+							{feeRequired && paymentApt ? (
+								<BookingQuotePaymentContent
+									appointment={paymentApt}
+									enabled={open && mode === "review"}
+									hideFeeBreakdown
+									quoteFeeBasePhp={quoteFeeBasePhp}
+									onConfirmed={handlePaymentConfirmed}
+									idPrefix="review-quote-pay"
+									onAcceptCash={
+										!isVideoMeeting
+											? () => {
+													if (!request) return
+													acceptQuote.mutate(
+														{
+															id: request.id,
+															paymentMethod: "cash",
+															...(selectedSlot ? { selectedSlot } : {}),
+														},
+														{
+															onSuccess: () => {
+																toast.success(
+																	"Quote accepted — pay your notary in person at the session"
+																)
+																onOpenChange(false)
+																onResponded?.()
+															},
+															onError: err => {
+																toast.error(
+																	getOrpcMutationErrorMessage(err, "Could not accept quote")
+																)
+															},
+														}
+													)
+												}
+											: undefined
+									}
+								/>
+							) : null}
 						</div>
-					) : (
-						<form onSubmit={handleDecline} className="space-y-4">
+
+						<DialogFooter className="mx-0 mb-0 w-full shrink-0 flex-col-reverse gap-2 rounded-none sm:flex-row sm:justify-between">
+							<Button type="button" variant="outline" onClick={() => setMode("decline")}>
+								Decline
+							</Button>
+							{!feeRequired ? (
+								<Button
+									type="button"
+									onClick={handleAcceptZeroFee}
+									disabled={acceptQuote.isPending || (requiresSlot && !selectedSlot)}
+								>
+									{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
+								</Button>
+							) : (
+								<span className="text-muted-foreground self-center text-xs tabular-nums">
+									Total {formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}
+								</span>
+							)}
+						</DialogFooter>
+					</>
+				) : (
+					<form onSubmit={handleDecline} className="flex min-h-0 flex-1 flex-col">
+						<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
 							<div className="space-y-1.5">
 								<Label htmlFor="decline-review-quote-reason">Reason</Label>
 								<Textarea
@@ -396,51 +501,18 @@ export function DocumentReviewQuoteDialog({
 									placeholder="e.g. Fee too high, timing no longer works…"
 								/>
 							</div>
-							<DialogFooter>
-								<Button type="button" variant="outline" onClick={() => setMode("review")}>
-									Back
-								</Button>
-								<Button type="submit" variant="destructive" disabled={declineQuote.isPending}>
-									{declineQuote.isPending ? "Declining…" : "Decline quote"}
-								</Button>
-							</DialogFooter>
-						</form>
-					)}
-				</DialogContent>
-			</Dialog>
-
-			{paymentApt && feeRequired ? (
-				<BookingQuotePaymentDialog
-					appointment={paymentApt}
-					open={paymentOpen}
-					onOpenChange={setPaymentOpen}
-					onConfirmed={handlePaymentConfirmed}
-					onAcceptCash={
-						!isVideoMeeting
-							? () => {
-									if (!request) return
-									acceptQuote.mutate(
-										{
-											id: request.id,
-											paymentMethod: "cash",
-											...(selectedSlot ? { selectedSlot } : {}),
-										},
-										{
-											onSuccess: () => {
-												toast.success("Quote accepted — pay your notary in person at the session")
-												onOpenChange(false)
-												onResponded?.()
-											},
-											onError: err => {
-												toast.error(getOrpcMutationErrorMessage(err, "Could not accept quote"))
-											},
-										}
-									)
-								}
-							: undefined
-					}
-				/>
-			) : null}
-		</>
+						</div>
+						<DialogFooter className="mx-0 mb-0 w-full shrink-0 flex-col-reverse gap-2 rounded-none sm:flex-row sm:justify-end">
+							<Button type="button" variant="outline" onClick={() => setMode("review")}>
+								Back
+							</Button>
+							<Button type="submit" variant="destructive" disabled={declineQuote.isPending}>
+								{declineQuote.isPending ? "Declining…" : "Decline quote"}
+							</Button>
+						</DialogFooter>
+					</form>
+				)}
+			</DialogContent>
+		</Dialog>
 	)
 }

@@ -3,13 +3,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type {
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
+	AdminAuditEvent,
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
+	AdminCreateIntegrationApiKeyInput,
+	AdminCreateIntegrationApiKeyResult,
 	AdminCreateSecretaryInput,
 	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
+	AdminDoconchainParentOrgSyncResult,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgCreateResult,
 	AdminDoconchainSubOrgCredentials,
@@ -21,10 +25,13 @@ import type {
 	AdminEnpPartnerApplication,
 	AdminFirmClientInvite,
 	AdminIdentityAudit,
+	AdminIntegrationApiKey,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
 	AdminListChatbotKnowledgeResult,
+	AdminListCtcRequestsInput,
+	AdminListCtcRequestsResult,
 	AdminListEnpPartnerApplicationsInput,
 	AdminListEnpPartnerApplicationsResult,
 	AdminListPartnerOrdersInput,
@@ -35,10 +42,12 @@ import type {
 	AdminListTicketsResult,
 	AdminListUsersInput,
 	AdminListUsersResult,
+	AdminMarkTicketViewedInput,
 	AdminPartnerOrder,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminResendSubOrgAdminInviteResult,
+	AdminRevealIntegrationApiKeyResult,
 	AdminSalesLead,
 	AdminScSyncStatus,
 	AdminSecretary,
@@ -46,6 +55,8 @@ import type {
 	AdminSubOrgUpdate,
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
+	AdminTicketAnalyticsInput,
+	AdminTicketAnalyticsResult,
 	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdateEnpPartnerApplicationStatusInput,
 	AdminUpdatePartnerOrderStatusInput,
@@ -112,9 +123,29 @@ export function useAdminTicketsQuery(input: AdminListTicketsInput) {
 	})
 }
 
+export function useAdminTicketAnalyticsQuery(input: AdminTicketAnalyticsInput, enabled = true) {
+	return useQuery<AdminTicketAnalyticsResult>({
+		...api.admin.ticketAnalytics.queryOptions({
+			input,
+			staleTime: 30 * 1000,
+		}),
+		enabled,
+	})
+}
+
 export function useAdminTicketQuery(id: number) {
 	return useQuery<AdminTicket>({
 		...api.admin.getTicket.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useAdminTicketAuditsQuery(id: number) {
+	return useQuery<AdminAuditEvent[]>({
+		...api.admin.listTicketAudits.queryOptions({
 			input: { id },
 			enabled: Number.isInteger(id) && id > 0,
 			staleTime: 15 * 1000,
@@ -136,6 +167,26 @@ export function useUpdateAdminTicketStatusMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
 			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
+		},
+	})
+}
+
+export function useMarkAdminTicketViewedMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminMarkTicketViewedInput) =>
+			(
+				orpcClient as {
+					admin: {
+						markTicketViewed: (input: AdminMarkTicketViewedInput) => Promise<AdminTicket>
+					}
+				}
+			).admin.markTicketViewed(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
 		},
 	})
 }
@@ -472,6 +523,27 @@ export function useAdminDoconchainParentOrgQuery(enabled = true) {
 	})
 }
 
+type AdminDoconchainParentOrgSyncInput = {
+	emails?: string[]
+	syncAllNonDeleted?: boolean
+	limit?: number
+}
+
+export function useSyncAdminDoconchainParentOrgMembersMutation() {
+	return useMutation({
+		mutationFn: async (input: AdminDoconchainParentOrgSyncInput) =>
+			(
+				orpcClient as {
+					admin: {
+						syncDoconchainParentOrgMembers: (
+							input: AdminDoconchainParentOrgSyncInput
+						) => Promise<AdminDoconchainParentOrgSyncResult>
+					}
+				}
+			).admin.syncDoconchainParentOrgMembers(input),
+	})
+}
+
 export function useAdminDoconchainSubOrgsQuery(enabled = true) {
 	return useQuery<AdminDoconchainSubOrg[]>({
 		...api.admin.listDoconchainSubOrgs.queryOptions({
@@ -589,6 +661,7 @@ type AdminDoconchainSubOrgInviteEnsureInput = {
 }
 
 export function useEnsureAdminDoconchainSubOrgInviteMutation() {
+	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: AdminDoconchainSubOrgInviteEnsureInput) =>
 			(
@@ -600,6 +673,12 @@ export function useEnsureAdminDoconchainSubOrgInviteMutation() {
 					}
 				}
 			).admin.ensureDoconchainSubOrgInvite(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listDoconchainSubOrgs.key() }),
+				queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() }),
+			])
+		},
 	})
 }
 
@@ -768,6 +847,15 @@ export function useSoftDeleteAdminSubOrgMutation() {
 export function useAdminRegistryOversightQuery() {
 	return useQuery<AdminRegistryOversightEntry[]>({
 		...api.admin.registryOversight.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminCtcRequestsQuery(input: AdminListCtcRequestsInput) {
+	return useQuery<AdminListCtcRequestsResult>({
+		...api.admin.listCtcRequests.queryOptions({
+			input,
 			staleTime: 30 * 1000,
 		}),
 	})
@@ -1184,5 +1272,64 @@ export function useAdminFirmClientInvitesQuery(subOrgId: string | null) {
 			staleTime: 15 * 1000,
 			enabled: Boolean(subOrgId?.trim()),
 		}),
+	})
+}
+
+export function useAdminIntegrationApiKeysQuery() {
+	return useQuery<{ items: AdminIntegrationApiKey[] }>({
+		...api.admin.listIntegrationApiKeys.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useCreateIntegrationApiKeyMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminCreateIntegrationApiKeyInput) =>
+			(
+				orpcClient as {
+					admin: {
+						createIntegrationApiKey: (
+							input: AdminCreateIntegrationApiKeyInput
+						) => Promise<AdminCreateIntegrationApiKeyResult>
+					}
+				}
+			).admin.createIntegrationApiKey(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listIntegrationApiKeys.key() })
+		},
+	})
+}
+
+export function useRevokeIntegrationApiKeyMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(
+				orpcClient as {
+					admin: {
+						revokeIntegrationApiKey: (input: { id: string }) => Promise<AdminIntegrationApiKey>
+					}
+				}
+			).admin.revokeIntegrationApiKey({ id }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listIntegrationApiKeys.key() })
+		},
+	})
+}
+
+export function useRevealIntegrationApiKeyMutation() {
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(
+				orpcClient as {
+					admin: {
+						revealIntegrationApiKey: (input: {
+							id: string
+						}) => Promise<AdminRevealIntegrationApiKeyResult>
+					}
+				}
+			).admin.revealIntegrationApiKey({ id }),
 	})
 }

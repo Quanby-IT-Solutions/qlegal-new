@@ -53,9 +53,9 @@ export function AttestationTemplateProfileCard() {
 			<CardHeader className="space-y-3">
 				<div className="flex flex-wrap items-start justify-between gap-3">
 					<div className="space-y-1">
-						<CardTitle>Attestation Text</CardTitle>
+						<CardTitle>Attestation Template</CardTitle>
 						<p className="text-muted-foreground text-sm leading-relaxed">
-							Manage checkbox statements by session type and notarial act.
+							Customize Attestation for each document.
 						</p>
 					</div>
 					<Badge variant="outline">{SESSION_MODE_LABELS[sessionMode]}</Badge>

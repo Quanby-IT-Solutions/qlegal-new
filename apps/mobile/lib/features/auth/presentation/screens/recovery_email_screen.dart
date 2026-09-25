@@ -98,7 +98,7 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
       count: 2,
       child: Scaffold(
         // The campaign band is pinned below everything so FND-4's pill floats over
-        // artwork rather than over a control. See [QCampaignFooter].
+        // artwork rather than over a control. See [QTrustFooter].
         body: SafeArea(
           bottom: false,
           child: Column(
@@ -133,7 +133,7 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
                 ),
               ),
               Expanded(child: _sent ? _sentBody(l10n) : _formBody(l10n)),
-              const QCampaignFooter(),
+              const QTrustFooter(),
             ],
           ),
         ),

@@ -316,7 +316,7 @@ class VerifyEmailContent extends StatelessWidget {
             ),
           ),
         ),
-        const QCampaignFooter(),
+        const QTrustFooter(),
       ],
     );
   }

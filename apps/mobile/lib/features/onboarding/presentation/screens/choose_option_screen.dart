@@ -269,7 +269,7 @@ class ChooseOptionScreen extends StatelessWidget {
                 ),
               ),
             ),
-            const QCampaignFooter(),
+            const QTrustFooter(),
           ],
         ),
       ),

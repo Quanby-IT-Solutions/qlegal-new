@@ -80,7 +80,8 @@ void main() {
       expect(
         r.stage.allowsPayment,
         isFalse,
-        reason: 'a debit the server would refuse is the doomed payment this rules out',
+        reason:
+            'a debit the server would refuse is the doomed payment this rules out',
       );
     });
 
@@ -92,7 +93,11 @@ void main() {
     });
 
     test('paid is not granted', () {
-      final CertifiedCopyRequest r = request(fee: 250, required: true, paid: true);
+      final CertifiedCopyRequest r = request(
+        fee: 250,
+        required: true,
+        paid: true,
+      );
 
       expect(r.stage, CtcStage.paidAwaitingGrant);
       expect(r.stage.allowsPayment, isFalse);
@@ -129,7 +134,10 @@ void main() {
       // The contract's own `refine`. Refused here so the message names the field in words
       // a person reading the form can use.
       expect(form(courtOrder: true).isComplete, isFalse);
-      expect(form(courtOrder: true, notes: 'RTC Branch 12 order').isComplete, isTrue);
+      expect(
+        form(courtOrder: true, notes: 'RTC Branch 12 order').isComplete,
+        isTrue,
+      );
     });
 
     test('an over-long optional answer is refused too', () {
@@ -163,13 +171,18 @@ void main() {
 
     test('anything that is not an image data URL is refused', () {
       expect(
-        HttpCertifiedCopyClient.isAcceptableSignature('https://example/sig.png'),
+        HttpCertifiedCopyClient.isAcceptableSignature(
+          'https://example/sig.png',
+        ),
         isFalse,
       );
     });
 
     test('too small and too large are both refused', () {
-      expect(HttpCertifiedCopyClient.isAcceptableSignature('data:image/p'), isFalse);
+      expect(
+        HttpCertifiedCopyClient.isAcceptableSignature('data:image/p'),
+        isFalse,
+      );
       expect(
         HttpCertifiedCopyClient.isAcceptableSignature(
           'data:image/png;base64,${'A' * 600001}',
@@ -304,7 +317,8 @@ void main() {
       expect(
         r.stage.allowsRequest,
         isFalse,
-        reason: 're-offering the action would submit a duplicate the server refuses',
+        reason:
+            're-offering the action would submit a duplicate the server refuses',
       );
     });
 
@@ -338,5 +352,6 @@ class _RefusingAdapter implements HttpClientAdapter {
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) async => throw StateError('no request should reach the network: ${options.path}');
+  ) async =>
+      throw StateError('no request should reach the network: ${options.path}');
 }

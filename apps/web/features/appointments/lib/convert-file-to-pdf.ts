@@ -3,13 +3,34 @@
  * Runs in the browser so the API only receives application/pdf.
  */
 
+import {
+	bytesForUploadLimitMb,
+	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
+	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
+} from "@repo/contracts"
+
 export const MEETING_DOCUMENT_ACCEPT =
 	".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/jpg"
 
-export const MEETING_DOCUMENT_HINT =
-	"PDF, Word (.docx), or image (JPG/PNG) — max 20MB. Word and images convert to PDF on your device before upload."
+/** Default free-tier aggregate / per-file cap for principal / review document uploads. */
+export const MEETING_DOCUMENT_MAX_BYTES = bytesForUploadLimitMb(DOCUMENT_UPLOAD_LIMIT_BASE_MB)
 
-const MAX_BYTES = 20 * 1024 * 1024
+/** Absolute per-file ceiling (matches paid max tier / documents bucket). */
+export const MEETING_DOCUMENT_ABSOLUTE_MAX_BYTES = bytesForUploadLimitMb(
+	DOCUMENT_UPLOAD_LIMIT_MAX_MB
+)
+
+export const MEETING_DOCUMENT_HINT =
+	"PDF, Word (.docx), or image (JPG/PNG) — up to 15MB total per request (upgrade to 25MB or 50MB available). Word and images convert to PDF on your device; the AI Compression Agent trims easy file bloat before upload."
+
+export const MEETING_DOCUMENT_HINT_NO_TOTAL_LIMIT =
+	"PDF, Word (.docx), or image (JPG/PNG). Word and images convert to PDF on your device; the AI Compression Agent trims easy file bloat before upload."
+
+export function meetingDocumentHintForLimitMb(limitMb: number): string {
+	const mb = Math.floor(limitMb)
+	return `PDF, Word (.docx), or image (JPG/PNG) — up to ${mb}MB total per request. Word and images convert to PDF on your device; the AI Compression Agent trims easy file bloat before upload.`
+}
+
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 const PAGE_W = 612
 const PAGE_H = 792
@@ -52,9 +73,14 @@ function isImageFile(file: File): boolean {
 }
 
 /** Validates a user-picked source file before optional client-side conversion. */
-export function validateMeetingDocumentSourceFile(file: File): string | null {
+export function validateMeetingDocumentSourceFile(
+	file: File,
+	maxBytes: number = MEETING_DOCUMENT_MAX_BYTES
+): string | null {
+	const limit = Math.max(1, Math.floor(maxBytes))
+	const limitMb = Math.max(1, Math.floor(limit / (1024 * 1024)))
 	if (file.size <= 0) return "File is empty."
-	if (file.size > MAX_BYTES) return "File must be 20MB or smaller."
+	if (file.size > limit) return `File must be ${limitMb}MB or smaller.`
 	if (!isPdfFile(file) && !isDocxFile(file) && !isImageFile(file)) {
 		return "Upload a PDF, Word (.docx), or image (JPG/PNG)."
 	}
@@ -62,6 +88,11 @@ export function validateMeetingDocumentSourceFile(file: File): string | null {
 }
 
 async function imageToPdfFile(file: File): Promise<File> {
+	const { runAiCompressionAgentClient } =
+		await import("@/features/document-compression/lib/ai-compression-agent")
+	const { file: optimized } = await runAiCompressionAgentClient(file)
+	if (optimized.type === "application/pdf") return optimized
+
 	const { PDFDocument } = await import("pdf-lib")
 	const bytes = new Uint8Array(await file.arrayBuffer())
 	const pdf = await PDFDocument.create()
@@ -83,7 +114,7 @@ async function imageToPdfFile(file: File): Promise<File> {
 		height: drawH,
 	})
 
-	const out = await pdf.save()
+	const out = await pdf.save({ useObjectStreams: true })
 	const stem = stemFromFileName(file.name)
 	return new File([new Uint8Array(out)], `${stem}.pdf`, {
 		type: "application/pdf",
@@ -156,36 +187,51 @@ async function docxToPdfFile(file: File): Promise<File> {
 
 /**
  * Returns a PDF File ready for signing upload.
- * PDFs pass through; images and DOCX are converted in the browser.
+ * PDFs pass through the AI Compression Agent (easy bloat cleanup);
+ * images and DOCX are converted in the browser (images via the agent).
  */
-export async function ensureMeetingDocumentPdf(file: File): Promise<File> {
-	const sourceError = validateMeetingDocumentSourceFile(file)
+export async function ensureMeetingDocumentPdf(
+	file: File,
+	maxBytes: number = MEETING_DOCUMENT_MAX_BYTES
+): Promise<File> {
+	const limit = Math.max(1, Math.floor(maxBytes))
+	const limitMb = Math.max(1, Math.floor(limit / (1024 * 1024)))
+	const sourceError = validateMeetingDocumentSourceFile(file, limit)
 	if (sourceError) throw new MeetingDocumentConversionError(sourceError)
 
 	try {
 		if (isPdfFile(file)) {
-			if (file.type !== "application/pdf") {
-				return new File([file], `${stemFromFileName(file.name)}.pdf`, {
-					type: "application/pdf",
-					lastModified: file.lastModified,
-				})
+			const normalized =
+				file.type !== "application/pdf"
+					? new File([file], `${stemFromFileName(file.name)}.pdf`, {
+							type: "application/pdf",
+							lastModified: file.lastModified,
+						})
+					: file
+			const { runAiCompressionAgentClient } =
+				await import("@/features/document-compression/lib/ai-compression-agent")
+			const { file: optimized } = await runAiCompressionAgentClient(normalized)
+			if (optimized.size > limit) {
+				throw new MeetingDocumentConversionError(
+					`PDF is larger than ${limitMb}MB after optimization. Use a smaller file.`
+				)
 			}
-			return file
+			return optimized
 		}
 		if (isImageFile(file)) {
 			const pdf = await imageToPdfFile(file)
-			if (pdf.size > MAX_BYTES) {
+			if (pdf.size > limit) {
 				throw new MeetingDocumentConversionError(
-					"Converted PDF is larger than 20MB. Use a smaller image or export a PDF yourself."
+					`Converted PDF is larger than ${limitMb}MB. Use a smaller image or export a PDF yourself.`
 				)
 			}
 			return pdf
 		}
 		if (isDocxFile(file)) {
 			const pdf = await docxToPdfFile(file)
-			if (pdf.size > MAX_BYTES) {
+			if (pdf.size > limit) {
 				throw new MeetingDocumentConversionError(
-					"Converted PDF is larger than 20MB. Export a PDF from Word and try again."
+					`Converted PDF is larger than ${limitMb}MB. Export a PDF from Word and try again.`
 				)
 			}
 			return pdf

@@ -1,7 +1,9 @@
 import { z } from "zod"
 
+import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
+
 /** Fixed PHP fee for 2nd+ client cancels and for client no-show after ENP starts a meeting. */
-export const CLIENT_CANCELLATION_FEE_PHP = 75 as const
+export const CLIENT_CANCELLATION_FEE_PHP = 50 as const
 
 export const WalletLedgerEntryTypeEnum = z.enum([
 	"cancel_credit",
@@ -12,6 +14,8 @@ export const WalletLedgerEntryTypeEnum = z.enum([
 	"refund_completed",
 	"refund_rejected",
 	"migration",
+	"top_up",
+	"upload_limit_purchase",
 ])
 
 export const WalletLedgerEntrySchema = z.object({
@@ -134,12 +138,63 @@ export const ClientCancelPreviewSchema = z.object({
 	 * Always false now — fee is deferred to the next quote.
 	 */
 	requiresCancellationFeePayment: z.boolean(),
-	/** ₱75 (or 0) that will be added to the client's next paid booking quote. */
+	/** ₱50 (or 0) that will be added to the client's next paid booking quote. */
 	deferFeeToNextQuotePhp: z.number().int().nonnegative(),
 	netTokenCreditAfterCancelPhp: z.number().int(),
 	netTokenCreditAfterCancelTokens: z.number().int().nonnegative(),
 })
 
+/** Minimum wallet top-up amount in PHP. */
+export const WALLET_TOPUP_MIN_PHP = 5 as const
+/** Maximum wallet top-up amount in PHP. */
+export const WALLET_TOPUP_MAX_PHP = 50_000 as const
+/** Top-ups must be multiples of this amount. */
+export const WALLET_TOPUP_STEP_PHP = 5 as const
+
+export const CreateWalletTopUpInputSchema = z.object({
+	amountPhp: z
+		.number()
+		.int()
+		.min(WALLET_TOPUP_MIN_PHP)
+		.max(WALLET_TOPUP_MAX_PHP)
+		.refine(n => n % WALLET_TOPUP_STEP_PHP === 0, {
+			message: `Amount must be a multiple of ₱${WALLET_TOPUP_STEP_PHP}`,
+		}),
+	paymentOptionCode: z.string().min(1).optional(),
+})
+
+export const CreateWalletTopUpResultSchema = z.object({
+	paymentIntentId: z.string(),
+	checkoutUrl: z.string().nullable(),
+	amountPhp: z.number().int().positive(),
+	status: z.string(),
+	qrCode: z.string().nullable().optional(),
+	selectedPaymentBrand: z.string().nullable().optional(),
+	tlpeTestMode: z.boolean().optional(),
+})
+
+export const GetWalletTopUpStatusInputSchema = z.object({
+	paymentIntentId: z.string().min(1),
+	syncFromRemote: z.coerce.boolean().optional(),
+	tlpeTransactionId: z.string().min(1).optional(),
+})
+
+export const WalletTopUpStatusSchema = z.object({
+	paymentIntentId: z.string(),
+	status: z.string(),
+	paid: z.boolean(),
+	amountPhp: z.number().int().nonnegative(),
+	checkoutUrl: z.string().nullable().optional(),
+	qrCode: z.string().nullable().optional(),
+	selectedPaymentBrand: z.string().nullable().optional(),
+	availableBalancePhp: z.number().int().nonnegative().optional(),
+})
+
+export const WalletPaymentBrandsSchema = MeetingPaymentBrandsSchema
+
+export type CreateWalletTopUpInput = z.infer<typeof CreateWalletTopUpInputSchema>
+export type CreateWalletTopUpResult = z.infer<typeof CreateWalletTopUpResultSchema>
+export type WalletTopUpStatus = z.infer<typeof WalletTopUpStatusSchema>
 export type Wallet = z.infer<typeof WalletSchema>
 export type WalletLedgerEntry = z.infer<typeof WalletLedgerEntrySchema>
 export type WalletListLedgerResult = z.infer<typeof WalletListLedgerResultSchema>

@@ -7,7 +7,10 @@ import type {
 	CtcPaymentStatus,
 	EnbAccessRequest,
 	MeetingPaymentBrands,
+	PayCtcFromWalletResult,
+	RegistryAct,
 	RequestCertifiedTrueCopy,
+	RequestVoidDocument,
 	SignedDocument,
 } from "@repo/contracts"
 import {
@@ -22,6 +25,7 @@ import {
 	quicksignProjects,
 } from "@repo/db/schema"
 
+import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
@@ -48,7 +52,8 @@ function fileNameFromS3Key(key: string): string {
 export class SignedService {
 	constructor(
 		private readonly registry: RegistryService,
-		private readonly ctcPayment: CtcPaymentService
+		private readonly ctcPayment: CtcPaymentService,
+		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService
 	) {}
 
 	private async assertClientAccess(ctx: QlegalSessionContext): Promise<void> {
@@ -141,7 +146,16 @@ export class SignedService {
 		const candidateRows = rows.filter(r => (r.totalCount ?? 0) >= 1)
 		if (candidateRows.length === 0) return []
 
-		const qsKeys = new Map<string, { status: string; completedAt: Date | null }>()
+		const qsKeys = new Map<
+			string,
+			{
+				id: string
+				status: string
+				completedAt: Date | null
+				notarizedPdfEmailedAt: Date | null
+				documentPassword: string | null
+			}
+		>()
 		const enpFilePairs = [
 			...new Map(candidateRows.map(r => [`${r.enpUserId}:${r.fileObjectId}`, r] as const)).values(),
 		]
@@ -150,10 +164,13 @@ export class SignedService {
 			const fileIds = [...new Set(chunk.map(r => r.fileObjectId))]
 			const qsRows = await db
 				.select({
+					id: quicksignProjects.id,
 					enpUserId: quicksignProjects.enpUserId,
 					documentFileObjectId: quicksignProjects.documentFileObjectId,
 					status: quicksignProjects.status,
 					completedAt: quicksignProjects.completedAt,
+					notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
+					documentPassword: quicksignProjects.documentPassword,
 				})
 				.from(quicksignProjects)
 				.where(
@@ -166,8 +183,16 @@ export class SignedService {
 
 			for (const q of qsRows) {
 				const key = `${q.enpUserId}:${q.documentFileObjectId}`
-				if (!qsKeys.has(key)) {
-					qsKeys.set(key, { status: q.status, completedAt: q.completedAt })
+				const existing = qsKeys.get(key)
+				// Prefer any completed project over a newer draft/re-plot for the same document.
+				if (!existing || (existing.status !== "completed" && q.status === "completed")) {
+					qsKeys.set(key, {
+						id: q.id,
+						status: q.status,
+						completedAt: q.completedAt,
+						notarizedPdfEmailedAt: q.notarizedPdfEmailedAt,
+						documentPassword: q.documentPassword?.trim() || null,
+					})
 				}
 			}
 		}
@@ -176,16 +201,19 @@ export class SignedService {
 			const qs = qsKeys.get(`${r.enpUserId}:${r.fileObjectId}`)
 			const allSigned = (r.signedCount ?? 0) >= (r.totalCount ?? 0)
 			const qsDone = qs?.status === "completed"
-			if (!allSigned && !qsDone) return false
-
-			const isQuickSign = r.kind === "quicksign"
-			if (isQuickSign) {
-				return qsDone || allSigned || r.appointmentStatus === "ended"
-			}
-			return r.appointmentStatus === "ended" && (allSigned || qsDone)
+			// Show as soon as signing/notarization is complete — do not wait for session end.
+			return allSigned || qsDone
 		})
 
 		if (completedRows.length === 0) return []
+
+		// Heal stuck deliveries: re-arm email if notarization completed but Gmail never received it.
+		for (const r of completedRows) {
+			const qs = qsKeys.get(`${r.enpUserId}:${r.fileObjectId}`)
+			if (qs?.status === "completed" && !qs.notarizedPdfEmailedAt) {
+				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
+			}
+		}
 
 		const ctcRows = await db
 			.select({
@@ -197,6 +225,8 @@ export class SignedService {
 				requestedAt: enbAccessRequests.requestedAt,
 				decidedAt: enbAccessRequests.decidedAt,
 				requesterPaymentMethod: enbAccessRequests.requesterPaymentMethod,
+				quotedFeePhp: enbAccessRequests.quotedFeePhp,
+				quoteSentAt: enbAccessRequests.quoteSentAt,
 				paymentIntentId: enbAccessRequests.paymentIntentId,
 				paymentStatus: paymentIntents.status,
 			})
@@ -218,7 +248,7 @@ export class SignedService {
 		}
 
 		const unpaidOnlineCtcIds = [...ctcByDocKey.values()]
-			.filter(row => row.requesterPaymentMethod === "online" && row.paymentStatus !== "succeeded")
+			.filter(row => Boolean(row.quoteSentAt) && row.paymentStatus !== "succeeded")
 			.map(row => row.id)
 		const succeededCtcRequestIds = new Set<string>()
 		if (unpaidOnlineCtcIds.length > 0) {
@@ -257,6 +287,12 @@ export class SignedService {
 				documentFileId: r.fileObjectId,
 			}))
 		)
+		const registryMeta = await this.registry.resolveRegistryActMetaForAppointmentDocuments(
+			completedRows.map(r => ({
+				appointmentId: r.appointmentId,
+				documentFileId: r.fileObjectId,
+			}))
+		)
 
 		const seen = new Set<string>()
 		const out: SignedDocument[] = []
@@ -271,6 +307,7 @@ export class SignedService {
 			const qs = qsKeys.get(`${r.enpUserId}:${r.fileObjectId}`)
 			const completedAt = qs?.completedAt ?? r.lastSignedAt ?? r.docLinkedAt ?? new Date()
 			const ctc = ctcByDocKey.get(dedupeKey)
+			const meta = registryMeta.get(dedupeKey)
 
 			out.push({
 				id: dedupeKey,
@@ -284,6 +321,8 @@ export class SignedService {
 				notarizationType: r.notarizationType,
 				completedAt: dateToIsoOrEpoch(completedAt),
 				registryEntryHint: entryHints.get(dedupeKey) ?? null,
+				registryActId: meta?.registryActId ?? null,
+				documentPassword: qs?.documentPassword ?? null,
 				ctcRequest: ctc
 					? (() => {
 							const paymentStatus = succeededCtcRequestIds.has(ctc.id)
@@ -296,13 +335,16 @@ export class SignedService {
 								requestedAt: ctc.requestedAt.toISOString(),
 								decidedAt: ctc.decidedAt?.toISOString() ?? null,
 								requesterPaymentMethod: ctc.requesterPaymentMethod ?? null,
-								paymentRequired: ctc.requesterPaymentMethod === "online",
-								paymentPaid:
-									ctc.requesterPaymentMethod !== "online" || paymentStatus === "succeeded",
+								quotedFeePhp: ctc.quotedFeePhp ?? null,
+								quoteSentAt: ctc.quoteSentAt?.toISOString() ?? null,
+								/** After a quote is sent, wallet payment is required before grant. */
+								paymentRequired: Boolean(ctc.quoteSentAt),
+								paymentPaid: paymentStatus === "succeeded",
 								paymentStatus,
 							}
 						})()
 					: null,
+				voidRequest: meta?.voidRequest ?? null,
 			})
 		}
 
@@ -317,6 +359,15 @@ export class SignedService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
 		return this.registry.createPrincipalCertifiedTrueCopyRequest(ctx.userId, input)
+	}
+
+	async requestVoid(
+		ctx: QlegalSessionContext | null,
+		input: RequestVoidDocument
+	): Promise<RegistryAct> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.assertClientAccess(ctx)
+		return this.registry.requestVoidForClientDocument(ctx.userId, input)
 	}
 
 	async getCtcPaymentStatus(
@@ -345,6 +396,15 @@ export class SignedService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
 		return this.ctcPayment.createPayment(ctx, requestId, paymentOptionCode)
+	}
+
+	async payCtcFromWallet(
+		ctx: QlegalSessionContext | null,
+		requestId: string
+	): Promise<PayCtcFromWalletResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.assertClientAccess(ctx)
+		return this.ctcPayment.payFromWallet(ctx, requestId)
 	}
 
 	async simulateCtcPayment(

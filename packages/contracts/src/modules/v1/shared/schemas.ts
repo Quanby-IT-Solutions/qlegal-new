@@ -1,5 +1,418 @@
 import { z } from "zod"
 
+/** Client-declared session signers (includes ENP + principal + co-signers). */
+export const EXPECTED_SESSION_SIGNER_COUNT_MIN = 2 as const
+export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 10 as const
+export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
+
+/** Pre-signed IEN: principal already signed; session may only need ENP (+ witnesses). */
+export const PRE_SIGNED_SESSION_SIGNER_COUNT_MIN = 1 as const
+
+export type SessionSigningMode = "live" | "pre_signed"
+
+/** Allows 1 for pre-signed IEN; live quotes still require ≥2 via validateSessionSignerRoles. */
+export const ExpectedSessionSignerCountSchema = z
+	.number()
+	.int()
+	.min(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
+	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+
+/** Session participant role chosen by the ENP when sending a quote. */
+export const SessionSignerRoleSchema = z.enum(["enp", "principal", "witness"])
+export type SessionSignerRole = z.infer<typeof SessionSignerRoleSchema>
+
+export const SessionSignerRolesSchema = z
+	.array(SessionSignerRoleSchema)
+	.min(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
+	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+
+/** Per-signer role + when that person is scheduled to sign. */
+export const SessionSignerSlotSchema = z.object({
+	role: SessionSignerRoleSchema,
+	/** ISO datetime when this signer is expected to sign / join. */
+	scheduledAt: z.string().min(1),
+})
+export type SessionSignerSlot = z.infer<typeof SessionSignerSlotSchema>
+
+export const SessionSignerSlotsSchema = z
+	.array(SessionSignerSlotSchema)
+	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+
+/** Quote payloads require at least one scheduled signer slot. */
+export const RequiredSessionSignerSlotsSchema = SessionSignerSlotsSchema.min(
+	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN
+)
+
+/** Truncate to minute for shared-vs-split schedule comparison. */
+export function normalizeSignerScheduleMinuteKey(iso: string): string {
+	const date = new Date(iso)
+	if (Number.isNaN(date.getTime())) return iso.trim()
+	return date.toISOString().slice(0, 16)
+}
+
+/** True when every slot shares the same scheduled minute. */
+export function areSignerSchedulesShared(slots: SessionSignerSlot[]): boolean {
+	if (slots.length === 0) return true
+	const first = normalizeSignerScheduleMinuteKey(slots[0]!.scheduledAt)
+	return slots.every(slot => normalizeSignerScheduleMinuteKey(slot.scheduledAt) === first)
+}
+
+export function rolesFromSessionSignerSlots(slots: SessionSignerSlot[]): SessionSignerRole[] {
+	return slots.map(slot => slot.role)
+}
+
+export function earliestSessionSignerScheduledAt(slots: SessionSignerSlot[]): string | null {
+	if (slots.length === 0) return null
+	let earliest = slots[0]!
+	for (const slot of slots) {
+		if (new Date(slot.scheduledAt).getTime() < new Date(earliest.scheduledAt).getTime()) {
+			earliest = slot
+		}
+	}
+	return earliest.scheduledAt
+}
+
+export function latestSessionSignerScheduledAt(slots: SessionSignerSlot[]): string | null {
+	if (slots.length === 0) return null
+	let latest = slots[0]!
+	for (const slot of slots) {
+		if (new Date(slot.scheduledAt).getTime() > new Date(latest.scheduledAt).getTime()) {
+			latest = slot
+		}
+	}
+	return latest.scheduledAt
+}
+
+/** Non-ENP slots used when splitting REN into ENP+signer child meetings. */
+export function nonEnpSessionSignerSlots(slots: SessionSignerSlot[]): SessionSignerSlot[] {
+	return slots.filter(slot => slot.role !== "enp")
+}
+
+/** True when REN should create one child meeting per non-ENP signer (distinct schedules). */
+export function shouldSplitRenIntoChildMeetings(slots: SessionSignerSlot[]): boolean {
+	return !areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
+}
+
+/**
+ * ENP signs last and does not pick their own time — mirror the latest non-ENP
+ * signer schedule onto every ENP slot (REN split meetings and IEN).
+ */
+export function syncEnpScheduledAtFromNonEnpSigners(
+	slots: SessionSignerSlot[]
+): SessionSignerSlot[] {
+	const nonEnp = nonEnpSessionSignerSlots(slots)
+	const latest = latestSessionSignerScheduledAt(nonEnp)
+	if (!latest) return slots
+	return slots.map(slot => (slot.role === "enp" ? { ...slot, scheduledAt: latest } : slot))
+}
+
+export function sessionSignerSlotsFromRoles(
+	roles: SessionSignerRole[],
+	scheduledAt: string
+): SessionSignerSlot[] {
+	return roles.map(role => ({ role, scheduledAt }))
+}
+
+export function resizeSessionSignerSlots(
+	current: SessionSignerSlot[] | undefined,
+	count: number,
+	fallbackScheduledAt: string
+): SessionSignerSlot[] {
+	const roles = resizeSessionSignerRoles(
+		current?.map(slot => slot.role),
+		count
+	)
+	return roles.map((role, index) => ({
+		role,
+		scheduledAt: current?.[index]?.scheduledAt?.trim() || fallbackScheduledAt,
+	}))
+}
+
+export function migrateSessionSignerSlotsToSigningMode(
+	current: SessionSignerSlot[] | undefined,
+	signingMode: SessionSigningMode,
+	fallbackScheduledAt: string
+): SessionSignerSlot[] {
+	const roles = migrateSessionSignerRolesToSigningMode(
+		current?.map(slot => slot.role),
+		signingMode
+	)
+	const byRoleQueue = new Map<SessionSignerRole, string[]>()
+	for (const slot of current ?? []) {
+		const queue = byRoleQueue.get(slot.role) ?? []
+		queue.push(slot.scheduledAt)
+		byRoleQueue.set(slot.role, queue)
+	}
+	return roles.map(role => {
+		const queue = byRoleQueue.get(role)
+		const scheduledAt = queue?.shift()?.trim() || fallbackScheduledAt
+		return { role, scheduledAt }
+	})
+}
+
+export function validateSessionSignerSlots(
+	slots: SessionSignerSlot[],
+	signingMode: SessionSigningMode = "live"
+): string | null {
+	const roleError = validateSessionSignerRolesForSigningMode(
+		rolesFromSessionSignerSlots(slots),
+		signingMode
+	)
+	if (roleError) return roleError
+	/** Allow ~1 minute of clock skew so "now" picks don't fail validation. */
+	const earliestAllowedMs = Date.now() - 60_000
+	for (const [index, slot] of slots.entries()) {
+		if (!slot.scheduledAt.trim()) {
+			return `Signer ${index + 1} needs a schedule.`
+		}
+		const scheduledMs = new Date(slot.scheduledAt).getTime()
+		if (Number.isNaN(scheduledMs)) {
+			return `Signer ${index + 1} has an invalid schedule.`
+		}
+		if (scheduledMs < earliestAllowedMs) {
+			return `Signer ${index + 1} schedule cannot be in the past.`
+		}
+	}
+	return null
+}
+
+/**
+ * Reschedule may keep windows that already opened (past scheduledAt).
+ * Only roles + parseable non-empty datetimes are required at the contract layer.
+ */
+export function validateSessionSignerSlotsForReschedule(
+	slots: SessionSignerSlot[],
+	signingMode: SessionSigningMode = "live"
+): string | null {
+	const roleError = validateSessionSignerRolesForSigningMode(
+		rolesFromSessionSignerSlots(slots),
+		signingMode
+	)
+	if (roleError) return roleError
+	for (const [index, slot] of slots.entries()) {
+		if (!slot.scheduledAt.trim()) {
+			return `Signer ${index + 1} needs a schedule.`
+		}
+		const scheduledMs = new Date(slot.scheduledAt).getTime()
+		if (Number.isNaN(scheduledMs)) {
+			return `Signer ${index + 1} has an invalid schedule.`
+		}
+	}
+	return null
+}
+
+export function clampExpectedSessionSignerCount(value: number | undefined): number {
+	const parsed = Math.floor(Number(value) || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
+	return Math.min(
+		EXPECTED_SESSION_SIGNER_COUNT_MAX,
+		Math.max(EXPECTED_SESSION_SIGNER_COUNT_MIN, parsed)
+	)
+}
+
+/** Default roles: ENP + principal, then witnesses for additional signers. */
+export function defaultSessionSignerRoles(
+	count: number = EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+): SessionSignerRole[] {
+	const target = clampExpectedSessionSignerCount(count)
+	const roles: SessionSignerRole[] = ["enp", "principal"]
+	while (roles.length < target) roles.push("witness")
+	return roles
+}
+
+export function clampPreSignedSessionSignerCount(value: number | undefined): number {
+	const parsed = Math.floor(Number(value) || PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
+	return Math.min(
+		EXPECTED_SESSION_SIGNER_COUNT_MAX,
+		Math.max(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN, parsed)
+	)
+}
+
+/** Pre-signed: ENP only, then witnesses for additional session signers. */
+export function defaultPreSignedSessionSignerRoles(
+	count: number = PRE_SIGNED_SESSION_SIGNER_COUNT_MIN
+): SessionSignerRole[] {
+	const target = clampPreSignedSessionSignerCount(count)
+	const roles: SessionSignerRole[] = ["enp"]
+	while (roles.length < target) roles.push("witness")
+	return roles
+}
+
+export function defaultSessionSignerRolesForSigningMode(
+	signingMode: SessionSigningMode,
+	count?: number
+): SessionSignerRole[] {
+	return signingMode === "pre_signed"
+		? defaultPreSignedSessionSignerRoles(count)
+		: defaultSessionSignerRoles(count)
+}
+
+export function normalizePreSignedSessionSignerRoles(
+	input: SessionSignerRole[] | undefined,
+	count?: number
+): SessionSignerRole[] {
+	const stripped = (input ?? []).filter(role => role !== "principal")
+	const target = clampPreSignedSessionSignerCount(
+		count ?? (stripped.length || PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
+	)
+	const base =
+		stripped.length >= PRE_SIGNED_SESSION_SIGNER_COUNT_MIN && stripped[0] === "enp"
+			? stripped
+			: defaultPreSignedSessionSignerRoles(target)
+	if (base.length === target) return base
+	if (base.length < target) {
+		return [
+			...base,
+			...Array.from({ length: target - base.length }, () => "witness" as SessionSignerRole),
+		]
+	}
+	return base.slice(0, target)
+}
+
+export function normalizeSessionSignerRolesForSigningMode(
+	input: SessionSignerRole[] | undefined,
+	signingMode: SessionSigningMode,
+	count?: number
+): SessionSignerRole[] {
+	return signingMode === "pre_signed"
+		? normalizePreSignedSessionSignerRoles(input, count)
+		: normalizeSessionSignerRoles(input, count)
+}
+
+/** Preserve witnesses when toggling signing status on a quote line. */
+export function migrateSessionSignerRolesToSigningMode(
+	current: SessionSignerRole[] | undefined,
+	signingMode: SessionSigningMode
+): SessionSignerRole[] {
+	if (signingMode === "pre_signed") {
+		const witnesses = (current ?? []).filter(role => role === "witness")
+		return normalizePreSignedSessionSignerRoles(["enp", ...witnesses])
+	}
+	const witnesses = (current ?? []).filter(role => role === "witness")
+	if ((current ?? []).some(role => role === "principal")) {
+		return normalizeSessionSignerRoles(current)
+	}
+	return normalizeSessionSignerRoles(["enp", "principal", ...witnesses])
+}
+
+export function resizeSessionSignerRoles(
+	current: SessionSignerRole[] | undefined,
+	count: number
+): SessionSignerRole[] {
+	const target = clampExpectedSessionSignerCount(count)
+	const base =
+		current?.length && current.length >= EXPECTED_SESSION_SIGNER_COUNT_MIN
+			? [...current]
+			: defaultSessionSignerRoles(target)
+	if (base.length === target) return base
+	if (base.length < target) {
+		return [
+			...base,
+			...Array.from({ length: target - base.length }, () => "witness" as SessionSignerRole),
+		]
+	}
+	return base.slice(0, target)
+}
+
+export function normalizeSessionSignerRoles(
+	input: SessionSignerRole[] | undefined,
+	count?: number
+): SessionSignerRole[] {
+	return resizeSessionSignerRoles(
+		input,
+		count ?? input?.length ?? EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	)
+}
+
+export function validateSessionSignerRoles(roles: SessionSignerRole[]): string | null {
+	if (roles.length < EXPECTED_SESSION_SIGNER_COUNT_MIN) {
+		return `At least ${EXPECTED_SESSION_SIGNER_COUNT_MIN} signers are required.`
+	}
+	if (roles.length > EXPECTED_SESSION_SIGNER_COUNT_MAX) {
+		return `At most ${EXPECTED_SESSION_SIGNER_COUNT_MAX} signers are allowed.`
+	}
+	const enpCount = roles.filter(role => role === "enp").length
+	const principalCount = roles.filter(role => role === "principal").length
+	if (enpCount !== 1) return "Exactly one ENP is required."
+	if (principalCount < 1) return "At least one client (principal) is required."
+	return null
+}
+
+export function validatePreSignedSessionSignerRoles(roles: SessionSignerRole[]): string | null {
+	if (roles.length < PRE_SIGNED_SESSION_SIGNER_COUNT_MIN) {
+		return `At least ${PRE_SIGNED_SESSION_SIGNER_COUNT_MIN} signer is required.`
+	}
+	if (roles.length > EXPECTED_SESSION_SIGNER_COUNT_MAX) {
+		return `At most ${EXPECTED_SESSION_SIGNER_COUNT_MAX} signers are allowed.`
+	}
+	const enpCount = roles.filter(role => role === "enp").length
+	const principalCount = roles.filter(role => role === "principal").length
+	if (enpCount !== 1) return "Exactly one ENP is required."
+	if (principalCount > 0) {
+		return "Pre-signed documents do not include the client as a session signer."
+	}
+	return null
+}
+
+export function validateSessionSignerRolesForSigningMode(
+	roles: SessionSignerRole[],
+	signingMode: SessionSigningMode
+): string | null {
+	return signingMode === "pre_signed"
+		? validatePreSignedSessionSignerRoles(roles)
+		: validateSessionSignerRoles(roles)
+}
+
+export function sessionParticipantRolesFromSignerRoles(roles: SessionSignerRole[]): {
+	principalCount: number
+	witnessCount: number
+	enpCount: number
+} {
+	return {
+		enpCount: roles.filter(role => role === "enp").length,
+		principalCount: roles.filter(role => role === "principal").length,
+		witnessCount: roles.filter(role => role === "witness").length,
+	}
+}
+
+function clampSessionSignerCountForMode(
+	count: number | undefined,
+	signingMode: SessionSigningMode = "live"
+): number {
+	const fromRoles = count
+	return signingMode === "pre_signed"
+		? clampPreSignedSessionSignerCount(fromRoles)
+		: clampExpectedSessionSignerCount(fromRoles)
+}
+
+export function pickSessionSignerRolesForEstimate(
+	lines: {
+		expectedSessionSignerCount?: number
+		sessionSignerRoles?: SessionSignerRole[]
+		signingMode?: SessionSigningMode
+	}[]
+): SessionSignerRole[] {
+	if (!lines.length) return defaultSessionSignerRoles()
+	let best = lines[0]!
+	let bestMode: SessionSigningMode = best.signingMode ?? "live"
+	let bestCount = clampSessionSignerCountForMode(
+		best.sessionSignerRoles?.length ?? best.expectedSessionSignerCount,
+		bestMode
+	)
+	for (const line of lines) {
+		const mode = line.signingMode ?? "live"
+		const count = clampSessionSignerCountForMode(
+			line.sessionSignerRoles?.length ?? line.expectedSessionSignerCount,
+			mode
+		)
+		if (count > bestCount) {
+			best = line
+			bestMode = mode
+			bestCount = count
+		}
+	}
+	return normalizeSessionSignerRolesForSigningMode(best.sessionSignerRoles, bestMode, bestCount)
+}
+
 /** `YYYY-MM-DD` calendar date string pattern */
 export const CALENDAR_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/
 

@@ -34,16 +34,18 @@ void main() {
     CheckResult.passed(ReadinessCheck.battery),
   ];
 
-  List<CheckResult> withFailure(ReadinessCheck check, CheckFailure failure) =>
-      <CheckResult>[
-        for (final CheckResult r in allPassing)
-          if (r.check == check)
-            CheckResult(check: check, state: CheckState.failed, failure: failure)
-          else
-            r,
-        if (allPassing.every((CheckResult r) => r.check != check))
-          CheckResult(check: check, state: CheckState.failed, failure: failure),
-      ];
+  List<CheckResult> withFailure(
+    ReadinessCheck check,
+    CheckFailure failure,
+  ) => <CheckResult>[
+    for (final CheckResult r in allPassing)
+      if (r.check == check)
+        CheckResult(check: check, state: CheckState.failed, failure: failure)
+      else
+        r,
+    if (allPassing.every((CheckResult r) => r.check != check))
+      CheckResult(check: check, state: CheckState.failed, failure: failure),
+  ];
 
   late AppL10n l10n;
 
@@ -68,7 +70,8 @@ void main() {
       expect(
         reason,
         isNot(l10n.vidReadinessPending),
-        reason: 'this is the defect: both boxes are ticked, so asking for them is a lie',
+        reason:
+            'this is the defect: both boxes are ticked, so asking for them is a lie',
       );
     });
 
@@ -87,10 +90,7 @@ void main() {
     test('JBR-04 being offline names the connection', () {
       expect(
         readiness(
-          results: withFailure(
-            ReadinessCheck.connection,
-            CheckFailure.offline,
-          ),
+          results: withFailure(ReadinessCheck.connection, CheckFailure.offline),
         ).joinBlockedReasonOf(l10n),
         l10n.vidReadinessBlockedBy(l10n.vidCheckConnection),
       );

@@ -249,7 +249,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
       count: 10,
       child: Scaffold(
         // The campaign band is pinned below the scroll view so FND-4's pill always floats
-        // over it rather than over a control. See [QCampaignFooter].
+        // over it rather than over a control. See [QTrustFooter].
         body: Column(
           children: <Widget>[
             Expanded(
@@ -448,7 +448,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
                 ),
               ),
             ),
-            const QCampaignFooter(),
+            const QTrustFooter(),
           ],
         ),
       ),

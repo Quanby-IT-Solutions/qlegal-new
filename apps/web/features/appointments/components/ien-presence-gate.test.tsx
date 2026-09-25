@@ -1,0 +1,127 @@
+import { render, screen } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { PresenceStatusResult } from "@repo/contracts"
+
+import { IenPresenceGate } from "./ien-presence-gate"
+
+const mocks = vi.hoisted(() => ({
+	presenceStatus: undefined as PresenceStatusResult | undefined,
+	dailyLivenessVerified: false,
+	refetchPresenceStatus: vi.fn(),
+	capturePresence: vi.fn(),
+}))
+
+vi.mock("@/features/appointments/api/daily-liveness.hooks", () => ({
+	useDailyLivenessStatusQuery: () => ({
+		data: { isVerified: mocks.dailyLivenessVerified },
+		isLoading: false,
+		isFetching: false,
+		refetch: vi.fn(),
+	}),
+	useStartDailyLivenessMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({
+		data: {
+			id: "u1",
+			role: "client",
+			dailyLivenessRequired: true,
+			dailyLivenessComplete: mocks.dailyLivenessVerified,
+		},
+		isLoading: false,
+		refetch: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
+	useCapturePresenceMutation: () => ({
+		mutateAsync: mocks.capturePresence,
+	}),
+	usePresenceStatusQuery: () => ({
+		data: mocks.presenceStatus,
+		refetch: mocks.refetchPresenceStatus,
+	}),
+}))
+
+vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({
+	LobbyLocationBlocker: ({
+		livenessVerified,
+		geolocationTimeoutMs,
+	}: {
+		livenessVerified: boolean
+		geolocationTimeoutMs?: number
+	}) => (
+		<div data-testid="location-gate" data-geolocation-timeout-ms={geolocationTimeoutMs ?? ""}>
+			{livenessVerified ? "Location unlocked" : "Location locked"}
+		</div>
+	),
+}))
+
+function presenceStatus(overrides: Partial<PresenceStatusResult> = {}): PresenceStatusResult {
+	return {
+		gateOpen: false,
+		self: {
+			captured: false,
+			fresh: false,
+			locationVerified: false,
+			livenessPassed: true,
+			capturedAt: null,
+		},
+		counterpart: {
+			present: true,
+			fresh: true,
+			capturedAt: "2026-08-31T02:15:00.000Z",
+		},
+		counterpartRequired: false,
+		withinRadius: null,
+		distanceMeters: null,
+		radiusMeters: 50,
+		freshnessTtlMinutes: 15,
+		blockedReason: "self_not_captured",
+		...overrides,
+	}
+}
+
+describe("IenPresenceGate", () => {
+	beforeEach(() => {
+		mocks.presenceStatus = undefined
+		mocks.dailyLivenessVerified = false
+		mocks.refetchPresenceStatus.mockResolvedValue(undefined)
+		mocks.capturePresence.mockReset()
+	})
+
+	it("keeps location locked until today's liveness is complete", () => {
+		render(
+			<IenPresenceGate
+				appointmentId="apt-1"
+				role="principal"
+				returnPath="/sign"
+				onGateOpen={vi.fn()}
+			/>
+		)
+		expect(screen.getByText("Today's liveness")).toBeTruthy()
+		expect(screen.getByTestId("location-gate")).toHaveTextContent("Location locked")
+	})
+
+	it("unlocks location when daily liveness is already complete", () => {
+		mocks.dailyLivenessVerified = true
+		render(
+			<IenPresenceGate
+				appointmentId="apt-1"
+				role="principal"
+				returnPath="/sign"
+				onGateOpen={vi.fn()}
+			/>
+		)
+		expect(screen.getByTestId("location-gate")).toHaveTextContent("Location unlocked")
+		expect(screen.getByTestId("location-gate")).toHaveAttribute(
+			"data-geolocation-timeout-ms",
+			"60000"
+		)
+	})
+})

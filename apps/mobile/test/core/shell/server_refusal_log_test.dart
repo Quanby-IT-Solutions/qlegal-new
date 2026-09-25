@@ -14,11 +14,19 @@ import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/core/shell/network_policy.dart';
 
-DioException refusal({required int status, required Object? body, String path = '/sessions/meetings/m1/documents/d1/initiate-signing'}) {
+DioException refusal({
+  required int status,
+  required Object? body,
+  String path = '/sessions/meetings/m1/documents/d1/initiate-signing',
+}) {
   final RequestOptions request = RequestOptions(path: path, method: 'POST');
   return DioException(
     requestOptions: request,
-    response: Response<Object?>(requestOptions: request, statusCode: status, data: body),
+    response: Response<Object?>(
+      requestOptions: request,
+      statusCode: status,
+      data: body,
+    ),
     type: DioExceptionType.badResponse,
   );
 }
@@ -26,9 +34,13 @@ DioException refusal({required int status, required Object? body, String path = 
 void main() {
   test('carries the server sentence the UI is not allowed to show', () {
     final String line = describeServerRefusal(
-      refusal(status: 400, body: <String, Object?>{
-        'message': 'Could not open signing: DocOnChain rejected the signer list',
-      }),
+      refusal(
+        status: 400,
+        body: <String, Object?>{
+          'message':
+              'Could not open signing: DocOnChain rejected the signer list',
+        },
+      ),
       FailureMapper.of(FailureKind.validation),
     );
 
@@ -36,7 +48,10 @@ void main() {
     expect(line, contains('initiate-signing'));
     expect(line, contains('400'));
     expect(line, contains('validation'));
-    expect(line, contains('Could not open signing: DocOnChain rejected the signer list'));
+    expect(
+      line,
+      contains('Could not open signing: DocOnChain rejected the signer list'),
+    );
   });
 
   test('falls back through error and detail before stringifying the body', () {
@@ -49,7 +64,10 @@ void main() {
     );
     expect(
       describeServerRefusal(
-        refusal(status: 409, body: <String, Object?>{'detail': 'already signed'}),
+        refusal(
+          status: 409,
+          body: <String, Object?>{'detail': 'already signed'},
+        ),
         FailureMapper.of(FailureKind.conflict),
       ),
       contains('already signed'),
@@ -59,7 +77,10 @@ void main() {
   test('a body-less failure still names what went wrong', () {
     final RequestOptions request = RequestOptions(path: '/x', method: 'GET');
     final String line = describeServerRefusal(
-      DioException(requestOptions: request, type: DioExceptionType.receiveTimeout),
+      DioException(
+        requestOptions: request,
+        type: DioExceptionType.receiveTimeout,
+      ),
       FailureMapper.of(FailureKind.timeout),
     );
 
@@ -80,7 +101,10 @@ void main() {
 
   test('collapses newlines so one refusal stays one log line', () {
     final String line = describeServerRefusal(
-      refusal(status: 400, body: <String, Object?>{'message': 'line one\nline two\n\tindented'}),
+      refusal(
+        status: 400,
+        body: <String, Object?>{'message': 'line one\nline two\n\tindented'},
+      ),
       FailureMapper.of(FailureKind.validation),
     );
 

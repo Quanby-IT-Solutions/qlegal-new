@@ -4,17 +4,19 @@ import { join } from "node:path"
 import { effectiveAppRole } from "./lib/effective-app-role"
 
 describe("AuthProfileService.getBootstrap", () => {
-	it("is a read-only path without invite, SC, ALTER, or DocOnChain auto-join", () => {
+	it("does not await provider side effects on GET", () => {
 		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8")
 		const start = source.indexOf("async getBootstrap(")
-		const end = source.indexOf("private async firmSubOrgNameFor(")
+		// End before switchWorkspace (which legitimately calls getProfile after a write).
+		const end = source.indexOf("async switchWorkspace(")
 		expect(start).toBeGreaterThan(-1)
 		expect(end).toBeGreaterThan(start)
 		const method = source.slice(start, end)
 
 		expect(method).not.toMatch(/claimPendingInvitesForUser/)
 		expect(method).not.toMatch(/syncEnpScCommissionStatusIfStale/)
-		expect(method).not.toMatch(/tryAutoJoinDoconchainOrganization/)
+		expect(method).toMatch(/void this\.tryAutoJoinDoconchainOrganization\(/)
+		expect(method).not.toMatch(/await this\.tryAutoJoinDoconchainOrganization/)
 		expect(method).not.toMatch(/ensureMiddleNameColumns/)
 		expect(method).not.toMatch(/ALTER TABLE/)
 		expect(method).not.toMatch(/getProfile\(/)
@@ -28,5 +30,21 @@ describe("AuthProfileService.getBootstrap", () => {
 				userId: "c1",
 			} as never)
 		).toBe("client")
+	})
+})
+
+describe("AuthProfileService.bootstrapRole ENP Qredits", () => {
+	it("never charges KYC on ENP bootstrap and grants signup bonus instead", () => {
+		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8")
+		const start = source.indexOf("async bootstrapRole(")
+		const end = source.indexOf("async cancelEnpOnboarding(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).not.toMatch(/chargeEnpBootstrapKycToken/)
+		expect(method).not.toMatch(/chargeKycToken/)
+		expect(method).not.toMatch(/chargeSeededKyc/)
+		expect(method).toMatch(/ensurePersonalSignupBonus/)
 	})
 })

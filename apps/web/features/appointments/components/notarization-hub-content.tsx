@@ -89,7 +89,7 @@ export function NotarizationHubContent() {
 		if (!isEnp) return
 		return registerSessionDemoHandlers({
 			switchToReviewsTab: () => setEnpActiveTab("reviews"),
-			navigateToQuicksign: () => router.push("/quicksign"),
+			navigateToQuicksign: () => router.push("/ien-session"),
 			navigateToAppointments: () => {
 				setEnpActiveTab("reviews")
 				router.push("/appointments")
@@ -111,25 +111,38 @@ export function NotarizationHubContent() {
 			onValueChange={value => setEnpActiveTab(value as EnpAppointmentsTab)}
 			className="w-full space-y-4"
 		>
-			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-				<TabsList>
-					<TabsTrigger value="sessions">Sessions</TabsTrigger>
-					<TabsTrigger id={tourAnchors.enpReviewsTab} value="reviews">
-						Document reviews
-					</TabsTrigger>
-					<TabsTrigger value="quicksign" className="gap-1.5">
-						In-Person Session
-						{resumableQuicksignCount > 0 ? (
-							<Badge variant="secondary" className="px-1.5 text-[10px]">
-								{resumableQuicksignCount}
-							</Badge>
-						) : null}
-					</TabsTrigger>
-				</TabsList>
-				<EnpAppointmentsGuidesMenu
-					onIenSessionStart={() => setEnpActiveTab("reviews")}
-					onRenSessionStart={() => setEnpActiveTab("sessions")}
-				/>
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+				<div className="max-w-full min-w-0 overflow-x-auto pb-0.5">
+					<TabsList className="h-auto! min-h-8 w-max max-w-none group-data-horizontal/tabs:h-auto!">
+						<TabsTrigger value="sessions" className="h-auto min-h-7 flex-none px-2.5 py-1.5">
+							Sessions
+						</TabsTrigger>
+						<TabsTrigger
+							id={tourAnchors.enpReviewsTab}
+							value="reviews"
+							className="h-auto min-h-7 flex-none px-2.5 py-1.5"
+						>
+							Document reviews
+						</TabsTrigger>
+						<TabsTrigger
+							value="quicksign"
+							className="h-auto min-h-7 flex-none gap-1.5 px-2.5 py-1.5"
+						>
+							In-Person Session
+							{resumableQuicksignCount > 0 ? (
+								<Badge variant="secondary" className="px-1.5 text-[10px]">
+									{resumableQuicksignCount}
+								</Badge>
+							) : null}
+						</TabsTrigger>
+					</TabsList>
+				</div>
+				<div className="shrink-0 self-end sm:self-start">
+					<EnpAppointmentsGuidesMenu
+						onIenSessionStart={() => setEnpActiveTab("reviews")}
+						onRenSessionStart={() => setEnpActiveTab("sessions")}
+					/>
+				</div>
 			</div>
 
 			<EnpRenSessionDemo />

@@ -43,54 +43,6 @@ class BrandAssets {
   /// The dark-mode button. Google ships both and says to pick by mode.
   static const String googleSignInDark = 'assets/brand/google-signin-dark.png';
 
-  /// The "From Siargao. Notarized." campaign script, white variant, copied
-  /// unmodified from the supplied campaign lockup package. Optional campaign
-  /// artwork for approved entry/campaign surfaces only — never legal screens,
-  /// and never a dependency of the legal journey.
-  static const String fromSiargaoWhite = 'assets/brand/from-siargao-white.png';
-
-  /// The same campaign script in the supplied **primary** colourway — navy
-  /// lettering with the red underline swash — copied unmodified from the same
-  /// package. Used where the script sits on light imagery or a light surface,
-  /// which is where [fromSiargaoWhite] would disappear.
-  ///
-  /// **The composition is the package's, not ours.** The supplied lockup sets
-  /// the phrase on two lines; the approved entry-screen reference sets it on
-  /// one. Re-flowing it here would be re-composing a brand lockup, which the
-  /// package's own README forbids — "Do not rebuild the exact lockup" — so the
-  /// supplied file ships as supplied until a single-line master is provided.
-  ///
-  /// **One file, no density buckets, unlike [fromSiargaoWhite].** The supplied
-  /// 600 px export already exceeds what the largest placement asks for — the
-  /// script is drawn at [AppSizing.illustrationSm], about 180 dp wide, which is
-  /// 540 px at 3x. A 1200 and an 1800 px variant would add 700 kB to every
-  /// download to supply detail no screen can show, and the brand pack has a
-  /// PERF-06 ceiling that is close enough to matter.
-  static const String fromSiargaoPrimary =
-      'assets/brand/from-siargao-primary.png';
-
-  /// The script lockup's intrinsic aspect ratio, from the supplied file (600 × 241).
-  static const double fromSiargaoAspectRatio = 600 / 241;
-
-  /// The coastal panorama strip — the guide's "panorama / strip" background
-  /// crop, resized only. Campaign/entry surfaces only; text over it sits on a
-  /// navy scrim, never on the foliage directly.
-  static const String campaignStrip = 'assets/brand/campaign-strip.webp';
-
-  /// Full-bleed, text-free campaign photograph for the entry screen. The
-  /// visible message remains live localized text in [WelcomeScreen].
-  static const String campaignIntro = 'assets/brand/campaign-intro.webp';
-
-  /// The foliage backdrop the legacy onboarding mockup stood its mascot on.
-  ///
-  /// Decorative only, and no NotarioPH surface composes it; kept solely so historic
-  /// callers fail loudly in review rather than silently at runtime if one returns.
-  static const String onboardingBackdrop =
-      'assets/brand/onboarding-backdrop.webp';
-
-  /// The backdrop's intrinsic aspect ratio, from the supplied file (1122 × 1402).
-  static const double onboardingBackdropAspectRatio = 1122 / 1402;
-
   /// The lockup's intrinsic aspect ratio, from the supplied file (818 × 305).
   ///
   /// Named so callers size by height and let width follow. A caller that sets both would
@@ -100,6 +52,36 @@ class BrandAssets {
 
   /// The mark is square (512 × 512).
   static const double markAspectRatio = 1;
+
+  /// The stacked lockup — mark above the wordmark — as the web hero centres it.
+  ///
+  /// **A different file from [lockup], not a re-layout of it.** The web's hero puts
+  /// `notarioph-primary-logo.png` at the centre of its orbit, and that artwork stacks the
+  /// mark over "NotarioPH by QLegal" rather than setting them side by side. Sizing the
+  /// horizontal lockup down to fit a circle would leave a wide, thin mark in a round
+  /// space; this is the composition the brand supplies for exactly that placement.
+  static const String stackedLockup = 'assets/brand/notarioph-stacked.webp';
+
+  /// Square (500 × 500 as supplied).
+  static const double stackedLockupAspectRatio = 1;
+
+  /// The Supreme Court of the Philippines seal.
+  ///
+  /// One of the two marks the trust band carries. Copied from the web app's
+  /// `public/registry/` and downscaled — the rim lettering is not legible at band size and
+  /// is not meant to be. What it has to say, it says by being recognisably a state seal;
+  /// the sentence a screen reader hears is the semantic label, not the artwork.
+  static const String sealSupremeCourt = 'assets/brand/seal-supreme-court.webp';
+
+  /// The Supreme Court's Electronic Notary Services seal.
+  ///
+  /// The more directly relevant of the two: ENS is the programme this product operates
+  /// under. Kept in its own supplied colour rather than tinted to the brand palette — a
+  /// recoloured state seal is not that seal.
+  static const String sealEns = 'assets/brand/seal-ens.webp';
+
+  /// Both seals are square roundels.
+  static const double sealAspectRatio = 1;
 }
 
 /// Renders the NotarioPH lockup (`apps/mobile/DESIGN.md` §8).

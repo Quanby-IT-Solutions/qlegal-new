@@ -2,6 +2,25 @@ import { db } from "@/common/database/database.client"
 
 import { syncPlatformNameFromKyc } from "./sync-platform-name-from-kyc"
 
+const mockIsSkipped = jest.fn(async () => false)
+
+jest.mock("./hyperverge-txn-not-found", () => ({
+	isHypervergeTxnPermanentlySkippedByHvId: (...args: unknown[]) => mockIsSkipped(...args),
+}))
+
+jest.mock("@/config/env.config", () => ({
+	env: {
+		NODE_ENV: "test",
+		HYPERVERGE_APP_ID: "test",
+		HYPERVERGE_APP_KEY: "test",
+		HYPERVERGE_BASE_URL: "https://example.test",
+	},
+}))
+
+jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
+	HypervergeTransactionNotFoundError: class HypervergeTransactionNotFoundError extends Error {},
+}))
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
@@ -41,6 +60,7 @@ describe("syncPlatformNameFromKyc", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockIsSkipped.mockResolvedValue(false)
 		mockDb.transaction.mockImplementation(async (fn: (tx: MockDb) => Promise<unknown>) =>
 			fn(mockDb)
 		)
@@ -130,5 +150,18 @@ describe("syncPlatformNameFromKyc", () => {
 
 		expect(result).toEqual({ saved: false, displayName: null })
 		jest.useRealTimers()
+	})
+
+	it("returns transactionNotFound without calling Logs when already skipped", async () => {
+		mockIsSkipped.mockResolvedValueOnce(true)
+
+		const result = await syncPlatformNameFromKyc(kycLogs as never, "u1", "hv-skipped")
+
+		expect(kycLogs.getKycLogs).not.toHaveBeenCalled()
+		expect(result).toEqual({
+			saved: false,
+			displayName: null,
+			transactionNotFound: true,
+		})
 	})
 })

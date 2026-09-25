@@ -30,6 +30,8 @@ export const MessageSchema = z.object({
 	type: MessageTypeEnum,
 	content: z.string(),
 	fileUrl: z.string().nullable(),
+	ticketId: z.number().int().nullable(),
+	ticketCode: z.string().nullable(),
 	isRead: z.boolean(),
 	...TimestampFields,
 })
@@ -41,6 +43,7 @@ export const SendMessageSchema = z
 		content: z.string().max(DM_MESSAGE_MAX_LENGTH).default(""),
 		type: MessageTypeEnum.default("text"),
 		fileUrl: z.string().url().optional(),
+		ticketId: z.coerce.number().int().positive().optional(),
 	})
 	.superRefine((value, ctx) => {
 		const hasText = value.content.trim().length > 0
@@ -110,8 +113,8 @@ export const DmPeerProfileSchema = z.object({
 	name: z.string(),
 	email: z.string().email(),
 	image: z.string().nullable(),
-	role: z.enum(["ENP", "Client", "Admin", "User", "System"]),
-	/** e.g. Tech issues or Legal / notarial issues */
+	role: z.enum(["ENP", "Client", "Admin", "Sales", "User", "System"]),
+	/** e.g. Tech issues, Legal / notarial, or Sales & enterprise */
 	supportTag: z.string().nullable().optional(),
 	isVerified: z.boolean(),
 	bio: z.string().nullable(),

@@ -22,6 +22,7 @@ class HelpTopicScreen extends StatelessWidget {
 
   final String title;
   final String body;
+
   /// Null where chat cannot be reached — offline, or the desk is closed. A control that
   /// would fail is worse than one that is not drawn.
   final VoidCallback? onChat;

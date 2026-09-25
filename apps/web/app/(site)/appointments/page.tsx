@@ -57,7 +57,9 @@ export default async function AppointmentsPage() {
 			) : (
 				<Card>
 					<CardHeader>
-						<CardTitle>{availabilityUnknown ? "We could not load this page" : "Appointments paused"}</CardTitle>
+						<CardTitle>
+							{availabilityUnknown ? "We could not load this page" : "Appointments paused"}
+						</CardTitle>
 						<CardDescription>
 							{availabilityUnknown
 								? "We could not reach your account just now, so we cannot tell whether this is available. This is usually temporary — please try again."

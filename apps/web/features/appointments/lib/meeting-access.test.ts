@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest"
 import type { Appointment } from "@repo/contracts"
 
 import {
+	canAccessMeetingLobby,
+	isInPersonQuicksignAppointment,
+	resolveIenSignPathFromLobby,
 	shouldRedirectEndedPrincipalLobby,
 	shouldRedirectUnavailablePrincipalSessionRoute,
 } from "./meeting-access"
@@ -73,5 +76,111 @@ describe("shouldRedirectUnavailablePrincipalSessionRoute", () => {
 
 	it("does not redirect ENP ended session routes", () => {
 		expect(shouldRedirectUnavailablePrincipalSessionRoute(appointment(), "enp_123")).toBe(false)
+	})
+})
+
+describe("canAccessMeetingLobby", () => {
+	it("does not expose a LiveKit lobby for in-person IEN appointments", () => {
+		expect(
+			canAccessMeetingLobby(
+				appointment({
+					status: "confirmed",
+					sessionMode: "in_person",
+					kind: "quicksign",
+				})
+			)
+		).toBe(false)
+	})
+
+	it("allows confirmed remote appointments to open the LiveKit lobby", () => {
+		expect(canAccessMeetingLobby(appointment({ status: "confirmed", sessionMode: "remote" }))).toBe(
+			true
+		)
+	})
+})
+
+describe("isInPersonQuicksignAppointment", () => {
+	it("is true only for in-person QuickSign", () => {
+		expect(
+			isInPersonQuicksignAppointment(appointment({ kind: "quicksign", sessionMode: "in_person" }))
+		).toBe(true)
+		expect(
+			isInPersonQuicksignAppointment(appointment({ kind: "quicksign", sessionMode: "remote" }))
+		).toBe(false)
+		expect(
+			isInPersonQuicksignAppointment(appointment({ kind: "standard", sessionMode: "in_person" }))
+		).toBe(false)
+	})
+})
+
+describe("resolveIenSignPathFromLobby", () => {
+	it("routes witnesses to ien-sign with role=witness", () => {
+		expect(
+			resolveIenSignPathFromLobby({
+				appointmentId: "apt_1",
+				documentFileId: "file_1",
+				currentUserId: "witness_1",
+				enpId: "enp_1",
+				clientId: "client_1",
+			})
+		).toBe("/appointments/apt_1/ien-sign?documentFileId=file_1&role=witness")
+	})
+
+	it("routes the ENP and principal with the matching role", () => {
+		expect(
+			resolveIenSignPathFromLobby({
+				appointmentId: "apt_1",
+				documentFileId: "file_1",
+				currentUserId: "enp_1",
+				enpId: "enp_1",
+				clientId: "client_1",
+			})
+		).toContain("role=enp")
+		expect(
+			resolveIenSignPathFromLobby({
+				appointmentId: "apt_1",
+				documentFileId: "file_1",
+				currentUserId: "client_1",
+				enpId: "enp_1",
+				clientId: "client_1",
+			})
+		).toContain("role=principal")
+	})
+})
+
+describe("isMeetingDocumentUploadLocked", () => {
+	it("locks notarization uploads after succeeded payment", async () => {
+		const { isMeetingDocumentUploadLocked } = await import("./meeting-access")
+		expect(
+			isMeetingDocumentUploadLocked({
+				required: true,
+				paid: true,
+				status: "succeeded",
+				amountPhp: 100,
+				currency: "PHP",
+				notarialFeePhp: 100,
+				edstFeePhp: 0,
+				paymentIntentId: null,
+			})
+		).toBe(true)
+	})
+
+	it("keeps consultation uploads open after payment", async () => {
+		const { isMeetingDocumentUploadLocked } = await import("./meeting-access")
+		expect(
+			isMeetingDocumentUploadLocked(
+				{
+					required: true,
+					paid: true,
+					status: "succeeded",
+					amountPhp: 100,
+					currency: "PHP",
+					notarialFeePhp: 100,
+					edstFeePhp: 0,
+					paymentIntentId: null,
+				},
+				{ isConsultation: true }
+			)
+		).toBe(false)
 	})
 })

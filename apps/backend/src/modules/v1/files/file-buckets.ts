@@ -44,6 +44,31 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 /** Soft cap for DM attach uploads (documents bucket max is higher). */
 export const DM_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 
+/** Default combined size of appointment_attachment files in one review request (15MB free tier). */
+export const MEETING_DOCUMENT_REQUEST_MAX_BYTES = 15 * 1024 * 1024
+
+export function requestMaxBytesForLimitMb(limitMb: number): number {
+	const mb = Math.floor(limitMb)
+	if (!Number.isFinite(mb) || mb <= 0) return MEETING_DOCUMENT_REQUEST_MAX_BYTES
+	return mb * 1024 * 1024
+}
+
+/** Aggregate size check for appointment_attachment files on one review request. */
+export function assertMeetingDocumentRequestTotalBytes(
+	totalBytes: number,
+	maxBytes: number = MEETING_DOCUMENT_REQUEST_MAX_BYTES
+): void {
+	const capped = Math.max(1, Math.floor(maxBytes))
+	const total =
+		typeof totalBytes === "number" && Number.isFinite(totalBytes) && totalBytes >= 0
+			? totalBytes
+			: 0
+	if (total > capped) {
+		const maxMb = Math.floor(capped / (1024 * 1024))
+		throw new BadRequestException(`Total upload size cannot exceed ${maxMb}MB per request`)
+	}
+}
+
 export const ORG_LOGO_MAX_BYTES = 2 * 1024 * 1024
 
 /**

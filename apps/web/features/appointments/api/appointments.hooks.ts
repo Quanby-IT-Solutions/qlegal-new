@@ -8,12 +8,17 @@ import type {
 	BookingQuotePaymentStatus,
 	CreateAppointment,
 	CreateBookingQuotePaymentResult,
+	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
 	DirectorySearchInput,
 	ListAppointmentsInput,
+	ListEnpOpenSlotsInput,
+	ListEnpOpenSlotsResult,
 	ListPendingPrincipalIenQuicksignResponse,
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
+	RescheduleIenSignerSlots,
+	RescheduleRenSignerSlots,
 	SendBookingQuote,
 } from "@repo/contracts"
 
@@ -36,6 +41,7 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 	const page = input.page ?? 1
 	const limit = input.limit ?? APPOINTMENTS_PAGE_SIZE
 	const status = input.status
+	const excludeInPersonQuicksign = input.excludeInPersonQuicksign
 	const socketConnected = useQlegalSocketConnected()
 
 	return useQuery({
@@ -44,6 +50,7 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 				page,
 				limit,
 				...(status ? { status } : {}),
+				...(excludeInPersonQuicksign ? { excludeInPersonQuicksign } : {}),
 			},
 			// Short stale window + poll: when the notary confirms or starts the session, the client list must refresh quickly or "Join meeting" stays hidden.
 			staleTime: 5 * 1000,
@@ -91,6 +98,74 @@ export function useNotaryDirectoryQuery(input: DirectorySearchInput) {
 			input,
 		}),
 		staleTime: 30 * 1000,
+	})
+}
+
+export function useEnpOpenSlotsQuery(
+	enpId: string | null | undefined,
+	opts?: {
+		enabled?: boolean
+		/** When true (e.g. booking dialog open), poll so ENP schedule edits appear without a full page refresh. */
+		live?: boolean
+	}
+) {
+	const id = enpId?.trim() || ""
+	const live = opts?.live ?? false
+	return useQuery<ListEnpOpenSlotsResult>({
+		queryKey: ["appointments", "enp-open-slots", id],
+		enabled: Boolean(id) && (opts?.enabled ?? true),
+		staleTime: live ? 0 : 15 * 1000,
+		gcTime: 60 * 1000,
+		refetchOnMount: "always",
+		refetchOnWindowFocus: true,
+		refetchOnReconnect: true,
+		refetchInterval: live ? 5_000 : false,
+		refetchIntervalInBackground: false,
+		retry: 1,
+		queryFn: async () => {
+			const input: ListEnpOpenSlotsInput = { enpId: id }
+			return (orpcClient as any).appointment.listEnpOpenSlots(
+				input
+			) as Promise<ListEnpOpenSlotsResult>
+		},
+	})
+}
+
+export function useMyEnpAvailabilityQuery(input: {
+	fromDate: string
+	toDate: string
+	enabled?: boolean
+}) {
+	return useQuery({
+		queryKey: ["appointments", "my-enp-availability", input.fromDate, input.toDate],
+		enabled: Boolean(input.fromDate && input.toDate) && (input.enabled ?? true),
+		staleTime: 30_000,
+		queryFn: async () =>
+			(orpcClient as any).appointment.getMyEnpAvailability({
+				fromDate: input.fromDate,
+				toDate: input.toDate,
+			}) as Promise<{
+				configured: boolean
+				timeZone: string
+				slotDurationMinutes: number
+				days: Record<string, string[]>
+			}>,
+	})
+}
+
+export function useUpdateMyEnpAvailabilityMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { days: Record<string, string[]> }) =>
+			(orpcClient as any).appointment.updateMyEnpAvailability(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: ["appointments", "my-enp-availability"],
+			})
+			await queryClient.invalidateQueries({
+				queryKey: ["appointments", "enp-open-slots"],
+			})
+		},
 	})
 }
 
@@ -352,11 +427,90 @@ export function useCancelAppointmentMutation() {
 	})
 }
 
+export function useRescheduleIenSignerSlotsMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: RescheduleIenSignerSlots) =>
+			(orpcClient as any).appointment.rescheduleIenSignerSlots(input) as Promise<Appointment>,
+		onSuccess: async (_data, variables) => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.get.queryKey({ input: { id: variables.id } }),
+				}),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.listPendingPrincipalIenQuicksign.key(),
+				}),
+			])
+		},
+	})
+}
+
+export function useRescheduleRenSignerSlotsMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: RescheduleRenSignerSlots) =>
+			(orpcClient as any).appointment.rescheduleRenSignerSlots(input) as Promise<Appointment>,
+		onSuccess: async (data, variables) => {
+			const childIds = data.childAppointmentIds ?? []
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.get.queryKey({ input: { id: variables.id } }),
+				}),
+				...childIds.map(id =>
+					queryClient.invalidateQueries({
+						queryKey: api.appointment.get.queryKey({ input: { id } }),
+					})
+				),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+				queryClient.invalidateQueries({
+					predicate: q => JSON.stringify(q.queryKey).includes("token"),
+				}),
+			])
+		},
+	})
+}
+
 export function useApplyClientNoShowMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: { id: string }) =>
 			(orpcClient as any).appointment.applyClientNoShow(input) as Promise<Appointment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
+export function useApplyEnpNoShowMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string }) =>
+			(orpcClient as any).appointment.applyEnpNoShow(input) as Promise<Appointment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
+export function useAcceptEnpReassignmentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DecideAppointmentReassignmentInput) =>
+			(orpcClient as any).appointment.acceptEnpReassignment(input) as Promise<Appointment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
+export function useDenyEnpReassignmentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DecideAppointmentReassignmentInput) =>
+			(orpcClient as any).appointment.denyEnpReassignment(input) as Promise<Appointment>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
 		},
@@ -510,7 +664,8 @@ export function useCompleteVisaSrcPaymentMutation(appointmentId: string) {
 export function usePendingPrincipalIenQuicksignQuery(options?: { enabled?: boolean }) {
 	return useQuery<ListPendingPrincipalIenQuicksignResponse>({
 		...api.appointment.listPendingPrincipalIenQuicksign.queryOptions({}),
-		staleTime: 10 * 1000,
+		staleTime: 0,
+		refetchOnMount: "always",
 		refetchInterval: 15 * 1000,
 		refetchIntervalInBackground: false,
 		refetchOnWindowFocus: true,

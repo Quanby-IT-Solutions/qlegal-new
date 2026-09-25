@@ -555,6 +555,71 @@ function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): Rendere
 	return { subject, text, html }
 }
 
+function renderTicketStatusUpdatedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const ticketId = vars.ticketId?.trim() || ""
+	const ticketCode = vars.ticketCode?.trim() || "your support ticket"
+	const ticketSubject = vars.subject?.trim() || "Support request"
+	const category = vars.category?.trim() || "Other"
+	const previousStatus = vars.previousStatus?.trim() || "Unknown"
+	const newStatus = vars.newStatus?.trim() || "Updated"
+	const ticketUrl = `${publicAppUrl().replace(/\/$/, "")}/submit-ticket?ticketId=${encodeURIComponent(ticketId)}`
+	const subject = subjectFallback ?? "Your support ticket status was updated"
+	const text = [
+		"Your support ticket status was updated",
+		"",
+		`Ticket: ${ticketCode}`,
+		`Subject: ${ticketSubject}`,
+		`Category: ${category}`,
+		`Previous status: ${previousStatus}`,
+		`New status: ${newStatus}`,
+		"",
+		`View ticket: ${ticketUrl}`,
+	].join("\n")
+	const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${escapeHtml(subject)}</title>
+  </head>
+  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="height:5px;background:linear-gradient(90deg,${BRAND.primary} 0%,${BRAND.accent} 33%,${BRAND.secondary} 66%,${BRAND.hot} 100%);">&nbsp;</td>
+            </tr>
+            <tr>
+              <td style="padding:28px 32px 8px 32px;">
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <h1 style="margin:12px 0 0;font-size:22px;line-height:1.3;">Your support ticket status was updated</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 32px 0;font-size:14px;line-height:1.7;color:${BRAND.muted};">
+                <div><strong style="color:${BRAND.text};">Ticket:</strong> ${escapeHtml(ticketCode)}</div>
+                <div><strong style="color:${BRAND.text};">Subject:</strong> ${escapeHtml(ticketSubject)}</div>
+                <div><strong style="color:${BRAND.text};">Category:</strong> ${escapeHtml(category)}</div>
+                <div><strong style="color:${BRAND.text};">Previous status:</strong> ${escapeHtml(previousStatus)}</div>
+                <div><strong style="color:${BRAND.text};">New status:</strong> ${escapeHtml(newStatus)}</div>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:28px 32px;">
+                <a href="${escapeHtml(ticketUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">View ticket</a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+
+	return { subject, text, html }
+}
+
 export function renderTransactionalEmail(
 	template: TransactionalEmailTemplate,
 	vars: Vars,
@@ -570,6 +635,10 @@ export function renderTransactionalEmail(
 
 	if (template === "password_reset") {
 		return renderPasswordResetEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "ticket_status_updated") {
+		return renderTicketStatusUpdatedEmail(vars, opts?.subjectFallback)
 	}
 
 	if (template === "sub_org_admin_invite") {

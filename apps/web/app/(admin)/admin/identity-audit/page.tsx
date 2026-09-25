@@ -12,7 +12,7 @@ export default function AdminIdentityAuditPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="KYC"
-				description="Decide pending cases in HyperVerge. QLegal updates after HyperVerge records the result."
+				description="Review pending KYC cases. Status updates after verification is recorded."
 			/>
 			<AdminIdentityAuditContent />
 		</div>

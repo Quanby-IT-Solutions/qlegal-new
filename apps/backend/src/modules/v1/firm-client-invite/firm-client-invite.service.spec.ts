@@ -164,6 +164,7 @@ describe("FirmClientInviteService.accept", () => {
 					firmSubOrgId: "other-firm",
 				},
 			],
+			[{ id: "other-firm" }],
 		])
 		await expect(
 			service.accept({
@@ -207,6 +208,9 @@ describe("FirmClientInviteService.ensureJoinLink", () => {
 				role: "enp",
 				subOrgIds: [],
 				complianceAuditAccess: false,
+				activeContext: "personal" as const,
+				activeSubOrgId: null,
+				availableContexts: { personal: true, firm: null },
 			})
 		).rejects.toBeInstanceOf(ForbiddenException)
 	})
@@ -230,6 +234,9 @@ describe("FirmClientInviteService.ensureJoinLink", () => {
 			role: "enp",
 			subOrgIds: ["firm-org-1"],
 			complianceAuditAccess: false,
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		})
 		expect(result).toEqual({
 			inviteUrl: "http://localhost:3200/join/firm/enp-join-token-value",
@@ -412,6 +419,51 @@ describe("FirmClientInviteService QR join", () => {
 		)
 	})
 
+	it("reassigns an existing client when their previous firm was deleted", async () => {
+		mockSelectSequence([
+			[],
+			[{ userId: "enp-1", subOrgId: "firm-org-1" }],
+			[firmOrg()],
+			[{ id: "client-user-1" }],
+			[],
+			[
+				{
+					userId: "client-user-1",
+					subOrgId: "personal-org-1",
+					firmSubOrgId: "deleted-firm-1",
+				},
+			],
+			[],
+		])
+		const updated: Record<string, unknown>[] = []
+		const tx = {
+			update: jest.fn().mockReturnValue({
+				set: jest.fn((vals: Record<string, unknown>) => {
+					updated.push(vals)
+					return { where: jest.fn().mockResolvedValue(undefined) }
+				}),
+			}),
+			insert: jest.fn(),
+			select: jest.fn(),
+		}
+		dbMock.transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx))
+
+		const result = await service.accept({
+			token: "enp-join-token-value",
+			firstName: "Mavis",
+			lastName: "Montesor",
+			email: "mavismontesor@gmail.com",
+		})
+
+		expect(result.ok).toBe(true)
+		expect(updated[0]).toEqual(
+			expect.objectContaining({
+				firmSubOrgId: "firm-org-1",
+				invitedByEnpUserId: "enp-1",
+			})
+		)
+	})
+
 	it("requires an email for QR joins", async () => {
 		mockSelectSequence([[], [firmOrg()]])
 		await expect(
@@ -474,6 +526,9 @@ describe("FirmClientInviteService.list", () => {
 			role: "sub_org_admin",
 			subOrgIds: ["firm-org-1"],
 			complianceAuditAccess: false,
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		})
 
 		expect(result).toEqual([

@@ -266,14 +266,15 @@ class AddDocumentScreen extends StatelessWidget {
                                   ),
                                   child: limit.canAfford(upgrade)
                                       ? QButton.secondary(
-                                          label: l10n.docUploadLimitUpgradeOption(
-                                            PhFormats.fileSize(
-                                              upgrade.targetBytes,
-                                            ),
-                                            PhFormats.currency(
-                                              upgrade.amountPhp,
-                                            ),
-                                          ),
+                                          label: l10n
+                                              .docUploadLimitUpgradeOption(
+                                                PhFormats.fileSize(
+                                                  upgrade.targetBytes,
+                                                ),
+                                                PhFormats.currency(
+                                                  upgrade.amountPhp,
+                                                ),
+                                              ),
                                           // SF-08 / SF-30 — the only reason this control
                                           // goes quiet is a debit already in flight, and
                                           // a busy control must say what it is doing
@@ -282,7 +283,8 @@ class AddDocumentScreen extends StatelessWidget {
                                           loadingLabel: l10n.shellLoadingBody,
                                           onPressed: onBuyUploadLimit == null
                                               ? null
-                                              : () => onBuyUploadLimit!(upgrade),
+                                              : () =>
+                                                    onBuyUploadLimit!(upgrade),
                                           analyticsAction:
                                               'document_upload_limit_upgrade',
                                         )

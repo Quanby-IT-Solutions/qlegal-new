@@ -91,66 +91,76 @@ class WelcomeScreen extends StatelessWidget {
               child: SingleChildScrollView(
                 // The photograph runs under the status bar in the reference, so the page is not
                 // inset at the top; the hero pads its own copy clear of it instead.
-                child: QReadableWidth(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      const _Hero(),
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          AppLayout.pageGutter,
-                          AppSpacing.xxs,
-                          AppLayout.pageGutter,
-                          0,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            QButton.primary(
-                              key: const Key('welcome-primary'),
-                              label: l10n.onbWelcomeAction,
-                              onPressed: onGetStarted,
-                              icon: Icons.arrow_forward,
-                              iconAlignment: IconAlignment.end,
-                              analyticsAction: 'start_onboarding',
-                            ),
-                            if (showSignIn) ...<Widget>[
-                              const SizedBox(height: AppSpacing.xs),
-                              // The reference draws sign-in as a filled light-blue control, but
-                              // it is still the lowest-weight action on the screen: tertiary
-                              // keeps DES-28's one-primary rule intact and the tint is the
-                              // surface it sits on, not a second button weight.
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.primaryContainer,
-                                  borderRadius: AppRadius.controlAll,
-                                ),
-                                child: QButton.tertiary(
-                                  label: l10n.onbWelcomeSignInAction,
-                                  onPressed: onSignIn,
-                                  fullWidth: true,
-                                  analyticsAction: 'sign_in_from_welcome',
-                                ),
+                child: QBrandAtmosphere(
+                  child: QReadableWidth(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        const _Hero(),
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            AppLayout.pageGutter,
+                            AppSpacing.xxs,
+                            AppLayout.pageGutter,
+                            0,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              QButton.primary(
+                                key: const Key('welcome-primary'),
+                                label: l10n.onbWelcomeAction,
+                                onPressed: onGetStarted,
+                                icon: Icons.arrow_forward,
+                                iconAlignment: IconAlignment.end,
+                                analyticsAction: 'start_onboarding',
                               ),
+                              if (showSignIn) ...<Widget>[
+                                const SizedBox(height: AppSpacing.xs),
+                                // The reference draws sign-in as a filled light-blue control, but
+                                // it is still the lowest-weight action on the screen: tertiary
+                                // keeps DES-28's one-primary rule intact and the tint is the
+                                // surface it sits on, not a second button weight.
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primaryContainer,
+                                    borderRadius: AppRadius.controlAll,
+                                  ),
+                                  child: QButton.tertiary(
+                                    label: l10n.onbWelcomeSignInAction,
+                                    onPressed: onSignIn,
+                                    fullWidth: true,
+                                    analyticsAction: 'sign_in_from_welcome',
+                                  ),
+                                ),
+                              ],
+                              // Beneath both actions: changing language is a preference, not
+                              // a step in the journey, and it must not compete with Get
+                              // started for DES-28's single primary.
+                              if (languageControl
+                                  case final Widget control?) ...<Widget>[
+                                const SizedBox(height: AppSpacing.sm),
+                                Center(child: control),
+                              ],
                             ],
-                            // Beneath both actions: changing language is a preference, not
-                            // a step in the journey, and it must not compete with Get
-                            // started for DES-28's single primary.
-                            if (languageControl case final Widget control?) ...<Widget>[
-                              const SizedBox(height: AppSpacing.sm),
-                              Center(child: control),
-                            ],
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
+                        // **Below the actions, as the web puts them on a phone.** The
+                        // site sets its orbit beside the copy on a wide screen and moves it
+                        // under the trust grid on a narrow one — because the thing a
+                        // visitor came to do should not be below a decoration. Same
+                        // reasoning here: "Get started" stays in the first screenful and
+                        // the brand furniture follows it.
+                        const _BrandSupport(),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-            const QCampaignFooter(),
+            const QTrustFooter(),
           ],
         ),
       ),
@@ -158,154 +168,237 @@ class WelcomeScreen extends StatelessWidget {
   }
 }
 
-/// The image-led top of the screen: the photograph, the lockup, and the promise.
+/// The top of the screen: the brand, the promise, and the orbit the web hero turns.
 ///
-/// The photograph is held to the top-right corner the reference crops it to and is faded
-/// into the page colour on its left and lower edges, so the copy beside it sits on the
-/// page rather than on the foliage — the guide's rule for text over imagery. The fade is
-/// painted from `colorScheme.surface`, so it is the page's own colour and not a second
-/// white invented here.
+/// **This was a photograph, and the web it was meant to match has none.** The entry screen
+/// used to be led by a stock portrait on a beach under the script "From Siargao.
+/// Notarized." — a campaign that appears nowhere in the product. notario.ph leads with its
+/// own mark ringed by the five things the platform does, over graph paper. So does this.
+///
+/// **Stacked, where the web sets two columns.** The site puts its words left and its orbit
+/// right; at phone width that becomes one column, and the order is the web's reading
+/// order: mark, eyebrow, promise, explanation, orbit, then the four claims.
 class _Hero extends StatelessWidget {
   const _Hero();
-
-  /// How much of the width the photograph is drawn across, held to the top-right corner
-  /// the reference crops it to.
-  ///
-  /// **Sized, not full-bleed.** Drawn edge to edge the subject comes out half as large
-  /// again as the reference gives her and lands under the headline; drawn into this frame
-  /// she is the reference's size and sits clear of the copy. The fade then softens the
-  /// frame's left edge so it reads as a photograph resolving into the page rather than a
-  /// picture in a box.
-  static const double _photoWidth = 0.64;
-
-  /// Where the left-hand fade finishes and the photograph is fully visible.
-  static const double _photoClears = 0.8;
-
-  /// How much of the gutter-to-gutter width the paragraph is allowed to use, so it stops
-  /// before the photograph rather than running onto it.
-  static const double _copyColumn = 0.64;
-
-  /// How much of the screen the hero occupies at rest.
-  ///
-  /// **A floor, not a height.** The copy sizes the hero on its own; this stops it
-  /// collapsing to just the words, which is what happened once the four steps moved to
-  /// screen 2 and took the page's weight with them. The reference gives the photograph the
-  /// top third of a 9:16 board; with no step list beneath it there is room for more, and
-  /// the picture carrying the screen is the whole point of an image-led entry surface.
-  ///
-  /// Expressed against the viewport so it shrinks with the phone rather than forcing a
-  /// small screen to scroll for a decorative inch.
-  static const double _heroShareOfScreen = 0.64;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final QTypography typography = theme.extension<QTypography>()!;
     final AppL10n l10n = context.l10n;
-    final Color page = theme.colorScheme.surface;
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        minHeight: MediaQuery.sizeOf(context).height * _heroShareOfScreen,
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppLayout.pageGutter,
+        MediaQuery.paddingOf(context).top + AppSpacing.sm,
+        AppLayout.pageGutter,
+        AppSpacing.md,
       ),
-      child: Stack(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Positioned.fill(
-            child: Align(
-              alignment: AlignmentDirectional.topEnd,
-              child: FractionallySizedBox(
-                widthFactor: _photoWidth,
-                heightFactor: 1,
-                child: QImageSemantics.decorative().wrap(
-                  Image.asset(
-                    BrandAssets.campaignIntro,
-                    fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
-                    excludeFromSemantics: true,
-                  ),
-                ),
-              ),
+          QBrandLockup(
+            height: AppSizing.brandLockupHeight,
+            semantics: QImageSemantics.informative(l10n.appTitle),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            l10n.brandEyebrowTrusted.toUpperCase(),
+            style: typography.eyebrow.copyWith(
+              color: theme.colorScheme.primary,
             ),
           ),
-          // Left-to-right fade: solid page behind the copy, clear over the subject.
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: AlignmentDirectional.centerStart,
-                    end: AlignmentDirectional.centerEnd,
-                    colors: <Color>[page, page, page.withValues(alpha: 0)],
-                    stops: const <double>[0, 0.42, _photoClears],
-                  ),
-                ),
-              ),
-            ),
+          const SizedBox(height: AppSpacing.xxs),
+          _Headline(
+            headline: l10n.onbWelcomeHeadline,
+            accent: l10n.onbWelcomeHeadlineAccent,
           ),
-          // Bottom fade, so the photograph resolves into the page above the step list
-          // instead of ending on a hard edge.
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: <Color>[page, page.withValues(alpha: 0)],
-                    stops: const <double>[0, 0.2],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppLayout.pageGutter,
-              MediaQuery.paddingOf(context).top + AppSpacing.sm,
-              AppLayout.pageGutter,
-              0,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                QBrandLockup(
-                  height: AppSizing.brandLockupHeight,
-                  semantics: QImageSemantics.informative(l10n.appTitle),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  l10n.campaignAnywhereInPh.toUpperCase(),
-                  style: typography.eyebrow.copyWith(
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  key: const Key('welcome-title'),
-                  l10n.onbWelcomeHeadline,
-                  style: theme.textTheme.displayLarge,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                // **Held to a column, not the full width.** Run edge to edge, the last
-                // words of each line land on the photograph — navy on a sunlit laptop,
-                // the one piece of copy on the screen a reader has to work at. The
-                // reference sets this paragraph in a narrow column for the same reason.
-                FractionallySizedBox(
-                  alignment: AlignmentDirectional.centerStart,
-                  widthFactor: _copyColumn,
-                  child: Text(
-                    l10n.onbWelcomeBody,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            l10n.onbWelcomeBody,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ],
       ),
     );
   }
+}
+
+/// The brand furniture under the actions: the orbit and the four claims.
+///
+/// Separated from [_Hero] so the one control this screen exists to offer sits above it
+/// rather than below — see the note at the call site.
+class _BrandSupport extends StatelessWidget {
+  const _BrandSupport();
+
+  /// How much of the width the orbit spans.
+  ///
+  /// **Short of the gutters on purpose.** The chips sit *on* the ring, so they overhang it
+  /// by half their own width; sized to the full column they would be clipped by the page
+  /// edge. The web has the same problem and solves it the same way.
+  static const double _orbitWidth = 0.72;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      AppLayout.pageGutter,
+      AppSpacing.xl,
+      AppLayout.pageGutter,
+      AppSpacing.md,
+    ),
+    child: Column(
+      children: <Widget>[
+        LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) =>
+              QBrandOrbit(diameter: constraints.maxWidth * _orbitWidth),
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        const QTrustGrid(),
+      ],
+    ),
+  );
+}
+
+/// The promise, with one word in the accent red under a hand-drawn swoosh.
+///
+/// **One catalogue string, not two halves.** The headline is stored whole and the accent
+/// names the word inside it to style, so a translator never receives a fragment to
+/// reassemble — and a translation that does not contain the word simply renders the
+/// sentence plain, which is a quieter failure than a sentence in two pieces.
+class _Headline extends StatelessWidget {
+  const _Headline({required this.headline, required this.accent});
+
+  final String headline;
+  final String accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final TextStyle? base = theme.textTheme.displayLarge;
+    final int at = headline.indexOf(accent);
+
+    if (at < 0) {
+      return Text(key: const Key('welcome-title'), headline, style: base);
+    }
+
+    return Text.rich(
+      key: const Key('welcome-title'),
+      TextSpan(
+        children: <InlineSpan>[
+          TextSpan(text: headline.substring(0, at)),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: _Swooshed(
+              text: accent,
+              style: base?.copyWith(color: theme.colorScheme.tertiary),
+              // **The word is red and the stroke under it is blue.** Not a detail: the
+              // web sets the swoosh to `--brand-royal` over a `--brand-red` word, and a
+              // red stroke under a red word is indistinguishable from `text-decoration`
+              // — the one thing a hand-drawn mark must not look like.
+              stroke: theme.colorScheme.primary,
+            ),
+          ),
+          TextSpan(text: headline.substring(at + accent.length)),
+        ],
+      ),
+      style: base,
+    );
+  }
+}
+
+/// One word with the swoosh under it.
+class _Swooshed extends StatelessWidget {
+  const _Swooshed({
+    required this.text,
+    required this.style,
+    required this.stroke,
+  });
+
+  final String text;
+  final TextStyle? style;
+  final Color stroke;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _Swoosh(colour: stroke),
+    child: Text(text, style: style),
+  );
+}
+
+/// The hand-drawn stroke the web draws as an inline SVG path.
+///
+/// Painted rather than shipped: it is six control points and a stroke, and an asset would
+/// be a file to keep in step with the brand colour.
+///
+/// **The web's own path, scaled.** `M2 8.5 C28 4.5 54 3 90 4.5 C126 6 152 7.5 178 5` on a
+/// 180×12 viewBox — it lifts from the left, crests about a third along, settles, and comes
+/// up again at the end. Sampling the real curve rather than inventing a similar one is why
+/// this reads as the same mark; an earlier attempt dipped in the middle instead and looked
+/// like a different drawing.
+class _Swoosh extends CustomPainter {
+  const _Swoosh({required this.colour});
+
+  final Color colour;
+
+  /// The web's viewBox, so its control points can be written as supplied.
+  static const double _viewWidth = 180;
+  static const double _viewHeight = 12;
+
+  /// The stroke, as the viewBox sets it.
+  static const double _viewStroke = 3.5;
+
+  /// The band the stroke occupies, as a fraction of the word's line height — the web gives
+  /// it a fixed `h-2.5`/`h-3` under a headline that grows, which is about this much.
+  static const double _band = 0.22;
+
+  /// `left-[-2%] w-[108%]`: the stroke overshoots the word at both ends. Stopping at the
+  /// last letter is what makes a line read as a rule.
+  static const double _overshoot = 0.04;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double band = size.height * _band;
+    final double width = size.width * (1 + _overshoot * 2);
+    final double left = -size.width * _overshoot;
+    final double top = size.height - band;
+
+    // Maps a viewBox point onto the band this word gives us.
+    Offset at(double x, double y) =>
+        Offset(left + width * (x / _viewWidth), top + band * (y / _viewHeight));
+
+    final Path swoosh = Path()
+      ..moveTo(at(2, 8.5).dx, at(2, 8.5).dy)
+      ..cubicTo(
+        at(28, 4.5).dx,
+        at(28, 4.5).dy,
+        at(54, 3).dx,
+        at(54, 3).dy,
+        at(90, 4.5).dx,
+        at(90, 4.5).dy,
+      )
+      ..cubicTo(
+        at(126, 6).dx,
+        at(126, 6).dy,
+        at(152, 7.5).dx,
+        at(152, 7.5).dy,
+        at(178, 5).dx,
+        at(178, 5).dy,
+      );
+
+    canvas.drawPath(
+      swoosh,
+      Paint()
+        ..color = colour
+        ..strokeWidth = band * (_viewStroke / _viewHeight)
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Swoosh old) => old.colour != colour;
 }

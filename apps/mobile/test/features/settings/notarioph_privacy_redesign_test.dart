@@ -36,10 +36,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: cueFinder,
-        matching: find.text('Delete my account'),
-      ),
+      find.descendant(of: cueFinder, matching: find.text('Delete my account')),
       findsNothing,
       reason: 'the noninteractive cue must not repeat the actionable title',
     );

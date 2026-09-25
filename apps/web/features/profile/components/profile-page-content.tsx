@@ -18,15 +18,17 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
+import { ClientWalletBanner } from "@/features/appointments/components/client-wallet-banner"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
-import {
-	downloadLmsCertificate,
-	isLmsCertificateDownloadAvailable,
-} from "@/features/integration/lib/lms-certificate-download"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import {
+	accountRoleBadgeLabel,
+	isLawyerAccount,
+	resolveProfileAccountRoleBadge,
+} from "@/features/profile/lib/account-role-badge"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 import {
@@ -35,30 +37,44 @@ import {
 } from "@/features/profile/lib/validate-notarial-credentials"
 
 import { AttestationTemplateProfileCard } from "./attestation-template-profile-card"
+import { DailyLivenessCard } from "./daily-liveness-card"
 import { EditableCard } from "./editable-card"
+import { EnpAvailabilityCalendarCard } from "./enp-availability-calendar-card"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"
+import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
-import { EnpProfileHero } from "./enp-profile-hero"
+import { EnpReviewsCard } from "./enp-reviews-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
+import { LawyerProfileBento } from "./lawyer-profile-bento"
+import { LawyerUnlockEnpCta } from "./lawyer-unlock-enp-cta"
 import { NotarialCredentialField } from "./notarial-credential-field"
 import { ProfileDatePicker } from "./profile-date-picker"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
-function roleDisplayLabel(role: string): string {
-	switch (role) {
-		case "enp":
-			return "ENP"
-		case "client":
-			return "Principal"
-		case "admin":
-			return "Platform admin"
-		case "sub_org_admin":
-			return "Organization admin"
-		default:
-			return role
+function roleDisplayLabel(
+	profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">
+): string {
+	if (
+		profile.role === "admin" ||
+		profile.role === "super_admin" ||
+		profile.role === "sub_org_admin" ||
+		profile.role === "secretary" ||
+		profile.role === "warehouse" ||
+		profile.role === "accounting" ||
+		profile.role === "sales"
+	) {
+		switch (profile.role) {
+			case "admin":
+				return "Platform admin"
+			case "sub_org_admin":
+				return "Organization admin"
+			default:
+				return profile.role
+		}
 	}
+	return accountRoleBadgeLabel(resolveProfileAccountRoleBadge(profile))
 }
 
 function ReadOnlyField({ label, value, id }: { label: string; value: string; id?: string }) {
@@ -205,36 +221,49 @@ export function ProfilePageSkeleton({ variant }: { variant: ProfileSkeletonVaria
 	const isEnp = variant === "enp"
 
 	return (
-		<div className={isEnp ? "flex flex-col gap-5" : "space-y-6"} aria-busy="true">
+		<div className={isEnp ? "flex flex-col gap-8" : "space-y-6"} aria-busy="true">
 			<span className="sr-only">Loading profile...</span>
 			{isEnp ? (
 				<>
-					<div className="grid gap-4 lg:grid-cols-2">
-						<ProfileCardSkeleton titleWidth="w-28" rows={2} />
-						<ProfileCardSkeleton titleWidth="w-36" rows={3} />
+					<div className="border-border/60 space-y-4 rounded-2xl border px-5 py-6 sm:px-7 sm:py-7">
+						<Skeleton className="h-3 w-36" />
+						<Skeleton className="h-4 w-full max-w-xl" />
+						<div className="flex items-center gap-5 pt-2">
+							<Skeleton className="size-32 shrink-0 rounded-full md:size-36" />
+							<div className="min-w-0 flex-1 space-y-3">
+								<Skeleton className="h-9 w-64 max-w-full" />
+								<Skeleton className="h-4 w-48" />
+								<Skeleton className="h-7 w-16 rounded-full" />
+							</div>
+						</div>
+						<Skeleton className="h-24 w-full rounded-xl" />
 					</div>
-					<ProfileCardSkeleton titleWidth="w-44" rows={4} />
+					<div className="grid gap-4 lg:grid-cols-2">
+						<ProfileCardSkeleton titleWidth="w-36" rows={3} />
+						<ProfileCardSkeleton titleWidth="w-40" rows={3} />
+					</div>
+					<div className="grid gap-4 lg:grid-cols-12">
+						<div className="space-y-4 lg:col-span-7">
+							<ProfileCardSkeleton titleWidth="w-40" rows={5} />
+							<ProfileCardSkeleton titleWidth="w-44" rows={6} />
+						</div>
+						<div className="lg:col-span-5">
+							<ProfileCardSkeleton titleWidth="w-28" rows={4} />
+						</div>
+					</div>
+					<ProfileCardSkeleton titleWidth="w-44" rows={10} />
+					<div className="grid gap-4 lg:grid-cols-2">
+						<ProfileCardSkeleton titleWidth="w-40" rows={4} />
+						<ProfileCardSkeleton titleWidth="w-36" rows={4} />
+					</div>
 				</>
 			) : (
 				<>
 					<ProfileCardSkeleton titleWidth="w-28" rows={1} />
 					<ProfileCardSkeleton titleWidth="w-44" rows={4} />
+					<ProfileCardSkeleton titleWidth="w-40" rows={5} />
 				</>
 			)}
-
-			<ProfileCardSkeleton titleWidth="w-40" rows={isEnp ? 6 : 5} />
-
-			{isEnp ? (
-				<>
-					<ProfileCardSkeleton titleWidth="w-44" rows={10} />
-					<div className="grid gap-4 lg:grid-cols-3">
-						<div className="lg:col-span-2">
-							<ProfileCardSkeleton titleWidth="w-40" rows={4} />
-						</div>
-						<ProfileCardSkeleton titleWidth="w-28" rows={2} />
-					</div>
-				</>
-			) : null}
 		</div>
 	)
 }
@@ -277,17 +306,28 @@ export function ProfilePageContent({
 
 	React.useEffect(() => {
 		const focus = searchParams.get("focus")
-		if (focus !== "kyc" && focus !== "notarial" && focus !== "tokens" && focus !== "attestation") {
+		if (
+			focus !== "kyc" &&
+			focus !== "liveness" &&
+			focus !== "notarial" &&
+			focus !== "tokens" &&
+			focus !== "attestation" &&
+			focus !== "wallet"
+		) {
 			return
 		}
 		const targetId =
 			focus === "kyc"
 				? "profile-kyc-verification"
-				: focus === "notarial"
-					? "profile-notarial-credentials"
-					: focus === "attestation"
-						? "profile-attestation-text"
-						: "profile-tokens"
+				: focus === "liveness"
+					? "profile-daily-liveness"
+					: focus === "notarial"
+						? "profile-notarial-credentials"
+						: focus === "attestation"
+							? "profile-attestation-text"
+							: focus === "wallet"
+								? "profile-wallet"
+								: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -418,14 +458,15 @@ export function ProfilePageContent({
 	}
 
 	const isEnp = profile.role === "enp"
+	const isLawyer = isLawyerAccount(profile)
 	const isClient = profile.role === "client"
 	const isEnpLike =
 		profile.role === "enp" ||
 		profile.role === "admin" ||
 		profile.role === "super_admin" ||
-		profile.role === "sub_org_admin"
-	const isCertified = isEnp && profile.certificateStatus === "active"
-	const showPersonalAddress = isClient || isEnp
+		profile.role === "sub_org_admin" ||
+		isLawyer
+	const showPersonalAddress = isClient || isEnp || isLawyer
 
 	const accountTypeCard = (
 		<Card
@@ -441,7 +482,7 @@ export function ProfilePageContent({
 						<div className="space-y-2">
 							<p className="text-muted-foreground text-xs font-medium">Role</p>
 							<Badge variant="secondary" className="h-7 px-3 text-sm font-semibold">
-								{roleDisplayLabel(profile.role)}
+								{roleDisplayLabel(profile)}
 							</Badge>
 						</div>
 						{profile.subOrgName ? (
@@ -459,7 +500,7 @@ export function ProfilePageContent({
 					</>
 				) : (
 					<>
-						<ReadOnlyField label="Role" value={roleDisplayLabel(profile.role)} />
+						<ReadOnlyField label="Role" value={roleDisplayLabel(profile)} />
 						{isClient && (profile.firmBranding?.name || profile.subOrgName) ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs font-medium">Organization</p>
@@ -912,77 +953,101 @@ export function ProfilePageContent({
 		</div>
 	) : null
 
-	const certificateCard =
-		isEnp && isCertified ? (
-			<Card className="border-border/80 shadow-sm">
-				<CardHeader>
-					<CardTitle>Certificate</CardTitle>
-				</CardHeader>
-				<CardContent className="space-y-4">
-					<p className="text-muted-foreground text-sm">
-						Your ENP certificate is available for download.
-					</p>
-					<Button
-						variant="outline"
-						className="w-full"
-						onClick={() => {
-							if (isLmsCertificateDownloadAvailable(profile.certificateId)) {
-								void downloadLmsCertificate()
-								return
-							}
-							toast.message("Certificate PDF", {
-								description: "Download will be available from your certification record.",
-							})
-						}}
-					>
-						Download my certificate
-					</Button>
-				</CardContent>
-			</Card>
-		) : null
+	if (isLawyer) {
+		return (
+			<LawyerProfileBento
+				profile={profile}
+				upgradeCta={
+					<LawyerUnlockEnpCta profile={profile} onStartEditing={openNotarialCredentials} />
+				}
+				identityCard={
+					<div className="flex flex-col gap-4">
+						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+						{profile.dailyLivenessRequired ? (
+							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
+						) : null}
+					</div>
+				}
+				scheduleCard={
+					<EnpAvailabilityCalendarCard
+						title="Consultation schedule"
+						description="Open times appear on Find a Lawyer. Block days you're unavailable for consultations."
+					/>
+				}
+				personalInformationCard={personalInformationCard}
+				credentialsCard={notarialCredentialsCard}
+				reviewsCard={
+					<EnpReviewsCard blurb="consultation reviews · filters stay in this browser session." />
+				}
+			/>
+		)
+	}
 
 	if (isEnp) {
 		return (
-			<div className="flex flex-col gap-5">
-				{!isNotarialCredentialsComplete(profile) ? (
-					<EnpProfileCompleteCta profile={profile} onStartEditing={openNotarialCredentials} />
-				) : null}
-				<EnpProfileHero profile={profile} />
-				<div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
-					<div className="min-w-0 space-y-5">
-						{personalInformationCard}
-						{notarialCredentialsCard}
-						<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
-							<AttestationTemplateProfileCard />
-						</div>
+			<EnpProfileBento
+				profile={profile}
+				completeCta={
+					!isNotarialCredentialsComplete(profile) ? (
+						<EnpProfileCompleteCta profile={profile} onStartEditing={openNotarialCredentials} />
+					) : null
+				}
+				identityCard={
+					<div className="flex flex-col gap-4">
+						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+						{profile.dailyLivenessRequired ? (
+							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
+						) : null}
 					</div>
-					<aside className="min-w-0 space-y-5">
-						<IdentityVerificationCard
-							profile={profile}
-							onRefetch={refetchProfile}
+				}
+				scheduleCard={
+					<EnpAvailabilityCalendarCard
+						title="Notarization availability"
+						description="Open times appear when clients book you. Block days you're unavailable for notarization."
+					/>
+				}
+				personalInformationCard={personalInformationCard}
+				credentialsCard={notarialCredentialsCard}
+				reviewsCard={
+					<EnpReviewsCard blurb="notarization reviews · filters stay in this browser session." />
+				}
+				attestationCard={
+					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
+						<AttestationTemplateProfileCard />
+					</div>
+				}
+				documentTypesCard={
+					<div id={tourAnchors.profileDocumentTypes} className="scroll-mt-24">
+						<EnpDocumentTypesCard />
+					</div>
+				}
+				firmInviteCard={
+					profile.firmBranding ? (
+						<FirmClientInviteQrCard
+							orgName={profile.firmBranding.name}
 							className="flex h-full flex-col"
 						/>
-						{certificateCard}
-						<div id={tourAnchors.profileDocumentTypes} className="scroll-mt-24">
-							<EnpDocumentTypesCard />
-						</div>
-						{profile.firmBranding ? (
-							<FirmClientInviteQrCard
-								orgName={profile.firmBranding.name}
-								className="flex h-full flex-col"
-							/>
-						) : null}
-					</aside>
-				</div>
-			</div>
+					) : null
+				}
+			/>
 		)
 	}
 
 	return (
 		<div className="space-y-6">
 			{accountTypeCard}
+			{profile.role === "client" ? (
+				<div id="profile-wallet" className="scroll-mt-24">
+					<ClientWalletBanner />
+				</div>
+			) : null}
 			{profile.role === "client" || isEnpLike ? (
-				<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+				<>
+					<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+					{profile.dailyLivenessRequired ? (
+						<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
+					) : null}
+				</>
 			) : null}
 			{personalInformationCard}
 		</div>

@@ -24,9 +24,11 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { resolveUserWorkspace } from "@/common/session/resolve-user-workspace"
 import { parseCorsOrigins } from "@/config/cors-origins.config"
 import { env } from "@/config/env.config"
 
+import { EnpPresenceService } from "./enp-presence.service"
 import { EventsWsMetricsService } from "./events-ws.metrics"
 import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
 import { EventsService } from "./events.service"
@@ -101,7 +103,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 
 	constructor(
 		private readonly eventsService: EventsService,
-		private readonly metrics: EventsWsMetricsService
+		private readonly metrics: EventsWsMetricsService,
+		private readonly enpPresence: EnpPresenceService
 	) {}
 
 	afterInit(): void {
@@ -130,22 +133,24 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	}
 
 	async handleConnection(client: Socket): Promise<void> {
-		const pending = (async () => {
+		// Resolves the whole session, not just the id: `stampPresenceHeartbeat` needs it, and
+		// looking it up twice would double every connection's auth cost.
+		const pendingSession = (async () => {
 			try {
-				const resolved = await getAuth().api.getSession({
+				return await getAuth().api.getSession({
 					headers: fromNodeHeaders(client.handshake.headers),
 				})
-				return resolved?.user?.id ?? undefined
 			} catch (error) {
 				this.logger.error("WebSocket session resolution failed", error)
-				return undefined
+				return null
 			}
 		})()
 		// Published before the first await, so a message that arrives mid-lookup can wait
 		// on it instead of reading an unset field.
-		client.data.authPending = pending
+		client.data.authPending = pendingSession.then(s => s?.user?.id ?? undefined)
 
-		const userId = await pending
+		const session = await pendingSession
+		const userId = session?.user?.id
 		if (!userId) {
 			this.metrics.onAuthRejected(client.id, "no_session")
 			client.disconnect(true)
@@ -155,6 +160,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		client.data.userId = userId
 		await client.join(userRoom(userId))
 		this.metrics.onConnect(userId, client.id)
+		void this.stampPresenceHeartbeat(userId, session)
 	}
 
 	handleDisconnect(client: Socket): void {
@@ -162,8 +168,38 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	}
 
 	@SubscribeMessage("ping")
-	handlePing(client: Socket): void {
+	async handlePing(client: Socket): Promise<void> {
+		const userId = getSocketUserId(client)
+		if (userId) {
+			try {
+				const session = await getAuth().api.getSession({
+					headers: fromNodeHeaders(client.handshake.headers),
+				})
+				void this.stampPresenceHeartbeat(userId, session)
+			} catch {
+				void this.stampPresenceHeartbeat(userId, null)
+			}
+		}
 		client.emit("pong", { timestamp: new Date().toISOString() })
+	}
+
+	private async stampPresenceHeartbeat(
+		userId: string,
+		session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null
+	): Promise<void> {
+		const raw = (session as { session?: { activeWorkspace?: string | null } | null } | null)
+			?.session?.activeWorkspace
+		const sessionActive = raw === "personal" || raw === "firm" ? raw : null
+		try {
+			const workspace = await resolveUserWorkspace(userId, sessionActive)
+			if (workspace.activeSubOrgId) {
+				await this.enpPresence.touchHeartbeat(userId, workspace.activeSubOrgId)
+			}
+		} catch (error) {
+			this.logger.warn(
+				`Presence heartbeat resolve failed for ${userId}: ${error instanceof Error ? error.message : String(error)}`
+			)
+		}
 	}
 
 	@SubscribeMessage("join-session")

@@ -32,7 +32,8 @@ void main() {
       expect(
         fileOnly.firstIncomplete,
         RequestStep.mode,
-        reason: 'the wizard moves on rather than asking for a legal characterisation',
+        reason:
+            'the wizard moves on rather than asking for a legal characterisation',
       );
     });
   });
@@ -117,7 +118,10 @@ void main() {
       );
       const int sixMb = 6 * 1024 * 1024;
 
-      expect(capped.reject(mimeType: 'application/pdf', sizeBytes: sixMb), isNull);
+      expect(
+        capped.reject(mimeType: 'application/pdf', sizeBytes: sixMb),
+        isNull,
+      );
       expect(capped.rejectTotal(sixMb * 2), isNull);
       expect(
         capped.rejectTotal(sixMb * 3),
@@ -222,24 +226,30 @@ void main() {
       expect(
         abandoned.consumableIntentId,
         isNull,
-        reason: 'an id without a succeeded payment is an attempt, not a payment',
+        reason:
+            'an id without a succeeded payment is an attempt, not a payment',
       );
       expect(succeeded.consumableIntentId, 'pi_ok');
       expect(
-        const UploadLimitStatus(currentLimitMb: 25, paid: true)
-            .consumableIntentId,
+        const UploadLimitStatus(
+          currentLimitMb: 25,
+          paid: true,
+        ).consumableIntentId,
         isNull,
       );
     });
 
-    test('an unrecognised cap falls back to the free tier, not to no limit', () {
-      final UploadLimitStatus odd = UploadLimitStatus.fromJson(
-        <String, Object?>{'currentLimitMb': 'lots'},
-      );
+    test(
+      'an unrecognised cap falls back to the free tier, not to no limit',
+      () {
+        final UploadLimitStatus odd = UploadLimitStatus.fromJson(
+          <String, Object?>{'currentLimitMb': 'lots'},
+        );
 
-      expect(odd.currentLimitMb, uploadLimitBaseMb);
-      expect(odd.offersUpgrade, isFalse);
-    });
+        expect(odd.currentLimitMb, uploadLimitBaseMb);
+        expect(odd.offersUpgrade, isFalse);
+      },
+    );
 
     test('an unread status offers nothing, claims nothing and caps nothing', () {
       const UploadLimitStatus unknown = UploadLimitStatus.unknown();
@@ -256,8 +266,9 @@ void main() {
         reason: 'a cap nobody stated is not a cap; the server decides',
       );
       expect(
-        UploadConstraints(aggregateMaxBytes: unknown.maxBytes)
-            .rejectTotal(400 * 1024 * 1024),
+        UploadConstraints(
+          aggregateMaxBytes: unknown.maxBytes,
+        ).rejectTotal(400 * 1024 * 1024),
         isNull,
       );
     });
@@ -269,13 +280,15 @@ void main() {
 
       expect(stated.maxBytes, bytesForUploadLimitMb(50));
       expect(
-        UploadConstraints(aggregateMaxBytes: stated.maxBytes)
-            .rejectTotal(bytesForUploadLimitMb(40)),
+        UploadConstraints(
+          aggregateMaxBytes: stated.maxBytes,
+        ).rejectTotal(bytesForUploadLimitMb(40)),
         isNull,
       );
       expect(
-        UploadConstraints(aggregateMaxBytes: stated.maxBytes)
-            .rejectTotal(bytesForUploadLimitMb(51)),
+        UploadConstraints(
+          aggregateMaxBytes: stated.maxBytes,
+        ).rejectTotal(bytesForUploadLimitMb(51)),
         UploadRejection.aggregateTooLarge,
       );
     });

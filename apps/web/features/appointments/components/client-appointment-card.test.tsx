@@ -14,6 +14,15 @@ vi.mock("./client-cancel-appointment-button", () => ({
 	ClientCancelAppointmentButton: () => null,
 }))
 
+vi.mock("./appointment-enp-change-request-panel", () => ({
+	AppointmentEnpChangeRequestPanel: () => <div>Lawyer Change Requested</div>,
+}))
+
+vi.mock("./booking-quote-review-dialog", () => ({
+	BookingQuoteReviewDialog: ({ open }: { open: boolean }) =>
+		open ? <div aria-label="Review notary quote" role="dialog" /> : null,
+}))
+
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
 	return {
 		id: "apt_123",
@@ -51,6 +60,9 @@ function appointment(overrides: Partial<Appointment> = {}): Appointment {
 		refundRequestStatus: null,
 		releasedPaymentCredit: null,
 		appliedSavedPaymentCredit: null,
+		activeReassignmentProposal: null,
+		expectedSessionSignerCount: 2,
+		sessionSignerRoles: ["enp", "principal"],
 		createdAt: new Date("2026-08-10T09:00:00.000Z"),
 		updatedAt: new Date("2026-08-10T09:00:00.000Z"),
 		...overrides,
@@ -58,18 +70,109 @@ function appointment(overrides: Partial<Appointment> = {}): Appointment {
 }
 
 describe("ClientAppointmentCard", () => {
-	it("stacks the disabled join tooltip title above the body copy", async () => {
+	it("stacks the disabled start tooltip title above the body copy", async () => {
 		render(<ClientAppointmentCard appointment={appointment()} kycVerified layout="grid" />)
 
-		await userEvent.hover(screen.getByRole("button", { name: "Join meeting" }))
+		await userEvent.hover(screen.getByRole("button", { name: "Start meeting" }))
 
-		const title = await screen.findByText("Waiting for your notary to start")
+		const title = await screen.findByText("Not open yet")
 		const tooltip = title.closest('[data-slot="tooltip-content"]')
 
 		expect(tooltip).not.toBeNull()
 		await waitFor(() => expect(tooltip).toHaveClass("flex-col", "items-start"))
 		expect(
-			screen.getByText("The Join button will unlock as soon as the meeting is opened.")
+			screen.getByText(
+				/You can start shortly before the scheduled meeting time\. If your notary has not joined within 10 minutes after you start, you may cancel as a notary no-show\./
+			)
 		).toBeVisible()
+	})
+
+	it("shows the ENP change panel before wallet credit notice on pending reassignment", () => {
+		render(
+			<ClientAppointmentCard
+				appointment={appointment({
+					status: "cancelled",
+					activeReassignmentProposal: {
+						id: "proposal-1",
+						appointmentId: "apt_123",
+						originalEnpUserId: "enp_123",
+						originalEnpName: "Atty. Reyes",
+						proposedEnpUserId: "enp_456",
+						proposedEnpName: "Atty. Santos",
+						status: "pending",
+						secretaryNote: "Atty. Santos can take the appointment.",
+						clientDecisionReason: null,
+						acceptedReplacementAppointmentId: null,
+						decidedAt: null,
+						expiresAt: null,
+						createdAt: "2026-09-03T00:00:00.000Z",
+						updatedAt: "2026-09-03T00:00:00.000Z",
+					},
+				})}
+				kycVerified
+			/>
+		)
+
+		expect(screen.getByText("Lawyer Change Requested")).toBeVisible()
+	})
+
+	it("shows quote review action for appointments waiting on client payment", async () => {
+		render(
+			<ClientAppointmentCard
+				appointment={appointment({
+					status: "quote_sent",
+					quoteSentAt: "2026-08-10T10:00:00.000Z",
+					quoteTotalPhp: 1500,
+					bookingPaymentMethod: null,
+					confirmedAt: null,
+				})}
+				kycVerified
+			/>
+		)
+
+		const reviewQuoteButtons = screen.getAllByRole("button", { name: "Review quote" })
+		expect(reviewQuoteButtons.length).toBeGreaterThan(0)
+
+		await userEvent.click(reviewQuoteButtons[0]!)
+
+		expect(screen.getByRole("dialog", { name: "Review notary quote" })).toBeVisible()
+	})
+
+	it("links each card to the focused appointment page", () => {
+		render(<ClientAppointmentCard appointment={appointment()} kycVerified />)
+
+		const focusedLinks = screen.getAllByRole("link", { name: "View details" })
+
+		expect(focusedLinks.length).toBeGreaterThan(0)
+		for (const link of focusedLinks) {
+			expect(link).toHaveAttribute("href", "/appointments/apt_123")
+		}
+	})
+
+	it("shows a compact cancelled payment status without a booking CTA", () => {
+		render(
+			<ClientAppointmentCard
+				appointment={appointment({
+					status: "cancelled",
+					declineReason: "Schedule conflict",
+					cancelledBy: "enp",
+					quoteTotalPhp: 37,
+					releasedPaymentCredit: {
+						amountPhp: 37,
+						status: "on_hold",
+						settlementStatus: "available",
+						appliedToAppointmentId: null,
+						appliedToAppointmentTitle: null,
+					},
+				})}
+				kycVerified
+			/>
+		)
+
+		expect(screen.getByText("Payment status")).toBeVisible()
+		expect(screen.getByText(/available in your wallet/i)).toBeVisible()
+		expect(screen.queryByText("saved for your next booking")).not.toBeInTheDocument()
+		expect(screen.queryByText("How to use your credit")).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Book appointment" })).not.toBeInTheDocument()
 	})
 })

@@ -1,22 +1,26 @@
 import {
 	ensureMeetingDocumentPdf,
+	MEETING_DOCUMENT_MAX_BYTES,
 	validateMeetingDocumentSourceFile,
 } from "@/features/appointments/lib/convert-file-to-pdf"
 import { env } from "@/env"
-
-const MAX_BYTES = 20 * 1024 * 1024
 
 /** Keep in sync with `SESSION_RECORDING_MAX_BYTES` in apps/backend file-buckets.ts */
 const MAX_RECORDING_BYTES = 4 * 1024 * 1024 * 1024
 
 /** Validates a PDF ready for DocOnChain signing (post client-side conversion). */
-export function validateMeetingDocumentFile(file: File): string | null {
+export function validateMeetingDocumentFile(
+	file: File,
+	maxBytes: number = MEETING_DOCUMENT_MAX_BYTES
+): string | null {
+	const limit = Math.max(1, Math.floor(maxBytes))
+	const limitMb = Math.max(1, Math.floor(limit / (1024 * 1024)))
 	const mime = file.type.toLowerCase()
 	if (mime !== "application/pdf") {
 		return "Only PDF files are allowed (required for DocOnChain signing)."
 	}
-	if (file.size > MAX_BYTES) {
-		return "File must be 20MB or smaller."
+	if (file.size > limit) {
+		return `File must be ${limitMb}MB or smaller.`
 	}
 	if (file.size <= 0) {
 		return "File is empty."
@@ -24,13 +28,40 @@ export function validateMeetingDocumentFile(file: File): string | null {
 	return null
 }
 
-export async function prepareMeetingDocumentPdf(file: File): Promise<File> {
-	const sourceError = validateMeetingDocumentSourceFile(file)
+export async function prepareMeetingDocumentPdf(
+	file: File,
+	maxBytes: number = MEETING_DOCUMENT_MAX_BYTES
+): Promise<File> {
+	const sourceError = validateMeetingDocumentSourceFile(file, maxBytes)
 	if (sourceError) throw new Error(sourceError)
-	const pdf = await ensureMeetingDocumentPdf(file)
-	const err = validateMeetingDocumentFile(pdf)
+	const pdf = await ensureMeetingDocumentPdf(file, maxBytes)
+	const err = validateMeetingDocumentFile(pdf, maxBytes)
 	if (err) throw new Error(err)
 	return pdf
+}
+
+export type AppointmentUploadResult = {
+	fileObjectId: string
+	compression?: {
+		agent: string
+		status: string
+		originalBytes: number
+		finalBytes: number
+		savedBytes: number
+	}
+}
+
+function parseUploadResult(data: {
+	fileObjectId?: string
+	compression?: AppointmentUploadResult["compression"]
+}): AppointmentUploadResult {
+	if (!data.fileObjectId) {
+		throw new Error("Upload succeeded but no file id was returned")
+	}
+	return {
+		fileObjectId: data.fileObjectId,
+		...(data.compression ? { compression: data.compression } : {}),
+	}
 }
 
 function formatUploadMiB(bytes: number): string {
@@ -66,7 +97,7 @@ function normalizeRecordingFileType(blob: Blob, filename: string): string {
 export async function uploadAppointmentAttachmentFile(args: {
 	file: File
 	subOrgId: string
-}): Promise<{ fileObjectId: string }> {
+}): Promise<AppointmentUploadResult> {
 	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
@@ -87,11 +118,12 @@ export async function uploadAppointmentAttachmentFile(args: {
 		throw new Error(await readUploadErrorMessage(res))
 	}
 
-	const data = (await res.json()) as { fileObjectId?: string }
-	if (!data.fileObjectId) {
-		throw new Error("Upload succeeded but no file id was returned")
-	}
-	return { fileObjectId: data.fileObjectId }
+	return parseUploadResult(
+		(await res.json()) as {
+			fileObjectId?: string
+			compression?: AppointmentUploadResult["compression"]
+		}
+	)
 }
 
 export async function uploadMeetingRecordingFile(args: {
@@ -152,7 +184,7 @@ export async function uploadMeetingRecordingFile(args: {
 export async function uploadDocumentReviewFile(args: {
 	file: File
 	notaryId: string
-}): Promise<{ fileObjectId: string }> {
+}): Promise<AppointmentUploadResult> {
 	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
@@ -171,17 +203,53 @@ export async function uploadDocumentReviewFile(args: {
 		throw new Error(await readUploadErrorMessage(res))
 	}
 
-	const data = (await res.json()) as { fileObjectId?: string }
-	if (!data.fileObjectId) {
-		throw new Error("Upload succeeded but no file id was returned")
+	return parseUploadResult(
+		(await res.json()) as {
+			fileObjectId?: string
+			compression?: AppointmentUploadResult["compression"]
+		}
+	)
+}
+
+/**
+ * Secretary uploads a review attachment owned by the client under the assigned ENP.
+ */
+export async function uploadDocumentReviewFileOnBehalf(args: {
+	file: File
+	notaryId: string
+	clientUserId: string
+}): Promise<AppointmentUploadResult> {
+	const file = await prepareMeetingDocumentPdf(args.file)
+
+	const form = new FormData()
+	form.append("file", file)
+	form.append("notary_id", args.notaryId)
+	form.append("client_user_id", args.clientUserId)
+
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const url = `${base}/v1/files/for-notary-on-behalf`
+	const res = await fetch(url, {
+		method: "POST",
+		body: form,
+		credentials: "include",
+	})
+
+	if (!res.ok) {
+		throw new Error(await readUploadErrorMessage(res))
 	}
-	return { fileObjectId: data.fileObjectId }
+
+	return parseUploadResult(
+		(await res.json()) as {
+			fileObjectId?: string
+			compression?: AppointmentUploadResult["compression"]
+		}
+	)
 }
 
 /** Open-pool principal upload — no notary selected yet. */
 export async function uploadOpenDocumentFile(args: {
 	file: File
-}): Promise<{ fileObjectId: string }> {
+}): Promise<AppointmentUploadResult> {
 	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
@@ -199,11 +267,12 @@ export async function uploadOpenDocumentFile(args: {
 		throw new Error(await readUploadErrorMessage(res))
 	}
 
-	const data = (await res.json()) as { fileObjectId?: string }
-	if (!data.fileObjectId) {
-		throw new Error("Upload succeeded but no file id was returned")
-	}
-	return { fileObjectId: data.fileObjectId }
+	return parseUploadResult(
+		(await res.json()) as {
+			fileObjectId?: string
+			compression?: AppointmentUploadResult["compression"]
+		}
+	)
 }
 
 /**

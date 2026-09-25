@@ -22,11 +22,25 @@ export const SignedDocumentCtcRequestSchema = z.object({
 	requestedAt: z.string(),
 	decidedAt: z.string().nullable(),
 	requesterPaymentMethod: CtcPaymentMethodEnum.nullable().optional(),
+	/** ENP-quoted fee in PHP when a quote has been sent. */
+	quotedFeePhp: z.number().int().positive().nullable().optional(),
+	quoteSentAt: z.string().nullable().optional(),
 	/** True when client chose online payment and AltPayNet checkout is required. */
 	paymentRequired: z.boolean().optional(),
 	/** True when online payment has been confirmed. */
 	paymentPaid: z.boolean().optional(),
 	paymentStatus: PaymentIntentStatusEnum.nullable().optional(),
+})
+
+export const SignedDocumentVoidRequestStatusEnum = z.enum(["pending", "voided"])
+
+export const SignedDocumentVoidRequestSchema = z.object({
+	status: SignedDocumentVoidRequestStatusEnum,
+	/** Client reason submitted with the void request. */
+	reason: z.string(),
+	requestedAt: z.string(),
+	/** ENP-recorded void reason once the entry is marked void. */
+	voidReason: z.string().nullable(),
 })
 
 export const SignedDocumentSchema = z.object({
@@ -43,8 +57,14 @@ export const SignedDocumentSchema = z.object({
 	completedAt: z.string(),
 	/** Registry book/entry label for CTC compliance prefill (e.g. `Book 6 / Entry 103`). */
 	registryEntryHint: z.string().nullable(),
+	/** Linked notarial book entry id when available. */
+	registryActId: z.string().nullable(),
+	/** Sealed notarized PDF open-password (from DocOnChain / QuickSign project). */
+	documentPassword: z.string().nullable(),
 	/** Latest certified true copy request for this document, if any. */
 	ctcRequest: SignedDocumentCtcRequestSchema.nullable(),
+	/** Client void request / ENP void status for this document's registry entry. */
+	voidRequest: SignedDocumentVoidRequestSchema.nullable(),
 })
 
 export const RequestCertifiedTrueCopySchema = z.object({
@@ -60,6 +80,12 @@ export const RequestCertifiedTrueCopySchema = z.object({
 	enbCompliance: CtcComplianceFormSchema,
 })
 
+export const RequestVoidDocumentSchema = z.object({
+	appointmentId: z.string().uuid(),
+	documentFileId: z.string().min(1),
+	reason: z.string().min(1, "Please provide a reason for the void request").max(2000),
+})
+
 export const CtcRequestIdSchema = z.object({
 	requestId: z.string().min(1),
 })
@@ -67,14 +93,19 @@ export const CtcRequestIdSchema = z.object({
 export const CtcPaymentStatusSchema = z.object({
 	requestId: z.string(),
 	required: z.boolean(),
+	/** True until the ENP sends a fee quote; wallet payment is blocked meanwhile. */
+	quotePending: z.boolean().optional(),
+	quotedFeePhp: z.number().int().positive().nullable().optional(),
 	totalFeePhp: z.number().int().nonnegative(),
+	/** Available QLegal Wallet balance for the client's active workspace. */
+	walletBalancePhp: z.number().int().nonnegative().optional(),
 	breakdown: MeetingFeeBreakdownSchema,
 	paid: z.boolean(),
 	paymentIntentId: z.string().nullable(),
 	status: PaymentIntentStatusEnum.nullable(),
 	qrCode: z.string().nullable(),
 	checkoutUrl: z.string().nullable(),
-	paymentProvider: z.literal("tlpe").optional(),
+	paymentProvider: z.enum(["tlpe", "wallet"]).optional(),
 	tlpeTestMode: z.boolean().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
 	...PaymentSettlementFieldsSchema.shape,
@@ -89,8 +120,17 @@ export const CreateCtcPaymentInputSchema = CtcRequestIdSchema.extend({
 	paymentOptionCode: z.string().min(1).optional(),
 })
 
+export const PayCtcFromWalletResultSchema = CtcPaymentStatusSchema.extend({
+	paymentIntentId: z.string(),
+	status: z.literal("succeeded"),
+	availableBalancePhp: z.number().int().nonnegative(),
+})
+
 export type SignedDocument = z.infer<typeof SignedDocumentSchema>
 export type SignedDocumentCtcRequest = z.infer<typeof SignedDocumentCtcRequestSchema>
+export type SignedDocumentVoidRequest = z.infer<typeof SignedDocumentVoidRequestSchema>
 export type RequestCertifiedTrueCopy = z.infer<typeof RequestCertifiedTrueCopySchema>
+export type RequestVoidDocument = z.infer<typeof RequestVoidDocumentSchema>
 export type CtcPaymentStatus = z.infer<typeof CtcPaymentStatusSchema>
 export type CreateCtcPaymentResult = z.infer<typeof CreateCtcPaymentResultSchema>
+export type PayCtcFromWalletResult = z.infer<typeof PayCtcFromWalletResultSchema>

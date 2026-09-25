@@ -86,10 +86,13 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/intake": FileEditIcon,
 	"/admin/content-filter": Shield01FreeIcons,
 	"/admin/settings": Settings01FreeIcons,
+	"/admin/integration-api-keys": Settings01FreeIcons,
 	"/admin/sc-sync-monitor": Chart01Icon,
 	"/admin/identity-audit": Shield01FreeIcons,
 	"/audit-trails": BookOpen01Icon,
 	"/admin/compliance": Shield01FreeIcons,
+	"/admin/enb-access": BookOpen01Icon,
+	"/admin/ctc-requests": FileEditIcon,
 	"/admin/payments": CreditCardIcon,
 	"/admin/token-transactions": CreditCardIcon,
 	"/admin/token-allocations": Chart01Icon,
@@ -97,7 +100,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/tickets": FileEditIcon,
 	"/admin/sales-leads": Message01FreeIcons,
 	"/admin/orders": FileEditIcon,
-	"/admin/enp-partner-applications": FileEditIcon,
+	"/admin/doconchain-parent-org": UserGroupIcon,
 	"/admin/chatbot": Message01FreeIcons,
 	"/admin/cancellation-analytics": Chart01Icon,
 	"/admin/session-usage": Chart01Icon,
@@ -119,10 +122,11 @@ const adminNavGroups = [
 			"/admin/tickets",
 			"/admin/sales-leads",
 			"/admin/orders",
-			"/admin/enp-partner-applications",
+			"/admin/doconchain-parent-org",
 			"/admin/chatbot",
 			"/admin/content-filter",
 			"/admin/settings",
+			"/admin/integration-api-keys",
 		],
 	},
 	{
@@ -132,6 +136,8 @@ const adminNavGroups = [
 			"/admin/identity-audit",
 			"/audit-trails",
 			"/admin/compliance",
+			"/admin/enb-access",
+			"/admin/ctc-requests",
 		],
 	},
 	{
@@ -157,6 +163,8 @@ function roleLabel(role: SiteRole | null): string {
 			return "Super admin"
 		case "sub_org_admin":
 			return "Sub-org admin"
+		case "admin":
+			return "Electronic Notarial Admin"
 		default:
 			return "Admin"
 	}
@@ -270,7 +278,7 @@ function AdminSidebarNav({
 										<AdminNavLink
 											key={item.href}
 											item={item}
-											isActive={isNavItemActive(pathname, item.href)}
+											isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
 											onNavigate={closeMobile}
 											unreadCount={item.href === "/admin/messages" ? unreadMsgCount : 0}
 										/>

@@ -39,6 +39,9 @@ function resolveQlegalContext(
 			role: "none",
 			subOrgIds: [],
 			complianceAuditAccess: false,
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
 		}
 	}
 	if (qlegal.userId !== session.user!.id) {
@@ -136,6 +139,30 @@ export class SessionsController {
 				input.guestInviteToken,
 				{ role: qlegal.role, subOrgIds: qlegal.subOrgIds }
 			)
+		})
+	}
+
+	@Implement(v1.session.startDailyLiveness)
+	async startDailyLiveness(@Session() session: UserSession) {
+		return implement(v1.session.startDailyLiveness).handler(async ({ input }) => {
+			const userId = requireAuthSession(session)
+			return this.sessionLiveness.startDailyLiveness(userId, input.returnPath)
+		})
+	}
+
+	@Implement(v1.session.getDailyLivenessStatus)
+	async getDailyLivenessStatus(@Session() session: UserSession) {
+		return implement(v1.session.getDailyLivenessStatus).handler(async () => {
+			const userId = requireAuthSession(session)
+			return this.sessionLiveness.getDailyLivenessStatus(userId)
+		})
+	}
+
+	@Implement(v1.session.completeDailyLiveness)
+	async completeDailyLiveness(@Session() session: UserSession) {
+		return implement(v1.session.completeDailyLiveness).handler(async ({ input }) => {
+			const userId = requireAuthSession(session)
+			return this.sessionLiveness.completeDailyLiveness(userId, input.transactionId)
 		})
 	}
 
@@ -255,6 +282,24 @@ export class SessionsController {
 				return this.meetingSigners.listMeetingSignerParticipants(qlegal, input.meetingId)
 			}
 		)
+	}
+
+	@Implement(v1.session.getMeetingEnpKycId)
+	async getMeetingEnpKycId(@Session() session: UserSession) {
+		return implement(v1.session.getMeetingEnpKycId).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.meetingSigners.getMeetingEnpKycId(qlegal, input.meetingId)
+		})
+	}
+
+	@Implement(v1.session.getMeetingClientKycId)
+	async getMeetingClientKycId(@Session() session: UserSession) {
+		return implement(v1.session.getMeetingClientKycId).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.meetingSigners.getMeetingClientKycId(qlegal, input.meetingId)
+		})
 	}
 
 	@Implement(v1.session.listMeetingDocumentSignerAssignments)

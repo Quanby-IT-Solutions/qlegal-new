@@ -116,7 +116,9 @@ class MarketplaceOffer {
             if (slot is String)
               if (DateTime.tryParse(slot) case final DateTime at) at.toUtc(),
       ],
-      durationMinutes: duration is num && duration > 0 ? duration.toInt() : null,
+      durationMinutes: duration is num && duration > 0
+          ? duration.toInt()
+          : null,
       enpRecordingRequested: json['enpRecordingRequested'] == true,
       createdAt: json['createdAt'] is String
           ? DateTime.tryParse(json['createdAt']! as String)?.toUtc()

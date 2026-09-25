@@ -264,8 +264,13 @@ class _PrimaryCard extends StatelessWidget {
   /// ribbon of text over a photograph.
   static const double _reflowScale = 1.3;
 
-  /// How much of the card's width the photograph takes.
-  static const double _photoShare = 0.5;
+  /// How much of the card the brand mark takes, on both axes.
+  ///
+  /// Square, so the rings stay circular: the mark is sized from the shorter side of the
+  /// box it is given, and a box half as wide as a landscape card is shorter than it is
+  /// wide. Kept back from the edges so the outer ring is not clipped by the card's corner
+  /// radius.
+  static const double _markShare = 0.42;
 
   @override
   Widget build(BuildContext context) {
@@ -282,25 +287,29 @@ class _PrimaryCard extends StatelessWidget {
         borderRadius: AppRadius.cardAll,
         child: Stack(
           children: <Widget>[
-            // **The photograph occupies the right of the card, not all of it.** The
-            // supplied frame is portrait and the card is landscape; filling the card
-            // crops to a horizontal band with the subject dead centre, behind the words.
-            // Held to the right half, the same `cover` crop puts her where the reference
-            // puts her and leaves the left clear.
+            // **The graph paper the web's hero sits on, where a photograph used to be.**
+            // The card was led by a stock portrait on a beach — the same frame the entry
+            // screen used, cropped to its right half. notario.ph has no photographic hero
+            // at all: it sets its mark on ruled paper, and so does this.
+            const Positioned.fill(
+              child: QBrandAtmosphere(child: SizedBox.expand()),
+            ),
+            // The mark, on the right where the subject was. Ringed but chipless: the
+            // card's own eyebrow and title already say what the chips would, and five
+            // labels do not fit a landscape card at any text size.
             Positioned.fill(
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: FractionallySizedBox(
-                  widthFactor: _photoShare,
-                  heightFactor: 1,
-                  // Decorative: every word the card has to say is live text beside it.
-                  child: QImageSemantics.decorative().wrap(
-                    Image.asset(
-                      BrandAssets.campaignIntro,
-                      fit: BoxFit.cover,
-                      alignment: const Alignment(-0.15, 0.25),
-                      excludeFromSemantics: true,
-                    ),
+                  widthFactor: _markShare,
+                  heightFactor: _markShare,
+                  child: LayoutBuilder(
+                    builder:
+                        (BuildContext context, BoxConstraints constraints) =>
+                            QBrandOrbit(
+                              diameter: constraints.biggest.shortestSide,
+                              compact: true,
+                            ),
                   ),
                 ),
               ),
@@ -328,13 +337,10 @@ class _PrimaryCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Text(
-                      l10n.homeHeroEyebrow.toUpperCase(),
-                      style: theme.extension<QTypography>()!.eyebrow.copyWith(
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
+                    // **No eyebrow of its own.** This card used to open with "Same
+                    // Nadine. A bigger tomorrow." — a campaign line about a photograph
+                    // that is no longer here, above a title that already says what the
+                    // card is for. The page's brand line sits three lines above it.
                     Text(
                       l10n.homePrimaryTitle,
                       style: theme.textTheme.headlineMedium,
@@ -360,23 +366,6 @@ class _PrimaryCard extends StatelessWidget {
                 ),
               ),
             ),
-            // The campaign script, on the sky above her, as the reference sets it. Not
-            // drawn once the copy takes the whole card — there is no photograph left
-            // uncovered for it to sit on.
-            if (!wide)
-              PositionedDirectional(
-                end: AppSpacing.sm,
-                bottom: AppSpacing.sm,
-                child: QImageSemantics.informative(l10n.campaignFromSiargao)
-                    .wrap(
-                      Image.asset(
-                        BrandAssets.fromSiargaoWhite,
-                        height: AppSizing.iconLg,
-                        fit: BoxFit.contain,
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-              ),
           ],
         ),
       ),

@@ -10,17 +10,18 @@ import {
 	subscribeIenLiveDemo,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { QuickSignContent } from "@/features/quicksign/components/quicksign-content"
+import type { QuickSignPageMode } from "@/features/quicksign/lib/quicksign-page-mode"
 
 function useIenLiveDemo() {
 	React.useSyncExternalStore(subscribeIenLiveDemo, getIenLiveDemoSnapshot, () => "")
 }
 
-export function QuickSignPageBody() {
+export function QuickSignPageBody({ mode = "standalone" }: { mode?: QuickSignPageMode }) {
 	useIenLiveDemo()
 
 	if (isSessionDemoActive() && isSessionDemoOnQuicksign()) {
 		return <IenSessionQuicksignDemo />
 	}
 
-	return <QuickSignContent />
+	return <QuickSignContent mode={mode} />
 }

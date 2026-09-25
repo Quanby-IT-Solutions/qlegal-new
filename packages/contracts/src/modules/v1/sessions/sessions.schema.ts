@@ -47,7 +47,6 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("wrong_status"), status: z.string() }),
 	z.object({ kind: z.literal("session_ended") }),
 	z.object({ kind: z.literal("identity_required"), detail: z.string() }),
-	z.object({ kind: z.literal("guest_requires_google") }),
 	z.object({ kind: z.literal("guest_invite_invalid") }),
 	z.object({ kind: z.literal("guest_invite_expired") }),
 	z.object({
@@ -134,8 +133,18 @@ export const CompleteSessionLivenessInputSchema = z.object({
 
 export const CompleteSessionLivenessResponseSchema = z.object({
 	transactionId: z.string(),
-	status: z.enum(["VERIFIED", "REJECTED"]),
-	decision: LivenessDecisionSchema,
+	/** PENDING while waiting for HyperVerge Results webhook + Logs enrich. */
+	status: z.enum(["VERIFIED", "REJECTED", "PENDING"]),
+	decision: LivenessDecisionSchema.nullable(),
+})
+
+/** Once-per-calendar-day (Asia/Manila) liveness for ENP / client profiles. */
+export const StartDailyLivenessInputSchema = z.object({
+	returnPath: z.string().startsWith("/").optional(),
+})
+
+export const CompleteDailyLivenessInputSchema = z.object({
+	transactionId: z.string().min(1),
 })
 
 export const JoinTokenPayloadSchema = z.object({
@@ -151,6 +160,8 @@ export const JoinTokenPayloadSchema = z.object({
 	sessionStartedAt: z.string().datetime().nullable().optional(),
 	/** Minutes after session start before ENP may cancel as client no-show. */
 	clientNoShowGraceMinutes: z.number().int().positive().optional(),
+	/** Minutes after session start before client may cancel as ENP no-show. */
+	enpNoShowGraceMinutes: z.number().int().positive().optional(),
 })
 
 export const IssueGuestJoinTokenInputSchema = z.object({
@@ -189,7 +200,15 @@ export const SendSessionChatInputSchema = z.object({
 export const StartSessionRecordingResultSchema = z.object({
 	recordingActive: z.boolean(),
 	reason: z
-		.enum(["started", "already_active", "not_configured", "ended", "finalized", "failed"])
+		.enum([
+			"started",
+			"already_active",
+			"not_configured",
+			"ended",
+			"finalized",
+			"failed",
+			"skipped",
+		])
 		.optional(),
 	message: z.string().nullable().optional(),
 	recordingStartedAt: z.string().datetime().nullable().optional(),
@@ -393,7 +412,8 @@ export const ListMeetingDocumentSignersInputSchema = z.object({
 	meetingId: z.string().min(1),
 	documentId: z.string().min(1),
 	/** When true, wait for a DocOnChain status sync before returning (used after the signing tab closes). */
-	awaitDoconchainSync: z.boolean().optional(),
+	// GET query params arrive as strings — coerce like other list flags (syncFromRemote, includeDeleted).
+	awaitDoconchainSync: z.coerce.boolean().optional(),
 })
 
 export const MeetingDocumentSignerStatusSchema = z.object({
@@ -488,6 +508,11 @@ export type NotarialSession = z.infer<typeof NotarialSessionSchema>
 export type SessionStatus = z.infer<typeof SessionStatusEnum>
 export type LobbyCheckResult = z.infer<typeof LobbyCheckResultSchema>
 export type JoinTokenPayload = z.infer<typeof JoinTokenPayloadSchema>
+export type StartHostedLivenessResponse = z.infer<typeof StartHostedLivenessResponseSchema>
+export type SessionLivenessStatus = z.infer<typeof SessionLivenessStatusSchema>
+export type CompleteSessionLivenessResponse = z.infer<typeof CompleteSessionLivenessResponseSchema>
+export type StartDailyLivenessInput = z.infer<typeof StartDailyLivenessInputSchema>
+export type CompleteDailyLivenessInput = z.infer<typeof CompleteDailyLivenessInputSchema>
 export type SessionChatMessage = z.infer<typeof SessionChatMessageSchema>
 export type SessionRecordingNotice = z.infer<typeof SessionRecordingNoticeSchema>
 export type StartSessionRecordingResult = z.infer<typeof StartSessionRecordingResultSchema>
@@ -608,3 +633,39 @@ export type MeetingEnbSignatureRequest = z.infer<typeof MeetingEnbSignatureReque
 export type MeetingEnbSigningWsEvent = z.infer<typeof MeetingEnbSigningWsEventSchema>
 export type MeetingSigningWsEvent = z.infer<typeof MeetingSigningWsEventSchema>
 export type SignMeetingEnbEntryInput = z.infer<typeof SignMeetingEnbEntryInputSchema>
+
+/** Short-lived signed download for an ENP KYC ID scan (meeting document preview). */
+export const MeetingEnpKycImageSchema = z.object({
+	fileObjectId: z.string(),
+	contentType: z.string(),
+	url: z.string().min(1),
+	expiresInSeconds: z.number().int().positive(),
+})
+
+export const MeetingEnpKycIdSchema = z.object({
+	enpName: z.string(),
+	governmentIdType: z.string().nullable(),
+	front: MeetingEnpKycImageSchema.nullable(),
+	back: MeetingEnpKycImageSchema.nullable(),
+})
+
+export type MeetingEnpKycImage = z.infer<typeof MeetingEnpKycImageSchema>
+export type MeetingEnpKycId = z.infer<typeof MeetingEnpKycIdSchema>
+
+/** Short-lived signed download for a client KYC ID scan (ENP meeting document preview). */
+export const MeetingClientKycImageSchema = z.object({
+	fileObjectId: z.string(),
+	contentType: z.string(),
+	url: z.string().min(1),
+	expiresInSeconds: z.number().int().positive(),
+})
+
+export const MeetingClientKycIdSchema = z.object({
+	clientName: z.string(),
+	governmentIdType: z.string().nullable(),
+	front: MeetingClientKycImageSchema.nullable(),
+	back: MeetingClientKycImageSchema.nullable(),
+})
+
+export type MeetingClientKycImage = z.infer<typeof MeetingClientKycImageSchema>
+export type MeetingClientKycId = z.infer<typeof MeetingClientKycIdSchema>

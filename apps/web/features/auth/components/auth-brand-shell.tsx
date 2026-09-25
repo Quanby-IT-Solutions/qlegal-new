@@ -18,15 +18,20 @@ const AUTH_HOME_HREF = "/" as Route
 const BRAND_CTAS = [
 	{ label: "Book a Demo", href: "/talk-to-sales" as Route },
 	{ label: "Talk to Sales", href: "/talk-to-sales" as Route },
-	{ label: "Get Quanby Legal", href: "/register" as Route },
+	{ label: "Get QLegal", href: "/register" as Route },
 ] as const
 
 interface AuthBrandShellProps {
 	children: React.ReactNode
 	footer?: React.ReactNode
 	desktopAlign?: "start" | "center"
-	/** Signup needs extra width for terms; sign-in stays compact. */
-	formWidth?: "narrow" | "wide"
+	/** Signup needs extra width for terms; compare is for account-type cards. */
+	formWidth?: "narrow" | "wide" | "compare"
+	/**
+	 * `card` — standard sign-in / sign-up dialog chrome.
+	 * `plain` — no dialog card (e.g. account-type chooser before auth).
+	 */
+	contentVariant?: "card" | "plain"
 	/** Warehouse operator sign-in uses Quanby Legal tokens. */
 	brand?: "quanby"
 }
@@ -147,12 +152,12 @@ function BrandPanelLogo({ brand }: { brand?: "quanby" }) {
 	return (
 		<Link
 			href={AUTH_HOME_HREF}
-			aria-label="Go to Quanby Legal home"
+			aria-label="Go to QLegal home"
 			className="w-fit rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
 		>
 			<Image
 				src="/qlegal_long.png"
-				alt="Quanby Legal"
+				alt="QLegal"
 				width={280}
 				height={72}
 				priority
@@ -197,6 +202,7 @@ export function AuthBrandShell({
 	footer,
 	desktopAlign = "center",
 	formWidth = "narrow",
+	contentVariant = "card",
 	brand,
 }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
@@ -298,7 +304,7 @@ export function AuthBrandShell({
 					animate={{ opacity: 1 }}
 					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.4, delay: 0.35 }}
 				>
-					&copy; {new Date().getFullYear()} Quanby Legal
+					&copy; {new Date().getFullYear()} QLegal
 				</motion.p>
 			</aside>
 
@@ -330,7 +336,7 @@ export function AuthBrandShell({
 					animate={{ opacity: 1, y: 0 }}
 					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.3, ease: "easeOut" }}
 				>
-					<Logo href={AUTH_HOME_HREF} text="Quanby Legal" size="sm" />
+					<Logo href={AUTH_HOME_HREF} text="QLegal" size="sm" />
 				</motion.div>
 
 				<div className="relative z-10 flex flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10 xl:px-14">
@@ -343,24 +349,16 @@ export function AuthBrandShell({
 						<motion.div
 							className={cn(
 								"mx-auto flex w-full flex-col gap-4",
-								formWidth === "wide" ? "max-w-xl lg:max-w-2xl" : "max-w-[28rem]"
+								formWidth === "compare"
+									? "max-w-5xl"
+									: formWidth === "wide"
+										? "max-w-xl lg:max-w-2xl"
+										: "max-w-[28rem]"
 							)}
 							variants={shouldReduceMotion ? undefined : formStaggerContainer}
 							{...motionProps}
 						>
-							<div className="auth-form-card border-border/70 bg-card ring-border/30 relative overflow-hidden rounded-2xl border p-5 shadow-lg ring-1 sm:p-6 lg:p-7 dark:border-white/12 dark:bg-[#2e2442] dark:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.55)] dark:ring-white/8">
-								<div
-									aria-hidden="true"
-									className="bg-primary/10 pointer-events-none absolute -top-20 -right-16 size-44 rounded-full blur-3xl dark:hidden"
-								/>
-								<div
-									aria-hidden="true"
-									className="pointer-events-none absolute -bottom-24 -left-10 size-40 rounded-full bg-fuchsia-500/10 blur-3xl dark:hidden"
-								/>
-								<div
-									aria-hidden="true"
-									className="via-primary/15 pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent to-transparent dark:via-white/10"
-								/>
+							{contentVariant === "plain" ? (
 								<div className="relative flex flex-col gap-4">
 									{React.Children.map(children, (child, index) => (
 										<motion.div
@@ -372,7 +370,33 @@ export function AuthBrandShell({
 										</motion.div>
 									))}
 								</div>
-							</div>
+							) : (
+								<div className="auth-form-card border-border/70 bg-card ring-border/30 relative overflow-hidden rounded-2xl border p-5 shadow-lg ring-1 sm:p-6 lg:p-7 dark:border-white/12 dark:bg-[#2e2442] dark:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.55)] dark:ring-white/8">
+									<div
+										aria-hidden="true"
+										className="bg-primary/10 pointer-events-none absolute -top-20 -right-16 size-44 rounded-full blur-3xl dark:hidden"
+									/>
+									<div
+										aria-hidden="true"
+										className="pointer-events-none absolute -bottom-24 -left-10 size-40 rounded-full bg-fuchsia-500/10 blur-3xl dark:hidden"
+									/>
+									<div
+										aria-hidden="true"
+										className="via-primary/15 pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent to-transparent dark:via-white/10"
+									/>
+									<div className="relative flex flex-col gap-4">
+										{React.Children.map(children, (child, index) => (
+											<motion.div
+												key={index}
+												variants={shouldReduceMotion ? undefined : fadeUpItem}
+												className="w-full"
+											>
+												{child}
+											</motion.div>
+										))}
+									</div>
+								</div>
+							)}
 
 							{footer ? (
 								<motion.div

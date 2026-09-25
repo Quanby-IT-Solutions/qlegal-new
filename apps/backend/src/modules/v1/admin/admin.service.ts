@@ -1,5 +1,6 @@
 import {
 	BadRequestException,
+	ConflictException,
 	ForbiddenException,
 	Inject,
 	Injectable,
@@ -27,8 +28,10 @@ import {
 
 import {
 	CHATBOT_FEATURED_QUESTION_LIMIT,
+	formatTicketCode,
 	labelForCancelReasonCode,
 	resolveCancelReasonCodeFromStored,
+	TicketCategoryMetadata,
 	type AdminApproveChatbotDocumentUploadInput,
 	type AdminApproveChatbotOcrUploadInput,
 	type AdminCancellationAnalytics,
@@ -36,25 +39,36 @@ import {
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
+	type AdminCreateIntegrationApiKeyInput,
+	type AdminCreateIntegrationApiKeyResult,
 	type AdminCreateSecretaryInput,
 	type AdminCreateSecretaryResult,
+	type AdminDoconchainParentOrgSyncResult,
 	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
+	type AdminIntegrationApiKey,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
+	type AdminListCtcRequestsInput,
+	type AdminListCtcRequestsResult,
 	type AdminListEnpPartnerApplicationsInput,
 	type AdminListPartnerOrdersInput,
 	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
+	type AdminListTicketsResult,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
 	type AdminListUsersInput,
 	type AdminListUsersResult,
 	type AdminPartnerOrder,
+	type AdminPreparedEnterpriseFormSummary,
+	type AdminRevealIntegrationApiKeyResult,
 	type AdminSalesLead,
 	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
 	type AdminTicket,
+	type AdminTicketAnalyticsInput,
+	type AdminTicketAnalyticsResult,
 	type AdminUpdateChatbotKnowledgeItemInput,
 	type AdminUser,
 	type AdminUserSummary,
@@ -62,6 +76,7 @@ import {
 	type ChatbotDocumentUpload,
 	type ChatbotKnowledgeItem,
 	type ChatbotOcrUpload,
+	type TicketCategory,
 } from "@repo/contracts"
 import {
 	accounts,
@@ -76,14 +91,18 @@ import {
 	clientTokenLedger,
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInvites,
+	enbAccessRequests,
 	enpPartnerApplications,
 	enpProfiles,
+	enterpriseApplications,
 	fileObjects,
 	hypervergeTransactions,
+	integrationApiKeys,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
 	salesLeads,
+	salesPreparedEnterpriseForms,
 	secretarySubOrgMemberships,
 	subOrgAdminInvites,
 	subOrgs,
@@ -112,6 +131,7 @@ import {
 	findCredentialForLiveOrg,
 	findLiveOrgForCreated,
 } from "@/modules/v1/admin/lib/doconchain-sub-org-identity"
+import { AuthProfileService } from "@/modules/v1/auth-profile/auth-profile.service"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {
@@ -125,6 +145,11 @@ import {
 import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-index.service"
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
+import {
+	generateIntegrationApiKeyPlaintext,
+	hashIntegrationApiKey,
+	integrationApiKeyPrefix,
+} from "@/modules/v1/external-api/lib/integration-api-key"
 import { firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
@@ -148,6 +173,66 @@ function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | n
 	const documentType = typeof o.documentType === "string" ? o.documentType : undefined
 	const reason = typeof o.reason === "string" ? o.reason : null
 	return { documentType, reason }
+}
+
+function parseTicketCode(value: string): { category: TicketCategory; id: number } | null {
+	const match = /^([A-Z]+)-(\d+)-TICKET$/i.exec(value)
+	if (!match) return null
+
+	const category = (
+		Object.entries(TicketCategoryMetadata) as Array<
+			[TicketCategory, (typeof TicketCategoryMetadata)[TicketCategory]]
+		>
+	).find(([, metadata]) => metadata.code === match[1]?.toUpperCase())?.[0]
+	const id = Number(match[2])
+
+	if (!category || !Number.isSafeInteger(id) || id < 1) return null
+	return { category, id }
+}
+
+function ticketCategoryFilter(category: TicketCategory): SQL {
+	if (category === "other") {
+		return or(eq(tickets.category, category), isNull(tickets.category))!
+	}
+	return eq(tickets.category, category)
+}
+
+function ticketStatusLabel(status: string): string {
+	const label = status.replaceAll("_", " ")
+	return `${label.slice(0, 1).toUpperCase()}${label.slice(1)}`
+}
+
+type TicketAnalyticsQueryRow = {
+	summary: unknown
+	timing: unknown
+	categoryBreakdown: unknown
+	statusBreakdown: unknown
+	trend: unknown
+}
+
+function ticketAnalyticsJson<T>(value: unknown, fallback: T): T {
+	if (typeof value === "string") {
+		try {
+			return JSON.parse(value) as T
+		} catch {
+			return fallback
+		}
+	}
+	return (value as T | null | undefined) ?? fallback
+}
+
+function ticketAnalyticsBounds(input: { from: string; to: string }) {
+	return {
+		from: input.from,
+		to: input.to,
+	}
+}
+
+function ticketAnalyticsCategoryFilter(category: TicketCategory): SQL {
+	if (category === "other") {
+		return sql`(t.category = ${category} OR t.category IS NULL)`
+	}
+	return sql`t.category = ${category}`
 }
 
 function slugify(name: string, id: string): string {
@@ -254,7 +339,8 @@ export class AdminService {
 		private readonly chatbotOpenai: ChatbotOpenAiClient,
 		private readonly lmsSync: LmsSyncService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
-		private readonly doconchainInvites: DoconchainInviteService
+		private readonly doconchainInvites: DoconchainInviteService,
+		private readonly authProfile: AuthProfileService
 	) {}
 
 	private async insertAudit(
@@ -1023,15 +1109,34 @@ export class AdminService {
 	}
 
 	private deriveAppRole(
-		platformRole: "none" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse",
+		platformRole:
+			| "none"
+			| "admin"
+			| "super_admin"
+			| "sub_org_admin"
+			| "secretary"
+			| "warehouse"
+			| "accounting"
+			| "sales",
 		hasEnp: boolean,
 		hasClient: boolean
-	): "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse" {
+	):
+		| "enp"
+		| "client"
+		| "admin"
+		| "super_admin"
+		| "sub_org_admin"
+		| "secretary"
+		| "warehouse"
+		| "accounting"
+		| "sales" {
 		if (platformRole === "super_admin") return "super_admin"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
 		if (platformRole === "secretary") return "secretary"
 		if (platformRole === "warehouse") return "warehouse"
+		if (platformRole === "accounting") return "accounting"
+		if (platformRole === "sales") return "sales"
 		if (hasEnp) return "enp"
 		if (hasClient) return "client"
 		return "client"
@@ -1258,6 +1363,10 @@ export class AdminService {
 			filters.push(and(eq(users.platformRole, "none"), sql`${enpProfiles.userId} is null`)!)
 		} else if (role) {
 			filters.push(eq(users.platformRole, role))
+		}
+
+		if (input.subOrgId) {
+			filters.push(eq(enpProfiles.subOrgId, input.subOrgId))
 		}
 
 		const search = input.search?.trim()
@@ -2229,8 +2338,12 @@ export class AdminService {
 	}
 
 	private toAdminTicket(row: typeof tickets.$inferSelect): AdminTicket {
+		const category = row.category ?? "other"
+
 		return {
 			id: row.id,
+			ticketCode: formatTicketCode(category, row.id),
+			category,
 			name: row.name,
 			email: row.email,
 			subject: row.subject,
@@ -2238,6 +2351,9 @@ export class AdminService {
 			concern: row.concern,
 			status: row.status,
 			authorId: row.authorId,
+			firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
+			firstViewedByUserId: row.firstViewedByUserId,
+			isUnread: row.firstViewedAt === null,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
 		}
@@ -2248,23 +2364,44 @@ export class AdminService {
 
 		if (input.status) {
 			filters.push(eq(tickets.status, input.status))
+		} else if (input.statusGroup === "active") {
+			filters.push(inArray(tickets.status, ["received", "in_progress"]))
+		} else if (input.statusGroup === "history") {
+			filters.push(inArray(tickets.status, ["resolved", "closed"]))
 		}
 
 		if (input.priority) {
 			filters.push(eq(tickets.priority, input.priority))
 		}
 
+		if (input.category) {
+			filters.push(ticketCategoryFilter(input.category))
+		}
+
+		if (input.readStatus === "unread") {
+			filters.push(isNull(tickets.firstViewedAt))
+		}
+
+		if (input.readStatus === "viewed") {
+			filters.push(sql`${tickets.firstViewedAt} is not null`)
+		}
+
 		const q = input.q?.trim()
 		if (q) {
 			const like = `%${q}%`
-			filters.push(
-				or(
-					ilike(tickets.name, like),
-					ilike(tickets.email, like),
-					ilike(tickets.subject, like),
-					ilike(tickets.concern, like)
-				)!
-			)
+			const ticketCode = parseTicketCode(q)
+			const searchFilters: SQL[] = [
+				ilike(tickets.name, like),
+				ilike(tickets.email, like),
+				ilike(tickets.subject, like),
+				ilike(tickets.concern, like),
+			]
+			if (ticketCode) {
+				searchFilters.push(
+					and(ticketCategoryFilter(ticketCode.category), eq(tickets.id, ticketCode.id))!
+				)
+			}
+			filters.push(or(...searchFilters)!)
 		}
 
 		const where = filters.length > 0 ? and(...filters) : undefined
@@ -2277,10 +2414,151 @@ export class AdminService {
 			.orderBy(desc(tickets.createdAt))
 			.limit(input.limit)
 			.offset(input.offset)
+		const statusRows = await db
+			.select({ status: tickets.status, n: count() })
+			.from(tickets)
+			.groupBy(tickets.status)
+
+		const statusCounts: AdminListTicketsResult["statusCounts"] = {
+			received: 0,
+			inProgress: 0,
+			resolved: 0,
+			closed: 0,
+		}
+		for (const row of Array.isArray(statusRows) ? statusRows : []) {
+			if (row.status === "received") statusCounts.received = Number(row.n)
+			if (row.status === "in_progress") statusCounts.inProgress = Number(row.n)
+			if (row.status === "resolved") statusCounts.resolved = Number(row.n)
+			if (row.status === "closed") statusCounts.closed = Number(row.n)
+		}
 
 		return {
 			items: rows.map(row => this.toAdminTicket(row)),
 			total: Number(countRow?.n ?? 0),
+			statusCounts: {
+				received: statusCounts.received,
+				inProgress: statusCounts.inProgress,
+				resolved: statusCounts.resolved,
+				closed: statusCounts.closed,
+			},
+		}
+	}
+
+	async ticketAnalytics(input: AdminTicketAnalyticsInput): Promise<AdminTicketAnalyticsResult> {
+		const { from, to } = ticketAnalyticsBounds(input)
+		const filters: SQL[] = [
+			sql`t.author_id is not null`,
+			sql`t.created_at >= ${from}::date`,
+			sql`t.created_at < (${to}::date + interval '1 day')`,
+		]
+		if (input.status) filters.push(sql`t.status = ${input.status}`)
+		if (input.category) filters.push(ticketAnalyticsCategoryFilter(input.category))
+		const resolutionFilters: SQL[] = [sql`t.author_id is not null`]
+		if (input.status) resolutionFilters.push(sql`t.status = ${input.status}`)
+		if (input.category) resolutionFilters.push(ticketAnalyticsCategoryFilter(input.category))
+
+		const result = await db.execute(sql`
+			WITH filtered_tickets AS (
+				SELECT t.id, t.category, t.status, t.first_viewed_at, t.created_at
+				FROM tickets AS t
+				WHERE ${sql.join(filters, sql` AND `)}
+			), first_responses AS (
+				SELECT message.ticket_id, MIN(message.created_at) AS responded_at
+				FROM dm_messages AS message
+				INNER JOIN users AS sender ON sender.id = message.sender_user_id
+				INNER JOIN filtered_tickets AS ticket ON ticket.id = message.ticket_id
+				WHERE sender.platform_role = 'super_admin'
+				GROUP BY message.ticket_id
+			), cohort_first_resolutions AS (
+				SELECT ticket.id AS ticket_id, MIN(audit.occurred_at) AS resolved_at
+				FROM filtered_tickets AS ticket
+				INNER JOIN audit_events AS audit
+					ON audit.target_table = 'tickets'
+					AND audit.target_id = ticket.id::text
+					AND audit.event_type = 'admin_ticket_status_updated'
+					AND audit.payload->>'to' IN ('resolved', 'closed')
+				GROUP BY ticket.id
+			), resolution_eligible_tickets AS (
+				SELECT t.id
+				FROM tickets AS t
+				WHERE ${sql.join(resolutionFilters, sql` AND `)}
+			), first_resolutions AS (
+				SELECT ticket.id AS ticket_id, MIN(audit.occurred_at) AS resolved_at
+				FROM resolution_eligible_tickets AS ticket
+				INNER JOIN audit_events AS audit
+					ON audit.target_table = 'tickets'
+					AND audit.target_id = ticket.id::text
+					AND audit.event_type = 'admin_ticket_status_updated'
+					AND audit.payload->>'to' IN ('resolved', 'closed')
+				GROUP BY ticket.id
+			), days AS (
+				SELECT generate_series(${from}::date, ${to}::date, interval '1 day')::date AS day
+			)
+			SELECT
+				(SELECT json_build_object(
+					'submitted', count(*)::int,
+					'unread', count(*) FILTER (WHERE first_viewed_at IS NULL)::int,
+					'open', count(*) FILTER (WHERE status = 'received')::int,
+					'inProgress', count(*) FILTER (WHERE status = 'in_progress')::int,
+					'resolved', count(*) FILTER (WHERE status = 'resolved')::int,
+					'closed', count(*) FILTER (WHERE status = 'closed')::int
+				) FROM filtered_tickets) AS summary,
+				(SELECT json_build_object(
+					'responseRate', COALESCE(
+						100.0 * count(response.ticket_id) FILTER (WHERE response.responded_at >= ticket.created_at)
+						/ NULLIF(count(ticket.id), 0),
+						0
+					),
+					'averageFirstResponseMinutes', AVG(EXTRACT(EPOCH FROM (response.responded_at - ticket.created_at)) / 60.0)
+						FILTER (WHERE response.responded_at >= ticket.created_at),
+					'averageResolutionMinutes', AVG(EXTRACT(EPOCH FROM (resolution.resolved_at - ticket.created_at)) / 60.0)
+						FILTER (WHERE resolution.resolved_at >= ticket.created_at)
+				) FROM filtered_tickets AS ticket
+					LEFT JOIN first_responses AS response ON response.ticket_id = ticket.id
+					LEFT JOIN cohort_first_resolutions AS resolution ON resolution.ticket_id = ticket.id
+				) AS timing,
+				(SELECT COALESCE(json_agg(json_build_object('key', category, 'count', count) ORDER BY count DESC, category), '[]'::json)
+					FROM (SELECT COALESCE(category, 'other') AS category, count(*)::int AS count FROM filtered_tickets GROUP BY COALESCE(category, 'other')) AS category_counts
+				) AS "categoryBreakdown",
+				(SELECT COALESCE(json_agg(json_build_object('key', status, 'count', count) ORDER BY count DESC, status), '[]'::json)
+					FROM (SELECT status, count(*)::int AS count FROM filtered_tickets GROUP BY status) AS status_counts
+				) AS "statusBreakdown",
+				(SELECT COALESCE(json_agg(json_build_object(
+					'date', to_char(days.day, 'YYYY-MM-DD'),
+					'submitted', COALESCE(submissions.count, 0)::int,
+					'resolved', COALESCE(resolutions.count, 0)::int
+				) ORDER BY days.day), '[]'::json)
+					FROM days
+					LEFT JOIN (SELECT created_at::date AS day, count(*)::int AS count FROM filtered_tickets GROUP BY created_at::date) AS submissions ON submissions.day = days.day
+					LEFT JOIN (
+						SELECT resolved_at::date AS day, count(*)::int AS count
+						FROM first_resolutions
+						WHERE resolved_at >= ${from}::date
+							AND resolved_at < (${to}::date + interval '1 day')
+						GROUP BY resolved_at::date
+					) AS resolutions ON resolutions.day = days.day
+				) AS trend
+		`)
+		const row = (result as unknown as { rows: TicketAnalyticsQueryRow[] }).rows[0]
+
+		return {
+			range: { from: input.from, to: input.to },
+			totals: ticketAnalyticsJson(row?.summary, {
+				submitted: 0,
+				unread: 0,
+				open: 0,
+				inProgress: 0,
+				resolved: 0,
+				closed: 0,
+			}),
+			timing: ticketAnalyticsJson(row?.timing, {
+				responseRate: 0,
+				averageFirstResponseMinutes: null,
+				averageResolutionMinutes: null,
+			}),
+			categoryBreakdown: ticketAnalyticsJson(row?.categoryBreakdown, []),
+			statusBreakdown: ticketAnalyticsJson(row?.statusBreakdown, []),
+			trend: ticketAnalyticsJson(row?.trend, []),
 		}
 	}
 
@@ -2293,31 +2571,133 @@ export class AdminService {
 		return this.toAdminTicket(row)
 	}
 
+	async listTicketAudits(id: number) {
+		const rows = await db
+			.select()
+			.from(auditEvents)
+			.where(
+				and(
+					inArray(auditEvents.eventType, ["admin_ticket_status_updated", "admin_ticket_viewed"]),
+					eq(auditEvents.targetTable, "tickets"),
+					eq(auditEvents.targetId, String(id))
+				)
+			)
+			.orderBy(desc(auditEvents.occurredAt))
+
+		return rows.map(r => ({
+			id: r.id,
+			actorUserId: r.actorUserId,
+			eventType: r.eventType,
+			targetTable: r.targetTable,
+			targetId: r.targetId,
+			occurredAt: r.occurredAt.toISOString(),
+			payload: (r.payload as Record<string, unknown> | null) ?? null,
+		}))
+	}
+
+	async markTicketViewed(id: number, actorUserId: string): Promise<AdminTicket> {
+		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
+		if (!existing) throw new NotFoundException(`Ticket ${id} not found`)
+
+		if (existing.firstViewedAt) {
+			return this.toAdminTicket(existing)
+		}
+
+		const updated = await db.transaction(async tx => {
+			const [updated] = await tx
+				.update(tickets)
+				.set({
+					firstViewedAt: new Date(),
+					firstViewedByUserId: actorUserId,
+					updatedAt: new Date(),
+				})
+				.where(and(eq(tickets.id, id), isNull(tickets.firstViewedAt)))
+				.returning()
+
+			if (updated) {
+				await tx.insert(auditEvents).values({
+					actorUserId,
+					subOrgId: null,
+					eventType: "admin_ticket_viewed",
+					targetTable: "tickets",
+					targetId: String(id),
+					payload: { firstView: true },
+				})
+			}
+
+			return updated
+		})
+
+		if (updated) {
+			return this.toAdminTicket(updated)
+		}
+
+		const [current] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
+		if (!current) throw new NotFoundException(`Ticket ${id} not found`)
+
+		return this.toAdminTicket(current)
+	}
+
 	async updateTicketStatus(id: number, status: AdminTicket["status"], actorUserId: string) {
 		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
 		if (!existing) {
 			throw new NotFoundException(`Ticket ${id} not found`)
 		}
-
-		const [updated] = await db
-			.update(tickets)
-			.set({ status, updatedAt: new Date() })
-			.where(eq(tickets.id, id))
-			.returning()
-
-		if (!updated) {
-			throw new NotFoundException(`Ticket ${id} not found`)
+		if (existing.status === status) {
+			return this.toAdminTicket(existing)
 		}
 
-		await this.insertAudit(actorUserId, "admin_ticket_status_updated", "tickets", String(id), {
-			from: existing.status,
-			to: status,
+		const updated = await db.transaction(async tx => {
+			const [updated] = await tx
+				.update(tickets)
+				.set({ status, updatedAt: new Date() })
+				.where(and(eq(tickets.id, id), eq(tickets.status, existing.status)))
+				.returning()
+
+			if (!updated) {
+				throw new ConflictException(`Ticket ${id} status changed before update`)
+			}
+
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId: null,
+				eventType: "admin_ticket_status_updated",
+				targetTable: "tickets",
+				targetId: String(id),
+				payload: { from: existing.status, to: status },
+			})
+
+			return updated
 		})
+
+		if (updated.authorId) {
+			const category = updated.category ?? "other"
+			const ticketCode = formatTicketCode(category, updated.id)
+			try {
+				await this.email.sendTransactional(updated.email, "ticket_status_updated", {
+					ticketId: String(updated.id),
+					ticketCode,
+					subject: updated.subject,
+					category: TicketCategoryMetadata[category].label,
+					previousStatus: ticketStatusLabel(existing.status),
+					newStatus: ticketStatusLabel(updated.status),
+				})
+			} catch (err) {
+				this.log.warn(
+					`Failed to send ticket status email for ticket ${updated.id} (${ticketCode}): ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			}
+		}
 
 		return this.toAdminTicket(updated)
 	}
 
-	private toAdminSalesLead(row: typeof salesLeads.$inferSelect): AdminSalesLead {
+	private toAdminSalesLead(
+		row: typeof salesLeads.$inferSelect,
+		enterpriseApplicationId: string | null = null
+	): AdminSalesLead {
 		return {
 			id: row.id,
 			firstName: row.firstName,
@@ -2329,8 +2709,50 @@ export class AdminService {
 			helpTopic: row.helpTopic,
 			helpDetails: row.helpDetails,
 			status: row.status,
+			enterpriseApplicationId,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	private preparedEnterpriseStatus(
+		status: typeof salesPreparedEnterpriseForms.$inferSelect.status
+	): AdminPreparedEnterpriseFormSummary["status"] {
+		if (status === "submitted") return "submitted"
+		if (status === "sent") return "link_generated"
+		return "prepared"
+	}
+
+	private preparedEnterpriseValue(
+		values: Record<string, unknown>,
+		key: string,
+		fallback = ""
+	): string {
+		const value = values[key]
+		return typeof value === "string" && value.trim() ? value.trim() : fallback
+	}
+
+	private toAdminPreparedEnterpriseFormSummary(
+		form: typeof salesPreparedEnterpriseForms.$inferSelect
+	): AdminPreparedEnterpriseFormSummary {
+		const values = form.valuesJson
+
+		return {
+			id: form.id,
+			salesLeadId: form.salesLeadId,
+			conversationId: form.conversationId,
+			status: this.preparedEnterpriseStatus(form.status),
+			companyName: this.preparedEnterpriseValue(
+				values,
+				"registeredCorporateName",
+				"Unnamed enterprise form"
+			),
+			signatoryName: this.preparedEnterpriseValue(values, "signatoryFullName", "Signatory not set"),
+			email: this.preparedEnterpriseValue(values, "signatoryEmail") || null,
+			submittedApplicationId: form.submittedApplicationId,
+			createdAt: form.createdAt.toISOString(),
+			updatedAt: form.updatedAt.toISOString(),
+			submittedAt: form.submittedAt?.toISOString() ?? null,
 		}
 	}
 
@@ -2363,8 +2785,7 @@ export class AdminService {
 
 		const where = filters.length > 0 ? and(...filters) : undefined
 
-		const [countRow] = await db.select({ n: count() }).from(salesLeads).where(where)
-		const rows = await db
+		const leadRows = await db
 			.select()
 			.from(salesLeads)
 			.where(where)
@@ -2372,9 +2793,31 @@ export class AdminService {
 			.limit(input.limit)
 			.offset(input.offset)
 
+		const [countRow] = await db.select({ n: count() }).from(salesLeads).where(where)
+
+		const shouldIncludePreparedForms =
+			input.offset === 0 && !input.status && (!input.helpTopic || input.helpTopic === "enterprise")
+		const preparedFormRows = shouldIncludePreparedForms
+			? await db
+					.select()
+					.from(salesPreparedEnterpriseForms)
+					.orderBy(desc(salesPreparedEnterpriseForms.updatedAt))
+					.limit(50)
+			: []
+		const preparedEnterpriseForms = preparedFormRows
+			.map(form => this.toAdminPreparedEnterpriseFormSummary(form))
+			.filter(form => {
+				if (!q) return true
+				const haystack = [form.companyName, form.signatoryName, form.email ?? ""]
+					.join(" ")
+					.toLowerCase()
+				return haystack.includes(q.toLowerCase())
+			})
+
 		return {
-			items: rows.map(row => this.toAdminSalesLead(row)),
-			total: Number(countRow?.n ?? 0),
+			items: leadRows.map(row => this.toAdminSalesLead(row)),
+			preparedEnterpriseForms,
+			total: Number(countRow?.n ?? 0) + preparedEnterpriseForms.length,
 		}
 	}
 
@@ -2384,7 +2827,13 @@ export class AdminService {
 			throw new NotFoundException(`Sales lead ${id} not found`)
 		}
 
-		return this.toAdminSalesLead(row)
+		const [application] = await db
+			.select({ id: enterpriseApplications.id })
+			.from(enterpriseApplications)
+			.where(eq(enterpriseApplications.salesLeadId, id))
+			.limit(1)
+
+		return this.toAdminSalesLead(row, application?.id ?? null)
 	}
 
 	async updateSalesLeadStatus(id: number, status: AdminSalesLead["status"], actorUserId: string) {
@@ -2535,7 +2984,8 @@ export class AdminService {
 	}
 
 	private toAdminEnpPartnerApplication(
-		row: typeof enpPartnerApplications.$inferSelect
+		row: typeof enpPartnerApplications.$inferSelect,
+		subOrg?: { name: string } | null
 	): AdminEnpPartnerApplication {
 		return {
 			id: row.id,
@@ -2561,6 +3011,8 @@ export class AdminService {
 			affiliatedWithEnf: row.affiliatedWithEnf,
 			enfName: row.enfName,
 			enfAccreditation: row.enfAccreditation,
+			subOrgId: row.subOrgId ?? null,
+			subOrgName: subOrg?.name ?? null,
 			hasElectronicSeal: row.hasElectronicSeal,
 			serviceCoverage: row.serviceCoverageJson,
 			availability: row.availabilityJson,
@@ -2587,6 +3039,10 @@ export class AdminService {
 			filters.push(eq(enpPartnerApplications.status, input.status))
 		}
 
+		if (input.subOrgId) {
+			filters.push(eq(enpPartnerApplications.subOrgId, input.subOrgId))
+		}
+
 		const q = input.q?.trim()
 		if (q) {
 			const like = `%${q}%`
@@ -2607,30 +3063,46 @@ export class AdminService {
 
 		const [countRow] = await db.select({ n: count() }).from(enpPartnerApplications).where(where)
 		const rows = await db
-			.select()
+			.select({
+				application: enpPartnerApplications,
+				subOrgName: subOrgs.name,
+			})
 			.from(enpPartnerApplications)
+			.leftJoin(subOrgs, eq(enpPartnerApplications.subOrgId, subOrgs.id))
 			.where(where)
 			.orderBy(desc(enpPartnerApplications.createdAt))
 			.limit(input.limit)
 			.offset(input.offset)
 
 		return {
-			items: rows.map(row => this.toAdminEnpPartnerApplication(row)),
+			items: rows.map(row =>
+				this.toAdminEnpPartnerApplication(
+					row.application,
+					row.subOrgName ? { name: row.subOrgName } : null
+				)
+			),
 			total: Number(countRow?.n ?? 0),
 		}
 	}
 
 	async getEnpPartnerApplication(id: number) {
 		const [row] = await db
-			.select()
+			.select({
+				application: enpPartnerApplications,
+				subOrgName: subOrgs.name,
+			})
 			.from(enpPartnerApplications)
+			.leftJoin(subOrgs, eq(enpPartnerApplications.subOrgId, subOrgs.id))
 			.where(eq(enpPartnerApplications.id, id))
 			.limit(1)
 		if (!row) {
 			throw new NotFoundException(`ENP partner application ${id} not found`)
 		}
 
-		return this.toAdminEnpPartnerApplication(row)
+		return this.toAdminEnpPartnerApplication(
+			row.application,
+			row.subOrgName ? { name: row.subOrgName } : null
+		)
 	}
 
 	async updateEnpPartnerApplicationStatus(
@@ -2668,7 +3140,7 @@ export class AdminService {
 			}
 		)
 
-		return this.toAdminEnpPartnerApplication(updated)
+		return this.getEnpPartnerApplication(id)
 	}
 
 	async listSubOrgs(ctx?: QlegalSessionContext | null) {
@@ -2688,6 +3160,86 @@ export class AdminService {
 
 	async getDoconchainParentOrg() {
 		return this.dc.fetchParentOrganizationOverview()
+	}
+
+	async syncDoconchainParentOrgMembers(
+		input: {
+			emails?: string[]
+			syncAllNonDeleted?: boolean
+			limit?: number
+		},
+		actorUserId: string
+	): Promise<AdminDoconchainParentOrgSyncResult> {
+		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? null
+		if (!organizationId || !this.dc.isConfigured()) {
+			throw new BadRequestException(
+				"DocOnChain parent org is not configured on this backend (DOCONCHAIN_ORGANIZATION_ID)"
+			)
+		}
+		if (!doconchainOrgEmailFallback()?.trim()) {
+			throw new BadRequestException(
+				"DOCONCHAIN_ORG_EMAIL or DOCONCHAIN_EMAIL is required for parent-org auto-join"
+			)
+		}
+
+		const limit = Math.min(Math.max(input.limit ?? 100, 1), 200)
+		let targets: { email: string; name: string | null }[] = []
+
+		if (input.emails?.length) {
+			const normalized = [
+				...new Set(input.emails.map(email => email.trim().toLowerCase()).filter(Boolean)),
+			].slice(0, limit)
+			if (normalized.length === 0) {
+				throw new BadRequestException("At least one valid email is required")
+			}
+			const rows = await db
+				.select({ email: users.email, name: users.name })
+				.from(users)
+				.where(and(inArray(sql`lower(${users.email})`, normalized), isNull(users.deletedAt)))
+			const found = new Map(rows.map(row => [row.email.trim().toLowerCase(), row]))
+			targets = normalized.map(email => {
+				const row = found.get(email)
+				return row ?? { email, name: null }
+			})
+		} else if (input.syncAllNonDeleted) {
+			targets = await db
+				.select({ email: users.email, name: users.name })
+				.from(users)
+				.where(isNull(users.deletedAt))
+				.orderBy(desc(users.createdAt))
+				.limit(limit)
+		} else {
+			throw new BadRequestException("Provide emails or set syncAllNonDeleted")
+		}
+
+		const results = []
+		for (const target of targets) {
+			results.push(
+				await this.authProfile.syncDoconchainParentOrgMembershipForUser(
+					{ email: target.email, name: target.name ?? target.email },
+					{ bypassCooldown: true }
+				)
+			)
+		}
+
+		const joined = results.filter(r => r.status === "joined").length
+		const already = results.filter(r => r.status === "already_member").length
+		const failed = results.filter(r => r.status === "failed").length
+
+		await this.insertAudit(actorUserId, "admin_doconchain_parent_org_sync", "users", null, {
+			organizationId,
+			requested: targets.length,
+			joined,
+			alreadyMember: already,
+			failed,
+			syncAllNonDeleted: Boolean(input.syncAllNonDeleted),
+			failedSample: results
+				.filter(r => r.status === "failed")
+				.slice(0, 20)
+				.map(r => ({ email: r.email, message: r.message })),
+		})
+
+		return { organizationId, results }
 	}
 
 	async listDoconchainSubOrgs(ctx?: QlegalSessionContext | null) {
@@ -2722,13 +3274,84 @@ export class AdminService {
 				}`
 			)
 		}
-		return scopedOrgs.map(org =>
+		const mapped = scopedOrgs.map(org =>
 			this.toAdminDoconchainSubOrg(
 				org,
 				credentialsByOrgKey.get(org.uuid) ?? credentialsByOrgKey.get(org.id) ?? null,
 				adminsByUuid.get(org.uuid) ?? adminsByUuid.get(org.id) ?? null
 			)
 		)
+		try {
+			return await this.enrichDoconchainSubOrgsWithOnboardingVolume(mapped)
+		} catch (err) {
+			this.log.warn(
+				`Failed to load DocOnChain sub-org onboarding volume while listing sub-orgs: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			return mapped
+		}
+	}
+
+	private async enrichDoconchainSubOrgsWithOnboardingVolume(orgs: AdminDoconchainSubOrg[]) {
+		if (orgs.length === 0) return orgs
+
+		const keys = Array.from(new Set(orgs.flatMap(org => [org.uuid, org.id]).filter(Boolean)))
+		const inviteLinks = await db
+			.select({
+				uuid: doconchainSubOrgInvites.subOrganizationUuid,
+				orgId: doconchainSubOrgInvites.doconchainOrganizationId,
+				qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId,
+			})
+			.from(doconchainSubOrgInvites)
+			.where(
+				or(
+					inArray(doconchainSubOrgInvites.subOrganizationUuid, keys),
+					inArray(doconchainSubOrgInvites.doconchainOrganizationId, keys)
+				)
+			)
+
+		const qlegalByKey = new Map<string, string>()
+		for (const link of inviteLinks) {
+			if (!link.qlegalSubOrgId) continue
+			qlegalByKey.set(link.uuid, link.qlegalSubOrgId)
+			if (link.orgId) qlegalByKey.set(link.orgId, link.qlegalSubOrgId)
+		}
+
+		const subOrgIds = Array.from(
+			new Set(inviteLinks.map(link => link.qlegalSubOrgId).filter(Boolean))
+		)
+		const enpCounts = subOrgIds.length
+			? await db
+					.select({ subOrgId: enpProfiles.subOrgId, n: count() })
+					.from(enpProfiles)
+					.where(inArray(enpProfiles.subOrgId, subOrgIds as string[]))
+					.groupBy(enpProfiles.subOrgId)
+			: []
+		const appCounts = subOrgIds.length
+			? await db
+					.select({ subOrgId: enpPartnerApplications.subOrgId, n: count() })
+					.from(enpPartnerApplications)
+					.where(inArray(enpPartnerApplications.subOrgId, subOrgIds as string[]))
+					.groupBy(enpPartnerApplications.subOrgId)
+			: []
+
+		const enpBySubOrg = new Map(
+			enpCounts.filter(r => r.subOrgId).map(r => [r.subOrgId as string, Number(r.n)])
+		)
+		const appBySubOrg = new Map(
+			appCounts.filter(r => r.subOrgId).map(r => [r.subOrgId as string, Number(r.n)])
+		)
+
+		return orgs.map(org => {
+			const qlegalSubOrgId = qlegalByKey.get(org.uuid) ?? qlegalByKey.get(org.id) ?? null
+			return {
+				...org,
+				qlegalSubOrgId,
+				enpSignupCount: qlegalSubOrgId ? (enpBySubOrg.get(qlegalSubOrgId) ?? 0) : 0,
+				enpPartnerApplicationCount: qlegalSubOrgId ? (appBySubOrg.get(qlegalSubOrgId) ?? 0) : 0,
+			}
+		})
 	}
 
 	private async filterDoconchainOrgsForTenant(
@@ -2767,14 +3390,32 @@ export class AdminService {
 		}
 
 		const [existingUser] = await db
-			.select({ id: users.id })
+			.select({ id: users.id, platformRole: users.platformRole, deletedAt: users.deletedAt })
 			.from(users)
 			.where(sql`lower(${users.email}) = ${adminEmail}`)
 			.limit(1)
-		if (existingUser) {
+		if (existingUser && existingUser.platformRole !== "sub_org_admin") {
 			throw new BadRequestException(
 				"A user with this email already exists. Choose a unique work email for the sub-org admin."
 			)
+		}
+		if (existingUser) {
+			const [activeOwnedFirm] = await db
+				.select({ id: subOrgs.id })
+				.from(subOrgs)
+				.where(
+					and(
+						eq(subOrgs.ownerId, existingUser.id),
+						eq(subOrgs.kind, "firm"),
+						isNull(subOrgs.deletedAt)
+					)
+				)
+				.limit(1)
+			if (activeOwnedFirm) {
+				throw new BadRequestException(
+					"A user with this email already exists. Choose a unique work email for the sub-org admin."
+				)
+			}
 		}
 		if (!env.DATA_ENCRYPTION_KEY?.trim()) {
 			throw new BadRequestException(
@@ -2820,22 +3461,35 @@ export class AdminService {
 		const { token, tokenHash } = newSubOrgAdminInviteToken()
 		const now = new Date()
 		const expiresAt = new Date(now.getTime() + SUB_ORG_ADMIN_INVITE_TTL_MS)
-		const adminUserId = randomUUID()
+		const adminUserId = existingUser?.id ?? randomUUID()
 		const dcInviteToken = randomBytes(24).toString("base64url")
 		const subOrganizationUuid = created.uuid?.trim() || created.id?.trim()
 		const doconchainOrganizationId =
 			pickNumericDoconchainId(created.id, created.uuid) || created.id?.trim() || subOrganizationUuid
 
 		const provisioned = await db.transaction(async tx => {
-			await tx.insert(users).values({
-				id: adminUserId,
-				name: adminName,
-				email: adminEmail,
-				emailVerified: true,
-				platformRole: "sub_org_admin",
-				createdAt: now,
-				updatedAt: now,
-			})
+			if (existingUser) {
+				await tx
+					.update(users)
+					.set({
+						name: adminName,
+						emailVerified: true,
+						platformRole: "sub_org_admin",
+						deletedAt: null,
+						updatedAt: now,
+					})
+					.where(eq(users.id, adminUserId))
+			} else {
+				await tx.insert(users).values({
+					id: adminUserId,
+					name: adminName,
+					email: adminEmail,
+					emailVerified: true,
+					platformRole: "sub_org_admin",
+					createdAt: now,
+					updatedAt: now,
+				})
+			}
 
 			const [firm] = await tx
 				.insert(subOrgs)
@@ -2887,15 +3541,35 @@ export class AdminService {
 				})
 			}
 
-			await tx.insert(subOrgAdminInvites).values({
-				userId: adminUserId,
-				subOrgId: firm.id,
-				email: adminEmail,
-				tokenHash,
-				expiresAt,
-				createdAt: now,
-				updatedAt: now,
-			})
+			const [existingAdminInvite] = await tx
+				.select()
+				.from(subOrgAdminInvites)
+				.where(eq(subOrgAdminInvites.userId, adminUserId))
+				.limit(1)
+
+			if (existingAdminInvite) {
+				await tx
+					.update(subOrgAdminInvites)
+					.set({
+						subOrgId: firm.id,
+						email: adminEmail,
+						tokenHash,
+						expiresAt,
+						acceptedAt: null,
+						updatedAt: now,
+					})
+					.where(eq(subOrgAdminInvites.id, existingAdminInvite.id))
+			} else {
+				await tx.insert(subOrgAdminInvites).values({
+					userId: adminUserId,
+					subOrgId: firm.id,
+					email: adminEmail,
+					tokenHash,
+					expiresAt,
+					createdAt: now,
+					updatedAt: now,
+				})
+			}
 
 			return { qlegalSubOrgId: firm.id }
 		})
@@ -3038,6 +3712,7 @@ export class AdminService {
 				token: existing.token,
 				inviteUrl: `${publicAppUrl()}/join/dc/${existing.token}`,
 				createdAt: existing.createdAt.toISOString(),
+				qlegalSubOrgId,
 			}
 		}
 
@@ -3078,6 +3753,7 @@ export class AdminService {
 				token: row.token,
 				inviteUrl: `${publicAppUrl()}/join/dc/${row.token}`,
 				createdAt: row.createdAt.toISOString(),
+				qlegalSubOrgId: row.qlegalSubOrgId,
 			}
 		}
 
@@ -3109,6 +3785,7 @@ export class AdminService {
 			token: row.token,
 			inviteUrl: `${publicAppUrl()}/join/dc/${row.token}`,
 			createdAt: row.createdAt.toISOString(),
+			qlegalSubOrgId: row.qlegalSubOrgId,
 		}
 	}
 
@@ -3211,7 +3888,11 @@ export class AdminService {
 
 	async deleteDoconchainSubOrg(subOrganizationUuid: string, actorUserId: string) {
 		const uuid = subOrganizationUuid.trim()
+		const qlegalSubOrgId = await this.returnDoconchainSubOrgMembersToParent(uuid)
 		const result = await this.dc.deleteSubOrganization(uuid)
+		if (qlegalSubOrgId) {
+			await this.retireQlegalSubOrgAccounts(qlegalSubOrgId)
+		}
 		await db
 			.delete(doconchainSubOrgCredentials)
 			.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, uuid))
@@ -3226,6 +3907,80 @@ export class AdminService {
 			{ uuid, message: result.message }
 		)
 		return { ok: true as const, message: result.message }
+	}
+
+	private async qlegalSubOrgIdForDoconchainUuid(
+		subOrganizationUuid: string
+	): Promise<string | null> {
+		const [invite] = await db
+			.select({ qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId })
+			.from(doconchainSubOrgInvites)
+			.where(eq(doconchainSubOrgInvites.subOrganizationUuid, subOrganizationUuid.trim()))
+			.limit(1)
+		return invite?.qlegalSubOrgId ?? null
+	}
+
+	private async returnDoconchainSubOrgMembersToParent(
+		subOrganizationUuid: string
+	): Promise<string | null> {
+		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		if (!parentOrganizationId) {
+			throw new Error("DOCONCHAIN_ORGANIZATION_ID is required to return members to the parent org")
+		}
+		const uuid = subOrganizationUuid.trim()
+		const members = await this.dc.fetchSubOrganizationMembers(uuid)
+		const qlegalSubOrgId = await this.qlegalSubOrgIdForDoconchainUuid(uuid)
+		const parentOrgEmail = doconchainOrgEmailFallback()?.trim().toLowerCase() ?? ""
+
+		for (const member of members) {
+			const role = (member.role ?? "").trim().toLowerCase()
+			const email = member.email.trim().toLowerCase()
+			if (role === "owner") continue
+			if (parentOrgEmail && email === parentOrgEmail) continue
+			if (!member.id) {
+				throw new Error(
+					`Cannot remove DocOnChain sub-org member ${email || member.name}: missing member id`
+				)
+			}
+			await this.dc.moveOrganizationMember({
+				memberId: member.id,
+				organizationId: parentOrganizationId,
+				role: "Member",
+			})
+			if (qlegalSubOrgId && email) {
+				await this.doconchainInvites.detachExistingEnpByEmail(email, qlegalSubOrgId)
+			}
+		}
+		return qlegalSubOrgId
+	}
+
+	private async retireQlegalSubOrgAccounts(qlegalSubOrgId: string): Promise<void> {
+		const [firm] = await db
+			.select({ ownerId: subOrgs.ownerId })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, qlegalSubOrgId))
+			.limit(1)
+		const secretaryRows = await db
+			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
+			.from(secretarySubOrgMemberships)
+			.innerJoin(users, eq(users.id, secretarySubOrgMemberships.secretaryUserId))
+			.where(
+				and(
+					eq(secretarySubOrgMemberships.subOrgId, qlegalSubOrgId),
+					eq(users.platformRole, "secretary")
+				)
+			)
+		const userIds = new Set<string>()
+		if (firm?.ownerId) userIds.add(firm.ownerId)
+		for (const row of secretaryRows) userIds.add(row.secretaryUserId)
+		for (const userId of userIds) {
+			await softDeleteUserById(userId)
+		}
+		const now = new Date()
+		await db
+			.update(subOrgs)
+			.set({ deletedAt: now, updatedAt: now })
+			.where(eq(subOrgs.id, qlegalSubOrgId))
 	}
 
 	async listDoconchainSubOrgMembers(
@@ -3659,6 +4414,127 @@ export class AdminService {
 			})
 		}
 		return out.sort((a, b) => b.totalActs - a.totalActs)
+	}
+
+	async listCtcRequests(input: AdminListCtcRequestsInput): Promise<AdminListCtcRequestsResult> {
+		const filters: SQL[] = [eq(enbAccessRequests.certifiedTrueCopy, true)]
+		if (input.outcome) {
+			filters.push(eq(enbAccessRequests.outcome, input.outcome))
+		}
+		const where = and(...filters)
+
+		const [totalRow, rows] = await Promise.all([
+			db.select({ n: count() }).from(enbAccessRequests).where(where),
+			db
+				.select({
+					id: enbAccessRequests.id,
+					enpUserId: enbAccessRequests.enpUserId,
+					requesterUserId: enbAccessRequests.requesterUserId,
+					requesterName: enbAccessRequests.requesterName,
+					registryActId: enbAccessRequests.registryActId,
+					bookNo: enbAccessRequests.bookNo,
+					appointmentId: enbAccessRequests.appointmentId,
+					requestType: enbAccessRequests.requestType,
+					lawfulPurpose: enbAccessRequests.lawfulPurpose,
+					requesterPaymentMethod: enbAccessRequests.requesterPaymentMethod,
+					paymentIntentId: enbAccessRequests.paymentIntentId,
+					outcome: enbAccessRequests.outcome,
+					refusalReason: enbAccessRequests.refusalReason,
+					requestedAt: enbAccessRequests.requestedAt,
+					decidedAt: enbAccessRequests.decidedAt,
+					registryActTitle: registryActs.title,
+					entryNumber: registryActs.entryNumber,
+					actNumber: registryActs.actNumber,
+					paymentStatus: paymentIntents.status,
+				})
+				.from(enbAccessRequests)
+				.leftJoin(registryActs, eq(enbAccessRequests.registryActId, registryActs.id))
+				.leftJoin(paymentIntents, eq(enbAccessRequests.paymentIntentId, paymentIntents.id))
+				.where(where)
+				.orderBy(desc(enbAccessRequests.requestedAt))
+				.limit(input.limit)
+				.offset(input.offset),
+		])
+
+		const enpIds = [...new Set(rows.map(row => row.enpUserId))]
+		const enpNameById = new Map<string, string>()
+		if (enpIds.length > 0) {
+			const [enpRows, userRows] = await Promise.all([
+				db
+					.select({
+						userId: enpProfiles.userId,
+						prefix: enpProfiles.prefix,
+						firstName: enpProfiles.firstName,
+						lastName: enpProfiles.lastName,
+						suffix: enpProfiles.suffix,
+					})
+					.from(enpProfiles)
+					.where(inArray(enpProfiles.userId, enpIds)),
+				db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, enpIds)),
+			])
+			for (const u of userRows) {
+				enpNameById.set(u.id, u.name)
+			}
+			for (const e of enpRows) {
+				const formatted = [e.prefix, e.firstName, e.lastName, e.suffix]
+					.filter(Boolean)
+					.join(" ")
+					.trim()
+				if (formatted) enpNameById.set(e.userId, formatted)
+			}
+		}
+
+		const needsSucceededLookup = rows.filter(
+			row =>
+				row.requesterPaymentMethod === "online" &&
+				row.paymentStatus !== "succeeded" &&
+				Boolean(row.id)
+		)
+		const succeededByRequestId = new Set<string>()
+		if (needsSucceededLookup.length > 0) {
+			const requestIds = needsSucceededLookup.map(row => row.id)
+			const succeededRows = await db
+				.select({ enbAccessRequestId: paymentIntents.enbAccessRequestId })
+				.from(paymentIntents)
+				.where(
+					and(
+						inArray(paymentIntents.enbAccessRequestId, requestIds),
+						eq(paymentIntents.provider, "tlpe"),
+						eq(paymentIntents.status, "succeeded")
+					)
+				)
+			for (const row of succeededRows) {
+				if (row.enbAccessRequestId) succeededByRequestId.add(row.enbAccessRequestId)
+			}
+		}
+
+		return {
+			items: rows.map(row => ({
+				id: row.id,
+				enpUserId: row.enpUserId,
+				enpName: enpNameById.get(row.enpUserId) ?? "ENP",
+				requesterUserId: row.requesterUserId,
+				requesterName: row.requesterName,
+				registryActId: row.registryActId,
+				registryActTitle: row.registryActTitle ?? null,
+				entryNumber: row.entryNumber ?? row.actNumber ?? null,
+				bookNo: row.bookNo,
+				appointmentId: row.appointmentId,
+				requestType: row.requestType,
+				lawfulPurpose: row.lawfulPurpose,
+				requesterPaymentMethod: row.requesterPaymentMethod ?? null,
+				ctcPaymentStatus: succeededByRequestId.has(row.id)
+					? "succeeded"
+					: (row.paymentStatus ?? null),
+				outcome: row.outcome,
+				refusalReason: row.refusalReason,
+				requestedAt: row.requestedAt.toISOString(),
+				decidedAt: row.decidedAt?.toISOString() ?? null,
+			})),
+			total: totalRow[0]?.n ?? 0,
+			limit: input.limit,
+			offset: input.offset,
+		}
 	}
 
 	async cancellationAnalytics(
@@ -4325,5 +5201,151 @@ export class AdminService {
 			String(id),
 			{}
 		)
+	}
+
+	async listIntegrationApiKeys(): Promise<{ items: AdminIntegrationApiKey[] }> {
+		const rows = await db
+			.select()
+			.from(integrationApiKeys)
+			.orderBy(desc(integrationApiKeys.createdAt))
+		return { items: rows.map(row => this.toIntegrationApiKey(row)) }
+	}
+
+	async createIntegrationApiKey(
+		input: AdminCreateIntegrationApiKeyInput,
+		actorUserId: string
+	): Promise<AdminCreateIntegrationApiKeyResult> {
+		const name = input.name.trim()
+		if (!name) throw new BadRequestException("API key name is required")
+
+		const plaintext = generateIntegrationApiKeyPlaintext()
+		const now = new Date()
+		const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null
+		if (expiresAt && Number.isNaN(expiresAt.getTime())) {
+			throw new BadRequestException("Invalid expiresAt")
+		}
+		if (expiresAt && expiresAt.getTime() <= now.getTime()) {
+			throw new BadRequestException("expiresAt must be in the future")
+		}
+
+		const [created] = await db
+			.insert(integrationApiKeys)
+			.values({
+				name,
+				keyPrefix: integrationApiKeyPrefix(plaintext),
+				keyHash: hashIntegrationApiKey(plaintext),
+				keyEncrypted: encryptEnvelopeString(plaintext, env.DATA_ENCRYPTION_KEY),
+				scopes: input.scopes ?? ["enps:read"],
+				createdByUserId: actorUserId,
+				expiresAt,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+
+		if (!created) {
+			throw new BadRequestException("Failed to create integration API key")
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_api_key_created",
+			"integration_api_keys",
+			created.id,
+			{ name: created.name, keyPrefix: created.keyPrefix, scopes: created.scopes }
+		)
+
+		return {
+			...this.toIntegrationApiKey(created),
+			apiKey: plaintext,
+		}
+	}
+
+	async revealIntegrationApiKey(
+		id: string,
+		actorUserId: string
+	): Promise<AdminRevealIntegrationApiKeyResult> {
+		const [row] = await db
+			.select()
+			.from(integrationApiKeys)
+			.where(eq(integrationApiKeys.id, id))
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException(`Integration API key ${id} not found`)
+		}
+		if (row.revokedAt) {
+			throw new BadRequestException("Cannot reveal a revoked API key")
+		}
+		if (!row.keyEncrypted?.trim()) {
+			throw new BadRequestException(
+				"This key was created before reveal support. Revoke it and create a new key."
+			)
+		}
+
+		const apiKey = decryptEnvelopeString(row.keyEncrypted, env.DATA_ENCRYPTION_KEY)
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_api_key_revealed",
+			"integration_api_keys",
+			id,
+			{ name: row.name, keyPrefix: row.keyPrefix }
+		)
+
+		return {
+			id: row.id,
+			name: row.name,
+			apiKey,
+		}
+	}
+
+	async revokeIntegrationApiKey(id: string, actorUserId: string): Promise<AdminIntegrationApiKey> {
+		const [existing] = await db
+			.select()
+			.from(integrationApiKeys)
+			.where(eq(integrationApiKeys.id, id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Integration API key ${id} not found`)
+		}
+		if (existing.revokedAt) {
+			return this.toIntegrationApiKey(existing)
+		}
+
+		const now = new Date()
+		const [updated] = await db
+			.update(integrationApiKeys)
+			.set({ revokedAt: now, updatedAt: now })
+			.where(eq(integrationApiKeys.id, id))
+			.returning()
+
+		if (!updated) {
+			throw new NotFoundException(`Integration API key ${id} not found`)
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_api_key_revoked",
+			"integration_api_keys",
+			id,
+			{ name: updated.name, keyPrefix: updated.keyPrefix }
+		)
+
+		return this.toIntegrationApiKey(updated)
+	}
+
+	private toIntegrationApiKey(row: typeof integrationApiKeys.$inferSelect): AdminIntegrationApiKey {
+		return {
+			id: row.id,
+			name: row.name,
+			keyPrefix: row.keyPrefix,
+			scopes: row.scopes as AdminIntegrationApiKey["scopes"],
+			hasRevealableKey: Boolean(row.keyEncrypted?.trim()),
+			createdByUserId: row.createdByUserId,
+			lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,
+			expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+			revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
 	}
 }

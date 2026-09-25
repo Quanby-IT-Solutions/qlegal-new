@@ -297,6 +297,7 @@ export class EnpCommissionApplicationsService {
 		const lobbyPath = `/commission-hearings/${args.hearingRoomId}/lobby`
 		const lobbyUrl = `${publicAppUrl().replace(/\/$/, "")}${lobbyPath}`
 		const scheduledAtLabel = args.scheduledAt.toLocaleString("en-PH", {
+			timeZone: "Asia/Manila",
 			dateStyle: "full",
 			timeStyle: "short",
 		})

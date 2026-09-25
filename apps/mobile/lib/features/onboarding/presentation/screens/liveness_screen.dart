@@ -176,7 +176,7 @@ class _LivenessScreenState extends State<LivenessScreen> {
       count: 10,
       child: Scaffold(
         // The campaign band is pinned below everything so FND-4's pill floats over
-        // artwork rather than over the primary action. See [QCampaignFooter].
+        // artwork rather than over the primary action. See [QTrustFooter].
         body: SafeArea(
           bottom: false,
           child: Column(
@@ -360,7 +360,7 @@ class _LivenessScreenState extends State<LivenessScreen> {
                   ],
                 ),
               ),
-              const QCampaignFooter(),
+              const QTrustFooter(),
             ],
           ),
         ),
