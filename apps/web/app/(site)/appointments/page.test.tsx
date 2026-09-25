@@ -22,7 +22,7 @@ describe("AppointmentsPage", () => {
 		expect(screen.getByRole("heading", { name: "Appointments" })).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"Manage your notarization schedule in one place. View upcoming sessions, track appointments, and manage document upload requests with ease."
+				"Track notarization sessions, manage scheduled appointments, and review document upload requests."
 			)
 		).toBeInTheDocument()
 	})
