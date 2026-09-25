@@ -83,20 +83,17 @@ class AddDocumentScreen extends StatelessWidget {
       switch (source) {
         DocumentSource.photos => l10n.docSourcePhotosTitle,
         DocumentSource.deviceFile => l10n.docSourceFileTitle,
-        DocumentSource.cloud => l10n.docSourceCloudTitle,
       };
 
   static String subtitleFor(AppL10n l10n, DocumentSource source) =>
       switch (source) {
         DocumentSource.photos => l10n.docSourcePhotosSubtitle,
         DocumentSource.deviceFile => l10n.docSourceFileSubtitle,
-        DocumentSource.cloud => l10n.docSourceCloudSubtitle,
       };
 
   static IconData iconFor(DocumentSource source) => switch (source) {
     DocumentSource.photos => Icons.photo_camera_outlined,
     DocumentSource.deviceFile => Icons.insert_drive_file_outlined,
-    DocumentSource.cloud => Icons.cloud_outlined,
   };
 
   /// The limits notice. Names a size only when one is configured (open item #8).

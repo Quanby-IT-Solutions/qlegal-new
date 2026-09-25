@@ -2838,23 +2838,11 @@ abstract class AppL10n {
   /// **'Choose from files'**
   String get docSourceFileTitle;
 
-  /// DOC-1 / FR-DOC-03 — the accepted types, transcribed from the server's own allow-list for the qlegal-documents bucket rather than guessed.
+  /// Subtitle of the only file route. It read "PDF, Word, or images" while a second tile, "Browse cloud files", sat beside it opening the identical system picker. The tile is gone; this names where the route can reach so the cloud is still advertised, and the accepted types are stated in docLimitsTypesOnly directly below the tiles.
   ///
   /// In en, this message translates to:
-  /// **'PDF, Word, or images'**
+  /// **'On this phone, Drive or iCloud'**
   String get docSourceFileSubtitle;
-
-  /// DOC-1 / FR-DOC-01 — route 3 of three.
-  ///
-  /// In en, this message translates to:
-  /// **'Browse cloud files'**
-  String get docSourceCloudTitle;
-
-  /// DOC-1 — the OS picker surfaces whichever providers the user has; the label names the two they will recognise.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick from your cloud files'**
-  String get docSourceCloudSubtitle;
 
   /// DOC-1 — the letterspaced line above the add-document heading, verbatim from the approved reference. Rendered in caps by the screen.
   ///
@@ -8219,6 +8207,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Finish “{step}” first — use Edit on that line.'**
   String reqReviewIncomplete(String step);
+
+  /// Stands in for the escalation controls on a help answer when neither chat nor the hotline can be reached (FR-SUP-04). The screen used to draw a Call button with no handler in this case, which tripped SF-08's assertion and crashed the screen. {action} is supTicketTitle, so the two cannot drift.
+  ///
+  /// In en, this message translates to:
+  /// **'No one is on chat and we can\'t take calls right now. Go back and choose “{action}” — we\'ll come back to you.'**
+  String helpNoEscalation(String action);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

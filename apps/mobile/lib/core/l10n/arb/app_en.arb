@@ -2195,14 +2195,10 @@
   "docSourceFileTitle": "Choose from files",
   "@docSourceFileTitle": { "description": "DOC-1 / FR-DOC-01 — route 2 of three." },
 
-  "docSourceFileSubtitle": "PDF, Word, or images",
-  "@docSourceFileSubtitle": { "description": "DOC-1 / FR-DOC-03 — the accepted types, transcribed from the server's own allow-list for the qlegal-documents bucket rather than guessed." },
+  "docSourceFileSubtitle": "On this phone, Drive or iCloud",
+  "@docSourceFileSubtitle": { "description": "Subtitle of the only file route. It read \"PDF, Word, or images\" while a second tile, \"Browse cloud files\", sat beside it opening the identical system picker. The tile is gone; this names where the route can reach so the cloud is still advertised, and the accepted types are stated in docLimitsTypesOnly directly below the tiles." },
 
-  "docSourceCloudTitle": "Browse cloud files",
-  "@docSourceCloudTitle": { "description": "DOC-1 / FR-DOC-01 — route 3 of three." },
 
-  "docSourceCloudSubtitle": "Pick from your cloud files",
-  "@docSourceCloudSubtitle": { "description": "DOC-1 — the OS picker surfaces whichever providers the user has; the label names the two they will recognise." },
 
   "docAddEyebrow": "Add document",
   "@docAddEyebrow": {
@@ -5830,6 +5826,17 @@
     "description": "Why Send request is unavailable. It used to show reqInstrumentIntro, the copy for a step this wizard no longer has, so the one message that could have explained a permanently disabled button named a question the client was never asked. {step} is the first incomplete step's own label.",
     "placeholders": {
       "step": {
+        "type": "String"
+      }
+    }
+  },
+
+  "helpNoEscalation": "No one is on chat and we can't take calls right now. Go back and choose “{action}” — we'll come back to you.",
+
+  "@helpNoEscalation": {
+    "description": "Stands in for the escalation controls on a help answer when neither chat nor the hotline can be reached (FR-SUP-04). The screen used to draw a Call button with no handler in this case, which tripped SF-08's assertion and crashed the screen. {action} is supTicketTitle, so the two cannot drift.",
+    "placeholders": {
+      "action": {
         "type": "String"
       }
     }

@@ -12,13 +12,17 @@ enum DocumentSource {
   /// and the order of a list is a recommendation whether or not it is meant as one.
   photos,
 
-  /// A file already on the device.
-  deviceFile,
-
-  /// The OS document picker's cloud providers — Drive, iCloud, OneDrive.
+  /// A file, wherever the system picker can reach one — this phone, Drive, iCloud,
+  /// OneDrive.
   ///
-  /// Not three separate integrations: both platforms expose cloud providers *through* the
-  /// system picker, so a per-vendor SDK would be three sets of credentials and three
-  /// consent screens for something the OS already does.
-  cloud,
+  /// **There used to be a third route, "Browse cloud files", and it was this one.** Both
+  /// platforms expose cloud providers *through* the system picker, so `cloud` opened the
+  /// identical `_file()` call — the screen drew two tiles that did the same thing under
+  /// different names, and a user who wanted a file from Drive could reach it from either.
+  /// Removing the tile removes the duplicate, not the capability; the subtitle names the
+  /// cloud so it is still advertised where the route actually is.
+  ///
+  /// This also keeps the reason a per-vendor SDK was never the answer: it would be three
+  /// sets of credentials and three consent screens for something the OS already does.
+  deviceFile,
 }

@@ -1578,13 +1578,7 @@ class AppL10nEn extends AppL10n {
   String get docSourceFileTitle => 'Choose from files';
 
   @override
-  String get docSourceFileSubtitle => 'PDF, Word, or images';
-
-  @override
-  String get docSourceCloudTitle => 'Browse cloud files';
-
-  @override
-  String get docSourceCloudSubtitle => 'Pick from your cloud files';
+  String get docSourceFileSubtitle => 'On this phone, Drive or iCloud';
 
   @override
   String get docAddEyebrow => 'Add document';
@@ -4806,6 +4800,11 @@ class AppL10nEn extends AppL10n {
   String reqReviewIncomplete(String step) {
     return 'Finish “$step” first — use Edit on that line.';
   }
+
+  @override
+  String helpNoEscalation(String action) {
+    return 'No one is on chat and we can\'t take calls right now. Go back and choose “$action” — we\'ll come back to you.';
+  }
 }
 
 /// The translations for English (`en_XA`).
@@ -6450,14 +6449,8 @@ class AppL10nEnXa extends AppL10nEn {
   String get docSourceFileTitle => '«Çĥôôšé fřôm fîļéš ng ang»';
 
   @override
-  String get docSourceFileSubtitle => '«PÐF, Ŵôřð, ôř îmáğéš ng ang mga»';
-
-  @override
-  String get docSourceCloudTitle => '«Břôŵšé çļôûð fîļéš ng ang mga»';
-
-  @override
-  String get docSourceCloudSubtitle =>
-      '«Pîçķ fřôm ÿôûř çļôûð fîļéš ng ang mga»';
+  String get docSourceFileSubtitle =>
+      '«Ôñ ţĥîš pĥôñé, Ðřîvé ôř îÇļôûð ng ang mga sa»';
 
   @override
   String get docAddEyebrow => '«Áðð ðôçûméñţ ng ang»';
@@ -9770,5 +9763,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String reqReviewIncomplete(String step) {
     return '«Fîñîšĥ “$step” fîřšţ — ûšé Éðîţ ôñ ţĥáţ ļîñé. ng ang mga sa ay»';
+  }
+
+  @override
+  String helpNoEscalation(String action) {
+    return '«Ñô ôñé îš ôñ çĥáţ áñð ŵé çáñ\'ţ ţáķé çáļļš řîğĥţ ñôŵ. Ğô báçķ áñð çĥôôšé “$action” — ŵé\'ļļ çômé báçķ ţô ÿôû. ng ang mga sa ay at ito para ng ang mga»';
   }
 }

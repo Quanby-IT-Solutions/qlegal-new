@@ -458,9 +458,7 @@
   "docSourcePhotosTitle": "«Ţáķé á pĥôţô ng ang»",
   "docSourcePhotosSubtitle": "«Ŵé'ļļ ğûîðé ÿôû páğé bÿ páğé ng ang mga sa»",
   "docSourceFileTitle": "«Çĥôôšé fřôm fîļéš ng ang»",
-  "docSourceFileSubtitle": "«PÐF, Ŵôřð, ôř îmáğéš ng ang mga»",
-  "docSourceCloudTitle": "«Břôŵšé çļôûð fîļéš ng ang mga»",
-  "docSourceCloudSubtitle": "«Pîçķ fřôm ÿôûř çļôûð fîļéš ng ang mga»",
+  "docSourceFileSubtitle": "«Ôñ ţĥîš pĥôñé, Ðřîvé ôř îÇļôûð ng ang mga sa»",
   "docAddEyebrow": "«Áðð ðôçûméñţ ng ang»",
   "docFactsFormatsTitle": "«Šûppôřţéð fôřmáţš ng ang»",
   "docFactsFormatsDetail": "«PÐF, Ŵôřð ðôçûméñţš, áñð pĥôţôš. ng ang mga sa»",
@@ -1354,5 +1352,6 @@
   "docPreviewInlineAlso": "«Ÿôû çáñ áļšô šávé á çôpÿ ţô ţĥîš ðévîçé. ng ang mga sa ay»",
   "reqModeRecordingLabel": "«Řéçôřð ţĥîš vîðéô šéššîôñ ng ang mga»",
   "reqModeRecordingBody": "«Îf ÿôû çĥôôšé ţĥîš, ÿôû'ļļ bé ášķéð ţô šĥářé ÿôûř šçřééñ ðûřîñğ ţĥé çáļļ šô îţ çáñ bé řéçôřðéð. Ÿôûř ñôţářÿ řéçôřðš ţĥé šéššîôñ éîţĥéř ŵáÿ — ţĥé ļáŵ řéqûîřéš îţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»",
-  "reqReviewIncomplete": "«Fîñîšĥ “{step}” fîřšţ — ûšé Éðîţ ôñ ţĥáţ ļîñé. ng ang mga sa ay»"
+  "reqReviewIncomplete": "«Fîñîšĥ “{step}” fîřšţ — ûšé Éðîţ ôñ ţĥáţ ļîñé. ng ang mga sa ay»",
+  "helpNoEscalation": "«Ñô ôñé îš ôñ çĥáţ áñð ŵé çáñ'ţ ţáķé çáļļš řîğĥţ ñôŵ. Ğô báçķ áñð çĥôôšé “{action}” — ŵé'ļļ çômé báçķ ţô ÿôû. ng ang mga sa ay at ito para ng ang mga»"
 }

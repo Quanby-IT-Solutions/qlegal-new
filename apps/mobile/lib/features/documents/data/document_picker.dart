@@ -59,12 +59,14 @@ abstract interface class DocumentPicker {
 
 /// The shipped picker.
 ///
-/// **Two packages, because the three routes are two different platform affordances.**
+/// **Two packages, because the two routes are two different platform affordances.**
 /// `image_picker` opens the camera for FR-DOC-02's paper document; `file_picker` opens the
-/// OS document picker, which is also where Drive, iCloud and OneDrive appear — so
-/// [DocumentSource.deviceFile] and [DocumentSource.cloud] are the same call, and the
-/// distinction the screen draws is one the user understands rather than one the platform
-/// enforces.
+/// OS document picker, which is also where Drive, iCloud and OneDrive appear.
+///
+/// There were three routes, and two of them were this same `_file()` call: a `cloud` source
+/// existed alongside `deviceFile` because the screen drew a "Browse cloud files" tile. The
+/// platform never enforced that distinction and neither did this — see
+/// [DocumentSource.deviceFile].
 class PlatformDocumentPicker implements DocumentPicker {
   const PlatformDocumentPicker({
     TakePhoto? camera,
@@ -86,7 +88,7 @@ class PlatformDocumentPicker implements DocumentPicker {
     try {
       return switch (source) {
         DocumentSource.photos => await _photograph(),
-        DocumentSource.deviceFile || DocumentSource.cloud => await _file(),
+        DocumentSource.deviceFile => await _file(),
       };
     } on Object {
       // A picker that throws is a picker that could not run: a denied permission, no

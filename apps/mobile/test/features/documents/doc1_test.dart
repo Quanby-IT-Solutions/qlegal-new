@@ -49,7 +49,16 @@ void main() {
     ),
   );
 
-  group('DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01)', () {
+  // **Two routes now, not three** — a deliberate departure from AC 1's number.
+  //
+  // The third tile was "Browse cloud files", and `DocumentSource.cloud` opened the
+  // identical `_file()` call as `deviceFile`: both platforms expose Drive, iCloud and
+  // OneDrive *through* the system document picker, so the screen offered one platform
+  // affordance twice under two names. What AC 1 is protecting against is the binding
+  // sheet's single "Tap to choose a file" — one route is not a choice (`WN-042`) — and
+  // photograph-or-file is still a choice. The cloud is not lost: it is where it always
+  // was, behind the file route, and the subtitle now says so.
+  group('DOC1-T01 — the upload routes on one screen (AC 1, FR-DOC-01)', () {
     testWidgets('the upload entry matches reference-board screen 5', (
       WidgetTester tester,
     ) async {
@@ -66,7 +75,7 @@ void main() {
       expect(find.text('Add document'), findsOneWidget);
       expect(find.text('Take a photo'), findsOneWidget);
       expect(find.text('Choose from files'), findsOneWidget);
-      expect(find.text('Browse cloud files'), findsOneWidget);
+      expect(find.text('Browse cloud files'), findsNothing);
       expect(
         tester.getRect(find.byKey(const Key('upload-limits'))).top,
         lessThanOrEqualTo(844),
@@ -74,9 +83,9 @@ void main() {
       );
     });
 
-    testWidgets('all three, plainly labelled, together', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('both, plainly labelled, together', (WidgetTester tester) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+
       await tester.pumpWidget(
         wrap(AddDocumentScreen(onChoose: (DocumentSource _) {}, onBack: () {})),
       );
@@ -84,14 +93,18 @@ void main() {
 
       expect(find.text('Take a photo'), findsOneWidget);
       expect(find.text('Choose from files'), findsOneWidget);
-      expect(find.text('Browse cloud files'), findsOneWidget);
       expect(
         DocumentSource.values,
-        hasLength(3),
+        hasLength(2),
         reason:
-            'the binding sheet draws one route, "Tap to choose a file"; the criterion '
-            'requires three, and one route is not a choice (WN-042)',
+            'the binding sheet draws one route, "Tap to choose a file"; two routes that '
+            'open different platform affordances are a choice, two names for the same '
+            'call are not (WN-042)',
       );
+      // The capability the removed tile named is still offered, on the route that
+      // actually reaches it.
+      expect(find.text(l10n.docSourceFileSubtitle), findsOneWidget);
+      expect(l10n.docSourceFileSubtitle, contains('Drive'));
     });
 
     testWidgets('photographing pages is offered first', (
@@ -126,7 +139,6 @@ void main() {
       for (final String label in <String>[
         'Take a photo',
         'Choose from files',
-        'Browse cloud files',
       ]) {
         await tester.tap(find.text(label));
         await tester.pump();
