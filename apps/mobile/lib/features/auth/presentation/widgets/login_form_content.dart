@@ -216,7 +216,7 @@ class LoginFormContent extends StatelessWidget {
                   ),
                   if (AppConfig.isGoogleSignInConfigured) ...<Widget>[
                     const SizedBox(height: AppSpacing.sm),
-                    _OrDivider(label: l10n.signInOrDivider.toUpperCase()),
+                    QOrDivider(label: l10n.signInOrDivider.toUpperCase()),
                     const SizedBox(height: AppSpacing.sm),
                     Center(
                       child: GoogleSignInButton(
@@ -227,29 +227,17 @@ class LoginFormContent extends StatelessWidget {
                       ),
                     ),
                   ] else
-                    _OrDivider(label: l10n.signInOrDivider.toUpperCase()),
+                    QOrDivider(label: l10n.signInOrDivider.toUpperCase()),
                   const SizedBox(height: AppSpacing.md),
                   // "New here? Create an account" on one line (`NPH-OB-7`). With the
                   // longer "Don't have an account?" the wider Montserrat wrapped the action
-                  // under the trust footer on a 402x874 phone. Still a `Wrap`, so at large
-                  // text sizes the action drops to its own line instead of overflowing.
-                  Wrap(
+                  // under the trust footer on a 402x874 phone.
+                  QPromptLine(
                     key: const Key('login-last-content'),
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: <Widget>[
-                      Text(
-                        l10n.signInNoAccountPrompt,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      QButton.tertiary(
-                        onPressed: actions.onCreateAccount,
-                        label: l10n.signInCreateAccountAction,
-                        analyticsAction: 'sign_up_from_sign_in',
-                      ),
-                    ],
+                    prompt: l10n.signInNoAccountPrompt,
+                    actionLabel: l10n.signInCreateAccountAction,
+                    onPressed: actions.onCreateAccount,
+                    analyticsAction: 'sign_up_from_sign_in',
                   ),
                 ],
               ),
@@ -258,29 +246,6 @@ class LoginFormContent extends StatelessWidget {
         ),
         const QTrustFooter(),
       ],
-    );
-  }
-}
-
-class _OrDivider extends StatelessWidget {
-  const _OrDivider({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    return ExcludeSemantics(
-      child: Row(
-        children: <Widget>[
-          Expanded(child: Divider(color: theme.colorScheme.outlineVariant)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Text(label, style: theme.textTheme.bodyMedium),
-          ),
-          Expanded(child: Divider(color: theme.colorScheme.outlineVariant)),
-        ],
-      ),
     );
   }
 }
