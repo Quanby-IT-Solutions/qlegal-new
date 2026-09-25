@@ -1,0 +1,114 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/notifications/data/notification_permission.dart';
+import 'package:mobile/features/notifications/presentation/widgets/notification_pre_prompt.dart';
+import 'package:mobile/features/onboarding/data/email_registrar.dart';
+import 'package:mobile/features/onboarding/presentation/screens/your_email_screen.dart';
+
+/// `NPH-UI-5` — the small details from Miguel's full walk-through on 2026-09-25.
+void main() {
+  Widget app(Widget child) => MaterialApp(
+    theme: AppTheme.light(),
+    locale: AppLocale.english,
+    localizationsDelegates: AppL10n.localizationsDelegates,
+    supportedLocales: AppLocale.supported,
+    home: AnalyticsScope(
+      service: AnalyticsService(
+        sink: RecordingAnalyticsSink(),
+        consent: AnalyticsConsent.unknown,
+        releaseTag: const ReleaseTag(
+          version: '1.0.0',
+          build: '1',
+          environment: 'test',
+        ),
+      ),
+      child: child,
+    ),
+  );
+
+  testWidgets('the permission prompt names its reason above the title', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      app(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: NotificationPrePrompt(
+              moment: PermissionMoment.notificationCentreOpened,
+              onAllow: () {},
+              onDecline: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final double reason = tester.getRect(find.text('Your documents')).top;
+    final double title = tester
+        .getRect(find.text('Shall we let you know?'))
+        .top;
+    expect(
+      reason,
+      lessThan(title),
+      reason: 'under the sentence it read as a stray leftover',
+    );
+  });
+
+  testWidgets(
+    'a valid password is confirmed once on screen, and still announced',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 2600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final List<String> announced = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<
+        dynamic
+      >(SystemChannels.accessibility, (dynamic message) async {
+        final Map<dynamic, dynamic> data =
+            (message as Map<dynamic, dynamic>)['data'] as Map<dynamic, dynamic>;
+        announced.add(data['message'] as String? ?? '');
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+              SystemChannels.accessibility,
+              null,
+            ),
+      );
+      await tester.pumpWidget(
+        app(
+          YourEmailScreen(
+            onSubmit: (String _, String _) async =>
+                const EmailSubmission.accepted(),
+            onBack: () {},
+            onAdvance: () {},
+            onSignInWith: (String _) {},
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField).at(0), 'lola@example.ph');
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.pump();
+
+      expect(
+        find.text('Your account details are valid!'),
+        findsNothing,
+        reason: 'the ticked rules already say it',
+      );
+      expect(
+        announced.where(
+          (String m) => m.startsWith('Your account details are valid!'),
+        ),
+        hasLength(1),
+        reason:
+            'a screen-reader user has no ticks to see; said once, not per keystroke',
+      );
+    },
+  );
+}

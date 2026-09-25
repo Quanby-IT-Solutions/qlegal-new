@@ -107,7 +107,29 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
   }
 
   void _rebuild() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _announceReadiness();
+  }
+
+  bool _wasReady = false;
+
+  /// Says "Your account details are valid!" once, when the form becomes submittable.
+  ///
+  /// **Announced, no longer drawn** (`NPH-UI-5`, Miguel 2026-09-25). A green card said it
+  /// on screen, right under the rules card whose two ticks already say it, so sighted
+  /// users read it twice. The state change still has to reach a screen-reader user, who
+  /// has no ticks to see.
+  void _announceReadiness() {
+    final bool ready = _isReady;
+    if (ready && !_wasReady) {
+      final AppL10n l10n = context.l10n;
+      QSemantics.announce(
+        context,
+        '${l10n.onbAccountValidTitle} ${l10n.onbAccountValidBody}',
+      );
+    }
+    _wasReady = ready;
   }
 
   /// Brings the form back once the address is no longer the registered one.
@@ -380,10 +402,6 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                               isLongEnough: _isLongEnough,
                               matches: _confirmMatches,
                             ),
-                            if (_isReady) ...<Widget>[
-                              const SizedBox(height: AppSpacing.md),
-                              const _AccountReady(),
-                            ],
                             if (_failure != null) ...<Widget>[
                               const SizedBox(height: AppSpacing.md),
                               QErrorView(
