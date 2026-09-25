@@ -155,6 +155,53 @@ export class DoconchainInviteService {
 	}
 
 	/**
+	 * Heal ENPs who joined DocOnChain (claim exists) but never got firmSubOrgId
+	 * (e.g. admin add-member early-return before attach was fixed).
+	 */
+	async healFirmMembershipFromInviteClaims(userId: string, email: string): Promise<void> {
+		const normalized = email.trim().toLowerCase()
+		if (!normalized || !userId.trim()) return
+
+		const [enp] = await db
+			.select({
+				firmSubOrgId: enpProfiles.firmSubOrgId,
+				subOrgId: enpProfiles.subOrgId,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		if (!enp) return
+		if (enp.firmSubOrgId) return
+
+		const [sub] = await db
+			.select({ kind: subOrgs.kind })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, enp.subOrgId))
+			.limit(1)
+		if (sub?.kind === "firm") return
+
+		const [row] = await db
+			.select({ qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId })
+			.from(doconchainSubOrgInviteClaims)
+			.innerJoin(
+				doconchainSubOrgInvites,
+				eq(doconchainSubOrgInviteClaims.inviteId, doconchainSubOrgInvites.id)
+			)
+			.where(
+				and(
+					eq(doconchainSubOrgInviteClaims.email, normalized),
+					isNull(doconchainSubOrgInvites.revokedAt),
+					sql`${doconchainSubOrgInvites.qlegalSubOrgId} is not null`
+				)
+			)
+			.orderBy(desc(doconchainSubOrgInviteClaims.doconchainJoinedAt))
+			.limit(1)
+
+		if (!row?.qlegalSubOrgId) return
+		await this.attachEnpUserToFirm(userId, row.qlegalSubOrgId)
+	}
+
+	/**
 	 * Sub-org admin QR / transfer may only add existing Electronic Notaries.
 	 * Unknown emails and client accounts are rejected.
 	 */
@@ -237,6 +284,10 @@ export class DoconchainInviteService {
 					.where(eq(enpProfiles.userId, userId))
 			}
 			await this.markPendingClaimsClaimed(userId, firmSubOrgId)
+			await db
+				.update(users)
+				.set({ activeWorkspace: "firm", updatedAt: now })
+				.where(eq(users.id, userId))
 			return true
 		}
 
@@ -263,6 +314,10 @@ export class DoconchainInviteService {
 				.where(eq(enpProfiles.userId, userId))
 		})
 		await this.markPendingClaimsClaimed(userId, firmSubOrgId)
+		await db
+			.update(users)
+			.set({ activeWorkspace: "firm", updatedAt: now })
+			.where(eq(users.id, userId))
 		return true
 	}
 
