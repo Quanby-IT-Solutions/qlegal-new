@@ -203,7 +203,11 @@ export const env = createEnv({
 
 		/**
 		 * Billeroo Voucher API (test: https://test-edc-api.billeroo.com).
-		 * Outbound Authorization header value when calling Billeroo redeem/count/purchase.
+		 * When URL + AUTHORIZATION are set, ENP Qredit purchase calls
+		 * PUT /voucher/company + POST /voucher/purchase-request and skips TLPE checkout;
+		 * the ENP pays via the invoice Billeroo emails them.
+		 * Qredit credit is driven by the inbound generate webhook (not confirm-payment).
+		 * Voucher fee reuses TOKEN_PHP_PER_TOKEN (₱50); company codes are per ENP.
 		 */
 		BILLEROO_VOUCHER_API_URL: z.string().url().optional(),
 		BILLEROO_VOUCHER_AUTHORIZATION: z.string().optional(),
