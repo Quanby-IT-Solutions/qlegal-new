@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/shell/connectivity.dart';
+import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/core/shell/network_policy.dart';
 import 'package:mobile/features/delivery/data/delivery_seams.dart';
 import 'package:mobile/features/delivery/data/delivery_store.dart';
@@ -13,13 +15,19 @@ import 'package:mobile/features/delivery/domain/notarized_document.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
 
+/// "%PDF-1.7" — what the route actually streams, and what the downloader checks for.
+const List<int> pdfBytes = <int>[37, 80, 68, 70, 45, 49, 46, 55];
+
 class _Adapter implements HttpClientAdapter {
-  _Adapter({this.bytes = const <int>[1, 2, 3]});
+  _Adapter({this.bytes = pdfBytes, List<int>? statuses})
+    : _statuses = statuses ?? const <int>[200];
 
   final List<int> bytes;
 
-  /// Every case here is driven by the body, never by a status line.
-  static const int status = 200;
+  /// The status for each successive call; the last one repeats once exhausted, so a test
+  /// that wants "425 forever" writes `<int>[425]`.
+  final List<int> _statuses;
+
   final List<RequestOptions> sent = <RequestOptions>[];
 
   @override
@@ -31,16 +39,29 @@ class _Adapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    final int status = _statuses[sent.length.clamp(0, _statuses.length - 1)];
     sent.add(options);
     return ResponseBody.fromBytes(
-      bytes,
+      status == 200 ? bytes : const <int>[],
       status,
       headers: <String, List<String>>{
-        Headers.contentTypeHeader: <String>['application/pdf'],
+        Headers.contentTypeHeader: <String>[
+          status == 200 ? 'application/pdf' : 'application/json',
+        ],
       },
     );
   }
 }
+
+/// A downloader that never actually waits out its own backoff.
+HttpNotarizedDocumentDownloader _downloader(
+  _Adapter a,
+  Future<Directory> Function() directory,
+) => HttpNotarizedDocumentDownloader(
+  shellLike(a),
+  directory,
+  sleep: (Duration _) async {},
+);
 
 class _AlwaysOnline implements ConnectivityProbe {
   const _AlwaysOnline();
@@ -88,17 +109,19 @@ void main() {
   // AC 1 — the sealed PDF is written app-private and reads offline.
   // ───────────────────────────────────────────────────────────────────────────────────
   group('WIR20-T01 — the file, actually on the device', () {
-    test('the route is the published one', () {
+    test('the route is the one web reads, keyed by project', () {
+      // Not `/files/{objectId}`: only the server can tell "the vault has not published
+      // yet" apart from "there is no such document", and it needs the project to do it.
       expect(
-        HttpNotarizedDocumentDownloader.endpoint('file-9'),
-        endsWith('/files/file-9'),
+        HttpNotarizedDocumentDownloader.endpoint('proj-1'),
+        endsWith('/quicksign/proj-1/notarized-pdf'),
       );
     });
 
     test('the bytes are written and the path recorded', () async {
-      final _Adapter a = _Adapter(bytes: <int>[37, 80, 68, 70]);
-      final NotarizedDocument saved = await HttpNotarizedDocumentDownloader(
-        shellLike(a),
+      final _Adapter a = _Adapter();
+      final NotarizedDocument saved = await _downloader(
+        a,
         directory,
       ).download(document);
 
@@ -106,7 +129,7 @@ void main() {
       final File file = File(saved.localPath!);
       expect(file.existsSync(), isTrue);
       // Readable offline, which is the whole point of writing it (NFR-OFF-04).
-      expect(await file.readAsBytes(), <int>[37, 80, 68, 70]);
+      expect(await file.readAsBytes(), pdfBytes);
       expect(saved.downloadedAt, isNotNull);
       expect(a.sent.single.responseType, ResponseType.bytes);
     });
@@ -114,8 +137,8 @@ void main() {
     test('it lands in an app-private subfolder, not the shared one', () async {
       // A notarised instrument in a world-readable directory is readable by every app on
       // the device (SEC-05).
-      final NotarizedDocument saved = await HttpNotarizedDocumentDownloader(
-        shellLike(_Adapter()),
+      final NotarizedDocument saved = await _downloader(
+        _Adapter(),
         directory,
       ).download(document);
       expect(
@@ -125,24 +148,25 @@ void main() {
       expect(saved.localPath, startsWith(root.path));
     });
 
-    test('the file is named by its object id, not its title', () async {
+    test('the file is named by its project id, not its title', () async {
       // Two documents called "Deed of Sale" would otherwise overwrite each other, and the
       // second download would silently replace the first.
-      final NotarizedDocument saved = await HttpNotarizedDocumentDownloader(
-        shellLike(_Adapter()),
+      final NotarizedDocument saved = await _downloader(
+        _Adapter(),
         directory,
       ).download(document);
-      expect(saved.localPath, endsWith('file-9.pdf'));
+      expect(saved.localPath, endsWith('proj-1.pdf'));
     });
 
-    test('an empty body writes nothing at all', () async {
-      // A zero-byte "notarized document" is the one a user would take to a bank.
+    test('a body that is not a PDF is never written', () async {
+      // A zero-byte or error-page "notarized document" is the one a user would take to a
+      // bank. `%PDF` is the same magic the backend validates on.
       await expectLater(
-        HttpNotarizedDocumentDownloader(
-          shellLike(_Adapter(bytes: const <int>[])),
+        _downloader(
+          _Adapter(bytes: const <int>[123, 34, 101, 114, 114, 34]),
           directory,
         ).download(document),
-        throwsA(isA<Object>()),
+        throwsA(isA<NotarizedPdfNotReady>()),
       );
       expect(
         Directory(
@@ -152,20 +176,77 @@ void main() {
       );
     });
 
-    test(
-      'a document with no file object is refused before the request',
-      () async {
-        final _Adapter a = _Adapter();
-        await expectLater(
-          HttpNotarizedDocumentDownloader(shellLike(a), directory).download(
-            const NotarizedDocument(id: 'proj-2', title: 'No file yet'),
-          ),
-          throwsA(isA<Object>()),
-        );
-        expect(a.sent, isEmpty, reason: 'there was nothing to ask for');
-      },
-    );
+    test('a document with no project id is refused before the request', () async {
+      final _Adapter a = _Adapter();
+      await expectLater(
+        _downloader(a, directory).download(
+          const NotarizedDocument(id: '   ', title: 'No project'),
+        ),
+        throwsA(isA<Object>()),
+      );
+      expect(a.sent, isEmpty, reason: 'there was nothing to ask for');
+    });
+  });
 
+  // ───────────────────────────────────────────────────────────────────────────────────
+  // `WN-262` — the seal publishes after the act, so "not yet" is not "no".
+  // ───────────────────────────────────────────────────────────────────────────────────
+  group('WN-262 — waiting for DocOnChain to publish the seal', () {
+    test('a 425 is waited out, not reported as a failure', () async {
+      // The vault answers 425 while it is still writing. A client that gave up on the
+      // first one would tell a user their document had failed seconds before it existed.
+      final _Adapter a = _Adapter(statuses: const <int>[425, 425, 200]);
+      final NotarizedDocument saved = await _downloader(
+        a,
+        directory,
+      ).download(document);
+
+      expect(saved.isDownloaded, isTrue);
+      expect(a.sent.length, 3, reason: 'it asked again rather than giving up');
+      expect(await File(saved.localPath!).readAsBytes(), pdfBytes);
+    });
+
+    test('a 503 is treated the same way', () async {
+      final _Adapter a = _Adapter(statuses: const <int>[503, 200]);
+      final NotarizedDocument saved = await _downloader(
+        a,
+        directory,
+      ).download(document);
+      expect(saved.isDownloaded, isTrue);
+      expect(a.sent.length, 2);
+    });
+
+    test('a seal that never arrives says so in its own terms', () async {
+      // Its own type, not a QFailure: nothing went wrong, so the screen must not reach for
+      // "Support reference: QL20" beside a document that is about to appear.
+      final _Adapter a = _Adapter(statuses: const <int>[425]);
+      await expectLater(
+        _downloader(a, directory).download(document),
+        throwsA(isA<NotarizedPdfNotReady>()),
+      );
+      expect(a.sent.length, HttpNotarizedDocumentDownloader.maxAttempts);
+    });
+
+    test('a real refusal is still a failure, not a wait', () async {
+      // 403 is the server saying no. Retrying it would be asking a settled question
+      // twenty-four times.
+      final _Adapter a = _Adapter(statuses: const <int>[403]);
+      Object? thrown;
+      try {
+        await _downloader(a, directory).download(document);
+      } on Object catch (error) {
+        thrown = error;
+      }
+
+      expect(a.sent.length, 1, reason: 'a settled refusal is not asked again');
+      expect(thrown, isNot(isA<NotarizedPdfNotReady>()));
+      // The shell rejects with a DioException carrying the typed failure, which is what
+      // every caller maps — so that is what this asserts, not a bare QFailure.
+      expect(FailureMapper.map(thrown!).kind, FailureKind.forbidden);
+    });
+  });
+
+  group('WIR20-T01 — facts the screen can ask about', () {
     test('downloadability is a fact the screen can ask about', () {
       expect(document.isDownloadable, isTrue);
       expect(

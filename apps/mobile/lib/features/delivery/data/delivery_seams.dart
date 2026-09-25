@@ -2,22 +2,37 @@ import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
 
+/// The seal exists, but DocOnChain has not published it yet (`WN-262`).
+///
+/// **Its own type, not a [QFailure].** Every kind in [FailureKind] says something went
+/// wrong; this says nothing has gone wrong at all — the notarial act finished and the vault
+/// is still writing. Mapped onto `server` it would reach the user as "Support reference:
+/// QL20" beside a document that is about to appear, which is the one reading that is both
+/// alarming and false.
+class NotarizedPdfNotReady implements Exception {
+  const NotarizedPdfNotReady();
+}
+
 /// Saves the sealed PDF onto the device (DEL-1, FR-DEL-03, NFR-OFF-04).
 abstract interface class NotarizedDocumentDownloader {
   /// Streams the notarized file and returns the document with its local path set.
   Future<NotarizedDocument> download(NotarizedDocument document);
 }
 
-/// The shipped implementation: **refuses**.
+/// A downloader for builds that genuinely have no transport: **refuses**.
 ///
-/// The sealed PDF lives behind `notarizedFileObjectId` in the user's own object storage,
-/// which is an authenticated route — and `R-01` still stands: a native client cannot hold
-/// the session cookie those routes authenticate by. Downloading is therefore unreachable,
-/// and the screen says so and names email delivery instead, which FR-DEL-01 already
-/// requires of the server.
+/// **No longer the shipped implementation** (`WN-262`). This existed because `R-01` read
+/// the notarized routes as cookie-authenticated, and a native client cannot hold a session
+/// cookie. That premise was wrong about this app: the shell sends
+/// `Authorization: Bearer <accessToken>` and deliberately keeps no cookie jar at all, and
+/// `GET /quicksign/{projectId}/notarized-pdf` sits behind the same `QlegalSessionGuard` as
+/// the upload routes the app has been using all along. `HttpNotarizedDocumentDownloader`
+/// is wired instead.
 ///
-/// It throws rather than writing a placeholder file. A zero-byte "notarized document" on a
-/// user's phone is worse than no document: it is the one they would take to a bank.
+/// Kept as the seam's null object — a test that wants "this device cannot fetch" needs one
+/// — and it still throws rather than writing a placeholder. A zero-byte "notarized
+/// document" on a user's phone is worse than no document: it is the one they would take to
+/// a bank.
 class UnavailableNotarizedDocumentDownloader
     implements NotarizedDocumentDownloader {
   const UnavailableNotarizedDocumentDownloader();

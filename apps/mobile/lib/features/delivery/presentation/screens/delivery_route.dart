@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +20,7 @@ import 'package:mobile/features/delivery/domain/notarized_document.dart';
 import 'package:mobile/features/delivery/domain/verification_outcome.dart';
 import 'package:mobile/features/delivery/presentation/screens/completion_screen.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_document_screen.dart';
+import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 part 'delivery_route.g.dart';
@@ -151,6 +154,51 @@ class _NotarizedDocumentRouteState
   bool _isChecking = false;
   VerificationResult? _result;
 
+  bool _isViewLoading = false;
+  bool _isDownloadLoading = false;
+  ({String title, String body})? _notice;
+
+  /// The document as this route currently knows it — gains a `localPath` once fetched.
+  late NotarizedDocument _document = widget.document;
+
+  /// Fetches the sealed PDF unless a copy is already on disk.
+  ///
+  /// **One fetch behind all three controls.** View, Download and Share each need the same
+  /// bytes, and the `425` wait is long enough that doing it once per button would have a
+  /// user wait through it twice to read and then keep the same document.
+  Future<NotarizedDocument?> _ensureSaved(AppL10n l10n) async {
+    final String? existing = _document.localPath;
+    if (existing != null && File(existing).existsSync()) return _document;
+
+    try {
+      final NotarizedDocument saved = await ref
+          .read(notarizedDocumentDownloaderProvider)
+          .download(_document);
+      // Remembered so the copy survives leaving the screen, which is what makes it
+      // readable offline (NFR-OFF-04).
+      await ref.read(deliveredDocumentsProvider.notifier).remember(saved);
+      if (mounted) setState(() => _document = saved);
+      return saved;
+    } on NotarizedPdfNotReady {
+      // Not a failure: the act is done and the vault is still writing.
+      if (mounted) {
+        setState(
+          () => _notice = (title: l10n.delNotReadyTitle, body: l10n.delNotReadyBody),
+        );
+      }
+      return null;
+    } on Object catch (error) {
+      // `on Object`, then mapped — the shell rejects with a `DioException` carrying the
+      // typed failure, so catching `QFailure` directly would catch nothing at all.
+      // The shell's approved words, never the server's (FR-GEN-05).
+      final FailureCopy copy = FailureCopy.of(l10n, FailureMapper.map(error));
+      if (mounted) {
+        setState(() => _notice = (title: copy.title, body: copy.body));
+      }
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ConnectivityMonitor connectivity = ref.watch(
@@ -159,13 +207,70 @@ class _NotarizedDocumentRouteState
     final String? code = widget.document.verificationCode;
 
     return NotarizedDocumentScreen(
-      document: widget.document,
+      document: _document,
       onBack: widget.onBack,
       isOffline: connectivity.isOffline,
-      isDownloadAvailable: false,
-      isShareAvailable: false,
-      onDownload: () {},
-      onShare: () {},
+      // **Both reachable now** (`WN-262`). These were false because `R-01` read the sealed
+      // PDF as cookie-authenticated; the shell sends a bearer token, and the route answers
+      // it. A seal that has not published yet is handled by waiting, not by refusing here.
+      isDownloadAvailable: true,
+      isShareAvailable: true,
+      isViewLoading: _isViewLoading,
+      isDownloadLoading: _isDownloadLoading,
+      notice: _notice,
+      onView: () async {
+        final AppL10n l10n = context.l10n;
+        setState(() {
+          _isViewLoading = true;
+          // The previous notice is cleared on a fresh attempt: "still being prepared" left
+          // on screen beside a document that just opened is stale by one press.
+          _notice = null;
+        });
+        final NotarizedDocument? saved = await _ensureSaved(l10n);
+        if (!mounted) return;
+        setState(() => _isViewLoading = false);
+        final String? path = saved?.localPath;
+        if (path == null) return;
+        if (!context.mounted) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (BuildContext context) => NotarizedPdfViewerScreen(
+              path: path,
+              title: saved!.title,
+              onBack: () => Navigator.of(context).pop(),
+            ),
+          ),
+        );
+      },
+      onDownload: () async {
+        final AppL10n l10n = context.l10n;
+        setState(() {
+          _isDownloadLoading = true;
+          _notice = null;
+        });
+        final NotarizedDocument? saved = await _ensureSaved(l10n);
+        if (!mounted) return;
+        setState(() {
+          _isDownloadLoading = false;
+          // Said out loud, because app-private storage is somewhere the user cannot go and
+          // check. Only on success — `_ensureSaved` has already explained any other outcome.
+          if (saved != null) {
+            _notice = (title: l10n.delSavedConfirmation, body: l10n.delSavedBody);
+          }
+        });
+      },
+      onShare: () async {
+        final AppL10n l10n = context.l10n;
+        setState(() => _notice = null);
+        final NotarizedDocument? saved = await _ensureSaved(l10n);
+        final String? path = saved?.localPath;
+        if (path == null) return;
+        // The sheet's own outcome is deliberately not reported: a user who dismissed it has
+        // not shared anything, and saying otherwise would claim an outcome we did not see.
+        await ref
+            .read(shareSheetProvider)
+            .shareFile(path, title: saved!.title);
+      },
       justCopied: _justCopied,
       isChecking: _isChecking,
       verification: _result,

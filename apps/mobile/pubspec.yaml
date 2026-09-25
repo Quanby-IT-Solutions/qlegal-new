@@ -87,6 +87,13 @@ dependencies:
   # than an honest disconnected state.
   socket_io_client: ^3.1.6
   share_plus: ^13.3.0
+  # DEL-1 / `WN-262` — renders the sealed PDF **inside** the app.
+  #
+  # Not `open_filex`: handing the file to the device's PDF viewer takes a notarial
+  # instrument out of the app, and with it every protection SEC-06 claims over it. The
+  # notarized copy is a `document_preview` surface in the screenshot matrix, and that is
+  # only true while we are the ones drawing it.
+  pdfx: ^2.9.1
   lottie: ^3.5.1
   # WIR-26 — native Google sign-in (`WN-090`). Not a convenience: the backend refuses a
   # guest without a linked Google account before they may join a notarial session

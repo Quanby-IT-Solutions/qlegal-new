@@ -69,6 +69,10 @@ void main() {
     VoidCallback? onCheck,
     VoidCallback? onDownload,
     VoidCallback? onShare,
+    VoidCallback? onView,
+    bool isViewLoading = false,
+    bool isDownloadLoading = false,
+    ({String title, String body})? notice,
   }) => wrap(
     NotarizedDocumentScreen(
       document: doc ?? document(),
@@ -79,6 +83,10 @@ void main() {
       isDownloadAvailable: downloadAvailable,
       isShareAvailable: shareAvailable,
       showSigningNotice: showSigningNotice,
+      onView: onView,
+      isViewLoading: isViewLoading,
+      isDownloadLoading: isDownloadLoading,
+      notice: notice,
       onCopyCode: onCopy ?? () {},
       onCheckNow: onCheck ?? () {},
       onDownload: onDownload ?? () {},
@@ -87,8 +95,94 @@ void main() {
     ),
     key:
         '$isOffline-$isChecking-$justCopied-$downloadAvailable-'
-        '$shareAvailable-$showSigningNotice-${verification?.outcome}',
+        '$shareAvailable-$showSigningNotice-${verification?.outcome}-'
+        '${onView != null}-$isViewLoading-$isDownloadLoading-${notice?.title}',
   );
+
+  // ───────────────────────────────────────────────────────────────────────────────────
+  // `WN-262` — View, the affordance web has always had.
+  // ───────────────────────────────────────────────────────────────────────────────────
+  group('WN-262 — reading the sealed PDF, not only saving it', () {
+    testWidgets('View is offered where a viewer can be reached', (
+      WidgetTester tester,
+    ) async {
+      int opened = 0;
+      await tester.pumpWidget(
+        documentView(downloadAvailable: true, onView: () => opened++),
+      );
+      await tester.pumpAndSettle();
+
+      final Finder view = find.byKey(const Key('document-view-action'));
+      expect(view, findsOneWidget);
+      // The controls sit below the fold on a phone-sized surface.
+      await tester.ensureVisible(view);
+      await tester.pumpAndSettle();
+      await tester.tap(view);
+      await tester.pump();
+      expect(opened, 1);
+    });
+
+    testWidgets('and absent — not disabled — where one cannot', (
+      WidgetTester tester,
+    ) async {
+      // A greyed View would promise a reader that is not reachable from this surface. The
+      // rule on this screen has always been that an unavailable control is not drawn.
+      await tester.pumpWidget(documentView(downloadAvailable: true));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('document-view-action')), findsNothing);
+    });
+
+    testWidgets('the wait says it is working, and cannot be pressed twice', (
+      WidgetTester tester,
+    ) async {
+      // The 425 wait runs for tens of seconds. Silence there is indistinguishable from a
+      // button that does nothing, and a second tap would start a second fetch.
+      int opened = 0;
+      await tester.pumpWidget(
+        documentView(
+          downloadAvailable: true,
+          onView: () => opened++,
+          isViewLoading: true,
+        ),
+      );
+      // `pump`, never `pumpAndSettle`: the loading indicator animates for as long as the
+      // fetch runs, so there is deliberately nothing to settle to.
+      await tester.pump();
+
+      final Finder view = find.byKey(const Key('document-view-action'));
+      await tester.ensureVisible(view);
+      await tester.pump();
+      await tester.tap(view, warnIfMissed: false);
+      await tester.pump();
+      expect(opened, 0, reason: 'a fetch already in flight is not restarted');
+      // Said on the View button and again as the reason Download is briefly unavailable —
+      // both are the same fact, and SF-08 requires each disabled control to state it.
+      expect(find.text('Opening your document…'), findsAtLeastNWidgets(1));
+    });
+
+    testWidgets('a seal that has not published yet is a wait, not a failure', (
+      WidgetTester tester,
+    ) async {
+      // Nothing has gone wrong: the act finished and the vault is still writing. Saying
+      // "Support reference: QL20" here would be alarming and false.
+      await tester.pumpWidget(
+        documentView(
+          downloadAvailable: true,
+          onView: () {},
+          notice: (
+            title: 'Your sealed copy is still being prepared',
+            body: 'The notarization is finished.',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('document-delivery-notice')), findsOneWidget);
+      expect(find.text('Your sealed copy is still being prepared'), findsOneWidget);
+      // Still a way forward, so the notice is never a dead end (SF-26).
+      expect(find.byKey(const Key('document-view-action')), findsOneWidget);
+    });
+  });
 
   // ───────────────────────────────────────────────────────────────────────────────────
   // AC 1 — completion notifies and deep-links (FR-DEL-01, NOT-1).
