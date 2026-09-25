@@ -448,4 +448,23 @@ void main() {
       );
     });
   });
+
+  testWidgets('NPH-OB-1 AC9: the full stop is held with "Online", never alone', (
+    WidgetTester tester,
+  ) async {
+    // The red word is an inline widget, and a line may break between a widget and the
+    // text after it: on a 402pt phone "Online" filled the line and the "." wrapped onto
+    // one of its own. Held in the same widget as the word, the two break together.
+    await tester.pumpWidget(screen());
+    await tester.pump();
+
+    final Finder word = find.ancestor(
+      of: find.text('Online'),
+      matching: find.byType(Row),
+    );
+    expect(
+      find.descendant(of: word.first, matching: find.text('.')),
+      findsOneWidget,
+    );
+  });
 }
