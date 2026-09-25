@@ -51,6 +51,11 @@ export const users = createTable("users", t => ({
 		.notNull()
 		.default("personal")
 		.$type<"personal" | "firm">(),
+	/**
+	 * Contact phone for platform roles (e.g. sub_org_admin) that have no ENP/client profile.
+	 * ENP/client phones stay on their profile tables; this is the admin/ops fallback.
+	 */
+	phoneE164: t.text("phone_e164"),
 	deletedAt: t.timestamp("deleted_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
