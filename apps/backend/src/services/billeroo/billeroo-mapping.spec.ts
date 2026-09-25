@@ -7,7 +7,9 @@ import {
 	intentUsesBillerooGenerateCredit,
 	isAllocatedEnpBillerooCompanyCode,
 	isAllocatedFirmBillerooCompanyCode,
+	normalizeBillerooPhoneE164,
 	shouldUseFirmBillerooCompany,
+	splitBillerooDisplayName,
 } from "./billeroo-mapping"
 
 describe("billeroo-mapping", () => {
@@ -63,6 +65,24 @@ describe("billeroo-mapping", () => {
 
 	it("converts +63 E.164 to 09… contact", () => {
 		expect(billerooContactFromPhoneE164("+639171234567")).toBe("09171234567")
+	})
+
+	it("normalizes free-form PH phones to E.164", () => {
+		expect(normalizeBillerooPhoneE164("+639171234567")).toBe("+639171234567")
+		expect(normalizeBillerooPhoneE164("09171234567")).toBe("+639171234567")
+		expect(normalizeBillerooPhoneE164("9171234567")).toBe("+639171234567")
+		expect(normalizeBillerooPhoneE164("123")).toBeNull()
+	})
+
+	it("splits display names for Billeroo contact fields", () => {
+		expect(splitBillerooDisplayName("Clarence Vega")).toEqual({
+			firstName: "Clarence",
+			lastName: "Vega",
+		})
+		expect(splitBillerooDisplayName("Admin")).toEqual({
+			firstName: "Admin",
+			lastName: "User",
+		})
 	})
 
 	it("builds display name", () => {
