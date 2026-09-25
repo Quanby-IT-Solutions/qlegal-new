@@ -1,4 +1,6 @@
 import {
+	forwardRef,
+	Inject,
 	Injectable,
 	Logger,
 	OnModuleInit,
@@ -12,6 +14,7 @@ import type {
 } from "@repo/contracts"
 
 import { env } from "@/config/env.config"
+import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 function authorizationMatches(actual: string | undefined, expected: string): boolean {
 	if (!actual) return false
@@ -25,6 +28,11 @@ function authorizationMatches(actual: string | undefined, expected: string): boo
 @Injectable()
 export class VouchersService implements OnModuleInit {
 	private readonly log = new Logger(VouchersService.name)
+
+	constructor(
+		@Inject(forwardRef(() => TokensService))
+		private readonly tokens: TokensService
+	) {}
 
 	onModuleInit(): void {
 		if (!env.BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION?.trim()) {
@@ -43,17 +51,40 @@ export class VouchersService implements OnModuleInit {
 	}
 
 	/**
-	 * Stub: acknowledge generate notification. Persist inventory when voucher product lands.
+	 * Generate notification = payment success for Billeroo-backed ENP Qredit purchases.
+	 * Matches invoiceReference → marks intent succeeded → credits Qredits.
 	 */
 	async handleGenerateWebhook(payload: BillerooVoucherGenerateWebhook): Promise<{ ok: true }> {
 		this.log.log(
 			`Billeroo generate webhook: company=${payload.companyCode} invoice=${payload.invoiceReference} count=${payload.voucherCount} amount=${payload.invoiceAmount}`
 		)
+
+		const result = await this.tokens.settleTokenPurchaseFromBillerooGenerate({
+			invoiceReference: payload.invoiceReference,
+			invoiceAmount: payload.invoiceAmount,
+			voucherCount: payload.voucherCount,
+			companyCode: payload.companyCode,
+		})
+
+		if (!result.matched) {
+			this.log.warn(
+				`Billeroo generate webhook unmatched invoice=${payload.invoiceReference} (acked to avoid retry storms)`
+			)
+		} else if (result.credited) {
+			this.log.log(
+				`Billeroo generate webhook credited Qredits for invoice=${payload.invoiceReference}`
+			)
+		} else {
+			this.log.log(
+				`Billeroo generate webhook matched invoice=${payload.invoiceReference} (idempotent / no new credit)`
+			)
+		}
+
 		return { ok: true }
 	}
 
 	/**
-	 * Stub: acknowledge redeem notification. Mark voucher redeemed when voucher product lands.
+	 * Stub: acknowledge redeem notification. Mark voucher redeemed when redeem product lands.
 	 */
 	async handleRedeemWebhook(payload: BillerooVoucherRedeemWebhook): Promise<{ ok: true }> {
 		this.log.log(
