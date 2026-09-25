@@ -15,7 +15,11 @@ import { shouldNudgeRenRecordingPreference } from "@/features/appointments/compo
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
-import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
+import type {
+	WizardAppointmentPurpose,
+	WizardClientAppearanceMode,
+	WizardSessionMode,
+} from "../lib/constants"
 import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
@@ -69,6 +73,8 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	const [appointmentPurpose, setAppointmentPurpose] =
 		React.useState<WizardAppointmentPurpose>("notarization")
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
+	const [clientAppearanceMode, setClientAppearanceMode] =
+		React.useState<WizardClientAppearanceMode>("in_person")
 	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
 	const [highlightRecording, setHighlightRecording] = React.useState(false)
 	const recordingNudgeShownRef = React.useRef(false)
@@ -121,6 +127,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 			await saveLandingPendingUploadDraft({
 				appointmentPurpose,
 				sessionMode,
+				clientAppearanceMode: sessionMode === "hybrid" ? clientAppearanceMode : undefined,
 				clientRecordingRequested:
 					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				durationMinutes:
@@ -166,6 +173,8 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						setHighlightRecording(false)
 						recordingNudgeShownRef.current = false
 					}}
+					clientAppearanceMode={clientAppearanceMode}
+					onClientAppearanceModeChange={setClientAppearanceMode}
 					clientRecordingRequested={clientRecordingRequested}
 					onClientRecordingRequestedChange={checked => {
 						setClientRecordingRequested(checked)

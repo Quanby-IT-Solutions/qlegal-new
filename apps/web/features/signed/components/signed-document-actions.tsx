@@ -14,6 +14,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
@@ -28,6 +29,7 @@ interface SignedDocumentActionsProps {
 	appointmentId: string
 	documentFileId: string
 	documentTitle: string
+	documentPassword: string | null
 	ctcRequest: SignedDocumentCtcRequest | null
 	voidRequest: SignedDocumentVoidRequest | null
 	canRequestVoid: boolean
@@ -90,7 +92,11 @@ export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 	)
 }
 
-export function VoidRequestStatusBadge({ voidRequest }: { voidRequest: SignedDocumentVoidRequest }) {
+export function VoidRequestStatusBadge({
+	voidRequest,
+}: {
+	voidRequest: SignedDocumentVoidRequest
+}) {
 	if (voidRequest.status === "pending") {
 		return (
 			<Badge
@@ -125,6 +131,7 @@ export function SignedDocumentActions({
 	appointmentId,
 	documentFileId,
 	documentTitle,
+	documentPassword,
 	ctcRequest,
 	voidRequest,
 	canRequestVoid,
@@ -147,7 +154,6 @@ export function SignedDocumentActions({
 	const paymentDue = Boolean(quoteReady && !ctcRequest?.paymentPaid)
 	const awaitingQuote = Boolean(ctcPending && !quoteReady)
 	const canRequestCtc = !ctcPending && !ctcGranted
-	const canViewNotarizedPdf = ctcGranted && !paymentDue
 	const isVoided = voidRequest?.status === "voided"
 	const voidPending = voidRequest?.status === "pending"
 
@@ -194,16 +200,13 @@ export function SignedDocumentActions({
 	if (ctcRequest?.outcome === "granted" && paymentDue) {
 		statusNotes.push(
 			<StatusNote key="ctc-pay">
-				Your notary approved this request. Pay the certified true copy fee to unlock view and
-				download.
+				Your notary approved this certified true copy request. Pay the quoted fee to complete it.
 			</StatusNote>
 		)
 	}
 	if (ctcRequest?.outcome === "granted" && !paymentDue) {
 		statusNotes.push(
-			<StatusNote key="ctc-ok">
-				Your notary approved this request. View and download are now available.
-			</StatusNote>
+			<StatusNote key="ctc-ok">Your notary approved this certified true copy request.</StatusNote>
 		)
 	}
 	if (ctcRequest?.outcome === "pending") {
@@ -223,8 +226,9 @@ export function SignedDocumentActions({
 
 	return (
 		<div className="flex w-full flex-col gap-2.5 lg:items-end">
+			<DocumentPasswordCopy password={documentPassword} className="w-full max-w-sm lg:max-w-xs" />
 			<div className="flex flex-wrap items-center gap-2 lg:justify-end">
-				{canViewNotarizedPdf && !isVoided ? (
+				{!isVoided ? (
 					<>
 						<Button
 							type="button"

@@ -428,10 +428,10 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 			<div className="flex flex-col gap-2">
 				<RegisterAccountTypeBack onBack={onBack} />
 				<p className="text-muted-foreground text-xs leading-relaxed dark:text-white/55">
-					Complete the Enterprise Trial Application. Add whitelisted domains only when a
-					corporate domain should be allowed for Enterprise administrative layers. Public
-					domains like @gmail.com or @yahoo.com do not need to be whitelisted. No password is
-					created here — sales and superadmin provision your firm.
+					Complete the Enterprise Trial Application. Add whitelisted domains only when a corporate
+					domain should be allowed for Enterprise administrative layers. Public domains like
+					@gmail.com or @yahoo.com do not need to be whitelisted. No password is created here —
+					sales and superadmin provision your firm.
 				</p>
 			</div>
 
@@ -621,8 +621,8 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 												aria-invalid={showError || undefined}
 											/>
 											<p className="text-muted-foreground text-[11px] leading-snug">
-												Leave blank for public email addresses like @gmail.com or @yahoo.com.
-												If provided, use corporate domains only.
+												Leave blank for public email addresses like @gmail.com or @yahoo.com. If
+												provided, use corporate domains only.
 											</p>
 										</Field>
 									)

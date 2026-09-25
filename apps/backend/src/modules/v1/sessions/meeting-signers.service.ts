@@ -272,6 +272,7 @@ export class MeetingSignersService {
 							sessionMode: "hybrid",
 							isAppointmentClient: userId === apt.clientUserId,
 							isEnp: userId === apt.enpUserId,
+							clientPreferredAppearance: apt.clientAppearanceMode,
 						})
 					: undefined)
 			out.push({
@@ -563,6 +564,7 @@ export class MeetingSignersService {
 							? defaultSignerAppearance({
 									sessionMode: "hybrid",
 									isAppointmentClient: s.userId === apt.clientUserId,
+									clientPreferredAppearance: apt.clientAppearanceMode,
 								})
 							: null
 			const occurrenceIndex = roleOccurrence.get(role) ?? 0
@@ -902,9 +904,12 @@ export class MeetingSignersService {
 				if (refreshedQs) qs = refreshedQs
 			}
 
+			if (!qs.notarizedPdfEmailedAt) {
+				// Keep re-arming until emailed — sealed PDF often lags; do not one-shot forever.
+				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
+			}
 			if (!this.completedBackgroundJobsScheduled.has(quicksignProjectId)) {
 				this.completedBackgroundJobsScheduled.add(quicksignProjectId)
-				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
 				this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId)
 			}
 		}

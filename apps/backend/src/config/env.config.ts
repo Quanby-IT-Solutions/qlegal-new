@@ -236,10 +236,21 @@ export const env = createEnv({
 			.default(15),
 
 		/**
-		 * Minutes after ENP starts a meeting (`session_rooms.started_at`) before the ENP
+		 * Minutes after a meeting starts (`session_rooms.started_at`) before the ENP
 		 * may cancel as client no-show (fee from held session payment).
 		 */
 		CLIENT_NO_SHOW_GRACE_MINUTES: z.coerce
+			.number()
+			.int()
+			.min(1)
+			.max(24 * 60)
+			.default(10),
+
+		/**
+		 * Minutes after a meeting starts (`session_rooms.started_at`) before the client
+		 * may cancel as ENP no-show (full refund to client wallet).
+		 */
+		ENP_NO_SHOW_GRACE_MINUTES: z.coerce
 			.number()
 			.int()
 			.min(1)

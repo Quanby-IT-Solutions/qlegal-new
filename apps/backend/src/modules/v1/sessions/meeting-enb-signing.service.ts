@@ -29,6 +29,7 @@ import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapt
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
+import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -108,6 +109,7 @@ export class MeetingEnbSigningService {
 		private readonly events: EventsService,
 		private readonly ienAttestation: IenAttestationService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
+		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly dc: DoconchainAdapterService,
 		private readonly docusign: DocusignEsignService,
 		private readonly messages: MessagesService,
@@ -1134,12 +1136,27 @@ export class MeetingEnbSigningService {
 				allowWhenMeetingSignaturesComplete: true,
 			})
 			await this.appointments.completeIenQuicksignAppointmentForNotarialBook(apt.id, apt.enpUserId)
-			const projects = await db
-				.select({ id: quicksignProjects.id })
-				.from(quicksignProjects)
-				.where(eq(quicksignProjects.appointmentId, apt.id))
+			const fileIds = docs.map(d => d.fileObjectId).filter(Boolean)
+			const projects =
+				fileIds.length > 0
+					? await db
+							.select({
+								id: quicksignProjects.id,
+								notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
+							})
+							.from(quicksignProjects)
+							.where(
+								and(
+									eq(quicksignProjects.enpUserId, apt.enpUserId),
+									inArray(quicksignProjects.documentFileObjectId, fileIds)
+								)
+							)
+					: []
 			for (const project of projects) {
 				this.notarizedArchive.scheduleArchiveToS3(project.id, { force: true })
+				if (!project.notarizedPdfEmailedAt) {
+					this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(project.id)
+				}
 			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)

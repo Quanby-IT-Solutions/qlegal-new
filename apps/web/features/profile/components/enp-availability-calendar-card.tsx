@@ -4,13 +4,14 @@ import * as React from "react"
 import { ArrowLeft01Icon, ArrowRight01Icon, Calendar03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { DayButton } from "react-day-picker"
+import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
 import { Calendar } from "@/core/components/ui/calendar"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/core/components/ui/hover-card"
-import { cn } from "@/core/lib/utils"
 import { toDateKeyInZone } from "@/core/lib/to-date-key-in-zone"
+import { cn } from "@/core/lib/utils"
 import {
 	selectAppointmentList,
 	useAppointmentsQuery,
@@ -27,8 +28,8 @@ import {
 	formatWeekRangeLabel,
 	getAvailableSlotsForDate,
 	getSampleWeekColumnsForTimeZone,
-	isSampleDayFullyUnavailable,
 	isSameLocalDay,
+	isSampleDayFullyUnavailable,
 	restoreDefaultBusinessDayAvailability,
 	setSampleDayFullyUnavailable,
 	shiftWeekStart,
@@ -43,18 +44,11 @@ import {
 	mergeScheduleBookings,
 	type EnpScheduleBooking,
 } from "@/features/profile/lib/enp-schedule-bookings"
-import { toast } from "sonner"
 
 const DEFAULT_TIME_ZONE = "Asia/Manila"
 const MAX_VISIBLE_BOOKING_CHIPS = 3
 
-function BookingChip({
-	booking,
-	selected,
-}: {
-	booking: EnpScheduleBooking
-	selected?: boolean
-}) {
+function BookingChip({ booking, selected }: { booking: EnpScheduleBooking; selected?: boolean }) {
 	return (
 		<span
 			className={cn(
@@ -96,11 +90,11 @@ function ScheduleCalendarDayButton({
 		: bookings.slice(0, MAX_VISIBLE_BOOKING_CHIPS)
 
 	const buttonClassName = cn(
-		"group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-ring/50 relative isolate z-10 flex size-auto min-h-[5.5rem] w-full flex-col items-stretch gap-0.5 rounded-(--cell-radius) border-0 p-1 text-left leading-none font-normal outline-none transition-colors",
+		"group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-ring/50 relative isolate z-10 flex size-auto min-h-[5.5rem] w-full flex-col items-stretch gap-0.5 rounded-(--cell-radius) border-0 p-1 text-left leading-none font-normal transition-colors outline-none",
 		"hover:bg-muted/70",
 		modifiers.selected
 			? "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground"
-			: "bg-transparent text-foreground",
+			: "text-foreground bg-transparent",
 		modifiers.today && !modifiers.selected && "ring-primary ring-2 ring-inset",
 		modifiers.outside &&
 			!modifiers.selected &&
@@ -195,7 +189,7 @@ function ScheduleCalendarDayButton({
 				<ul className="mt-2.5 flex list-none flex-col gap-2">
 					{bookings.map(booking => (
 						<li key={booking.id} className="flex items-center gap-2">
-							<span className="bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200 flex size-7 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-semibold">
+							<span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-[0.65rem] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
 								{booking.initials}
 							</span>
 							<div className="min-w-0 flex-1">
@@ -332,12 +326,7 @@ export function EnpAvailabilityCalendarCard({
 		)
 	}
 
-	function handleSlotClick(
-		dateKey: string,
-		time: string,
-		columnDate: Date,
-		booked: boolean
-	) {
+	function handleSlotClick(dateKey: string, time: string, columnDate: Date, booked: boolean) {
 		setFocusedDate(columnDate)
 		setCalendarMonth(columnDate)
 		if (booked) return
@@ -365,10 +354,7 @@ export function EnpAvailabilityCalendarCard({
 	}
 
 	return (
-		<Card
-			id={tourAnchors.profileScheduleAvailability}
-			className={cn("scroll-mt-24", className)}
-		>
+		<Card id={tourAnchors.profileScheduleAvailability} className={cn("scroll-mt-24", className)}>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2">
 					<HugeiconsIcon
@@ -460,10 +446,7 @@ export function EnpAvailabilityCalendarCard({
 								<ScheduleCalendarDayButton
 									day={day}
 									modifiers={modifiers}
-									bookings={bookingsForDate(
-										bookings,
-										toDateKeyInZone(day.date, bookingTimeZone)
-									)}
+									bookings={bookingsForDate(bookings, toDateKeyInZone(day.date, bookingTimeZone))}
 									dayUnavailable={isSampleDayFullyUnavailable(
 										schedule,
 										toDateKeyInZone(day.date, bookingTimeZone)
@@ -531,13 +514,9 @@ export function EnpAvailabilityCalendarCard({
 						<div className="grid min-w-[36rem] grid-cols-7 gap-2 sm:gap-3">
 							{columns.map(column => {
 								const isFocused = column.dateKey === focusedKey
-								const columnUnavailable = isSampleDayFullyUnavailable(
-									schedule,
-									column.dateKey
-								)
+								const columnUnavailable = isSampleDayFullyUnavailable(schedule, column.dateKey)
 								const openCount = column.slots.filter(
-									slot =>
-										slot.available && !bookingForSlot(bookings, column.dateKey, slot.time)
+									slot => slot.available && !bookingForSlot(bookings, column.dateKey, slot.time)
 								).length
 
 								return (
@@ -576,7 +555,7 @@ export function EnpAvailabilityCalendarCard({
 												{column.dateLabel}
 											</p>
 											{columnUnavailable ? (
-												<p className="text-rose-700 dark:text-rose-300 mt-0.5 text-[0.55rem] font-semibold tracking-wide uppercase">
+												<p className="mt-0.5 text-[0.55rem] font-semibold tracking-wide text-rose-700 uppercase dark:text-rose-300">
 													Blocked
 												</p>
 											) : (
@@ -601,11 +580,7 @@ export function EnpAvailabilityCalendarCard({
 
 										<ul className="flex list-none flex-col gap-1">
 											{column.slots.map(slot => {
-												const booking = bookingForSlot(
-													bookings,
-													column.dateKey,
-													slot.time
-												)
+												const booking = bookingForSlot(bookings, column.dateKey, slot.time)
 												const isBooked = Boolean(booking)
 
 												const slotButton = (
@@ -613,12 +588,7 @@ export function EnpAvailabilityCalendarCard({
 														type="button"
 														disabled={isBooked}
 														onClick={() =>
-															handleSlotClick(
-																column.dateKey,
-																slot.time,
-																column.date,
-																isBooked
-															)
+															handleSlotClick(column.dateKey, slot.time, column.date, isBooked)
 														}
 														aria-pressed={isBooked ? true : slot.available}
 														aria-label={
@@ -644,7 +614,7 @@ export function EnpAvailabilityCalendarCard({
 													>
 														{booking ? (
 															<>
-																<span className="w-full truncate text-[0.55rem] font-semibold leading-tight">
+																<span className="w-full truncate text-[0.55rem] leading-tight font-semibold">
 																	{booking.clientName}
 																</span>
 																<span className="w-full truncate text-[0.5rem] leading-tight text-amber-800/80 dark:text-amber-200/80">

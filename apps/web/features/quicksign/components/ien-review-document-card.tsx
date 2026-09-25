@@ -1207,7 +1207,7 @@ export function IenReviewDocumentCard({
 						</div>
 					</div>
 					<p
-						className="text-sm leading-snug font-medium wrap-break-word [overflow-wrap:anywhere]"
+						className="text-sm leading-snug font-medium [overflow-wrap:anywhere] wrap-break-word"
 						title={documentTitle}
 					>
 						{documentTitle}

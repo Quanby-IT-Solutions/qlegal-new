@@ -73,6 +73,7 @@ import { orpc } from "@/services/orpc/client"
 import { joinSessionRoom, leaveSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useApplyClientNoShowMutation,
+	useApplyEnpNoShowMutation,
 	useAppointmentQuery,
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
@@ -120,12 +121,14 @@ import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/live
 import {
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
+	isEnpNoShowCancellation,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
 	shouldRedirectUnavailablePrincipalSessionRoute,
 } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
+import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
 import {
 	DynamicAdobeSignLinkDialog,
 	DynamicEnbSigningModal,
@@ -257,6 +260,7 @@ export function AppointmentMeetingContent({
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const startSession = useAppointmentStatusMutation()
 	const applyClientNoShow = useApplyClientNoShowMutation()
+	const applyEnpNoShow = useApplyEnpNoShowMutation()
 	const recordingsQ = useMeetingRecordingsQuery(payload?.sessionRoomId ? appointmentId : undefined)
 	const deleteRecording = useDeleteMeetingRecordingMutation(appointmentId)
 	const startSessionRecording = useStartSessionRecordingMutation()
@@ -276,15 +280,23 @@ export function AppointmentMeetingContent({
 	const [inviteOpen, setInviteOpen] = React.useState(false)
 	const [endWithoutClientOpen, setEndWithoutClientOpen] = React.useState(false)
 	const [clientHasJoinedRoom, setClientHasJoinedRoom] = React.useState(false)
+	const [enpHasJoinedRoom, setEnpHasJoinedRoom] = React.useState(false)
 	const [clientNoShowPromptOpen, setClientNoShowPromptOpen] = React.useState(false)
 	const [clientNoShowConfirmOpen, setClientNoShowConfirmOpen] = React.useState(false)
+	const [enpNoShowPromptOpen, setEnpNoShowPromptOpen] = React.useState(false)
+	const [enpNoShowConfirmOpen, setEnpNoShowConfirmOpen] = React.useState(false)
 	const [keepWaitingAfterNoShow, setKeepWaitingAfterNoShow] = React.useState(() =>
 		readNoShowKeepWaiting(appointmentId)
+	)
+	const [keepWaitingAfterEnpNoShow, setKeepWaitingAfterEnpNoShow] = React.useState(() =>
+		readEnpNoShowKeepWaiting(appointmentId)
 	)
 	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("docs")
 	const recordingStartRequestedRef = React.useRef(false)
 	const noShowPromptShownRef = React.useRef(false)
 	const noShowCancelStartedRef = React.useRef(false)
+	const enpNoShowPromptShownRef = React.useRef(false)
+	const enpNoShowCancelStartedRef = React.useRef(false)
 
 	const apt = aptQ.data as Appointment | undefined
 	const isConsultation = (apt?.appointmentPurpose ?? "notarization") === "consultation"
@@ -397,10 +409,15 @@ export function AppointmentMeetingContent({
 
 	React.useEffect(() => {
 		setKeepWaitingAfterNoShow(readNoShowKeepWaiting(appointmentId))
+		setKeepWaitingAfterEnpNoShow(readEnpNoShowKeepWaiting(appointmentId))
 		noShowPromptShownRef.current = false
+		enpNoShowPromptShownRef.current = false
 		setClientNoShowPromptOpen(false)
 		setClientNoShowConfirmOpen(false)
+		setEnpNoShowPromptOpen(false)
+		setEnpNoShowConfirmOpen(false)
 		setClientHasJoinedRoom(false)
+		setEnpHasJoinedRoom(false)
 	}, [appointmentId])
 
 	const sessionStartedAtMs = React.useMemo(() => {
@@ -410,8 +427,11 @@ export function AppointmentMeetingContent({
 		return Number.isFinite(ms) ? ms : null
 	}, [payload?.sessionStartedAt])
 	const clientNoShowGraceMinutes = payload?.clientNoShowGraceMinutes ?? 10
+	const enpNoShowGraceMinutes = payload?.enpNoShowGraceMinutes ?? 10
 	const showNoShowCancelButton =
 		isEnp && !clientHasJoinedRoom && keepWaitingAfterNoShow && apt?.status === "in_session"
+	const showEnpNoShowCancelButton =
+		isClient && !enpHasJoinedRoom && keepWaitingAfterEnpNoShow && apt?.status === "in_session"
 
 	React.useEffect(() => {
 		if (!isEnp || clientHasJoinedRoom || keepWaitingAfterNoShow || !sessionStartedAtMs) {
@@ -443,12 +463,49 @@ export function AppointmentMeetingContent({
 	])
 
 	React.useEffect(() => {
+		if (!isClient || enpHasJoinedRoom || keepWaitingAfterEnpNoShow || !sessionStartedAtMs) {
+			return undefined
+		}
+		if (apt?.status !== "in_session") return undefined
+
+		const graceMs = enpNoShowGraceMinutes * 60_000
+		const openWhenDue = () => {
+			if (enpNoShowPromptShownRef.current || readEnpNoShowKeepWaiting(appointmentId)) return
+			if (Date.now() < sessionStartedAtMs + graceMs) return
+			enpNoShowPromptShownRef.current = true
+			setEnpNoShowPromptOpen(true)
+		}
+
+		openWhenDue()
+		const remaining = sessionStartedAtMs + graceMs - Date.now()
+		if (remaining <= 0) return undefined
+		const timer = window.setTimeout(openWhenDue, remaining + 50)
+		return () => window.clearTimeout(timer)
+	}, [
+		appointmentId,
+		apt?.status,
+		enpHasJoinedRoom,
+		enpNoShowGraceMinutes,
+		isClient,
+		keepWaitingAfterEnpNoShow,
+		sessionStartedAtMs,
+	])
+
+	React.useEffect(() => {
 		if (!clientHasJoinedRoom) return
 		clearNoShowKeepWaiting(appointmentId)
 		setKeepWaitingAfterNoShow(false)
 		setClientNoShowPromptOpen(false)
 		setClientNoShowConfirmOpen(false)
 	}, [appointmentId, clientHasJoinedRoom])
+
+	React.useEffect(() => {
+		if (!enpHasJoinedRoom) return
+		clearEnpNoShowKeepWaiting(appointmentId)
+		setKeepWaitingAfterEnpNoShow(false)
+		setEnpNoShowPromptOpen(false)
+		setEnpNoShowConfirmOpen(false)
+	}, [appointmentId, enpHasJoinedRoom])
 
 	const appointmentsHomeHref = (
 		isGuestParticipant
@@ -663,6 +720,7 @@ export function AppointmentMeetingContent({
 							sessionMode: "hybrid",
 							isAppointmentClient: Boolean(currentUserId && apt.clientId === currentUserId),
 							isEnp: Boolean(currentUserId && apt.enpId === currentUserId),
+							clientPreferredAppearance: apt.clientAppearanceMode,
 						})
 					: undefined
 		return resolveRenAttestationText({
@@ -1268,6 +1326,29 @@ export function AppointmentMeetingContent({
 		}
 	}
 
+	function onKeepWaitingForEnp() {
+		writeEnpNoShowKeepWaiting(appointmentId)
+		setKeepWaitingAfterEnpNoShow(true)
+		setEnpNoShowPromptOpen(false)
+		toast.message("Still waiting for the notary. Use Cancel appointment when you are ready.")
+	}
+
+	async function confirmEnpNoShowCancel() {
+		enpNoShowCancelStartedRef.current = true
+		try {
+			await applyEnpNoShow.mutateAsync({ id: appointmentId })
+			clearEnpNoShowKeepWaiting(appointmentId)
+			clearJoinPayload(appointmentId)
+			setEnpNoShowPromptOpen(false)
+			setEnpNoShowConfirmOpen(false)
+			toast.success("Appointment cancelled as notary no-show. Any held payment was refunded.")
+			await aptQ.refetch()
+		} catch (e) {
+			enpNoShowCancelStartedRef.current = false
+			toast.error(getOrpcMutationErrorMessage(e, "Could not cancel as notary no-show."))
+		}
+	}
+
 	if (isGuestInvite && sessionPending) {
 		return <p className="text-muted-foreground text-sm">Checking sign-in…</p>
 	}
@@ -1319,6 +1400,18 @@ export function AppointmentMeetingContent({
 				sessionTitle={apt.title}
 				clientName={apt.clientName}
 				isEnp={viewerIsEnp}
+				appointmentsHref={appointmentsHomeHref}
+			/>
+		)
+	}
+	if (apt && isEnpNoShowCancellation(apt)) {
+		const viewerIsClient =
+			Boolean(isClient) || Boolean(session?.user?.id && session.user.id === apt.clientId)
+		return (
+			<EnpNoShowEndedPanel
+				sessionTitle={apt.title}
+				enpName={apt.enpName}
+				isClient={viewerIsClient}
 				appointmentsHref={appointmentsHomeHref}
 			/>
 		)
@@ -1529,6 +1622,17 @@ export function AppointmentMeetingContent({
 								</DropdownMenuContent>
 							</DropdownMenu>
 						) : null}
+						{showEnpNoShowCancelButton ? (
+							<Button
+								variant="destructive"
+								size="sm"
+								className="min-w-0 flex-1"
+								disabled={applyEnpNoShow.isPending}
+								onClick={() => setEnpNoShowConfirmOpen(true)}
+							>
+								Cancel appointment
+							</Button>
+						) : null}
 						<Button
 							variant="outline"
 							size="sm"
@@ -1593,6 +1697,17 @@ export function AppointmentMeetingContent({
 								Cancel appointment
 							</Button>
 						) : null}
+						{showEnpNoShowCancelButton ? (
+							<Button
+								variant="destructive"
+								size="sm"
+								disabled={applyEnpNoShow.isPending}
+								onClick={() => setEnpNoShowConfirmOpen(true)}
+								title="Cancel this appointment as a notary no-show"
+							>
+								Cancel appointment
+							</Button>
+						) : null}
 						<Button
 							variant="outline"
 							size="sm"
@@ -1646,6 +1761,24 @@ export function AppointmentMeetingContent({
 					</div>
 				) : null}
 
+				{isClient && !enpHasJoinedRoom ? (
+					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+						<span className="font-medium">Waiting for the notary.</span>{" "}
+						{keepWaitingAfterEnpNoShow ? (
+							<>
+								Use <span className="font-medium">Cancel appointment</span> when you are ready to
+								cancel as a notary no-show. Any held payment is refunded to your wallet.
+							</>
+						) : (
+							<>
+								After {enpNoShowGraceMinutes} minute
+								{enpNoShowGraceMinutes === 1 ? "" : "s"}, you can choose to keep waiting or cancel
+								as a notary no-show (full refund).
+							</>
+						)}
+					</div>
+				) : null}
+
 				<div className="border-border/60 bg-muted/40 text-muted-foreground rounded-md border px-3 py-2 text-xs leading-relaxed">
 					<span className="text-foreground font-medium">Note:</span> A stable internet speed of at
 					least <span className="text-foreground font-medium">2 Mbps</span> and{" "}
@@ -1674,6 +1807,13 @@ export function AppointmentMeetingContent({
 								enabled={!clientHasJoinedRoom}
 								clientUserId={apt?.clientId}
 								onClientJoined={() => setClientHasJoinedRoom(true)}
+							/>
+						) : null}
+						{isClient ? (
+							<EnpJoinPresenceWatcher
+								enabled={!enpHasJoinedRoom}
+								enpUserId={apt?.enpId}
+								onEnpJoined={() => setEnpHasJoinedRoom(true)}
 							/>
 						) : null}
 						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden lg:flex-row">
@@ -2162,6 +2302,105 @@ export function AppointmentMeetingContent({
 					</AlertDialogContent>
 				</AlertDialog>
 			) : null}
+
+			{isClient ? (
+				<AlertDialog
+					open={enpNoShowPromptOpen}
+					onOpenChange={open => {
+						if (open) {
+							setEnpNoShowPromptOpen(true)
+							return
+						}
+						setEnpNoShowPromptOpen(false)
+						if (
+							!enpNoShowCancelStartedRef.current &&
+							!applyEnpNoShow.isPending &&
+							!keepWaitingAfterEnpNoShow &&
+							!enpHasJoinedRoom &&
+							apt?.status === "in_session"
+						) {
+							onKeepWaitingForEnp()
+						}
+					}}
+				>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Notary still has not joined</AlertDialogTitle>
+							<AlertDialogDescription>
+								{apt?.enpName ? (
+									<>
+										<strong>{apt.enpName}</strong> did not join within the {enpNoShowGraceMinutes}
+										-minute grace period.
+									</>
+								) : (
+									<>
+										The notary did not join within the {enpNoShowGraceMinutes}-minute grace period.
+									</>
+								)}
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<div className="text-muted-foreground space-y-2 text-sm">
+							<div>
+								<strong>Keep waiting</strong> leaves the meeting open and shows a{" "}
+								<span className="text-foreground font-medium">Cancel appointment</span> button so
+								you can cancel as a notary no-show later.
+							</div>
+							<div>
+								<strong>Cancel appointment immediately</strong> ends the booking now. Any held
+								online payment is refunded in full to your wallet. You may reschedule with this or
+								another notary at no cancellation fee.
+							</div>
+						</div>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={applyEnpNoShow.isPending}>
+								Keep waiting
+							</AlertDialogCancel>
+							<AlertDialogAction
+								variant="destructive"
+								disabled={applyEnpNoShow.isPending}
+								onClick={event => {
+									event.preventDefault()
+									void confirmEnpNoShowCancel()
+								}}
+							>
+								{applyEnpNoShow.isPending ? "Cancelling…" : "Cancel appointment immediately"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
+
+			{isClient ? (
+				<AlertDialog open={enpNoShowConfirmOpen} onOpenChange={setEnpNoShowConfirmOpen}>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Cancel as notary no-show?</AlertDialogTitle>
+							<AlertDialogDescription>
+								This cancels the appointment because the notary never joined.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<div className="text-muted-foreground text-sm">
+							Any held online payment is returned in full to your wallet. No client cancellation fee
+							applies.
+						</div>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={applyEnpNoShow.isPending}>
+								Keep waiting
+							</AlertDialogCancel>
+							<AlertDialogAction
+								variant="destructive"
+								disabled={applyEnpNoShow.isPending}
+								onClick={event => {
+									event.preventDefault()
+									void confirmEnpNoShowCancel()
+								}}
+							>
+								{applyEnpNoShow.isPending ? "Cancelling…" : "Cancel appointment"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
 		</div>
 	)
 }
@@ -2217,6 +2456,79 @@ function ClientNoShowEndedPanel({
 									<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 									<span>
 										No-show cancel is confirmed by the notary after the grace period (Keep waiting
+										or Cancel appointment), not applied automatically.
+									</span>
+								</li>
+							) : null}
+						</ul>
+					</div>
+
+					<div className="flex justify-center">
+						<Link
+							href={appointmentsHref}
+							className={buttonVariants({ variant: "outline", size: "lg" })}
+						>
+							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
+							Back to appointments
+						</Link>
+					</div>
+				</div>
+			</section>
+		</main>
+	)
+}
+
+function EnpNoShowEndedPanel({
+	sessionTitle,
+	enpName,
+	isClient,
+	appointmentsHref,
+}: {
+	sessionTitle: string
+	enpName: string
+	isClient: boolean
+	appointmentsHref: Route
+}) {
+	return (
+		<main className="bg-muted/20 relative isolate flex min-h-dvh items-center justify-center overflow-hidden px-4 py-12 sm:px-6">
+			<section className="bg-card ring-border/70 w-full max-w-lg overflow-hidden rounded-3xl shadow-xl ring-1">
+				<div className="px-6 py-10 text-center sm:px-10 sm:py-12">
+					<Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-800">
+						Notary no-show
+					</Badge>
+					<h1 className="text-foreground mt-4 text-2xl font-semibold tracking-tight">
+						Appointment cancelled
+					</h1>
+					<p className="text-muted-foreground mx-auto mt-3 max-w-md text-sm leading-6">
+						<span className="text-foreground font-medium">{sessionTitle}</span> was cancelled
+						because {isClient ? enpName || "the notary" : "you"} did not join within the grace
+						period after the session started.
+					</p>
+				</div>
+
+				<div className="space-y-5 border-t px-6 py-7 sm:px-10 sm:py-8">
+					<div className="bg-muted/50 rounded-2xl border p-5 text-left">
+						<h2 className="text-foreground text-sm font-semibold">What this means</h2>
+						<ul className="text-muted-foreground mt-3 space-y-3 text-sm leading-5">
+							<li className="flex gap-3">
+								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
+								<span>
+									Any held online payment is refunded in full to the client wallet. No client
+									cancellation fee applies.
+								</span>
+							</li>
+							<li className="flex gap-3">
+								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
+								<span>
+									The client may reschedule with this or another notary without a cancellation fee
+									for this missed session.
+								</span>
+							</li>
+							{isClient ? (
+								<li className="flex gap-3">
+									<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
+									<span>
+										Notary no-show cancel is confirmed by you after the grace period (Keep waiting
 										or Cancel appointment), not applied automatically.
 									</span>
 								</li>
@@ -2319,9 +2631,14 @@ function EnpSessionEndedPanel({
 }
 
 const NO_SHOW_KEEP_WAITING_PREFIX = "qlegal-noshow-keep-waiting:"
+const ENP_NO_SHOW_KEEP_WAITING_PREFIX = "qlegal-enp-noshow-keep-waiting:"
 
 function noShowKeepWaitingKey(appointmentId: string): string {
 	return `${NO_SHOW_KEEP_WAITING_PREFIX}${appointmentId}`
+}
+
+function enpNoShowKeepWaitingKey(appointmentId: string): string {
+	return `${ENP_NO_SHOW_KEEP_WAITING_PREFIX}${appointmentId}`
 }
 
 function readNoShowKeepWaiting(appointmentId: string): boolean {
@@ -2343,6 +2660,30 @@ function writeNoShowKeepWaiting(appointmentId: string): void {
 function clearNoShowKeepWaiting(appointmentId: string): void {
 	try {
 		sessionStorage.removeItem(noShowKeepWaitingKey(appointmentId))
+	} catch {
+		/* ignore */
+	}
+}
+
+function readEnpNoShowKeepWaiting(appointmentId: string): boolean {
+	try {
+		return sessionStorage.getItem(enpNoShowKeepWaitingKey(appointmentId)) === "1"
+	} catch {
+		return false
+	}
+}
+
+function writeEnpNoShowKeepWaiting(appointmentId: string): void {
+	try {
+		sessionStorage.setItem(enpNoShowKeepWaitingKey(appointmentId), "1")
+	} catch {
+		/* ignore quota / private mode */
+	}
+}
+
+function clearEnpNoShowKeepWaiting(appointmentId: string): void {
+	try {
+		sessionStorage.removeItem(enpNoShowKeepWaitingKey(appointmentId))
 	} catch {
 		/* ignore */
 	}

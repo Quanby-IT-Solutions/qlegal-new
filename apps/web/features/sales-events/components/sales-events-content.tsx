@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import type { Route } from "next"
+import Link from "next/link"
 import {
 	Add01Icon,
 	Calendar03Icon,
@@ -39,7 +39,6 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
-import { EventsComparisonChart } from "@/features/sales-events/components/events-comparison-chart"
 import {
 	useCreateSalesEventMutation,
 	useDeleteSalesEventMutation,
@@ -48,6 +47,7 @@ import {
 	type SalesEventListRow,
 	type SalesEventStatus,
 } from "@/features/sales-events/api/sales-events.hooks"
+import { EventsComparisonChart } from "@/features/sales-events/components/events-comparison-chart"
 
 function statusVariant(status: SalesEventStatus): "default" | "secondary" | "outline" {
 	if (status === "active") return "default"
@@ -293,7 +293,10 @@ function EventRow({
 						<HugeiconsIcon icon={Delete02Icon} className="size-4" />
 						Delete
 					</Button>
-					<Link className={buttonVariants({ variant: "outline", size: "sm" })} href={eventHref(event.id)}>
+					<Link
+						className={buttonVariants({ variant: "outline", size: "sm" })}
+						href={eventHref(event.id)}
+					>
 						Open
 					</Link>
 				</div>
@@ -392,7 +395,10 @@ function EventFormDialog({
 					<div className="space-y-4 px-5 pb-5">
 						<div className="grid gap-4 sm:grid-cols-2">
 							<div className="space-y-1.5">
-								<Label htmlFor={`sales-event-name-${mode}`} className={cn(nameInvalid && "text-destructive")}>
+								<Label
+									htmlFor={`sales-event-name-${mode}`}
+									className={cn(nameInvalid && "text-destructive")}
+								>
 									Name
 								</Label>
 								<Input

@@ -33,11 +33,11 @@ import {
 	type SecretaryComposeAttachment,
 } from "@/features/messages/lib/secretary-compose-draft"
 import { serializeSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
+import { findSalesSupportPeer } from "@/features/messages/lib/support-peer-display"
 import {
 	pendingTicketHandoffFromRoute,
 	sendTextWithTicketHandoff,
 } from "@/features/messages/lib/ticket-message-handoff"
-import { findSalesSupportPeer } from "@/features/messages/lib/support-peer-display"
 import {
 	dmFileUrlFromObjectId,
 	uploadDmAttachmentFile,

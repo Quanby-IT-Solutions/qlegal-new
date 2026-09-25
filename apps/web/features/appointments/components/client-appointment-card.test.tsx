@@ -70,18 +70,20 @@ function appointment(overrides: Partial<Appointment> = {}): Appointment {
 }
 
 describe("ClientAppointmentCard", () => {
-	it("stacks the disabled join tooltip title above the body copy", async () => {
+	it("stacks the disabled start tooltip title above the body copy", async () => {
 		render(<ClientAppointmentCard appointment={appointment()} kycVerified layout="grid" />)
 
-		await userEvent.hover(screen.getByRole("button", { name: "Join meeting" }))
+		await userEvent.hover(screen.getByRole("button", { name: "Start meeting" }))
 
-		const title = await screen.findByText("Waiting for your notary to start")
+		const title = await screen.findByText("Not open yet")
 		const tooltip = title.closest('[data-slot="tooltip-content"]')
 
 		expect(tooltip).not.toBeNull()
 		await waitFor(() => expect(tooltip).toHaveClass("flex-col", "items-start"))
 		expect(
-			screen.getByText("The Join button will unlock as soon as the meeting is opened.")
+			screen.getByText(
+				/You can start shortly before the scheduled meeting time\. If your notary has not joined within 10 minutes after you start, you may cancel as a notary no-show\./
+			)
 		).toBeVisible()
 	})
 

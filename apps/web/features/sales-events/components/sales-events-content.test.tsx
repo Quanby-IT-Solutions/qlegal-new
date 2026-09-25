@@ -140,7 +140,9 @@ describe("SalesEventsContent", () => {
 		arrange({ events: [] })
 
 		expect(screen.getByText("No events yet")).toBeInTheDocument()
-		expect(screen.getByText("Create an event before displaying a QR at your booth.")).toBeInTheDocument()
+		expect(
+			screen.getByText("Create an event before displaying a QR at your booth.")
+		).toBeInTheDocument()
 		expect(screen.getByText("Create events to compare attendance.")).toBeInTheDocument()
 	})
 
@@ -181,7 +183,9 @@ describe("SalesEventsContent", () => {
 	})
 
 	it("edits an event from the row action", async () => {
-		const update = mutation({ mutateAsync: vi.fn().mockResolvedValue(eventRow({ name: "Updated Roadshow" })) })
+		const update = mutation({
+			mutateAsync: vi.fn().mockResolvedValue(eventRow({ name: "Updated Roadshow" })),
+		})
 		arrange({ update })
 
 		await userEvent.click(screen.getByRole("button", { name: /^edit$/i }))
@@ -204,7 +208,9 @@ describe("SalesEventsContent", () => {
 	})
 
 	it("deletes an event after confirmation", async () => {
-		const remove = mutation({ mutateAsync: vi.fn().mockResolvedValue({ id: "event-1", deleted: true }) })
+		const remove = mutation({
+			mutateAsync: vi.fn().mockResolvedValue({ id: "event-1", deleted: true }),
+		})
 		arrange({ remove })
 
 		await userEvent.click(screen.getByRole("button", { name: /^delete$/i }))

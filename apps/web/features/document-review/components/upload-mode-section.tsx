@@ -1,7 +1,7 @@
 "use client"
 
 import type { Ref } from "react"
-import { Building02Icon, Video01Icon } from "@hugeicons/core-free-icons"
+import { Building02Icon, UserMultiple02Icon, Video01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import { cn } from "@/core/lib/utils"
@@ -10,8 +10,10 @@ import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
 	APPOINTMENT_PURPOSE_OPTIONS,
+	HYBRID_CLIENT_APPEARANCE_OPTIONS,
 	reviewSessionModesForPurpose,
 	type WizardAppointmentPurpose,
+	type WizardClientAppearanceMode,
 	type WizardSessionMode,
 } from "../lib/constants"
 
@@ -69,11 +71,19 @@ function ChoiceCard({
 	)
 }
 
+function sessionModeIcon(mode: WizardSessionMode): IconSvgElement {
+	if (mode === "remote") return Video01Icon
+	if (mode === "hybrid") return UserMultiple02Icon
+	return Building02Icon
+}
+
 export function UploadModeSection({
 	appointmentPurpose,
 	sessionMode,
 	onAppointmentPurposeChange,
 	onSessionModeChange,
+	clientAppearanceMode = "in_person",
+	onClientAppearanceModeChange,
 	clientRecordingRequested,
 	onClientRecordingRequestedChange,
 	recordingHighlighted = false,
@@ -85,6 +95,8 @@ export function UploadModeSection({
 	sessionMode: WizardSessionMode | null
 	onAppointmentPurposeChange: (purpose: WizardAppointmentPurpose) => void
 	onSessionModeChange: (mode: WizardSessionMode) => void
+	clientAppearanceMode?: WizardClientAppearanceMode
+	onClientAppearanceModeChange?: (mode: WizardClientAppearanceMode) => void
 	clientRecordingRequested?: boolean
 	onClientRecordingRequestedChange?: (value: boolean) => void
 	recordingHighlighted?: boolean
@@ -95,6 +107,8 @@ export function UploadModeSection({
 	const showRecordingCheckbox =
 		(sessionMode === "remote" || sessionMode === "hybrid") &&
 		typeof onClientRecordingRequestedChange === "function"
+	const showHybridAppearance =
+		sessionMode === "hybrid" && typeof onClientAppearanceModeChange === "function"
 
 	if (lockedToConsultationRen) {
 		return (
@@ -146,11 +160,30 @@ export function UploadModeSection({
 							selected={sessionMode === option.value}
 							title={option.label}
 							description={option.description}
-							icon={option.value === "remote" ? Video01Icon : Building02Icon}
+							icon={sessionModeIcon(option.value)}
 							onClick={() => onSessionModeChange(option.value)}
 						/>
 					))}
 				</div>
+				{showHybridAppearance ? (
+					<div className="space-y-2">
+						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							Your appearance
+						</p>
+						<div className="grid gap-2 sm:grid-cols-2">
+							{HYBRID_CLIENT_APPEARANCE_OPTIONS.map(option => (
+								<ChoiceCard
+									key={option.value}
+									selected={clientAppearanceMode === option.value}
+									title={option.label}
+									description={option.description}
+									icon={option.value === "remote" ? Video01Icon : Building02Icon}
+									onClick={() => onClientAppearanceModeChange(option.value)}
+								/>
+							))}
+						</div>
+					</div>
+				) : null}
 				{showRecordingCheckbox ? (
 					<RenRecordingPreferenceCheckbox
 						id="upload-client-recording"

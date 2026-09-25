@@ -40,7 +40,11 @@ export function RejectReviewDialog({ request, open, onOpenChange }: RejectReview
 		if (!request || !canSubmit) return
 		try {
 			await reject.mutateAsync({ id: request.id, rejectionReason: reason.trim() })
-			toast.success("Request rejected — the client has been notified")
+			toast.success(
+				request.status === "quote_sent"
+					? "Quote cancelled — upload returned to the open pool"
+					: "Request rejected — upload returned to the open pool for other notaries"
+			)
 			onOpenChange(false)
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Rejection failed")
@@ -51,10 +55,13 @@ export function RejectReviewDialog({ request, open, onOpenChange }: RejectReview
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
-					<DialogTitle>Reject Review Request</DialogTitle>
+					<DialogTitle>
+						{request?.status === "quote_sent" ? "Cancel quote" : "Reject Review Request"}
+					</DialogTitle>
 					<DialogDescription>
-						Tell the client why this document needs changes. They will see your reason in their
-						inbox.
+						{request?.status === "quote_sent"
+							? "Cancel this quote to release the upload back to other notaries. You cannot approve this upload again."
+							: "Tell the client why you are releasing this upload. It returns to the open pool for other notaries, and you cannot approve it again."}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -78,7 +85,13 @@ export function RejectReviewDialog({ request, open, onOpenChange }: RejectReview
 						onClick={() => void submit()}
 						disabled={!canSubmit || reject.isPending}
 					>
-						{reject.isPending ? "Rejecting…" : "Reject Request"}
+						{reject.isPending
+							? request?.status === "quote_sent"
+								? "Cancelling…"
+								: "Rejecting…"
+							: request?.status === "quote_sent"
+								? "Cancel quote"
+								: "Reject Request"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

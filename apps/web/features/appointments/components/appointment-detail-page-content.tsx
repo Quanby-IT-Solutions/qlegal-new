@@ -134,10 +134,10 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const showStartAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
-		isEnpForAppointment &&
-		kycVerified &&
 		startWindowOpen &&
-		!showPerChildMeetingStarts
+		!showPerChildMeetingStarts &&
+		kycVerified &&
+		(isEnpForAppointment || isClientForAppointment)
 	const showPrepareLobbyAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
@@ -147,15 +147,17 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		!showPerChildMeetingStarts
 	const showJoinAction =
 		usesMeetingLobby && meetingStarted && kycVerified && !showPerChildMeetingStarts
-	const showWaitingForEnp =
+	const showWaitingForSchedule =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
+		isClientForAppointment &&
 		!isEnpForAppointment &&
 		kycVerified &&
+		!startWindowOpen &&
 		!showPerChildMeetingStarts
 	const showSplitRenActions =
 		showPerChildMeetingStarts &&
-		isEnpForAppointment &&
+		(isEnpForAppointment || isClientForAppointment) &&
 		kycVerified &&
 		(appointment.status === "confirmed" || appointment.status === "in_session")
 	const showGuestInviteActions =
@@ -220,8 +222,10 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					slots={appointment.sessionSignerSlots ?? []}
 				/>
 			) : null}
-			{showWaitingForEnp ? (
-				<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
+			{showWaitingForSchedule ? (
+				<span className="text-muted-foreground text-xs">
+					Start opens at the scheduled meeting time
+				</span>
 			) : null}
 			{showKycHint ? (
 				<span className="text-muted-foreground text-xs">Verify identity on Profile to join</span>

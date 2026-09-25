@@ -484,6 +484,17 @@ export function useApplyClientNoShowMutation() {
 	})
 }
 
+export function useApplyEnpNoShowMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string }) =>
+			(orpcClient as any).appointment.applyEnpNoShow(input) as Promise<Appointment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
 export function useAcceptEnpReassignmentMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

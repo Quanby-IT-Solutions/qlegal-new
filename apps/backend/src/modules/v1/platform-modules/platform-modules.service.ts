@@ -167,4 +167,35 @@ export class PlatformModulesService {
 			.returning()
 		return { enabled: row?.paymentsEnabled ?? input.enabled }
 	}
+
+	async getEnpApproveLimit(): Promise<StatusDto> {
+		const [row] = await db
+			.select()
+			.from(platformModuleFlags)
+			.where(eq(platformModuleFlags.id, PLATFORM_MODULE_FLAGS_ROW_ID))
+			.limit(1)
+		return { enabled: row?.enpApproveLimitEnabled ?? false }
+	}
+
+	async setEnpApproveLimit(input: SetInput, actorUserId: string): Promise<StatusDto> {
+		const now = new Date()
+		const [row] = await db
+			.insert(platformModuleFlags)
+			.values({
+				id: PLATFORM_MODULE_FLAGS_ROW_ID,
+				enpApproveLimitEnabled: input.enabled,
+				updatedByUserId: actorUserId,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: platformModuleFlags.id,
+				set: {
+					enpApproveLimitEnabled: input.enabled,
+					updatedByUserId: actorUserId,
+					updatedAt: now,
+				},
+			})
+			.returning()
+		return { enabled: row?.enpApproveLimitEnabled ?? input.enabled }
+	}
 }

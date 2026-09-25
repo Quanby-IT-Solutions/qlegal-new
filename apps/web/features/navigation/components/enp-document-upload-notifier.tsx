@@ -89,7 +89,7 @@ export function EnpDocumentUploadNotifier() {
 			const toastId = `document-upload-${reviewRequestId}`
 			const description =
 				kind === "open"
-					? "A client uploaded documents to the shared pool — claim it from Document reviews."
+					? "A client uploaded documents to the shared pool — approve it from Document reviews."
 					: "A client uploaded documents for your review."
 
 			const goToAppointments = () => {
@@ -117,7 +117,7 @@ export function EnpDocumentUploadNotifier() {
 				if (!title) return
 				const titledDescription =
 					kind === "open"
-						? `${title} is available to claim in Document reviews.`
+						? `${title} is available to approve in Document reviews.`
 						: `${title} is awaiting your review.`
 
 				toast.message("New client document upload", {

@@ -295,10 +295,7 @@ export function FindNotaryContent() {
 						<Label className="text-xs" htmlFor="find-notary-area-filter">
 							Area
 						</Label>
-						<Select
-							value={areaFilter}
-							onValueChange={value => setAreaFilter(value ?? ANY_AREA)}
-						>
+						<Select value={areaFilter} onValueChange={value => setAreaFilter(value ?? ANY_AREA)}>
 							<SelectTrigger id="find-notary-area-filter" className="bg-background w-full">
 								<SelectValue />
 							</SelectTrigger>

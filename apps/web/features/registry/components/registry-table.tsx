@@ -159,8 +159,8 @@ export function RegistryTable({
 								)
 								const pendingVoidRequest = Boolean(
 									act.completionStatus !== "void" &&
-										act.voidRequestReason?.trim() &&
-										act.voidRequestedAt
+									act.voidRequestReason?.trim() &&
+									act.voidRequestedAt
 								)
 								const isSelected = selectedId === act.id
 								const storageExpired = act.storageStatus === "expired"

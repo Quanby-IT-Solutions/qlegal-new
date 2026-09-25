@@ -74,9 +74,7 @@ export function CtcPaymentPanel({
 		return (
 			<p className="text-xs font-medium text-emerald-600">
 				Paid from QLegal Wallet
-				{typeof status?.quotedFeePhp === "number"
-					? ` · ${formatFeePhp(status.quotedFeePhp)}`
-					: ""}
+				{typeof status?.quotedFeePhp === "number" ? ` · ${formatFeePhp(status.quotedFeePhp)}` : ""}
 			</p>
 		)
 	}
@@ -98,9 +96,7 @@ export function CtcPaymentPanel({
 		<div className={cn("space-y-4", compact ? "text-xs" : "text-sm")}>
 			{status?.breakdown && status.breakdown.totalPhp > 0 ? (
 				<div className="border-border/70 space-y-2 rounded-lg border p-3">
-					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-						Fee
-					</p>
+					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Fee</p>
 					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
 				</div>
 			) : (

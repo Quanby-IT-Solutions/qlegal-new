@@ -718,6 +718,7 @@ type AdminDoconchainSubOrgInviteEnsureInput = {
 }
 
 export function useEnsureAdminDoconchainSubOrgInviteMutation() {
+	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: AdminDoconchainSubOrgInviteEnsureInput) =>
 			(
@@ -729,6 +730,12 @@ export function useEnsureAdminDoconchainSubOrgInviteMutation() {
 					}
 				}
 			).admin.ensureDoconchainSubOrgInvite(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listDoconchainSubOrgs.key() }),
+				queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() }),
+			])
+		},
 	})
 }
 

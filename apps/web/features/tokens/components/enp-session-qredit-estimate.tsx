@@ -141,8 +141,7 @@ export function DocumentReviewQreditEstimate({
 		preview?.expectedSessionSignerCount ??
 		expectedSessionSignerCount
 	const isEstimate = preview?.isEstimate ?? true
-	const durationMinutes =
-		liveDraft?.durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
+	const durationMinutes = liveDraft?.durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
 	const resolvedSignerCountLabel =
 		signerCountLabel ??
 		(isConsultation
@@ -251,8 +250,7 @@ export function AppointmentQreditEstimate({
 	const count = expectedSessionSignerCount ?? preview?.expectedSessionSignerCount ?? 2
 	const isEstimate = preview?.isEstimate ?? false
 	const isConsultation = appointmentPurpose === "consultation"
-	const resolvedDuration =
-		durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
+	const resolvedDuration = durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
 	const signerCountLabel = isConsultation
 		? consultationQreditCountLabel(isEstimate, resolvedDuration)
 		: sessionSignerCountLabel(count, isEstimate)

@@ -3,8 +3,8 @@
 import * as React from "react"
 
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
-import { cn } from "@/core/lib/utils"
 import { toDateKeyInZone } from "@/core/lib/to-date-key-in-zone"
+import { cn } from "@/core/lib/utils"
 import { useEnpOpenSlotsQuery } from "@/features/appointments/api/appointments.hooks"
 import { formatFullDateLabel } from "@/features/profile/lib/enp-sample-schedule"
 
@@ -157,8 +157,8 @@ export function FindNotaryAvailabilityPanel({
 			<div className="space-y-0.5">
 				<p className="text-sm font-medium">Available times</p>
 				<p className="text-muted-foreground text-xs">
-					{slots.length} open slot{slots.length === 1 ? "" : "s"} · {durationMinutes}-minute sessions
-					· {timeZone.replaceAll("_", " ")}
+					{slots.length} open slot{slots.length === 1 ? "" : "s"} · {durationMinutes}-minute
+					sessions · {timeZone.replaceAll("_", " ")}
 				</p>
 			</div>
 

@@ -91,6 +91,11 @@ export function LandingUploadResumeHandler() {
 			sessionMode: meta.sessionMode,
 			signingMode: "live",
 			appointmentPurpose: meta.appointmentPurpose,
+			...(meta.sessionMode === "hybrid"
+				? {
+						clientAppearanceMode: meta.clientAppearanceMode === "remote" ? "remote" : "in_person",
+					}
+				: {}),
 			clientRecordingRequested:
 				meta.sessionMode === "remote" || meta.sessionMode === "hybrid"
 					? Boolean(meta.clientRecordingRequested)

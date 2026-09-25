@@ -7,11 +7,13 @@ import {
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	consultationFeePhpForDuration,
 	defaultSessionSignerRoles,
+	DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS,
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
 	isConsultationDurationMinutes,
 	normalizeDocumentUploadLimitMb,
 	normalizeEdstCount,
 	pickSessionSignerRolesForEstimate,
+	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
 	sessionUsesVideoMeeting,
 	validateSessionSignerRolesForSigningMode,
@@ -38,6 +40,7 @@ import {
 	appointmentReassignmentProposals,
 	appointments,
 	clientProfiles,
+	documentReviewEnpApprovals,
 	documentReviewOffers,
 	documentReviewRequestDocumentTypes,
 	documentReviewRequestFiles,
@@ -81,6 +84,7 @@ import {
 import { FilesService } from "../files/files.service"
 import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
+import { isEnpApproveLimitEnabled } from "../platform-modules/lib/enp-approve-limit-module"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
@@ -372,17 +376,15 @@ export class DocumentReviewRequestsService {
 			)
 		}
 
-		const refreshed = await this.extendExpiredMarketplaceWindows(candidateRows)
-		const shaped = await this.shapeMany(refreshed)
+		const shaped = await this.shapeMany(candidateRows, { viewerUserId: ctx.userId })
 		if (!canBrowseOpenPool) return shaped
 
-		const nowMs = Date.now()
+		const alreadyApprovedIds = await this.loadAlreadyApprovedReviewIds(ctx.userId)
 		return shaped.filter(request => {
 			if (request.clientId === ctx.userId || request.enpId === ctx.userId) return true
 			if (request.status !== "open") return true
-			const until = request.offersOpenUntil ? Date.parse(request.offersOpenUntil) : NaN
-			if (Number.isFinite(until) && until > nowMs) return true
-			return request.offers.some(offer => offer.enpId === ctx.userId && offer.status === "active")
+			// Hide open uploads this ENP already approved once (cannot approve again).
+			return !alreadyApprovedIds.has(request.id)
 		})
 	}
 
@@ -398,8 +400,7 @@ export class DocumentReviewRequestsService {
 
 		await this.assertAccessOrOpenPool(ctx, row)
 		const current = await this.relinkAcceptedReassignment(row)
-		const [withWindow] = await this.extendExpiredMarketplaceWindows([current])
-		return (await this.shapeMany([withWindow ?? current]))[0]!
+		return (await this.shapeMany([current], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	/**
@@ -650,6 +651,10 @@ export class DocumentReviewRequestsService {
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
 				sessionMode: input.sessionMode,
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: input.sessionMode,
+					preferred: input.clientAppearanceMode,
+				}),
 				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
 				appointmentPurpose,
 				clientRecordingRequested:
@@ -661,9 +666,7 @@ export class DocumentReviewRequestsService {
 				uploadLimitMb,
 				quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
 				quoteFeePhp: consultationQuote?.feePhp ?? null,
-				offersOpenUntil: targetEnpId
-					? null
-					: new Date(now.getTime() + DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS),
+				offersOpenUntil: null,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -716,7 +719,7 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		return (await this.shapeMany([inserted]))[0]!
+		return (await this.shapeMany([inserted], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	/**
@@ -817,6 +820,10 @@ export class DocumentReviewRequestsService {
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
 				sessionMode: input.sessionMode,
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: input.sessionMode,
+					preferred: input.clientAppearanceMode,
+				}),
 				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
 				appointmentPurpose,
 				clientRecordingRequested:
@@ -941,12 +948,25 @@ export class DocumentReviewRequestsService {
 			workspaceSubOrgId: ctx.activeSubOrgId,
 		})
 
+		if (await this.enpAlreadyApprovedReview(id, ctx.userId)) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "You already approved this upload once and cannot approve it again",
+			})
+		}
+
+		if ((await isEnpApproveLimitEnabled()) && (await this.enpAtExclusiveUploadLimit(ctx.userId))) {
+			throw new ORPCError("FORBIDDEN", {
+				message: `You already have ${DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS} active approved uploads. Finish or release one before approving another from the pool`,
+			})
+		}
+
 		const now = new Date()
 		const [updated] = await db
 			.update(documentReviewRequests)
 			.set({
 				enpUserId: ctx.userId,
 				status: "pending",
+				offersOpenUntil: null,
 				updatedAt: now,
 			})
 			.where(
@@ -960,9 +980,11 @@ export class DocumentReviewRequestsService {
 
 		if (!updated) {
 			throw new ORPCError("CONFLICT", {
-				message: "This upload was already claimed or is no longer available",
+				message: "This upload was already approved by another notary or is no longer available",
 			})
 		}
+
+		await this.recordEnpApproval(updated.id, ctx.userId)
 
 		this.events.emitToUser(updated.clientUserId, "document-review:updated", {
 			reviewRequestId: updated.id,
@@ -975,7 +997,7 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		return (await this.shapeMany([updated]))[0]!
+		return (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	/**
@@ -1314,11 +1336,11 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
 		}
 
-		// Open-pool marketplace: competing offers within the offer window (no claim/Approve step).
+		// Open-pool exclusivity: ENP must approve (claim) before sending a quote.
 		if (existing.status === "open" && !existing.enpUserId) {
-			await this.assertAccessOrOpenPool(ctx, existing)
-			const [withWindow] = await this.extendExpiredMarketplaceWindows([existing])
-			return this.sendMarketplaceOffer(ctx, withWindow ?? existing, input)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Approve this upload first, then send a quote",
+			})
 		}
 
 		// Allow quote_sent so ENPs can update a quote, and recover if a prior send
@@ -2078,33 +2100,24 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const now = new Date()
-		const [updated] = await db
-			.update(documentReviewRequests)
-			.set({
-				status: "declined",
-				declineReason: input.declineReason.trim(),
-				respondedAt: now,
-				updatedAt: now,
-			})
-			.where(eq(documentReviewRequests.id, input.id))
-			.returning()
+		const previousEnpUserId = row.enpUserId
+		const released = await this.releaseUploadToOpenPool(row, {
+			previousEnpUserId,
+			clientNotice: input.declineReason.trim(),
+		})
 
-		if (!updated) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to decline quote" })
+		if (previousEnpUserId) {
+			this.events.emitToUser(previousEnpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "open",
+			})
+			this.notifySecretaryUsersForEnp(previousEnpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "open",
+			})
 		}
 
-		const assignedEnpUserId = requireAssignedEnpUserId(row)
-		this.events.emitToUser(assignedEnpUserId, "document-review:updated", {
-			reviewRequestId: row.id,
-			status: "declined",
-		})
-		this.notifySecretaryUsersForEnp(assignedEnpUserId, "document-review:updated", {
-			reviewRequestId: row.id,
-			status: "declined",
-		})
-
-		return (await this.shapeMany([updated]))[0]!
+		return (await this.shapeMany([released], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	async advanceQuicksign(
@@ -2390,6 +2403,10 @@ export class DocumentReviewRequestsService {
 				notarizationType: input.notarizationType,
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: row.sessionMode,
+					preferred: row.clientAppearanceMode,
+				}),
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				confirmedAt: now,
@@ -2529,6 +2546,10 @@ export class DocumentReviewRequestsService {
 				notarizationType: createdAppt.notarizationType,
 				sessionMode: createdAppt.sessionMode,
 				appointmentPurpose: createdAppt.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: createdAppt.sessionMode,
+					preferred: createdAppt.clientAppearanceMode,
+				}),
 				clientRecordingRequested: createdAppt.clientRecordingRequested ?? false,
 				enpRecordingRequested: createdAppt.enpRecordingRequested ?? false,
 				kind: createdAppt.kind,
@@ -2704,46 +2725,36 @@ export class DocumentReviewRequestsService {
 				message: "Only the assigned ENP can reject this request",
 			})
 		}
-		if (row.status !== "pending") {
-			throw new ORPCError("BAD_REQUEST", { message: "Only pending requests can be rejected" })
+		if (row.status !== "pending" && row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only pending or quoted requests can be rejected",
+			})
 		}
 
 		const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
 		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 
-		const now = new Date()
-		const [updated] = await db
-			.update(documentReviewRequests)
-			.set({
-				status: "rejected",
-				rejectionReason: rejectionReason.trim(),
-				respondedAt: now,
-				updatedAt: now,
-			})
-			.where(eq(documentReviewRequests.id, id))
-			.returning()
-
-		if (!updated) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update review request" })
-		}
+		const previousEnpUserId = row.enpUserId
+		const released = await this.releaseUploadToOpenPool(row, {
+			previousEnpUserId,
+			clientNotice: rejectionReason.trim(),
+		})
 
 		this.events.emitToUser(row.clientUserId, "document-review:updated", {
 			reviewRequestId: row.id,
-			status: "rejected",
+			status: "open",
 		})
-		if (row.enpUserId) {
-			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
-				reviewRequestId: row.id,
-				status: "rejected",
-			})
-		}
+		this.notifySecretaryUsersForEnp(previousEnpUserId, "document-review:updated", {
+			reviewRequestId: row.id,
+			status: "open",
+		})
 
 		const [clientUser] = await db
 			.select({ email: users.email })
 			.from(users)
 			.where(eq(users.id, row.clientUserId))
 			.limit(1)
-		const enpName = await this.loadDisplayName(row.enpUserId)
+		const enpName = await this.loadDisplayName(previousEnpUserId)
 		if (clientUser?.email) {
 			try {
 				await this.email.sendTransactional(clientUser.email, "appointment_declined", {
@@ -2759,7 +2770,7 @@ export class DocumentReviewRequestsService {
 			}
 		}
 
-		return (await this.shapeMany([updated]))[0]!
+		return (await this.shapeMany([released], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	async cancel(ctx: QlegalSessionContext | null, id: string): Promise<DocumentReviewRequest> {
@@ -2780,29 +2791,51 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const now = new Date()
-		const [updated] = await db
-			.update(documentReviewRequests)
-			.set({ status: "cancelled", respondedAt: now, updatedAt: now })
-			.where(eq(documentReviewRequests.id, id))
-			.returning()
+		// Unassigned open upload: client withdraws permanently.
+		if (row.status === "open" && !row.enpUserId) {
+			const now = new Date()
+			const [updated] = await db
+				.update(documentReviewRequests)
+				.set({ status: "cancelled", respondedAt: now, updatedAt: now })
+				.where(eq(documentReviewRequests.id, id))
+				.returning()
 
-		if (!updated) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to cancel review request" })
+			if (!updated) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to cancel review request" })
+			}
+
+			await db
+				.update(documentReviewOffers)
+				.set({ status: "withdrawn", updatedAt: now })
+				.where(
+					and(
+						eq(documentReviewOffers.reviewRequestId, id),
+						eq(documentReviewOffers.status, "active")
+					)
+				)
+
+			return (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
 		}
 
-		if (row.enpUserId) {
-			this.events.emitToUser(row.enpUserId, "document-review:updated", {
+		// Disagreement after an ENP approved: release back to the open pool for other ENPs.
+		const previousEnpUserId = row.enpUserId
+		const released = await this.releaseUploadToOpenPool(row, {
+			previousEnpUserId,
+			clientNotice: null,
+		})
+
+		if (previousEnpUserId) {
+			this.events.emitToUser(previousEnpUserId, "document-review:updated", {
 				reviewRequestId: row.id,
-				status: "cancelled",
+				status: "open",
 			})
-			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
+			this.notifySecretaryUsersForEnp(previousEnpUserId, "document-review:updated", {
 				reviewRequestId: row.id,
-				status: "cancelled",
+				status: "open",
 			})
 		}
 
-		return (await this.shapeMany([updated]))[0]!
+		return (await this.shapeMany([released], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	private async assertEnpCanRespondToReview(
@@ -3292,9 +3325,226 @@ export class DocumentReviewRequestsService {
 		return enp?.certificateStatus === "certified"
 	}
 
+	private async enpAlreadyApprovedReview(
+		reviewRequestId: string,
+		enpUserId: string
+	): Promise<boolean> {
+		const [row] = await db
+			.select({ id: documentReviewEnpApprovals.id })
+			.from(documentReviewEnpApprovals)
+			.where(
+				and(
+					eq(documentReviewEnpApprovals.reviewRequestId, reviewRequestId),
+					eq(documentReviewEnpApprovals.enpUserId, enpUserId)
+				)
+			)
+			.limit(1)
+		return Boolean(row)
+	}
+
+	/**
+	 * Anti-spam: an ENP may hold up to N exclusive open-pool engagements at a time.
+	 * Counts pending / quote_sent, plus approved work that is not finished.
+	 */
+	private async countActiveExclusiveUploads(enpUserId: string): Promise<number> {
+		const rows = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.enpUserId, enpUserId),
+					inArray(documentReviewRequests.status, ["pending", "quote_sent", "approved"])
+				)
+			)
+		if (rows.length === 0) return 0
+
+		const preApprovalCount = rows.filter(
+			row => row.status === "pending" || row.status === "quote_sent"
+		).length
+
+		const approvedRows = rows.filter(row => row.status === "approved")
+		if (approvedRows.length === 0) return preApprovalCount
+
+		const fileRows = await db
+			.select({
+				reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+				quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
+				sortOrder: documentReviewRequestFiles.sortOrder,
+			})
+			.from(documentReviewRequestFiles)
+			.where(
+				inArray(
+					documentReviewRequestFiles.reviewRequestId,
+					approvedRows.map(row => row.id)
+				)
+			)
+		const rawFilesByRequest = new Map<
+			string,
+			{ quicksignProjectId: string | null; sortOrder: number }[]
+		>()
+		for (const file of fileRows) {
+			const list = rawFilesByRequest.get(file.reviewRequestId) ?? []
+			list.push({
+				quicksignProjectId: file.quicksignProjectId ?? null,
+				sortOrder: file.sortOrder ?? 0,
+			})
+			rawFilesByRequest.set(file.reviewRequestId, list)
+		}
+		const completeById = await this.resolveNotarizationCompleteByReviewId(
+			approvedRows,
+			rawFilesByRequest
+		)
+		const activeApprovedCount = approvedRows.filter(
+			row => !(completeById.get(row.id) ?? false)
+		).length
+		return preApprovalCount + activeApprovedCount
+	}
+
+	private async enpAtExclusiveUploadLimit(enpUserId: string): Promise<boolean> {
+		const activeCount = await this.countActiveExclusiveUploads(enpUserId)
+		return activeCount >= DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS
+	}
+
+	private async loadAlreadyApprovedReviewIds(
+		enpUserId: string,
+		reviewIds?: string[]
+	): Promise<Set<string>> {
+		const conditions = [eq(documentReviewEnpApprovals.enpUserId, enpUserId)]
+		if (reviewIds && reviewIds.length > 0) {
+			conditions.push(inArray(documentReviewEnpApprovals.reviewRequestId, reviewIds))
+		} else if (reviewIds && reviewIds.length === 0) {
+			return new Set()
+		}
+		const rows = await db
+			.select({ reviewRequestId: documentReviewEnpApprovals.reviewRequestId })
+			.from(documentReviewEnpApprovals)
+			.where(and(...conditions))
+		return new Set(rows.map(r => r.reviewRequestId))
+	}
+
+	private async recordEnpApproval(reviewRequestId: string, enpUserId: string): Promise<void> {
+		await db
+			.insert(documentReviewEnpApprovals)
+			.values({
+				reviewRequestId,
+				enpUserId,
+				approvedAt: new Date(),
+			})
+			.onConflictDoNothing({
+				target: [documentReviewEnpApprovals.reviewRequestId, documentReviewEnpApprovals.enpUserId],
+			})
+	}
+
+	/**
+	 * After ENP/client disagreement, clear exclusive assignment and quote state so other
+	 * ENPs can approve the upload. The previous ENP stays recorded and cannot approve again.
+	 */
+	private async releaseUploadToOpenPool(
+		row: typeof documentReviewRequests.$inferSelect,
+		opts: {
+			previousEnpUserId: string | null
+			clientNotice: string | null
+		}
+	): Promise<typeof documentReviewRequests.$inferSelect> {
+		const now = new Date()
+		const previousEnpUserId = opts.previousEnpUserId ?? row.enpUserId
+
+		if (previousEnpUserId) {
+			await this.recordEnpApproval(row.id, previousEnpUserId)
+		}
+
+		if (row.quoteAppointmentId) {
+			await db
+				.update(appointments)
+				.set({
+					status: "cancelled",
+					declineReason: "Document review returned to the open pool",
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(appointments.id, row.quoteAppointmentId),
+						inArray(appointments.status, ["quote_sent", "confirmed"])
+					)
+				)
+		}
+
+		await db
+			.update(documentReviewOffers)
+			.set({ status: "withdrawn", updatedAt: now })
+			.where(
+				and(
+					eq(documentReviewOffers.reviewRequestId, row.id),
+					eq(documentReviewOffers.status, "active")
+				)
+			)
+
+		await db
+			.delete(documentReviewRequestDocumentTypes)
+			.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
+
+		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		await db
+			.update(documentReviewRequestFiles)
+			.set({
+				notarizationType: null,
+				feePhp: null,
+				edstCount: 0,
+				signingMode: "live",
+				expectedSessionSignerCount: 2,
+				sessionSignerRoles: defaultSessionSignerRoles(2),
+				sessionSignerSlots: [],
+				enpDocumentTypeId: null,
+			})
+			.where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
+
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({
+				status: "open",
+				enpUserId: null,
+				offersOpenUntil: null,
+				rejectionReason: opts.clientNotice,
+				declineReason: null,
+				quoteSentAt: null,
+				quoteNotes: null,
+				quoteProposedSlots: [],
+				quoteScheduledAt: null,
+				quoteAppointmentId: null,
+				...(isConsultation
+					? {}
+					: {
+							quoteFeePhp: null,
+							quoteDurationMinutes: null,
+						}),
+				enpRecordingRequested: false,
+				respondedAt: null,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, row.id))
+			.returning()
+
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Failed to return upload to the open pool",
+			})
+		}
+
+		this.events.emitToUser(row.clientUserId, "document-review:updated", {
+			reviewRequestId: row.id,
+			status: "open",
+		})
+		void this.notifyCertifiedEnpsOfOpenUpload(row.id, row.clientUserId, {
+			excludeEnpUserIds: previousEnpUserId ? [previousEnpUserId] : [],
+		}).catch(() => {})
+
+		return updated
+	}
+
 	/**
 	 * When an open-pool window expires, roll it forward another marketplace window
 	 * until the client accepts an offer (or cancels). Existing offers stay active.
+	 * Kept for in-flight legacy marketplace rows; new uploads no longer set a window.
 	 */
 	private async extendExpiredMarketplaceWindows(
 		rows: DocumentReviewRequestRow[]
@@ -3340,8 +3590,10 @@ export class DocumentReviewRequestsService {
 
 	private async notifyCertifiedEnpsOfOpenUpload(
 		reviewRequestId: string,
-		clientId: string
+		clientId: string,
+		opts?: { excludeEnpUserIds?: string[] }
 	): Promise<void> {
+		const excluded = new Set(opts?.excludeEnpUserIds ?? [])
 		const enpRows = await db
 			.select({ userId: enpProfiles.userId, kind: subOrgs.kind })
 			.from(enpProfiles)
@@ -3357,6 +3609,7 @@ export class DocumentReviewRequestsService {
 
 		for (const enp of enpRows) {
 			if (enp.kind === "firm") continue
+			if (excluded.has(enp.userId)) continue
 			this.events.emitToUser(enp.userId, "document-review:open", {
 				reviewRequestId,
 				clientId,
@@ -3599,6 +3852,10 @@ export class DocumentReviewRequestsService {
 				await db
 					.update(appointments)
 					.set({
+						clientAppearanceMode: resolveClientAppearanceModeForSession({
+							sessionMode: row.sessionMode,
+							preferred: row.clientAppearanceMode,
+						}),
 						clientRecordingRequested: row.clientRecordingRequested ?? false,
 						enpRecordingRequested: row.enpRecordingRequested ?? false,
 						...(lockedScheduledAt ? { scheduledAt: lockedScheduledAt } : {}),
@@ -3694,6 +3951,10 @@ export class DocumentReviewRequestsService {
 				notarizationType: primaryNotarizationType,
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: row.sessionMode,
+					preferred: row.clientAppearanceMode,
+				}),
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				quoteSentAt: row.quoteSentAt ?? now,
@@ -4027,6 +4288,10 @@ export class DocumentReviewRequestsService {
 				notarizationType: apt.notarizationType,
 				sessionMode: apt.sessionMode,
 				appointmentPurpose: apt.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: apt.sessionMode,
+					preferred: apt.clientAppearanceMode,
+				}),
 				clientRecordingRequested: apt.clientRecordingRequested ?? false,
 				enpRecordingRequested: apt.enpRecordingRequested ?? false,
 				kind: apt.kind,
@@ -4216,9 +4481,22 @@ export class DocumentReviewRequestsService {
 	}
 
 	private async shapeMany(
-		rows: (typeof documentReviewRequests.$inferSelect)[]
+		rows: (typeof documentReviewRequests.$inferSelect)[],
+		opts?: { viewerUserId?: string }
 	): Promise<DocumentReviewRequest[]> {
 		if (!rows.length) return []
+
+		const viewerUserId = opts?.viewerUserId
+		const alreadyApprovedIds = viewerUserId
+			? await this.loadAlreadyApprovedReviewIds(
+					viewerUserId,
+					rows.map(r => r.id)
+				)
+			: new Set<string>()
+		const viewerBusyWithExclusiveUpload =
+			viewerUserId && (await isEnpApproveLimitEnabled())
+				? await this.enpAtExclusiveUploadLimit(viewerUserId)
+				: false
 
 		const userIds = [
 			...new Set(
@@ -4418,6 +4696,10 @@ export class DocumentReviewRequestsService {
 				sessionMode: row.sessionMode,
 				signingMode: row.signingMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: row.sessionMode,
+					preferred: row.clientAppearanceMode,
+				}),
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				status: row.status,
@@ -4454,6 +4736,8 @@ export class DocumentReviewRequestsService {
 				uploadLimitMb: normalizeDocumentUploadLimitMb(row.uploadLimitMb),
 				offersOpenUntil: dateToIsoOrNull(row.offersOpenUntil),
 				offers: offersByRequest.get(row.id) ?? [],
+				alreadyApprovedByViewer: alreadyApprovedIds.has(row.id),
+				viewerBusyWithExclusiveUpload,
 				respondedAt: dateToIsoOrNull(row.respondedAt),
 				files: filesByRequest.get(row.id) ?? [],
 				createdAt: dateToIsoOrEpoch(row.createdAt),
