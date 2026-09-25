@@ -17,4 +17,28 @@ describe("TokensService firm ENP purchase gate wiring", () => {
 			/async createPurchase\([\s\S]*?await assertAndRecordTokenPurchaseSupplementAcknowledgement\(/
 		)
 	})
+
+	it("uses Billeroo-only purchase when configured (no TLPE Easy Payment Link)", () => {
+		expect(source).toContain('provider: "billeroo"')
+		expect(source).toContain("Billeroo email invoice")
+		expect(source).toContain("billerooPaymentEmail")
+		/** Billeroo branch returns before createEasyPaymentLink */
+		const billerooOnly = source.indexOf('provider: "billeroo"')
+		const tlpeLink = source.indexOf("createEasyPaymentLink")
+		expect(billerooOnly).toBeGreaterThan(-1)
+		expect(tlpeLink).toBeGreaterThan(billerooOnly)
+	})
+})
+
+describe("BillerooService ensureCompany skip-synced wiring", () => {
+	const source = readFileSync(
+		join(__dirname, "../../../services/billeroo/billeroo.service.ts"),
+		"utf8"
+	)
+
+	it("skips PUT when billerooCompanySyncedAt is set", () => {
+		expect(source).toContain("billerooCompanySyncedAt")
+		expect(source).toContain("skipping PUT")
+		expect(source).toContain("continuing with local company")
+	})
 })
