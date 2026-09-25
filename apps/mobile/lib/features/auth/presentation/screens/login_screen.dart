@@ -1,4 +1,3 @@
-import 'package:awesome_snackbar_content/awesome_snackbar_content.dart';
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/auth/auth.dart';
@@ -12,6 +11,7 @@ import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/features/auth/presentation/widgets/login_form_content.dart';
+import 'package:mobile/features/auth/presentation/widgets/signed_in_banner.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key, this.initialEmail = ''});
@@ -201,21 +201,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _failureBody = message;
       });
     } else {
-      final AppL10n l10n = context.l10n;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            elevation: 0,
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: Colors.transparent,
-            content: AwesomeSnackbarContent(
-              title: l10n.signInSuccessTitle,
-              message: l10n.signInSuccessBody,
-              contentType: ContentType.success,
-            ),
-          ),
-        );
+      showSignedInBanner(context);
     }
   }
 
