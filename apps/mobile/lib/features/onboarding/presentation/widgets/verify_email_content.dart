@@ -232,35 +232,52 @@ class VerifyEmailContent extends StatelessWidget {
                       // each to nothing rather than letting them stack — and a control
                       // squeezed to zero width leaves the semantics tree, which is SF-03's
                       // "any control becoming unreachable".
-                      Wrap(
-                        key: const Key('verify-email-recovery-actions'),
-                        alignment: WrapAlignment.start,
-                        // SF-11 measures the *rendered* targets, and a text button's target
-                        // reaches past its label — so the gap between them is set from the
-                        // rule rather than from what looks right.
-                        spacing: AppSizing.minNeighbourSpacing * 2,
-                        runSpacing: AppSizing.minNeighbourSpacing,
-                        children: <Widget>[
-                          // **The label stays put and only the reason counts down.** Passing
-                          // the countdown to both printed "Resend email in 28s" twice —
-                          // once on the control and once underneath it as its reason.
-                          QButton.tertiary(
-                            label: l10n.onbVerifyResend,
-                            onPressed: actions.onResend,
-                            disabledReason: canResend
-                                ? null
-                                : l10n.onbVerifyResendWait(
-                                    data.resendWait.inSeconds,
-                                  ),
-                            analyticsAction: 'resend_verification_code',
-                          ),
-                          QButton.tertiary(
-                            label: l10n.onbVerifyChangeEmail,
-                            onPressed: actions.onChangeEmail,
-                            analyticsAction: 'change_email_from_verify',
-                          ),
-                        ],
+                      LayoutBuilder(
+                        builder: (BuildContext context, BoxConstraints box) {
+                          final double width = box.maxWidth;
+                          return Wrap(
+                            key: const Key('verify-email-recovery-actions'),
+                            alignment: WrapAlignment.start,
+                            // SF-11 measures the *rendered* targets, and a text button's target
+                            // reaches past its label — so the gap between them is set from the
+                            // rule rather than from what looks right.
+                            spacing: AppSizing.minNeighbourSpacing * 2,
+                            runSpacing: AppSizing.minNeighbourSpacing,
+                            children: <Widget>[
+                              // **The label stays put and only the reason counts down.** Passing
+                              // the countdown to both printed "Resend email in 28s" twice —
+                              // once on the control and once underneath it as its reason.
+                              ConstrainedBox(
+                                // **Half the row at most** (`NPH-UI-5`). While the resend waits, the button draws
+                                // "You can ask for a new code in 42s." under itself and grew as wide as that
+                                // sentence, pushing "Change email" onto a line of its own below the fold.
+                                constraints: BoxConstraints(
+                                  maxWidth:
+                                      (width -
+                                          AppSizing.minNeighbourSpacing * 2) /
+                                      2,
+                                ),
+                                child: QButton.tertiary(
+                                  label: l10n.onbVerifyResend,
+                                  onPressed: actions.onResend,
+                                  disabledReason: canResend
+                                      ? null
+                                      : l10n.onbVerifyResendWait(
+                                          data.resendWait.inSeconds,
+                                        ),
+                                  analyticsAction: 'resend_verification_code',
+                                ),
+                              ),
+                              QButton.tertiary(
+                                label: l10n.onbVerifyChangeEmail,
+                                onPressed: actions.onChangeEmail,
+                                analyticsAction: 'change_email_from_verify',
+                              ),
+                            ],
+                          );
+                        },
                       ),
+                      const SizedBox(height: AppSpacing.xs),
                       Text(
                         l10n.onbVerifySpamReminder,
                         style: theme.textTheme.bodySmall?.copyWith(
