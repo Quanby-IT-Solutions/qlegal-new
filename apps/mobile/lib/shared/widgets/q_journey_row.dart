@@ -86,15 +86,27 @@ class QJourneyRow extends StatelessWidget {
     final bool isChoice = selected != null;
     final bool leadsSomewhere = onTap != null && !isChoice;
 
+    // The fill the card will actually draw: a chosen row turns tinted whatever its tone.
+    final QCardTone drawnTone = selected ?? false ? QCardTone.tinted : tone;
+
+    // **Room inside the card, not 4dp** (`NPH-OB-2` AC4). The tile touching the card edge
+    // made four options read as one block to the users who most need them told apart.
+    // 12 above and below rather than 16, so all four choices on screen 3 still fit a
+    // 390x844 phone without scrolling (ONB3-T06).
     final Widget row = Padding(
-      padding: const EdgeInsets.all(AppSpacing.xxs),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       child: Row(
         children: <Widget>[
           SizedBox.square(
             dimension: AppSizing.stepTile,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: tone == QCardTone.tinted
+                // Follows the card's drawn fill, not its resting tone: on a chosen row the
+                // card turns tinted, and a tinted tile on it vanished (`NPH-OB-2` AC5).
+                color: drawnTone == QCardTone.tinted
                     ? theme.colorScheme.surfaceContainerLowest
                     : theme.colorScheme.primaryContainer,
                 borderRadius: AppRadius.controlAll,
@@ -195,7 +207,7 @@ class QJourneyRow extends StatelessWidget {
 
     return QCard(
       padding: EdgeInsets.zero,
-      tone: selected ?? false ? QCardTone.tinted : tone,
+      tone: drawnTone,
       isSelected: selected,
       onTap: onTap,
       semanticLabel: onTap != null ? spoken : null,

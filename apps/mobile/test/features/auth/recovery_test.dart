@@ -241,6 +241,10 @@ void main() {
         "Call us and we'll help",
         'Chat with support',
       ]) {
+        // Scrolled to first: the rows have room inside them now (`NPH-OB-2` AC4), and on
+        // the test's 800x600 surface the third one sits below the fold.
+        await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
       }

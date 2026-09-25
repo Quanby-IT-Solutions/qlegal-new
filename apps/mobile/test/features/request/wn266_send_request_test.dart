@@ -57,9 +57,7 @@ void main() {
     testWidgets('Either is not offered, because a hybrid draft cannot be sent', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(
-        wizard(step: RequestStep.mode, draft: uploaded),
-      );
+      await tester.pumpWidget(wizard(step: RequestStep.mode, draft: uploaded));
       await tester.pumpAndSettle();
 
       expect(
@@ -117,6 +115,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Scrolled to first: the choice rows have room inside them now (`NPH-OB-2` AC4), and
+      // on the test's 800x600 surface the checkbox sits below the fold.
+      await tester.ensureVisible(
+        find.byKey(const Key('request-mode-recording')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('request-mode-recording')));
       await tester.pumpAndSettle();
 
@@ -208,7 +212,8 @@ void main() {
       expect(
         send.disabledReason,
         isNot(l10n.reqInstrumentIntro),
-        reason: 'that is the document step\'s copy, about a question nobody asks',
+        reason:
+            'that is the document step\'s copy, about a question nobody asks',
       );
     });
 

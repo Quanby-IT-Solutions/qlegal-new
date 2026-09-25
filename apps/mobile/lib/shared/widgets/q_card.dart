@@ -96,12 +96,10 @@ class QCard extends StatelessWidget {
         QCardTone.neutral => theme.colorScheme.surface,
         QCardTone.hero => theme.colorScheme.secondary,
       },
-      border: isSelected ?? false
-          ? Border.all(
-              color: theme.colorScheme.primary,
-              width: AppSizing.borderWidthSelected,
-            )
-          : tone == QCardTone.neutral
+      // The selection ring is painted over the card below, not here: `Ink` insets its
+      // child by the border, so a ring that appeared on selection pushed the chosen
+      // card's content 2dp sideways (`NPH-OB-2` AC5).
+      border: tone == QCardTone.neutral && !(isSelected ?? false)
           ? Border.all(color: theme.colorScheme.outlineVariant)
           : null,
       borderRadius: AppRadius.cardAll,
@@ -125,25 +123,44 @@ class QCard extends StatelessWidget {
       child: themedContent,
     );
 
-    if (onTap == null) return surface;
+    if (onTap == null) return _ring(theme, surface);
 
-    return Semantics(
-      button: true,
-      label: semanticLabel,
-      selected: isSelected,
-      inMutuallyExclusiveGroup: isSelected != null,
-      excludeSemantics: true,
-      child: QTapTarget(
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: AppRadius.cardAll,
-          child: InkWell(
-            onTap: onTap,
+    return _ring(
+      theme,
+      Semantics(
+        button: true,
+        label: semanticLabel,
+        selected: isSelected,
+        inMutuallyExclusiveGroup: isSelected != null,
+        excludeSemantics: true,
+        child: QTapTarget(
+          child: Material(
+            type: MaterialType.transparency,
             borderRadius: AppRadius.cardAll,
-            child: Ink(decoration: decoration, child: themedContent),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: AppRadius.cardAll,
+              child: Ink(decoration: decoration, child: themedContent),
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  /// The selection ring, laid over the card so it takes no space in either state.
+  Widget _ring(ThemeData theme, Widget card) {
+    if (!(isSelected ?? false)) return card;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: theme.colorScheme.primary,
+          width: AppSizing.borderWidthSelected,
+        ),
+        borderRadius: AppRadius.cardAll,
+      ),
+      child: card,
     );
   }
 }
