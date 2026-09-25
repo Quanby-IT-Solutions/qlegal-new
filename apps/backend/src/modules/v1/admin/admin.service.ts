@@ -4148,6 +4148,15 @@ export class AdminService {
 				.limit(1)
 			if (invite?.qlegalSubOrgId) {
 				await this.doconchainInvites.detachExistingEnpByEmail(email, invite.qlegalSubOrgId)
+				const stillOnFirm = await this.doconchainInvites.isEnpEmailOnFirm(
+					email,
+					invite.qlegalSubOrgId
+				)
+				if (stillOnFirm) {
+					throw new BadRequestException(
+						`Removed from DocOnChain but could not clear QLegal firm membership for ${email}. Refresh and try Delete Member again.`
+					)
+				}
 			}
 		}
 		await this.insertAudit(
