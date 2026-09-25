@@ -40,6 +40,8 @@ import {
 	extractTlpeTransactionIdFromCheckoutUrl,
 	resolveTlpeCheckoutExternalId,
 } from "@/services/tlpe/tlpe-sync-transaction-ids"
+import { BillerooService } from "@/services/billeroo/billeroo.service"
+import { intentUsesBillerooGenerateCredit } from "@/services/billeroo/billeroo-mapping"
 import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
@@ -172,6 +174,8 @@ function paymentMetadata(row: PaymentIntentRow): {
 	checkoutUrl: string | null
 	qrCode: string | null
 	paymentBrandLabel: string | null
+	billerooInvoiceReference: string | null
+	billerooPaymentEmail: string | null
 } {
 	const meta =
 		typeof row.metadata === "object" && row.metadata
@@ -181,10 +185,22 @@ function paymentMetadata(row: PaymentIntentRow): {
 	const qrCode = typeof meta.qrCode === "string" ? meta.qrCode.trim() || null : null
 	const paymentBrandLabel =
 		typeof meta.paymentBrandLabel === "string" ? meta.paymentBrandLabel.trim() || null : null
+	const fromCol =
+		typeof row.billerooInvoiceReference === "string"
+			? row.billerooInvoiceReference.trim() || null
+			: null
+	const fromMeta =
+		typeof meta.billerooInvoiceReference === "string"
+			? meta.billerooInvoiceReference.trim() || null
+			: null
+	const billerooPaymentEmail =
+		typeof meta.billerooPaymentEmail === "string" ? meta.billerooPaymentEmail.trim() || null : null
 	return {
 		checkoutUrl,
 		qrCode: qrCode ?? checkoutUrl,
 		paymentBrandLabel,
+		billerooInvoiceReference: fromCol ?? fromMeta,
+		billerooPaymentEmail,
 	}
 }
 
@@ -200,6 +216,7 @@ export class TokensService {
 
 	constructor(
 		private readonly tlpe: TlpeService,
+		private readonly billeroo: BillerooService,
 		private readonly events: EventsService,
 		private readonly wallet: WalletService
 	) {}
@@ -343,7 +360,9 @@ export class TokensService {
 			)
 			.orderBy(desc(paymentIntents.createdAt))
 			.limit(1)
-		if (newest) await this.trySyncAndCredit(newest)
+		if (newest) {
+			if (newest.provider === "tlpe") await this.trySyncAndCredit(newest)
+		}
 	}
 
 	async listLedger(
@@ -449,10 +468,11 @@ export class TokensService {
 		}
 		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp)
 		const devSkip = meetingPaymentDevSkipConfigured()
+		const useBilleroo = this.billeroo.isConfigured()
 
-		if (!devSkip && !tlpeConfigured()) {
+		if (!devSkip && !useBilleroo && !tlpeConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "AltPayNet TLPE is not configured on this server",
+				message: "Qredit purchase is not configured on this server (Billeroo or AltPayNet TLPE)",
 			})
 		}
 
@@ -512,6 +532,146 @@ export class TokensService {
 				qrCode: null,
 				selectedPaymentBrand: "Dev simulate (no charge)",
 				tlpeTestMode: true,
+				billerooInvoiceReference: null,
+				billerooPaymentEmail: null,
+			}
+		}
+
+		const now = new Date()
+		const [clientUser] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, ctx.userId))
+			.limit(1)
+
+		/** Billeroo path: invoice via purchase-request; ENP pays from the email Billeroo sends. No TLPE. */
+		if (useBilleroo) {
+			let billerooCompany: Awaited<ReturnType<BillerooService["ensureCompanyForEnp"]>>
+			try {
+				billerooCompany = await this.billeroo.ensureCompanyForEnp(ctx.userId, {
+					activeContext: ctx.activeContext,
+					activeSubOrgId: ctx.activeSubOrgId,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				if (/phone|email|ENP profile/i.test(msg)) {
+					throw new ORPCError("BAD_REQUEST", { message: msg })
+				}
+				if (/\(4\d\d\)/.test(msg)) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: `Billeroo company setup failed: ${msg}`,
+					})
+				}
+				if (/timed out/i.test(msg)) {
+					throw new ORPCError("SERVICE_UNAVAILABLE", {
+						message:
+							"Billeroo is not responding. Check your network or try again in a few minutes.",
+					})
+				}
+				throw new ORPCError("BAD_GATEWAY", {
+					message: `Billeroo company upsert failed: ${msg}`,
+				})
+			}
+
+			await db
+				.update(paymentIntents)
+				.set({
+					status: "cancelled",
+					/** Free invoice refs so a later purchase can store a recycled Billeroo INV-*. */
+					billerooInvoiceReference: null,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(paymentIntents.userId, ctx.userId),
+						eq(paymentIntents.purpose, "token_purchase"),
+						inArray(paymentIntents.status, ["pending", "processing"])
+					)
+				)
+
+			const [intent] = await db
+				.insert(paymentIntents)
+				.values({
+					userId: ctx.userId,
+					amount: amountPhp,
+					currency: "PHP",
+					status: "pending",
+					description: `Token purchase · ${tokensToCredit} tokens`,
+					purpose: "token_purchase",
+					provider: "billeroo",
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+
+			if (!intent) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Could not create payment intent",
+				})
+			}
+
+			try {
+				const purchase = await this.billeroo.createPurchaseRequestForTokenIntent({
+					company: billerooCompany,
+					paymentIntentId: intent.id,
+					amountPhp,
+					tokensToCredit,
+				})
+				const paymentEmail = billerooCompany.email
+				const [updated] = await db
+					.update(paymentIntents)
+					.set({
+						billerooInvoiceReference: purchase.invoiceReference,
+						status: "processing",
+						metadata: {
+							tokensToCredit,
+							workspaceSubOrgId: purchaseWorkspaceSubOrgId,
+							billerooInvoiceReference: purchase.invoiceReference,
+							billerooCompanyCode: purchase.companyCode,
+							voucherCount: purchase.voucherCount,
+							voucherFee: purchase.voucherFee,
+							billerooMerchantReference: purchase.merchantReference,
+							billerooPaymentEmail: paymentEmail,
+							paymentBrandLabel: "Billeroo email invoice",
+						},
+						updatedAt: new Date(),
+					})
+					.where(eq(paymentIntents.id, intent.id))
+					.returning()
+
+				const finalRow = updated ?? intent
+				return {
+					paymentIntentId: finalRow.id,
+					checkoutUrl: null,
+					tokensToCredit,
+					amountPhp,
+					status: finalRow.status,
+					qrCode: null,
+					selectedPaymentBrand: "Billeroo email invoice",
+					tlpeTestMode: false,
+					billerooInvoiceReference: purchase.invoiceReference,
+					billerooPaymentEmail: paymentEmail,
+				}
+			} catch (e) {
+				await db
+					.update(paymentIntents)
+					.set({ status: "failed", updatedAt: new Date() })
+					.where(eq(paymentIntents.id, intent.id))
+				const msg = e instanceof Error ? e.message : String(e)
+				if (/\(4\d\d\)/.test(msg)) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: `Billeroo purchase request failed: ${msg}`,
+					})
+				}
+				if (/timed out/i.test(msg)) {
+					throw new ORPCError("SERVICE_UNAVAILABLE", {
+						message:
+							"Billeroo is not responding. Check your network or try again in a few minutes.",
+					})
+				}
+				throw new ORPCError("BAD_GATEWAY", {
+					message: `Billeroo purchase request failed: ${msg}`,
+				})
 			}
 		}
 
@@ -529,13 +689,6 @@ export class TokensService {
 				message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
 			})
 		}
-
-		const now = new Date()
-		const [clientUser] = await db
-			.select({ email: users.email, name: users.name })
-			.from(users)
-			.where(eq(users.id, ctx.userId))
-			.limit(1)
 
 		/** Cancel abandoned checkouts so status polls / balance sync cannot stampede TLPE. */
 		await db
@@ -614,6 +767,8 @@ export class TokensService {
 				qrCode: meta.qrCode,
 				selectedPaymentBrand: meta.paymentBrandLabel,
 				tlpeTestMode: this.tlpe.isTestMode(),
+				billerooInvoiceReference: null,
+				billerooPaymentEmail: null,
 			}
 		} catch (e) {
 			await db
@@ -654,7 +809,11 @@ export class TokensService {
 		let row = intent
 		if (row.status === "succeeded") {
 			await this.creditFromSucceededPurchase(row)
-		} else if ((row.status === "pending" || row.status === "processing") && opts?.syncFromRemote) {
+		} else if (
+			(row.status === "pending" || row.status === "processing") &&
+			opts?.syncFromRemote &&
+			row.provider === "tlpe"
+		) {
 			/** Status polls are DB-only; TLPE sync only when the client explicitly asks (return flow). */
 			const synced = await this.trySyncAndCredit(row, {
 				force: true,
@@ -682,6 +841,8 @@ export class TokensService {
 			selectedPaymentBrand: meta.paymentBrandLabel,
 			availableTokens: balance?.availableTokens,
 			tokenDebt: balance?.tokenDebt,
+			billerooInvoiceReference: meta.billerooInvoiceReference,
+			billerooPaymentEmail: meta.billerooPaymentEmail,
 		}
 	}
 
@@ -1857,6 +2018,7 @@ export class TokensService {
 		intent: PaymentIntentRow,
 		opts?: { force?: boolean; transactionIdHint?: string | null }
 	): Promise<PaymentIntentRow | null> {
+		if (intent.provider !== "tlpe") return null
 		if (!this.tlpe.isConfigured()) return null
 
 		const hint = opts?.transactionIdHint?.trim() || null
@@ -1902,6 +2064,37 @@ export class TokensService {
 		})
 		if (!owned) return null
 
+		const awaitBillerooGenerate = intentUsesBillerooGenerateCredit(intent)
+		const prevMeta =
+			typeof intent.metadata === "object" && intent.metadata
+				? (intent.metadata as Record<string, unknown>)
+				: {}
+
+		if (awaitBillerooGenerate) {
+			/** Keep processing until Billeroo generate webhook; only store gateway refs. */
+			const [updated] = await db
+				.update(paymentIntents)
+				.set({
+					...(remote.transactionId && (!intent.externalId || intent.externalId === intent.id)
+						? { externalId: remote.transactionId }
+						: {}),
+					metadata: {
+						...prevMeta,
+						...(remote.transactionId ? { tlpeTransactionId: remote.transactionId } : {}),
+						tlpePaidAwaitingBillerooGenerate: true,
+					},
+					updatedAt: new Date(),
+				})
+				.where(
+					and(
+						eq(paymentIntents.id, intent.id),
+						inArray(paymentIntents.status, ["pending", "processing"])
+					)
+				)
+				.returning()
+			return updated ?? intent
+		}
+
 		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const [updated] = await db
 			.update(paymentIntents)
@@ -1924,6 +2117,84 @@ export class TokensService {
 			await this.creditFromSucceededPurchase(finalRow)
 		}
 		return finalRow
+	}
+
+	/**
+	 * Billeroo generate webhook: match invoice → mark succeeded → credit Qredits.
+	 * Idempotent via ledger uniqueness on paymentIntentId.
+	 */
+	async settleTokenPurchaseFromBillerooGenerate(payload: {
+		invoiceReference: string
+		invoiceAmount: number
+		voucherCount: number
+		companyCode: string
+	}): Promise<{ matched: boolean; credited: boolean }> {
+		const invoiceReference = payload.invoiceReference.trim()
+		if (!invoiceReference) {
+			return { matched: false, credited: false }
+		}
+
+		const [intent] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.billerooInvoiceReference, invoiceReference),
+					eq(paymentIntents.purpose, "token_purchase")
+				)
+			)
+			.limit(1)
+
+		if (!intent) {
+			this.log.warn(`Billeroo generate webhook: unknown invoice ${invoiceReference}`)
+			return { matched: false, credited: false }
+		}
+
+		const meta =
+			typeof intent.metadata === "object" && intent.metadata
+				? (intent.metadata as Record<string, unknown>)
+				: {}
+		const expectedCompany =
+			typeof meta.billerooCompanyCode === "string" ? meta.billerooCompanyCode.trim() : ""
+		if (expectedCompany && expectedCompany !== payload.companyCode.trim()) {
+			this.log.warn(
+				`Billeroo generate webhook company mismatch invoice=${invoiceReference} expected=${expectedCompany} got=${payload.companyCode}`
+			)
+			return { matched: true, credited: false }
+		}
+
+		const amountPhp = Math.max(0, Math.floor(Number(intent.amount) || 0))
+		const expectedTokens = tokensToCreditFromPurchaseAmount(amountPhp)
+		if (
+			Math.abs(Number(payload.invoiceAmount) - amountPhp) > 0.01 ||
+			Math.floor(Number(payload.voucherCount)) !== expectedTokens
+		) {
+			this.log.warn(
+				`Billeroo generate webhook amount/count mismatch invoice=${invoiceReference} intentAmount=${amountPhp} invoiceAmount=${payload.invoiceAmount} expectedTokens=${expectedTokens} voucherCount=${payload.voucherCount}`
+			)
+		}
+
+		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
+		const nextMeta = {
+			...meta,
+			billerooGenerateReceived: true,
+			billerooGenerateCompanyCode: payload.companyCode,
+			billerooGenerateVoucherCount: payload.voucherCount,
+			billerooGenerateInvoiceAmount: payload.invoiceAmount,
+		}
+
+		const [updated] = await db
+			.update(paymentIntents)
+			.set({
+				...capture,
+				metadata: nextMeta,
+			})
+			.where(eq(paymentIntents.id, intent.id))
+			.returning()
+
+		const finalRow = updated ?? { ...intent, status: "succeeded" as const, metadata: nextMeta }
+		const credited = await this.creditFromSucceededPurchase(finalRow)
+		return { matched: true, credited: credited.credited }
 	}
 
 	private async loadFromCancellationTokens(
