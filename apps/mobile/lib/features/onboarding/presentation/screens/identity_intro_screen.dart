@@ -6,7 +6,6 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/onboarding/domain/accepted_id.dart';
 import 'package:mobile/core/security_notice/security_notice_barrel.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -99,165 +98,169 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
         body: Column(
           children: <Widget>[
             Expanded(
-              child: SingleChildScrollView(
-                child: QReadableWidth(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      AppLayout.pageGutter,
-                      MediaQuery.paddingOf(context).top + AppSpacing.xxs,
-                      AppLayout.pageGutter,
-                      0,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        SizedBox(
-                          width: double.infinity,
-                          child: Wrap(
-                            key: const Key('identity-intro-header'),
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: AppSizing.minNeighbourSpacing,
-                            runSpacing: AppSpacing.xs,
-                            children: <Widget>[
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  QBackControl(
-                                    label: l10n.commonBack,
-                                    onPressed: widget.onBack,
-                                    showLabel: false,
-                                  ),
-                                  const SizedBox(width: AppSpacing.xxs),
-                                  QBrandLockup(
-                                    height: AppSizing.brandLockupHeight,
-                                    semantics: QImageSemantics.informative(
-                                      l10n.appTitle,
+              // Inside the safe area, so scrolled content stops below the clock
+              // (`NPH-OB-3` AC8).
+              child: SafeArea(
+                bottom: false,
+                child: SingleChildScrollView(
+                  child: QReadableWidth(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppLayout.pageGutter,
+                        AppSpacing.xxs,
+                        AppLayout.pageGutter,
+                        AppSpacing.md,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              key: const Key('identity-intro-header'),
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: AppSizing.minNeighbourSpacing,
+                              runSpacing: AppSpacing.xs,
+                              children: <Widget>[
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    QBackControl(
+                                      label: l10n.commonBack,
+                                      onPressed: widget.onBack,
+                                      showLabel: false,
                                     ),
+                                    const SizedBox(width: AppSpacing.xxs),
+                                    QBrandLockup(
+                                      height: AppSizing.brandLockupHeight,
+                                      semantics: QImageSemantics.informative(
+                                        l10n.appTitle,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                QStepDots(
+                                  currentStep: IdentityIntroScreen.phaseStep,
+                                  totalSteps: IdentityIntroScreen.phaseLength,
+                                  label: l10n.onbAccountPhase(
+                                    IdentityIntroScreen.phaseStep,
+                                    IdentityIntroScreen.phaseLength,
                                   ),
-                                ],
+                                  semanticLabel: l10n.onbAccountPhaseSpoken(
+                                    IdentityIntroScreen.phaseStep,
+                                    IdentityIntroScreen.phaseLength,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          // Sentence case, not the letter-spaced eyebrow (`NPH-OB-1` AC8).
+                          Text(
+                            l10n.onbIdentityEyebrow,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            key: const Key('identity-intro-title'),
+                            l10n.onbIdentityHeadline,
+                            style: theme.textTheme.displayLarge,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            l10n.onbIdentityBody,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+
+                          _AcceptedIds(
+                            key: const Key('identity-intro-accepted-ids'),
+                            ids: widget.acceptedIds,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+
+                          _PointsCard(
+                            key: const Key('identity-intro-last-content'),
+                            icon: QIcons.shieldCheck,
+                            heading: l10n.onbProtectionHeading,
+                            points: <(String, String, String)>[
+                              (
+                                QIcons.lock,
+                                l10n.onbProtectionEncryptedTitle,
+                                l10n.onbProtectionEncryptedDetail,
                               ),
-                              QStepDots(
-                                currentStep: IdentityIntroScreen.phaseStep,
-                                totalSteps: IdentityIntroScreen.phaseLength,
-                                label: l10n.onbAccountPhase(
-                                  IdentityIntroScreen.phaseStep,
-                                  IdentityIntroScreen.phaseLength,
-                                ),
-                                semanticLabel: l10n.onbAccountPhaseSpoken(
-                                  IdentityIntroScreen.phaseStep,
-                                  IdentityIntroScreen.phaseLength,
-                                ),
+                              (
+                                QIcons.privacy,
+                                l10n.onbProtectionPurposeTitle,
+                                l10n.onbProtectionPurposeDetail,
+                              ),
+                              (
+                                QIcons.shield,
+                                l10n.onbProtectionSafeguardsTitle,
+                                l10n.onbProtectionSafeguardsDetail,
                               ),
                             ],
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          l10n.onbIdentityEyebrow.toUpperCase(),
-                          style: theme
-                              .extension<QTypography>()!
-                              .eyebrow
-                              .copyWith(color: theme.colorScheme.primary),
-                        ),
-                        const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          key: const Key('identity-intro-title'),
-                          l10n.onbIdentityHeadline,
-                          style: theme.textTheme.displayLarge,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Text(
-                          l10n.onbIdentityBody,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                          const SizedBox(height: AppSpacing.md),
+
+                          _WhatHappensNext(
+                            steps: <(String, String)>[
+                              (
+                                l10n.onbWhatNextCaptureTitle,
+                                l10n.onbWhatNextCaptureDetail,
+                              ),
+                              (
+                                l10n.onbWhatNextLivenessTitle,
+                                l10n.onbWhatNextLivenessDetail,
+                              ),
+                              (
+                                l10n.onbWhatNextReviewTitle,
+                                l10n.onbWhatNextReviewDetail,
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
+                          const SizedBox(height: AppSpacing.md),
 
-                        _AcceptedIds(
-                          key: const Key('identity-intro-accepted-ids'),
-                          ids: widget.acceptedIds,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
+                          // The complete actionable explainer stays with the legal choice.
+                          QSecurityNotice(
+                            title: l10n.securityNoticeTitle,
+                            body: l10n.securityNoticeBody,
+                            learnMoreLabel: l10n.securityNoticeAction,
+                            onLearnMore: widget.onLearnMoreAboutSecurity,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
 
-                        _PointsCard(
-                          key: const Key('identity-intro-last-content'),
-                          icon: QIcons.shieldCheck,
-                          heading: l10n.onbProtectionHeading,
-                          points: <(String, String, String)>[
-                            (
-                              QIcons.lock,
-                              l10n.onbProtectionEncryptedTitle,
-                              l10n.onbProtectionEncryptedDetail,
-                            ),
-                            (
-                              QIcons.privacy,
-                              l10n.onbProtectionPurposeTitle,
-                              l10n.onbProtectionPurposeDetail,
-                            ),
-                            (
-                              QIcons.shield,
-                              l10n.onbProtectionSafeguardsTitle,
-                              l10n.onbProtectionSafeguardsDetail,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
+                          _ConsentControl(
+                            key: const Key('identity-intro-consent'),
+                            value: _consented,
+                            onChanged: _toggle,
+                            label: l10n.onbConsentLabel,
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
 
-                        _WhatHappensNext(
-                          steps: <(String, String)>[
-                            (
-                              l10n.onbWhatNextCaptureTitle,
-                              l10n.onbWhatNextCaptureDetail,
-                            ),
-                            (
-                              l10n.onbWhatNextLivenessTitle,
-                              l10n.onbWhatNextLivenessDetail,
-                            ),
-                            (
-                              l10n.onbWhatNextReviewTitle,
-                              l10n.onbWhatNextReviewDetail,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-
-                        // The complete actionable explainer stays with the legal choice.
-                        QSecurityNotice(
-                          title: l10n.securityNoticeTitle,
-                          body: l10n.securityNoticeBody,
-                          learnMoreLabel: l10n.securityNoticeAction,
-                          onLearnMore: widget.onLearnMoreAboutSecurity,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-
-                        _ConsentControl(
-                          key: const Key('identity-intro-consent'),
-                          value: _consented,
-                          onChanged: _toggle,
-                          label: l10n.onbConsentLabel,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-
-                        QButton.primary(
-                          key: const Key('identity-intro-primary'),
-                          label: l10n.onbContinueAction,
-                          onPressed: _consented && !widget.isRecording
-                              ? () => widget.onConsent(version)
-                              : null,
-                          icon: Icons.arrow_forward,
-                          iconAlignment: IconAlignment.end,
-                          isLoading: widget.isRecording,
-                          loadingLabel: l10n.shellLoadingLabel,
-                          // SF-08: a disabled control says why and what to do.
-                          disabledReason: widget.isRecording
-                              ? l10n.shellLoadingBody
-                              : (_consented ? null : l10n.onbConsentRequired),
-                          analyticsAction: 'consent_and_continue',
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                      ],
+                          QButton.primary(
+                            key: const Key('identity-intro-primary'),
+                            label: l10n.onbContinueAction,
+                            onPressed: _consented && !widget.isRecording
+                                ? () => widget.onConsent(version)
+                                : null,
+                            icon: Icons.arrow_forward,
+                            iconAlignment: IconAlignment.end,
+                            isLoading: widget.isRecording,
+                            loadingLabel: l10n.shellLoadingLabel,
+                            // SF-08: a disabled control says why and what to do.
+                            disabledReason: widget.isRecording
+                                ? l10n.shellLoadingBody
+                                : (_consented ? null : l10n.onbConsentRequired),
+                            analyticsAction: 'consent_and_continue',
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

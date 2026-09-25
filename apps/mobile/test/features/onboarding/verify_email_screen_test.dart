@@ -103,7 +103,8 @@ void main() {
           await tester.pumpWidget(screen());
           await tester.pump();
 
-          expect(find.text('VERIFY YOUR ACCOUNT'), findsOneWidget);
+          // Sentence case, not the letter-spaced eyebrow (`NPH-OB-1` AC8).
+          expect(find.text('Verify your account'), findsOneWidget);
           expect(find.text('Verify your email.'), findsOneWidget);
           expect(find.text('juan@example.ph'), findsOneWidget);
           expect(find.text("Didn't receive the email?"), findsOneWidget);

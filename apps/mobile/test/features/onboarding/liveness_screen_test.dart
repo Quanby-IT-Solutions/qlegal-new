@@ -450,4 +450,16 @@ void main() {
       );
     });
   });
+
+  testWidgets('NPH-OB-1 AC5: each tip carries one marker, the icon', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(screen());
+    await tester.pump();
+    final Iterable<QJourneyRow> rows = tester.widgetList<QJourneyRow>(
+      find.byType(QJourneyRow),
+    );
+    expect(rows, isNotEmpty);
+    expect(rows.map((QJourneyRow row) => row.number), everyElement(isNull));
+  });
 }

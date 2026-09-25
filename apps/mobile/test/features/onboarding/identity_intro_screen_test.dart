@@ -61,7 +61,8 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text('ALMOST THERE'), findsOneWidget);
+      // Sentence case, not the letter-spaced eyebrow (`NPH-OB-1` AC8).
+      expect(find.text('Almost there'), findsOneWidget);
       expect(find.text('Verify your identity.'), findsOneWidget);
       expect(
         find.textContaining('keeps your notarization secure and legally'),

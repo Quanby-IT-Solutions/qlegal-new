@@ -97,56 +97,61 @@ class IdCaptureScreen extends StatelessWidget {
         body: Column(
           children: <Widget>[
             Expanded(
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: QReadableWidth(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      AppLayout.pageGutter,
-                      MediaQuery.paddingOf(context).top + AppSpacing.xxs,
-                      AppLayout.pageGutter,
-                      0,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        RepaintBoundary(
-                          child: Row(
-                            key: const Key('id-capture-header'),
-                            children: <Widget>[
-                              QBackControl(
-                                label: l10n.commonBack,
-                                onPressed: onBack,
-                                showLabel: false,
-                              ),
-                              // The lockup is centred on the *page*, as the annex draws
-                              // it, so the back control's width is held again on the far
-                              // side rather than pushing the brand off-centre.
-                              Expanded(
-                                child: Center(
-                                  child: QBrandLockup(
-                                    height: AppSizing.brandLockupHeight,
-                                    semantics: QImageSemantics.informative(
-                                      l10n.appTitle,
+              // Inside the safe area, so scrolled content stops below the clock
+              // (`NPH-OB-3` AC8).
+              child: SafeArea(
+                bottom: false,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: QReadableWidth(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppLayout.pageGutter,
+                        AppSpacing.xxs,
+                        AppLayout.pageGutter,
+                        AppSpacing.md,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          RepaintBoundary(
+                            child: Row(
+                              key: const Key('id-capture-header'),
+                              children: <Widget>[
+                                QBackControl(
+                                  label: l10n.commonBack,
+                                  onPressed: onBack,
+                                  showLabel: false,
+                                ),
+                                // The lockup is centred on the *page*, as the annex draws
+                                // it, so the back control's width is held again on the far
+                                // side rather than pushing the brand off-centre.
+                                Expanded(
+                                  child: Center(
+                                    child: QBrandLockup(
+                                      height: AppSizing.brandLockupHeight,
+                                      semantics: QImageSemantics.informative(
+                                        l10n.appTitle,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: AppSizing.minTouchTarget),
-                            ],
+                                const SizedBox(width: AppSizing.minTouchTarget),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        IdCaptureContent(
-                          side: side,
-                          onCapture: onCapture,
-                          onChooseFromGallery: onChooseFromGallery,
-                          onToggleFlash: onToggleFlash,
-                          rejection: rejection,
-                          isCapturing: isCapturing,
-                          isProviderAvailable: isProviderAvailable,
-                        ),
-                      ],
+                          const SizedBox(height: AppSpacing.sm),
+                          IdCaptureContent(
+                            side: side,
+                            onCapture: onCapture,
+                            onChooseFromGallery: onChooseFromGallery,
+                            onToggleFlash: onToggleFlash,
+                            rejection: rejection,
+                            isCapturing: isCapturing,
+                            isProviderAvailable: isProviderAvailable,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

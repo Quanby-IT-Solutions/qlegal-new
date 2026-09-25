@@ -314,39 +314,29 @@ class _LivenessScreenState extends State<LivenessScreen> {
                     //
                     // No chevrons: these rows lead nowhere, and [QJourneyRow] draws one
                     // only for a row that does.
-                    for (final (
-                          int number,
-                          String icon,
-                          String title,
-                          String detail,
-                        )
-                        in <(int, String, String, String)>[
+                    // **One marker per row: the icon** (`NPH-OB-1` AC5), and 16dp apart,
+                    // the same as How it works. A number beside each icon said one thing
+                    // twice; the order already says which comes first.
+                    for (final (String icon, String title, String detail)
+                        in <(String, String, String)>[
                           (
-                            1,
                             QIcons.profile,
                             l10n.onbLivenessPrepCentreTitle,
                             l10n.onbLivenessPrepCentreDetail,
                           ),
                           (
-                            2,
                             QIcons.camera,
                             l10n.onbLivenessPrepCameraTitle,
                             l10n.onbLivenessPrepCameraDetail,
                           ),
                           (
-                            3,
                             QIcons.liveness,
                             l10n.onbLivenessPrepTurnTitle,
                             l10n.onbLivenessPrepTurnDetail,
                           ),
                         ]) ...<Widget>[
-                      QJourneyRow(
-                        icon: icon,
-                        number: number,
-                        title: title,
-                        detail: detail,
-                      ),
-                      const SizedBox(height: AppSizing.minNeighbourSpacing),
+                      QJourneyRow(icon: icon, title: title, detail: detail),
+                      const SizedBox(height: AppSpacing.md),
                     ],
 
                     QJourneyRow(
