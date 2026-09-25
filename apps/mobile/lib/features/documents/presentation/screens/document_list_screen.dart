@@ -257,14 +257,6 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                           documents: shown.inProgress,
                           onOpen: widget.onOpen,
                           onGetHelp: widget.onGetHelp,
-                          // The reference's "See all (n)". It narrows to this section's
-                          // pile — the only thing it could honestly do, since the section
-                          // is already showing every document in it.
-                          onSeeAll: counts.length > 1
-                              ? () => setState(
-                                  () => _filter = shown.inProgress.first.status,
-                                )
-                              : null,
                         ),
                       if (shown.completed.isNotEmpty)
                         _Section(
@@ -272,11 +264,6 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                           documents: shown.completed,
                           onOpen: widget.onOpen,
                           onGetHelp: widget.onGetHelp,
-                          onSeeAll: counts.length > 1
-                              ? () => setState(
-                                  () => _filter = shown.completed.first.status,
-                                )
-                              : null,
                         ),
                     ],
 
@@ -623,7 +610,6 @@ class _Section extends StatelessWidget {
     required this.onOpen,
     required this.onGetHelp,
     this.title,
-    this.onSeeAll,
   });
 
   /// Null under a status filter, where the chip is the heading.
@@ -632,10 +618,6 @@ class _Section extends StatelessWidget {
   final void Function(DocumentSummary) onOpen;
   final void Function(DocumentSummary) onGetHelp;
 
-  /// Narrows the list to this section's status. Null when there is only one pile, where
-  /// narrowing to it would change nothing.
-  final VoidCallback? onSeeAll;
-
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -643,22 +625,12 @@ class _Section extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         if (title != null) ...<Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(title!, style: theme.textTheme.titleLarge),
-                ),
-              ),
-              if (onSeeAll != null)
-                QTapTarget(
-                  child: TextButton(
-                    onPressed: onSeeAll,
-                    child: Text(context.l10n.docListSeeAll(documents.length)),
-                  ),
-                ),
-            ],
+          // No "See all (n)" beside the heading (`NPH-UI-3`): the section already shows
+          // every document in it, so the link could only narrow the list to one status
+          // while its label promised the opposite. The filter chips do the narrowing.
+          Semantics(
+            header: true,
+            child: Text(title!, style: theme.textTheme.titleLarge),
           ),
         ],
         for (final DocumentSummary document in documents)

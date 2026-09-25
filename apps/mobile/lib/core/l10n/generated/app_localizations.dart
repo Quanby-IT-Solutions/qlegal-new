@@ -3132,12 +3132,6 @@ abstract class AppL10n {
   /// **'Manage your notarization requests in one place.'**
   String get docListSubtitle;
 
-  /// DOC-2 — narrows the list to one section's status, verbatim from the approved reference. The count is that section's, so the link says how many it is about to show.
-  ///
-  /// In en, this message translates to:
-  /// **'See all ({count})'**
-  String docListSeeAll(int count);
-
   /// DOC-2 — the first chip in the status filter row, which clears the filter and shows every document. Deliberately one word: it sits beside status names the Copy Deck already approved (docStatus*), and the row reads as a set.
   ///
   /// In en, this message translates to:

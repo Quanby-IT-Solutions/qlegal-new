@@ -1772,11 +1772,6 @@ class AppL10nEn extends AppL10n {
       'Manage your notarization requests in one place.';
 
   @override
-  String docListSeeAll(int count) {
-    return 'See all ($count)';
-  }
-
-  @override
   String get docListFilterAll => 'All';
 
   @override
@@ -6645,11 +6640,6 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get docListSubtitle =>
       '«Máñáğé ÿôûř ñôţářîžáţîôñ řéqûéšţš îñ ôñé pļáçé. ng ang mga sa ay at»';
-
-  @override
-  String docListSeeAll(int count) {
-    return '«Šéé áļļ ($count) ng ang»';
-  }
 
   @override
   String get docListFilterAll => '«Áļļ ng»';

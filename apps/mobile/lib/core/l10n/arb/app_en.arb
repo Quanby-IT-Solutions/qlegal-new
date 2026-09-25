@@ -2393,11 +2393,6 @@
     "description": "DOC-2 — the line beneath the list heading, verbatim from the approved reference."
   },
 
-  "docListSeeAll": "See all ({count})",
-  "@docListSeeAll": {
-    "description": "DOC-2 — narrows the list to one section's status, verbatim from the approved reference. The count is that section's, so the link says how many it is about to show.",
-    "placeholders": { "count": { "type": "int" } }
-  },
 
   "docListFilterAll": "All",
   "@docListFilterAll": { "description": "DOC-2 — the first chip in the status filter row, which clears the filter and shows every document. Deliberately one word: it sits beside status names the Copy Deck already approved (docStatus*), and the row reads as a set." },
