@@ -67,9 +67,7 @@ export class SubOrgAdminInviteService {
 		const [ownedFirm] = await db
 			.select({ id: subOrgs.id })
 			.from(subOrgs)
-			.where(
-				and(eq(subOrgs.ownerId, user.id), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt))
-			)
+			.where(and(eq(subOrgs.ownerId, user.id), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
 			.limit(1)
 		if (!ownedFirm) {
 			throw new NotFoundException("No pending sub-organization admin account for this email")
@@ -147,10 +145,7 @@ export class SubOrgAdminInviteService {
 					.update(subOrgAdminInvites)
 					.set({ acceptedAt: now, updatedAt: now })
 					.where(
-						and(
-							eq(subOrgAdminInvites.userId, input.userId),
-							isNull(subOrgAdminInvites.acceptedAt)
-						)
+						and(eq(subOrgAdminInvites.userId, input.userId), isNull(subOrgAdminInvites.acceptedAt))
 					)
 			}
 		})

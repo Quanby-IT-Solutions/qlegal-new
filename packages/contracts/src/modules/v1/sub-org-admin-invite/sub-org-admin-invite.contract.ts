@@ -35,8 +35,7 @@ export const subOrgAdminInviteContract = {
 		.route({
 			method: "POST",
 			path: "/sub-org-admin-invite/complete-signup",
-			summary:
-				"Set a password for a provisioned sub-org admin during normal sign-up (public)",
+			summary: "Set a password for a provisioned sub-org admin during normal sign-up (public)",
 			tags: ["Sub-org Admin Invite"],
 			spec: spec => ({ ...spec, security: [] }),
 		})
