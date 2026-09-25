@@ -123,10 +123,15 @@ class SessionLiveView extends StatelessWidget {
                 onPressed: onSign,
               ),
             ),
+          // **It now views the document, which is what it always said** (`WN-265`).
+          // The label is unchanged; the behaviour is not. This handed the file to another
+          // app, which on this surface meant backgrounding a call the signer was still in
+          // to read their own document in somebody else's reader.
           if (onViewDocument != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               child: QButton.primary(
+                key: const Key('session-live-read-document'),
                 label: l10n.delViewDocument,
                 onPressed: onViewDocument,
               ),

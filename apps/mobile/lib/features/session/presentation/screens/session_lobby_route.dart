@@ -15,6 +15,7 @@ import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/delivery/presentation/screens/completion_screen.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
+import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/data/http_session_liveness.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
@@ -496,24 +497,68 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     unawaited(_startEndedDocumentFetch());
   }
 
-  /// The password, put on the clipboard before the document is handed to the system
-  /// sheet or reported as saved — same pairing `_withNotarizedDocument` keeps on the live
-  /// session route.
-  Future<void> _copyEndedDocumentPasswordIfAny() async {
+  /// The sealed PDF's password, from the roster this screen already read.
+  ///
+  /// **Nothing on this screen showed it** (`WN-251`). It was put on the clipboard and
+  /// never displayed, so a signer whose session had just ended held a locked file, a key
+  /// they could not see, and — once the clipboard was overwritten — no way back to it. The
+  /// panel that shows it has been on the live session screen and the documents list all
+  /// along; it is on the completion screen now too.
+  String? get _endedDocumentPassword {
     final MeetingDocumentSigners? roster = _endedRoster;
-    if (roster?.isPasswordProtected != true) return;
-    await ref
-        .read(clipboardWriterProvider)
-        .copy(roster!.documentPassword!.trim());
+    return roster?.isPasswordProtected == true
+        ? roster!.documentPassword!.trim()
+        : null;
   }
 
+  /// The password, put on the clipboard before the document is read or reported as saved —
+  /// same pairing `_withNotarizedDocument` keeps on the live session route.
+  Future<void> _copyEndedDocumentPasswordIfAny() async {
+    final String? password = _endedDocumentPassword;
+    if (password == null) return;
+    await ref.read(clipboardWriterProvider).copy(password);
+    if (mounted) setState(() => _endedPasswordCopied = true);
+  }
+
+  /// Whether the password is already on the clipboard, which changes what the panel says.
+  bool _endedPasswordCopied = false;
+
+  /// Reads the sealed PDF **in the app** (`WN-265`).
+  ///
+  /// **"View document" and "Share" both called the share sheet.** One errand under two
+  /// names, and the errand handed a notarial instrument to whatever PDF reader the phone
+  /// has — outside the `document_preview` screenshot protection, in front of a password
+  /// prompt. The documents list stopped doing that; this screen, which is where a signer
+  /// most often meets their document for the first time, was still doing it.
+  /// Hands the sealed PDF to the system sheet (FR-DEL-03).
+  ///
+  /// Distinct from [_readEndedDocument] now that reading happens in the app: this is the
+  /// client sending a copy somewhere, which is a thing they asked for rather than the only
+  /// way to look at their own document.
   Future<void> _shareEndedDocument() async {
     final File file = await _fetchEndedDocumentFile();
     await _copyEndedDocumentPasswordIfAny();
     if (!mounted) return;
     await ref
         .read(shareSheetProvider)
-        .shareFile(file.path, title: context.l10n.delViewDocument);
+        .shareFile(file.path, title: context.l10n.delDocumentTitle);
+  }
+
+  Future<void> _readEndedDocument() async {
+    final File file = await _fetchEndedDocumentFile();
+    await _copyEndedDocumentPasswordIfAny();
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => NotarizedPdfViewerScreen(
+          path: file.path,
+          // One document per session, so its own name is not what tells it apart.
+          title: context.l10n.delDocumentTitle,
+          password: _endedDocumentPassword,
+          onBack: () => Navigator.of(context).pop(),
+        ),
+      ),
+    );
   }
 
   Future<void> _downloadEndedDocument() async {
@@ -637,10 +682,24 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       completion: _endedDocumentSealed != true
           ? null
           : CompletionScreen(
-              onViewDocument: () => unawaited(_shareEndedDocument()),
+              onViewDocument: () => unawaited(_readEndedDocument()),
               onDownload: () => unawaited(_downloadEndedDocument()),
+              // Kept, and now distinct from reading: FR-DEL-03 asks for share as well, and
+              // sending a copy to someone is the client's own errand rather than a second
+              // name for opening their own document.
               onShare: () => unawaited(_shareEndedDocument()),
               onBackToHome: () => context.go(AppRoutes.documents),
+              // Shown from the moment the file is, and under the same condition — a
+              // document that can be read is never one whose key is hidden.
+              documentPassword:
+                  _endedDocumentFetchState == _EndedDocumentFetchState.ready
+                  ? _endedDocumentPassword
+                  : null,
+              documentPasswordCopied: _endedPasswordCopied,
+              onCopyDocumentPassword: (String password) async {
+                await ref.read(clipboardWriterProvider).copy(password);
+                if (mounted) setState(() => _endedPasswordCopied = true);
+              },
               isViewAvailable:
                   _endedDocumentFetchState == _EndedDocumentFetchState.ready,
               isDownloadAvailable:

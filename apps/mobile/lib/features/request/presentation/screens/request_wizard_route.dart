@@ -299,6 +299,23 @@ class RequestWizardRoute extends ConsumerWidget {
         return Scaffold(
           body: RequestWizardScreen(
             isSubmitting: submission.isLoading,
+            // **A refusal the user can see** (FND-6). The submission's *value* is what
+            // decides whether the confirmation replaces the wizard, and on an error that
+            // value is null — so this screen rebuilt with the spinner gone and nothing
+            // said. Pressing Send and being handed back the same screen is exactly how a
+            // dead button behaves, which is what it was reported as.
+            //
+            // The catalogue's words for the mapped failure, like the quote screen's charge
+            // failure above; never the server's own sentence (FR-GEN-05).
+            submissionFailure: submission.hasError
+                ? () {
+                    final FailureCopy copy = FailureCopy.of(
+                      context.l10n,
+                      FailureMapper.map(submission.error!),
+                    );
+                    return (title: copy.title, body: copy.body);
+                  }()
+                : null,
             // **DOC-1 joined to REQ-1** (`WN-170`). The upload's `fileObjectId`s are what
             // `POST /appointments` carries as `bookingDocuments`, and until this existed
             // `bookingDocumentIds` was read by the submit guard and written by nothing — so

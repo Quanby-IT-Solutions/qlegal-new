@@ -227,6 +227,24 @@ void main() {
       expect(a.sent.length, HttpNotarizedDocumentDownloader.maxAttempts);
     });
 
+    test('the documents list can fetch the same bytes without a file of its own', () async {
+      // `WN-263` — the documents preview needs the sealed bytes and writes its own file.
+      // It goes through the seam rather than reimplementing the wait and the `%PDF` check.
+      final _Adapter a = _Adapter(statuses: const <int>[425, 200]);
+      final List<int> bytes = await _downloader(a, directory).sealedBytes('proj-1');
+
+      expect(bytes, pdfBytes);
+      expect(a.sent.length, 2, reason: 'the same 425 wait applies');
+      expect(a.sent.first.path, endsWith('/quicksign/proj-1/notarized-pdf'));
+      expect(
+        Directory(
+          '${root.path}/${HttpNotarizedDocumentDownloader.folderName}',
+        ).existsSync(),
+        isFalse,
+        reason: 'fetching bytes writes nothing — the caller owns the file',
+      );
+    });
+
     test('a real refusal is still a failure, not a wait', () async {
       // 403 is the server saying no. Retrying it would be asking a settled question
       // twenty-four times.

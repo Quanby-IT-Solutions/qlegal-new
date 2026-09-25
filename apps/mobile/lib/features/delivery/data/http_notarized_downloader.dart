@@ -26,8 +26,11 @@ typedef PrivateDirectory = Future<Directory> Function();
 /// four — and so does this, because the two clients are reading the same vault through the
 /// same race.
 class HttpNotarizedDocumentDownloader implements NotarizedDocumentDownloader {
-  const HttpNotarizedDocumentDownloader(this._dio, this._directory, {Future<void> Function(Duration)? sleep})
-    : _sleep = sleep ?? Future<void>.delayed;
+  const HttpNotarizedDocumentDownloader(
+    this._dio,
+    this._directory, {
+    Future<void> Function(Duration)? sleep,
+  }) : _sleep = sleep ?? Future<void>.delayed;
 
   final Dio _dio;
   final PrivateDirectory _directory;
@@ -91,6 +94,9 @@ class HttpNotarizedDocumentDownloader implements NotarizedDocumentDownloader {
     );
   }
 
+  @override
+  Future<Uint8List> sealedBytes(String projectId) => _fetchSealedPdf(projectId);
+
   /// Asks until the vault answers with a PDF, or until waiting stops being reasonable.
   Future<Uint8List> _fetchSealedPdf(String projectId) async {
     Duration delay = initialRetryDelay;
@@ -104,7 +110,8 @@ class HttpNotarizedDocumentDownloader implements NotarizedDocumentDownloader {
           // "the seal is still being published" onto a failure the screen would render as a
           // refusal. Every other status still throws and is still mapped by FND-6.
           validateStatus: (int? status) =>
-              status == 200 || (status != null && retryableStatuses.contains(status)),
+              status == 200 ||
+              (status != null && retryableStatuses.contains(status)),
         ),
       );
 
@@ -130,14 +137,19 @@ class HttpNotarizedDocumentDownloader implements NotarizedDocumentDownloader {
 
   static Duration _nextDelay(Duration current) {
     final int next = (current.inMilliseconds * retryBackoff).round();
-    return next >= maxRetryDelay.inMilliseconds ? maxRetryDelay : Duration(milliseconds: next);
+    return next >= maxRetryDelay.inMilliseconds
+        ? maxRetryDelay
+        : Duration(milliseconds: next);
   }
 
   /// Whether these bytes actually begin a PDF.
   static bool _isPdf(List<int>? bytes) {
     if (bytes == null || bytes.length < 5) return false;
     // "%PDF" — the same four bytes `NotarizedPdfArchiveService.isValidPdfBuffer` checks.
-    return bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46;
+    return bytes[0] == 0x25 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x44 &&
+        bytes[3] == 0x46;
   }
 }
 

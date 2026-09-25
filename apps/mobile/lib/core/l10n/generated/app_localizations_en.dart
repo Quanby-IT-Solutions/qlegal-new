@@ -2043,14 +2043,11 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get docPreviewNoInline => 'Open it on your phone';
+  String get docPreviewInlineTitle => 'Read it here';
 
   @override
-  String get docPreviewNoInlineBody =>
-      'We can’t show the pages here, but you can open the document with your usual reader — or save and share it from there.';
-
-  @override
-  String get docPreviewOpen => 'Open document';
+  String get docPreviewInlineBody =>
+      'Open this document full screen without leaving the app.';
 
   @override
   String get docPreviewOpening => 'Getting your document…';
@@ -2072,26 +2069,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get docPreviewUnavailableBody =>
-      'Downloading documents isn\'t finished in the app yet. Get help and we\'ll send you a copy.';
-
-  @override
-  String get docRenameAction => 'Rename';
-
-  @override
-  String get docRenameTitle => 'What should we call this?';
-
-  @override
-  String get docRenameFieldLabel => 'Document name';
-
-  @override
-  String get docRenameSave => 'Save name';
-
-  @override
-  String get docRenameEmpty =>
-      'A document needs a name. Type one and we\'ll save it.';
-
-  @override
-  String get docRenameUnchanged => 'That\'s already its name.';
+      'There\'s no notarized copy of this one yet. Once your notary finishes it, you can view and download it here.';
 
   @override
   String get docDeleteAction => 'Delete';
@@ -3421,7 +3399,7 @@ class AppL10nEn extends AppL10n {
   String get delShare => 'Share';
 
   @override
-  String get delView => 'View';
+  String get delView => 'Read here';
 
   @override
   String get delViewOpening => 'Opening your document…';
@@ -4307,7 +4285,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get docPreviewPasswordBody =>
-      'Your document is locked. Use this password when your phone asks for one.';
+      'Your document is locked. A saved or shared copy will ask for this password; reading it here does not.';
 
   @override
   String get docPreviewPasswordCopied =>
@@ -4348,6 +4326,10 @@ class AppL10nEn extends AppL10n {
   @override
   String get ctcAccessLocked =>
       'You can open and download this document once your notary grants your certified true copy.';
+
+  @override
+  String get docFileVoided =>
+      'This entry has been voided, so its notarized copy is no longer available.';
 
   @override
   String get ctcFormSignatureMissing =>
@@ -4809,6 +4791,21 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get authEyebrow => 'Anywhere in the Philippines';
+
+  @override
+  String get docPreviewInlineAlso => 'You can also save a copy to this device.';
+
+  @override
+  String get reqModeRecordingLabel => 'Record this video session';
+
+  @override
+  String get reqModeRecordingBody =>
+      'If you choose this, you\'ll be asked to share your screen during the call so it can be recorded. Your notary records the session either way — the law requires it.';
+
+  @override
+  String reqReviewIncomplete(String step) {
+    return 'Finish “$step” first — use Edit on that line.';
+  }
 }
 
 /// The translations for English (`en_XA`).
@@ -6926,14 +6923,11 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get docPreviewNoInline => '«Ôpéñ îţ ôñ ÿôûř pĥôñé ng ang mga»';
+  String get docPreviewInlineTitle => '«Řéáð îţ ĥéřé ng ang»';
 
   @override
-  String get docPreviewNoInlineBody =>
-      '«Ŵé çáñ’ţ šĥôŵ ţĥé páğéš ĥéřé, bûţ ÿôû çáñ ôpéñ ţĥé ðôçûméñţ ŵîţĥ ÿôûř ûšûáļ řéáðéř — ôř šávé áñð šĥářé îţ fřôm ţĥéřé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
-
-  @override
-  String get docPreviewOpen => '«Ôpéñ ðôçûméñţ ng ang»';
+  String get docPreviewInlineBody =>
+      '«Ôpéñ ţĥîš ðôçûméñţ fûļļ šçřééñ ŵîţĥôûţ ļéávîñğ ţĥé ápp. ng ang mga sa ay at ito»';
 
   @override
   String get docPreviewOpening => '«Ğéţţîñğ ÿôûř ðôçûméñţ… ng ang mga»';
@@ -6956,26 +6950,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docPreviewUnavailableBody =>
-      '«Ðôŵñļôáðîñğ ðôçûméñţš îšñ\'ţ fîñîšĥéð îñ ţĥé ápp ÿéţ. Ğéţ ĥéļp áñð ŵé\'ļļ šéñð ÿôû á çôpÿ. ng ang mga sa ay at ito para ng ang»';
-
-  @override
-  String get docRenameAction => '«Řéñámé ng»';
-
-  @override
-  String get docRenameTitle => '«Ŵĥáţ šĥôûļð ŵé çáļļ ţĥîš? ng ang mga»';
-
-  @override
-  String get docRenameFieldLabel => '«Ðôçûméñţ ñámé ng ang»';
-
-  @override
-  String get docRenameSave => '«Šávé ñámé ng ang»';
-
-  @override
-  String get docRenameEmpty =>
-      '«Á ðôçûméñţ ñééðš á ñámé. Ţÿpé ôñé áñð ŵé\'ļļ šávé îţ. ng ang mga sa ay at ito»';
-
-  @override
-  String get docRenameUnchanged => '«Ţĥáţ\'š áļřéáðÿ îţš ñámé. ng ang mga»';
+      '«Ţĥéřé\'š ñô ñôţářîžéð çôpÿ ôf ţĥîš ôñé ÿéţ. Ôñçé ÿôûř ñôţářÿ fîñîšĥéš îţ, ÿôû çáñ vîéŵ áñð ðôŵñļôáð îţ ĥéřé. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get docDeleteAction => '«Ðéļéţé ng»';
@@ -8349,7 +8324,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get delShare => '«Šĥářé ng»';
 
   @override
-  String get delView => '«Vîéŵ ng»';
+  String get delView => '«Řéáð ĥéřé ng ang»';
 
   @override
   String get delViewOpening => '«Ôpéñîñğ ÿôûř ðôçûméñţ… ng ang mga»';
@@ -9260,7 +9235,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docPreviewPasswordBody =>
-      '«Ÿôûř ðôçûméñţ îš ļôçķéð. Ûšé ţĥîš páššŵôřð ŵĥéñ ÿôûř pĥôñé ášķš fôř ôñé. ng ang mga sa ay at ito para»';
+      '«Ÿôûř ðôçûméñţ îš ļôçķéð. Á šávéð ôř šĥářéð çôpÿ ŵîļļ ášķ fôř ţĥîš páššŵôřð; řéáðîñğ îţ ĥéřé ðôéš ñôţ. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get docPreviewPasswordCopied =>
@@ -9301,6 +9276,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get ctcAccessLocked =>
       '«Ÿôû çáñ ôpéñ áñð ðôŵñļôáð ţĥîš ðôçûméñţ ôñçé ÿôûř ñôţářÿ ğřáñţš ÿôûř çéřţîfîéð ţřûé çôpÿ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get docFileVoided =>
+      '«Ţĥîš éñţřÿ ĥáš bééñ vôîðéð, šô îţš ñôţářîžéð çôpÿ îš ñô ļôñğéř áváîļábļé. ng ang mga sa ay at ito para ng»';
 
   @override
   String get ctcFormSignatureMissing =>
@@ -9776,4 +9755,20 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get authEyebrow => '«Áñÿŵĥéřé îñ ţĥé Pĥîļîppîñéš ng ang mga»';
+
+  @override
+  String get docPreviewInlineAlso =>
+      '«Ÿôû çáñ áļšô šávé á çôpÿ ţô ţĥîš ðévîçé. ng ang mga sa ay»';
+
+  @override
+  String get reqModeRecordingLabel => '«Řéçôřð ţĥîš vîðéô šéššîôñ ng ang mga»';
+
+  @override
+  String get reqModeRecordingBody =>
+      '«Îf ÿôû çĥôôšé ţĥîš, ÿôû\'ļļ bé ášķéð ţô šĥářé ÿôûř šçřééñ ðûřîñğ ţĥé çáļļ šô îţ çáñ bé řéçôřðéð. Ÿôûř ñôţářÿ řéçôřðš ţĥé šéššîôñ éîţĥéř ŵáÿ — ţĥé ļáŵ řéqûîřéš îţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String reqReviewIncomplete(String step) {
+    return '«Fîñîšĥ “$step” fîřšţ — ûšé Éðîţ ôñ ţĥáţ ļîñé. ng ang mga sa ay»';
+  }
 }

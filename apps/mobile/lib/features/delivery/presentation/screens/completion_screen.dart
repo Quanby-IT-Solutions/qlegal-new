@@ -19,6 +19,9 @@ class CompletionScreen extends StatelessWidget {
     this.isShareAvailable = true,
     this.unavailableReason,
     this.onRetry,
+    this.documentPassword,
+    this.documentPasswordCopied = false,
+    this.onCopyDocumentPassword,
   });
 
   /// Whether the document can be viewed at all yet.
@@ -40,17 +43,41 @@ class CompletionScreen extends StatelessWidget {
   /// never becomes true by asking again, so no button is drawn for it.
   final VoidCallback? onRetry;
 
+  /// Reads the document **in the app**.
+  ///
+  /// **It used to be the share sheet, and so did [onShare].** Both controls called the
+  /// same thing, so the screen offered one errand under two names — and "View document"
+  /// did not view anything: it handed a notarial instrument to whatever PDF reader the
+  /// phone has, outside the screenshot protection SEC-06 claims for it, in front of a
+  /// password prompt the client had to paste into. `NotarizedPdfViewerScreen` renders it
+  /// here instead, which is what the documents list has done since `WN-265`.
+  ///
+  /// [onShare] stays: FR-DEL-03 asks for download *and* share, and sending a copy to
+  /// someone is a real errand of the client's own — which is exactly what it now reads as,
+  /// rather than as a second name for reading.
   final VoidCallback onViewDocument;
 
   /// Keeps the document on the phone. Null where there is nothing to keep.
   final VoidCallback? onDownload;
 
-  /// Hands the document to the system sheet. Null where there is nothing to share.
+  /// Hands the document to the system sheet (FR-DEL-03). Null where there is nothing to
+  /// share.
   final VoidCallback? onShare;
   final VoidCallback onBackToHome;
 
   final bool isDownloadAvailable;
   final bool isShareAvailable;
+
+  /// The sealed PDF's password, where the session's roster carries one.
+  ///
+  /// **The screen the act finishes on had none of this** (`WN-251`). A signer whose
+  /// session had just ended was handed a locked file and no key; the same panel has been
+  /// on the live session screen and the documents list all along. Null for an unprotected
+  /// document — the panel is then not drawn rather than drawn empty.
+  final String? documentPassword;
+
+  final bool documentPasswordCopied;
+  final Future<void> Function(String password)? onCopyDocumentPassword;
 
   @override
   Widget build(BuildContext context) {
@@ -114,6 +141,9 @@ class CompletionScreen extends StatelessWidget {
                     const SizedBox(height: AppSpacing.md),
                     QButton.primary(
                       key: const Key('completion-primary-action'),
+                      // The approved annex's own word, and still the true one: it
+                      // views the document — the change is that it does so here rather
+                      // than by handing the file to another app.
                       label: l10n.delViewDocument,
                       onPressed: isViewAvailable ? onViewDocument : null,
                       disabledReason: isViewAvailable
@@ -149,6 +179,19 @@ class CompletionScreen extends StatelessWidget {
                         ),
                       ],
                     ),
+                    // The key to the file, beside the file — the same panel, in the same
+                    // place relative to the controls, as the documents list and the live
+                    // session both draw it.
+                    if (documentPassword case final String password?) ...<Widget>[
+                      const SizedBox(height: AppSpacing.sm),
+                      QDocumentPasswordPanel(
+                        key: const Key('completion-password'),
+                        password: password,
+                        copied: documentPasswordCopied,
+                        onCopy: () async =>
+                            onCopyDocumentPassword?.call(password),
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.md),
                     // **A retry is a fourth action, not a fifth** (`PAL-20`). Drawn only
                     // when the caller says asking again could help — a named refusal like

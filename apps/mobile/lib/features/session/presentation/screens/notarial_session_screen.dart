@@ -221,20 +221,35 @@ class NotarialSessionScreen extends StatelessWidget {
               analyticsAction: 'session_retry_document',
             ),
           ],
-        ] else if (onDownloadDocument != null) ...<Widget>[
-          QButton.secondary(
-            label: documentDownloaded
-                ? l10n.docPreviewDownloaded
-                : l10n.delDownload,
-            // SF-08 — a disabled control says why. Already-downloaded is the only reason
-            // this one goes quiet, and the label alone does not carry it to a screen
-            // reader.
-            onPressed: documentDownloaded ? null : onDownloadDocument,
-            disabledReason: documentDownloaded
-                ? l10n.docPreviewDownloaded
-                : null,
-            analyticsAction: 'session_download_document',
-          ),
+        ] else ...<Widget>[
+          // **Reading it was the one thing this panel could not do** (`WN-265`). The
+          // ended state offered Download and showed the password, and the only control
+          // that opened the document at all lived on the live view above — where it handed
+          // the file to another app. The reader is here now, beside the file it reads.
+          if (onViewDocument != null) ...<Widget>[
+            QButton.primary(
+              key: const Key('session-read-document'),
+              label: l10n.delViewDocument,
+              onPressed: onViewDocument,
+              analyticsAction: 'session_read_document',
+            ),
+            if (onDownloadDocument != null)
+              const SizedBox(height: AppSpacing.xs),
+          ],
+          if (onDownloadDocument != null)
+            QButton.secondary(
+              label: documentDownloaded
+                  ? l10n.docPreviewDownloaded
+                  : l10n.delDownload,
+              // SF-08 — a disabled control says why. Already-downloaded is the only reason
+              // this one goes quiet, and the label alone does not carry it to a screen
+              // reader.
+              onPressed: documentDownloaded ? null : onDownloadDocument,
+              disabledReason: documentDownloaded
+                  ? l10n.docPreviewDownloaded
+                  : null,
+              analyticsAction: 'session_download_document',
+            ),
         ],
         // The password the sealed PDF will ask for, beside the file rather than after it.
         if (documentPassword case final String password?) ...<Widget>[

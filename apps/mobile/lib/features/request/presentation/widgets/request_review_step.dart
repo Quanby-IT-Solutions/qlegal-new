@@ -16,6 +16,7 @@ class RequestReviewStep extends StatelessWidget {
     required this.onConfirm,
     this.isSubmitting = false,
     this.onEdit,
+    this.failure,
   });
 
   final RequestDraft draft;
@@ -26,6 +27,19 @@ class RequestReviewStep extends StatelessWidget {
   /// Returns to the step that set a line. Null where the host has no way back to one —
   /// the link is then not drawn rather than drawn dead.
   final void Function(RequestStep step)? onEdit;
+
+  /// Why the last attempt to send did not work, in the shell's words (FND-6).
+  ///
+  /// **A refused submission used to look like nothing at all.** The host watches the
+  /// submission controller for its *value*; on an error the value is null, so the wizard
+  /// rebuilt on this step with `isSubmitting` back to false and no message anywhere. The
+  /// user pressed Send, saw a spinner, and was returned to the same screen — which reads
+  /// as a button that does nothing rather than a request that failed.
+  ///
+  /// The catalogue's own words for the mapped failure, title and all — the same record
+  /// shape `delivery_route.dart` passes its notices as. Nothing here invents copy, and
+  /// nothing here shows the server's sentence (FR-GEN-05).
+  final ({String title, String body})? failure;
 
   @override
   Widget build(BuildContext context) {
@@ -42,8 +56,14 @@ class RequestReviewStep extends StatelessWidget {
         iconAlignment: IconAlignment.end,
         label: l10n.reqReviewSend,
         onPressed: isSubmitting || !draft.isReadyForReview ? null : onConfirm,
+        // **Names the step that is actually unfinished** (SF-08). This showed
+        // `reqInstrumentIntro` — "Choose the closest one, so your notary knows what
+        // they're being asked to do" — which is the document step's copy about instrument
+        // types. On a permanently disabled Send it was worse than no message: it pointed
+        // at a question this wizard does not ask, so the one clue on the screen led away
+        // from the answer.
         disabledReason: !draft.isReadyForReview
-            ? l10n.reqInstrumentIntro
+            ? l10n.reqReviewIncomplete(draft.firstIncomplete.labelOf(l10n))
             : (isSubmitting || onConfirm == null)
             ? l10n.shellLoadingBody
             : null,
@@ -126,6 +146,16 @@ class RequestReviewStep extends StatelessWidget {
           )
         else
           RequestFeeCard(key: const Key('request-review-fee'), fee: fee!),
+        // Beneath the summary and above the no-charge note, so it is read before the
+        // action rather than found after it.
+        if (failure case final ({String title, String body}) said?) ...<Widget>[
+          const SizedBox(height: AppSpacing.sm),
+          QGuidanceSlot(
+            key: const Key('request-review-failure'),
+            title: said.title,
+            message: said.body,
+          ),
+        ],
         const SizedBox(height: AppSpacing.sm),
         // **Above the action, not after it.** The figures on this screen are an estimate;
         // the bill arrives when a notary quotes and the user accepts it, and someone who

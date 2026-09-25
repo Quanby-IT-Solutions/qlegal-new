@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
@@ -17,6 +19,14 @@ class NotarizedPdfNotReady implements Exception {
 abstract interface class NotarizedDocumentDownloader {
   /// Streams the notarized file and returns the document with its local path set.
   Future<NotarizedDocument> download(NotarizedDocument document);
+
+  /// The sealed bytes for a QuickSign project, for callers that write their own file.
+  ///
+  /// **On the seam rather than private to the downloader**, because the documents list
+  /// needs exactly this and must not reimplement it (`WN-263`). Writing a second fetch
+  /// would mean a second place that has to know about the `425` wait and the `%PDF` check,
+  /// and the one that forgot would put an error page on a user's phone called `.pdf`.
+  Future<Uint8List> sealedBytes(String projectId);
 }
 
 /// A downloader for builds that genuinely have no transport: **refuses**.
@@ -39,6 +49,10 @@ class UnavailableNotarizedDocumentDownloader
 
   @override
   Future<NotarizedDocument> download(NotarizedDocument document) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<Uint8List> sealedBytes(String projectId) async =>
       throw FailureMapper.of(FailureKind.unknown);
 }
 

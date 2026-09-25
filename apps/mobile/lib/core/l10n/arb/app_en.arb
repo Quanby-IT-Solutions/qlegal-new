@@ -2636,12 +2636,12 @@
     "placeholders": { "percent": { "type": "num" } }
   },
 
-  "docPreviewNoInline": "Open it on your phone",
-  "@docPreviewNoInline": { "description": "DOC-3 / WN-241 \u2014 title of the panel shown in place of an in-app preview. The screen renders page images and nothing ever produced any, so every document reported itself unshowable; it now offers the file instead of apologising for the preview." },
-  "docPreviewNoInlineBody": "We can\u2019t show the pages here, but you can open the document with your usual reader \u2014 or save and share it from there.",
-  "@docPreviewNoInlineBody": { "description": "DOC-3 / WN-241 \u2014 says plainly what is missing and what works instead, rather than the old copy's promise that the feature is coming." },
-  "docPreviewOpen": "Open document",
-  "@docPreviewOpen": { "description": "DOC-3 / WN-241 \u2014 fetches the stored file and hands it to the system sheet, where saving, opening and sharing already live." },
+
+  "docPreviewInlineTitle": "Read it here",
+  "@docPreviewInlineTitle": { "description": "DOC-3 / `WN-265` — replaces the \"Preview unavailable\" heading once the document can be rendered in the app. Nothing is unavailable any more." },
+
+  "docPreviewInlineBody": "Open this document full screen without leaving the app.",
+  "@docPreviewInlineBody": { "description": "DOC-3 / `WN-265` — says what View does, and that the document does not go to another app." },
   "docPreviewOpening": "Getting your document\u2026",
   "@docPreviewOpening": { "description": "DOC-3 / SF-08 / SF-30 / WN-241 \u2014 why the open control is briefly unavailable, and what it announces while busy. A network read is not instant and a tap that has not finished must not read as one that did nothing." },
   "docPreviewUnavailableTitle": "Preview unavailable",
@@ -2663,26 +2663,14 @@
   "docPreviewUnavailable": "We can't show this document yet",
   "@docPreviewUnavailable": { "description": "DOC-3 — shown when the document cannot be fetched. Says the app cannot, never that the user did something wrong." },
 
-  "docPreviewUnavailableBody": "Downloading documents isn't finished in the app yet. Get help and we'll send you a copy.",
-  "@docPreviewUnavailableBody": { "description": "DOC-3 — the honest unavailable state, with a forward path (SF-26)." },
+  "docPreviewUnavailableBody": "There's no notarized copy of this one yet. Once your notary finishes it, you can view and download it here.",
+  "@docPreviewUnavailableBody": { "description": "DOC-3 / `WN-263` — the honest unavailable state, with a forward path (SF-26). Said what it said because downloading was unimplemented; it is implemented now, and the real reason a row reaches this panel is that no sealed PDF exists yet." },
 
-  "docRenameAction": "Rename",
-  "@docRenameAction": { "description": "DOC-3 / FR-DOC-08 — opens the rename field." },
 
-  "docRenameTitle": "What should we call this?",
-  "@docRenameTitle": { "description": "DOC-3 — the rename prompt. Asks rather than instructs. Developer-authored pending the Copy Deck." },
 
-  "docRenameFieldLabel": "Document name",
-  "@docRenameFieldLabel": { "description": "DOC-3 — the rename field label." },
 
-  "docRenameSave": "Save name",
-  "@docRenameSave": { "description": "DOC-3 — names the outcome rather than saying Save (SF-19)." },
 
-  "docRenameEmpty": "A document needs a name. Type one and we'll save it.",
-  "@docRenameEmpty": { "description": "DOC-3 — an empty name is refused before it is sent. A document called nothing is one the user cannot find again." },
 
-  "docRenameUnchanged": "That's already its name.",
-  "@docRenameUnchanged": { "description": "DOC-3 — saving without changing anything says so rather than pretending something happened." },
 
   "docDeleteAction": "Delete",
   "@docDeleteAction": { "description": "DOC-3 / SF-24 — the entry to the confirmation, never the deletion itself." },
@@ -3928,8 +3916,8 @@
   "delShare": "Share",
   "@delShare": { "description": "DEL-1 / FR-DEL-03 — verbatim from Annex A-2 screen 9. Opens the OS share sheet." },
 
-  "delView": "View",
-  "@delView": { "description": "DEL-1 / `WN-262` — opens the sealed PDF in the in-app reader. Web's View, on a phone." },
+  "delView": "Read here",
+  "@delView": { "description": "DEL-1 — reads the notarized document inside the app, and now the only way to read it. It used to sit beside an \"Open document\" control that handed the file to whatever PDF app the phone had: the two named the same act twice and left the user guessing which one kept the instrument behind the app's screenshot protection. That one is gone." },
 
   "delViewOpening": "Opening your document…",
   "@delViewOpening": { "description": "DEL-1 / `WN-262` — the View wait. It covers the 425 retry, so it can run for tens of seconds and must not read as a hang." },
@@ -4860,10 +4848,10 @@
     "description": "DOC-3 / FR-DEL-03 — the download control while it runs. Says saving, not downloading, because the file is being kept on this phone rather than sent anywhere."
   },
 
-  "docPreviewPasswordBody": "Your document is locked. Use this password when your phone asks for one.",
+  "docPreviewPasswordBody": "Your document is locked. A saved or shared copy will ask for this password; reading it here does not.",
 
   "@docPreviewPasswordBody": {
-    "description": "DOC-3 — says what the password is for, in the words of the prompt the user is about to meet."
+    "description": "Body of the sealed-document password panel. True on both surfaces that show it: the preview, where the document is read in the app, and the live session, where the file can be shared out."
   },
 
   "docPreviewPasswordCopied": "Copied. Paste it when your phone asks for a password.",
@@ -4931,6 +4919,9 @@
   "@ctcAccessLocked": {
     "description": "WN-247 / SF-08 — why Open and Download are not on screen, and what makes them appear. The card below names which step the request is on."
   },
+
+  "docFileVoided": "This entry has been voided, so its notarized copy is no longer available.",
+  "@docFileVoided": { "description": "DOC-3 / `WN-264` — the only state that withholds a notarized document from its own client. A voided entry is the one case web hides View and Download for." },
 
   "ctcFormSignatureMissing": "Draw your signature, then choose \"Use this signature\".",
 
@@ -5813,5 +5804,34 @@
 
   "@authEyebrow": {
     "description": "AUTH-1/AUTH-2 — the letterspaced line above the heading on the auth screens, verbatim from the approved references. Rendered in caps by the screen, so the catalogue keeps it in sentence case for locales with no case."
+  },
+
+  "docPreviewInlineAlso": "You can also save a copy to this device.",
+
+  "@docPreviewInlineAlso": {
+    "description": "Third line of the readable-document panel, naming the one other thing that can be done with the file now that it is read in the app rather than handed to another one."
+  },
+
+  "reqModeRecordingLabel": "Record this video session",
+
+  "@reqModeRecordingLabel": {
+    "description": "The REN recording preference on the session-mode step (NPR-1). Web's `RenRecordingPreferenceCheckbox` label, and shown under the same rule: only for a mode that is a video meeting. Separate from the notary's own legally required recording, which vidRecordingTitle covers."
+  },
+
+  "reqModeRecordingBody": "If you choose this, you'll be asked to share your screen during the call so it can be recorded. Your notary records the session either way — the law requires it.",
+
+  "@reqModeRecordingBody": {
+    "description": "Explains what checking the box commits the client to, and distances it from the notary's own recording so an unchecked box does not read as an unrecorded session."
+  },
+
+  "reqReviewIncomplete": "Finish “{step}” first — use Edit on that line.",
+
+  "@reqReviewIncomplete": {
+    "description": "Why Send request is unavailable. It used to show reqInstrumentIntro, the copy for a step this wizard no longer has, so the one message that could have explained a permanently disabled button named a question the client was never asked. {step} is the first incomplete step's own label.",
+    "placeholders": {
+      "step": {
+        "type": "String"
+      }
+    }
   }
 }

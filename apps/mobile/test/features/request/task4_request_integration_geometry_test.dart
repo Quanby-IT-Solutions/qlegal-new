@@ -17,7 +17,11 @@ const Size _reference = Size(390, 844);
 const Size _compact = Size(375, 667);
 const Key _documentFooter = Key('request-document-action-region');
 const Key _documentAdd = Key('request-document-add-action');
-const Key _modeLast = Key('request-mode-option-hybrid');
+// **The last option is In person now, not Either** (NPR-1). The step iterated
+// `SessionMode.values`, so Hybrid was offered — and `isComplete` refuses a hybrid draft, so
+// picking it left the client with a Send request they could never press. It iterates
+// `principalSelectable` now, which is two options.
+const Key _modeLast = Key('request-mode-option-inPerson');
 const Key _sentAction = Key('request-sent-action');
 const Key _capturePrimary = Key('capture-pages-primary-action');
 const Key _captureAdd = Key('capture-pages-add-action');
@@ -184,7 +188,7 @@ void main() {
     );
     _expectInside(tester, _modeLast, _reference, bottomInset: 0);
     await tester.tap(find.byKey(_modeLast));
-    expect(chosenMode, SessionMode.hybrid);
+    expect(chosenMode, SessionMode.inPerson);
 
     int sentTaps = 0;
     await _pump(

@@ -77,7 +77,6 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
         pagePaths: <String>[],
       ),
       onBack: _noop,
-      onRename: _ignoreString,
       onDelete: _noop,
     ),
   ),

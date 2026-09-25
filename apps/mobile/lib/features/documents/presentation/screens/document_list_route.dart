@@ -158,41 +158,6 @@ class DocumentListController extends _$DocumentListController {
     await ref.read(documentListCacheProvider).save(fresh);
   }
 
-  /// Renames a document, in the list the user is looking at (FR-DOC-08 AC 3).
-  ///
-  /// **The list updates before the server is told.** The criterion says the new title
-  /// appears "immediately", and a round trip on a slow connection is not immediate. The
-  /// cache is rewritten too, so the new name survives a relaunch rather than reverting to
-  /// the old one the next time the app opens — which would look like the rename having
-  /// silently failed.
-  ///
-  /// Kept on this branch after the upstream pull: the mobile branch dropped rename along
-  /// with the preview screen that offered it, and the Notario preview still does.
-  Future<void> rename(String id, String title) async {
-    final DocumentList? current = state.value;
-    if (current == null) return;
-
-    final DocumentList next = DocumentList(
-      documents: <DocumentSummary>[
-        for (final DocumentSummary document in current.documents)
-          if (document.id == id)
-            DocumentSummary(
-              id: document.id,
-              title: title,
-              status: document.status,
-              reference: document.reference,
-              updatedAt: document.updatedAt,
-            )
-          else
-            document,
-      ],
-      retrievedAt: current.retrievedAt,
-      isStale: current.isStale,
-    );
-    state = AsyncData(next);
-    await ref.read(documentListCacheProvider).save(next);
-  }
-
   /// Removes a document from the list. Called **only** after SF-24's confirmation.
   Future<void> remove(String id) async {
     final DocumentList? current = state.value;
@@ -334,30 +299,22 @@ class DocumentListRoute extends ConsumerWidget {
     )?.showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// Fetches the stored file and hands it to the phone (`WN-241`).
+  /// Fetches the stored file and reads it **in the app** (`WN-241`, `WN-265`).
   ///
-  /// **The same shape the session uses**, and for the same reasons: the file route is
-  /// bearer-guarded, so an address given to the operating system arrives without the token
-  /// and is refused — the bytes have to come through the app. And the system sheet is
-  /// already where reading, saving and sharing live, so there is nothing to build beside
-  /// it.
+  /// **The bytes have to come through the app**, which is why this exists at all: the file
+  /// route is bearer-guarded, so an address handed to the operating system arrives without
+  /// the token and is refused.
+  ///
+  /// It used to hand the downloaded file to the system share sheet as well, under an "Open
+  /// document" control beside this one. That control is gone: it took a notarial instrument
+  /// outside the `document_preview` screenshot protection this surface claims, and it sent
+  /// the client to a third-party password prompt to read a document the app can now render
+  /// itself. The sealed PDF is read here or saved by [_downloadDocumentFile]; nothing hands
+  /// it away.
   ///
   /// Throws on failure rather than reporting it. The preview screen owns the control that
   /// started this and is where the sentence belongs; swallowing it here would leave a
   /// button that had plainly done nothing.
-  /// Hands the file to the system sheet, and answers with the password that opens it.
-  ///
-  /// **The sheet hands the file to another app, and that app asks for a password.** The
-  /// roster has carried `documentPassword` all along; nothing read it, so a client reached
-  /// a viewer's password prompt with no way to satisfy it. It is put on the clipboard by
-  /// [_fetchDocumentFile], before the sheet opens, so the prompt can simply be pasted into
-  /// — and returned so the screen can keep showing it for the next time.
-  /// Fetches the file and reads it **in the app** (`WN-265`).
-  ///
-  /// The same bytes and the same app-private folder as [_openDocumentFile] and
-  /// [_downloadDocumentFile]; the difference is that nothing is handed to another app, so
-  /// the instrument stays under the `document_preview` screenshot protection this surface
-  /// already claims.
   static Future<String?> _viewDocumentFile(
     BuildContext context,
     WidgetRef ref,
@@ -382,24 +339,13 @@ class DocumentListRoute extends ConsumerWidget {
     return fetched.password;
   }
 
-  static Future<String?> _openDocumentFile(
-    WidgetRef ref,
-    DocumentSummary document,
-  ) async {
-    final _FetchedDocument fetched = await _fetchDocumentFile(ref, document);
-    await ref
-        .read(shareSheetProvider)
-        .shareFile(fetched.file.path, title: document.title);
-    return fetched.password;
-  }
-
   /// Keeps the file on the phone, and answers with the password that opens it.
   ///
   /// **Download is not Share, and DEL-1 already said so**: `delDownloadUnavailableTitle`
   /// reads "We can't save it to your phone yet", so the word means saved-and-kept, with
   /// the sheet as the separate errand of sending it somewhere. The same bytes and the same
-  /// app-private folder as [_openDocumentFile] — the difference is that nothing is handed
-  /// to another app, so the copy is simply there, readable with no connection (NFR-OFF-04).
+  /// app-private folder as [_viewDocumentFile] — the difference is that the copy outlives
+  /// the screen, readable with no connection (NFR-OFF-04).
   static Future<String?> _downloadDocumentFile(
     WidgetRef ref,
     DocumentSummary document,
@@ -408,7 +354,7 @@ class DocumentListRoute extends ConsumerWidget {
     return fetched.password;
   }
 
-  /// The bytes, saved. Shared by open and download so the two cannot disagree about which
+  /// The bytes, saved. Shared by read and download so the two cannot disagree about which
   /// document they fetched, where it was written, or whether a password came with it.
   static Future<_FetchedDocument> _fetchDocumentFile(
     WidgetRef ref,
@@ -612,8 +558,8 @@ class DocumentListRoute extends ConsumerWidget {
               document: PreviewDocument(
                 id: document.id,
                 title: document.title,
-                // Still none: rendering a PDF's pages in-app is a separate job. The
-                // screen no longer stops there, though — see `onOpen`.
+                // Still none: rasterising a PDF's pages for this carousel is a separate
+                // job. The screen no longer stops there, though — see `onView`.
                 pageCount: 1,
                 // What the list already knows, so the preview's summary card does not
                 // have to ask for it again — or invent it. Kept on this branch: the
@@ -632,7 +578,6 @@ class DocumentListRoute extends ConsumerWidget {
               onView: hasFile
                   ? () => _viewDocumentFile(context, ref, document)
                   : null,
-              onOpen: hasFile ? () => _openDocumentFile(ref, document) : null,
               onDownload: hasFile
                   ? () => _downloadDocumentFile(ref, document)
                   : null,
@@ -641,12 +586,6 @@ class DocumentListRoute extends ConsumerWidget {
               onCopyPassword: (String password) =>
                   ref.read(clipboardWriterProvider).copy(password),
               onBack: () => Navigator.of(context).pop(),
-              // Kept on this branch (FR-DOC-08). The mobile branch moved rename into its
-              // own preview screen; the Notario preview still asks the route for it, and
-              // the validation it goes through lives in `DocumentRename` either way.
-              onRename: (String title) => ref
-                  .read(documentListControllerProvider.notifier)
-                  .rename(document.id, title),
               // **Told to the server, not only to the list** (QA-DOC-2 F4).
               //
               // This removed the row locally and wrote the shortened list to the cache, and

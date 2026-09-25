@@ -3534,23 +3534,17 @@ abstract class AppL10n {
   /// **'Zoom {percent}%'**
   String docPreviewZoomLevel(num percent);
 
-  /// DOC-3 / WN-241 — title of the panel shown in place of an in-app preview. The screen renders page images and nothing ever produced any, so every document reported itself unshowable; it now offers the file instead of apologising for the preview.
+  /// DOC-3 / `WN-265` — replaces the "Preview unavailable" heading once the document can be rendered in the app. Nothing is unavailable any more.
   ///
   /// In en, this message translates to:
-  /// **'Open it on your phone'**
-  String get docPreviewNoInline;
+  /// **'Read it here'**
+  String get docPreviewInlineTitle;
 
-  /// DOC-3 / WN-241 — says plainly what is missing and what works instead, rather than the old copy's promise that the feature is coming.
+  /// DOC-3 / `WN-265` — says what View does, and that the document does not go to another app.
   ///
   /// In en, this message translates to:
-  /// **'We can’t show the pages here, but you can open the document with your usual reader — or save and share it from there.'**
-  String get docPreviewNoInlineBody;
-
-  /// DOC-3 / WN-241 — fetches the stored file and hands it to the system sheet, where saving, opening and sharing already live.
-  ///
-  /// In en, this message translates to:
-  /// **'Open document'**
-  String get docPreviewOpen;
+  /// **'Open this document full screen without leaving the app.'**
+  String get docPreviewInlineBody;
 
   /// DOC-3 / SF-08 / SF-30 / WN-241 — why the open control is briefly unavailable, and what it announces while busy. A network read is not instant and a tap that has not finished must not read as one that did nothing.
   ///
@@ -3582,47 +3576,11 @@ abstract class AppL10n {
   /// **'We can\'t show this document yet'**
   String get docPreviewUnavailable;
 
-  /// DOC-3 — the honest unavailable state, with a forward path (SF-26).
+  /// DOC-3 / `WN-263` — the honest unavailable state, with a forward path (SF-26). Said what it said because downloading was unimplemented; it is implemented now, and the real reason a row reaches this panel is that no sealed PDF exists yet.
   ///
   /// In en, this message translates to:
-  /// **'Downloading documents isn\'t finished in the app yet. Get help and we\'ll send you a copy.'**
+  /// **'There\'s no notarized copy of this one yet. Once your notary finishes it, you can view and download it here.'**
   String get docPreviewUnavailableBody;
-
-  /// DOC-3 / FR-DOC-08 — opens the rename field.
-  ///
-  /// In en, this message translates to:
-  /// **'Rename'**
-  String get docRenameAction;
-
-  /// DOC-3 — the rename prompt. Asks rather than instructs. Developer-authored pending the Copy Deck.
-  ///
-  /// In en, this message translates to:
-  /// **'What should we call this?'**
-  String get docRenameTitle;
-
-  /// DOC-3 — the rename field label.
-  ///
-  /// In en, this message translates to:
-  /// **'Document name'**
-  String get docRenameFieldLabel;
-
-  /// DOC-3 — names the outcome rather than saying Save (SF-19).
-  ///
-  /// In en, this message translates to:
-  /// **'Save name'**
-  String get docRenameSave;
-
-  /// DOC-3 — an empty name is refused before it is sent. A document called nothing is one the user cannot find again.
-  ///
-  /// In en, this message translates to:
-  /// **'A document needs a name. Type one and we\'ll save it.'**
-  String get docRenameEmpty;
-
-  /// DOC-3 — saving without changing anything says so rather than pretending something happened.
-  ///
-  /// In en, this message translates to:
-  /// **'That\'s already its name.'**
-  String get docRenameUnchanged;
 
   /// DOC-3 / SF-24 — the entry to the confirmation, never the deletion itself.
   ///
@@ -5898,10 +5856,10 @@ abstract class AppL10n {
   /// **'Share'**
   String get delShare;
 
-  /// DEL-1 / `WN-262` — opens the sealed PDF in the in-app reader. Web's View, on a phone.
+  /// DEL-1 — reads the notarized document inside the app, and now the only way to read it. It used to sit beside an "Open document" control that handed the file to whatever PDF app the phone had: the two named the same act twice and left the user guessing which one kept the instrument behind the app's screenshot protection. That one is gone.
   ///
   /// In en, this message translates to:
-  /// **'View'**
+  /// **'Read here'**
   String get delView;
 
   /// DEL-1 / `WN-262` — the View wait. It covers the 425 retry, so it can run for tens of seconds and must not read as a hang.
@@ -7416,10 +7374,10 @@ abstract class AppL10n {
   /// **'Saving…'**
   String get docPreviewDownloading;
 
-  /// DOC-3 — says what the password is for, in the words of the prompt the user is about to meet.
+  /// Body of the sealed-document password panel. True on both surfaces that show it: the preview, where the document is read in the app, and the live session, where the file can be shared out.
   ///
   /// In en, this message translates to:
-  /// **'Your document is locked. Use this password when your phone asks for one.'**
+  /// **'Your document is locked. A saved or shared copy will ask for this password; reading it here does not.'**
   String get docPreviewPasswordBody;
 
   /// DOC-3 / SF-08 — confirms the copy and names the next step, rather than a bare 'Copied'.
@@ -7487,6 +7445,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'You can open and download this document once your notary grants your certified true copy.'**
   String get ctcAccessLocked;
+
+  /// DOC-3 / `WN-264` — the only state that withholds a notarized document from its own client. A voided entry is the one case web hides View and Download for.
+  ///
+  /// In en, this message translates to:
+  /// **'This entry has been voided, so its notarized copy is no longer available.'**
+  String get docFileVoided;
 
   /// WN-246 / SF-08 — why the send control is unavailable, naming the next thing to do.
   ///
@@ -8231,6 +8195,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Anywhere in the Philippines'**
   String get authEyebrow;
+
+  /// Third line of the readable-document panel, naming the one other thing that can be done with the file now that it is read in the app rather than handed to another one.
+  ///
+  /// In en, this message translates to:
+  /// **'You can also save a copy to this device.'**
+  String get docPreviewInlineAlso;
+
+  /// The REN recording preference on the session-mode step (NPR-1). Web's `RenRecordingPreferenceCheckbox` label, and shown under the same rule: only for a mode that is a video meeting. Separate from the notary's own legally required recording, which vidRecordingTitle covers.
+  ///
+  /// In en, this message translates to:
+  /// **'Record this video session'**
+  String get reqModeRecordingLabel;
+
+  /// Explains what checking the box commits the client to, and distances it from the notary's own recording so an unchecked box does not read as an unrecorded session.
+  ///
+  /// In en, this message translates to:
+  /// **'If you choose this, you\'ll be asked to share your screen during the call so it can be recorded. Your notary records the session either way — the law requires it.'**
+  String get reqModeRecordingBody;
+
+  /// Why Send request is unavailable. It used to show reqInstrumentIntro, the copy for a step this wizard no longer has, so the one message that could have explained a permanently disabled button named a question the client was never asked. {step} is the first incomplete step's own label.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish “{step}” first — use Edit on that line.'**
+  String reqReviewIncomplete(String step);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

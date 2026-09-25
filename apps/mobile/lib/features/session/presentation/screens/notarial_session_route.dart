@@ -1,4 +1,5 @@
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
+import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import 'dart:async';
@@ -960,7 +961,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   ///
   /// The email is read from the profile **at this moment and not kept**: `Session` stores
   /// tokens and an expiry and deliberately no address, and `initiate-signing` validates it
-  /// Hands the sealed PDF to the phone, without leaving the session (`WN-240`).
+  /// Reads the sealed PDF **in the app**, without leaving the session (`WN-240`,
+  /// `WN-265`).
   ///
   /// **The first attempt navigated to the delivery screen and was wrong twice.** That
   /// screen reads `deliveredDocumentsProvider`, which is the list a client is handed after
@@ -969,14 +971,35 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// live session down: the socket dropped and the signer landed back in the lobby of a
   /// meeting the notary had not ended.
   ///
-  /// So nothing is navigated. The bytes are read from the meeting's own copy and passed to
-  /// the system sheet, which is where saving, opening and sharing already live — the same
-  /// place the delivery screen sends them, reached without moving.
-  Future<void> _shareNotarizedDocument() async {
+  /// The second attempt passed the file to the system sheet instead, which does not move
+  /// the router but does something worse on this surface: it backgrounds the app, during a
+  /// call the signer is still in, to hand a notarial instrument to whatever PDF reader the
+  /// phone has — outside the `document_preview` screenshot protection, in front of a
+  /// password prompt they had to paste into. And it was the only thing "View document"
+  /// did: no way to read the document here, no Download beside it.
+  ///
+  /// A local [Navigator] push, not the router: the session's route stays mounted beneath
+  /// this one, so the socket is untouched — which is what went wrong the first time. The
+  /// password is supplied, so nothing is asked for.
+  Future<void> _readNotarizedDocument() async {
     await _withNotarizedDocument((File file, AppL10n l10n) async {
-      await ref
-          .read(shareSheetProvider)
-          .shareFile(file.path, title: l10n.delViewDocument);
+      if (mounted) {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (BuildContext context) => NotarizedPdfViewerScreen(
+              path: file.path,
+              // One document per session, so its own name is not needed to tell it apart
+              // from another — unlike the documents list, where the viewer is reached from
+              // a row among several.
+              title: l10n.delDocumentTitle,
+              password: _roster?.isPasswordProtected == true
+                  ? _roster!.documentPassword!.trim()
+                  : null,
+              onBack: () => Navigator.of(context).pop(),
+            ),
+          ),
+        );
+      }
       return l10n.vidDocumentReady;
     });
   }
@@ -1516,7 +1539,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           : context.l10n.vidSignNow,
       onViewDocument:
           _journey.stage == SigningStage.complete && _journey.notarizedPdfReady
-          ? () => unawaited(_shareNotarizedDocument())
+          ? () => unawaited(_readNotarizedDocument())
           : null,
       // Shown once the sealed PDF exists — the same moment the control appears, and the
       // same condition, so a document that can be opened is never one whose key is hidden.

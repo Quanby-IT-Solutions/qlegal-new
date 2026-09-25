@@ -18,9 +18,11 @@ void main() {
   // The first version of this navigated to the delivery screen. That screen reads the
   // delivered-documents list, which is empty for a session that has only just finished, so
   // it said "no documents yet" — and the route change tore the live session down, dropping
-  // the socket and returning the signer to the lobby. The control now hands the file to the
-  // system sheet and stays put; these check the control itself, which is the part that
-  // decides whether anything is offered at all.
+  // the socket and returning the signer to the lobby. The second handed the file to the
+  // system sheet, which kept the socket but backgrounded the app mid-call to read the
+  // document in somebody else's reader; since `WN-265` it opens `NotarizedPdfViewerScreen`
+  // on a local `Navigator`, so the session's route stays mounted beneath it. These check
+  // the control itself, which is the part that decides whether anything is offered at all.
   Widget screen({VoidCallback? onViewDocument, VoidCallback? onSign}) =>
       MaterialApp(
         theme: AppTheme.light(),

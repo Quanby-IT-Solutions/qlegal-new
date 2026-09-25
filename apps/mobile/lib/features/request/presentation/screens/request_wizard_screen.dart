@@ -27,6 +27,7 @@ class RequestWizardScreen extends StatelessWidget {
     this.fee,
     this.onConfirm,
     this.isSubmitting = false,
+    this.submissionFailure,
     this.onAddDocument,
     this.onEditStep,
     this.instrumentTypes = const <String>[],
@@ -41,6 +42,10 @@ class RequestWizardScreen extends StatelessWidget {
   final FeeBreakdown? fee;
   final VoidCallback? onConfirm;
   final bool isSubmitting;
+
+  /// Why the last Send did not work, for the review step to say out loud.
+  final ({String title, String body})? submissionFailure;
+
   final List<String> instrumentTypes;
   final void Function(String type)? onDocumentTypeChosen;
   final VoidCallback? onAddDocument;
@@ -128,11 +133,30 @@ class RequestWizardScreen extends StatelessWidget {
     ),
     RequestStep.mode => RequestModeStep(
       selected: draft.mode,
+      recordingRequested: draft.clientRecordingRequested,
       // Records the choice and nothing else; Continue is what moves on. Same reasoning
       // as the act step above.
       onChosen: (SessionMode mode) =>
           onDraftChanged(draft.copyWith(mode: mode)),
-      onContinue: onAdvance,
+      onRecordingChanged: (bool value) =>
+          onDraftChanged(draft.copyWith(clientRecordingRequested: value)),
+      // **Continuing is what turns "not asked" into an answer** (NPR-1).
+      //
+      // `isComplete` insists on a non-null recording preference for a video mode, which is
+      // what keeps a draft restored from an older build out of the review step. Nothing
+      // wrote one, so the insistence was absolute: an Online request could never be sent.
+      //
+      // A client who has read the box and left it alone has declined, and that is the
+      // answer recorded here — `false`, explicitly, which is the same value web's
+      // checkbox starts at and sends. Writing it on selection instead would make "not
+      // asked" and "no" the same thing, which is the distinction the field exists for.
+      onContinue: () {
+        if ((draft.mode?.usesVideoMeeting ?? false) &&
+            draft.clientRecordingRequested == null) {
+          onDraftChanged(draft.copyWith(clientRecordingRequested: false));
+        }
+        onAdvance();
+      },
     ),
     RequestStep.review => RequestReviewStep(
       onEdit: onEditStep,
@@ -140,6 +164,7 @@ class RequestWizardScreen extends StatelessWidget {
       fee: fee,
       onConfirm: onConfirm,
       isSubmitting: isSubmitting,
+      failure: submissionFailure,
     ),
   };
 }

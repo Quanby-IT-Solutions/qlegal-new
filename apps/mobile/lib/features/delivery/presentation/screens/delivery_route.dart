@@ -183,7 +183,10 @@ class _NotarizedDocumentRouteState
       // Not a failure: the act is done and the vault is still writing.
       if (mounted) {
         setState(
-          () => _notice = (title: l10n.delNotReadyTitle, body: l10n.delNotReadyBody),
+          () => _notice = (
+            title: l10n.delNotReadyTitle,
+            body: l10n.delNotReadyBody,
+          ),
         );
       }
       return null;
@@ -255,7 +258,10 @@ class _NotarizedDocumentRouteState
           // Said out loud, because app-private storage is somewhere the user cannot go and
           // check. Only on success — `_ensureSaved` has already explained any other outcome.
           if (saved != null) {
-            _notice = (title: l10n.delSavedConfirmation, body: l10n.delSavedBody);
+            _notice = (
+              title: l10n.delSavedConfirmation,
+              body: l10n.delSavedBody,
+            );
           }
         });
       },
@@ -267,9 +273,7 @@ class _NotarizedDocumentRouteState
         if (path == null) return;
         // The sheet's own outcome is deliberately not reported: a user who dismissed it has
         // not shared anything, and saying otherwise would claim an outcome we did not see.
-        await ref
-            .read(shareSheetProvider)
-            .shareFile(path, title: saved!.title);
+        await ref.read(shareSheetProvider).shareFile(path, title: saved!.title);
       },
       justCopied: _justCopied,
       isChecking: _isChecking,

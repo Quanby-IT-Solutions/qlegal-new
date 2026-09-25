@@ -126,7 +126,9 @@ class RequestModeStep extends StatelessWidget {
     super.key,
     required this.onChosen,
     required this.onContinue,
+    required this.onRecordingChanged,
     this.selected,
+    this.recordingRequested,
   });
 
   final void Function(SessionMode mode) onChosen;
@@ -137,6 +139,23 @@ class RequestModeStep extends StatelessWidget {
 
   /// The mode already on the draft, so returning to this step shows what was picked.
   final SessionMode? selected;
+
+  /// The client's answer to the REN recording question, or null if they have not answered.
+  ///
+  /// **The question the wizard never asked** (NPR-1). `isComplete(RequestStep.mode)`
+  /// requires a non-null answer for any video mode, and nothing on any screen wrote one —
+  /// so choosing Online left the draft permanently unready and Send request was disabled
+  /// forever, with a disabled reason naming a step this wizard does not have. The same
+  /// shape as `bookingDocumentIds` before `WN-170`: read by a guard, written by nothing.
+  ///
+  /// Shown only for a mode that is a video meeting, which is web's own
+  /// `shouldNudgeRenRecordingPreference` rule, and drawn unchecked when unanswered — web
+  /// starts its checkbox at `false` too. Continuing records the answer either way, so
+  /// "left alone" becomes a declined recording the client was shown rather than a null
+  /// nobody asked about.
+  final bool? recordingRequested;
+
+  final ValueChanged<bool> onRecordingChanged;
 
   /// A second channel for each mode, never the only one (SF-07, DES-27).
   static String iconFor(SessionMode mode) => switch (mode) {
@@ -175,7 +194,12 @@ class RequestModeStep extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            for (final SessionMode mode in SessionMode.values)
+            // **`principalSelectable`, not `values`** (NPR-1). Hybrid is a real server
+            // mode an ENP may run, but it is not a booking choice on either surface — and
+            // `isComplete` refuses it, so offering "Either" here handed the client a third
+            // option that silently made their request unsendable. The domain comment on
+            // `principalSelectable` names this exact loop as the cause.
+            for (final SessionMode mode in SessionMode.principalSelectable)
               Padding(
                 padding: const EdgeInsets.only(
                   bottom: AppSizing.minNeighbourSpacing,
@@ -189,6 +213,15 @@ class RequestModeStep extends StatelessWidget {
                   onTap: () => onChosen(mode),
                 ),
               ),
+            // Only where there is a video meeting to record — web shows its checkbox
+            // under the same condition.
+            if (selected?.usesVideoMeeting ?? false) ...<Widget>[
+              const SizedBox(height: AppSpacing.xs),
+              _RecordingChoice(
+                value: recordingRequested ?? false,
+                onChanged: onRecordingChanged,
+              ),
+            ],
             const SizedBox(height: AppSpacing.xs),
             // What the next step answers, said before the user commits to a mode whose
             // availability this screen cannot promise.
@@ -227,6 +260,76 @@ class RequestModeStep extends StatelessWidget {
               analyticsAction: 'request_mode_chosen',
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The REN recording preference (NPR-1).
+///
+/// A checkbox rather than a switch, and the same composition `identity_intro_screen.dart`
+/// uses for consent: the whole row is the target (SF-10) and the label is the accessible
+/// name, so a screen reader announces what is being agreed to rather than "checkbox,
+/// unchecked".
+///
+/// **Unchecked is the honest default.** Checking it commits the client to sharing their
+/// screen during the call; the notary's own recording is required by law and happens
+/// regardless, which the body says so an empty box cannot be read as an unrecorded
+/// session.
+class _RecordingChoice extends StatelessWidget {
+  const _RecordingChoice({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return Semantics(
+      checked: value,
+      label: '${l10n.reqModeRecordingLabel}. ${l10n.reqModeRecordingBody}',
+      onTap: () => onChanged(!value),
+      excludeSemantics: true,
+      child: QCard(
+        tone: QCardTone.tinted,
+        child: QTapTarget(
+          child: InkWell(
+            key: const Key('request-mode-recording'),
+            onTap: () => onChanged(!value),
+            borderRadius: AppRadius.mdAll,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Checkbox(
+                  value: value,
+                  onChanged: (bool? next) => onChanged(next ?? false),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        l10n.reqModeRecordingLabel,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        l10n.reqModeRecordingBody,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
