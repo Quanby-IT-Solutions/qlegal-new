@@ -217,31 +217,96 @@ final class SignOutPurgeProvider
   }
 }
 
-String _$signOutPurgeHash() => r'cd4f25c62173936e770b7b4d9ea42cedfb04e0b9';
+String _$signOutPurgeHash() => r'836490bef10f3cfcd6c3fd731a05c6a90c622007';
 
 /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
 ///
 /// The backend half exists — `/email/mfa/{status,request,verify,preference}` are all
 /// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
 /// wiring this is one class rather than a negotiation.
+/// The pending MFA challenge (WIR-7).
+///
+/// One notifier for the whole app: the interceptor raises on it, the router redirects on it,
+/// and the OTP screen resolves it. Kept alive because the interceptor holds it for the life
+/// of the HTTP client, and a challenge that was disposed between the 403 and the redirect
+/// would be a code prompt that never appears.
 
-@ProviderFor(mfaClient)
-const mfaClientProvider = MfaClientProvider._();
+@ProviderFor(mfaChallenge)
+const mfaChallengeProvider = MfaChallengeProvider._();
 
 /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
 ///
 /// The backend half exists — `/email/mfa/{status,request,verify,preference}` are all
 /// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
 /// wiring this is one class rather than a negotiation.
+/// The pending MFA challenge (WIR-7).
+///
+/// One notifier for the whole app: the interceptor raises on it, the router redirects on it,
+/// and the OTP screen resolves it. Kept alive because the interceptor holds it for the life
+/// of the HTTP client, and a challenge that was disposed between the 403 and the redirect
+/// would be a code prompt that never appears.
 
-final class MfaClientProvider
-    extends $FunctionalProvider<MfaClient, MfaClient, MfaClient>
-    with $Provider<MfaClient> {
+final class MfaChallengeProvider
+    extends
+        $FunctionalProvider<
+          MfaChallengeNotifier,
+          MfaChallengeNotifier,
+          MfaChallengeNotifier
+        >
+    with $Provider<MfaChallengeNotifier> {
   /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
   ///
   /// The backend half exists — `/email/mfa/{status,request,verify,preference}` are all
   /// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
   /// wiring this is one class rather than a negotiation.
+  /// The pending MFA challenge (WIR-7).
+  ///
+  /// One notifier for the whole app: the interceptor raises on it, the router redirects on it,
+  /// and the OTP screen resolves it. Kept alive because the interceptor holds it for the life
+  /// of the HTTP client, and a challenge that was disposed between the 403 and the redirect
+  /// would be a code prompt that never appears.
+  const MfaChallengeProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'mfaChallengeProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$mfaChallengeHash();
+
+  @$internal
+  @override
+  $ProviderElement<MfaChallengeNotifier> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  MfaChallengeNotifier create(Ref ref) {
+    return mfaChallenge(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(MfaChallengeNotifier value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<MfaChallengeNotifier>(value),
+    );
+  }
+}
+
+String _$mfaChallengeHash() => r'89b32669bccd5620d8199500fae0a4b3264794f5';
+
+@ProviderFor(mfaClient)
+const mfaClientProvider = MfaClientProvider._();
+
+final class MfaClientProvider
+    extends $FunctionalProvider<MfaClient, MfaClient, MfaClient>
+    with $Provider<MfaClient> {
   const MfaClientProvider._()
     : super(
         from: null,
@@ -385,7 +450,7 @@ final class SessionControllerProvider
   }
 }
 
-String _$sessionControllerHash() => r'e1822f37d74c6bdbeafbcee3e21a15f1ffaf718d';
+String _$sessionControllerHash() => r'08d1f207780d6ef7e795d72f44fa35fa4c1eeacf';
 
 /// The session status, as a value widgets can watch.
 
@@ -448,16 +513,94 @@ abstract class _$SessionStatusController extends $Notifier<SessionStatus> {
 }
 
 /// FR-AU-01, as a single predicate for the router to redirect on.
+/// The sign-in half of [signOutPurge] (WIR-7, found by `QA-AUTH-2`).
+///
+/// `SignOutPurge` clears the user-scoped providers on the way out. Nothing refreshed them
+/// on the way back in, and both are kept alive, so a session that expired, was signed in
+/// again and returned to Home was still showing the previous session's answers: no request
+/// went to the server, a challenge that should have been raised on arrival never was, and
+/// on a shared handset the previous holder's name and rows stood until something refreshed.
+///
+/// Listens for the session going from absent to present. A cold start that restores a
+/// session fires it too, against providers nothing has built yet, which costs nothing.
+/// Watched by [App], and it has to be watched rather than read: a provider nobody listens
+/// to is paused, and a paused provider's own `ref.listen` hears nothing.
+
+@ProviderFor(sessionGainedRefresh)
+const sessionGainedRefreshProvider = SessionGainedRefreshProvider._();
+
+/// FR-AU-01, as a single predicate for the router to redirect on.
+/// The sign-in half of [signOutPurge] (WIR-7, found by `QA-AUTH-2`).
+///
+/// `SignOutPurge` clears the user-scoped providers on the way out. Nothing refreshed them
+/// on the way back in, and both are kept alive, so a session that expired, was signed in
+/// again and returned to Home was still showing the previous session's answers: no request
+/// went to the server, a challenge that should have been raised on arrival never was, and
+/// on a shared handset the previous holder's name and rows stood until something refreshed.
+///
+/// Listens for the session going from absent to present. A cold start that restores a
+/// session fires it too, against providers nothing has built yet, which costs nothing.
+/// Watched by [App], and it has to be watched rather than read: a provider nobody listens
+/// to is paused, and a paused provider's own `ref.listen` hears nothing.
+
+final class SessionGainedRefreshProvider
+    extends $FunctionalProvider<void, void, void>
+    with $Provider<void> {
+  /// FR-AU-01, as a single predicate for the router to redirect on.
+  /// The sign-in half of [signOutPurge] (WIR-7, found by `QA-AUTH-2`).
+  ///
+  /// `SignOutPurge` clears the user-scoped providers on the way out. Nothing refreshed them
+  /// on the way back in, and both are kept alive, so a session that expired, was signed in
+  /// again and returned to Home was still showing the previous session's answers: no request
+  /// went to the server, a challenge that should have been raised on arrival never was, and
+  /// on a shared handset the previous holder's name and rows stood until something refreshed.
+  ///
+  /// Listens for the session going from absent to present. A cold start that restores a
+  /// session fires it too, against providers nothing has built yet, which costs nothing.
+  /// Watched by [App], and it has to be watched rather than read: a provider nobody listens
+  /// to is paused, and a paused provider's own `ref.listen` hears nothing.
+  const SessionGainedRefreshProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'sessionGainedRefreshProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$sessionGainedRefreshHash();
+
+  @$internal
+  @override
+  $ProviderElement<void> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  void create(Ref ref) {
+    return sessionGainedRefresh(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(void value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<void>(value),
+    );
+  }
+}
+
+String _$sessionGainedRefreshHash() =>
+    r'1fa9298eb5494aae605b4c35ce10f40914408ea3';
 
 @ProviderFor(hasValidSession)
 const hasValidSessionProvider = HasValidSessionProvider._();
 
-/// FR-AU-01, as a single predicate for the router to redirect on.
-
 final class HasValidSessionProvider
     extends $FunctionalProvider<bool, bool, bool>
     with $Provider<bool> {
-  /// FR-AU-01, as a single predicate for the router to redirect on.
   const HasValidSessionProvider._()
     : super(
         from: null,

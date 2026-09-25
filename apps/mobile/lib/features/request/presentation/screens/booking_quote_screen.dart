@@ -30,7 +30,39 @@ class BookingQuoteScreen extends StatefulWidget {
     this.onPay,
     this.onCheckPayment,
     this.isAwaitingPayment = false,
+    this.onAcceptCash,
+    this.onCancelBooking,
+    this.isChargePending = false,
+    this.chargeFailureMessage,
   });
+
+  /// Accepts the quote to be settled in cash at the session (NPR-2).
+  ///
+  /// **Offered only where the server permits it** — `bookingQuoteCashAllowed` is
+  /// in-person only. Null where the caller cannot provide it, which draws no control
+  /// rather than one that cannot finish.
+  final void Function(DateTime? selectedSlot)? onAcceptCash;
+
+  /// Cancels the **booked** appointment, through the server's preview (NPR-2).
+  ///
+  /// Distinct from [onCancel], which declines an unanswered quote and costs nothing.
+  /// Null until there is a booking to cancel.
+  final VoidCallback? onCancelBooking;
+
+  /// Whether the real charge is still being read from the server.
+  ///
+  /// **While this is true, [quote]'s own price fields are the ENP's figure, not the
+  /// charge — never shown as if they were.** `QA-PAY-1` is why this exists: a client
+  /// accepted a PHP 500 quote and was billed PHP 750, because the screen that asked for
+  /// agreement never read the number it was about to charge.
+  final bool isChargePending;
+
+  /// Set when the charge fetch failed (PAL-16).
+  ///
+  /// **Never a reason to fall back to [quote]'s own totalFeePhp.** An unreadable charge
+  /// is not evidence that the ENP's figure was right — it is evidence the real number
+  /// has not been read, which is exactly the state that produced `QA-PAY-1`.
+  final String? chargeFailureMessage;
 
   /// Null while the notary has not quoted. Not an error — see [l10n.reqQuoteWaiting].
   final BookingQuote? quote;
@@ -79,6 +111,13 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
         ? l10n.reqQuoteAcceptedAlready
         : widget.isBusy
         ? l10n.shellLoadingBody
+        // **QA-PAY-1 — never agree to a number we have not read.** Ahead of every other
+        // reason: while the charge is pending or unreadable, the figure on screen is the
+        // ENP's, and accepting it is how a PHP 500 quote became a PHP 750 bill.
+        : widget.isChargePending
+        ? l10n.shellLoadingBody
+        : widget.chargeFailureMessage != null
+        ? widget.chargeFailureMessage!
         // **A priced quote is paid first** (`WN-185`, `WN-186`). The server refuses an
         // unpaid one, so the primary action becomes Pay rather than Accept — and where
         // payment cannot run at all, the control still says why instead of failing.

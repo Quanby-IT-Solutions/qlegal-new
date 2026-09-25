@@ -20,7 +20,6 @@ enum LobbyGate {
   wrongStatus,
   ended,
   identityRequired,
-  guestNeedsGoogle,
   inviteInvalid,
   inviteExpired,
 
@@ -38,7 +37,6 @@ enum LobbyGate {
     'wrong_status' => LobbyGate.wrongStatus,
     'session_ended' => LobbyGate.ended,
     'identity_required' => LobbyGate.identityRequired,
-    'guest_requires_google' => LobbyGate.guestNeedsGoogle,
     'guest_invite_invalid' => LobbyGate.inviteInvalid,
     'guest_invite_expired' => LobbyGate.inviteExpired,
     _ => LobbyGate.unrecognised,
@@ -55,6 +53,7 @@ class LobbyDecision {
     this.enpName,
     this.participantRole,
     this.detail,
+    this.status,
   });
 
   final LobbyGate gate;
@@ -76,6 +75,27 @@ class LobbyDecision {
 
   final String? participantRole;
 
+  /// The appointment's own status, sent only with [LobbyGate.wrongStatus] (`session end`
+  /// fix).
+  ///
+  /// `LobbyCheckResultSchema`'s `wrong_status` member is `z.object({ kind:
+  /// z.literal("wrong_status"), status: z.string() })` — the server always sends it for
+  /// that gate, and no other gate carries it. **This is where "ended" was going missing.**
+  /// `lobbyCheck` (`sessions.service.ts`) checks `apt.status !== "in_session"` before it
+  /// ever reaches the room's own `session_ended` branch, so a session the notary already
+  /// ended reaches the app as `wrong_status` with `status: "ended"`, not as
+  /// [LobbyGate.ended] — and until this field existed, that value was read only as
+  /// `detail`, which `wrong_status` never carries, and thrown away.
+  final String? status;
+
+  /// Whether the appointment is over, on either wording the server uses for it
+  /// (`session end` fix): [LobbyGate.ended] outright, or [LobbyGate.wrongStatus] with
+  /// [status] `"ended"` — the path a session that ended from a live call actually takes,
+  /// per this class's own doc on [status].
+  bool get isEnded =>
+      gate == LobbyGate.ended ||
+      (gate == LobbyGate.wrongStatus && status == 'ended');
+
   static LobbyDecision fromJson(Map<String, Object?> json) {
     final LobbyGate gate = LobbyGate.fromWire(json['kind'] as String?);
     if (!gate.isAdmitted) {
@@ -85,6 +105,7 @@ class LobbyDecision {
         detail: detail is String && detail.trim().isNotEmpty
             ? detail.trim()
             : null,
+        status: json['status'] as String?,
       );
     }
     return LobbyDecision(

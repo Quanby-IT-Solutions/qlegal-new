@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -11,12 +13,16 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/delivery/presentation/screens/completion_screen.dart';
+import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/data/http_session_liveness.dart';
+import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/pending_liveness_store.dart';
 import 'package:mobile/features/session/data/device_lobby_probes.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
+import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
 
 part 'session_lobby_route.g.dart';
@@ -74,6 +80,11 @@ class SessionLobbyRoute extends ConsumerStatefulWidget {
   ConsumerState<SessionLobbyRoute> createState() => _SessionLobbyRouteState();
 }
 
+/// Where the ended lobby's one-time fetch of the sealed PDF stands (`session end` fix).
+/// The same shape as `notarial_session_route.dart`'s `_NotarizedFetchState`, kept as a
+/// separate instance because this screen is reached without ever opening that route.
+enum _EndedDocumentFetchState { idle, fetching, ready, failed }
+
 class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     with WidgetsBindingObserver {
   SessionReadiness _readiness = const SessionReadiness();
@@ -93,6 +104,29 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   /// backgrounded app, and a lost attempt is a passed selfie the server is never told
   /// about.
   String? _pendingTransactionId;
+
+  /// Whether this signer's document is sealed, once [_decision] says the appointment has
+  /// ended (`session end` fix). Null while still asking — treated the same as `false`
+  /// until it answers, since the plain ended state is always the safe default and never
+  /// worse than what it might become.
+  bool? _endedDocumentSealed;
+
+  /// Which document the ended appointment was about, once known. Null until
+  /// `_checkEndedDocument` finds one.
+  String? _endedDocumentId;
+
+  /// The roster for [_endedDocumentId] — read once for the same
+  /// `isPasswordProtected` / `documentPassword` pairing the live session route's
+  /// `_withNotarizedDocument` reads.
+  MeetingDocumentSigners? _endedRoster;
+
+  /// The sealed PDF's fetch-once state, mirroring `PAL-20`'s `_NotarizedFetchState` for
+  /// the live session — a second, independent instance of the same idea, because this
+  /// screen is reached without ever opening that route (`session end` fix).
+  _EndedDocumentFetchState _endedDocumentFetchState =
+      _EndedDocumentFetchState.idle;
+  QFailure? _endedDocumentFetchFailure;
+  File? _endedDocumentFile;
 
   @override
   void initState() {
@@ -356,6 +390,16 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
           .read(sessionJoinClientProvider)
           .lobbyCheck(appointmentId);
       if (mounted) setState(() => _decision = decision);
+      // **Shown the moment it is known, not only after a Join tap** (`session end` fix).
+      // `_join` already refuses when `_decision` is closed, but nothing used to act on
+      // that until the user tried — so an appointment the notary had already ended still
+      // ran through readiness checks and offered a Join button that could only fail. An
+      // ended appointment is provably over; there is nothing left for the checks to be
+      // readiness *for*.
+      if (decision.isEnded) {
+        if (mounted) setState(() => _available = false);
+        unawaited(_checkEndedDocument(appointmentId));
+      }
     } on Object {
       // The gate could not be asked. The lobby stays open and the join attempt will
       // report honestly — refusing here would strand a user whose session is fine.
@@ -363,10 +407,133 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     }
   }
 
+  /// Reads whether this signer's document is already sealed, for an appointment
+  /// [_checkGate] has just found to be over (`session end` fix).
+  ///
+  /// **The same two reads `_readSigning`/`_refreshSigning` make on the live session
+  /// route** — which document, then whether its roster says `notarizedPdfReady` — kept to
+  /// exactly those two because that is all this screen needs to decide between the
+  /// completion screen and the plain ended one. The attestation and notarial-book reads
+  /// that route also makes are about *offering to sign*, which is meaningless here: the
+  /// session is over, so nothing on this screen can open a signing sheet.
+  Future<void> _checkEndedDocument(String appointmentId) async {
+    try {
+      final AppointmentSigning read = await ref
+          .read(ienSigningReaderProvider)
+          .read(appointmentId);
+      final String? fileId = read.documentFileId;
+      if (fileId == null) {
+        if (mounted) setState(() => _endedDocumentSealed = false);
+        return;
+      }
+      final MeetingDocumentSigners roster = await ref
+          .read(ienSigningClientProvider)
+          .signers(meetingId: appointmentId, documentId: fileId);
+      if (!mounted) return;
+      setState(() {
+        _endedDocumentId = fileId;
+        _endedRoster = roster;
+        _endedDocumentSealed = roster.notarizedPdfReady;
+      });
+      // The prefetch, the moment sealed is known true — the same trigger shape `PAL-20`
+      // uses on the live route, so a signer who opens Documents right after this screen
+      // finds the file already there rather than waiting out a second fetch.
+      if (roster.notarizedPdfReady) unawaited(_startEndedDocumentFetch());
+    } on Object {
+      // Unknown reads as not-sealed-yet, never as a refusal: the plain ended state and
+      // its way back to Documents is always a safe thing to show, whatever the reason
+      // this particular read could not answer.
+      if (mounted) setState(() => _endedDocumentSealed = false);
+    }
+  }
+
+  /// Fetches and writes the sealed PDF exactly once for this screen (`session end` fix,
+  /// mirroring `PAL-20`'s `_fetchNotarizedFile`).
+  Future<File> _fetchEndedDocumentFile() async {
+    final File? cached = _endedDocumentFile;
+    if (cached != null) return cached;
+    final String? doc = _endedDocumentId;
+    final String? id = widget.appointmentId;
+    if (doc == null || id == null) throw FailureMapper.of(FailureKind.unknown);
+
+    final List<int> bytes = await ref
+        .read(ienSigningClientProvider)
+        .notarizedPdf(meetingId: id, documentId: doc);
+
+    final Directory root = await getApplicationDocumentsDirectory();
+    final Directory folder = Directory('${root.path}/notarized');
+    if (!folder.existsSync()) folder.createSync(recursive: true);
+    final File file = File('${folder.path}/$doc.pdf');
+    await file.writeAsBytes(bytes, flush: true);
+    _endedDocumentFile = file;
+    return file;
+  }
+
+  Future<void> _startEndedDocumentFetch() async {
+    setState(
+      () => _endedDocumentFetchState = _EndedDocumentFetchState.fetching,
+    );
+    try {
+      await _fetchEndedDocumentFile();
+      if (!mounted) return;
+      setState(() => _endedDocumentFetchState = _EndedDocumentFetchState.ready);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _endedDocumentFetchFailure = FailureMapper.map(error);
+        _endedDocumentFetchState = _EndedDocumentFetchState.failed;
+      });
+    }
+  }
+
+  /// Tries the fetch again — offered only when [FailureRecovery] says the refusal is one
+  /// a retry can fix, via the route's own `onRetry` wiring below.
+  void _retryEndedDocumentFetch() {
+    setState(() {
+      _endedDocumentFetchState = _EndedDocumentFetchState.idle;
+      _endedDocumentFetchFailure = null;
+    });
+    unawaited(_startEndedDocumentFetch());
+  }
+
+  /// The password, put on the clipboard before the document is handed to the system
+  /// sheet or reported as saved — same pairing `_withNotarizedDocument` keeps on the live
+  /// session route.
+  Future<void> _copyEndedDocumentPasswordIfAny() async {
+    final MeetingDocumentSigners? roster = _endedRoster;
+    if (roster?.isPasswordProtected != true) return;
+    await ref
+        .read(clipboardWriterProvider)
+        .copy(roster!.documentPassword!.trim());
+  }
+
+  Future<void> _shareEndedDocument() async {
+    final File file = await _fetchEndedDocumentFile();
+    await _copyEndedDocumentPasswordIfAny();
+    if (!mounted) return;
+    await ref
+        .read(shareSheetProvider)
+        .shareFile(file.path, title: context.l10n.delViewDocument);
+  }
+
+  Future<void> _downloadEndedDocument() async {
+    // Fetching and writing the file *is* the save — `CompletionScreen` has no separate
+    // "already downloaded" indicator for this screen to hold, unlike the live session
+    // route's inline signing status line.
+    await _fetchEndedDocumentFile();
+    await _copyEndedDocumentPasswordIfAny();
+  }
+
   /// Why the last join attempt did not go through. Null until one fails.
   String? _joinFailure;
 
-  Future<void> _join() async {
+  /// Joins the session, with or without publishing video (NFR-OFF-05).
+  ///
+  /// **One method, because it is one join.** The audio-only path differs in exactly one
+  /// thing — whether the camera is published — and everything else about it, the gate, the
+  /// token, the failure copy, is identical. A second method would be the same code twice
+  /// with one line changed, which is how two paths start disagreeing about admission.
+  Future<void> _join({bool withCamera = true}) async {
     final String? id = widget.appointmentId;
     if (id == null) return;
     final AppL10n l10n = context.l10n;
@@ -398,7 +565,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       // the session room.
       context.push(
         AppRoutes.sessionLive,
-        extra: (ticket: ticket, appointmentId: id),
+        extra: (ticket: ticket, appointmentId: id, withCamera: withCamera),
       );
     } on Object catch (error) {
       // **Say what went wrong** (`WN-193`). This used to discard the error and report
@@ -447,13 +614,56 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       ),
       onBack: () => context.go(AppRoutes.home),
       onOpenSettings: () => ref.read(mediaDeviceProbeProvider).openSettings(),
-      // NFR-OFF-05's fallback is offered only where the provider supports it, and no
-      // provider is wired — so it is absent rather than a button that cannot work.
-      onJoinAudioOnly: null,
+      // NFR-OFF-05's fallback, and QA-SESS-1 AC2's other half. **It used to be `null`,
+      // citing a provider that was not wired** — but `livekit_client` has been a
+      // dependency since `WN-192`, `VID2-T09` proves a camera-less device holds a session,
+      // and the session screen already carries the audio-only notice. The lobby was the
+      // only part still refusing, so a failed camera stopped the user dead on the one
+      // screen whose job is to get them past exactly that.
+      onJoinAudioOnly: () => unawaited(_join(withCamera: false)),
       // Same as the session (`WN-203`): the sheet opens over the lobby rather than
       // navigating. `go` would discard the four readiness checks and both FR-VID-02
       // confirmations, and `push` cannot reach a shell branch from a full-screen route.
       onGetHelp: () => SupportScope.openFrom(context, surface: 'lobby_control'),
+      // **`session end` fix.** True the moment `_checkGate` reads `session_ended`, or
+      // `wrong_status` with `status: "ended"` — see `LobbyDecision.isEnded`'s own note on
+      // why the second wording is the one a session that ended from a live call actually
+      // takes.
+      isEndedSession: _decision?.isEnded ?? false,
+      onGoToDocuments: () => context.go(AppRoutes.documents),
+      // Built here rather than passed as booleans, the same pattern `signing` below uses:
+      // this route already owns the fetch-once state, so it hands the screen the whole
+      // widget instead of teaching `SessionLobbyScreen` how to assemble one.
+      completion: _endedDocumentSealed != true
+          ? null
+          : CompletionScreen(
+              onViewDocument: () => unawaited(_shareEndedDocument()),
+              onDownload: () => unawaited(_downloadEndedDocument()),
+              onShare: () => unawaited(_shareEndedDocument()),
+              onBackToHome: () => context.go(AppRoutes.documents),
+              isViewAvailable:
+                  _endedDocumentFetchState == _EndedDocumentFetchState.ready,
+              isDownloadAvailable:
+                  _endedDocumentFetchState == _EndedDocumentFetchState.ready,
+              isShareAvailable:
+                  _endedDocumentFetchState == _EndedDocumentFetchState.ready,
+              unavailableReason: switch (_endedDocumentFetchState) {
+                _EndedDocumentFetchState.idle ||
+                _EndedDocumentFetchState.fetching =>
+                  context.l10n.vidDocumentPreparing,
+                _EndedDocumentFetchState.ready => null,
+                _EndedDocumentFetchState.failed => FailureCopy.of(
+                  context.l10n,
+                  _endedDocumentFetchFailure!,
+                ).body,
+              },
+              onRetry:
+                  _endedDocumentFetchState == _EndedDocumentFetchState.failed &&
+                      _endedDocumentFetchFailure!.recovery !=
+                          FailureRecovery.contactSupport
+                  ? _retryEndedDocumentFetch
+                  : null,
+            ),
     ),
   );
 }

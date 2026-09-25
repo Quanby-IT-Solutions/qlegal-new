@@ -16,6 +16,19 @@ abstract interface class NotificationPresenter {
   /// Removes anything already showing for this payload — a message read elsewhere should
   /// not still be waiting on the lock screen.
   Future<void> dismiss(String payloadId);
+
+  /// Payload strings of notifications the user tapped while the app was running
+  /// (FR-NOT-03, `AC-F-05` foreground and background).
+  ///
+  /// **A stream rather than a callback** because the taps outlive any one screen: the user
+  /// may be anywhere, or nowhere, when one arrives.
+  Stream<String> get taps;
+
+  /// The tap that launched the app from terminated, claimed once (`AC-F-05` terminated).
+  ///
+  /// Separate from [taps] because the platform does not deliver it as an event: it is
+  /// state the app must go and ask for, and only the first asker may have it.
+  Future<String?> takeLaunchTap();
 }
 
 /// The shipped implementation until a plugin is wired: does nothing, and says so.
@@ -31,6 +44,12 @@ class UnavailableNotificationPresenter implements NotificationPresenter {
 
   @override
   Future<void> dismiss(String payloadId) async {}
+
+  @override
+  Stream<String> get taps => const Stream<String>.empty();
+
+  @override
+  Future<String?> takeLaunchTap() async => null;
 }
 
 /// Decides, then shows (`WN-149`).

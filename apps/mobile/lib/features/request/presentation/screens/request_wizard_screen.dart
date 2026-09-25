@@ -126,14 +126,6 @@ class RequestWizardScreen extends StatelessWidget {
       instrumentTypes: instrumentTypes,
       onDocumentTypeChosen: onDocumentTypeChosen,
     ),
-    RequestStep.act => RequestActStep(
-      selected: draft.act,
-      // Records the choice and nothing else, as the reference draws it: the card shows
-      // a tick and Continue is what moves on. Advancing on the tap took the decision
-      // away from someone still reading the third option.
-      onChosen: (NotarialAct act) => onDraftChanged(draft.copyWith(act: act)),
-      onContinue: onAdvance,
-    ),
     RequestStep.mode => RequestModeStep(
       selected: draft.mode,
       // Records the choice and nothing else; Continue is what moves on. Same reasoning

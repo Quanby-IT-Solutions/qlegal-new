@@ -76,6 +76,28 @@ enum SessionMode {
     return null;
   }
 
+  /// The modes a **principal** may choose when creating a request (NPR-1).
+  ///
+  /// **Transcribed from `PRINCIPAL_SELECTABLE_SESSION_MODES`** in
+  /// `packages/contracts/src/modules/v1/appointments/session-mode.ts`, which is the single
+  /// authority for the decision. [values] is the server's vocabulary and still has three
+  /// entries — hybrid is implemented end to end and an ENP may still run one — but it is
+  /// not a booking choice the client offers, on either surface. Iterating [values] here is
+  /// what made Hybrid selectable on mobile while web hid it.
+  static const List<SessionMode> principalSelectable = <SessionMode>[
+    SessionMode.remote,
+    SessionMode.inPerson,
+  ];
+
+  bool get isPrincipalSelectable => principalSelectable.contains(this);
+
+  /// Whether a session in this mode is a video meeting that could be recorded.
+  ///
+  /// `sessionUsesVideoMeeting` on the same contract file. The recording preference exists
+  /// only for these; anything else sends `false` rather than omitting an answer.
+  bool get usesVideoMeeting =>
+      this == SessionMode.remote || this == SessionMode.hybrid;
+
   String labelOf(AppL10n l10n) => switch (this) {
     SessionMode.remote => l10n.reqModeRemoteLabel,
     SessionMode.inPerson => l10n.reqModeInPersonLabel,

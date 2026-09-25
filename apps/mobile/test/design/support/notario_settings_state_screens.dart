@@ -40,7 +40,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
 ) => <NotarioScreenEntry>[
   _entry(
     'settings',
-    '50-settings-main-final.png',
+    '51-settings-main-final.png',
     (_) => ProviderScope(
       overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
       child: SettingsScreen(
@@ -67,7 +67,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'settingsAppearance',
-    '51-settings-appearance-final.png',
+    '52-settings-appearance-final.png',
     (_) => AppearanceScreen(
       selected: ThemeMode.light,
       onSelect: _ignoreTheme,
@@ -76,7 +76,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'settingsLanguage',
-    '52-settings-language-final.png',
+    '53-settings-language-final.png',
     (_) => LanguageScreen(
       locales: AppLocale.selectable,
       selected: AppLocale.english,
@@ -87,7 +87,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'settingsNotifications',
-    '53-settings-notifications-final.png',
+    '54-settings-notifications-final.png',
     (_) => NotificationPreferencesScreen(
       preferences: const NotificationPreferences(
         quietHours: QuietHours.nightly,
@@ -100,7 +100,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'settingsPrivacy',
-    '54-settings-privacy-final.png',
+    '55-settings-privacy-final.png',
     (_) => PrivacyScreen(
       onExercise: _ignoreRight,
       onContact: _noop,
@@ -110,12 +110,12 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'onboarding_id_capture',
-    '55-state-camera-permission-denied-final.png',
+    '56-state-camera-permission-denied-final.png',
     (_) => CameraDeniedScreen(onOpenSettings: _openSettings, onBack: _noop),
   ),
   _entry(
     'onboarding_id_capture',
-    '56-state-id-capture-rejected-final.png',
+    '57-state-id-capture-rejected-final.png',
     (_) => IdCaptureScreen(
       side: IdCaptureSide.front,
       onCapture: _noop,
@@ -125,29 +125,29 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'home',
-    '57-state-loading-final.png',
+    '58-state-loading-final.png',
     (context) => _homeState(QLoadingView.standard(context)),
   ),
   _entry(
     'home',
-    '58-state-error-final.png',
+    '59-state-error-final.png',
     (_) => _homeState(
       QErrorView(failure: FailureMapper.of(FailureKind.server), onRetry: _noop),
     ),
   ),
   _entry(
     'home',
-    '59-state-connection-required-final.png',
+    '60-state-connection-required-final.png',
     (_) => _homeState(QConnectionRequiredView(onRetry: _retryConnection)),
   ),
   _entry(
     'home',
-    '60-state-timeout-warning-final.png',
+    '61-state-timeout-warning-final.png',
     (_) => _homeState(QTimeoutWarning(onExtend: _noop)),
   ),
   _entry(
     'home',
-    '61-state-timeout-expired-final.png',
+    '62-state-timeout-expired-final.png',
     (_) => _homeState(
       QTimeoutExpiredView(
         resumeLabel: 'Continue where I left off',
@@ -157,7 +157,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'request_payment',
-    '62-state-feature-unavailable-final.png',
+    '63-state-feature-unavailable-final.png',
     (_) => ProviderScope(
       overrides: [
         isFeatureEnabledProvider(FeatureFlag.payments).overrideWithValue(false),
@@ -171,12 +171,12 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'home',
-    '63-state-maintenance-final.png',
+    '64-state-maintenance-final.png',
     (_) => MaintenanceScreen(contact: _support, onRetry: _noop, onCall: _noop),
   ),
   _entry(
     'onboarding_identity_intro',
-    '64-state-security-notice-final.png',
+    '65-state-security-notice-final.png',
     (_) => IdentityIntroScreen(
       noticeVersion: 'Privacy notice v1.0',
       acceptedIds: const <AcceptedId>[
@@ -190,7 +190,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'onboarding_identity_intro',
-    '65-state-security-explainer-final.png',
+    '66-state-security-explainer-final.png',
     (_) => SecurityExplainerPage(
       content: const SecurityExplainerContent.awaitingCopyDeck(),
       onBack: _noop,

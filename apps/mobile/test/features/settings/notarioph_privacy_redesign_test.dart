@@ -18,11 +18,14 @@ void main() {
     final Rect cue = tester.getRect(
       find.byKey(const Key('privacy-continuation')),
     );
+    // The first right, the cue, then the rest — `viewConsents` and `withdrawConsent`
+    // used to hold these two positions. Both left `DataRight`: viewing and withdrawing a
+    // consent are done on the consent record itself now.
     final Rect precedingRight = tester.getRect(
-      find.byKey(const Key('privacy-right-viewConsents')),
+      find.byKey(const Key('privacy-right-requestCopy')),
     );
     final Rect nextRight = tester.getRect(
-      find.byKey(const Key('privacy-right-withdrawConsent')),
+      find.byKey(const Key('privacy-right-deleteAccount')),
     );
     expect(precedingRight.bottom, lessThanOrEqualTo(cue.top));
     expect(cue.bottom, lessThanOrEqualTo(nextRight.top));
@@ -35,7 +38,7 @@ void main() {
     expect(
       find.descendant(
         of: cueFinder,
-        matching: find.text('Withdraw an agreement'),
+        matching: find.text('Delete my account'),
       ),
       findsNothing,
       reason: 'the noninteractive cue must not repeat the actionable title',

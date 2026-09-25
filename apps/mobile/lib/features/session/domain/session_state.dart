@@ -82,6 +82,8 @@ class NotarialSessionState {
     this.isSharingScreen = false,
     this.elapsed = Duration.zero,
     this.reconnectAttempt = 0,
+    this.reconnectAttemptLimit,
+    this.isConnectionWeak = false,
     this.isBatteryLow = false,
     this.hasAcknowledgedRecording = false,
   });
@@ -98,6 +100,27 @@ class NotarialSessionState {
   final bool isSharingScreen;
   final Duration elapsed;
   final int reconnectAttempt;
+
+  /// How many attempts the media client will make, when it has told us.
+  ///
+  /// **Null falls back to [maxReconnectAttempts]**, which is this app's own expectation
+  /// rather than a measurement. Once the SDK reports its policy, its number wins: a
+  /// screen promising three tries while the client makes ten is lying in the direction
+  /// that makes people leave an appointment that was still coming back.
+  final int? reconnectAttemptLimit;
+
+  /// Whether this device's link has been poor for long enough to offer a way through it
+  /// (VID-2 AC3, `QA-SESS-2` F2).
+  ///
+  /// **Offered, never applied automatically.** A notarial act is a proceeding in which the
+  /// notary must be able to see the principal; dropping that without being asked changes
+  /// what the act is. So this makes the screen say something, and the user decides.
+  final bool isConnectionWeak;
+
+  /// The denominator the reconnecting overlay should actually draw.
+  int get reconnectAttemptsShown =>
+      reconnectAttemptLimit ?? maxReconnectAttempts;
+
   final bool isBatteryLow;
 
   /// FR-VID-09 / SEC-08 — recorded **before** joining, never inferred from joining.
@@ -170,6 +193,8 @@ class NotarialSessionState {
     bool? isSharingScreen,
     Duration? elapsed,
     int? reconnectAttempt,
+    int? reconnectAttemptLimit,
+    bool? isConnectionWeak,
     bool? isBatteryLow,
     bool? hasAcknowledgedRecording,
   }) => NotarialSessionState(
@@ -180,6 +205,8 @@ class NotarialSessionState {
     isSharingScreen: isSharingScreen ?? this.isSharingScreen,
     elapsed: elapsed ?? this.elapsed,
     reconnectAttempt: reconnectAttempt ?? this.reconnectAttempt,
+    reconnectAttemptLimit: reconnectAttemptLimit ?? this.reconnectAttemptLimit,
+    isConnectionWeak: isConnectionWeak ?? this.isConnectionWeak,
     isBatteryLow: isBatteryLow ?? this.isBatteryLow,
     hasAcknowledgedRecording:
         hasAcknowledgedRecording ?? this.hasAcknowledgedRecording,

@@ -41,6 +41,7 @@ class WelcomeScreen extends StatelessWidget {
     required this.onGetStarted,
     required this.onSignIn,
     this.showSignIn = true,
+    this.languageControl,
   });
 
   /// The single primary action. ONB-2 is where it leads.
@@ -60,6 +61,14 @@ class WelcomeScreen extends StatelessWidget {
   /// without the control — a snapshot, a future variant — but the route no longer decides
   /// it from a flag that cannot answer the question (`WN-082`).
   final bool showSignIn;
+
+  /// The language shortcut, supplied by the router.
+  ///
+  /// **A slot, so this screen stays provider-free.** Choosing a locale is the locale
+  /// controller's business, and a screen that reached for it directly could not be
+  /// rendered in a test without one. Null draws nothing, which is also what the chip
+  /// itself does until the catalogue offers a second locale.
+  final Widget? languageControl;
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +134,13 @@ class WelcomeScreen extends StatelessWidget {
                                   analyticsAction: 'sign_in_from_welcome',
                                 ),
                               ),
+                            ],
+                            // Beneath both actions: changing language is a preference, not
+                            // a step in the journey, and it must not compete with Get
+                            // started for DES-28's single primary.
+                            if (languageControl case final Widget control?) ...<Widget>[
+                              const SizedBox(height: AppSpacing.sm),
+                              Center(child: control),
                             ],
                           ],
                         ),

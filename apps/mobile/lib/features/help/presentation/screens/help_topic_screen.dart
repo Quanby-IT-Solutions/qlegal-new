@@ -14,16 +14,20 @@ class HelpTopicScreen extends StatelessWidget {
     super.key,
     required this.title,
     required this.body,
-    required this.onChat,
-    required this.onCall,
+    this.onChat,
+    this.onCall,
     required this.onBack,
     this.isOffline = false,
   });
 
   final String title;
   final String body;
-  final VoidCallback onChat;
-  final VoidCallback onCall;
+  /// Null where chat cannot be reached — offline, or the desk is closed. A control that
+  /// would fail is worse than one that is not drawn.
+  final VoidCallback? onChat;
+
+  /// Null where no hotline is configured, for the same reason.
+  final VoidCallback? onCall;
   final VoidCallback onBack;
   final bool isOffline;
 

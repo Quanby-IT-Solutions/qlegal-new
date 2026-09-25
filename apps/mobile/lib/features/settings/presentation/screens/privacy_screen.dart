@@ -20,7 +20,11 @@ class PrivacyScreen extends StatelessWidget {
     this.areRightsAvailable = false,
     this.areConsentsAvailable = false,
     this.receipt,
+    this.onWithdraw,
   });
+
+  /// Withdraws one recorded consent (FR-SET-05). Null where it cannot be offered.
+  final void Function(ConsentRecordSummary consent)? onWithdraw;
 
   /// Runs a right. Erasure is confirmed first — see [DataRight.isDestructive].
   final void Function(DataRight right) onExercise;
@@ -77,6 +81,7 @@ class PrivacyScreen extends StatelessWidget {
                       receipt: receipt,
                       consents: consents,
                       areConsentsAvailable: areConsentsAvailable,
+                      onWithdraw: onWithdraw,
                     ),
                     ..._firstRight(
                       l10n,

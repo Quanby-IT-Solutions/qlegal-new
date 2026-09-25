@@ -204,7 +204,6 @@ void main() {
         'wrong_status': LobbyGate.wrongStatus,
         'session_ended': LobbyGate.ended,
         'identity_required': LobbyGate.identityRequired,
-        'guest_requires_google': LobbyGate.guestNeedsGoogle,
         'guest_invite_invalid': LobbyGate.inviteInvalid,
         'guest_invite_expired': LobbyGate.inviteExpired,
       };
@@ -229,6 +228,61 @@ void main() {
       });
       expect(d.gate, LobbyGate.notYours);
       expect(d.roomName, isNull);
+    });
+
+    // `session end` fix — `LobbyCheckResultSchema`'s `wrong_status` member is
+    // `z.object({ kind: z.literal("wrong_status"), status: z.string() })`
+    // (packages/contracts/src/modules/v1/sessions/sessions.schema.ts), and
+    // `lobbyCheck` (sessions.service.ts) returns exactly this the moment
+    // `apt.status !== "in_session"` — which is what a session the notary already ended
+    // reaches, since the appointment's own status flips to `ended` before the room's
+    // `session_ended` branch is ever checked. The server sends `status` on every
+    // `wrong_status` refusal; the client was reading `detail` only and discarding it.
+    test('wrong_status carries the appointment status the server sent', () {
+      final LobbyDecision ended = LobbyDecision.fromJson(<String, Object?>{
+        'kind': 'wrong_status',
+        'status': 'ended',
+      });
+      expect(ended.gate, LobbyGate.wrongStatus);
+      expect(ended.status, 'ended');
+      expect(
+        ended.isEnded,
+        isTrue,
+        reason:
+            'this is the actual shape the ended-session bug reaches the app in',
+      );
+
+      final LobbyDecision confirmed = LobbyDecision.fromJson(<String, Object?>{
+        'kind': 'wrong_status',
+        'status': 'confirmed',
+      });
+      expect(confirmed.status, 'confirmed');
+      expect(confirmed.isEnded, isFalse);
+    });
+
+    test('session_ended is also isEnded, with no status field needed', () {
+      final LobbyDecision d = LobbyDecision.fromJson(<String, Object?>{
+        'kind': 'session_ended',
+      });
+      expect(d.gate, LobbyGate.ended);
+      expect(d.isEnded, isTrue);
+    });
+
+    test('every other gate is never isEnded', () {
+      for (final String kind in <String>[
+        'unauthenticated',
+        'not_found',
+        'forbidden',
+        'identity_required',
+        'guest_invite_invalid',
+        'guest_invite_expired',
+      ]) {
+        expect(
+          LobbyDecision.fromJson(<String, Object?>{'kind': kind}).isEnded,
+          isFalse,
+          reason: kind,
+        );
+      }
     });
   });
 

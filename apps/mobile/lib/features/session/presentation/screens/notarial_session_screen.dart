@@ -43,6 +43,17 @@ class NotarialSessionScreen extends StatelessWidget {
     this.signingStatus,
     this.signingStatusIsError = false,
     this.onViewDocument,
+    this.onDownloadDocument,
+    this.documentDownloaded = false,
+    this.documentPassword,
+    this.documentPasswordCopied = false,
+    this.onCopyDocumentPassword,
+    this.onSwitchToAudioOnly,
+    this.isSigningComplete = false,
+    this.notarizedPdfReady = false,
+    this.isDocumentReady = true,
+    this.documentUnavailableReason,
+    this.onRetryDocument,
   });
 
   final NotarialSessionState state;
@@ -72,6 +83,48 @@ class NotarialSessionScreen extends StatelessWidget {
   final String? signingStatus;
   final bool signingStatusIsError;
   final VoidCallback? onViewDocument;
+
+  /// Keeps the notarized document on the phone. Null while there is nothing to keep.
+  ///
+  /// The route owns the fetch and the password it reveals — the same division
+  /// [onViewDocument] already follows — so this only asks for it.
+  final VoidCallback? onDownloadDocument;
+
+  /// Whether the download has already happened, so the control says so rather than
+  /// offering a second copy of the same file.
+  final bool documentDownloaded;
+
+  /// The sealed PDF's password, where it is already known.
+  final String? documentPassword;
+
+  /// Whether the password has been put on the clipboard.
+  final bool documentPasswordCopied;
+
+  /// Puts the password back on the clipboard.
+  final Future<void> Function(String password)? onCopyDocumentPassword;
+
+  /// Turns this device's camera off for the rest of the session (VID-2 AC3).
+  ///
+  /// Null when there is no camera to give up, which is also when the offer would be
+  /// meaningless: an audio-only session cannot fall back to audio only.
+  final VoidCallback? onSwitchToAudioOnly;
+
+  /// Whether every signer has signed. The processing panel says "signed", not "waiting".
+  final bool isSigningComplete;
+
+  /// Whether the notarized PDF exists on the server yet.
+  final bool notarizedPdfReady;
+
+  /// Whether the document can be fetched at all. False puts
+  /// [documentUnavailableReason] in place of the controls rather than offering one that
+  /// would fail.
+  final bool isDocumentReady;
+
+  /// Why the document cannot be fetched, when it cannot.
+  final String? documentUnavailableReason;
+
+  /// Asks for the document again after a failure. Null while there is nothing to retry.
+  final VoidCallback? onRetryDocument;
 
   String get _stepName => switch (state.phase) {
     ConnectionPhase.connected => 'session_live',
@@ -144,6 +197,55 @@ class NotarialSessionScreen extends StatelessWidget {
         signedLabel: l10n.vidSignAllDone,
         preparingLabel: l10n.vidDocumentPreparing,
       ),
+
+      // **The document is delivered here, not only in the documents list** (`WN-245`,
+      // `WN-251`). The session just ended on it; sending the client away to find it
+      // again is the step this panel exists to save them.
+      //
+      // Nothing is drawn until the notarized PDF actually exists — offering to download
+      // a file the server has not sealed yet is a control that would fail.
+      if (notarizedPdfReady) ...<Widget>[
+        const SizedBox(height: AppSpacing.sm),
+        if (!isDocumentReady) ...<Widget>[
+          // A fetch that could not run says why and offers another go, rather than
+          // leaving a dead button and an unexplained absence.
+          Text(
+            documentUnavailableReason ?? l10n.vidDocumentPreparing,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          if (onRetryDocument != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            QButton.secondary(
+              label: l10n.shellRetryAction,
+              onPressed: onRetryDocument,
+              analyticsAction: 'session_retry_document',
+            ),
+          ],
+        ] else if (onDownloadDocument != null) ...<Widget>[
+          QButton.secondary(
+            label: documentDownloaded
+                ? l10n.docPreviewDownloaded
+                : l10n.delDownload,
+            // SF-08 — a disabled control says why. Already-downloaded is the only reason
+            // this one goes quiet, and the label alone does not carry it to a screen
+            // reader.
+            onPressed: documentDownloaded ? null : onDownloadDocument,
+            disabledReason: documentDownloaded
+                ? l10n.docPreviewDownloaded
+                : null,
+            analyticsAction: 'session_download_document',
+          ),
+        ],
+        // The password the sealed PDF will ask for, beside the file rather than after it.
+        if (documentPassword case final String password?) ...<Widget>[
+          const SizedBox(height: AppSpacing.sm),
+          QDocumentPasswordPanel(
+            password: password,
+            copied: documentPasswordCopied,
+            onCopy: () async => onCopyDocumentPassword?.call(password),
+          ),
+        ],
+      ],
       if (documentReadyWindow != null) ...<Widget>[
         const SizedBox(height: AppSpacing.sm),
         Text(

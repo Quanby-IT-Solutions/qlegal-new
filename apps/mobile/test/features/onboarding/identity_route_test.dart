@@ -12,7 +12,54 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
+import 'package:mobile/features/onboarding/domain/camera_permission.dart';
+import 'package:mobile/features/onboarding/domain/id_capture.dart';
+import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/identity_route.dart';
+
+/// A camera that is already allowed, so this file can test reachability rather than the
+/// gate. The gate itself is `camera_permission_gate_test.dart`.
+class _GrantedCameraPermission implements CameraPermission {
+  const _GrantedCameraPermission();
+
+  @override
+  Future<CameraPermissionStatus> status() async =>
+      CameraPermissionStatus.granted;
+
+  @override
+  Future<CameraPermissionStatus> request() async =>
+      CameraPermissionStatus.granted;
+
+  @override
+  Future<bool> openSettings() async => false;
+}
+
+/// A provider that is configured, so this file can test reachability rather than AC 5's
+/// unavailable state.
+///
+/// Screen 8 now asks the server whether identity checks can run before it draws either
+/// shape of itself. Left to the real client this would be a live `Dio()` with no server
+/// behind it, and the route would sit on its loading state for ever — which is what made
+/// this test fail rather than any change to reachability. AC 5's own behaviour is
+/// `camera_permission_gate_test.dart`'s ONB7-T12.
+class _AvailableIdCaptureSdk implements IdCaptureSdk {
+  const _AvailableIdCaptureSdk();
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Future<bool> probeAvailability() async => true;
+
+  @override
+  Future<IdCaptureSession> startAttempt(IdCaptureSide side) async =>
+      throw UnimplementedError('reachability only; the attempt is ONB8-T06');
+
+  @override
+  Future<IdCaptureOutcome> capture(IdCaptureSession session) async =>
+      throw UnimplementedError('reachability only; the attempt is ONB8-T06');
+}
 
 /// ONB-11 — screens 7–9 get addresses so a resume can land on them (FR-ON-RES-01).
 ///
@@ -58,6 +105,18 @@ void main() {
           // asserts the screen's *unavailable* state, which never reaches the network.
           dioProvider.overrideWithValue(Dio()),
           sharedPreferencesProvider.overrideWithValue(prefs),
+          // Screen 8 now sits behind ONB-7's camera gate, so reaching it at all means
+          // answering the permission first. Granted here because this file's subject is
+          // *reachability*; the gate's own behaviour is `camera_permission_gate_test.dart`.
+          cameraPermissionProvider.overrideWithValue(
+            const _GrantedCameraPermission(),
+          ),
+          // AC 5's gate. Screen 8 asks the server whether the provider is configured before
+          // drawing anything, so a test about *reachability* has to answer it — see
+          // `_AvailableIdCaptureSdk`.
+          idCaptureSdkProvider.overrideWithValue(
+            const _AvailableIdCaptureSdk(),
+          ),
         ],
         child: AnalyticsScope(
           service: AnalyticsService(
@@ -80,6 +139,9 @@ void main() {
       ),
     );
     await tester.pump();
+    await tester.pump();
+    // A third frame, because screen 8 now resolves two answers before it draws: the camera
+    // permission and whether the provider is configured. Two pumps covered one of them.
     await tester.pump();
   }
 
@@ -108,19 +170,24 @@ void main() {
       expect(find.textContaining("We'll show the full list"), findsNothing);
     });
 
-    testWidgets('screen 8 mounts, and says the provider is missing', (
+    testWidgets('screen 8 mounts once the camera is allowed', (
       WidgetTester tester,
     ) async {
       await pumpAt(tester, AppRoutes.idCapture);
 
+      // The Notario title; upstream's screen says "Take a photo of your ID".
       expect(find.text('Capture your ID'), findsOneWidget);
-      expect(
-        find.text('Take photo'),
-        findsNothing,
-        reason:
-            'ONB-8: a shutter that does nothing reads as a broken app rather than an '
-            'unfinished one, and building one anyway is the substitute R-04 prohibits',
-      );
+      // **This assertion used to be `find.text('Take photo')`, and it could never fail.**
+      // The shutter is an `Icon` carrying its label in semantics only, so no `Text` widget
+      // ever holds that string — the test read as proof that no shutter was drawn while
+      // proving nothing, and it stayed green through WIR-10 wiring a real SDK underneath
+      // it. `id_capture_screen_test.dart` had the correct finder the whole time.
+      //
+      // The claim it was reaching for belongs to the screen, not the route, and lives in
+      // ONB8-T06 where the unavailable provider is passed in directly. What the route owes
+      // is reachability: with the camera allowed and the SDK present, screen 8 draws its
+      // shutter.
+      expect(find.bySemanticsLabel('Take photo'), findsWidgets);
     });
 
     testWidgets('screen 9 mounts with the assisted alternative on screen', (

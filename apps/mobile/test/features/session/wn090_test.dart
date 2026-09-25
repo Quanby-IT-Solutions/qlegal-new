@@ -34,26 +34,10 @@ void main() {
     ),
   );
 
-  group('WN090-T01 — the guest gate names the one thing that unblocks them', () {
-    testWidgets('a missing Google link is said out loud', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(lobby(gate: LobbyGate.guestNeedsGoogle));
-      await tester.pump();
-
-      expect(
-        find.text("You'll need to sign in with Google first"),
-        findsOneWidget,
-      );
-      // The false claim is gone: the app's video support is finished; this user's account
-      // is what is not.
-      expect(
-        find.textContaining("isn't finished yet"),
-        findsNothing,
-        reason: 'the product was blamed for an account-level requirement',
-      );
-    });
-  });
+  // WN090-T01 covered the `guest_requires_google` gate, which the backend no longer
+  // returns — `LobbyGate` has no such constant, so there is no state left to assert on.
+  // The rule it was protecting (never blame the product for an account-level block) is
+  // still covered by WN090-T02, which checks the general copy for every gate.
 
   group('WN090-T02 — other gates are general, never wrong', () {
     testWidgets('an ended session is not described as an unfinished feature', (
@@ -105,7 +89,7 @@ void main() {
       WidgetTester tester,
     ) async {
       for (final LobbyGate? gate in <LobbyGate?>[
-        LobbyGate.guestNeedsGoogle,
+        LobbyGate.notSignedIn,
         LobbyGate.ended,
         null,
       ]) {

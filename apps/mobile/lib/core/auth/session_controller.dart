@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:mobile/core/auth/auth_client.dart';
+import 'package:mobile/core/auth/local_data_owner.dart';
 import 'package:mobile/core/auth/session.dart';
 import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/auth/sign_out_purge.dart';
@@ -62,16 +63,22 @@ class SessionController extends ChangeNotifier {
     required TokenStore store,
     required AuthClient client,
     required SignOutPurge purge,
+    required LocalDataOwner owner,
     DateTime Function()? clock,
     this.warnBefore = const Duration(minutes: 2),
   }) : _store = store,
        _client = client,
        _purge = purge,
+       _owner = owner,
        _now = clock ?? DateTime.now;
 
   final TokenStore _store;
   final AuthClient _client;
   final SignOutPurge _purge;
+
+  /// Who the data already on this device belongs to (`QA-HOME-1` F2). Required rather than
+  /// optional: a construction that forgets it is a construction with the leak back.
+  final LocalDataOwner _owner;
   final DateTime Function() _now;
 
   /// How long before expiry the user is warned. FND-6 owns the warning surface itself
@@ -99,6 +106,11 @@ class SessionController extends ChangeNotifier {
       _set(SessionStatus.signedOut, session: null);
       return;
     }
+    // **So an install that predates the owner marker still gets the check.** A device
+    // already signed in when this shipped has cached documents and nothing claiming them,
+    // and an unclaimed cache is compared against nobody. Recording the restored session's
+    // account on the next launch is what makes the sign-in after it comparable.
+    await _owner.record(stored.accountReference);
     if (stored.isExpiredAt(_now())) {
       // The token is useless, but the *account* is still the one to come back to, so the
       // session is not deleted here — sign-out is a deliberate act and this was not one.
@@ -111,7 +123,22 @@ class SessionController extends ChangeNotifier {
   }
 
   /// Records a session the app has just been issued (AC 6, and ordinary sign-in).
+  ///
+  /// **Every new session in the app passes through here**, which is why the change-of-user
+  /// check lives here rather than on the sign-in screen (`QA-HOME-1` F2). Sign-in, the
+  /// Google exchange, the emailed-code exchange, the registrar's freshly created account
+  /// and [renew] all call this; a check on any one of them would be a check the other four
+  /// skip, and skipping is exactly how the defect was reached — the purge existed and was
+  /// bound to the sign-out *action*, so an expired session, a shared handset or a tap on
+  /// Sign Up inherited the previous account's cached documents.
+  ///
+  /// **Before the session is written, not after.** The purge has to finish while the app is
+  /// still unauthenticated, because the moment the session is live the router moves and
+  /// `DocumentListController` answers from the cache. Reacting to the session afterwards
+  /// leaves a window in which the previous account's document titles are on screen, which
+  /// is the defect with a shorter duration rather than without it.
   Future<void> adopt(Session session) async {
+    await _purgeIfTheAccountChanged(session.accountReference);
     await _store.write(session);
     _session = session;
     // **The return path deliberately survives this** (`WN-120`). FR-AU-04's whole promise is
@@ -224,6 +251,15 @@ class SessionController extends ChangeNotifier {
       purgeError = error;
       purgeStack = stack;
     }
+    // **After the purge, and outside its error handling.** The marker says who the local
+    // data belongs to; once the purge has emptied what it names, nobody owns what is left.
+    // Clearing it before the purge would claim that while the data was still there.
+    try {
+      await _owner.clear();
+    } on Object catch (error, stack) {
+      purgeError ??= error;
+      purgeStack ??= stack;
+    }
 
     _session = null;
     _returnPath = null;
@@ -241,6 +277,32 @@ class SessionController extends ChangeNotifier {
     if (purgeError != null) {
       Error.throwWithStackTrace(purgeError, purgeStack ?? StackTrace.current);
     }
+  }
+
+  /// Clears the departing account's local data when a different account signs in.
+  ///
+  /// **A failure here never fails the sign-in.** `SignOutPurge` attempts every step and
+  /// then reports the first error, which is the right contract for sign-out, where the
+  /// user is waiting to be told. Here the user is signing in, the purge has already run
+  /// everything it could, and turning a half-cleared cache into "sign-in failed" would
+  /// leave them at the login screen with a session the server has already issued. It is
+  /// recorded instead, through the SEC-03 seam, with no identifier and no token.
+  Future<void> _purgeIfTheAccountChanged(String incoming) async {
+    final String? recorded = await _owner.read();
+    if (LocalDataOwner.isDifferentAccount(
+      recorded: recorded,
+      incoming: incoming,
+    )) {
+      try {
+        await _purge.runForUserChange();
+      } on Object catch (error) {
+        QDiagnostics.debugPrint(
+          '[session] a new account signed in and clearing the previous one\'s '
+          'local data failed: $error',
+        );
+      }
+    }
+    await _owner.record(incoming);
   }
 
   SessionStatus _statusFor(Session session) {

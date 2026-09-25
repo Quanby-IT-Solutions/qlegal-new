@@ -50,6 +50,7 @@ class SupportConversation {
     this.lastMessageAt,
     this.lastMessagePreview,
     this.participantNames = const <String>[],
+    this.participantIds = const <String>[],
   });
 
   final String id;
@@ -58,7 +59,43 @@ class SupportConversation {
   final String? lastMessagePreview;
   final List<String> participantNames;
 
+  /// Parallel to [participantNames], and what decides which of them is *not* you.
+  final List<String> participantIds;
+
   bool get hasUnread => unreadCount > 0;
+
+  /// The other party's name (`WN-259`).
+  ///
+  /// **Mirrors web's `getPeerName` exactly**, including its fallback: the first
+  /// participant whose id is not the reader's, and index 0 when every id matches or none
+  /// is known. Naming the sender is the difference between "your notary wrote to you" and
+  /// "the Q-Legal team sent you a message", which is what the notification used to say
+  /// whoever had actually written.
+  String? peerNameFor(String? selfId) {
+    if (participantNames.isEmpty) return null;
+    final int found = participantIds.indexWhere((String id) => id != selfId);
+    final int index = found >= 0 ? found : 0;
+    return index < participantNames.length ? participantNames[index] : null;
+  }
+
+  /// Whether the preview is a commission-hearing notice, which web shows verbatim.
+  ///
+  /// **The one message whose text web puts in the notification**, and the reason every
+  /// other one does not: a preview is the message itself, and a notification is read on a
+  /// lock screen, over a shoulder, in a jeepney. A hearing notice is a scheduling
+  /// instruction with a time in it and is useless summarised.
+  bool get isHearingNotice {
+    final String preview = lastMessagePreview?.trim() ?? '';
+    return preview.startsWith('Commission summary hearing') ||
+        preview.contains('virtual summary hearing');
+  }
+
+  /// The hearing preview, truncated the way web truncates it.
+  String? get hearingPreview {
+    if (!isHearingNotice) return null;
+    final String preview = lastMessagePreview!.trim();
+    return preview.length > 120 ? '${preview.substring(0, 117)}…' : preview;
+  }
 
   static SupportConversation? fromJson(Map<String, Object?> json) {
     final Object? id = json['id'];
@@ -76,6 +113,11 @@ class SupportConversation {
             in (json['participantNames'] as List<Object?>?) ??
                 const <Object?>[])
           if (name is String && name.trim().isNotEmpty) name.trim(),
+      ],
+      participantIds: <String>[
+        for (final Object? id
+            in (json['participantIds'] as List<Object?>?) ?? const <Object?>[])
+          if (id is String && id.trim().isNotEmpty) id.trim(),
       ],
     );
   }
@@ -139,6 +181,12 @@ abstract interface class SupportMessages {
   Future<DirectMessage> send(String conversationId, String body);
 
   Future<void> markRead(String conversationId);
+
+  /// Every conversation this user is in, newest activity first (`WN-260`).
+  ///
+  /// The list web's Messages page is built from. [unread] is a filter over it rather than
+  /// a second request, because they are the same endpoint and the same payload.
+  Future<List<SupportConversation>> conversations();
 
   /// Conversations with unread replies, for NOT-1's notification centre.
   Future<List<SupportConversation>> unread();
@@ -245,20 +293,32 @@ class HttpSupportMessages implements SupportMessages {
   }
 
   @override
-  Future<List<SupportConversation>> unread() async {
+  Future<List<SupportConversation>> conversations() async {
     final Response<Object?> response = await _dio.get<Object?>(
       conversationsEndpoint,
     );
     final Object? body = response.data;
     final Object? rows = body is Map<String, Object?> ? body['data'] : body;
     if (rows is! List) return const <SupportConversation>[];
-    return rows
+    final List<SupportConversation> all = rows
         .whereType<Map<String, Object?>>()
         .map(SupportConversation.fromJson)
         .nonNulls
-        .where((SupportConversation c) => c.hasUnread)
         .toList();
+    // Newest activity first, the order web sorts its own list by. A conversation with no
+    // timestamp sorts last rather than jumping the queue.
+    all.sort((SupportConversation a, SupportConversation b) {
+      final int at = a.lastMessageAt?.millisecondsSinceEpoch ?? 0;
+      final int bt = b.lastMessageAt?.millisecondsSinceEpoch ?? 0;
+      return bt.compareTo(at);
+    });
+    return all;
   }
+
+  @override
+  Future<List<SupportConversation>> unread() async => (await conversations())
+      .where((SupportConversation c) => c.hasUnread)
+      .toList();
 }
 
 /// Used where support cannot be messaged. Refuses.
@@ -286,6 +346,10 @@ class UnavailableSupportMessages implements SupportMessages {
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
+  Future<List<SupportConversation>> conversations() async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
   Future<List<SupportConversation>> unread() async =>
       throw FailureMapper.of(FailureKind.unknown);
 }
@@ -310,9 +374,21 @@ class PlatformSupportChat {
     if (available.isEmpty) return null;
 
     final SupportPeer peer = available.first;
-    final SupportConversation conversation = await _messages.open(peer.id);
 
+    // **An existing thread is reopened, not reintroduced** (`WN-269`). `open` gets *or
+    // creates*, and the note was posted every time — so pressing "Chat with us" three
+    // times filed three "Opened from …" lines into the same conversation, ahead of
+    // whatever the user actually wanted to say. The server already tells us whether a
+    // thread exists; the field was parsed and never read.
+    final String? existing = peer.existingConversationId?.trim();
+    if (existing != null && existing.isNotEmpty) {
+      return SupportConversation(id: existing);
+    }
+
+    final SupportConversation conversation = await _messages.open(peer.id);
     try {
+      // Once, on the conversation this call created. It is the agent's "where are you",
+      // and a first line — not a running commentary on every visit to the Help screen.
       await _messages.send(conversation.id, contextNote(context));
     } on Object {
       // The conversation is open and the user can type. Failing the whole thing because
@@ -346,17 +422,123 @@ AppNotification supportReplyNotification(
   SupportConversation conversation, {
   required String title,
 }) => AppNotification(
-  id: 'support-reply-${conversation.id}',
+  id: supportConversationNotificationId(conversation.id),
   // `account` rather than a new category: FR-NOT-03's preferences are per category, and
   // adding one would give the user a switch nobody has agreed the wording for.
   category: NotificationCategory.account,
   title: title,
-  // The server's own preview, or nothing. Never an invented summary of a message the app
-  // has not read.
-  body: conversation.lastMessagePreview ?? '',
+  // **Not the preview** (`WN-259`). This carried `lastMessagePreview` verbatim, which is
+  // how a notary's message reading "…document password: AMcF-dKuw4vX…" arrived as the
+  // body of a notification. Web puts the message text in the card for exactly one kind —
+  // a commission-hearing notice, which is a scheduling instruction and useless
+  // summarised — and names the sender for everything else. The message itself is in the
+  // thread the card opens.
+  body: conversation.hearingPreview ?? '',
   receivedAt: conversation.lastMessageAt ?? DateTime.now(),
-  deepLink: helpDeepLink,
+  // **The conversation that replied, not the help menu** (`WN-255`). This used to be a
+  // bare `/help`, which lands on "How can we help?" — a list of channels, with the thread
+  // the notification is about nowhere on it. Worse, the Chat control there calls
+  // `PlatformSupportChat.start`, which opens a conversation with the *first available
+  // peer* and posts a fresh context note: a user following a reply could end up in a
+  // different thread than the one that replied to them.
+  deepLink: helpConversationDeepLink(conversation.id),
 );
 
-/// Where an unread reply sends the user. A path, resolved against the FR-NAV-07 registry.
+/// Where Help opens when no conversation is named. A path, resolved against the FR-NAV-07
+/// registry.
 const String helpDeepLink = '/help';
+
+/// The inbox id every notification about [conversationId] shares (`WN-256`).
+///
+/// **One conversation is one card.** Two things announce a support message: the socket
+/// alert, which fires the moment it arrives and knows only that *something* came, and this
+/// merged entry, which is read from `unread()` and carries the server's own preview. They
+/// were keyed `dm:<id>` and `support-reply-<id>` — two ids for one event, so
+/// `NotificationInbox.merge` could not collapse them and the centre showed the same reply
+/// twice: once with the message in it and once saying "New message" and going nowhere.
+///
+/// Sharing the id makes the merge do what it was written to do. The live entry wins, which
+/// is the right way round — it has the preview and the read state follows the thread.
+String supportConversationNotificationId(String conversationId) =>
+    'support-reply-$conversationId';
+
+/// The first web link in [content], or null when there is none (`WN-271`).
+///
+/// **Because the server sends links as prose.** A signing request arrives as
+/// "Open this link to sign:" followed by a bare URL on its own line — composed for an
+/// email, where a client can click it. On a phone it rendered as plain `Text`: not
+/// tappable, not even selectable, so the one action the message exists to offer could not
+/// be taken.
+///
+/// Deliberately conservative. Only `http` and `https`, only the first match, and trailing
+/// punctuation is trimmed — a sentence ending "…/sign." must not produce a URL with a full
+/// stop in it. Anything it cannot read confidently is left as text, which is the state the
+/// message was already in.
+Uri? firstLinkIn(String content) {
+  for (final String word in content.split(RegExp(r'\s+'))) {
+    // Punctuation around the address belongs to the sentence: "(https://…/a)" and
+    // "…/sign." are a link in brackets and a link ending a sentence, not addresses with
+    // brackets and full stops in them.
+    final String candidate = word
+        .replaceAll(RegExp(r'^[(\[<]+'), '')
+        .replaceAll(RegExp(r'[)\]>.,;:]+$'), '');
+    if (!candidate.startsWith('http://') && !candidate.startsWith('https://')) {
+      continue;
+    }
+    final Uri? uri = Uri.tryParse(candidate);
+    if (uri != null && uri.host.isNotEmpty) return uri;
+  }
+  return null;
+}
+
+/// The legacy id direct-message alerts were stored under before `WN-256`.
+const String _legacyDmIdPrefix = 'dm:';
+
+/// The conversation an inbox entry is about, read back out of its id (`WN-258`).
+///
+/// **Because the inbox is on disk, and disk outlives a fix.** The deep link is written
+/// into each entry at the moment it arrives and then persisted; a "New message" card
+/// stored before the link existed has `deepLink: null` forever, because `merge` only
+/// rewrites a row when a *new* event with the same id arrives. Rebuilding the app does not
+/// heal it — the user taps the same dead card and concludes nothing was fixed.
+///
+/// The id already carries the conversation, so the destination can be recomputed rather
+/// than migrated. Legacy `dm:` ids are read too: they are what every card stored before
+/// `WN-256` is keyed by.
+///
+/// Null for an id that names no conversation, which is every other kind of notification.
+String? supportConversationIdFromNotificationId(String notificationId) {
+  const String replyPrefix = 'support-reply-';
+  for (final String prefix in <String>[replyPrefix, _legacyDmIdPrefix]) {
+    if (!notificationId.startsWith(prefix)) continue;
+    final String id = notificationId.substring(prefix.length).trim();
+    if (id.isNotEmpty) return id;
+  }
+  return null;
+}
+
+/// The query the Messages screen reads to open one conversation directly.
+const String conversationQueryKey = 'conversation';
+
+/// Kept for the callers that still say `help…`; the name moved with the destination.
+@Deprecated('Use conversationQueryKey — the destination is /messages (WN-260).')
+const String helpConversationQueryKey = conversationQueryKey;
+
+/// Mobile's Messages surface, which is where a conversation now opens (`WN-260`).
+const String messagesDeepLink = '/messages';
+
+/// Where a reply in [conversationId] sends the user (`WN-255`, retargeted by `WN-260`).
+///
+/// **`/messages?conversation=<id>`, which is web's own address for it.** This pointed at
+/// Help, because the thread began life as a state of the Help screen — so a message from
+/// a notary about a client's own deed opened under "Help", filed beside the hotline and
+/// the FAQ. Web has a Messages page and links to it; mobile now has the same, reached as
+/// a pushed route rather than a fifth tab, so Annex A-2's four-destination bar is
+/// untouched.
+/// The in-app route for one conversation. The same path a notification links to, so Help
+/// and the notification centre cannot open the same thread two different ways.
+String messagesConversationRoute(String conversationId) =>
+    helpConversationDeepLink(conversationId);
+
+String helpConversationDeepLink(String conversationId) =>
+    '$messagesDeepLink?$conversationQueryKey=${Uri.encodeQueryComponent(conversationId)}';

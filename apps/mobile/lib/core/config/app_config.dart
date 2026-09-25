@@ -99,13 +99,13 @@ class AppConfig {
   /// no crash report, because it is believed.
   static const String appVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.0.0',
+    defaultValue: '1.0.1',
   );
 
   /// The build number, the second half of the release tag (NFR-REL-01).
   static const String buildNumber = String.fromEnvironment(
     'BUILD_NUMBER',
-    defaultValue: '1',
+    defaultValue: '4',
   );
 
   /// The **web** OAuth client id, passed to Google as `serverClientId` (WIR-26).

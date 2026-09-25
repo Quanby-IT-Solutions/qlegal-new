@@ -21,6 +21,15 @@ class _Presenter implements NotificationPresenter {
 
   @override
   Future<void> dismiss(String payloadId) async {}
+
+  /// Nothing taps a recorded notification: these suites are about what is *shown*.
+  /// Declared explicitly rather than inherited, so a presenter that should deliver taps
+  /// and does not is a compile error here rather than a silent empty stream.
+  @override
+  Stream<String> get taps => const Stream<String>.empty();
+
+  @override
+  Future<String?> takeLaunchTap() async => null;
 }
 
 /// A socket that records what it was asked, and can deliver an event on demand.
@@ -73,13 +82,19 @@ void main() {
     body: 'You have a new message.',
   );
 
+  bool unreadAnswer = true;
+
   setUp(() {
+    unreadAnswer = true;
     presenter = _Presenter();
     socket = _FakeSocket();
     store = NotificationStore(InMemorySecureStore());
     alerts = MessageAlerts(
       delivery: PushDelivery(gateway: PushGateway(store), presenter: presenter),
       readToken: () async => 'tok',
+      // The conversation has something unread unless a test says otherwise; `WN-268`'s
+      // own cases override it.
+      isUnread: (String _) async => unreadAnswer,
       redactedPreview: () => redacted,
       buildPayload: (String id, DateTime at) => PushPayload(
         id: 'dm:$id',
@@ -212,6 +227,32 @@ void main() {
       expect(socket.handlers, isEmpty);
     });
 
+    test('`WN-268` — your own message raises no banner', () async {
+      // `dm:conversation-updated` goes to the sender as well as the peer — it is a "your
+      // list changed" signal, and web invalidates a query on it. Raising a banner meant
+      // pressing "Chat with us" notified the user about the context note they had just
+      // sent themselves. Nothing is unread in a conversation you just wrote to.
+      unreadAnswer = false;
+      await alerts.start();
+      socket.deliver('dm:conversation-updated', <String, Object?>{
+        'conversationId': 'conv-7',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(presenter.shown, isEmpty);
+    });
+
+    test('and a reply from somebody else still does', () async {
+      unreadAnswer = true;
+      await alerts.start();
+      socket.deliver('dm:conversation-updated', <String, Object?>{
+        'conversationId': 'conv-7',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(presenter.shown, hasLength(1));
+    });
+
     test('no session means no channel, and that is not a fault', () async {
       final _FakeSocket unused = _FakeSocket();
       await MessageAlerts(
@@ -220,6 +261,7 @@ void main() {
           presenter: presenter,
         ),
         readToken: () async => null,
+        isUnread: (String _) async => true,
         redactedPreview: () => redacted,
         buildPayload: (String id, DateTime at) => PushPayload(
           id: id,

@@ -110,6 +110,15 @@ class PlatformGoogleIdentityProvider implements GoogleIdentityProvider {
       );
     } on GoogleSignInException catch (error) {
       if (error.code == GoogleSignInExceptionCode.canceled) {
+        // **Logged, though nothing is shown** (`WN-277`).
+        //
+        // A person who backs out of the sheet needs no message — but Google reports a
+        // sheet that never appeared as a cancel too, and that case is a misconfigured
+        // device or client wearing the one outcome the app stays silent about. Silence
+        // was the whole symptom: no line, no snackbar, nothing to tell the two apart.
+        QDiagnostics.debugPrint(
+          '[google] cancelled — ${error.description ?? 'no description'}',
+        );
         return const GoogleIdentityCancelled();
       }
       // **The code is the diagnosis, and it was being discarded** (`WN-168`).

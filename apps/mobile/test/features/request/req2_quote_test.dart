@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
+import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 
@@ -157,7 +158,8 @@ void main() {
             isPaymentRequired: false,
             totalFeePhp: 0,
             isPaid: true,
-            isVideoMeeting: true,
+            // `isVideoMeeting` is derived from the session mode now, not set directly.
+            sessionMode: SessionMode.remote,
           ),
           isAccepted: true,
         ),

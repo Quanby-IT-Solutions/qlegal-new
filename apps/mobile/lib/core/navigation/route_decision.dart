@@ -1,4 +1,5 @@
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 
@@ -67,6 +68,26 @@ abstract final class RouteRules {
         at.startsWith(AppRoutes.invitation);
   }
 
+  /// The ways in that a signed-in user has no reason to be on — rule 4's set.
+  ///
+  /// **Narrower than [isAuthRoute] on purpose.** Rules 1 and 3 need the invitation route in
+  /// [isAuthRoute] so a signed-out invitee can still open it — but rule 4 used to read the
+  /// same broad set to decide who gets evicted, and that folded the invitation in too: a
+  /// **signed-in** invitee landing on `/invitation/:token` was redirected to `returnTo ??
+  /// home` before the screen could render, so FR-INV-06's `emailMismatch` outcome — which
+  /// exists *only* while signed in — could never actually be seen. A user sent to sign in
+  /// as the invited account and returned here afterward would hit the identical wall a
+  /// second time, which is what this rule change was written to fix. Sign-in and its
+  /// dependents are still evicted; the invitation is content, not a way in, and stays.
+  static bool isSignInRoute(String location) {
+    final String at = path(location);
+    return at == AppRoutes.login ||
+        at == AppRoutes.loginCode ||
+        at == AppRoutes.mfaOtp ||
+        at == AppRoutes.recovery ||
+        at == AppRoutes.recoveryEmail;
+  }
+
   /// The identity screens — and the ones that **outlive onboarding** (`WN-126`).
   ///
   /// They are Annex A screens 7–9, so rule 1 must treat them as onboarding. They are also
@@ -94,22 +115,48 @@ abstract final class RouteRules {
         at == AppRoutes.liveness;
   }
 
-  /// Where a completed Google sign-in lands, when it was taken from the signup screens.
+  /// Where onboarding hands a new account off, once it has an address and a session.
   ///
-  /// **Google does not distinguish signing up from signing in, and this code did.** ONB-4
-  /// and ONB-5 offer the shortcut as a way to skip typing a name and an address, so both
-  /// sent every success straight to ONB-7 — the identity intro. But the same Google account
-  /// signs an *existing* holder in just as well, and a user whose ID the server has already
+  /// **Three doors, one rule.** Screen 6 arrives here after an emailed code; screens 4 and
+  /// 5 arrive after the Google shortcut. Each used to answer for itself, and they answered
+  /// differently — which is how the two defects below came to live side by side.
+  ///
+  /// **"Just exploring" defers identity verification, and nothing read that** (`QA-ONB-2`
+  /// AC 2). FR-ON-RES-03 is explicit, and [OnboardingIntent.requiresIdentityVerification]
+  /// was written, tested and never called from production code: screen 6 pushed *every*
+  /// user to screen 7, so the one option promising a look around without a government ID
+  /// demanded one exactly like the other three. [DeferredVerification] and NAV-1's
+  /// verification-required sheet were both built against a state no user could reach.
+  ///
+  /// **Google does not distinguish signing up from signing in, and this code did**
+  /// (`WN-093`). ONB-4 and ONB-5 offer the shortcut as a way to skip typing a name and an
+  /// address, so both sent every success straight to ONB-7. But the same Google account
+  /// signs an *existing* holder in just as well, and a user whose ID the server had already
   /// verified was marched back through verification with no way past it. The login screen
   /// has always got this right and goes to Home; the two signup screens did not.
   ///
-  /// [isIdentityVerified] is the server's verdict, never an inference from having finished
-  /// onboarding — that inference is `WN-130`, and it let unverified users into the
-  /// notarisation flow. Unknown counts as unverified here: sending a verified user through
-  /// one extra screen is a nuisance, and admitting an unverified one is the failure this
-  /// whole step exists to prevent.
-  static String afterGoogleShortcut({required bool isIdentityVerified}) =>
-      isIdentityVerified ? AppRoutes.home : AppRoutes.identityIntro;
+  /// [isIdentityVerified] is the server's verdict and it outranks the intent: a holder with
+  /// nothing left to verify has nothing left to defer. It is never an inference from having
+  /// finished onboarding — that inference is `WN-130`, and it let unverified users into the
+  /// notarisation flow. Unknown counts as unverified, because sending a verified user
+  /// through one extra screen is a nuisance and admitting an unverified one is the failure
+  /// this whole step exists to prevent.
+  ///
+  /// **[intent] is required rather than defaulted on purpose.** A default would let a
+  /// fourth caller inherit the old behaviour silently, which is exactly how screens 4 and 5
+  /// came to disagree with screen 6 in the first place.
+  static String afterSignUp({
+    required OnboardingIntent? intent,
+    required bool isIdentityVerified,
+  }) {
+    if (isIdentityVerified) return AppRoutes.home;
+    // No recorded intent is not a deferral. Screen 3 always writes one, so null here is a
+    // purged or half-restored install — and the safe direction is the one that asks.
+    if (intent != null && !intent.requiresIdentityVerification) {
+      return IntentDestination.forIntent(intent);
+    }
+    return AppRoutes.identityIntro;
+  }
 
   /// ONB-10, which is an onboarding route for rule 1 — a user who has just finished must
   /// not be bounced back to screen 1 — but deliberately not for rule 2, whose single
@@ -127,8 +174,20 @@ abstract final class RouteRules {
     String? returnTo,
     required ResumePoint? resume,
     required bool resumeApplied,
+    bool mfaPending = false,
   }) {
     const RouteDecision allow = (redirect: null, applyResume: false);
+    // 0. WIR-7 — a pending MFA challenge owns the screen. The interceptor raised it from
+    // wherever the user was; until the code is entered every protected request answers
+    // 403, so any other screen is a spinner or a false "offline" (`QA-AUTH-2` F3). Above
+    // every other rule on purpose: rule 4 would bounce a signed-in user off
+    // `/login/verify`, and rule 1 does not know what a challenge is. A lost session wins
+    // over a pending challenge, because there is nothing left to verify.
+    if (hasSession && mfaPending) {
+      return path(location) == AppRoutes.mfaOtp
+          ? allow
+          : (redirect: AppRoutes.mfaOtp, applyResume: false);
+    }
     final bool onOnboardingScreen = isOnboardingScreen(location);
     final bool onSuccess = isSuccess(location);
     final bool onAuthRoute = isAuthRoute(location);
@@ -156,35 +215,46 @@ abstract final class RouteRules {
       // (`WN-111`), and on a fresh install signing in from Annex A screen 1.
       if (onAuthRoute && !hasSession) return allow;
 
-      if (!hasSession) {
-        // FR-ON-RES-01 / AC-F-04 — the one resume jump of this launch.
-        // **Finished is not somewhere to resume to** (`WN-121`-adjacent).
-        //
-        // `OnboardingResume` reports `success` whenever the server says the account is
-        // done, which is right for the user who owns it. But this branch is the *signed
-        // out* one, and sending someone with no session to Annex A screen 10 shows them
-        // "You're all set" and a Start-notarization button for an account they are not in
-        // — a congratulations screen belonging to whoever used the handset last. A user
-        // who signs in with Google, signs out, and taps sign-up gets exactly that.
-        //
-        // There is nothing to continue when the stored point is the end, so the resume is
-        // declined and the rules below place them on the way in.
-        if (!resumeApplied &&
-            resume != null &&
-            resume.step != OnboardingStep.success) {
-          final OnboardingStep? here = OnboardingStep.forRoute(path(location));
-          // Only ever forward. A user quick enough to tap through before the vault read
-          // returns is *ahead* of their stored point, and pulling them back would undo a
-          // step they just took.
-          if (here == null || resume.step.isAtOrAfter(here)) {
-            return (
-              redirect: path(location) == resume.route ? null : resume.route,
-              applyResume: true,
-            );
-          }
-          return (redirect: null, applyResume: true);
+      // FR-ON-RES-01 / AC-F-04 — the one resume jump of this launch.
+      //
+      // **Not only while signed out** (`QA-ONB-2`). ONB-6 issues the first session, so
+      // screens 7 to 9 are the only steps a user can be at while holding one and not being
+      // finished — and while this jump sat inside the signed-out branch below, those were
+      // exactly the steps it never reached. Killed on screen 7 and relaunched, the user
+      // landed on the home page with identity verification half done and nothing asking
+      // them to finish it, on that launch and every one after: the resume point is resolved
+      // correctly each time and discarded each time.
+      //
+      // **Finished is not somewhere to resume to** (`WN-121`-adjacent).
+      //
+      // `OnboardingResume` reports `success` whenever the server says the account is done,
+      // which is right for the user who owns it. Annex A screen 10 shows "You're all set"
+      // and a Start-notarization button: for a signed-out user that is a congratulations
+      // screen belonging to whoever used the handset last, and for a signed-in one it is a
+      // screen they have already been handed off from. The end is declined for both — and
+      // it is this exclusion, not the session, that separates a reinstall which still has
+      // progress from one that is finished (`WN-082`).
+      //
+      // A signed-in user on a way-in screen is left to rule 4, which owns FR-AU-04's return
+      // path. A step-based jump must not overrule what the session layer chose.
+      if (!resumeApplied &&
+          resume != null &&
+          resume.step != OnboardingStep.success &&
+          !(hasSession && onAuthRoute)) {
+        final OnboardingStep? here = OnboardingStep.forRoute(path(location));
+        // Only ever forward. A user quick enough to tap through before the vault read
+        // returns is *ahead* of their stored point, and pulling them back would undo a
+        // step they just took.
+        if (here == null || resume.step.isAtOrAfter(here)) {
+          return (
+            redirect: path(location) == resume.route ? null : resume.route,
+            applyResume: true,
+          );
         }
+        return (redirect: null, applyResume: true);
+      }
 
+      if (!hasSession) {
         // Already somewhere in Annex A — leave them there.
         if (onOnboardingScreen || onSuccess) return allow;
 
@@ -254,7 +324,10 @@ abstract final class RouteRules {
     // with in-progress data preserved" — and until `WN-120` this always said `home`, so a
     // session that expired mid-task returned the user to the front page having lost their
     // place, which is the outcome the criterion exists to prevent.
-    if (onAuthRoute) {
+    //
+    // **[isSignInRoute], not [onAuthRoute]** — see its doc comment. The invitation route
+    // needs the broader set for rules 1 and 3; it must not be evicted here.
+    if (isSignInRoute(location)) {
       return (redirect: returnTo ?? AppRoutes.home, applyResume: false);
     }
 

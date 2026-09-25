@@ -25,6 +25,8 @@ class NotificationCentreScreen extends StatefulWidget {
     this.onAllowNotifications,
     this.onDeclineNotifications,
     this.isPushUnavailable = false,
+    this.onOpenProfile,
+    this.initials,
   }) : assert(
          prePromptMoment == null ||
              (onAllowNotifications != null && onDeclineNotifications != null),
@@ -52,6 +54,13 @@ class NotificationCentreScreen extends StatefulWidget {
 
   /// Whether push has no transport at all (INT-08).
   final bool isPushUnavailable;
+
+  /// Opens the signed-in account's profile from the header avatar. Null draws no avatar.
+  final VoidCallback? onOpenProfile;
+
+  /// The signed-in account's initials, for that avatar. Null draws the generic glyph —
+  /// a name we do not have is not a reason to show two letters we invented.
+  final String? initials;
 
   @override
   State<NotificationCentreScreen> createState() =>
@@ -111,6 +120,17 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                     // **The heading and "Mark all as read" share a line**, as the
                     // reference sets them — and wrap onto two once the text is large
                     // enough that they would otherwise squeeze each other (SF-03).
+                    // The avatar, drawn only where the route supplied somewhere for it to
+                    // go. The bell is omitted deliberately: this *is* the bell's
+                    // destination, and a control that leads back to the screen you are
+                    // already on is noise.
+                    if (widget.onOpenProfile != null) ...<Widget>[
+                      QScreenHeader(
+                        onOpenProfile: widget.onOpenProfile,
+                        initials: widget.initials,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,

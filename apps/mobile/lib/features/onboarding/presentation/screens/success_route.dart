@@ -9,6 +9,7 @@ import 'package:mobile/features/onboarding/presentation/providers/resume_provide
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
 /// Wires [SuccessScreen] to ONB-3's intent and the completion flag (AC 3, AC 4).
 ///
@@ -43,6 +44,21 @@ class SuccessRoute extends ConsumerWidget {
         if (outcome == OnboardingOutcome.verified) {
           await ref.read(onboardingStateProvider.notifier).completeOnboarding();
         }
+
+        // **The profile is now wrong, and nothing else will notice.**
+        //
+        // `currentProfile` is `keepAlive` and its only reactive input is the session, which
+        // does not change during identity verification — so the copy fetched at sign-up,
+        // when the user genuinely was unverified, is what Settings and Home keep rendering.
+        // Settings then shows "not verified" for a verified user, and Home's
+        // `_startNotarization` sends them to the sheet and back to screen 7 to redo the
+        // check they just passed. Observed on a device: `identity_status` was `verified` in
+        // the database while the app said otherwise.
+        //
+        // Invalidated for both outcomes, not just `verified`: a pending review moves the
+        // status to `pending`, which is also not what the cached copy says. This is the
+        // single point every completed onboarding passes through.
+        ref.invalidate(currentProfileProvider);
 
         // ONB-11 — the Screen-3 intent is the weakest of the three claims on this
         // hand-off (FR-ON-RES-03, FR-ON-RES-05). See [HandOffDestination].

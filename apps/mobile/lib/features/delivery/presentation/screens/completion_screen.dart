@@ -11,19 +11,42 @@ class CompletionScreen extends StatelessWidget {
   const CompletionScreen({
     super.key,
     required this.onViewDocument,
-    required this.onDownload,
-    required this.onShare,
     required this.onBackToHome,
+    this.onDownload,
+    this.onShare,
+    this.isViewAvailable = true,
     this.isDownloadAvailable = true,
     this.isShareAvailable = true,
+    this.unavailableReason,
+    this.onRetry,
   });
+
+  /// Whether the document can be viewed at all yet.
+  ///
+  /// False while the sealed PDF is still being fetched, or after a fetch that failed —
+  /// [unavailableReason] says which, so the disabled control carries its own explanation
+  /// rather than leaving the user to guess at a dead button.
+  final bool isViewAvailable;
+
+  /// Why the document cannot be reached, when it cannot.
+  ///
+  /// Stands in for every "unavailable" reason the three controls would otherwise give
+  /// separately: there is one fetch behind all of them, so there is one reason.
+  final String? unavailableReason;
+
+  /// Asks for the document again after a failure (`PAL-20`).
+  ///
+  /// **Null where retrying cannot help.** A named refusal — the session-fee gate, say —
+  /// never becomes true by asking again, so no button is drawn for it.
+  final VoidCallback? onRetry;
 
   final VoidCallback onViewDocument;
 
-  /// Null-able behaviour is expressed through [isDownloadAvailable] rather than a null
-  /// handler, so the disabled state carries SF-08's required reason.
-  final VoidCallback onDownload;
-  final VoidCallback onShare;
+  /// Keeps the document on the phone. Null where there is nothing to keep.
+  final VoidCallback? onDownload;
+
+  /// Hands the document to the system sheet. Null where there is nothing to share.
+  final VoidCallback? onShare;
   final VoidCallback onBackToHome;
 
   final bool isDownloadAvailable;
@@ -92,7 +115,10 @@ class CompletionScreen extends StatelessWidget {
                     QButton.primary(
                       key: const Key('completion-primary-action'),
                       label: l10n.delViewDocument,
-                      onPressed: onViewDocument,
+                      onPressed: isViewAvailable ? onViewDocument : null,
+                      disabledReason: isViewAvailable
+                          ? null
+                          : (unavailableReason ?? l10n.vidDocumentPreparing),
                       analyticsAction: 'delivery_view_document',
                     ),
                     const SizedBox(height: AppSpacing.xs),
@@ -106,7 +132,8 @@ class CompletionScreen extends StatelessWidget {
                           onPressed: isDownloadAvailable ? onDownload : null,
                           disabledReason: isDownloadAvailable
                               ? null
-                              : l10n.delDownloadUnavailableTitle,
+                              : (unavailableReason ??
+                                    l10n.delDownloadUnavailableTitle),
                           analyticsAction: 'delivery_download',
                         ),
                         const SizedBox(height: AppSpacing.xs),
@@ -116,12 +143,25 @@ class CompletionScreen extends StatelessWidget {
                           onPressed: isShareAvailable ? onShare : null,
                           disabledReason: isShareAvailable
                               ? null
-                              : l10n.delShareUnavailableTitle,
+                              : (unavailableReason ??
+                                    l10n.delShareUnavailableTitle),
                           analyticsAction: 'delivery_share',
                         ),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.md),
+                    // **A retry is a fourth action, not a fifth** (`PAL-20`). Drawn only
+                    // when the caller says asking again could help — a named refusal like
+                    // the session-fee gate never becomes true by retrying.
+                    if (onRetry != null) ...<Widget>[
+                      QButton.tertiary(
+                        label: l10n.shellRetryAction,
+                        onPressed: onRetry,
+                        fullWidth: true,
+                        analyticsAction: 'delivery_completion_retry',
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                     QButton.tertiary(
                       label: l10n.delBackToHome,
                       onPressed: onBackToHome,

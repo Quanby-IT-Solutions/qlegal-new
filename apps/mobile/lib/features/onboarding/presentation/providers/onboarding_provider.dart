@@ -1,10 +1,14 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:mobile/core/shell/draft_store.dart';
 import 'package:mobile/features/onboarding/data/completion_source.dart';
+import 'package:mobile/features/onboarding/data/device_camera_permission.dart';
 import 'package:mobile/features/onboarding/data/http_id_capture.dart';
 import 'package:mobile/features/onboarding/data/http_progress_source.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
+import 'package:mobile/features/onboarding/domain/camera_permission.dart';
 import 'package:mobile/services/storage/onboarding_storage_service.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
 
 part 'onboarding_provider.g.dart';
 
@@ -56,15 +60,29 @@ OnboardingProgressSource onboardingProgressSource(Ref ref) =>
     // (FR-ON-RES-01). The local record stays authoritative for the *furthest* step.
     HttpOnboardingProgressSource(ref.watch(dioProvider));
 
-/// ONB-8's KYC provider seam. Refuses and reports itself unavailable until INT-03 lands
-/// (`R-04`); the capture screen draws no shutter while it does.
+/// ONB-8's KYC provider seam.
 @Riverpod(keepAlive: true)
 IdCaptureSdk idCaptureSdk(Ref ref) =>
-    // WIR-10 — the **server half** is real: `start` mints credentials and `sdk-callback`
-    // records outcomes. `isAvailable` is still false because no native SDK consumes them
-    // (`R-04`), so the screen draws no shutter — but the app can now tell "the provider is
-    // not configured" from "this build has no camera integration".
+    // WIR-10 — both halves are real now: `start` mints credentials, `sdk-callback` records
+    // outcomes, and `hyperkyc_flutter` consumes them. `isAvailable` therefore reads "yes
+    // unless the server has told us otherwise" rather than a hardcoded false, so the app
+    // can tell "the provider is not configured" from "this build has no camera
+    // integration". The doc here claimed the opposite long after `R-04` was closed.
     HttpIdCaptureSdk(ref.watch(dioProvider));
+
+/// ONB-7's camera permission seam (SEC-10, AC 3/4).
+///
+/// **Was never wired to anything.** The interface and both of its screens shipped with
+/// ONB-7; the only implementation was `UnavailableCameraPermission`, waiting on "ONB-8
+/// choosing a camera plugin". ONB-8 chose one that brings its own camera, so nothing ever
+/// replaced the refusing stub and the pre-permission screen became unreachable — which is
+/// the whole of what SEC-10 asks for.
+@Riverpod(keepAlive: true)
+CameraPermission cameraPermission(Ref ref) => DeviceCameraPermission(
+  // Preferences, not the vault: the stored flag is "a dialog was shown", which identifies
+  // nobody. Same drawer, and the same one-line visible choice, as the notifications seam.
+  PreferencesKeyValueStore(ref.watch(sharedPreferencesProvider)),
+);
 
 /// Convenience provider to check if onboarding has been completed.
 @riverpod

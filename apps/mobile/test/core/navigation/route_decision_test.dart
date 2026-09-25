@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/route_decision.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 
@@ -13,7 +14,8 @@ import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 /// previously unassertable.
 void main() {
   _finishedResumeIsNotADestination();
-  _afterGoogleShortcut();
+  _afterSignUp();
+  _mfaChallengeOwnsTheScreen();
   String? go(
     String location, {
     bool isOnboardingDone = false,
@@ -205,6 +207,24 @@ void main() {
       expect(RouteRules.isAuthRoute(AppRoutes.welcome), isFalse);
     });
 
+    test(
+      '[isSignInRoute] is narrower than [isAuthRoute] — the invitation is not on it',
+      () {
+        expect(RouteRules.isSignInRoute(AppRoutes.login), isTrue);
+        expect(RouteRules.isSignInRoute(AppRoutes.loginCode), isTrue);
+        expect(RouteRules.isSignInRoute(AppRoutes.mfaOtp), isTrue);
+        expect(RouteRules.isSignInRoute(AppRoutes.recovery), isTrue);
+        expect(RouteRules.isSignInRoute(AppRoutes.recoveryEmail), isTrue);
+        expect(
+          RouteRules.isSignInRoute('${AppRoutes.invitation}/tok'),
+          isFalse,
+          reason:
+              'still an [isAuthRoute] for rules 1 and 3, but rule 4 must not '
+              'evict a signed-in user from it',
+        );
+      },
+    );
+
     test('a session issued mid-onboarding does not eject the user (WN-094)', () {
       // ONB-6 issues the first session, by AUTH-1's design. Before this, the moment the
       // one-time code was accepted the user was redirected to **sign-in** — from the very
@@ -313,6 +333,145 @@ void main() {
       expect(RouteRules.isSuccess(AppRoutes.onboardingSuccess), isTrue);
     });
   });
+
+  group('NAV1-T25 — the invitation screen survives a signed-in visitor (FR-INV-06)', () {
+    test('rule 4 used to bounce a signed-in visitor home before the screen could '
+        'render at all', () {
+      // The email-mismatch outcome exists **only** while signed in. Before
+      // `isSignInRoute` replaced the broad `isAuthRoute` check in rule 4, this was
+      // the actual behaviour: landing on the invitation link with a session
+      // redirected straight past the screen, so the outcome this route exists for
+      // could never be seen.
+      expect(
+        go(
+          '${AppRoutes.invitation}/abc123',
+          isOnboardingDone: true,
+          hasSession: true,
+        ),
+        isNull,
+        reason:
+            'a signed-in invitee must actually see the screen — ready or '
+            'mismatched — not be evicted from it',
+      );
+    });
+
+    test('and the whole round trip: signing in redirects to the invitation, '
+        'which then holds', () {
+      // The two passes `onSwitchAccount` relies on, chained the way the router
+      // actually runs them. `AppRoutes.invitationFor` is the concrete shape it
+      // records — a path segment, not a query param a mail client could strip
+      // — and it is the same builder used in `route_decision.dart`'s own doc
+      // comment and in `inv1_switch_account_test.dart`.
+      final String invitation = AppRoutes.invitationFor('abc123');
+
+      // Pass 1 — still on `/login`, `hasSession` just flipped true: rule 4 spends
+      // the recorded return path.
+      expect(
+        RouteRules.resolve(
+          location: AppRoutes.login,
+          isOnboardingDone: true,
+          hasSession: true,
+          returnTo: invitation,
+          resume: null,
+          resumeApplied: true,
+        ).redirect,
+        invitation,
+      );
+
+      // Pass 2 — the router immediately re-evaluates for that new location. The
+      // return path has already been spent (the app clears it once used), so
+      // this is exactly the earlier "does the invitation evict a signed-in
+      // visitor" check, but reached the way it actually happens: as the second
+      // half of a redirect chain, not a fresh navigation.
+      expect(
+        go(invitation, isOnboardingDone: true, hasSession: true),
+        isNull,
+        reason: 'a second eviction here would land the user on Home anyway',
+      );
+    });
+  });
+
+  /// The resume jump has to survive the session that onboarding itself issues.
+  ///
+  /// **Screens 7 to 9 are the only steps a user can hold a session at without being
+  /// finished**, and they were the only ones the jump never reached: it lived inside the
+  /// signed-out branch while ONB-6 issues the session. Killed on screen 7 and relaunched,
+  /// the user landed on the home page with identity verification half done and nothing
+  /// asking them to finish — on that launch and every one after, since the resume point is
+  /// recomputed to the same answer and discarded again. Observed on a simulator against a
+  /// local backend while walking `QA-ONB-2` AC 1.
+  group('ONB2-T01 — resume survives the session onboarding issues', () {
+    const ResumePoint midFlow = ResumePoint(
+      step: OnboardingStep.identityIntro,
+      source: ResumeSource.server,
+    );
+
+    test('a signed-in user killed on screen 7 comes back to screen 7', () {
+      expect(
+        go(
+          AppRoutes.home,
+          hasSession: true,
+          resume: midFlow,
+          resumeApplied: false,
+        ),
+        OnboardingStep.identityIntro.route,
+      );
+    });
+
+    test('still forward-only, and still once per launch', () {
+      expect(
+        go(
+          OnboardingStep.liveness.route,
+          hasSession: true,
+          resume: midFlow,
+          resumeApplied: false,
+        ),
+        isNull,
+        reason: 'ahead of the stored point, so do not drag them back',
+      );
+      expect(
+        go(AppRoutes.home, hasSession: true, resume: midFlow),
+        isNull,
+        reason: 'the jump was already spent this launch',
+      );
+    });
+
+    test('a finished account is still not resumed into Annex A', () {
+      // The reinstall reading of "session but no completion flag" (`WN-082`): the Keychain
+      // survives and the preference does not. The server reports the account finished, and
+      // screen 10 is not somewhere to send anyone back to — so the exclusion that used to
+      // be done by the session gate is done by this, which is the thing that actually
+      // distinguishes the two cases.
+      const ResumePoint finished = ResumePoint(
+        step: OnboardingStep.success,
+        source: ResumeSource.server,
+      );
+      expect(
+        go(
+          AppRoutes.home,
+          hasSession: true,
+          resume: finished,
+          resumeApplied: false,
+        ),
+        isNull,
+      );
+    });
+
+    test('a way-in screen still belongs to rule 4, not to the jump', () {
+      // FR-AU-04 owns the return path off an auth screen, and a step-based jump must not
+      // overrule it — otherwise signing in mid-onboarding lands somewhere the session layer
+      // did not choose.
+      expect(
+        go(
+          AppRoutes.login,
+          hasSession: true,
+          resume: midFlow,
+          resumeApplied: false,
+        ),
+        AppRoutes.home,
+      );
+    });
+  });
 }
 
 /// `WN-093`'s shortcut, taken by someone who already has an account.
@@ -321,15 +480,18 @@ void main() {
 /// shortcut as a way past typing a name and an address and sent every success to the
 /// identity intro — so a holder whose ID the server had already verified was marched back
 /// through verification. The login screen has always gone to Home from the same exchange.
-void _afterGoogleShortcut() {
+void _afterSignUp() {
   group(
-    'a Google shortcut lands on the server verdict, not on the screen it came from',
+    'a new account lands on its intent and the server verdict, not on the screen it came from',
     () {
       test(
         'an already-verified holder goes Home, not back through verification',
         () {
           expect(
-            RouteRules.afterGoogleShortcut(isIdentityVerified: true),
+            RouteRules.afterSignUp(
+              intent: OnboardingIntent.notarize,
+              isIdentityVerified: true,
+            ),
             AppRoutes.home,
           );
         },
@@ -337,8 +499,61 @@ void _afterGoogleShortcut() {
 
       test('a genuinely new user still verifies', () {
         expect(
-          RouteRules.afterGoogleShortcut(isIdentityVerified: false),
+          RouteRules.afterSignUp(
+            intent: OnboardingIntent.notarize,
+            isIdentityVerified: false,
+          ),
           AppRoutes.identityIntro,
+        );
+      });
+
+      test('"just exploring" defers the check and goes to the dashboard', () {
+        // FR-ON-RES-03, and `QA-ONB-2` AC 2. `requiresIdentityVerification` was written
+        // for this decision and had no production caller, so the promise screen 3 makes
+        // was never once kept: the option that exists so nobody needs a government ID to
+        // look around put the camera in front of them like the other three.
+        expect(
+          RouteRules.afterSignUp(
+            intent: OnboardingIntent.explore,
+            isIdentityVerified: false,
+          ),
+          AppRoutes.home,
+        );
+      });
+
+      test('the other three intents are unmoved by the deferral', () {
+        for (final OnboardingIntent intent in <OnboardingIntent>[
+          OnboardingIntent.notarize,
+          OnboardingIntent.sign,
+          OnboardingIntent.invited,
+        ]) {
+          expect(
+            RouteRules.afterSignUp(intent: intent, isIdentityVerified: false),
+            AppRoutes.identityIntro,
+            reason: '${intent.wireName} has never deferred verification',
+          );
+        }
+      });
+
+      test('no recorded intent verifies rather than assuming a deferral', () {
+        // Screen 3 always writes one, so null here is a purged or half-restored install.
+        // Reading it as "explore" would admit an unverified user on the strength of
+        // missing data, which is the direction that costs something.
+        expect(
+          RouteRules.afterSignUp(intent: null, isIdentityVerified: false),
+          AppRoutes.identityIntro,
+        );
+      });
+
+      test('the server verdict outranks the intent', () {
+        // Nothing left to verify is nothing left to defer — the Google shortcut can sign
+        // in a holder who verified months ago on another device.
+        expect(
+          RouteRules.afterSignUp(
+            intent: OnboardingIntent.explore,
+            isIdentityVerified: true,
+          ),
+          AppRoutes.home,
         );
       });
     },
@@ -384,6 +599,78 @@ void _finishedResumeIsNotADestination() {
       );
       expect(decision.redirect, AppRoutes.identityIntro);
       expect(decision.applyResume, isTrue);
+    });
+  });
+}
+
+/// WIR-7 / `QA-AUTH-2` AC1 — a pending MFA challenge owns the screen.
+void _mfaChallengeOwnsTheScreen() {
+  String? go(
+    String location, {
+    required bool hasSession,
+    required bool mfaPending,
+    bool isOnboardingDone = true,
+  }) => RouteRules.resolve(
+    location: location,
+    isOnboardingDone: isOnboardingDone,
+    hasSession: hasSession,
+    resume: null,
+    resumeApplied: true,
+    mfaPending: mfaPending,
+  ).redirect;
+
+  group('a pending MFA challenge is answered before anything else', () {
+    test(
+      'every signed-in screen goes to the code prompt while it is pending',
+      () {
+        for (final String at in <String>[
+          AppRoutes.home,
+          AppRoutes.documents,
+          '${AppRoutes.documents}?status=pending',
+          AppRoutes.settings,
+          AppRoutes.identityIntro,
+          AppRoutes.login,
+        ]) {
+          expect(
+            go(at, hasSession: true, mfaPending: true),
+            AppRoutes.mfaOtp,
+            reason: '$at was shown while a challenge was pending',
+          );
+        }
+      },
+    );
+
+    test('the code prompt itself is allowed, not bounced by rule 4', () {
+      // Rule 4 sends a signed-in user off every auth route. Without rule 0 the prompt
+      // would redirect to Home, Home would 403, and the challenge would loop forever.
+      expect(go(AppRoutes.mfaOtp, hasSession: true, mfaPending: true), isNull);
+    });
+
+    test('a challenge raised mid-onboarding is still answered first', () {
+      expect(
+        go(
+          AppRoutes.home,
+          hasSession: true,
+          mfaPending: true,
+          isOnboardingDone: false,
+        ),
+        AppRoutes.mfaOtp,
+      );
+    });
+
+    test('with nothing pending the prompt is an ordinary auth route again', () {
+      expect(
+        go(AppRoutes.mfaOtp, hasSession: true, mfaPending: false),
+        AppRoutes.home,
+      );
+    });
+
+    test('a lost session wins: there is nothing left to verify', () {
+      expect(
+        go(AppRoutes.home, hasSession: false, mfaPending: true),
+        AppRoutes.login,
+      );
+      expect(go(AppRoutes.mfaOtp, hasSession: false, mfaPending: true), isNull);
     });
   });
 }

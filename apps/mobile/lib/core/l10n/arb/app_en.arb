@@ -4555,5 +4555,1144 @@
   "@bookInviteCheckingTitle": { "description": "WIR-5 — the could-not-check outcome. Distinct from a dead link: the link may be perfectly good and we could not reach the server, and saying otherwise would be a guess." },
 
   "bookInviteCheckingBody": "We're temporarily unable to validate this booking link due to a connection or service issue, so the status is uncertain. This doesn't mean the link is wrong.",
-  "@bookInviteCheckingBody": { "description": "WIR-5 — denies the wrong conclusion explicitly, the same shape as DEL-1's unverified-document copy." }
+  "@bookInviteCheckingBody": { "description": "WIR-5 — denies the wrong conclusion explicitly, the same shape as DEL-1's unverified-document copy." },
+
+  "@@x-pulled-from-mobile": "Strings the logic pulled from the mobile branch requires. Added key-by-key rather than by replacing this file, which the Notario redesign owns.",
+
+  "apptCancelReasonChangedMind": "I changed my mind",
+
+  "@apptCancelReasonChangedMind": {
+    "description": "NPR-2 — code change_of_plans, in a client's words rather than the console's."
+  },
+
+  "apptCancelReasonDocuments": "My documents aren't ready",
+
+  "@apptCancelReasonDocuments": {
+    "description": "NPR-2 — code documents_not_ready."
+  },
+
+  "apptCancelReasonEmergency": "Personal emergency",
+
+  "@apptCancelReasonEmergency": {
+    "description": "NPR-2 — code personal_emergency."
+  },
+
+  "apptCancelReasonOther": "Something else",
+
+  "@apptCancelReasonOther": {
+    "description": "NPR-2 — code other, which is also the server's default when no code is sent."
+  },
+
+  "apptCancelReasonOtherNotary": "I found another notary",
+
+  "@apptCancelReasonOtherNotary": {
+    "description": "NPR-2 — code found_another_notary."
+  },
+
+  "apptCancelReasonSchedule": "Schedule conflict",
+
+  "@apptCancelReasonSchedule": {
+    "description": "NPR-2 — CLIENT_CANCEL_REASON_OPTIONS code schedule_conflict."
+  },
+
+  "ctcStageAvailable": "You can ask your notary for a certified true copy.",
+
+  "@ctcStageAvailable": {
+    "description": "NPR-6 — no CTC request exists and the server permits one. Offered only where it does."
+  },
+
+  "ctcStageAwaitingQuote": "Your notary is working out the fee for your certified copy.",
+
+  "@ctcStageAwaitingQuote": {
+    "description": "NPR-6 — submitted, not yet priced. Distinct from payment due: nothing is owed yet and the client can do nothing."
+  },
+
+  "ctcStageGranted": "Your certified copy is ready.",
+
+  "@ctcStageGranted": {
+    "description": "NPR-6 — granted; the authorised certified content is available with no mislabelled fallback."
+  },
+
+  "ctcStageInsufficientBalance": "Your certified copy costs {amount} and your wallet has {balance}. Top up to continue.",
+
+  "@ctcStageInsufficientBalance": {
+    "description": "NPR-6 — its own state because its remedy is its own: the funding path, never a debit the server would refuse.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "PHP 250"
+      },
+      "balance": {
+        "type": "String",
+        "example": "PHP 100"
+      }
+    }
+  },
+
+  "ctcStagePaidAwaitingGrant": "Paid. Your notary is preparing the certified copy.",
+
+  "@ctcStagePaidAwaitingGrant": {
+    "description": "NPR-6 — paid is not granted. A second payment is refused by the server's partial unique index and is not offered."
+  },
+
+  "ctcStagePaymentDue": "Your certified copy costs {amount}. Pay from your wallet to continue.",
+
+  "@ctcStagePaymentDue": {
+    "description": "NPR-6 — priced and unpaid, with the wallet covering it. The figure is the server's quotedFeePhp; nothing is computed here.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "PHP 250"
+      }
+    }
+  },
+
+  "ctcStageRefused": "Your notary couldn't issue a certified copy.",
+
+  "@ctcStageRefused": {
+    "description": "NPR-6 — refused. The ENP's own reason is shown beside this, verbatim rather than paraphrased."
+  },
+
+  "ctcStageUnknown": "We can't tell where your certified copy request has got to. Pull to refresh.",
+
+  "@ctcStageUnknown": {
+    "description": "NPR-6 — an unrecognised outcome. Never treated as granted or paid."
+  },
+
+  "delStateOriginalOnly": "This is the document you uploaded. It has not been notarised.",
+
+  "@delStateOriginalOnly": {
+    "description": "NPR-5 — the one label that must never borrow the word notarised. An unsealed source presented as notarised is a client taking an unnotarised PDF to a bank."
+  },
+
+  "delStateProcessing": "Your notary is finalising the document. This usually takes a few minutes.",
+
+  "@delStateProcessing": {
+    "description": "NPR-5 — the session ended and no seal is published yet. Progress, not readiness: the client re-reads rather than being told the document is ready."
+  },
+
+  "delStateRefused": "Your notary couldn't publish this document. Please contact support with your reference.",
+
+  "@delStateRefused": {
+    "description": "NPR-5 — provider refusal, an unpublished document, or a scan block. Its own remedy: support, with the reference, rather than a retry that cannot help."
+  },
+
+  "delStateSealedReady": "Your notarised document is ready.",
+
+  "@delStateSealedReady": {
+    "description": "NPR-5 — a published sealed PDF this client is authorised to read. The only state where export is offered."
+  },
+
+  "delStateUnauthorized": "This document belongs to a different account.",
+
+  "@delStateUnauthorized": {
+    "description": "NPR-5 — a different account, a revoked grant or an expired link. Distinct from 'not ready', which is what it used to look like."
+  },
+
+  "delStateUnknown": "We can't tell whether this document is ready yet. Pull to refresh and try again.",
+
+  "@delStateUnknown": {
+    "description": "NPR-5 — an unrecognised delivery state. Never resolved to ready: showing a document as notarised on a state this build does not understand is the worst outcome here."
+  },
+
+  "delStateVoided": "This notarial entry was voided, so the document is no longer valid.",
+
+  "@delStateVoided": {
+    "description": "NPR-5 — RegistryCompletionStatusEnum void. The sealed artefact still exists and is no longer a valid output, which is why it is never offered for export."
+  },
+
+  "docStatusOffersReady": "Notaries have quoted",
+
+  "@docStatusOffersReady": {
+    "description": "DOC-2 — an open-pool request that notaries have bid on, where the count is not available. The row form with the count is docStatusOffersReadyCount; this one is used by the filter chips, which stand over many documents and so cannot name one document's offers."
+  },
+
+  "docStatusOffersReadyCount": "{count, plural, =1{1 notary has quoted} other{{count} notaries have quoted}}",
+
+  "@docStatusOffersReadyCount": {
+    "description": "DOC-2 — the row label for an open-pool request with standing offers. **The count is the point**: it tells the user there is a choice to make, which \"Your quote is ready\" would hide. The request itself stays `open` throughout, so this number cannot be read off the status and comes from the offers.",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+
+  "docStatusOffersReadyDetail": "Compare their prices and times, then choose one. Nothing is charged until you agree a price.",
+
+  "@docStatusOffersReadyDetail": {
+    "description": "DOC-2 — says what the user will do on the next screen, and that arriving there costs nothing. Mirrors docStatusQuoteReadyDetail's promise for the same reason: the row has to be safe to tap."
+  },
+
+  "shellErrorValidationBodyUnmarked": "Please check the details you entered.",
+
+  "@shellErrorValidationBodyUnmarked": {
+    "description": "FND-6 — the same failure when no field-level message came back, so there is nothing marked to point at. The backend names the offending field inside its message ('[body.email] Invalid email address') rather than in a details object, which readFieldErrors does not read, so this is the common case rather than the rare one. Promising marks that do not exist leaves the user hunting. Developer-authored pending the Copy Deck."
+  },
+
+  "signingPresenceRequired": "Stand near your notary and complete the presence check. The document opens once that is done.",
+
+  "@signingPresenceRequired": {
+    "description": "WN-276 — replaces the generic 400 copy, which asked the user to check details they never entered. Names the act and where it happens."
+  },
+
+  "signingPresenceRequiredTitle": "One step first",
+
+  "@signingPresenceRequiredTitle": {
+    "description": "WN-276 — the server refuses signing until the in-person presence check is done. Not an error heading: the user has something to do, and it is the next thing."
+  },
+
+  "signingScheduleNotOpen": "Your signing window hasn't opened yet. Try again closer to your appointment time.",
+
+  "@signingScheduleNotOpen": {
+    "description": "WN-276 — the server's own sentence names the exact time, and FR-GEN-05 keeps server prose out, so this says the shape of the answer without it."
+  },
+
+  "signingScheduleNotOpenTitle": "Not open yet",
+
+  "@signingScheduleNotOpenTitle": {
+    "description": "WN-276 — the signing window has not opened. A time, not a fault."
+  },
+
+  "signingSessionNotActive": "You can sign once your notary starts the session. The link stays valid until then.",
+
+  "@signingSessionNotActive": {
+    "description": "WN-275 — replaces the generic 400 copy \"Please check the details you entered\", which was shown to a user who entered nothing and whose remedy is to wait."
+  },
+
+  "signingSessionNotActiveTitle": "Not yet",
+
+  "@signingSessionNotActiveTitle": {
+    "description": "WN-275 — the server refuses signing outside an active session. A heading that is not an error, because waiting for your notary is not a fault."
+  },
+
+  "vidAudioOnlyConfirmAudio": "Confirm you can be heard before joining.",
+
+  "@vidAudioOnlyConfirmAudio": {
+    "description": "VID-1 / SF-08 — why the audio-only action is unavailable. Deliberately not vidReadinessPending, which asks the user to confirm they can be SEEN as well; on this path there is nothing to see."
+  },
+
+  "vidDocCtcPaymentRequired": "Your certified true copy is approved — it opens once its fee is paid.",
+
+  "@vidDocCtcPaymentRequired": {
+    "description": "VID-2 / WN-232 — the CTC exists but its online fee has not settled (code: certified_true_copy_payment_required)."
+  },
+
+  "vidDocCtcRequired": "To view your notarized document, ask your notary to approve a certified true copy. Your signature is recorded either way.",
+
+  "@vidDocCtcRequired": {
+    "description": "VID-2 / WN-232 — the server refuses post-session viewing until a certified true copy request is granted (its code: certified_true_copy_required). Names the remedy, and reassures: the refusal is about viewing, never about whether the act happened."
+  },
+
+  "vidDocSessionFeeRequired": "Your notarized document opens once the session fee is settled.",
+
+  "@vidDocSessionFeeRequired": {
+    "description": "VID-2 / WN-232 — the session fee has no succeeded payment yet (code: session_fee_payment_required)."
+  },
+
+  "vidNoCameraBody": "You can join with audio only. The notary can still verify you and the session still counts.",
+
+  "@vidNoCameraBody": {
+    "description": "VID-1 / NFR-OFF-05 / QA-SESS-1 AC2 — the second sentence is the load-bearing one: a client mid-notarisation will refuse the fallback unless told the session is still valid without video."
+  },
+
+  "vidNoCameraTitle": "No camera available",
+
+  "@vidNoCameraTitle": {
+    "description": "VID-1 / NFR-OFF-05 / QA-SESS-1 AC2 — the audio-only offer when the camera check failed. Says nothing about why the camera failed, because the check's own row directly above it already does and offers the settings link."
+  },
+
+  "vidReadinessBlockedBy": "Fix the {check} check above before joining.",
+
+  "@vidReadinessBlockedBy": {
+    "description": "VID-1 / SF-08 — why the Join action is unavailable when a readiness check has FAILED, as opposed to the confirmations being outstanding. Names the check rather than repeating its fix line, which is already on screen in that check's own row (PAL-17 F2).",
+    "placeholders": {
+      "check": {}
+    }
+  },
+
+  "voidStageAvailable": "You can ask your notary to void this entry.",
+
+  "@voidStageAvailable": {
+    "description": "NPR-6 — no void request exists and the server permits one."
+  },
+
+  "voidStagePending": "Your notary is reviewing your request to void this entry.",
+
+  "@voidStagePending": {
+    "description": "NPR-6 — SignedDocumentVoidRequestStatusEnum pending. The action is not offered again; a duplicate is refused."
+  },
+
+  "voidStageUnknown": "We can't tell where your void request has got to. Pull to refresh.",
+
+  "@voidStageUnknown": {
+    "description": "NPR-6 — an unrecognised status is not \"no request\": re-offering the action would submit a duplicate."
+  },
+
+  "voidStageVoided": "This entry has been voided.",
+
+  "@voidStageVoided": {
+    "description": "NPR-6 — voided, shown beside the ENP's recorded reason."
+  },
+
+  "ctcAccessLockedTitle": "Certified true copy needed",
+
+  "@ctcAccessLockedTitle": {
+    "description": "WN-247 — the heading over a notarized document whose file is withheld until the certified-copy request is granted. Distinct from docPreviewUnavailable, which means the file could not be fetched at all."
+  },
+
+  "docPreviewDownloaded": "Saved to this phone",
+
+  "@docPreviewDownloaded": {
+    "description": "DOC-3 / NFR-OFF-04 — the download control once it has run. The copy is app-private and readable with no connection; `delDownloadedAt` says the same thing with a date on the delivery screen."
+  },
+
+  "docPreviewDownloading": "Saving…",
+
+  "@docPreviewDownloading": {
+    "description": "DOC-3 / FR-DEL-03 — the download control while it runs. Says saving, not downloading, because the file is being kept on this phone rather than sent anywhere."
+  },
+
+  "docPreviewPasswordBody": "Your document is locked. Use this password when your phone asks for one.",
+
+  "@docPreviewPasswordBody": {
+    "description": "DOC-3 — says what the password is for, in the words of the prompt the user is about to meet."
+  },
+
+  "docPreviewPasswordCopied": "Copied. Paste it when your phone asks for a password.",
+
+  "@docPreviewPasswordCopied": {
+    "description": "DOC-3 / SF-08 — confirms the copy and names the next step, rather than a bare 'Copied'."
+  },
+
+  "docPreviewPasswordCopy": "Copy password",
+
+  "@docPreviewPasswordCopy": {
+    "description": "DOC-3 / FR-DEL-04 — the copy control on the password panel."
+  },
+
+  "docPreviewPasswordHeading": "Document password",
+
+  "@docPreviewPasswordHeading": {
+    "description": "DOC-3 / FR-DEL-02 — the sealed PDF is locked by DocOnChain and the system viewer asks for this. It was only ever visible in the notary's web registry, which a client cannot reach."
+  },
+
+  "apptCancelDone": "Your appointment is cancelled.",
+
+  "@apptCancelDone": {
+    "description": "NPR-2 — announced after the action, because a screen changing is not the same as being told what happened."
+  },
+
+  "apptEntryAcknowledgementFirst": "Your notary will ask you to confirm a statement before you can sign.",
+
+  "@apptEntryAcknowledgementFirst": {
+    "description": "NPR-3 — the IEN sign URL is withheld until the acknowledgement is recorded. Says why there is no link rather than reporting a failure."
+  },
+
+  "apptEntryChildMissing": "We're still working out which session is yours. Pull to refresh and try again.",
+
+  "@apptEntryChildMissing": {
+    "description": "NPR-3 — a split multi-signer REN whose parent is a billing shell with no resolved child meeting. Joining the parent would join a record, not a room."
+  },
+
+  "apptEntryCouldNotOpen": "We couldn't open your signing page. Please try again.",
+
+  "@apptEntryCouldNotOpen": {
+    "description": "NPR-3 — the IEN link resolved but the phone refused to open it."
+  },
+
+  "apptEntryNoDocument": "There's no document booked for this session yet. Your notary will add it.",
+
+  "@apptEntryNoDocument": {
+    "description": "NPR-3 — in-person signing needs the booked document; an appointment carrying none is a session with nothing to sign rather than an error."
+  },
+
+  "apptEntryOpening": "Opening your signing page…",
+
+  "@apptEntryOpening": {
+    "description": "NPR-3 / SF-30 — a busy control announces what it is doing while the IEN link is resolved."
+  },
+
+  "apptEntryUnknown": "We can't tell how this session runs yet. Pull to refresh and try again.",
+
+  "@apptEntryUnknown": {
+    "description": "NPR-3 — the server sent no sessionMode, so neither the video lobby nor in-person signing may be opened. Honest refusal rather than a guess that lands the client in a room that was never created."
+  },
+
+  "ctcAccessLocked": "You can open and download this document once your notary grants your certified true copy.",
+
+  "@ctcAccessLocked": {
+    "description": "WN-247 / SF-08 — why Open and Download are not on screen, and what makes them appear. The card below names which step the request is on."
+  },
+
+  "ctcFormSignatureMissing": "Draw your signature, then choose \"Use this signature\".",
+
+  "@ctcFormSignatureMissing": {
+    "description": "WN-246 / SF-08 — why the send control is unavailable, naming the next thing to do."
+  },
+
+  "ctcPaidConfirmation": "Payment received. Your notary has been told.",
+
+  "@ctcPaidConfirmation": {
+    "description": "WN-246 — announced after the debit succeeds, because paid is not granted and the screen otherwise looks unchanged."
+  },
+
+  "ctcRequestSent": "Request sent to {enp}.",
+
+  "@ctcRequestSent": {
+    "description": "WN-246 — confirmation after the form is submitted. Names the person it went to, because it goes to a notary rather than into a queue.",
+    "placeholders": {
+      "enp": {
+        "type": "String",
+        "example": "Atty. Reyes"
+      }
+    }
+  },
+
+  "docUploadLimitPaid": "Your upload limit is now {limit}. It applies to the request you send next.",
+
+  "@docUploadLimitPaid": {
+    "description": "NPR-1 — after a succeeded wallet debit. Says when it takes effect, because the payment is consumed on create rather than immediately.",
+    "placeholders": {
+      "limit": {
+        "type": "String",
+        "example": "25.0 MB"
+      }
+    }
+  },
+
+  "docWithdrawFailed": "We couldn't withdraw that just now. Please try again.",
+
+  "@docWithdrawFailed": {
+    "description": "QA-DOC-2 F4 — the cancel endpoint refuses a request that has moved past open, pending or quote_sent, and the connection can fail like any other. Saying so beats a control that appears to have done nothing."
+  },
+
+  "notMessageFrom": "New message from {peer}",
+
+  "@notMessageFrom": {
+    "description": "WN-259 — a single unread message, naming who wrote it. Web's own wording; the card used to say 'the Q-Legal team' whoever had actually written, which filed a notary's message as customer support.",
+    "placeholders": {
+      "peer": {
+        "type": "String",
+        "example": "Atty. Reyes"
+      }
+    }
+  },
+
+  "notMessageFromUnknown": "New message",
+
+  "@notMessageFromUnknown": {
+    "description": "WN-259 — the fallback when the server named no participant. Says less rather than attributing the message to someone who may not have sent it."
+  },
+
+  "notMessagesFrom": "{count} unread messages from {peer}",
+
+  "@notMessagesFrom": {
+    "description": "WN-259 — several unread messages in one conversation, as web counts them. One card per conversation, never one per message.",
+    "placeholders": {
+      "count": {
+        "type": "num",
+        "format": "compact"
+      },
+      "peer": {
+        "type": "String",
+        "example": "Atty. Reyes"
+      }
+    }
+  },
+
+  "reqOffersChooseFailed": "We could not choose that notary. Their offer may have just been withdrawn — pull to refresh and try again.",
+
+  "@reqOffersChooseFailed": {
+    "description": "A select-offer that the server refused. Names the likeliest cause, which is a race the user cannot see, and gives the one action that resolves it."
+  },
+
+  "reqQuoteCashAccepted": "Booked. Pay your notary in person at the session.",
+
+  "@reqQuoteCashAccepted": {
+    "description": "NPR-2 — confirmation after a cash acceptance. Matches web's wording so the two clients describe one outcome the same way."
+  },
+
+  "setConsentWithdraw": "Withdraw",
+
+  "@setConsentWithdraw": {
+    "description": "BEN-3 — the per-consent withdraw button, and the confirm label in the dialog it opens. Replaces the old top-level 'Withdraw an agreement' right, which withdrew nothing because it never named a real consent."
+  },
+
+  "setConsentWithdrawConfirmTitle": "Withdraw {purpose}?",
+
+  "@setConsentWithdrawConfirmTitle": {
+    "description": "BEN-3 / SF-24 — names the specific agreement being withdrawn, not a generic 'this agreement'. {purpose} is the consent's own purpose text, already shown as the card's heading.",
+    "placeholders": {
+      "purpose": {
+        "type": "String",
+        "example": "Marketing communications"
+      }
+    }
+  },
+
+  "setConsentWithdrawConsequence": "We'll stop relying on this agreement right away. If we need it again later, we'll ask you to agree once more.",
+
+  "@setConsentWithdrawConsequence": {
+    "description": "BEN-3 / FR-SET-04 / SF-24 — the plain consequence for the per-consent withdraw confirmation. Not destructive: the request is reported back before it takes effect, same as the other non-erasure rights."
+  },
+
+  "voidRequestSent": "Void request sent to your notary.",
+
+  "@voidRequestSent": {
+    "description": "WN-246 — announced after submission, because the row's own wording changes only on the next refresh."
+  },
+
+  "docListOpenProfile": "Your profile",
+
+  "@docListOpenProfile": {
+    "description": "Annex A-2 screen 10 — spoken label for the avatar in the header, which shows the user's initials. The initials are not readable as words, so the control needs a name of its own (SF-30)."
+  },
+
+  "docCameraDeniedTitle": "The camera is switched off for this app",
+
+  "@docCameraDeniedTitle": {
+    "description": "DOC-1 / QA-DOC-1 AC5 — the camera permission was refused, so photographing pages cannot start. Names the cause; the route used to report this into a ScaffoldMessenger with no Scaffold on the page, so the user saw nothing at all. Says \"this app\" rather than a product name on purpose: CFBundleDisplayName is still the scaffolded \"Mobile\", so iOS Settings lists it under a name no copy in the app uses, and sending the user to look for \"QLegal\" would send them looking for something that is not there."
+  },
+
+  "docCameraDeniedBody": "Turn the camera on in Settings to photograph your pages. You can also choose a file already on this phone, or from Google Drive or iCloud.",
+
+  "@docCameraDeniedBody": {
+    "description": "DOC-1 / QA-DOC-1 AC5 — the recovery. Names the one-tap route to Settings and the two routes that need no camera, so the state is never a dead end (SF-26)."
+  },
+
+  "docCameraOpenSettings": "Open Settings",
+
+  "@docCameraOpenSettings": {
+    "description": "DOC-1 / QA-DOC-1 AC5 — opens the OS settings page for the app. Its own key rather than reusing onbCameraOpenSettings: the onboarding copy belongs to identity verification and must stay free to change without moving this one."
+  },
+
+  "docUploadLimitUpgradeTitle": "Need more room?",
+
+  "@docUploadLimitUpgradeTitle": {
+    "description": "NPR-1 — heading for the paid aggregate upload-limit upgrade. Asks rather than announces: declining is a normal answer."
+  },
+
+  "docUploadLimitUpgradeOption": "Raise the limit to {limit} — {price}",
+
+  "@docUploadLimitUpgradeOption": {
+    "description": "NPR-1 — one server-offered tier. Both numbers come from GET upload-limit/payment-status; neither is computed here.",
+    "placeholders": {
+      "limit": {
+        "type": "String",
+        "example": "25.0 MB"
+      },
+      "price": {
+        "type": "String",
+        "example": "PHP 50"
+      }
+    }
+  },
+
+  "docUploadLimitInsufficientBalance": "Your wallet has {balance}. Top it up to buy this, or send fewer files for now.",
+
+  "@docUploadLimitInsufficientBalance": {
+    "description": "NPR-1 — shown instead of a pay control the server would refuse. Names the real balance and both ways forward.",
+    "placeholders": {
+      "balance": {
+        "type": "String",
+        "example": "PHP 20"
+      }
+    }
+  },
+
+  "docRejectAggregateTooLarge": "These files come to {total} together, and a request can carry {limit}.",
+
+  "@docRejectAggregateTooLarge": {
+    "description": "NPR-1 — the create route caps a request's documents in aggregate, not per file. States both numbers because the remedy depends on the gap: drop a file, or buy a larger tier.",
+    "placeholders": {
+      "total": {
+        "type": "String",
+        "example": "22.4 MB"
+      },
+      "limit": {
+        "type": "String",
+        "example": "15.0 MB"
+      }
+    }
+  },
+
+  "ctcFormDocument": "Document: {title}",
+
+  "@ctcFormDocument": {
+    "description": "WN-246 — which document is being asked about, restated on the form so it cannot be mistaken.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Deed of Sale"
+      }
+    }
+  },
+
+  "verifyReferenceHelper": "The reference printed on your notarized document.",
+
+  "@verifyReferenceHelper": {
+    "description": "WN-246 — where to find the code, said before it is asked for."
+  },
+
+  "verifyReferenceLabel": "Verification reference",
+
+  "@verifyReferenceLabel": {
+    "description": "WN-246 — the DocOnChain code POST /verify/document takes. Typed, because the document screen holds no code of its own."
+  },
+
+  "verifyReferenceMissing": "Enter the reference from your document.",
+
+  "@verifyReferenceMissing": {
+    "description": "WN-246 / SF-08 — why the check control is unavailable."
+  },
+
+  "verifyScanAction": "Scan the QR code",
+
+  "@verifyScanAction": {
+    "description": "WN-254 — opens the camera on the verification screen. The QR on the sealed PDF is the intended way to verify; typing the code is the fallback beneath it."
+  },
+
+  "verifyScanInstruction": "Point your camera at the QR code on the notarized document.",
+
+  "@verifyScanInstruction": {
+    "description": "WN-254 — what to do, said before the camera opens rather than left to be worked out."
+  },
+
+  "verifyScanNoCamera": "We can't open the camera. Type the reference instead.",
+
+  "@verifyScanNoCamera": {
+    "description": "WN-254 / SF-08 — the camera was refused or is unavailable, and the alternative is named in the same breath."
+  },
+
+  "verifyScanTitle": "Scan the document's QR code",
+
+  "@verifyScanTitle": {
+    "description": "WN-254 — the scanner screen's heading."
+  },
+
+  "verifyScanTypeInstead": "Type the reference instead",
+
+  "@verifyScanTypeInstead": {
+    "description": "WN-254 / SF-14 / SF-30 — the non-visual alternative to a camera. A scan cannot be performed by someone who cannot aim a phone, and the typed field is the equivalent path rather than a lesser one."
+  },
+
+  "verifyScanUnreadable": "That QR code isn't a QLegal document. Try the reference printed beside it.",
+
+  "@verifyScanUnreadable": {
+    "description": "WN-254 — a QR that carries no document code. Deliberately not phrased as a failed verification: the document may be perfectly good and the wrong square was scanned."
+  },
+
+  "voidReasonHelper": "Your notary reads this.",
+
+  "@voidReasonHelper": {
+    "description": "WN-246 — who sees the reason, said before it is written."
+  },
+
+  "voidReasonLabel": "Why should this entry be voided?",
+
+  "@voidReasonLabel": {
+    "description": "WN-246 — the reason the contract bounds at 1 to 2000 characters."
+  },
+
+  "voidReasonMissing": "Please say why this entry should be voided.",
+
+  "@voidReasonMissing": {
+    "description": "WN-246 — an empty or over-long reason, refused in the app rather than by the server."
+  },
+
+  "voidRequestBody": "Your notary reads your reason and decides. The document itself is not deleted.",
+
+  "@voidRequestBody": {
+    "description": "WN-246 — what a void request does and does not do. A client who expects the file to disappear is owed this before they ask."
+  },
+
+  "voidRequestTitle": "Ask your notary to void this entry?",
+
+  "@voidRequestTitle": {
+    "description": "WN-246 — the reason form's heading. A question, because the notary decides."
+  },
+
+  "voidSubmitAction": "Send void request",
+
+  "@voidSubmitAction": {
+    "description": "WN-246 / SF-24 — the control names the action it performs."
+  },
+
+  "voidSubmitting": "Sending…",
+
+  "@voidSubmitting": {
+    "description": "WN-246 — the void request is in flight."
+  },
+
+  "apptCancelConfirm": "Cancel the appointment",
+
+  "@apptCancelConfirm": {
+    "description": "NPR-2 / SF-24 — the destructive confirmation, named for what it does rather than 'Yes'."
+  },
+
+  "apptCancelCredit": "{amount} you have already paid becomes wallet credit, not a refund to your card.",
+
+  "@apptCancelCredit": {
+    "description": "NPR-2 — creditToTokenPhp. Names what the money becomes, because 'refunded' would be the wrong word and the wrong expectation.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "PHP 500"
+      }
+    }
+  },
+
+  "apptCancelFeeDeferred": "A {amount} cancellation fee will be added to your next paid quote. It is not charged today.",
+
+  "@apptCancelFeeDeferred": {
+    "description": "NPR-2 — deferFeeToNextQuotePhp. Says WHEN, which is the part a client plans around; 'you will be charged' would be wrong about the timing.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "PHP 75"
+      }
+    }
+  },
+
+  "apptCancelFree": "Cancelling this one costs you nothing.",
+
+  "@apptCancelFree": {
+    "description": "NPR-2 — isFirstFreeCancellation, or a preview with no fee at all. Stated plainly so a free cancellation does not read as a risky one."
+  },
+
+  "apptCancelKeep": "Keep it",
+
+  "@apptCancelKeep": {
+    "description": "NPR-2 / SF-24 — the safe option, offered first."
+  },
+
+  "apptCancelPreviewFailed": "We couldn't check what cancelling would cost. Please try again.",
+
+  "@apptCancelPreviewFailed": {
+    "description": "NPR-2 / SF-24 — a preview that fails to load blocks the action rather than letting someone cancel without seeing the consequence."
+  },
+
+  "apptCancelReasonPrompt": "Why are you cancelling?",
+
+  "@apptCancelReasonPrompt": {
+    "description": "NPR-2 — the required reason. CancelAppointmentSchema needs `reason`; `reasonCode` carries the preset for analytics."
+  },
+
+  "apptCancelTitle": "Cancel this appointment?",
+
+  "@apptCancelTitle": {
+    "description": "NPR-2 / SF-24 — the booked-appointment cancellation. Asks, because the consequence is shown before the answer is taken."
+  },
+
+  "ctcFieldActDate": "Date of the notarial act",
+
+  "@ctcFieldActDate": {
+    "description": "WN-246 — notarialActDate. Free text, because the client may only know it as it is written on the document."
+  },
+
+  "ctcFieldAddress": "Your address",
+
+  "@ctcFieldAddress": {
+    "description": "WN-246 — requesterAddress on the contract. Goes on the notarial record."
+  },
+
+  "ctcFieldAddressHelper": "This goes on the record of your request.",
+
+  "@ctcFieldAddressHelper": {
+    "description": "WN-246 — why the address is asked for, said before it is typed."
+  },
+
+  "ctcFieldCourtOrder": "I am law enforcement and a court order is attached",
+
+  "@ctcFieldCourtOrder": {
+    "description": "WN-246 — lawEnforcementCourtOrderAttached. Stated in the first person because it is the requester's own declaration."
+  },
+
+  "ctcFieldCourtOrderNotes": "Describe the court order",
+
+  "@ctcFieldCourtOrderNotes": {
+    "description": "WN-246 — lawEnforcementNotes. Required by the contract's own refine once the box is ticked."
+  },
+
+  "ctcFieldDocumentType": "Type of notarial document",
+
+  "@ctcFieldDocumentType": {
+    "description": "WN-246 — documentType on the compliance form."
+  },
+
+  "ctcFieldEntry": "Entry requested",
+
+  "@ctcFieldEntry": {
+    "description": "WN-246 — entryRequested. Locked to the server's hint where there is one."
+  },
+
+  "ctcFieldEntryHint": "Book 6 / Entry 103",
+
+  "@ctcFieldEntryHint": {
+    "description": "WN-246 — an example entry label, shown only where the server named none."
+  },
+
+  "ctcFieldEntryLocked": "Taken from the registry entry for this document.",
+
+  "@ctcFieldEntryLocked": {
+    "description": "WN-246 / SF-08 — why the field cannot be edited: a client must not name an entry other than the one they opened."
+  },
+
+  "ctcFieldIdentityCheck": "How your identity was checked",
+
+  "@ctcFieldIdentityCheck": {
+    "description": "WN-246 — requestingPartyIdentityCheck. Prefilled with the app's own check and editable."
+  },
+
+  "ctcFieldPayment": "How you will pay",
+
+  "@ctcFieldPayment": {
+    "description": "WN-246 — paymentMethod on the compliance form. The fee itself is quoted later, by the notary."
+  },
+
+  "ctcFieldPrincipals": "Name of principals",
+
+  "@ctcFieldPrincipals": {
+    "description": "WN-246 — principalNames on the compliance form."
+  },
+
+  "ctcFieldPurpose": "Purpose of the request",
+
+  "@ctcFieldPurpose": {
+    "description": "WN-246 — purposeOfRequest. The lawful purpose the rule requires."
+  },
+
+  "ctcFieldRequester": "Requesting party",
+
+  "@ctcFieldRequester": {
+    "description": "WN-246 — who is asking. Prefilled from the signed-in account."
+  },
+
+  "ctcFieldWitnesses": "Name of witnesses (if any)",
+
+  "@ctcFieldWitnesses": {
+    "description": "WN-246 — witnessNames. Optional on the contract, and left blank rather than sent empty."
+  },
+
+  "ctcFormAddressMissing": "Please give your address.",
+
+  "@ctcFormAddressMissing": {
+    "description": "WN-246 / FR-GEN-05 — refused in the app, in words the person reading the form can act on."
+  },
+
+  "ctcFormCourtOrderMissing": "Please describe the court order you attached.",
+
+  "@ctcFormCourtOrderMissing": {
+    "description": "WN-246 — the contract's one cross-field rule, named as the field a person can find."
+  },
+
+  "ctcFormEntry": "Registry entry: {entry}",
+
+  "@ctcFormEntry": {
+    "description": "WN-246 — the notarial book entry the request names, from the server's own registryEntryHint.",
+    "placeholders": {
+      "entry": {
+        "type": "String",
+        "example": "Book 6 / Entry 103"
+      }
+    }
+  },
+
+  "ctcFormIncomplete": "Please answer every question above.",
+
+  "@ctcFormIncomplete": {
+    "description": "WN-246 — a blank required answer. Caught here so the server's field names never reach the user."
+  },
+
+  "ctcFormIntro": "{enp} reviews this request. Answer every question below, then sign as the requesting party.",
+
+  "@ctcFormIntro": {
+    "description": "WN-246 — what the form is and who reads it.",
+    "placeholders": {
+      "enp": {
+        "type": "String",
+        "example": "Atty. Reyes"
+      }
+    }
+  },
+
+  "ctcFormSubmit": "Send request",
+
+  "@ctcFormSubmit": {
+    "description": "WN-246 — submits the compliance form and the signature together."
+  },
+
+  "ctcFormSubmitting": "Sending…",
+
+  "@ctcFormSubmitting": {
+    "description": "WN-246 — the request is in flight."
+  },
+
+  "ctcFormTitle": "Request certified true copy",
+
+  "@ctcFormTitle": {
+    "description": "WN-246 — the ENB compliance form screen's heading."
+  },
+
+  "ctcPayAction": "Pay from wallet",
+
+  "@ctcPayAction": {
+    "description": "WN-246 — settles the quoted fee. Offered only when the wallet covers it; see ctcStageInsufficientBalance."
+  },
+
+  "ctcPaying": "Paying…",
+
+  "@ctcPaying": {
+    "description": "WN-246 — the wallet debit is in flight. SF-30: a busy control says what it is doing."
+  },
+
+  "ctcPaymentCash": "Cash",
+
+  "@ctcPaymentCash": {
+    "description": "WN-246 — CtcPaymentMethodEnum cash. Settled with the notary directly."
+  },
+
+  "ctcPaymentCashDetail": "You settle the fee with your notary.",
+
+  "@ctcPaymentCashDetail": {
+    "description": "WN-246 — what choosing cash means, said before it is chosen."
+  },
+
+  "ctcPaymentOnline": "Online",
+
+  "@ctcPaymentOnline": {
+    "description": "WN-246 — CtcPaymentMethodEnum online. Paid from the QLegal wallet once the notary sends a quote."
+  },
+
+  "ctcPaymentOnlineDetail": "Pay from your wallet once your notary sends the fee.",
+
+  "@ctcPaymentOnlineDetail": {
+    "description": "WN-246 — what choosing online means. The fee is the notary's to set; nothing is owed yet."
+  },
+
+  "ctcRefreshing": "Checking…",
+
+  "@ctcRefreshing": {
+    "description": "WN-249 / SF-30 — the certified-copy state is being re-read from the server. A busy control says what it is doing."
+  },
+
+  "ctcRefusalReason": "Your notary's reason: {reason}",
+
+  "@ctcRefusalReason": {
+    "description": "WN-246 — the ENP's own words, verbatim rather than paraphrased.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "The entry is under review"
+      }
+    }
+  },
+
+  "ctcRequestAction": "Request certified true copy",
+
+  "@ctcRequestAction": {
+    "description": "WN-246 — opens the ENB compliance form. Offered only where the server permits a request."
+  },
+
+  "ctcRequestAgainAction": "Submit a new request",
+
+  "@ctcRequestAgainAction": {
+    "description": "WN-246 — after a refusal. A refusal with a fixable reason otherwise leaves the client with no way back."
+  },
+
+  "ctcSectionHeading": "Certified true copy",
+
+  "@ctcSectionHeading": {
+    "description": "WN-246 — the post-notarization section on DOC-3's document screen. The same lifecycle web's Signed page offers."
+  },
+
+  "ctcSignTapAlternative": "If drawing is hard, tap here to get help.",
+
+  "@ctcSignTapAlternative": {
+    "description": "WN-246 / SF-14 / SF-35 — the signature pad's tap alternative on the certified-copy form. Not the session's copy: there is no notary on a call here to ask, so it goes to support."
+  },
+
+  "ctcSignatureHeading": "Sign as the requesting party",
+
+  "@ctcSignatureHeading": {
+    "description": "WN-246 — the signature step of the form. The mark is filed with the request."
+  },
+
+  "ctcStageCheckingBalance": "Your certified copy costs {amount}. Checking your wallet…",
+
+  "@ctcStageCheckingBalance": {
+    "description": "WN-253 — a quote has arrived and the wallet balance has not. Distinct from insufficient balance, which is a figure we actually have; saying 'your wallet has' with a blank is how the quote state used to render.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "PHP 250"
+      }
+    }
+  },
+
+  "msgEmptyBody": "When your notary or the QLegal team writes to you, the conversation appears here.",
+
+  "@msgEmptyBody": {
+    "description": "WN-260 — what would put something on this screen, said plainly so an empty list does not read as a fault."
+  },
+
+  "msgEmptyTitle": "No messages yet",
+
+  "@msgEmptyTitle": {
+    "description": "WN-260 — nobody has written and the user has started nothing. A real state, not an error."
+  },
+
+  "msgNoPreview": "No messages yet",
+
+  "@msgNoPreview": {
+    "description": "WN-260 — a conversation that exists with nothing said in it. Distinct from a preview the server withheld."
+  },
+
+  "msgTitle": "Messages",
+
+  "@msgTitle": {
+    "description": "WN-260 — the Messages screen, mobile's equivalent of web's /messages page. Reached from a notification and from Help."
+  },
+
+  "msgUnreadBadge": "{count, plural, =1{1 unread} other{{count} unread}}",
+
+  "@msgUnreadBadge": {
+    "description": "WN-260 — how many messages in one conversation are unread. Announced in words, never as a bare dot (SF-07).",
+    "placeholders": {
+      "count": {
+        "type": "num",
+        "format": "compact"
+      }
+    }
+  },
+
+  "reqOffersChoose": "Choose this notary",
+
+  "@reqOffersChoose": {
+    "description": "The per-offer action. Names the consequence — a notary is assigned — rather than \"Select\", because this is the tap that ends the bidding."
+  },
+
+  "reqOffersChoosing": "Assigning your notary…",
+
+  "@reqOffersChoosing": {
+    "description": "The disabled reason on every other card while one selection is in flight, so SF-08 is satisfied and a second tap cannot start a second assignment."
+  },
+
+  "reqOffersClosesAt": "Offers close {date}.",
+
+  "@reqOffersClosesAt": {
+    "description": "The pool's own deadline, shown because an unchosen pool stops growing when it passes. Omitted where the server sent no window rather than guessing one.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+
+  "reqOffersDuration": "{minutes} min",
+
+  "@reqOffersDuration": {
+    "description": "How long this notary expects the session to take, beside their proposed time.",
+    "placeholders": {
+      "minutes": {
+        "type": "num"
+      }
+    }
+  },
+
+  "reqOffersEmptyBody": "Nobody has a standing offer on this request. We will tell you as soon as one arrives.",
+
+  "@reqOffersEmptyBody": {
+    "description": "Says the request is still working, so the user does not withdraw it thinking it died."
+  },
+
+  "reqOffersEmptyTitle": "No offers right now",
+
+  "@reqOffersEmptyTitle": {
+    "description": "Every offer was withdrawn, or the last one was taken while this screen was open. Not an error — the request is still live and notaries can still bid."
+  },
+
+  "reqOffersSubtitle": "{count, plural, =1{1 notary has quoted your request.} other{{count} notaries have quoted your request.}}",
+
+  "@reqOffersSubtitle": {
+    "description": "Sits under the offers screen's title and names the size of the choice. Separate from docStatusOffersReadyCount because that one labels a row in a list of documents and this one is a sentence about the request already open.",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+
+  "reqOffersTimeToBeConfirmed": "This notary will confirm the time with you.",
+
+  "@reqOffersTimeToBeConfirmed": {
+    "description": "Shown for an offer that proposed no times. **Not an omission the user has to notice**: a card that simply had no time line would read as an oversight beside one that has three."
+  },
+
+  "reqOffersTitle": "Choose your notary",
+
+  "@reqOffersTitle": {
+    "description": "The open-pool offers screen. **An instruction, not a state**, for the same reason docStatusSessionLive is: the whole screen exists because nothing moves until the user picks one."
+  },
+
+  "verifyOpenAction": "Verify",
+
+  "@verifyOpenAction": {
+    "description": "WN-246 — opens the registry check from the document screen, the same control web puts beside a signed document."
+  },
+
+  "voidEnpReason": "Your notary's reason: {reason}",
+
+  "@voidEnpReason": {
+    "description": "WN-246 — the ENP's recorded reason once the entry is void.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "Superseded by a corrected deed"
+      }
+    }
+  },
+
+  "voidRequestAction": "Void request",
+
+  "@voidRequestAction": {
+    "description": "WN-246 — opens the reason form. The same control web puts on the Signed row."
+  },
+
+  "voidSectionHeading": "Void this entry",
+
+  "@voidSectionHeading": {
+    "description": "WN-246 — the void half of the post-notarization section. Offered only where a registry entry exists to void."
+  },
+
+  "voidYourReason": "Your reason: {reason}",
+
+  "@voidYourReason": {
+    "description": "WN-246 — the client's own reason, echoed back so a pending request shows what was asked.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "The parties withdrew"
+      }
+    }
+  },
+
+  "vidLobbyGoToDocuments": "Go to Documents",
+
+  "@vidLobbyGoToDocuments": {
+    "description": "session end fix — the ended lobby's forward action for a document that is not yet sealed. Names the destination in the same words as navDocuments, since it is the same tab."
+  },
+
+  "vidLobbyEndedTitle": "This session has ended",
+
+  "@vidLobbyEndedTitle": {
+    "description": "session end fix — an appointment opened from the list after the notary already ended it. Distinct from vidLobbyGateBlockedTitle (\"We can't let you into this session\"), which reads as a fault; nothing here is wrong, the session is simply over."
+  },
+
+  "vidLobbyEndedBody": "Your notary already finished this session. If your document is still being prepared, you'll find it in Documents once it's ready.",
+
+  "@vidLobbyEndedBody": {
+    "description": "session end fix — states the fact plainly and names the one place a status update will show up, so the screen is a destination rather than a dead end."
+  }
 }

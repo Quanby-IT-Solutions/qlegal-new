@@ -148,6 +148,53 @@ void main() {
       await expectLater(dio.get<Object?>('/anything'), throwsA(isA<Object>()));
       expect(n.isPending, isFalse);
     });
+
+    // `QA-AUTH-2` F2 — the two envelopes the app actually receives. Better Auth answers
+    // flat (`{"code":"…"}`, the shape the tests above use); every Nest route answers
+    // `{success, error: {code, message, details}}`, with the reason code the filter keeps
+    // in production at `error.details.code`. The flat shape was the only one read, so no
+    // Nest 403 could ever raise a challenge.
+    test('the Nest envelope with a reason code raises the challenge', () async {
+      final MfaChallengeNotifier n = MfaChallengeNotifier();
+      final _Adapter a = _Adapter(
+        status: 403,
+        body:
+            '{"success":false,"error":{"code":"ForbiddenException",'
+            '"message":"MFA required","details":{"code":"MFA_REQUIRED"}}}',
+      );
+      final Dio dio = shellLike(a)
+        ..interceptors.add(
+          MfaChallengeInterceptor(notifier: n, currentLocation: () => '/home'),
+        );
+      await expectLater(dio.get<Object?>('/anything'), throwsA(isA<Object>()));
+      expect(n.returnTo, '/home');
+    });
+
+    test(
+      'a Nest 403 carrying only its class name is an ordinary refusal',
+      () async {
+        final MfaChallengeNotifier n = MfaChallengeNotifier();
+        final _Adapter a = _Adapter(
+          status: 403,
+          body:
+              '{"success":false,"error":{"code":"ForbiddenException",'
+              '"message":"You may not open this document"}}',
+        );
+        final Dio dio = shellLike(a)
+          ..interceptors.add(
+            MfaChallengeInterceptor(
+              notifier: n,
+              currentLocation: () => '/home',
+            ),
+          );
+        await expectLater(
+          dio.get<Object?>('/anything'),
+          throwsA(isA<Object>()),
+        );
+        // A real permission error keeps its meaning; the class name is not a reason.
+        expect(n.isPending, isFalse);
+      },
+    );
   });
 
   // ───────────────────────────────────────────────────────────────────────────────────

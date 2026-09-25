@@ -19,6 +19,7 @@ import 'package:mobile/features/home/presentation/screens/home_dashboard.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_screen.dart';
+import 'package:mobile/features/help/presentation/screens/messages_screen.dart';
 
 import 'notario_screen_entry.dart';
 import 'notario_shell_fixture.dart';
@@ -85,14 +86,34 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
     '23-notifications-centre-final.png',
     (_) => _tabRoot(AppRoutes.notifications, _notifications()),
   ),
+  // `WN-260` — web's `/messages?conversation=<id>`, at the same address here.
+  _entry(
+    'messages',
+    '24-messages-final.png',
+    (_) => MessagesScreen(
+      conversations: <SupportConversation>[
+        SupportConversation(
+          id: 'conversation-1',
+          unreadCount: 2,
+          lastMessageAt: DateTime.utc(2026, 9, 1, 6),
+          lastMessagePreview: 'Your document is ready for signing.',
+          participantNames: const <String>['Atty. Maria Santos'],
+          participantIds: const <String>['enp-1'],
+        ),
+      ],
+      selfId: 'client-1',
+      onOpen: _ignoreConversation,
+      onBack: _noop,
+    ),
+  ),
   _entry(
     'help',
-    '24-help-centre-final.png',
+    '25-help-centre-final.png',
     (_) => _tabRoot(AppRoutes.help, _help()),
   ),
   _entry(
     'help',
-    '25-help-topic-final.png',
+    '26-help-topic-final.png',
     (_) => HelpTopicScreen(
       title: 'Proving who you are',
       body:
@@ -106,7 +127,7 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
   ),
   _entry(
     'help',
-    '26-help-support-chat-final.png',
+    '27-help-support-chat-final.png',
     (_) => SupportChatScreen(
       messages: <DirectMessage>[
         DirectMessage(
@@ -131,7 +152,7 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
   ),
   _entry(
     'help',
-    '27-help-support-ticket-final.png',
+    '28-help-support-ticket-final.png',
     (_) => SupportTicketScreen(
       draft: const SupportTicketDraft(),
       onChanged: _ignoreTicket,
@@ -239,6 +260,7 @@ Widget _help() => HelpScreen(
 
 void _noop() {}
 void _ignoreString(String _) {}
+void _ignoreConversation(SupportConversation _) {}
 void _ignoreDocument(DocumentSummary _) {}
 void _ignoreHomeDocument(HomeDocument _) {}
 void _ignoreNotification(AppNotification _) {}

@@ -81,7 +81,7 @@ void main() {
     },
   );
 
-  testWidgets('frame 53 ignores an inherited 80dp primary scroll offset', (
+  testWidgets('the notifications frame ignores an inherited 80dp primary scroll offset', (
     WidgetTester tester,
   ) async {
     await _withTargetPlatform(TargetPlatform.android, () async {
@@ -96,12 +96,12 @@ void main() {
       );
       final NotarioScreenEntry frame53 = screens.singleWhere(
         (NotarioScreenEntry screen) =>
-            screen.fileName == '53-settings-notifications-final.png',
+            screen.fileName.endsWith('-settings-notifications-final.png'),
       );
       final File baseline = await captureNotarioScreenPackEntry(
         tester,
         runId: output.runId,
-        name: '53-settings-notifications-baseline.png',
+        name: 'settings-notifications-baseline.png',
         outputDirectory: output.directory,
         builder: frame53.builder,
       );
@@ -189,11 +189,14 @@ void main() {
       expectedNames: names,
     );
     await validate();
+    // The notifications frame, found by its slug rather than its number: inserting a
+    // screen earlier in the manifest renumbers everything after it.
+    final String notificationsFrame = names.singleWhere(
+      (String name) => name.endsWith('-settings-notifications-final.png'),
+    );
     await validatePngContainsDarkInk(
       tester,
-      file: File(
-        '${output.directory.path}/53-settings-notifications-final.png',
-      ),
+      file: File('${output.directory.path}/$notificationsFrame'),
       physicalRegion: const Rect.fromLTRB(70, 98, 110, 116),
     );
 

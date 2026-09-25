@@ -18,6 +18,8 @@ class SupportChatScreen extends StatefulWidget {
     required this.onBack,
     this.isSending = false,
     this.hasFailed = false,
+    this.peerName,
+    this.onOpenLink,
   });
 
   final List<DirectMessage> messages;
@@ -31,6 +33,14 @@ class SupportChatScreen extends StatefulWidget {
   final VoidCallback onBack;
   final bool isSending;
   final bool hasFailed;
+
+  /// Who is on the other end, when the conversation has a named counterpart rather than
+  /// the support desk. Null draws no name.
+  final String? peerName;
+
+  /// Opens a link found in a message. Answers whether it could be opened, so a link that
+  /// goes nowhere says so instead of appearing to work. Null leaves links as plain text.
+  final Future<bool> Function(Uri link)? onOpenLink;
 
   @override
   State<SupportChatScreen> createState() => _SupportChatScreenState();

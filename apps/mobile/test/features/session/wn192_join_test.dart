@@ -74,7 +74,10 @@ void main() {
       expect(router, contains('appointmentId: handoff?.appointmentId'));
       expect(
         router,
-        contains('({JoinTicket ticket, String appointmentId})'),
+        // The hand-off gained `withCamera` (VID-2 AC3 — joining audio-only), so the
+        // record is three fields now. Still a record the router destructures, which is
+        // the point: the session route cannot mint its own token.
+        contains('({JoinTicket ticket, String appointmentId, bool withCamera})'),
         reason:
             'NotarialSessionRoute cannot mint its own token — that would be a '
             'second door into the room with none of FR-VID-03 in front of it',
@@ -107,7 +110,15 @@ void main() {
             path: AppRoutes.sessionLive,
             builder: (BuildContext _, GoRouterState state) {
               final Object? extra = state.extra;
-              delivered = extra is ({JoinTicket ticket, String appointmentId})
+              // Three fields since VID-2 AC3: `withCamera` rides along so the session
+              // knows whether to publish video when the user joined audio-only.
+              delivered =
+                  extra
+                      is ({
+                        JoinTicket ticket,
+                        String appointmentId,
+                        bool withCamera,
+                      })
                   ? extra.ticket
                   : null;
               return const Scaffold(body: Text('session opened'));
@@ -509,7 +520,9 @@ void main() {
       );
       expect(video, contains("what: 'camera'"));
       expect(video, contains("what: 'microphone'"));
-      expect(video, contains('hasCamera: camera'));
+      // `camera`, still — but behind the audio-only choice (VID-2 AC3): a user who joined
+      // without video reports `true` rather than a permission they were never asked for.
+      expect(video, contains('hasCamera: publishCamera ? camera : true'));
       expect(video, contains('hasMicrophone: microphone'));
       // **The unguarded forms must be absent.** Asserting only that `what: 'microphone'`
       // appears passed while the connect-time publish was unguarded — the setMicrophone

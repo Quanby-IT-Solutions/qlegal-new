@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/core/auth/auth.dart';
+import 'package:mobile/core/auth/sign_out_confirmation.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/invitation/data/invitation_client.dart';
 import 'package:mobile/features/invitation/domain/invitation_resolution.dart';
@@ -117,7 +119,29 @@ class _InvitationRouteState extends ConsumerState<InvitationRoute> {
       // not exist.
       onOpen: () => context.go(AppRoutes.documents),
       onGetHelp: () => context.go(AppRoutes.help),
-      onSwitchAccount: () => context.go(AppRoutes.login),
+      // The mismatch state only exists while signed in (see `InvitationScreen`), so
+      // sending the user to `/login` without signing out first goes nowhere: rule 4 in
+      // `route_decision.dart` never lets a signed-in user linger on a sign-in screen, and
+      // it bounced this one straight back to Home — the router redirect, not the button,
+      // was the bug.
+      //
+      // **Sign out through `confirmAndSignOut`**, the same confirm-and-clear sequence
+      // Settings' "Sign out" runs (SF-24), then record a return path back to *this*
+      // invitation before leaving. **After sign-out, not before**: `SessionController
+      // .signOut` clears any recorded return path on purpose, so marking the location
+      // first would be wiped the instant sign-out finished. `RouteRules.isSignInRoute`
+      // (not the broader `isAuthRoute`) is what lets the user actually land back here
+      // once the invited account signs in, rather than being bounced a second time.
+      onSwitchAccount: () async {
+        final bool signedOut = await confirmAndSignOut(context, ref);
+        if (!signedOut) return;
+        ref
+            .read(sessionControllerProvider)
+            .markLocation(
+              ReturnPath(route: AppRoutes.invitationFor(widget.token)),
+            );
+        if (context.mounted) context.go(AppRoutes.login);
+      },
       onBack: () => context.go(AppRoutes.home),
     ),
   );

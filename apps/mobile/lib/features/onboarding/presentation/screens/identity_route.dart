@@ -14,7 +14,9 @@ import 'package:mobile/core/navigation/step_back.dart';
 import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
 import 'package:mobile/features/onboarding/domain/accepted_id.dart';
+import 'package:mobile/features/onboarding/domain/camera_permission.dart';
 import 'package:mobile/features/onboarding/domain/id_capture.dart';
+import 'package:mobile/features/onboarding/presentation/screens/camera_permission_screens.dart';
 import 'package:mobile/features/onboarding/presentation/screens/id_capture_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/identity_intro_screen.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
@@ -41,6 +43,10 @@ class IdentityIntroRoute extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => IdentityIntroScreen(
     // Annex E open item #6, answered by the approved board. See [approvedAcceptedIds].
     acceptedIds: approvedAcceptedIds(context.l10n),
+    // A Notario addition with no destination yet: the security explainer is drawn in the
+    // approved screen pack but has no route, so this stays the no-op it was on this
+    // branch before the pull rather than inventing a target for it.
+    onLearnMoreAboutSecurity: () {},
     // The recorder is ONB-7's held seam; consent moves the user on locally and the record
     // is written when the transport exists.
     // **Pushed, so the way back is a fact rather than a guess.** `go` replaced the
@@ -92,7 +98,6 @@ class IdentityIntroRoute extends ConsumerWidget {
             : AppRoutes.verifyEmail,
       );
     },
-    onLearnMoreAboutSecurity: () {},
   );
 }
 
@@ -115,6 +120,81 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
   int _attempts = 0;
   IdRejectionReason? _rejection;
   QFailure? _failure;
+
+  /// What the OS says about the camera, or null while we are still asking it.
+  ///
+  /// **The gate SEC-10 requires, and it was missing entirely.** ONB-7 built the
+  /// pre-permission explanation and the denial recovery; nothing mounted either, so the
+  /// first camera dialog a user saw came from inside the KYC provider's own flow, with our
+  /// last words to them two taps earlier. The provider raising the prompt does not satisfy
+  /// a criterion about what *precedes* the prompt.
+  CameraPermissionStatus? _permission;
+
+  /// Whether the server holds KYC provider credentials, or null while we are still asking.
+  ///
+  /// **AC 5's honest state needed a question nobody was asking.** `isAvailable` reads "yes
+  /// unless the server has told us otherwise", and the only thing that could tell it was a
+  /// failed `startAttempt` — so an unconfigured deployment drew a shutter, the user tapped
+  /// it, and the "we can't open the ID check yet" card appeared only after a failure they
+  /// had caused. The criterion asks for that card *when ID capture is reached*.
+  bool? _providerConfigured;
+
+  /// Re-reads the permission when the user comes back from Settings.
+  ///
+  /// Without it, AC 4's "open Settings" is a button that appears to do nothing: the user
+  /// grants the permission, returns, and the recovery screen is still there because it
+  /// never asked again. That exact symptom — a control that cannot reach its destination
+  /// being indistinguishable from a broken one — is the one `route_decision.dart` records
+  /// having produced four times (`WN-082`, `WN-083`, `WN-089`).
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _readPermission);
+    _readPermission();
+    _readProviderAvailability();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _readPermission() async {
+    final CameraPermissionStatus status = await ref
+        .read(cameraPermissionProvider)
+        .status();
+    if (!mounted) return;
+    setState(() => _permission = status);
+  }
+
+  /// Asks the server whether identity verification can run at all (AC 5).
+  ///
+  /// Started from `initState` rather than when permission resolves, so the answer is
+  /// already in by the time the capture screen would be drawn — otherwise granting the
+  /// camera lands on a second spinner for a question that could have been asked in
+  /// parallel. Starts no capture attempt: see `HttpIdCaptureSdk.probeAvailability`.
+  Future<void> _readProviderAvailability() async {
+    final bool configured = await ref
+        .read(idCaptureSdkProvider)
+        .probeAvailability();
+    if (!mounted) return;
+    setState(() => _providerConfigured = configured);
+  }
+
+  /// Raises the **system** dialog, and only ever from the pre-permission screen's own
+  /// action (SEC-10). There is deliberately no other caller.
+  Future<void> _requestPermission() async {
+    final CameraPermissionStatus status = await ref
+        .read(cameraPermissionProvider)
+        .request();
+    if (!mounted) return;
+    // Granted lands on the capture screen with its shutter, not straight into the
+    // provider's flow: the user asked for permission, not for the camera to open.
+    setState(() => _permission = status);
+  }
 
   Future<void> _verify() async {
     if (_busy) return;
@@ -170,7 +250,6 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
 
   @override
   Widget build(BuildContext context) {
-    final IdCaptureSdk sdk = ref.watch(idCaptureSdkProvider);
     final QFailure? failure = _failure;
 
     // HRD-1 / SEC-06: a screenshot here is a photograph of a government ID in the camera
@@ -182,31 +261,85 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
           // read this failure's kind and say "something went wrong on our side", which is
           // untrue and leaves the one person who can fix it — by allowing camera access —
           // with nothing to do.
-          ? _CameraBlocked(
-              onRetry: _verify,
-              onBack: () => stepBack(context, AppRoutes.identityIntro),
+          ? Scaffold(
+              body: SafeArea(
+                child: _CameraBlocked(
+                  onRetry: _verify,
+                  onBack: () => stepBack(context, AppRoutes.identityIntro),
+                ),
+              ),
             )
           : failure != null
           // Both recoveries are supplied because the kind decides which one applies and an
           // offline failure resolves to `alternative`: `QErrorView` asserts SF-26 rather
           // than rendering a dead end, so a missing handler is a crash, not a bad screen.
-          ? QErrorView(
-              failure: failure,
-              onRetry: _verify,
-              alternativeLabel: context.l10n.commonBack,
-              onAlternative: () => stepBack(context, AppRoutes.identityIntro),
+          // **A card is not a page.** `QErrorView` draws no chrome on purpose — it is also
+          // embedded mid-screen, so a `Scaffold` inside it would be wrong there. Returned
+          // bare as a whole route it painted from y=0, putting its heading through the
+          // clock and behind the notch. The page belongs to whoever uses it as one.
+          ? Scaffold(
+              body: SafeArea(
+                child: QErrorView(
+                  failure: failure,
+                  onRetry: _verify,
+                  alternativeLabel: context.l10n.commonBack,
+                  onAlternative: () =>
+                      stepBack(context, AppRoutes.identityIntro),
+                ),
+              ),
             )
-          : IdCaptureScreen(
-              side: IdCaptureSide.front,
-              onCapture: _verify,
-              onBack: () => stepBack(context, AppRoutes.identityIntro),
-              isProviderAvailable: sdk.isAvailable,
-              isCapturing: _busy,
-              rejection: _rejection,
-              attempts: _attempts,
-            ),
+          : _gated(context),
     );
   }
+
+  /// SEC-10's ordering, made structural (AC 3, AC 4).
+  ///
+  /// The capture screen is simply not reachable while the camera is unanswered or refused,
+  /// which is stronger than asking every future caller to remember to check first — the
+  /// same argument `NotificationPermissionPolicy` makes for notifications, where "never on
+  /// first launch" became an enum rather than a rule people follow.
+  Widget _gated(BuildContext context) => switch (_permission) {
+    // Still asking the OS. Brief, and never the capture screen: rendering a shutter for
+    // one frame and replacing it with an explanation is the flicker that teaches people
+    // to tap before reading.
+    null => Scaffold(body: QLoadingView.standard(context)),
+
+    // The explanation SEC-10 requires, on its own screen, immediately before the prompt.
+    CameraPermissionStatus.notRequested => CameraPrePermissionScreen(
+      onRequest: _requestPermission,
+      onBack: () => stepBack(context, AppRoutes.identityIntro),
+    ),
+
+    // **Both refusals land here, including the re-askable one.** AC 4 asks for the
+    // Settings route and the human path, and on iOS the single prompt is already spent.
+    // Re-prompting an Android user who said no is the nagging SEC-10 exists to stop, and
+    // the recovery screen still offers Back.
+    CameraPermissionStatus.denied ||
+    CameraPermissionStatus.permanentlyDenied => CameraDeniedScreen(
+      onOpenSettings: () => ref.read(cameraPermissionProvider).openSettings(),
+      onBack: () => stepBack(context, AppRoutes.identityIntro),
+    ),
+
+    // **Camera first, provider second, and both before a shutter** (AC 5). The order is
+    // SEC-10's: the permission question is the user's to answer and comes first, and the
+    // configuration question is the server's and decides only which shape this screen
+    // takes once they have answered it.
+    CameraPermissionStatus.granted => switch (_providerConfigured) {
+      // Still asking. Neither shape is drawn on a guess: a shutter replaced by the
+      // unavailable card, or the card replaced by a shutter, is the flicker that teaches
+      // people to tap before reading.
+      null => Scaffold(body: QLoadingView.standard(context)),
+      final bool configured => IdCaptureScreen(
+        side: IdCaptureSide.front,
+        onCapture: _verify,
+        onBack: () => stepBack(context, AppRoutes.identityIntro),
+        isProviderAvailable: configured,
+        isCapturing: _busy,
+        rejection: _rejection,
+        attempts: _attempts,
+      ),
+    },
+  };
 }
 
 /// Screen 9 — the liveness check.

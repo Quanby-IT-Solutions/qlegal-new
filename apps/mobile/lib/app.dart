@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/support/support.dart';
@@ -50,6 +51,8 @@ class App extends ConsumerWidget {
     final light = ref.watch(lightThemeProvider);
     final dark = ref.watch(darkThemeProvider);
     final router = ref.watch(appRouterProvider);
+    // WIR-7 — activates the sign-in refresh; see `sessionGainedRefresh`.
+    ref.watch(sessionGainedRefreshProvider);
     final locale = ref.watch(localeControllerProvider);
     final analytics = ref.watch(analyticsServiceProvider);
 

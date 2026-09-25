@@ -93,6 +93,18 @@ class DocumentIntake {
       if (refusal != null) return IntakeRejected(refusal);
     }
 
+    // **And then the set** (NPR-1). The create route caps a request's documents in
+    // aggregate, so files that each pass the per-file check can still be more than the
+    // request may carry. Checked here, before a byte is sent, because the remedy — a paid
+    // upgrade — is one the client can act on, and finding out after the upload has spent
+    // their data is the trap `WN-076` describes.
+    final int total = chosen.fold<int>(
+      0,
+      (int sum, ChosenDocument file) => sum + file.sizeBytes,
+    );
+    final UploadRejection? overTotal = _constraints.rejectTotal(total);
+    if (overTotal != null) return IntakeRejected(overTotal);
+
     final List<String> ids = <String>[];
     final Set<String?> storedTypes = <String?>{};
     for (final ChosenDocument file in chosen) {

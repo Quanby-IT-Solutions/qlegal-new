@@ -123,13 +123,9 @@ class CompletionRoute extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => CompletionScreen(
     onViewDocument: onViewDocument,
     onBackToHome: onBackToHome,
-    // Both report themselves unavailable rather than failing on tap. A control that
-    // accepts a tap and then explains it cannot work is how a user decides the app is
-    // broken; SF-08 asks for the reason up front instead.
-    isDownloadAvailable: false,
-    isShareAvailable: false,
-    onDownload: () {},
-    onShare: () {},
+    // No Download or Share here: this direct-link route holds no document bytes, and the
+    // pair used to be drawn permanently disabled. The in-session completion and the
+    // ended-session lobby wire both for real.
   );
 }
 
@@ -232,6 +228,10 @@ class NotarizedDocumentLanding extends ConsumerWidget {
           error: (Object error, StackTrace stack) => QErrorView(
             failure: FailureMapper.map(error),
             onRetry: () => ref.invalidate(deliveredDocumentsProvider),
+            // SF-26: without an alternative this asserts on every `alternative` recovery,
+            // which includes a plain offline load.
+            alternativeLabel: context.l10n.commonBack,
+            onAlternative: onBack,
           ),
           data: (List<NotarizedDocument> documents) => documents.isEmpty
               ? _NothingDelivered(onBack: onBack)

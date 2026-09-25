@@ -1,4 +1,7 @@
 import 'package:mobile/features/documents/domain/document_status.dart';
+import 'package:mobile/features/documents/domain/session_entry.dart';
+import 'package:mobile/features/request/domain/notarial_act.dart';
+import 'package:mobile/features/request/domain/signing_plan.dart';
 
 /// Where a row came from, and so what its [DocumentSummary.id] identifies.
 ///
@@ -30,6 +33,14 @@ class DocumentSummary {
     this.reference,
     this.updatedAt,
     this.kind = DocumentRowKind.unknown,
+    this.offerCount = 0,
+    this.sessionMode,
+    this.plan = const SigningPlan.unstated(),
+    this.parentAppointmentId,
+    this.childAppointmentIds = const <String>[],
+    this.selfAppointmentId,
+    this.cancelReasonCode,
+    this.cancelledBy,
   });
 
   final String id;
@@ -49,6 +60,80 @@ class DocumentSummary {
 
   /// What [id] identifies. See [DocumentRowKind].
   final DocumentRowKind kind;
+
+  /// How many notaries have a standing offer on this request.
+  ///
+  /// **Zero for every row that is not an open-pool request**, which is most of them. It is
+  /// carried on the row rather than derived at render time because the offers themselves
+  /// are not in the list payload the cache stores, and a row that lost its count on a cold
+  /// start would say "Notaries have quoted" without saying how many.
+  final int offerCount;
+
+  /// How the session happens (NPR-3).
+  ///
+  /// **Dropped until now, and it is the field that decides where a live row goes.** Every
+  /// `sessionLive` row opened the LiveKit lobby, including a pure in-person notarisation
+  /// that has no room — the client stood in an empty video call while their notary waited
+  /// in an office. Null where the row is not an appointment, or where an older server sent
+  /// none, which resolves to [SessionEntry.unknown] rather than to a guess.
+  final SessionMode? sessionMode;
+
+  /// The signing arrangement, which decides shared-versus-split REN (NPR-3).
+  final SigningPlan plan;
+
+  /// Set when this appointment is a **child** of a split multi-signer booking.
+  final String? parentAppointmentId;
+
+  /// The children, when this row is the split parent shell.
+  final List<String> childAppointmentIds;
+
+  /// The child meeting that belongs to this client, on a split REN.
+  ///
+  /// **Not a field the server sends.** `GET /appointments` returns the caller's *own*
+  /// appointments, so on a split booking the client's child meeting is already in the list
+  /// as a row of its own — there is nothing to resolve and nothing to ask for. Left on the
+  /// value for the one caller that does know better than the list (a deep link that names a
+  /// child directly); null everywhere else, which is what makes a split parent a shell.
+  final String? selfAppointmentId;
+
+  /// The server's stable cancel reason code, where the appointment was cancelled.
+  ///
+  /// **Preserved rather than flattened** (NPR-3). A client-no-show cancellation has its own
+  /// recovery, and collapsing it into a generic "cancelled" loses the one thing that tells
+  /// the client what to do next.
+  final String? cancelReasonCode;
+
+  /// `client` or `enp` — who cancelled it.
+  final String? cancelledBy;
+
+  /// Whether this was cancelled because the client never joined (NPR-3).
+  ///
+  /// **Its own state, because it has its own recovery.** Every other cancellation tells the
+  /// client something happened to their booking; this one tells them what *they* need to do
+  /// differently, and a generic "cancelled" throws that away. The code is the server's —
+  /// `CLIENT_NO_SHOW_CANCEL_REASON` is recorded by the auto-cancel, distinct from a manual
+  /// ENP cancel with `client_unresponsive`.
+  bool get wasCancelledForNoShow =>
+      status == PlainStatus.cancelled &&
+      (cancelReasonCode ?? '').toLowerCase().contains('no_show');
+
+  /// Whether the notary, rather than the client, ended the booking.
+  ///
+  /// Decides which consequence is worth showing: an ENP cancellation releases any payment
+  /// as saved credit, a client cancellation may carry a fee on the next quote.
+  bool get wasCancelledByEnp => cancelledBy == 'enp';
+
+  /// Where a live row actually takes the client (NPR-3).
+  ///
+  /// One rule, resolved once, so the list and the lobby cannot disagree about which room
+  /// this client belongs in.
+  AppointmentEntry get sessionEntry => AppointmentEntry.resolve(
+    appointmentId: id,
+    sessionMode: sessionMode,
+    plan: plan,
+    childAppointmentIds: childAppointmentIds,
+    selfAppointmentId: selfAppointmentId,
+  );
 
   /// Built from the server's three vocabularies in one place (`DocumentStatusMapper`).
   factory DocumentSummary.fromWire({
@@ -79,6 +164,7 @@ class DocumentSummary {
     'status': status.name,
     'reference': reference,
     'updatedAt': updatedAt?.toUtc().toIso8601String(),
+    'offerCount': offerCount,
   };
 
   /// Rebuilds a cached row.
@@ -100,6 +186,9 @@ class DocumentSummary {
       ),
       reference: json['reference'] as String?,
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
+      // Absent in anything written before offers existed, which reads as zero and renders
+      // the countless label rather than "0 notaries have quoted".
+      offerCount: json['offerCount'] is int ? json['offerCount']! as int : 0,
     );
   }
 
@@ -109,10 +198,11 @@ class DocumentSummary {
       other.id == id &&
       other.title == title &&
       other.status == status &&
-      other.reference == reference;
+      other.reference == reference &&
+      other.offerCount == offerCount;
 
   @override
-  int get hashCode => Object.hash(id, title, status, reference);
+  int get hashCode => Object.hash(id, title, status, reference, offerCount);
 }
 
 /// The list, and how much to trust it (FR-DOC-09, NFR-OFF-04).
@@ -128,7 +218,41 @@ class DocumentList {
       retrievedAt = null,
       isStale = false;
 
+  /// Every row the server sent, including a split REN's child meetings.
+  ///
+  /// Use [visible] for anything a person reads — see why there.
   final List<DocumentSummary> documents;
+
+  /// The rows a person should actually see (NPR-3).
+  ///
+  /// **A shared-schedule REN is one meeting, however many signers it has.** The server
+  /// sends the parent and its children; listing them all shows the same room once per
+  /// signer, which is the duplicate web suppresses and mobile did not. A *split* REN is the
+  /// opposite case — those children are genuinely separate meetings — so only the shared
+  /// ones collapse.
+  ///
+  /// Filtering by parentage rather than by title: two documents a client happened to name
+  /// the same are two documents, and `parentAppointmentId` is the only thing that says
+  /// "this row is part of that booking".
+  List<DocumentSummary> get visible {
+    final Set<String> sharedParents = <String>{};
+    final Set<String> splitParents = <String>{};
+    for (final DocumentSummary d in documents) {
+      if (d.childAppointmentIds.isEmpty) continue;
+      (d.plan.hasSplitSchedules ? splitParents : sharedParents).add(d.id);
+    }
+    if (sharedParents.isEmpty && splitParents.isEmpty) return documents;
+
+    return documents.where((DocumentSummary d) {
+      // A shared parent is the room: keep it, drop its duplicate children.
+      if (sharedParents.contains(d.parentAppointmentId)) return false;
+      // A split parent is a billing shell with no room behind it. Its children are the
+      // real meetings and they are already in this list, so the shell is what goes —
+      // leaving it visible offers a row whose only outcome is a refusal.
+      if (splitParents.contains(d.id)) return false;
+      return true;
+    }).toList();
+  }
 
   /// When the server last answered. `null` for a list that has never been fetched.
   final DateTime? retrievedAt;

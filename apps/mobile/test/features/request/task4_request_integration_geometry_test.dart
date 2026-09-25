@@ -17,7 +17,6 @@ const Size _reference = Size(390, 844);
 const Size _compact = Size(375, 667);
 const Key _documentFooter = Key('request-document-action-region');
 const Key _documentAdd = Key('request-document-add-action');
-const Key _actLast = Key('request-act-option-signatureWitnessing');
 const Key _modeLast = Key('request-mode-option-hybrid');
 const Key _sentAction = Key('request-sent-action');
 const Key _capturePrimary = Key('capture-pages-primary-action');
@@ -28,21 +27,21 @@ const RequestDraft _readyDraft = RequestDraft(
   documentId: 'document-1',
   documentTitle: 'Deed of Sale.pdf',
   documentType: 'Deed of Sale',
-  act: NotarialAct.acknowledgment,
   mode: SessionMode.remote,
+  // A remote session needs the recording preference answered before the review step
+  // counts as ready — an unready draft draws an extra guidance block.
+  clientRecordingRequested: false,
 );
 
 Widget _wizard(
   RequestStep step, {
   VoidCallback? onAddDocument,
-  void Function(NotarialAct)? onAct,
   void Function(SessionMode)? onMode,
 }) => RequestWizardScreen(
   step: step,
   draft: step == RequestStep.document ? _documentDraft : _readyDraft,
   onBack: () {},
   onDraftChanged: (RequestDraft draft) {
-    if (draft.act case final NotarialAct act) onAct?.call(act);
     if (draft.mode case final SessionMode mode) onMode?.call(mode);
   },
   onAdvance: () {},
@@ -167,16 +166,7 @@ void main() {
     await tester.tap(find.byKey(_captureAdd));
     expect(captureAdds, 1);
 
-    NotarialAct? chosenAct;
-    await _pump(
-      tester,
-      _wizard(RequestStep.act, onAct: (NotarialAct act) => chosenAct = act),
-    );
-    await tester.ensureVisible(find.byKey(_actLast));
-    await tester.pumpAndSettle();
-    _expectInside(tester, _actLast, _reference);
-    await tester.tap(find.byKey(_actLast));
-    expect(chosenAct, NotarialAct.signatureWitnessing);
+    // The act step is gone: the ENP sets the document type at quote time.
 
     SessionMode? chosenMode;
     await _pump(
@@ -237,15 +227,6 @@ void main() {
         );
         await _bringAboveObstruction(tester, _capturePrimary, size: _compact);
         await _bringAboveObstruction(tester, _captureAdd, size: _compact);
-
-        await _pump(
-          tester,
-          _wizard(RequestStep.act),
-          size: _compact,
-          scale: scale,
-          reserveSupport: true,
-        );
-        await _bringAboveObstruction(tester, _actLast, size: _compact);
 
         await _pump(
           tester,

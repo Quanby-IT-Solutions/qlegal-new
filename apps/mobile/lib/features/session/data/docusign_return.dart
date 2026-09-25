@@ -79,6 +79,47 @@ const Set<String> _knownEvents = <String>{
 /// never match in production.
 const String _returnPath = '/quicksign/docusign-return';
 
+/// The provider's **own** end-of-signing pages (`QA-SESS-3` F4).
+///
+/// **Observed live on 2026-09-22, and this is not a return URL.** After the principal
+/// signed, DocOnChain showed its own confirmation — *"Thank you! The document has been
+/// signed and completed."* — and its **Close** button navigated the WebView to the vendor's
+/// public marketing site, SIGN UP and LOGIN and all, still inside a sheet titled "Sign this
+/// document". No return URL was produced at any point, so [DocusignReturn.parse] never
+/// fired: the app learned the signature existed only from the next roster read.
+///
+/// Recognising these is a **fallback, not a contract**, and it deliberately decides nothing
+/// about the outcome. Whether the provider's return URL is configured on this deployment is
+/// a question for the tech lead; until it is answered, this stops a signer who has just
+/// completed a notarial act being shown a third party's sign-up page. What it does is close
+/// the sheet, after which the caller asks the *server* what landed — the same reconciliation
+/// a user-dismissed sheet already performs.
+///
+/// Matched on path, like [_returnPath] and for the same reason: the vendor's host differs
+/// between its sandbox and production, and a hard-coded host would work in one and silently
+/// never match in the other.
+const Set<String> _vendorCompletionPaths = <String>{
+  '/quanby-document-sent',
+  '/congratulations',
+};
+
+/// Whether [url] is the provider's own "you are finished here" page.
+///
+/// **Says nothing about whether a signature exists.** It answers one question — is this
+/// signing session over — and the server answers the other.
+bool isVendorSigningEnd(String url) {
+  final Uri? uri = Uri.tryParse(url);
+  if (uri == null) return false;
+  final String path = uri.path.toLowerCase();
+  // Exact, never a prefix: the signing flow's own pages live under the same host, and a
+  // prefix match would close the sheet in the middle of the act.
+  return _vendorCompletionPaths.contains(
+    path.endsWith('/') && path.length > 1
+        ? path.substring(0, path.length - 1)
+        : path,
+  );
+}
+
 /// A navigation that ends an embedded signing session.
 class DocusignReturn {
   const DocusignReturn({

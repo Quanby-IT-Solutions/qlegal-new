@@ -38,17 +38,18 @@ void main() {
     test('every right carries its own consequence statement', () {
       // FR-SET-04 requires a plain consequence per right. Held as a property of the enum,
       // so the fifth right cannot ship without one.
-      expect(DataRight.values, hasLength(4));
+      // **Two rights, not four.** Viewing and withdrawing a consent left this list: both
+      // are now done on the consent itself, where the record the user is acting on is in
+      // front of them, rather than as abstract "rights" a row away from it.
+      expect(DataRight.values, hasLength(2));
       expect(DataRight.values.map((DataRight r) => r.name), <String>[
-        'viewConsents',
-        'withdrawConsent',
         'requestCopy',
         'deleteAccount',
       ]);
     });
 
     test('only erasure is destructive', () {
-      // Confirming all four would teach the user to dismiss the one that matters.
+      // Confirming both would teach the user to dismiss the one that matters.
       expect(
         DataRight.values.where((DataRight r) => r.isDestructive),
         <DataRight>[DataRight.deleteAccount],

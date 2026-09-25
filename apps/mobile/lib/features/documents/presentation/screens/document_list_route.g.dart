@@ -113,6 +113,65 @@ final class DocumentSourceProvider
 
 String _$documentSourceHash() => r'd5ddd23c6540e3b533fefe5f7f3961f4df5ceda7';
 
+/// Opening a pure in-person appointment, which has no meeting (NPR-3).
+///
+/// Composed from the two clients that already exist rather than a third transport: the
+/// reader answers what the appointment is and which document it booked, and the signing
+/// client resolves the signer's link for it.
+
+@ProviderFor(ienSessionEntry)
+const ienSessionEntryProvider = IenSessionEntryProvider._();
+
+/// Opening a pure in-person appointment, which has no meeting (NPR-3).
+///
+/// Composed from the two clients that already exist rather than a third transport: the
+/// reader answers what the appointment is and which document it booked, and the signing
+/// client resolves the signer's link for it.
+
+final class IenSessionEntryProvider
+    extends
+        $FunctionalProvider<IenSessionEntry, IenSessionEntry, IenSessionEntry>
+    with $Provider<IenSessionEntry> {
+  /// Opening a pure in-person appointment, which has no meeting (NPR-3).
+  ///
+  /// Composed from the two clients that already exist rather than a third transport: the
+  /// reader answers what the appointment is and which document it booked, and the signing
+  /// client resolves the signer's link for it.
+  const IenSessionEntryProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'ienSessionEntryProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$ienSessionEntryHash();
+
+  @$internal
+  @override
+  $ProviderElement<IenSessionEntry> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  IenSessionEntry create(Ref ref) {
+    return ienSessionEntry(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(IenSessionEntry value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<IenSessionEntry>(value),
+    );
+  }
+}
+
+String _$ienSessionEntryHash() => r'34fd046c7f43f02cd2e756a6233f1f1057e773cf';
+
 /// The upload transport (WIR-12, then BEN-5).
 ///
 /// **Resumable now.** WIR-12 wired the single-shot route because that was the only one
@@ -331,7 +390,7 @@ final class DocumentListControllerProvider
 }
 
 String _$documentListControllerHash() =>
-    r'95fa069dc041cb8b2ecdc683dec0e3e0e29ae6ac';
+    r'a4f9ad8b3c93b25172fbcd5c63b562dc06ef1c92';
 
 /// The list, from the server when it can be reached and from the cache otherwise
 /// (FR-DOC-09, NFR-OFF-04).

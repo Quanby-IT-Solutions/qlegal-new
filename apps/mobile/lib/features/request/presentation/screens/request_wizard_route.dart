@@ -15,11 +15,21 @@ import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/features/request/data/notary_directory.dart';
 import 'package:mobile/features/request/data/request_client.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/onboarding/domain/invitation_context.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
+import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/documents/data/document_intake.dart';
+import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
+import 'package:mobile/features/request/presentation/widgets/appointment_cancel_sheet.dart';
 
 part 'request_wizard_route.g.dart';
 
@@ -75,21 +85,6 @@ Future<List<RequestDocumentType>> requestDocumentTypes(
   return ref.read(requestClientProvider).documentTypes(enpId);
 }
 
-/// The instrument names a document may be labelled with (`WN-174`).
-///
-/// Unkeyed, because the list belongs to the platform rather than to any notary — which is
-/// the whole difference from `requestDocumentTypes` above. Failing to fetch it is not fatal:
-/// the step still offers "something else" and a free-text answer, so a user is never stuck
-/// behind a list that would not load.
-@riverpod
-Future<List<String>> requestInstrumentTypes(Ref ref) async {
-  try {
-    return await ref.read(requestClientProvider).instrumentTypes();
-  } on Object {
-    return const <String>[];
-  }
-}
-
 /// Submits the wizard, once (WIR-14, FR-REQ-02).
 ///
 /// The key is written to the draft **before** the request is sent, so an app killed
@@ -101,24 +96,79 @@ class RequestSubmissionController extends _$RequestSubmissionController {
   Future<SubmittedRequest?> build() async => null;
 
   Future<void> submit() async {
-    if (state.isLoading && state.hasValue == false) return;
+    // **`isLoading` alone** (QA-REQ-1 AC4). This read `state.isLoading && state.hasValue ==
+    // false`, which never holds once `build()` has returned: Riverpod retains the previous
+    // value when a notifier moves to `AsyncLoading`, so `hasValue` stays true for the whole
+    // submission and the guard waved every re-entry through. It only ever refused calls
+    // made before the first build resolved, which is the one moment there is no draft to
+    // submit anyway.
+    if (state.isLoading) return;
     final RequestDraft? draft = ref.read(requestDraftControllerProvider).value;
     if (draft == null) return;
 
-    final RequestDraft marked = draft.copyWith(
-      idempotencyKey: draft.idempotencyKey ?? RequestDraft.newIdempotencyKey(),
-      wasSubmitted: true,
-    );
-    await ref.read(requestDraftControllerProvider.notifier).record(marked);
-
+    // **Claimed before the first await, not after it** (QA-REQ-1 AC4).
+    //
+    // This used to be set after the draft write, which left the whole of that write as a
+    // window in which `isSubmitting` was still false — so Send was still enabled and the
+    // re-entry guard above still read a state that was not loading. Two taps inside it
+    // produced two `POST /document-review-requests`, and the server has no idempotency
+    // support (`WN-075`) to collapse them. The reconciliation in `_findExisting` cannot
+    // help either: it looks for a request the first POST has not finished creating.
+    //
+    // Assigning it here makes the claim synchronous, so the second tap is refused by the
+    // guard and the button disables in the same frame rather than a storage write later.
     state = const AsyncValue<SubmittedRequest?>.loading();
-    state = await AsyncValue.guard<SubmittedRequest?>(
-      () => ref.read(requestClientProvider).submit(marked),
-    );
+
+    // The draft write is inside the guard with the submission: a vault that refuses must
+    // surface as a failed submission the user can retry, not as a spinner that never ends.
+    state = await AsyncValue.guard<SubmittedRequest?>(() async {
+      // **The upload-limit payment is claimed from the server, at the moment it is
+      // consumed** (NPR-1). It is not cached on the draft: the succeeded intent lives on
+      // the server, `payment-status` reports it, and reading it here means an app killed
+      // between paying and submitting still claims the upgrade the client paid for.
+      //
+      // `consumableIntentId` is null unless the server says the payment succeeded, so an
+      // abandoned checkout is never claimed — and the status read failing leaves the field
+      // absent rather than failing the submission.
+      final String? paidUploadLimitIntentId = (await ref.read(
+        uploadLimitStatusProvider.future,
+      )).consumableIntentId;
+
+      final RequestDraft marked = draft.copyWith(
+        idempotencyKey:
+            draft.idempotencyKey ?? RequestDraft.newIdempotencyKey(),
+        wasSubmitted: true,
+        uploadLimitPaymentIntentId: paidUploadLimitIntentId,
+      );
+      await ref.read(requestDraftControllerProvider.notifier).record(marked);
+      return ref.read(requestClientProvider).submit(marked);
+    });
     // The draft is cleared only once an appointment exists. Clearing it on failure would
     // lose seven answers because one request timed out.
     if (state.hasValue && state.value != null) {
       await ref.read(requestDraftControllerProvider.notifier).clear();
+
+      // **Nothing else tells the list** (QA-DOC-2 F1).
+      //
+      // `WN-161` keeps the four tabs alive, which removed the refetch that switching tabs
+      // used to do by accident, and `WN-183` made a pull the deliberate replacement.
+      // Neither covers a document created while the app is open, so the Documents tab kept
+      // answering with the list it fetched at launch. Watched on a real phone: a request
+      // sent at 14:35:49, the Documents tab opened at 14:35:52, and it said "No documents
+      // yet" -- the same sentence `WN-176` was written to kill, reached by a different
+      // route.
+      //
+      // Refreshing rather than invalidating, because the cached rows are already correct
+      // apart from the new one; invalidating would drop the screen back through its
+      // loading state for a list it is holding.
+      try {
+        await ref.read(documentListControllerProvider.notifier).refresh();
+      } on Object {
+        // **A list that did not refresh is not a failed submission.** The request itself
+        // succeeded and the user is being told so; turning this into an error would report
+        // the wrong thing entirely. The list can say it is out of date, a pull is still
+        // there, and the next launch reads the server anyway.
+      }
     }
   }
 }
@@ -168,11 +218,40 @@ class RequestStepController extends _$RequestStepController {
 }
 
 /// REQ-1's route — the destination ONB-3's `notarize` intent has pointed at since ONB-10.
+///
+/// **The KYC gate lives here, not on the button that happened to open it** (NPR-1).
+///
+/// Home already refused an unverified user who tapped "Start notarization", but Home is one
+/// of several ways in: a `notarize` deep link, a restored draft, a booking invitation and
+/// the router's own resume all land on `/request/new` without passing that check. Web does
+/// not gate the entry point either — its principal upload form renders
+/// `ProfileKycRequiredCard` *instead of the form*, so every path to the form is covered by
+/// one rule. Putting the gate on the route does the same thing here: a new entry path
+/// cannot forget it, because there is nothing to remember.
 class RequestWizardRoute extends ConsumerWidget {
   const RequestWizardRoute({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<UserProfile?> profile = ref.watch(currentProfileProvider);
+
+    // **Waiting is not "unverified".** The profile is fetched, and refusing while the
+    // answer is still in flight would send a verified user to redo their ID every time
+    // they opened the wizard on a slow connection.
+    if (profile.isLoading && !profile.hasValue) {
+      return Scaffold(body: QLoadingView.standard(context));
+    }
+
+    final bool isVerified = profile.value?.identityStatus.isVerified ?? false;
+    if (!isVerified) {
+      return _RequestVerificationGate(
+        // A failed profile fetch is not a verdict either. It reads as unverified — the
+        // safe direction — but the screen offers a retry rather than only the ID flow, so
+        // a verified user on a bad connection is not marched back through onboarding.
+        onRetry: () => ref.invalidate(currentProfileProvider),
+      );
+    }
+
     final AsyncValue<RequestDraft> draft = ref.watch(
       requestDraftControllerProvider,
     );
@@ -220,12 +299,6 @@ class RequestWizardRoute extends ConsumerWidget {
         return Scaffold(
           body: RequestWizardScreen(
             isSubmitting: submission.isLoading,
-            instrumentTypes:
-                ref.watch(requestInstrumentTypesProvider).value ??
-                const <String>[],
-            onDocumentTypeChosen: (String type) => ref
-                .read(requestDraftControllerProvider.notifier)
-                .record(value.copyWith(documentType: type)),
             // **DOC-1 joined to REQ-1** (`WN-170`). The upload's `fileObjectId`s are what
             // `POST /appointments` carries as `bookingDocuments`, and until this existed
             // `bookingDocumentIds` was read by the submit guard and written by nothing — so
@@ -290,6 +363,71 @@ class RequestWizardRoute extends ConsumerWidget {
   }
 }
 
+/// What an unverified client sees instead of the wizard (NPR-1, FR-NAV-05).
+///
+/// **Explains and offers, rather than refusing.** The same shape Home's
+/// [VerificationRequiredSheet] uses, and the same resume contract: the target is remembered
+/// before the user leaves, so onboarding's hand-off brings them back to the request they
+/// were trying to make rather than to the home screen.
+class _RequestVerificationGate extends ConsumerWidget {
+  const _RequestVerificationGate({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  Future<void> _verify(BuildContext context, WidgetRef ref) async {
+    // ONB-11's contract, not a second implementation.
+    await ref
+        .read(interruptedActionControllerProvider.notifier)
+        .remember(
+          InterruptedAction(
+            route: IntentDestination.notarizeRoute,
+            startedAt: DateTime.now(),
+          ),
+        );
+    if (context.mounted) context.go(DeferredVerification.entryStep.route);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return Scaffold(
+      body: SafeArea(
+        child: QFormLayout(
+          primaryAction: QButton.primary(
+            label: l10n.verifyNeededAction,
+            onPressed: () => unawaited(_verify(context, ref)),
+            analyticsAction: 'request_verification_start',
+          ),
+          children: <Widget>[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: QBackControl(
+                label: l10n.commonBack,
+                onPressed: () => context.go(AppRoutes.home),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(l10n.verifyNeededTitle, style: theme.textTheme.headlineMedium),
+            const SizedBox(height: AppSpacing.sm),
+            Text(l10n.verifyNeededBody, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: AppSpacing.lg),
+            // SF-26 — never one way out. A profile that failed to load looks exactly like
+            // an unverified one from here, and this is how a verified user on a bad
+            // connection gets their real answer without redoing their ID.
+            QButton.secondary(
+              label: l10n.commonRefresh,
+              onPressed: onRetry,
+              analyticsAction: 'request_verification_retry',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// The notary's quote for one appointment (WIR-14, FR-REQ-06).
 @riverpod
 Future<BookingQuote?> bookingQuote(Ref ref, String appointmentId) async {
@@ -318,6 +456,26 @@ Future<BookingQuote?> reviewQuote(Ref ref, String requestId) async {
     rethrow;
   }
 }
+
+/// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
+///
+/// **A second, read-only fetch — never a POST.** [reviewQuote] reports what the ENP
+/// typed, which is only the notarial line; the platform's Qredits fee, processing and VAT
+/// are not in that response at all. They are on
+/// `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the same read
+/// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
+/// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
+/// effect the moment it is called — merely opening this screen must not do that.
+///
+/// **A not-found is an error here, not "no charge".** The id came from the server's own
+/// quote, so a 404 means the appointment behind it is gone (the orphaned-payment shape,
+/// where an appointment is deleted out from under its quote). Treating that as `null`
+/// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
+/// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
+/// the screen's refusal instead.
+@riverpod
+Future<QuotePayment?> reviewQuoteCharge(Ref ref, String quoteAppointmentId) =>
+    ref.read(requestClientProvider).quotePaymentStatus(quoteAppointmentId);
 
 /// The quote screen, wired (WIR-14, FR-REQ-06, FR-REQ-07).
 class BookingQuoteRoute extends ConsumerStatefulWidget {
@@ -385,32 +543,90 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
           failure: FailureMapper.map(error),
           onRetry: () =>
               ref.invalidate(reviewQuoteProvider(widget.appointmentId)),
+          // SF-26: a quote that fails to load offline resolves to `alternative`, which
+          // asserts without these two.
+          alternativeLabel: context.l10n.commonBack,
+          onAlternative: widget.onBack,
         ),
       ),
-      data: (BookingQuote? value) => Scaffold(
-        body: BookingQuoteScreen(
-          quote: value,
-          isBusy: _isBusy,
-          isAccepted: _isAccepted,
-          isAwaitingPayment: _isAwaitingPayment,
-          // **Only when payments are on** (NFR-REL-05). With the module paused the screen
-          // draws no pay control and says why, rather than opening a checkout the platform
-          // has switched off.
-          onPay: ref.watch(isFeatureEnabledProvider(FeatureFlag.payments))
-              ? _pay
-              : null,
-          onCheckPayment: () => unawaited(_checkPayment()),
-          onAccept: (DateTime? slot) => _accept(slot),
-          onCancel: _cancel,
-          onBack: widget.onBack,
-        ),
-      ),
+      data: (BookingQuote? value) {
+        // PAL-16 — the second, read-only fetch for the real charge (`QA-PAY-1`). Only
+        // when the ENP's own quote actually has a staging appointment behind it
+        // (`quoteAppointmentId`, null on a free quote); [reviewQuoteChargeProvider] then
+        // does exactly what [reviewQuoteProvider]'s sibling [bookingQuoteProvider] already
+        // does for a named-notary quote, reading the same endpoint by a different id.
+        final String? quoteAppointmentId = value?.quoteAppointmentId;
+        final AsyncValue<QuotePayment?> charge = quoteAppointmentId == null
+            ? const AsyncValue<QuotePayment?>.data(null)
+            : ref.watch(reviewQuoteChargeProvider(quoteAppointmentId));
+
+        // **The merge, in one place.** Once the charge has loaded, [value]'s own price
+        // fields are replaced by the real ones — see [BookingQuote.withCharge] — so
+        // everything downstream of this line (the button, the price card, `isItemisable`)
+        // reads the charge without having to know it was fetched separately. Document
+        // lines, the signing plan and the offered slots are untouched: the charge
+        // endpoint carries none of them.
+        final BookingQuote? effectiveQuote = value == null
+            ? null
+            : switch (charge.value) {
+                final QuotePayment paid => value.withCharge(paid),
+                null => value,
+              };
+
+        return Scaffold(
+          body: BookingQuoteScreen(
+            quote: effectiveQuote,
+            // **Never true once the charge has resolved**, including to `null` data (a free
+            // quote, or a not-found charge) — only while a fetch for an existing
+            // `quoteAppointmentId` is genuinely still in flight.
+            isChargePending:
+                quoteAppointmentId != null &&
+                charge.isLoading &&
+                !charge.hasValue,
+            chargeFailureMessage: charge.hasError
+                ? FailureCopy.of(
+                    context.l10n,
+                    FailureMapper.map(charge.error!),
+                  ).body
+                : null,
+            isBusy: _isBusy,
+            isAccepted: _isAccepted,
+            isAwaitingPayment: _isAwaitingPayment,
+            // **Only when payments are on** (NFR-REL-05). With the module paused the screen
+            // draws no pay control and says why, rather than opening a checkout the platform
+            // has switched off.
+            onPay: ref.watch(isFeatureEnabledProvider(FeatureFlag.payments))
+                ? _pay
+                : null,
+            onCheckPayment: () => unawaited(_checkPayment()),
+            onAccept: (DateTime? slot) => _accept(slot),
+            // **Offered only where the quote itself allows it** (NPR-2). The screen already
+            // checks `allowsCashPayment`; passing the handler unconditionally would leave
+            // that the only guard, and a second guard here is how the two start disagreeing.
+            onAcceptCash: (value?.allowsCashPayment ?? false)
+                ? (DateTime? slot) => _accept(slot, payInCash: true)
+                : null,
+            // **Cancelling the booking, once there is one** (NPR-2). `_cancel` below declines
+            // an unanswered *quote*, which costs nothing; this cancels an appointment that
+            // has been agreed and possibly paid for, which is a different act with a real
+            // financial consequence — so it goes through the preview.
+            //
+            // Offered from the moment the quote is accepted, which is the moment the
+            // appointment exists. NPR-3 adds the same action to appointment tracking; both
+            // call one sheet rather than each growing a copy of the rules.
+            onCancelBooking: _isAccepted ? _cancelBooking : null,
+            onCancel: _cancel,
+            onBack: widget.onBack,
+          ),
+        );
+      },
     );
   }
 
   Future<void> _accept(
     DateTime? selectedSlot, {
     bool wasPaidOnline = false,
+    bool payInCash = false,
   }) async {
     final AppL10n l10n = context.l10n;
     setState(() => _isBusy = true);
@@ -421,8 +637,18 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
             widget.appointmentId,
             selectedSlot: selectedSlot,
             wasPaidOnline: wasPaidOnline,
+            payInCash: payInCash,
           );
-      if (mounted) setState(() => _isAccepted = true);
+      if (!mounted) return;
+      setState(() => _isAccepted = true);
+      // **Says when the money changes hands** (NPR-2). A cash acceptance books the
+      // appointment and settles nothing, and a client told only "accepted" has no way to
+      // know they still owe their notary at the session. Web says the same thing.
+      if (payInCash) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(l10n.reqQuoteCashAccepted)));
+      }
     } on Object catch (error) {
       // **A refused acceptance is not a crash** (`WN-185`). This had only a `finally`, so a
       // server refusal travelled out of the handler as an unhandled exception: the app took
@@ -540,6 +766,46 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     ScaffoldMessenger.maybeOf(
       context,
     )?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Cancels the booked appointment, consequence first (NPR-2, SF-24).
+  ///
+  /// **The preview is fetched before the action is offered**, not after it is taken: a
+  /// booked appointment may carry a cancellation fee on the client's next quote and turn
+  /// money already paid into wallet credit, and neither can be stated from here. The sheet
+  /// refuses to proceed when the preview cannot be read.
+  Future<void> _cancelBooking() async {
+    final AppL10n l10n = context.l10n;
+    final AppointmentCancellation? chosen = await AppointmentCancelSheet.show(
+      context,
+      appointmentId: widget.appointmentId,
+      loadPreview: (String id) =>
+          ref.read(requestClientProvider).cancelPreview(id),
+    );
+    if (chosen == null || !mounted) return;
+
+    setState(() => _isBusy = true);
+    try {
+      await ref
+          .read(requestClientProvider)
+          .cancel(
+            widget.appointmentId,
+            reason: chosen.reason,
+            reasonCode: chosen.code,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(l10n.apptCancelDone)));
+      widget.onBack();
+    } on Object catch (error) {
+      // A refused cancellation belongs on this screen, like a refused acceptance — not as
+      // an unhandled exception OBS-1 files as a crash (`WN-185`).
+      if (!mounted) return;
+      _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
   }
 
   /// Declines the quote, **after** stating what that costs (`WN-179`).

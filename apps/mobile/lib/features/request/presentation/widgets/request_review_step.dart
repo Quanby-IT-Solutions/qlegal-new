@@ -79,13 +79,6 @@ class RequestReviewStep extends StatelessWidget {
                 icon: QIcons.file,
               ),
               _ReviewRow(
-                label: l10n.reqReviewAct,
-                step: RequestStep.act,
-                onEdit: onEdit,
-                value: draft.act?.labelOf(l10n),
-                icon: QIcons.notary,
-              ),
-              _ReviewRow(
                 label: l10n.reqReviewMode,
                 step: RequestStep.mode,
                 onEdit: onEdit,

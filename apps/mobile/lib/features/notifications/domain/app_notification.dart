@@ -133,6 +133,23 @@ class NotificationInbox {
     notifications.map((AppNotification n) => n.markRead()).toList(),
   );
 
+  /// Drops every entry [doomed] accepts (`WN-263`, widened by `WN-264`).
+  ///
+  /// **For a card whose subject is gone.** A notification points at something; when the
+  /// server says that thing does not exist, the card can never do anything again —
+  /// tapping it 404s, retrying it 404s, and nothing else removes it, because the inbox is
+  /// a record of events and a deleted conversation raises no event. Leaving it is leaving
+  /// a permanently broken row the user cannot act on or dismiss.
+  ///
+  /// **A predicate, not an id.** One conversation has been keyed two ways across the
+  /// app's life — `dm:<id>` before `WN-256` and `support-reply-<id>` after — and the rows
+  /// still on disk are the old ones. Matching a single constructed id removed nothing
+  /// from exactly the inbox that needed it.
+  NotificationInbox withoutWhere(bool Function(AppNotification) doomed) =>
+      NotificationInbox(
+        notifications.where((AppNotification n) => !doomed(n)).toList(),
+      );
+
   /// Adds [incoming], replacing any entry with the same id.
   ///
   /// The read state of an entry already in the list **survives** — a re-delivery of a

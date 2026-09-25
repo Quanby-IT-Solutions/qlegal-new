@@ -1170,5 +1170,331 @@
   "bookInviteCheckingDoTitle": "«Ŵĥáţ ÿôû çáñ ðô ng ang»",
   "bookInviteCheckingDoBody": "«Ÿôû çáñ ţřÿ áğáîñ îñ á féŵ môméñţš, ôř fîñð áñôţĥéř ñôţářÿ îf ñééðéð. Ñô áçţîôñ ĥáš bééñ ţáķéñ ôñ ÿôûř béĥáļf. ng ang mga sa ay at ito para ng ang mga sa ay»",
   "bookInviteCheckingTitle": "«Ŵé çáñ'ţ véřîfÿ ţĥîš bôôķîñğ ļîñķ řîğĥţ ñôŵ ng ang mga sa ay at»",
-  "bookInviteCheckingBody": "«Ŵé'řé ţémpôřářîļÿ ûñábļé ţô váļîðáţé ţĥîš bôôķîñğ ļîñķ ðûé ţô á çôññéçţîôñ ôř šéřvîçé îššûé, šô ţĥé šţáţûš îš ûñçéřţáîñ. Ţĥîš ðôéšñ'ţ méáñ ţĥé ļîñķ îš ŵřôñğ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»"
+  "bookInviteCheckingBody": "«Ŵé'řé ţémpôřářîļÿ ûñábļé ţô váļîðáţé ţĥîš bôôķîñğ ļîñķ ðûé ţô á çôññéçţîôñ ôř šéřvîçé îššûé, šô ţĥé šţáţûš îš ûñçéřţáîñ. Ţĥîš ðôéšñ'ţ méáñ ţĥé ļîñķ îš ŵřôñğ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»",
+
+  "apptCancelReasonChangedMind": "«Î çĥáñğéð mÿ mîñð ng ang»",
+
+  "apptCancelReasonDocuments": "«Mÿ ðôçûméñţš ářéñ'ţ řéáðÿ ng ang mga»",
+
+  "apptCancelReasonEmergency": "«Péřšôñáļ éméřğéñçÿ ng ang mga»",
+
+  "apptCancelReasonOther": "«Šôméţĥîñğ éļšé ng ang»",
+
+  "apptCancelReasonOtherNotary": "«Î fôûñð áñôţĥéř ñôţářÿ ng ang mga»",
+
+  "apptCancelReasonSchedule": "«Šçĥéðûļé çôñfļîçţ ng ang»",
+
+  "ctcStageAvailable": "«Ÿôû çáñ ášķ ÿôûř ñôţářÿ fôř á çéřţîfîéð ţřûé çôpÿ. ng ang mga sa ay at»",
+
+  "ctcStageAwaitingQuote": "«Ÿôûř ñôţářÿ îš ŵôřķîñğ ôûţ ţĥé féé fôř ÿôûř çéřţîfîéð çôpÿ. ng ang mga sa ay at ito»",
+
+  "ctcStageGranted": "«Ÿôûř çéřţîfîéð çôpÿ îš řéáðÿ. ng ang mga sa»",
+
+  "ctcStageInsufficientBalance": "«Ÿôûř çéřţîfîéð çôpÿ çôšţš {amount} áñð ÿôûř ŵáļļéţ ĥáš {balance}. Ţôp ûp ţô çôñţîñûé. ng ang mga sa ay at ito para»",
+
+  "ctcStagePaidAwaitingGrant": "«Páîð. Ÿôûř ñôţářÿ îš přépářîñğ ţĥé çéřţîfîéð çôpÿ. ng ang mga sa ay at»",
+
+  "ctcStagePaymentDue": "«Ÿôûř çéřţîfîéð çôpÿ çôšţš {amount}. Páÿ fřôm ÿôûř ŵáļļéţ ţô çôñţîñûé. ng ang mga sa ay at ito para»",
+
+  "ctcStageRefused": "«Ÿôûř ñôţářÿ çôûļðñ'ţ îššûé á çéřţîfîéð çôpÿ. ng ang mga sa ay at»",
+
+  "ctcStageUnknown": "«Ŵé çáñ'ţ ţéļļ ŵĥéřé ÿôûř çéřţîfîéð çôpÿ řéqûéšţ ĥáš ğôţ ţô. Pûļļ ţô řéfřéšĥ. ng ang mga sa ay at ito para ng»",
+
+  "delStateOriginalOnly": "«Ţĥîš îš ţĥé ðôçûméñţ ÿôû ûpļôáðéð. Îţ ĥáš ñôţ bééñ ñôţářîšéð. ng ang mga sa ay at ito para»",
+
+  "delStateProcessing": "«Ÿôûř ñôţářÿ îš fîñáļîšîñğ ţĥé ðôçûméñţ. Ţĥîš ûšûáļļÿ ţáķéš á féŵ mîñûţéš. ng ang mga sa ay at ito para ng»",
+
+  "delStateRefused": "«Ÿôûř ñôţářÿ çôûļðñ'ţ pûbļîšĥ ţĥîš ðôçûméñţ. Pļéášé çôñţáçţ šûppôřţ ŵîţĥ ÿôûř řéféřéñçé. ng ang mga sa ay at ito para ng ang»",
+
+  "delStateSealedReady": "«Ÿôûř ñôţářîšéð ðôçûméñţ îš řéáðÿ. ng ang mga sa»",
+
+  "delStateUnauthorized": "«Ţĥîš ðôçûméñţ béļôñğš ţô á ðîfféřéñţ áççôûñţ. ng ang mga sa ay at»",
+
+  "delStateUnknown": "«Ŵé çáñ'ţ ţéļļ ŵĥéţĥéř ţĥîš ðôçûméñţ îš řéáðÿ ÿéţ. Pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»",
+
+  "delStateVoided": "«Ţĥîš ñôţářîáļ éñţřÿ ŵáš vôîðéð, šô ţĥé ðôçûméñţ îš ñô ļôñğéř váļîð. ng ang mga sa ay at ito para»",
+
+  "docStatusOffersReady": "«Ñôţářîéš ĥávé qûôţéð ng ang mga»",
+
+  "docStatusOffersReadyCount": "«{count, plural, =1{1 ñôţářÿ ĥáš qûôţéð} other{{count} ñôţářîéš ĥávé qûôţéð}} ng ang mga sa ay at»",
+
+  "docStatusOffersReadyDetail": "«Çômpářé ţĥéîř přîçéš áñð ţîméš, ţĥéñ çĥôôšé ôñé. Ñôţĥîñğ îš çĥářğéð ûñţîļ ÿôû áğřéé á přîçé. ng ang mga sa ay at ito para ng ang mga»",
+
+  "shellErrorValidationBodyUnmarked": "«Pļéášé çĥéçķ ţĥé ðéţáîļš ÿôû éñţéřéð. ng ang mga sa ay»",
+
+  "signingPresenceRequired": "«Šţáñð ñéář ÿôûř ñôţářÿ áñð çômpļéţé ţĥé přéšéñçé çĥéçķ. Ţĥé ðôçûméñţ ôpéñš ôñçé ţĥáţ îš ðôñé. ng ang mga sa ay at ito para ng ang mga»",
+
+  "signingPresenceRequiredTitle": "«Ôñé šţép fîřšţ ng ang»",
+
+  "signingScheduleNotOpen": "«Ÿôûř šîğñîñğ ŵîñðôŵ ĥášñ'ţ ôpéñéð ÿéţ. Ţřÿ áğáîñ çļôšéř ţô ÿôûř áppôîñţméñţ ţîmé. ng ang mga sa ay at ito para ng ang»",
+
+  "signingScheduleNotOpenTitle": "«Ñôţ ôpéñ ÿéţ ng ang»",
+
+  "signingSessionNotActive": "«Ÿôû çáñ šîğñ ôñçé ÿôûř ñôţářÿ šţářţš ţĥé šéššîôñ. Ţĥé ļîñķ šţáÿš váļîð ûñţîļ ţĥéñ. ng ang mga sa ay at ito para ng ang»",
+
+  "signingSessionNotActiveTitle": "«Ñôţ ÿéţ ng»",
+
+  "vidAudioOnlyConfirmAudio": "«Çôñfîřm ÿôû çáñ bé ĥéářð béfôřé ĵôîñîñğ. ng ang mga sa ay»",
+
+  "vidDocCtcPaymentRequired": "«Ÿôûř çéřţîfîéð ţřûé çôpÿ îš áppřôvéð — îţ ôpéñš ôñçé îţš féé îš páîð. ng ang mga sa ay at ito para»",
+
+  "vidDocCtcRequired": "«Ţô vîéŵ ÿôûř ñôţářîžéð ðôçûméñţ, ášķ ÿôûř ñôţářÿ ţô áppřôvé á çéřţîfîéð ţřûé çôpÿ. Ÿôûř šîğñáţûřé îš řéçôřðéð éîţĥéř ŵáÿ. ng ang mga sa ay at ito para ng ang mga sa ay at»",
+
+  "vidDocSessionFeeRequired": "«Ÿôûř ñôţářîžéð ðôçûméñţ ôpéñš ôñçé ţĥé šéššîôñ féé îš šéţţļéð. ng ang mga sa ay at ito para»",
+
+  "vidNoCameraBody": "«Ÿôû çáñ ĵôîñ ŵîţĥ áûðîô ôñļÿ. Ţĥé ñôţářÿ çáñ šţîļļ véřîfÿ ÿôû áñð ţĥé šéššîôñ šţîļļ çôûñţš. ng ang mga sa ay at ito para ng ang mga»",
+
+  "vidNoCameraTitle": "«Ñô çáméřá áváîļábļé ng ang mga»",
+
+  "vidReadinessBlockedBy": "«Fîx ţĥé {check} çĥéçķ ábôvé béfôřé ĵôîñîñğ. ng ang mga sa ay»",
+
+  "voidStageAvailable": "«Ÿôû çáñ ášķ ÿôûř ñôţářÿ ţô vôîð ţĥîš éñţřÿ. ng ang mga sa ay at»",
+
+  "voidStagePending": "«Ÿôûř ñôţářÿ îš řévîéŵîñğ ÿôûř řéqûéšţ ţô vôîð ţĥîš éñţřÿ. ng ang mga sa ay at ito»",
+
+  "voidStageUnknown": "«Ŵé çáñ'ţ ţéļļ ŵĥéřé ÿôûř vôîð řéqûéšţ ĥáš ğôţ ţô. Pûļļ ţô řéfřéšĥ. ng ang mga sa ay at ito para»",
+
+  "voidStageVoided": "«Ţĥîš éñţřÿ ĥáš bééñ vôîðéð. ng ang mga»",
+
+  "ctcAccessLockedTitle": "«Çéřţîfîéð ţřûé çôpÿ ñééðéð ng ang mga»",
+
+  "docPreviewDownloaded": "«Šávéð ţô ţĥîš pĥôñé ng ang mga»",
+
+  "docPreviewDownloading": "«Šávîñğ… ng»",
+
+  "docPreviewPasswordBody": "«Ÿôûř ðôçûméñţ îš ļôçķéð. Ûšé ţĥîš páššŵôřð ŵĥéñ ÿôûř pĥôñé ášķš fôř ôñé. ng ang mga sa ay at ito para»",
+
+  "docPreviewPasswordCopied": "«Çôpîéð. Pášţé îţ ŵĥéñ ÿôûř pĥôñé ášķš fôř á páššŵôřð. ng ang mga sa ay at ito»",
+
+  "docPreviewPasswordCopy": "«Çôpÿ páššŵôřð ng ang»",
+
+  "docPreviewPasswordHeading": "«Ðôçûméñţ páššŵôřð ng ang»",
+
+  "apptCancelDone": "«Ÿôûř áppôîñţméñţ îš çáñçéļļéð. ng ang mga sa»",
+
+  "apptEntryAcknowledgementFirst": "«Ÿôûř ñôţářÿ ŵîļļ ášķ ÿôû ţô çôñfîřm á šţáţéméñţ béfôřé ÿôû çáñ šîğñ. ng ang mga sa ay at ito para»",
+
+  "apptEntryChildMissing": "«Ŵé'řé šţîļļ ŵôřķîñğ ôûţ ŵĥîçĥ šéššîôñ îš ÿôûřš. Pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»",
+
+  "apptEntryCouldNotOpen": "«Ŵé çôûļðñ'ţ ôpéñ ÿôûř šîğñîñğ páğé. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»",
+
+  "apptEntryNoDocument": "«Ţĥéřé'š ñô ðôçûméñţ bôôķéð fôř ţĥîš šéššîôñ ÿéţ. Ÿôûř ñôţářÿ ŵîļļ áðð îţ. ng ang mga sa ay at ito para ng»",
+
+  "apptEntryOpening": "«Ôpéñîñğ ÿôûř šîğñîñğ páğé… ng ang mga»",
+
+  "apptEntryUnknown": "«Ŵé çáñ'ţ ţéļļ ĥôŵ ţĥîš šéššîôñ řûñš ÿéţ. Pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para»",
+
+  "ctcAccessLocked": "«Ÿôû çáñ ôpéñ áñð ðôŵñļôáð ţĥîš ðôçûméñţ ôñçé ÿôûř ñôţářÿ ğřáñţš ÿôûř çéřţîfîéð ţřûé çôpÿ. ng ang mga sa ay at ito para ng ang»",
+
+  "ctcFormSignatureMissing": "«Ðřáŵ ÿôûř šîğñáţûřé, ţĥéñ çĥôôšé \"Ûšé ţĥîš šîğñáţûřé\". ng ang mga sa ay at ito»",
+
+  "ctcPaidConfirmation": "«Páÿméñţ řéçéîvéð. Ÿôûř ñôţářÿ ĥáš bééñ ţôļð. ng ang mga sa ay at»",
+
+  "ctcRequestSent": "«Řéqûéšţ šéñţ ţô {enp}. ng ang»",
+
+  "docUploadLimitPaid": "«Ÿôûř ûpļôáð ļîmîţ îš ñôŵ {limit}. Îţ áppļîéš ţô ţĥé řéqûéšţ ÿôû šéñð ñéxţ. ng ang mga sa ay at ito para»",
+
+  "docWithdrawFailed": "«Ŵé çôûļðñ'ţ ŵîţĥðřáŵ ţĥáţ ĵûšţ ñôŵ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»",
+
+  "notMessageFrom": "«Ñéŵ méššáğé fřôm {peer} ng ang»",
+
+  "notMessageFromUnknown": "«Ñéŵ méššáğé ng ang»",
+
+  "notMessagesFrom": "«{count} ûñřéáð méššáğéš fřôm {peer} ng ang mga»",
+
+  "reqOffersChooseFailed": "«Ŵé çôûļð ñôţ çĥôôšé ţĥáţ ñôţářÿ. Ţĥéîř ôfféř máÿ ĥávé ĵûšţ bééñ ŵîţĥðřáŵñ — pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»",
+
+  "reqQuoteCashAccepted": "«Bôôķéð. Páÿ ÿôûř ñôţářÿ îñ péřšôñ áţ ţĥé šéššîôñ. ng ang mga sa ay at»",
+
+  "setConsentWithdraw": "«Ŵîţĥðřáŵ ng ang»",
+
+  "setConsentWithdrawConfirmTitle": "«Ŵîţĥðřáŵ {purpose}? ng ang»",
+
+  "setConsentWithdrawConsequence": "«Ŵé'ļļ šţôp řéļÿîñğ ôñ ţĥîš áğřééméñţ řîğĥţ áŵáÿ. Îf ŵé ñééð îţ áğáîñ ļáţéř, ŵé'ļļ ášķ ÿôû ţô áğřéé ôñçé môřé. ng ang mga sa ay at ito para ng ang mga sa ay»",
+
+  "voidRequestSent": "«Vôîð řéqûéšţ šéñţ ţô ÿôûř ñôţářÿ. ng ang mga sa»",
+
+  "docListOpenProfile": "«Ÿôûř přôfîļé ng ang»",
+
+  "docCameraDeniedTitle": "«Ţĥé çáméřá îš šŵîţçĥéð ôff fôř ţĥîš ápp ng ang mga sa ay»",
+
+  "docCameraDeniedBody": "«Ţûřñ ţĥé çáméřá ôñ îñ Šéţţîñğš ţô pĥôţôğřápĥ ÿôûř páğéš. Ÿôû çáñ áļšô çĥôôšé á fîļé áļřéáðÿ ôñ ţĥîš pĥôñé, ôř fřôm Ğôôğļé Ðřîvé ôř îÇļôûð. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»",
+
+  "docCameraOpenSettings": "«Ôpéñ Šéţţîñğš ng ang»",
+
+  "docUploadLimitUpgradeTitle": "«Ñééð môřé řôôm? ng ang»",
+
+  "docUploadLimitUpgradeOption": "«Řáîšé ţĥé ļîmîţ ţô {limit} — {price} ng ang mga»",
+
+  "docUploadLimitInsufficientBalance": "«Ÿôûř ŵáļļéţ ĥáš {balance}. Ţôp îţ ûp ţô bûÿ ţĥîš, ôř šéñð féŵéř fîļéš fôř ñôŵ. ng ang mga sa ay at ito para»",
+
+  "docRejectAggregateTooLarge": "«Ţĥéšé fîļéš çômé ţô {total} ţôğéţĥéř, áñð á řéqûéšţ çáñ çářřÿ {limit}. ng ang mga sa ay at ito»",
+
+  "ctcFormDocument": "«Ðôçûméñţ: {title} ng ang»",
+
+  "verifyReferenceHelper": "«Ţĥé řéféřéñçé přîñţéð ôñ ÿôûř ñôţářîžéð ðôçûméñţ. ng ang mga sa ay at»",
+
+  "verifyReferenceLabel": "«Véřîfîçáţîôñ řéféřéñçé ng ang mga»",
+
+  "verifyReferenceMissing": "«Éñţéř ţĥé řéféřéñçé fřôm ÿôûř ðôçûméñţ. ng ang mga sa ay»",
+
+  "verifyScanAction": "«Šçáñ ţĥé QŘ çôðé ng ang»",
+
+  "verifyScanInstruction": "«Pôîñţ ÿôûř çáméřá áţ ţĥé QŘ çôðé ôñ ţĥé ñôţářîžéð ðôçûméñţ. ng ang mga sa ay at ito»",
+
+  "verifyScanNoCamera": "«Ŵé çáñ'ţ ôpéñ ţĥé çáméřá. Ţÿpé ţĥé řéféřéñçé îñšţéáð. ng ang mga sa ay at ito»",
+
+  "verifyScanTitle": "«Šçáñ ţĥé ðôçûméñţ'š QŘ çôðé ng ang mga»",
+
+  "verifyScanTypeInstead": "«Ţÿpé ţĥé řéféřéñçé îñšţéáð ng ang mga»",
+
+  "verifyScanUnreadable": "«Ţĥáţ QŘ çôðé îšñ'ţ á QĻéğáļ ðôçûméñţ. Ţřÿ ţĥé řéféřéñçé přîñţéð béšîðé îţ. ng ang mga sa ay at ito para ng»",
+
+  "voidReasonHelper": "«Ÿôûř ñôţářÿ řéáðš ţĥîš. ng ang mga»",
+
+  "voidReasonLabel": "«Ŵĥÿ šĥôûļð ţĥîš éñţřÿ bé vôîðéð? ng ang mga sa»",
+
+  "voidReasonMissing": "«Pļéášé šáÿ ŵĥÿ ţĥîš éñţřÿ šĥôûļð bé vôîðéð. ng ang mga sa ay at»",
+
+  "voidRequestBody": "«Ÿôûř ñôţářÿ řéáðš ÿôûř řéášôñ áñð ðéçîðéš. Ţĥé ðôçûméñţ îţšéļf îš ñôţ ðéļéţéð. ng ang mga sa ay at ito para ng»",
+
+  "voidRequestTitle": "«Ášķ ÿôûř ñôţářÿ ţô vôîð ţĥîš éñţřÿ? ng ang mga sa»",
+
+  "voidSubmitAction": "«Šéñð vôîð řéqûéšţ ng ang»",
+
+  "voidSubmitting": "«Šéñðîñğ… ng ang»",
+
+  "apptCancelConfirm": "«Çáñçéļ ţĥé áppôîñţméñţ ng ang mga»",
+
+  "apptCancelCredit": "«{amount} ÿôû ĥávé áļřéáðÿ páîð béçôméš ŵáļļéţ çřéðîţ, ñôţ á řéfûñð ţô ÿôûř çářð. ng ang mga sa ay at ito para»",
+
+  "apptCancelFeeDeferred": "«Á {amount} çáñçéļļáţîôñ féé ŵîļļ bé áððéð ţô ÿôûř ñéxţ páîð qûôţé. Îţ îš ñôţ çĥářğéð ţôðáÿ. ng ang mga sa ay at ito para ng ang»",
+
+  "apptCancelFree": "«Çáñçéļļîñğ ţĥîš ôñé çôšţš ÿôû ñôţĥîñğ. ng ang mga sa ay»",
+
+  "apptCancelKeep": "«Ķéép îţ ng»",
+
+  "apptCancelPreviewFailed": "«Ŵé çôûļðñ'ţ çĥéçķ ŵĥáţ çáñçéļļîñğ ŵôûļð çôšţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito para»",
+
+  "apptCancelReasonPrompt": "«Ŵĥÿ ářé ÿôû çáñçéļļîñğ? ng ang mga»",
+
+  "apptCancelTitle": "«Çáñçéļ ţĥîš áppôîñţméñţ? ng ang mga»",
+
+  "ctcFieldActDate": "«Ðáţé ôf ţĥé ñôţářîáļ áçţ ng ang mga»",
+
+  "ctcFieldAddress": "«Ÿôûř áððřéšš ng ang»",
+
+  "ctcFieldAddressHelper": "«Ţĥîš ğôéš ôñ ţĥé řéçôřð ôf ÿôûř řéqûéšţ. ng ang mga sa ay»",
+
+  "ctcFieldCourtOrder": "«Î ám ļáŵ éñfôřçéméñţ áñð á çôûřţ ôřðéř îš áţţáçĥéð ng ang mga sa ay at»",
+
+  "ctcFieldCourtOrderNotes": "«Ðéšçřîbé ţĥé çôûřţ ôřðéř ng ang mga»",
+
+  "ctcFieldDocumentType": "«Ţÿpé ôf ñôţářîáļ ðôçûméñţ ng ang mga»",
+
+  "ctcFieldEntry": "«Éñţřÿ řéqûéšţéð ng ang»",
+
+  "ctcFieldEntryHint": "«Bôôķ 6 / Éñţřÿ 103 ng ang mga»",
+
+  "ctcFieldEntryLocked": "«Ţáķéñ fřôm ţĥé řéğîšţřÿ éñţřÿ fôř ţĥîš ðôçûméñţ. ng ang mga sa ay at»",
+
+  "ctcFieldIdentityCheck": "«Ĥôŵ ÿôûř îðéñţîţÿ ŵáš çĥéçķéð ng ang mga sa»",
+
+  "ctcFieldPayment": "«Ĥôŵ ÿôû ŵîļļ páÿ ng ang»",
+
+  "ctcFieldPrincipals": "«Ñámé ôf přîñçîpáļš ng ang mga»",
+
+  "ctcFieldPurpose": "«Pûřpôšé ôf ţĥé řéqûéšţ ng ang mga»",
+
+  "ctcFieldRequester": "«Řéqûéšţîñğ pářţÿ ng ang»",
+
+  "ctcFieldWitnesses": "«Ñámé ôf ŵîţñéššéš (îf áñÿ) ng ang mga»",
+
+  "ctcFormAddressMissing": "«Pļéášé ğîvé ÿôûř áððřéšš. ng ang mga»",
+
+  "ctcFormCourtOrderMissing": "«Pļéášé ðéšçřîbé ţĥé çôûřţ ôřðéř ÿôû áţţáçĥéð. ng ang mga sa ay at»",
+
+  "ctcFormEntry": "«Řéğîšţřÿ éñţřÿ: {entry} ng ang»",
+
+  "ctcFormIncomplete": "«Pļéášé áñšŵéř évéřÿ qûéšţîôñ ábôvé. ng ang mga sa»",
+
+  "ctcFormIntro": "«{enp} řévîéŵš ţĥîš řéqûéšţ. Áñšŵéř évéřÿ qûéšţîôñ béļôŵ, ţĥéñ šîğñ áš ţĥé řéqûéšţîñğ pářţÿ. ng ang mga sa ay at ito para ng ang»",
+
+  "ctcFormSubmit": "«Šéñð řéqûéšţ ng ang»",
+
+  "ctcFormSubmitting": "«Šéñðîñğ… ng ang»",
+
+  "ctcFormTitle": "«Řéqûéšţ çéřţîfîéð ţřûé çôpÿ ng ang mga»",
+
+  "ctcPayAction": "«Páÿ fřôm ŵáļļéţ ng ang»",
+
+  "ctcPaying": "«Páÿîñğ… ng»",
+
+  "ctcPaymentCash": "«Çášĥ ng»",
+
+  "ctcPaymentCashDetail": "«Ÿôû šéţţļé ţĥé féé ŵîţĥ ÿôûř ñôţářÿ. ng ang mga sa ay»",
+
+  "ctcPaymentOnline": "«Ôñļîñé ng»",
+
+  "ctcPaymentOnlineDetail": "«Páÿ fřôm ÿôûř ŵáļļéţ ôñçé ÿôûř ñôţářÿ šéñðš ţĥé féé. ng ang mga sa ay at ito»",
+
+  "ctcRefreshing": "«Çĥéçķîñğ… ng ang»",
+
+  "ctcRefusalReason": "«Ÿôûř ñôţářÿ'š řéášôñ: {reason} ng ang mga»",
+
+  "ctcRequestAction": "«Řéqûéšţ çéřţîfîéð ţřûé çôpÿ ng ang mga»",
+
+  "ctcRequestAgainAction": "«Šûbmîţ á ñéŵ řéqûéšţ ng ang mga»",
+
+  "ctcSectionHeading": "«Çéřţîfîéð ţřûé çôpÿ ng ang mga»",
+
+  "ctcSignTapAlternative": "«Îf ðřáŵîñğ îš ĥářð, ţáp ĥéřé ţô ğéţ ĥéļp. ng ang mga sa ay»",
+
+  "ctcSignatureHeading": "«Šîğñ áš ţĥé řéqûéšţîñğ pářţÿ ng ang mga sa»",
+
+  "ctcStageCheckingBalance": "«Ÿôûř çéřţîfîéð çôpÿ çôšţš {amount}. Çĥéçķîñğ ÿôûř ŵáļļéţ… ng ang mga sa ay at»",
+
+  "msgEmptyBody": "«Ŵĥéñ ÿôûř ñôţářÿ ôř ţĥé QĻéğáļ ţéám ŵřîţéš ţô ÿôû, ţĥé çôñvéřšáţîôñ áppéářš ĥéřé. ng ang mga sa ay at ito para ng ang»",
+
+  "msgEmptyTitle": "«Ñô méššáğéš ÿéţ ng ang»",
+
+  "msgNoPreview": "«Ñô méššáğéš ÿéţ ng ang»",
+
+  "msgTitle": "«Méššáğéš ng ang»",
+
+  "msgUnreadBadge": "«{count, plural, =1{1 ûñřéáð} other{{count} ûñřéáð}} ng ang mga»",
+
+  "reqOffersChoose": "«Çĥôôšé ţĥîš ñôţářÿ ng ang mga»",
+
+  "reqOffersChoosing": "«Áššîğñîñğ ÿôûř ñôţářÿ… ng ang mga»",
+
+  "reqOffersClosesAt": "«Ôfféřš çļôšé {date}. ng ang»",
+
+  "reqOffersDuration": "«{minutes} mîñ ng»",
+
+  "reqOffersEmptyBody": "«Ñôbôðÿ ĥáš á šţáñðîñğ ôfféř ôñ ţĥîš řéqûéšţ. Ŵé ŵîļļ ţéļļ ÿôû áš šôôñ áš ôñé ářřîvéš. ng ang mga sa ay at ito para ng ang»",
+
+  "reqOffersEmptyTitle": "«Ñô ôfféřš řîğĥţ ñôŵ ng ang mga»",
+
+  "reqOffersSubtitle": "«{count, plural, =1{1 ñôţářÿ ĥáš qûôţéð ÿôûř řéqûéšţ.} other{{count} ñôţářîéš ĥávé qûôţéð ÿôûř řéqûéšţ.}} ng ang mga sa ay at ito para»",
+
+  "reqOffersTimeToBeConfirmed": "«Ţĥîš ñôţářÿ ŵîļļ çôñfîřm ţĥé ţîmé ŵîţĥ ÿôû. ng ang mga sa ay at»",
+
+  "reqOffersTitle": "«Çĥôôšé ÿôûř ñôţářÿ ng ang mga»",
+
+  "verifyOpenAction": "«Véřîfÿ ng»",
+
+  "voidEnpReason": "«Ÿôûř ñôţářÿ'š řéášôñ: {reason} ng ang mga»",
+
+  "voidRequestAction": "«Vôîð řéqûéšţ ng ang»",
+
+  "voidSectionHeading": "«Vôîð ţĥîš éñţřÿ ng ang»",
+
+  "voidYourReason": "«Ÿôûř řéášôñ: {reason} ng ang»",
+
+  "vidLobbyGoToDocuments": "«Ğô ţô Ðôçûméñţš ng ang»",
+
+  "vidLobbyEndedTitle": "«Ţĥîš šéššîôñ ĥáš éñðéð ng ang mga»",
+
+  "vidLobbyEndedBody": "«Ÿôûř ñôţářÿ áļřéáðÿ fîñîšĥéð ţĥîš šéššîôñ. Îf ÿôûř ðôçûméñţ îš šţîļļ béîñğ přépářéð, ÿôû'ļļ fîñð îţ îñ Ðôçûméñţš ôñçé îţ'š řéáðÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»"
 }

@@ -32,9 +32,13 @@ class QSecurityNotice extends StatelessWidget {
     super.key,
     required this.title,
     required this.body,
-    required this.learnMoreLabel,
-    required this.onLearnMore,
+    this.learnMoreLabel,
+    this.onLearnMore,
   }) : assert(title != '', 'The notice must say something.'),
+       assert(
+         (learnMoreLabel == null) == (onLearnMore == null),
+         'The action needs both its label and somewhere to go.',
+       ),
        assert(body != '', 'A title with no body reassures nobody.');
 
   /// "Your data is safe with us." — Annex A, verbatim.
@@ -44,11 +48,12 @@ class QSecurityNotice extends StatelessWidget {
   final String body;
 
   /// "Learn more about security".
-  final String learnMoreLabel;
+  final String? learnMoreLabel;
 
-  /// Opens the explainer. Required: SF-26 forbids an action that leads nowhere, and a
-  /// security promise the user cannot interrogate is worth less than no promise.
-  final VoidCallback onLearnMore;
+  /// Opens the explainer. **Null draws no action at all:** SF-26 forbids an action that
+  /// leads nowhere, and until the security explainer exists there is nowhere for it to go
+  /// (the tap was an empty callback). Annex A's action comes back by passing both.
+  final VoidCallback? onLearnMore;
 
   /// Past this scale the action moves below the copy even on a wide screen.
   static const double _reflowTextScale = 1.3;
@@ -102,10 +107,10 @@ class QSecurityNotice extends StatelessWidget {
     Widget text,
     bool stacked,
   ) {
-    final Widget action = _LearnMoreAction(
-      label: learnMoreLabel,
-      onPressed: onLearnMore,
-    );
+    final VoidCallback? onLearnMore = this.onLearnMore;
+    final Widget? action = onLearnMore == null
+        ? null
+        : _LearnMoreAction(label: learnMoreLabel!, onPressed: onLearnMore);
 
     return QCard(
       tone: QCardTone.hero,
@@ -123,7 +128,9 @@ class QSecurityNotice extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
-            child: stacked
+            child: action == null
+                ? text
+                : stacked
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,

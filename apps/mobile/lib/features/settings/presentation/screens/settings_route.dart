@@ -6,6 +6,7 @@ import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/auth.dart';
+import 'package:mobile/core/auth/sign_out_confirmation.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -141,7 +142,6 @@ class SettingsRoute extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final AppL10n l10n = context.l10n;
     final ReleaseTag release = ReleaseTag.current();
     // **The server's verdict, never our inference** (`WN-130`).
     //
@@ -173,6 +173,8 @@ class SettingsRoute extends ConsumerWidget {
       onLanguage: onLanguage,
       onNotifications: onNotifications,
       onPrivacy: onPrivacy,
+      // Kept on this branch: the Notario settings screen still offers Legal, and the
+      // honest answer is that the documents are not in the app yet.
       onLegal: () => _showLegalUnavailable(context),
       onContact: onContact,
       onVerifyIdentity: onVerifyIdentity,
@@ -183,29 +185,10 @@ class SettingsRoute extends ConsumerWidget {
       onSoundChanged: (bool on) =>
           ref.read(soundEnabledProvider.notifier).set(enabled: on),
       onSignOut: () async {
-        // SF-24 — signing out clears every local artefact, including notarized documents.
-        // Confirmed, and the consequence says both what goes and what does not.
-        final bool confirmed = await QConfirmationDialog.show(
-          context,
-          title: l10n.setSignOutConfirmTitle,
-          consequence: l10n.setSignOutConfirmBody,
-          confirmLabel: l10n.setSignOut,
-          cancelLabel: l10n.commonCancel,
-        );
-        if (!confirmed) return;
-        // The session is cleared before this can throw (`WN-099`), so a purge that fails
-        // still signs the user out and the router still moves them. What is left is telling
-        // them the truth: something on the device could not be cleared, which on a shared
-        // handset is worth knowing.
-        try {
-          await ref.read(sessionControllerProvider).signOut();
-        } on Object {
-          if (context.mounted) {
-            ScaffoldMessenger.maybeOf(
-              context,
-            )?.showSnackBar(SnackBar(content: Text(l10n.setSignOutPartial)));
-          }
-        }
+        // SF-24, the confirmation copy and the partial-purge handling all live in
+        // `confirmAndSignOut`, shared with the invitation screen's switch-account control.
+        final bool signedOut = await confirmAndSignOut(context, ref);
+        if (!signedOut) return;
         // **Not `onBack`** (`WN-159`). Settings is pushed now, so back means *pop*, and
         // popping after a sign-out returns the user to the signed-in screen they came from
         // — briefly, until the redirect notices and sends them to sign-in. `WN-107` records
@@ -286,6 +269,10 @@ class NotificationPreferencesRoute extends ConsumerWidget {
           failure: FailureMapper.map(error),
           onRetry: () =>
               ref.invalidate(notificationPreferencesControllerProvider),
+          // SF-26: an `alternative` recovery without these asserts, so a preferences load
+          // that failed offline took the app down instead of offering a way out.
+          alternativeLabel: context.l10n.commonBack,
+          onAlternative: onBack,
         ),
         data: (NotificationPreferences preferences) =>
             NotificationPreferencesScreen(
@@ -332,7 +319,16 @@ class _PrivacyRouteState extends ConsumerState<PrivacyRoute> {
       // BEN-3 — both real now. Consents are available once the list has loaded; a screen
       // that offered the control before knowing would offer one that might have nothing
       // behind it.
+      //
+      // **Found while wiring per-row withdraw, fixed here rather than filed separately**
+      // (scope discipline: a defect the build reveals in a surface the ticket already
+      // touches gets fixed in the same pass). `consents` itself was never passed —
+      // `areConsentsAvailable` alone drives `PrivacyScreen`'s `if (areConsentsAvailable &&
+      // consents != null)` branch, and a null `consents` always took the `else`. So the
+      // consent list has been rendering "We can't show your agreements here yet" in
+      // production regardless of what `/privacy/consents` actually returns.
       areRightsAvailable: true,
+      consents: ref.watch(consentRecordsProvider).value,
       areConsentsAvailable:
           ref.watch(consentRecordsProvider).value?.isNotEmpty ?? false,
       onExercise: (DataRight right) async {
@@ -346,9 +342,30 @@ class _PrivacyRouteState extends ConsumerState<PrivacyRoute> {
           );
           if (!confirmed) return;
         }
-        final DataRightReceipt receipt = await _run(right);
-        if (!mounted) return;
-        setState(() => _receipt = receipt);
+        await _submit(() => _run(right));
+      },
+      // BEN-3 — the defect this replaces: withdrawal used to run through `onExercise`
+      // with `right.name` ('viewConsents' / 'withdrawConsent') as the purpose, matching no
+      // consent row. Each row now carries its own real purpose, and only a row the server
+      // marked withdrawable offers this at all — see `_ConsentCard`.
+      onWithdraw: (ConsentRecordSummary consent) async {
+        final bool confirmed = await QConfirmationDialog.show(
+          context,
+          title: l10n.setConsentWithdrawConfirmTitle(consent.purpose),
+          consequence: l10n.setConsentWithdrawConsequence,
+          confirmLabel: l10n.setConsentWithdraw,
+          cancelLabel: l10n.commonCancel,
+          // Not the destructive style: only erasure gets that (SF-24), so it keeps meaning
+          // something. The consequence line says what withdrawing changes.
+          isDestructive: false,
+        );
+        if (!confirmed) return;
+        final bool submitted = await _submit(
+          () => ref.read(dataRightsClientProvider).withdraw(consent.purpose),
+        );
+        // The withdrawn row itself, and any other row whose isWithdrawable/blockedReason
+        // changed as a side effect, only update once this refetches.
+        if (submitted) ref.invalidate(consentRecordsProvider);
       },
       // FR-SET-06 — the warning is on the card; the edit itself needs `/profile/me`, which
       // is cookie-authenticated (`R-01`), so it routes to support rather than opening a
@@ -357,9 +374,31 @@ class _PrivacyRouteState extends ConsumerState<PrivacyRoute> {
     );
   }
 
+  /// Files one request and shows its receipt, or says why it failed.
+  ///
+  /// A failure used to escape the tap handler and show nothing, so on a server without
+  /// the privacy routes (`404`) the button looked dead. The words come from the catalogue
+  /// via [FailureCopy], never from the server (FR-GEN-05).
+  Future<bool> _submit(Future<DataRightReceipt> Function() request) async {
+    try {
+      final DataRightReceipt receipt = await request();
+      if (!mounted) return false;
+      setState(() => _receipt = receipt);
+      return true;
+    } on Object catch (error) {
+      if (!mounted) return false;
+      final FailureCopy copy = FailureCopy.of(
+        context.l10n,
+        FailureMapper.map(error),
+      );
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(copy.title)));
+      return false;
+    }
+  }
+
   Future<DataRightReceipt> _run(DataRight right) async => switch (right) {
-    DataRight.viewConsents || DataRight.withdrawConsent =>
-      ref.read(dataRightsClientProvider).withdraw(right.name),
     DataRight.requestCopy => ref.read(dataRightsClientProvider).requestCopy(),
     DataRight.deleteAccount =>
       ref.read(dataRightsClientProvider).requestDeletion(),

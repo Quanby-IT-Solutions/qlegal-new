@@ -11,7 +11,14 @@ class PrivacyDataSummary extends StatelessWidget {
     required this.areConsentsAvailable,
     this.consents,
     this.receipt,
+    this.onWithdraw,
   });
+
+  /// Withdraws one recorded consent (FR-SET-05).
+  ///
+  /// Null where withdrawal cannot be offered — the rights endpoint being unavailable is
+  /// the usual case — which draws no control rather than one the server would refuse.
+  final void Function(ConsentRecordSummary consent)? onWithdraw;
 
   final bool areConsentsAvailable;
   final List<ConsentRecordSummary>? consents;
@@ -49,6 +56,14 @@ class PrivacyDataSummary extends StatelessWidget {
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
+                    if (onWithdraw != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xs),
+                      QButton.secondary(
+                        label: l10n.setConsentWithdraw,
+                        onPressed: () => onWithdraw!(consent),
+                        analyticsAction: 'privacy_withdraw_consent',
+                      ),
+                    ],
                   ],
                 ),
               ),

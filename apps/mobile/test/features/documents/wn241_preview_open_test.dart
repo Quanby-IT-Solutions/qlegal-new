@@ -18,7 +18,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// pages are still not rendered; what changed is that the file is no longer withheld while
 /// the app apologises for the preview.
 void main() {
-  Widget screen({Future<void> Function()? onOpen}) => MaterialApp(
+  Widget screen({Future<String?> Function()? onOpen}) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
     localizationsDelegates: AppL10n.localizationsDelegates,
@@ -43,7 +43,13 @@ void main() {
     final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
     bool asked = false;
 
-    await tester.pumpWidget(screen(onOpen: () async => asked = true));
+    await tester.pumpWidget(screen(
+        onOpen: () async {
+          asked = true;
+          // No password on this row; the fetch answering null is the ordinary case.
+          return null;
+        },
+      ));
     await tester.pumpAndSettle();
 
     expect(find.text(l10n.docPreviewNoInline), findsOneWidget);

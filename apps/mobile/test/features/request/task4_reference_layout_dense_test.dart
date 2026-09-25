@@ -68,8 +68,10 @@ void main() {
     documentId: 'doc-1',
     documentTitle: 'Deed of Sale.pdf',
     documentType: 'Deed of Sale',
-    act: NotarialAct.acknowledgment,
     mode: SessionMode.remote,
+    // A remote session needs the recording preference answered before the review step
+    // counts as ready — an unready draft draws an extra guidance block.
+    clientRecordingRequested: false,
     signers: const <AdditionalSigner>[
       AdditionalSigner(name: 'Juan Cruz', email: 'juan@example.com'),
     ],

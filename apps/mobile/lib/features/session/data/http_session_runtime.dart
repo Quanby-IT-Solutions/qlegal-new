@@ -110,9 +110,17 @@ enum RecordingOutcome {
 abstract interface class SessionRuntime {
   /// Where the session has got to, asked on demand.
   ///
-  /// **Not polled.** Polling would show a notary who left two minutes ago, which in a
-  /// legal proceeding is worse than showing nothing — the reason `SessionEvents` refuses
-  /// rather than polls, and the reason WIR-18 exists.
+  /// **Not polled while there is a live view to go stale.** Polling a *connected* call
+  /// would show a notary who left two minutes ago, which in a legal proceeding is worse
+  /// than showing nothing — the reason `SessionEvents` refuses rather than polls, and the
+  /// reason WIR-18 exists.
+  ///
+  /// **One bounded exception** (`session end` fix, following `PAL-20`):
+  /// `notarial_session_route.dart` re-asks this on an interval while parked in a waiting
+  /// phase — nobody present, nothing to go stale — as a fallback for a missed
+  /// `appointments:updated` socket event. See `NotarialSessionRoute`'s
+  /// `sessionStatusPollIntervalProvider` for why that is still a narrower thing than
+  /// polling.
   Future<RemoteSessionState> state(String sessionRoomId);
 
   /// Starts server-side recording, **only** with a receipt proving the disclosure was

@@ -6,13 +6,13 @@ import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/step_back.dart';
-import 'package:mobile/core/navigation/route_decision.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/google_onboarding_shortcut.dart';
 import 'package:mobile/features/onboarding/data/google_onboarding_shortcut_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_name_screen.dart';
+import 'package:mobile/features/onboarding/presentation/sign_up_hand_off.dart';
 
 /// Wires [YourNameScreen] to FND-6's draft store (FR-ON-RES-02).
 ///
@@ -93,11 +93,18 @@ class _YourNameRouteState extends ConsumerState<YourNameRoute> {
       // intro, which is the safe direction.
     }
     if (!mounted) return;
+    // The intent is read here too, so the shortcut cannot disagree with screen 6 about
+    // whether "just exploring" defers verification (`QA-ONB-2` AC 2).
+    final String destination = await resolveSignUpHandOff(
+      ref,
+      isIdentityVerified: verified,
+    );
+    if (!mounted) return;
     // **`go`, not `push` — the stack is discarded on purpose.** Google has just created
     // the account: screens 4 to 6 are answered, so leaving them behind would let a
     // signed-in user walk back into a signup form for an account that exists. Screen 7's
     // back reads the session and returns them to the app instead.
-    context.go(RouteRules.afterGoogleShortcut(isIdentityVerified: verified));
+    context.go(destination);
   }
 
   @override

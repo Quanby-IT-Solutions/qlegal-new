@@ -27,6 +27,7 @@ class PushPayload {
     required this.body,
     required this.sentAt,
     this.routeName,
+    this.deepLinkPath,
   });
 
   final String id;
@@ -41,6 +42,15 @@ class PushPayload {
   /// [RouteRegistry]; anything unrecognised resolves to nothing and the tap opens the
   /// notification centre instead of a screen the sender picked.
   final String? routeName;
+
+  /// An in-app path this payload names directly (`WN-255`).
+  ///
+  /// **Only ever set by the app itself, never parsed from the network.** [parse] does not
+  /// read it, and that is the point: the registry exists because a path from the network
+  /// is a path an attacker can choose. A direct-message alert is built in-process and
+  /// knows the conversation it arrived in — something a route name cannot carry — so it
+  /// names the destination outright.
+  final String? deepLinkPath;
 
   /// Parses a push data map. Returns `null` for anything it cannot trust.
   ///
@@ -86,9 +96,35 @@ class PushPayload {
   /// a deep link into a session route while signed out lands on sign-in and resumes,
   /// which is FR-NAV-05's behaviour and not this class's to re-decide.
   String? destination() {
+    // **An explicit path wins** (`WN-255`). `routeName` resolves through the registry,
+    // which knows paths and not the thing a notification is *about* — so a direct message
+    // could only ever point at a screen, never at the conversation it arrived in. A
+    // locally-built payload may name the destination outright; a payload from the server
+    // still goes through the registry, where its route name is checked.
+    final String? explicit = deepLinkPath?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
     final String? name = routeName;
     if (name == null) return null;
     return RouteRegistry.byName(name)?.path;
+  }
+
+  /// What travels in the OS notification's own `payload` field (FR-NOT-03).
+  ///
+  /// **The route name travels with it, rather than being looked up later.** A tap that
+  /// launches a terminated app is resolved before any provider, store or session exists,
+  /// so anything the resolution needs has to be in the notification itself. The name is
+  /// still a *name*: [readTapPayload] resolves it through [RouteRegistry] at tap time, so
+  /// an unrecognised one opens the notification centre rather than a screen the sender
+  /// chose.
+  String get tapPayload => routeName == null ? id : '$id|$routeName';
+
+  /// Reads a [tapPayload] back. [path] is `null` when no route was named or the name is
+  /// not in the registry.
+  static ({String id, String? path}) readTapPayload(String raw) {
+    final int cut = raw.indexOf('|');
+    if (cut < 0) return (id: raw, path: null);
+    final String name = raw.substring(cut + 1);
+    return (id: raw.substring(0, cut), path: RouteRegistry.byName(name)?.path);
   }
 
   /// What may appear on a locked screen (FR-NOT-06).

@@ -53,18 +53,28 @@ class HttpDataRightsClient implements DataRightsClient {
     // A consent with no date cannot be shown honestly — "you agreed at some point" is not
     // a record anyone can act on.
     if (agreedAt == null) return null;
+    final Object? withdrawnAtRaw = json['withdrawnAt'];
+    final Object? blockedReasonRaw = json['blockedReason'];
     return ConsentRecordSummary(
       purpose: purpose,
       agreedAt: agreedAt,
       // The server's answer, never inferred here. Whether a consent can be withdrawn
       // depends on the lawful basis and on whether a notarization is in progress.
       isWithdrawable: json['isWithdrawable'] == true,
+      withdrawnAt: withdrawnAtRaw is String
+          ? DateTime.tryParse(withdrawnAtRaw)
+          : null,
+      blockedReason: blockedReasonRaw is String && blockedReasonRaw.isNotEmpty
+          ? blockedReasonRaw
+          : null,
     );
   }
 
   @override
   Future<DataRightReceipt> withdraw(String purpose) => _receipt(
-    DataRight.withdrawConsent,
+    // Not one of the enumerated `DataRight`s (BEN-3 defect fix) — a withdrawal is a
+    // per-consent action now, tagged by nothing but the purpose it names.
+    null,
     withdrawEndpoint,
     <String, Object?>{'purpose': purpose, 'idempotencyKey': _keyFor(purpose)},
   );
@@ -84,7 +94,7 @@ class HttpDataRightsClient implements DataRightsClient {
   );
 
   Future<DataRightReceipt> _receipt(
-    DataRight right,
+    DataRight? right,
     String url,
     Map<String, Object?> body,
   ) async {

@@ -1,5 +1,7 @@
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
+import 'package:mobile/features/delivery/domain/certified_copy.dart';
+import 'package:mobile/features/delivery/presentation/screens/certified_copy_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/documents/data/document_file_reader.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -15,6 +17,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/documents/data/document_list_cache.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
@@ -22,7 +25,11 @@ import 'package:mobile/features/documents/data/upload_manager.dart';
 import 'package:mobile/features/documents/data/http_document_source.dart';
 import 'package:mobile/features/documents/data/resumable_uploader.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/documents/domain/session_entry.dart';
+import 'package:mobile/features/session/data/ien_session_entry.dart';
+import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
+import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/document_preview_screen.dart';
 
@@ -39,6 +46,17 @@ SecureKeyValueStore documentCacheStorage(Ref ref) =>
 @Riverpod(keepAlive: true)
 DocumentSource documentSource(Ref ref) =>
     HttpDocumentSource(ref.watch(dioProvider));
+
+/// Opening a pure in-person appointment, which has no meeting (NPR-3).
+///
+/// Composed from the two clients that already exist rather than a third transport: the
+/// reader answers what the appointment is and which document it booked, and the signing
+/// client resolves the signer's link for it.
+@Riverpod(keepAlive: true)
+IenSessionEntry ienSessionEntry(Ref ref) => IenSessionEntry(
+  reader: ref.watch(ienSigningReaderProvider),
+  signing: ref.watch(ienSigningClientProvider),
+);
 
 /// The upload transport (WIR-12, then BEN-5).
 ///
@@ -102,10 +120,37 @@ class DocumentListController extends _$DocumentListController {
   /// fail independently, so an empty result can mean "you have no documents" or "both
   /// requests failed" — and overwriting a good cache with the second would delete the
   /// user's list from the screen they are looking at.
+  ///
+  /// **Keeping the rows is not the same as keeping the claim** (QA-DOC-2 F2). Guarding the
+  /// rows was right and stays; what went with them was `isStale`, the one field whose job
+  /// is to say the list may be out of date. `isStale` is set in exactly four places, and
+  /// the only one that can fire while the app is open is `HttpDocumentSource` reporting
+  /// that every source failed — which is precisely the answer this branch discarded. So a
+  /// connection lost with the list on screen left it looking freshly fetched: no "last
+  /// updated" anywhere, on the Documents tab or on Home, which reads the same flag
+  /// (`home_route.dart`, QA-HOME-1 AC3). Watched on a real phone at 14:55, pulling to
+  /// refresh in airplane mode.
   Future<void> refresh() async {
     final DocumentList fresh = await ref.read(documentSourceProvider).fetch();
     if (fresh.documents.isEmpty &&
         (state.value?.documents.isNotEmpty ?? false)) {
+      // **Only the source gets to say the fetch failed.** An empty result is ambiguous on
+      // the rows alone, which is why `_safely` reports it: `isStale` distinguishes "every
+      // route failed" from "the server says you have none". Marking the list stale on the
+      // second would put a "saved earlier" notice over a list the server had just
+      // confirmed.
+      final DocumentList current = state.value!;
+      if (fresh.isStale && !current.isStale) {
+        state = AsyncData<DocumentList>(
+          DocumentList(
+            documents: current.documents,
+            // The last time the server actually answered, which is what the notice reads
+            // to say how old these rows are. `fresh.retrievedAt` is null here by design.
+            retrievedAt: current.retrievedAt,
+            isStale: true,
+          ),
+        );
+      }
       return;
     }
     state = AsyncValue<DocumentList>.data(fresh);
@@ -119,6 +164,9 @@ class DocumentListController extends _$DocumentListController {
   /// cache is rewritten too, so the new name survives a relaunch rather than reverting to
   /// the old one the next time the app opens — which would look like the rename having
   /// silently failed.
+  ///
+  /// Kept on this branch after the upstream pull: the mobile branch dropped rename along
+  /// with the preview screen that offered it, and the Notario preview still does.
   Future<void> rename(String id, String title) async {
     final DocumentList? current = state.value;
     if (current == null) return;
@@ -195,6 +243,11 @@ class DocumentListRoute extends ConsumerWidget {
       ),
       data: (DocumentList value) => DocumentListScreen(
         list: value,
+        // The header the reference sheet draws. **Settings, not a fifth tab** — Annex A-2's
+        // four-destination bar is binding under DES-01 and has no Profile destination, so
+        // the avatar reaches SET-1 the same way the home dashboard's gear does (`WN-059`).
+        onOpenNotifications: () => context.push(AppRoutes.notifications),
+        onOpenProfile: () => context.push(AppRoutes.settings),
         // **The refetch the tabs used to get by accident** (`WN-183`). `WN-161` keeps each
         // tab alive, which removed the rebuild that happened to refetch on every switch;
         // this is the deliberate replacement.
@@ -208,11 +261,25 @@ class DocumentListRoute extends ConsumerWidget {
             context.push(AppRoutes.requestQuoteFor(document.id));
             return;
           }
+          // **Offers are compared before a price exists.** The same reasoning as the line
+          // above — the row is telling the user about a decision, so it opens that
+          // decision — but the pool has several prices and no quote yet, so the
+          // destination is the list rather than the quote screen.
+          if (document.status == PlainStatus.offersReady) {
+            context.push(AppRoutes.requestOffersFor(document.id));
+            return;
+          }
           // **The session is running now** (`WN-190`). Opening DOC-3's viewer here shows
-          // the user their own document while the notary sits in an empty room; the lobby
-          // is the only destination that answers what the row is telling them.
+          // the user their own document while the notary sits in an empty room.
+          //
+          // **Which destination is the server's to decide** (NPR-3). This sent every live
+          // row to the LiveKit lobby, including a pure in-person notarisation that has no
+          // room to open — so the client stood in an empty video call while their notary
+          // waited in an office. `AppointmentEntry` applies the contract's own branch:
+          // `sessionUsesVideoMeeting` goes to the lobby, `sessionIsInPersonOnly` goes to
+          // IEN signing, and an unstated mode opens neither.
           if (document.status == PlainStatus.sessionLive) {
-            context.push(AppRoutes.sessionLobbyFor(document.id));
+            _openLiveSession(context, ref, document);
             return;
           }
           _openPreview(context, ref, document);
@@ -220,6 +287,50 @@ class DocumentListRoute extends ConsumerWidget {
         onGetHelp: (DocumentSummary _) => onGetHelp(),
       ),
     );
+  }
+
+  /// Takes a live row to the session it actually belongs to (NPR-3).
+  ///
+  /// **Three destinations, not one.** A video session goes to the lobby, where liveness and
+  /// readiness are checked before a room is joined. A pure in-person session has no room:
+  /// it goes to the authorized IEN signing page, with the document and the signer role the
+  /// server resolved. And a session the app cannot place — an unstated mode, or a split
+  /// multi-signer booking whose parent is a billing shell with no child resolved for this
+  /// client — goes nowhere at all, because joining a record is not joining a meeting.
+  Future<void> _openLiveSession(
+    BuildContext context,
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final AppL10n l10n = context.l10n;
+    final AppointmentEntry entry = document.sessionEntry;
+
+    if (entry.entry == SessionEntry.unknown) {
+      _say(context, l10n.apptEntryUnknown);
+      return;
+    }
+    if (entry.isParentShell) {
+      // The billing/registry parent of a split REN. Never joined as if it were a room.
+      _say(context, l10n.apptEntryChildMissing);
+      return;
+    }
+
+    if (entry.entry == SessionEntry.videoLobby) {
+      // The resolved appointment, which for a split REN is this client's own child
+      // meeting rather than the parent.
+      context.push(AppRoutes.sessionLobbyFor(entry.appointmentId));
+      return;
+    }
+
+    // `WN-272` — one path, shared with a signing link followed from a message, so the
+    // gating and the copy cannot differ by how the user got here.
+    await openAppointmentSigning(context, ref, entry.appointmentId);
+  }
+
+  static void _say(BuildContext context, String message) {
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Fetches the stored file and hands it to the phone (`WN-241`).
@@ -233,7 +344,42 @@ class DocumentListRoute extends ConsumerWidget {
   /// Throws on failure rather than reporting it. The preview screen owns the control that
   /// started this and is where the sentence belongs; swallowing it here would leave a
   /// button that had plainly done nothing.
-  static Future<void> _openDocumentFile(
+  /// Hands the file to the system sheet, and answers with the password that opens it.
+  ///
+  /// **The sheet hands the file to another app, and that app asks for a password.** The
+  /// roster has carried `documentPassword` all along; nothing read it, so a client reached
+  /// a viewer's password prompt with no way to satisfy it. It is put on the clipboard by
+  /// [_fetchDocumentFile], before the sheet opens, so the prompt can simply be pasted into
+  /// — and returned so the screen can keep showing it for the next time.
+  static Future<String?> _openDocumentFile(
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final _FetchedDocument fetched = await _fetchDocumentFile(ref, document);
+    await ref
+        .read(shareSheetProvider)
+        .shareFile(fetched.file.path, title: document.title);
+    return fetched.password;
+  }
+
+  /// Keeps the file on the phone, and answers with the password that opens it.
+  ///
+  /// **Download is not Share, and DEL-1 already said so**: `delDownloadUnavailableTitle`
+  /// reads "We can't save it to your phone yet", so the word means saved-and-kept, with
+  /// the sheet as the separate errand of sending it somewhere. The same bytes and the same
+  /// app-private folder as [_openDocumentFile] — the difference is that nothing is handed
+  /// to another app, so the copy is simply there, readable with no connection (NFR-OFF-04).
+  static Future<String?> _downloadDocumentFile(
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final _FetchedDocument fetched = await _fetchDocumentFile(ref, document);
+    return fetched.password;
+  }
+
+  /// The bytes, saved. Shared by open and download so the two cannot disagree about which
+  /// document they fetched, where it was written, or whether a password came with it.
+  static Future<_FetchedDocument> _fetchDocumentFile(
     WidgetRef ref,
     DocumentSummary document,
   ) async {
@@ -247,24 +393,86 @@ class DocumentListRoute extends ConsumerWidget {
       throw FailureMapper.of(FailureKind.notFound);
     }
 
-    final List<int> bytes = await DocumentFileReader(
-      ref.read(dioProvider),
-    ).bytes(fileId);
+    // **The sealed PDF once it exists, never the file that went in** (`WN-243`). This
+    // always fetched `/files/{id}` — the document as uploaded — so a row reading
+    // "Notarized" opened an instrument with no seal, no stamp and no signatures on it,
+    // which for a notarisation product is showing the user the wrong document. The roster
+    // is the authority on whether the sealed copy exists; while it does not, the original
+    // is the honest thing to show.
+    //
+    // **No silent fallback the other way.** The sealed fetch is gated — a client may owe a
+    // certified-true-copy approval (`WN-232`) — and swapping in the unsealed file under a
+    // refusal would tell them they are looking at the notarized document when they are
+    // not. The refusal carries its own remedy and is allowed to surface.
+    final MeetingDocumentSigners roster = await ref
+        .read(ienSigningClientProvider)
+        .signers(meetingId: document.id, documentId: fileId);
+
+    final bool sealed = roster.notarizedPdfReady;
+    final List<int> bytes = sealed
+        ? await ref
+              .read(ienSigningClientProvider)
+              .notarizedPdf(meetingId: document.id, documentId: fileId)
+        : await DocumentFileReader(ref.read(dioProvider)).bytes(fileId);
 
     // App-private, never the shared Documents folder: a notarised instrument readable by
     // every app on the device is the rule `HttpNotarizedDocumentDownloader` keeps.
     final Directory root = await getApplicationDocumentsDirectory();
     final Directory folder = Directory('${root.path}/documents');
     if (!folder.existsSync()) folder.createSync(recursive: true);
-    final File file = File('${folder.path}/$fileId.pdf');
+    // Distinct names: a sealed copy arriving after an unsealed view must not be hidden
+    // behind a cached file of the same name.
+    final File file = File(
+      '${folder.path}/$fileId${sealed ? '-notarized' : ''}.pdf',
+    );
     await file.writeAsBytes(bytes, flush: true);
 
-    await ref
-        .read(shareSheetProvider)
-        .shareFile(file.path, title: document.title);
+    // Only a sealed document has a password, and only the sealed fetch proves we hold it.
+    final String? password = sealed && roster.isPasswordProtected
+        ? roster.documentPassword!.trim()
+        : null;
+    if (password != null) {
+      // Awaited: nothing opens before the clipboard holds it.
+      await ref.read(clipboardWriterProvider).copy(password);
+    }
+
+    return _FetchedDocument(file: file, password: password);
   }
 
   static void _ignore(DocumentSummary _) {}
+
+  /// Withdraws a request, then shows the user what the server now says (QA-DOC-2 F4).
+  ///
+  /// **The list is refreshed rather than edited.** Cancelling does not remove the row, it
+  /// sets its status to `cancelled` — so the honest outcome is the row still there, reading
+  /// "Cancelled", which is what the confirmation now promises. Removing it locally first
+  /// would show the user the old lie for as long as the round trip took, and then put the
+  /// row back.
+  static Future<void> _withdraw(
+    BuildContext context,
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final NavigatorState navigator = Navigator.of(context);
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(
+      context,
+    );
+    final String failed = context.l10n.docWithdrawFailed;
+
+    try {
+      await ref.read(requestClientProvider).cancelReviewRequest(document.id);
+    } on Object {
+      // **Says so, and stays put.** The endpoint refuses a request that has already moved
+      // on — an ENP may have claimed it between the list being fetched and the button
+      // being pressed — and popping back to a list that still shows the document with no
+      // explanation is how a user concludes the app ignored them.
+      messenger?.showSnackBar(SnackBar(content: Text(failed)));
+      return;
+    }
+
+    await ref.read(documentListControllerProvider.notifier).refresh();
+    navigator.pop();
+  }
 
   /// DOC-3's preview, over the list rather than as a tab.
   ///
@@ -278,39 +486,129 @@ class DocumentListRoute extends ConsumerWidget {
   ) {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (BuildContext context) => DocumentPreviewScreen(
-          document: PreviewDocument(
-            id: document.id,
-            title: document.title,
-            // Still none: rendering a PDF's pages in-app is a separate job. The screen no
-            // longer stops there, though — see `onOpen`.
-            pageCount: 1,
-            // What the list already knows, so the preview's summary card does not have to
-            // ask for it again — or invent it.
-            status: document.status,
-            updatedAt: document.updatedAt,
-          ),
-          // **Only where the file can be found.** The list is three lists — appointments,
-          // review requests and quicksign projects — and their ids are not
-          // interchangeable. An appointment's document is reachable through its
-          // attachments; the others are not, and are left with the honest panel rather
-          // than a control that would fail (`WN-241`).
-          onOpen: document.kind == DocumentRowKind.appointment
-              ? () => _openDocumentFile(ref, document)
-              : null,
-          onBack: () => Navigator.of(context).pop(),
-          onRename: (String title) => ref
-              .read(documentListControllerProvider.notifier)
-              .rename(document.id, title),
-          onDelete: () async {
-            await ref
-                .read(documentListControllerProvider.notifier)
-                .remove(document.id);
-            if (context.mounted) Navigator.of(context).pop();
+        // **A `Consumer`, because the file is gated on state the list does not carry**
+        // (`WN-247`). The signed-documents row decides whether the sealed PDF may be
+        // opened at all, and it is read here — once — so the lock and the lifecycle card
+        // below it cannot disagree about which document they are describing.
+        builder: (BuildContext context) => Consumer(
+          builder: (BuildContext context, WidgetRef ref, Widget? _) {
+            final List<SignedDocumentRecord>? rows = ref
+                .watch(signedDocumentsProvider)
+                .value;
+            // Null until the list has been read. A document is **not** locked while we
+            // are still finding out: withholding a file on a request we have not made
+            // yet would lock every document for the first second of every visit.
+            final SignedDocumentRecord? signed = rows == null
+                ? null
+                : matchSignedRow(
+                    rows,
+                    appointmentId: document.id,
+                    documentTitle: document.title,
+                  );
+
+            // **The rule web's Signed row applies** — granted, settled, and not voided.
+            // Scoped to documents the signed list actually returns, which are the
+            // notarized ones: a document still being prepared has no certified copy to
+            // grant, and gating its original upload behind one would withhold a file the
+            // certified-copy lifecycle has nothing to say about.
+            final bool locked = signed != null && !signed.allowsCtcAccess;
+            final bool hasFile =
+                !locked && document.kind == DocumentRowKind.appointment;
+
+            // **The password, read rather than stumbled upon** (`WN-251`). It used to
+            // arrive only as a by-product of pressing Open, so a client looking at their
+            // granted document saw none and met a viewer's prompt with nothing to type.
+            // Asked for only once the copy is granted: fetching the key to a door the
+            // client may not open would be the same inconsistency the lock avoids.
+            final String? documentPassword = signed == null || locked
+                ? null
+                : ref
+                      .watch(
+                        notarizedDocumentPasswordProvider(
+                          appointmentId: signed.appointmentId,
+                          documentFileId: signed.documentFileId,
+                        ),
+                      )
+                      // A roster that has not answered — or could not — is not a document
+                      // without a password. The panel simply waits rather than asserting
+                      // there is none, and pressing Open still reveals it.
+                      .value;
+
+            return DocumentPreviewScreen(
+              document: PreviewDocument(
+                id: document.id,
+                title: document.title,
+                // Still none: rendering a PDF's pages in-app is a separate job. The
+                // screen no longer stops there, though — see `onOpen`.
+                pageCount: 1,
+                // What the list already knows, so the preview's summary card does not
+                // have to ask for it again — or invent it. Kept on this branch: the
+                // Notario preview leads with a status and a last-changed date, and the
+                // list is the only place that has them without a second request.
+                status: document.status,
+                updatedAt: document.updatedAt,
+              ),
+              // **Only where the file can be found, and only where it may be opened.**
+              // The list is three lists — appointments, review requests and quicksign
+              // projects — and their ids are not interchangeable. An appointment's
+              // document is reachable through its attachments; the others are not
+              // (`WN-241`). A notarized document awaiting its certified true copy is
+              // reachable and still withheld, which `fileLockedReason` explains rather
+              // than leaving the "we can't show this yet" panel to imply a fault.
+              onOpen: hasFile ? () => _openDocumentFile(ref, document) : null,
+              onDownload: hasFile
+                  ? () => _downloadDocumentFile(ref, document)
+                  : null,
+              fileLockedReason: locked ? context.l10n.ctcAccessLocked : null,
+              documentPassword: documentPassword,
+              onCopyPassword: (String password) =>
+                  ref.read(clipboardWriterProvider).copy(password),
+              onBack: () => Navigator.of(context).pop(),
+              // Kept on this branch (FR-DOC-08). The mobile branch moved rename into its
+              // own preview screen; the Notario preview still asks the route for it, and
+              // the validation it goes through lives in `DocumentRename` either way.
+              onRename: (String title) => ref
+                  .read(documentListControllerProvider.notifier)
+                  .rename(document.id, title),
+              // **Told to the server, not only to the list** (QA-DOC-2 F4).
+              //
+              // This removed the row locally and wrote the shortened list to the cache, and
+              // nothing else. The app makes no DELETE request anywhere, so the document stayed
+              // exactly where it was and came back on the next refresh — under a confirmation
+              // that had just said "This cannot be undone". Watched on a real phone: five
+              // rows, withdraw one, four rows, pull, five rows.
+              //
+              // Only a review request can be withdrawn, and only by its own client: `cancel`
+              // refuses anyone else and refuses a request past `open`, `pending` or
+              // `quote_sent`. An appointment or quicksign row gets no control at all.
+              onDelete: document.kind == DocumentRowKind.reviewRequest
+                  ? () => _withdraw(context, ref, document)
+                  : null,
+              // **The lifecycle web's Signed page has always had** (`WN-246`): request a
+              // certified true copy, verify the document against the registry, ask for
+              // the registry entry to be voided. Mounted on every row rather than gated
+              // by `kind` or by the row's status — the section reads the same
+              // signed-documents list resolved above and draws nothing unless the server
+              // has a row for this document, which is a better answer than any guess
+              // this screen could make about whether a certified copy may be asked for.
+              lifecycle: NotarizedDocumentSection(
+                appointmentId: document.id,
+                documentTitle: document.title,
+                onGetHelp: onGetHelp,
+              ),
+              onGetHelp: onGetHelp,
+            );
           },
-          onGetHelp: onGetHelp,
         ),
       ),
     );
   }
+}
+
+/// A fetched document and the password that opens it, if it has one.
+class _FetchedDocument {
+  const _FetchedDocument({required this.file, required this.password});
+
+  final File file;
+  final String? password;
 }

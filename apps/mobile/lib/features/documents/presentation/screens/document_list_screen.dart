@@ -19,9 +19,26 @@ class DocumentListScreen extends StatefulWidget {
     required this.onGetHelp,
     this.onRefresh,
     this.now,
+    this.onOpenNotifications,
+    this.unreadNotifications = 0,
+    this.onOpenProfile,
+    this.initials,
   });
 
   final DocumentList list;
+
+  /// Opens the notifications centre from the header bell. Null draws no bell.
+  final VoidCallback? onOpenNotifications;
+
+  /// How many notifications are unread, for the bell's count.
+  final int unreadNotifications;
+
+  /// Opens the user's profile from the header avatar. Null draws no avatar.
+  final VoidCallback? onOpenProfile;
+
+  /// The user's initials, drawn in the avatar. Null draws the generic glyph instead —
+  /// a name we do not have is not a reason to show two letters we invented.
+  final String? initials;
 
   /// Fetches the list again (`WN-183`). Null where there is nothing to fetch — the error
   /// branch already offers its own way forward.
@@ -120,6 +137,19 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       height: AppSizing.brandLockupHeight,
                       semantics: QImageSemantics.informative(l10n.appTitle),
                     ),
+                    // The bell and the avatar, drawn only where the route supplied
+                    // somewhere for them to go — a control with no destination is worse
+                    // than no control.
+                    if (widget.onOpenNotifications != null ||
+                        widget.onOpenProfile != null) ...<Widget>[
+                      QScreenHeader(
+                        onOpenNotifications: widget.onOpenNotifications,
+                        unread: widget.unreadNotifications,
+                        onOpenProfile: widget.onOpenProfile,
+                        initials: widget.initials,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
                     Text(
                       l10n.authEyebrow.toUpperCase(),
                       style: theme.extension<QTypography>()!.eyebrow.copyWith(
@@ -785,6 +815,9 @@ class _DocumentRow extends StatelessWidget {
     PlainStatus.needsAnotherCopy => QIcons.retry,
     PlainStatus.waitingForNotary => QIcons.trackStatus,
     PlainStatus.quoteReady => QIcons.receipt,
+    // Several prices to compare, which is a list to review rather than a receipt to
+    // read — the distinction the quote icon beside it would otherwise lose.
+    PlainStatus.offersReady => QIcons.review,
     PlainStatus.sessionLive => QIcons.videoSession,
     PlainStatus.readyToSign => QIcons.signature,
     PlainStatus.invitedToSign => QIcons.inviteSigner,

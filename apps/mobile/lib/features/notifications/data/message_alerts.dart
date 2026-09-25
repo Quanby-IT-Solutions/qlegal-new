@@ -30,9 +30,11 @@ class MessageAlerts {
     required LockScreenPreview Function() redactedPreview,
     required PushPayload Function(String conversationId, DateTime at)
     buildPayload,
+    required Future<bool> Function(String conversationId) isUnread,
     io.Socket Function(String uri, Map<String, Object?> options)? connect,
     DateTime Function()? now,
   }) : _delivery = delivery,
+       _isUnread = isUnread,
        _readToken = readToken,
        _redacted = redactedPreview,
        _buildPayload = buildPayload,
@@ -49,6 +51,18 @@ class MessageAlerts {
   /// a socket listener that hardcoded English would put it on a lock screen in the one
   /// place NFR-LOC-01 cannot reach.
   final PushPayload Function(String conversationId, DateTime at) _buildPayload;
+
+  /// Whether [conversationId] actually has something unread for this user (`WN-268`).
+  ///
+  /// **The event does not say who wrote.** `dm:conversation-updated` is emitted to *both*
+  /// participants — `messages.service.ts` sends it to the peer and then to the sender —
+  /// because it is a "your conversation list changed" signal. Web treats it as exactly
+  /// that and invalidates a query; mobile raised a banner, so pressing "Chat with us"
+  /// notified the user about the context note they had just sent themselves.
+  ///
+  /// The payload carries no sender to filter on, so the server is asked instead: a message
+  /// you sent leaves nothing unread for you.
+  final Future<bool> Function(String conversationId) _isUnread;
   final io.Socket Function(String uri, Map<String, Object?> options) _connect;
   final DateTime Function() _now;
 
@@ -144,6 +158,14 @@ class MessageAlerts {
 
   Future<void> _raise(String conversationId) async {
     try {
+      // **Your own message is not news** (`WN-268`). Asked before anything is built, so a
+      // send costs one question and no banner.
+      if (!await _isUnread(conversationId)) {
+        QDiagnostics.debugPrint(
+          '[messages] nothing unread in $conversationId; no alert raised',
+        );
+        return;
+      }
       final DateTime at = _now();
       await _delivery.deliver(
         // Keyed on the conversation, not the message: a second message in a thread the

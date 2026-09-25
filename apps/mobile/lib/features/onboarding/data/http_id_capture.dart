@@ -80,6 +80,8 @@ class HttpIdCaptureSdk implements IdCaptureSdk {
     }
   }
 
+  static String get capabilitiesEndpoint =>
+      '${ApiConstants.versionedUrl}/onboarding/hyperverge/capabilities';
   static String get startEndpoint =>
       '${ApiConstants.versionedUrl}/onboarding/hyperverge/start';
   static String get callbackEndpoint =>
@@ -101,6 +103,33 @@ class HttpIdCaptureSdk implements IdCaptureSdk {
   /// `start` returning no credentials latches it false.
   @override
   bool get isAvailable => _providerConfigured ?? true;
+
+  @override
+  Future<bool> probeAvailability() async {
+    // A cached answer is kept. Configuration is a property of the deployment, not of the
+    // attempt, so re-asking on every visit would spend a round trip to learn what a failed
+    // `startAttempt` may already have latched.
+    final bool? known = _providerConfigured;
+    if (known != null) return known;
+
+    try {
+      final Response<Object?> response = await _dio.get<Object?>(
+        capabilitiesEndpoint,
+      );
+      final Object? body = response.data;
+      if (body is Map<String, Object?> && body['configured'] is bool) {
+        _providerConfigured = body['configured'] as bool;
+        return _providerConfigured!;
+      }
+    } on Object {
+      // **Unreachable is not unconfigured.** A server we could not ask has told us nothing,
+      // and latching false here would render "identity checks are not set up" for what is
+      // actually a dropped connection — a wrong and unrecoverable message, since nothing
+      // would ask again. Left null so the next visit re-asks.
+      return isAvailable;
+    }
+    return isAvailable;
+  }
 
   /// Whether the *server* is configured, separately from whether we can capture.
   ///

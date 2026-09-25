@@ -7,6 +7,8 @@ import 'package:mobile/core/auth/device_biometric_unlock.dart';
 import 'package:mobile/core/auth/google_identity.dart';
 import 'package:mobile/core/auth/http_auth_client.dart';
 import 'package:mobile/core/auth/http_mfa_client.dart';
+import 'package:mobile/core/auth/local_data_owner.dart';
+import 'package:mobile/core/auth/mfa_challenge.dart';
 import 'package:mobile/core/auth/mfa_client.dart';
 import 'package:mobile/core/auth/recovery_client.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -83,22 +85,13 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     // interrupted action. A user who signs out on a shared handset must not leave the
     // next person a route back into a half-finished verification, and the invitation
     // reference is a capability to somebody else's document (SEC-05, FR-AU-05).
+    //
+    // **Sign-out only, and that is a known gap** (`QA-HOME-1` F2). It is written before a
+    // session exists — an invitation is opened, and a resume point recorded, on the way
+    // *into* sign-up — so clearing it when a new account is adopted would drop the
+    // invitation of the very user being signed up. Covering it needs the invitation to be
+    // re-associated rather than discarded, which is a decision, not a repair.
     () => ref.read(onboardingProgressStoreProvider).clearAll(),
-    // DOC-2's cached list. Titles and reference numbers name what a person is selling and
-    // to whom, so it goes with the account (SEC-05, FR-AU-05) — and on a shared handset
-    // the next user must not read the last one's documents.
-    () => ref.read(documentListCacheProvider).clearAll(),
-    // NOT-1's push registration and stored messages (FR-NOT-01, FR-AU-05). The device
-    // token is retired with the backend *and* deleted locally; a live token surviving
-    // sign-out means the next user of a shared handset receives the last one's
-    // notifications, and the stored messages name their documents.
-    () => ref.read(pushRegistrationProvider.notifier).deregister(),
-    // DEL-1's delivered documents and, critically, the downloaded **files** (SEC-05,
-    // FR-DEL-05). A notarized deed left on a shared handset after sign-out is the
-    // single most sensitive artefact this app produces; the store deletes the files as
-    // well as their records, because a purge that clears an index and leaves the PDFs
-    // is a purge in name only.
-    () => ref.read(deliveryStoreProvider).clear(),
     // **The template's leftover credential** (`WN-106`, `WN-107`).
     //
     // Sign-in goes through AUTH-1 now, so nothing creates this any more and the router no
@@ -116,19 +109,48 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     // somebody else left them intact, so the app greeted the new user by the old one's
     // name and e-mail, which is what surfaced this.
     //
-    // Invalidated last, so each rebuilds against storage that is already empty rather than
-    // re-reading what the steps above are still clearing.
+    // Invalidated last of this list, so each rebuilds against storage that is already
+    // empty rather than re-reading what the steps above are still clearing.
     () async {
-      // SET-1's account card and NAV-1's greeting. The reported symptom.
+      // ONB-11's resume point, and the invitation — which is a capability to somebody
+      // else's document (SEC-05, FR-AU-05), so it must not outlive the session that
+      // carried it. Here rather than below because the store it reads is cleared here.
+      ref.invalidate(onboardingResumeControllerProvider);
+      ref.invalidate(invitationContextControllerProvider);
+    },
+  ],
+  // **Also cleared whenever a *different* account signs in** (`QA-HOME-1` F2). Sign-out was
+  // the only event anything watched, so an expired session, an account switch on a shared
+  // handset, or a tap on Sign Up from the sign-in screen all reached a new account with the
+  // previous one's documents still on the device. Everything in this list is state the
+  // server issued for one account, so it can be cleared at the moment another one is
+  // adopted without destroying anything the arriving user has typed.
+  accountDataPurges: <Future<void> Function()>[
+    // DOC-2's cached list. Titles and reference numbers name what a person is selling and
+    // to whom, so it goes with the account (SEC-05, FR-AU-05) — and on a shared handset
+    // the next user must not read the last one's documents. This is the list the finding
+    // caught on screen: `DocumentListController.build` answers from the cache before any
+    // request goes out, so it is what a brand-new account sees first.
+    () => ref.read(documentListCacheProvider).clearAll(),
+    // NOT-1's push registration and stored messages (FR-NOT-01, FR-AU-05). The device
+    // token is retired with the backend *and* deleted locally; a live token surviving
+    // means the next user of a shared handset receives the last one's notifications, and
+    // the stored messages name their documents. Its own `deregister` swallows a failed
+    // server call and clears the local drawer regardless, so it cannot fail a sign-in.
+    () => ref.read(pushRegistrationProvider.notifier).deregister(),
+    // DEL-1's delivered documents and, critically, the downloaded **files** (SEC-05,
+    // FR-DEL-05). A notarized deed left on a shared handset is the single most sensitive
+    // artefact this app produces; the store deletes the files as well as their records,
+    // because a purge that clears an index and leaves the PDFs is a purge in name only.
+    () => ref.read(deliveryStoreProvider).clear(),
+    // The kept-alive providers holding the two surfaces the finding names, invalidated
+    // after the storage they read has been emptied.
+    () async {
+      // SET-1's account card and NAV-1's greeting. The reported symptom of `QA-AUTH-2`.
       ref.invalidate(currentProfileProvider);
       // DOC-2's list. The cache is cleared above; without this the previous user's titles
       // and reference numbers stay on screen until a fetch happens to replace them.
       ref.invalidate(documentListControllerProvider);
-      // ONB-11's resume point, and the invitation — which is a capability to somebody
-      // else's document (SEC-05, FR-AU-05), so it must not outlive the session that
-      // carried it.
-      ref.invalidate(onboardingResumeControllerProvider);
-      ref.invalidate(invitationContextControllerProvider);
     },
   ],
 );
@@ -138,6 +160,15 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
 /// The backend half exists — `/email/mfa/{status,request,verify,preference}` are all
 /// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
 /// wiring this is one class rather than a negotiation.
+/// The pending MFA challenge (WIR-7).
+///
+/// One notifier for the whole app: the interceptor raises on it, the router redirects on it,
+/// and the OTP screen resolves it. Kept alive because the interceptor holds it for the life
+/// of the HTTP client, and a challenge that was disposed between the 403 and the redirect
+/// would be a code prompt that never appears.
+@Riverpod(keepAlive: true)
+MfaChallengeNotifier mfaChallenge(Ref ref) => MfaChallengeNotifier();
+
 @Riverpod(keepAlive: true)
 MfaClient mfaClient(Ref ref) =>
     // WIR-7 — the four routes were always published and implemented (`WN-038`); what was
@@ -160,6 +191,9 @@ SessionController sessionController(Ref ref) {
     store: ref.watch(tokenStoreProvider),
     client: ref.watch(authClientProvider),
     purge: ref.watch(signOutPurgeProvider),
+    // Its own drawer in the same vault, on purpose: `expire` clears the `auth_` namespace
+    // and the marker has to outlive an expired session. See [LocalDataOwner].
+    owner: LocalDataOwner(ref.watch(authSecureStorageProvider)),
   );
   ref.onDispose(controller.dispose);
   return controller;
@@ -179,6 +213,28 @@ class SessionStatusController extends _$SessionStatusController {
 }
 
 /// FR-AU-01, as a single predicate for the router to redirect on.
+/// The sign-in half of [signOutPurge] (WIR-7, found by `QA-AUTH-2`).
+///
+/// `SignOutPurge` clears the user-scoped providers on the way out. Nothing refreshed them
+/// on the way back in, and both are kept alive, so a session that expired, was signed in
+/// again and returned to Home was still showing the previous session's answers: no request
+/// went to the server, a challenge that should have been raised on arrival never was, and
+/// on a shared handset the previous holder's name and rows stood until something refreshed.
+///
+/// Listens for the session going from absent to present. A cold start that restores a
+/// session fires it too, against providers nothing has built yet, which costs nothing.
+/// Watched by [App], and it has to be watched rather than read: a provider nobody listens
+/// to is paused, and a paused provider's own `ref.listen` hears nothing.
+@Riverpod(keepAlive: true)
+void sessionGainedRefresh(Ref ref) {
+  ref.listen<bool>(hasValidSessionProvider, (bool? was, bool now) {
+    if (now && was == false) {
+      ref.invalidate(currentProfileProvider);
+      ref.invalidate(documentListControllerProvider);
+    }
+  });
+}
+
 @riverpod
 bool hasValidSession(Ref ref) {
   final SessionStatus status = ref.watch(sessionStatusControllerProvider);

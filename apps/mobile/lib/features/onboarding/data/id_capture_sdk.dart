@@ -54,7 +54,19 @@ class IdCaptureSession {
 /// wiring the real SDK is one class.
 abstract interface class IdCaptureSdk {
   /// Whether the provider is configured on this build.
+  ///
+  /// Synchronous, so it answers from what is already known and cannot block a build. Until
+  /// [probeAvailability] has run it is an assumption, not an answer — see its note.
   bool get isAvailable;
+
+  /// Asks the server whether it holds provider credentials, before any attempt.
+  ///
+  /// **The screen cannot honestly draw itself without this.** [isAvailable] reads "yes
+  /// unless we have been told otherwise", and the only thing that could tell it was a
+  /// failed `startAttempt` — so the first render drew a shutter, the user tapped it, and the
+  /// honest unavailable state arrived only after a failure they caused. Asking costs one
+  /// GET and starts no transaction.
+  Future<bool> probeAvailability();
 
   /// Starts an attempt, returning what the provider needs.
   Future<IdCaptureSession> startAttempt(IdCaptureSide side);
@@ -73,6 +85,9 @@ class UnavailableIdCaptureSdk implements IdCaptureSdk {
 
   @override
   bool get isAvailable => false;
+
+  @override
+  Future<bool> probeAvailability() async => false;
 
   @override
   Future<IdCaptureSession> startAttempt(IdCaptureSide side) async =>

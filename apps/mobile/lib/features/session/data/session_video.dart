@@ -68,6 +68,9 @@ class VideoRoomState {
     this.hasCamera = true,
     this.hasMicrophone = true,
     this.hasSeenAnyone = false,
+    this.reconnectAttempt = 0,
+    this.reconnectAttemptLimit,
+    this.isConnectionWeak = false,
   });
 
   final VideoPhase phase;
@@ -75,6 +78,26 @@ class VideoRoomState {
   final bool isMicrophoneOn;
   final bool isCameraOn;
   final bool isSpeakerOn;
+
+  /// Which reconnect attempt is in flight, as **the client doing the retrying** reports it.
+  ///
+  /// **Not a number this app counts.** `livekit_client` owns the retry policy and publishes
+  /// its own progress on `RoomAttemptReconnectEvent`; anything counted here would be a
+  /// second, wrong tally of somebody else's work. Zero means no reconnect is running.
+  final int reconnectAttempt;
+
+  /// How many attempts that client will make before giving up, when it has said so.
+  ///
+  /// Null until the first attempt is reported, because the limit belongs to the SDK's
+  /// policy and is not ours to assume.
+  final int? reconnectAttemptLimit;
+
+  /// Whether this device's link to the server has been bad for long enough to say so.
+  ///
+  /// **Sustained, never instantaneous** (`QA-SESS-2` F2, VID-2 AC3). Connection quality
+  /// flaps constantly on mobile networks; a banner that appeared on every dip would train
+  /// people to ignore the one that mattered. See [LiveKitSessionVideo.weakConnectionGrace].
+  final bool isConnectionWeak;
 
   /// Whether **this** device is publishing its screen (`WN-229`). Distinct from
   /// [sharingScreen], which is whoever in the room is sharing — usually the notary.
@@ -133,6 +156,9 @@ class VideoRoomState {
     bool? hasCamera,
     bool? hasMicrophone,
     bool? hasSeenAnyone,
+    int? reconnectAttempt,
+    int? reconnectAttemptLimit,
+    bool? isConnectionWeak,
   }) => VideoRoomState(
     phase: phase ?? this.phase,
     participants: participants ?? this.participants,
@@ -143,6 +169,9 @@ class VideoRoomState {
     hasCamera: hasCamera ?? this.hasCamera,
     hasMicrophone: hasMicrophone ?? this.hasMicrophone,
     hasSeenAnyone: hasSeenAnyone ?? this.hasSeenAnyone,
+    reconnectAttempt: reconnectAttempt ?? this.reconnectAttempt,
+    reconnectAttemptLimit: reconnectAttemptLimit ?? this.reconnectAttemptLimit,
+    isConnectionWeak: isConnectionWeak ?? this.isConnectionWeak,
   );
 }
 
@@ -157,8 +186,39 @@ enum VideoPhase {
   connected,
   reconnecting,
   disconnected,
+
+  /// The room threw us out without the session being over (`WN-230`).
+  ///
+  /// Its own phase because [disconnected] renders as "Your session is finished", and for
+  /// an involuntary drop that sentence is false in the costliest direction: the session is
+  /// still running, the notary is still in it, and the user who believes it finished walks
+  /// away from a booked appointment mid-act.
+  dropped,
   failed,
 }
+
+/// Which phase a disconnect actually is, from the reason LiveKit gives (`WN-230`).
+///
+/// **The reason was being discarded** — `(_) =>` — so every way of losing the room drew
+/// the same "finished" screen. The one that surfaced it: a tester signed into the same
+/// account in the web meeting tab and on the phone. The identity in the join token is the
+/// user id, so the two devices fight over one slot — each join kicks the other with
+/// [DisconnectReason.duplicateIdentity], the web tab rejoins itself automatically, and the
+/// phone loses every round. It then reported "Your session is finished" while the server
+/// showed the appointment still `in_session` and the room not ended.
+///
+/// Only an ending the server meant is an ending: the room being deleted (the notary closed
+/// the session) or ourselves hanging up. Everything else — displaced by a second device, a
+/// join that failed after the signal connected, a server shutting down, a reason this build
+/// does not know — is a drop, and a drop offers the way back in rather than a verdict.
+VideoPhase phaseForDisconnect(DisconnectReason? reason) => switch (reason) {
+  DisconnectReason.roomDeleted ||
+  DisconnectReason.clientInitiated ||
+  // Removed by the room's owner. For a notarial session that is the notary's decision,
+  // which is an ending, not an accident.
+  DisconnectReason.participantRemoved => VideoPhase.disconnected,
+  _ => VideoPhase.dropped,
+};
 
 /// The call, as VID-2 needs it (INT-04).
 abstract interface class SessionVideo {
@@ -168,7 +228,10 @@ abstract interface class SessionVideo {
   VideoRoomState get state;
 
   /// Joins the room the ticket names. Completes once connected or failed.
-  Future<void> connect(JoinTicket ticket);
+  ///
+  /// [publishCamera] false joins with voice alone — NFR-OFF-05's audio-only session, which
+  /// the lobby offers when the camera check has failed or the link will not carry video.
+  Future<void> connect(JoinTicket ticket, {bool publishCamera = true});
 
   Future<void> setMicrophone({required bool on});
   Future<void> setCamera({required bool on});
@@ -202,7 +265,38 @@ abstract interface class SessionVideo {
 /// notarial session — and `JoinTicket.toString` already refuses to print it (SEC-03). The
 /// diagnostics here name the room and the phase and nothing else.
 class LiveKitSessionVideo implements SessionVideo {
-  LiveKitSessionVideo();
+  LiveKitSessionVideo({
+    @visibleForTesting
+    Future<bool> Function()? requestCapturePermissionOverride,
+    @visibleForTesting
+    Future<bool> Function({required String title, required String body})?
+    startCaptureServiceOverride,
+    @visibleForTesting Future<void> Function()? stopCaptureServiceOverride,
+    @visibleForTesting
+    Future<void> Function(bool on)? screenShareEnableOverride,
+    @visibleForTesting int screenShareMaxAttempts = 5,
+    @visibleForTesting
+    Duration screenShareRetryDelay = const Duration(milliseconds: 300),
+  }) : _requestCapturePermissionOverride = requestCapturePermissionOverride,
+       _startCaptureServiceOverride = startCaptureServiceOverride,
+       _stopCaptureServiceOverride = stopCaptureServiceOverride,
+       _screenShareEnableOverride = screenShareEnableOverride,
+       _screenShareMaxAttempts = screenShareMaxAttempts,
+       _screenShareRetryDelay = screenShareRetryDelay;
+
+  // **Test-only seams, PLAT-1 fix 2.** `setScreenShare`'s Android path talks to three real
+  // things this class cannot fake on its own: the system consent dialog (`Helper`), the
+  // `flutter_background` foreground-service plugin, and `_room`'s own
+  // `setScreenShareEnabled` call. All three are also gated on `Platform.isAndroid`, which
+  // is false on the machine tests run on — so without these overrides every test host
+  // silently no-ops through them and the retry loop below is never actually exercised.
+  final Future<bool> Function()? _requestCapturePermissionOverride;
+  final Future<bool> Function({required String title, required String body})?
+  _startCaptureServiceOverride;
+  final Future<void> Function()? _stopCaptureServiceOverride;
+  final Future<void> Function(bool on)? _screenShareEnableOverride;
+  final int _screenShareMaxAttempts;
+  final Duration _screenShareRetryDelay;
 
   Room? _room;
   EventsListener<RoomEvent>? _events;
@@ -222,8 +316,47 @@ class LiveKitSessionVideo implements SessionVideo {
     if (!_changes.isClosed) _changes.add(next);
   }
 
+  /// How long the link must stay bad before the screen says anything (`QA-SESS-2` F2).
+  ///
+  /// **Eight seconds, and the delay is the feature.** `ConnectionQuality` on a mobile
+  /// network dips to `poor` for a second or two routinely — walking past a lift shaft does
+  /// it — and a banner offering to drop the user's camera every time would be noise during
+  /// a legal proceeding, and would be ignored by the time it was true. Long enough that a
+  /// blip passes; short enough that someone whose act has genuinely become unwatchable is
+  /// offered a way to keep going.
+  static const Duration weakConnectionGrace = Duration(seconds: 8);
+
+  Timer? _weakLink;
+
+  /// Turns a stream of quality readings into one sustained verdict.
+  ///
+  /// Recovery is immediate and the warning is not: the moment the link is good again the
+  /// banner goes, because a stale warning about a problem that has passed is the thing
+  /// that makes the next one unbelievable.
+  void _onQuality(ConnectionQuality quality) {
+    final bool bad =
+        quality == ConnectionQuality.poor || quality == ConnectionQuality.lost;
+    if (!bad) {
+      _weakLink?.cancel();
+      _weakLink = null;
+      if (_state.isConnectionWeak) {
+        _emit(_state.copyWith(isConnectionWeak: false));
+      }
+      return;
+    }
+    // Already bad, already counting, or already said so: nothing to restart.
+    if (_state.isConnectionWeak || _weakLink != null) return;
+    _weakLink = Timer(weakConnectionGrace, () {
+      _weakLink = null;
+      QDiagnostics.debugPrint(
+        '[session] connection weak for ${weakConnectionGrace.inSeconds}s',
+      );
+      _emit(_state.copyWith(isConnectionWeak: true));
+    });
+  }
+
   @override
-  Future<void> connect(JoinTicket ticket) async {
+  Future<void> connect(JoinTicket ticket, {bool publishCamera = true}) async {
     _emit(_state.copyWith(phase: VideoPhase.connecting));
     try {
       final Room room = Room(
@@ -254,13 +387,55 @@ class LiveKitSessionVideo implements SessionVideo {
         ..on<RoomReconnectingEvent>(
           (_) => _emit(_state.copyWith(phase: VideoPhase.reconnecting)),
         )
+        // **The attempt counter's only honest source** (`QA-SESS-2` F1). The reconnecting
+        // overlay has always promised "Attempt N of 3" and always read a field nothing
+        // wrote, so it said "Attempt 0 of 3" for the whole of every reconnect — a user
+        // could not tell a retry in progress from one that had silently given up. The SDK
+        // is the thing retrying, so it is the thing that knows; this event is its report.
+        ..on<RoomAttemptReconnectEvent>((RoomAttemptReconnectEvent event) {
+          QDiagnostics.debugPrint(
+            '[session] reconnect attempt ${event.attempt}'
+            ' of ${event.maxAttemptsRetry}',
+          );
+          _emit(
+            _state.copyWith(
+              phase: VideoPhase.reconnecting,
+              reconnectAttempt: event.attempt,
+              reconnectAttemptLimit: event.maxAttemptsRetry,
+            ),
+          );
+        })
         ..on<RoomReconnectedEvent>((_) {
-          _emit(_state.copyWith(phase: VideoPhase.connected));
+          // Cleared on success, or the next interruption opens mid-count on the last one.
+          _emit(
+            _state.copyWith(phase: VideoPhase.connected, reconnectAttempt: 0),
+          );
           _refresh();
         })
-        ..on<RoomDisconnectedEvent>(
-          (_) => _emit(_state.copyWith(phase: VideoPhase.disconnected)),
-        );
+        // **VID-2 AC3's trigger, which never existed** (`QA-SESS-2` F2). The criterion asks
+        // for an audio-only fallback when the connection degrades; the only thing that
+        // could ask for one keyed on `CheckFailure.connectionWeak`, which
+        // `ConnectionCheck.measure()` has never returned. So the fallback was unreachable
+        // by any route. This is the measurement it was missing, taken from the only party
+        // that can see the link: the server's own view of this participant.
+        //
+        // Only **our own** quality counts. The notary's bad line is not something this
+        // device can fix by dropping its camera, and offering that would be telling the
+        // user to give up their video for somebody else's problem.
+        ..on<ParticipantConnectionQualityUpdatedEvent>((
+          ParticipantConnectionQualityUpdatedEvent event,
+        ) {
+          if (event.participant.sid != room.localParticipant?.sid) return;
+          _onQuality(event.connectionQuality);
+        })
+        ..on<RoomDisconnectedEvent>((RoomDisconnectedEvent event) {
+          // Says why, before deciding what it means — the reason is the diagnosis, and it
+          // was being thrown away (`WN-230`).
+          QDiagnostics.debugPrint(
+            '[session] disconnected: reason=${event.reason?.name ?? 'none'}',
+          );
+          _emit(_state.copyWith(phase: phaseForDisconnect(event.reason)));
+        });
 
       await room.connect(ticket.livekitUrl, ticket.token);
 
@@ -270,10 +445,15 @@ class LiveKitSessionVideo implements SessionVideo {
       // does, having no camera at all, and what a *denied camera permission* does on a real
       // phone. A client who cannot show video can still be heard, and NFR-OFF-05 already
       // says audio alone is a session that counts.
-      final bool camera = await _publish(
-        () => room.localParticipant?.setCameraEnabled(true),
-        what: 'camera',
-      );
+      // **Not published at all on an audio-only join** (NFR-OFF-05). Publishing and then
+      // muting would still open the camera, which is the one thing a user who chose to
+      // join without it has asked us not to do.
+      final bool camera = publishCamera
+          ? await _publish(
+              () => room.localParticipant?.setCameraEnabled(true),
+              what: 'camera',
+            )
+          : false;
       final bool microphone = await _publish(
         () => room.localParticipant?.setMicrophoneEnabled(true),
         what: 'microphone',
@@ -287,7 +467,12 @@ class LiveKitSessionVideo implements SessionVideo {
           // A camera that would not publish is one this session does not have. Recorded
           // once here rather than re-probed, so the answer cannot change under the user
           // mid-call and leave the control disagreeing with the tracks.
-          hasCamera: camera,
+          //
+          // **A camera we never asked for is not a missing one.** On an audio-only join
+          // it stays available, so the control offers video back rather than reporting
+          // hardware that is sitting right there — and if it then fails, `setCamera`
+          // records that the same way this line would have.
+          hasCamera: publishCamera ? camera : true,
           hasMicrophone: microphone,
         ),
       );
@@ -459,10 +644,12 @@ class LiveKitSessionVideo implements SessionVideo {
       }
     }
 
-    final bool ok = await _publish(
-      () => _room?.localParticipant?.setScreenShareEnabled(on),
-      what: 'screen share',
-    );
+    // **Retried only when turning on** (PLAT-1 fix 2). Turning off is a track removal,
+    // not a MediaProjection request, so the foreground-service race below cannot happen
+    // on that path — it keeps the single-attempt behaviour unchanged.
+    final bool ok = on
+        ? await _publishScreenShareOn()
+        : await _publish(() => _screenShareEnable(false), what: 'screen share');
 
     // Released whether the publish succeeded or not: a foreground service outliving the
     // share it exists for is a permanent notification the user cannot dismiss.
@@ -472,8 +659,82 @@ class LiveKitSessionVideo implements SessionVideo {
     _refresh();
   }
 
+  /// Publishes the screen share, retrying only Android's foreground-service start race
+  /// (PLAT-1 fix 2, `WN-229`).
+  ///
+  /// **The race.** `flutter_background` 1.3.1's `enableBackgroundExecution` reports the
+  /// media-projection foreground service started as soon as it has *called*
+  /// `Context.startForegroundService` — see
+  /// `flutter_background-1.3.1/android/.../FlutterBackgroundPlugin.kt:159-165`, which
+  /// calls `startForegroundService(intent)` then immediately `result.success(true)`. It
+  /// does not wait for `IsolateHolderService.onStartCommand` to actually call
+  /// `startForeground(..., FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)`, which happens on
+  /// the Android side, asynchronously, after this plugin call has already returned. A
+  /// screen-share publish issued in that gap is refused by `MediaProjectionManager` with a
+  /// `SecurityException`, which surfaces here (through livekit_client and flutter_webrtc's
+  /// `MediaDeviceNative.getDisplayMedia`, which re-throws a `PlatformException` as a plain
+  /// string) as:
+  ///
+  /// `Unable to getDisplayMedia: Media projections require a foreground service of type
+  /// ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION`
+  ///
+  /// **No cleaner signal exists to wait on instead.** `FlutterBackground.
+  /// isBackgroundExecutionEnabled` — the only other state the plugin exposes — flips true
+  /// at the exact same "the plugin call returned" moment this races against
+  /// (`flutter_background-1.3.1/lib/src/flutter_background.dart:56`), not when the service
+  /// has actually reached the foreground. Reaching a real signal would mean patching the
+  /// plugin's Kotlin to report `onStartCommand`'s own `startForeground` call back over the
+  /// channel, which is a native change to a third-party dependency for a race that a
+  /// bounded retry already closes cheaply.
+  ///
+  /// So this retries **only** [isForegroundServiceRace], up to
+  /// [_screenShareMaxAttempts] times, waiting [_screenShareRetryDelay] between attempts.
+  /// Any other failure is left exactly as before this fix: one attempt, then give up.
+  Future<bool> _publishScreenShareOn() async {
+    for (int attempt = 1; attempt <= _screenShareMaxAttempts; attempt++) {
+      try {
+        await _screenShareEnable(true);
+        return true;
+      } on Object catch (error) {
+        final bool isRace = isForegroundServiceRace(error);
+        final bool hasAttemptsLeft = attempt < _screenShareMaxAttempts;
+        if (!isRace || !hasAttemptsLeft) {
+          QDiagnostics.debugPrint('[session] no screen share: $error');
+          return false;
+        }
+        QDiagnostics.debugPrint(
+          '[session] screen share attempt $attempt/$_screenShareMaxAttempts hit the '
+          'foreground-service start race, retrying: $error',
+        );
+        await Future<void>.delayed(_screenShareRetryDelay);
+      }
+    }
+    return false;
+  }
+
+  /// Whether [error] is the specific Android foreground-service race
+  /// [_publishScreenShareOn] retries — never a stand-in for "any screen-share failure".
+  /// Matched on the message rather than a type because flutter_webrtc re-throws the
+  /// underlying `PlatformException` as a plain `String` (see the doc comment above).
+  @visibleForTesting
+  static bool isForegroundServiceRace(Object error) {
+    final String message = error.toString();
+    return message.contains('foreground service') ||
+        message.contains('FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION');
+  }
+
+  /// The actual `setScreenShareEnabled` call, or the injected test double.
+  Future<void> _screenShareEnable(bool on) {
+    final Future<void> Function(bool on)? override = _screenShareEnableOverride;
+    if (override != null) return override(on);
+    return _room?.localParticipant?.setScreenShareEnabled(on) ??
+        Future<void>.value();
+  }
+
   /// Android's screen-capture consent. True on platforms that do not ask.
   Future<bool> _requestCapturePermission() async {
+    final Future<bool> Function()? override = _requestCapturePermissionOverride;
+    if (override != null) return override();
     if (!Platform.isAndroid) return true;
     try {
       return await Helper.requestCapturePermission();
@@ -488,6 +749,9 @@ class LiveKitSessionVideo implements SessionVideo {
     required String title,
     required String body,
   }) async {
+    final Future<bool> Function({required String title, required String body})?
+    override = _startCaptureServiceOverride;
+    if (override != null) return override(title: title, body: body);
     if (!Platform.isAndroid) return true;
     try {
       final bool initialised = await FlutterBackground.initialize(
@@ -508,6 +772,8 @@ class LiveKitSessionVideo implements SessionVideo {
   }
 
   Future<void> _stopCaptureService() async {
+    final Future<void> Function()? override = _stopCaptureServiceOverride;
+    if (override != null) return override();
     if (!Platform.isAndroid) return;
     try {
       if (FlutterBackground.isBackgroundExecutionEnabled) {
@@ -556,6 +822,8 @@ class LiveKitSessionVideo implements SessionVideo {
   Future<void> disconnect() async {
     // Order matters: stop listening before tearing the room down, or a disconnect event
     // arrives at a handler reading a room that is already gone.
+    _weakLink?.cancel();
+    _weakLink = null;
     await _events?.dispose();
     _events = null;
     await _room?.disconnect();
@@ -582,7 +850,7 @@ class UnavailableSessionVideo implements SessionVideo {
   VideoRoomState get state => const VideoRoomState(phase: VideoPhase.failed);
 
   @override
-  Future<void> connect(JoinTicket ticket) async {
+  Future<void> connect(JoinTicket ticket, {bool publishCamera = true}) async {
     if (!_changes.isClosed) _changes.add(state);
   }
 

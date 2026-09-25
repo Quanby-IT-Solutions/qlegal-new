@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -86,6 +89,9 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
     final SupportContact contact = ref.watch(supportContactProvider);
 
     Future<void> chat() async {
+      // Captured before the await, so the navigation does not reach for a context across
+      // an async gap — the shape `_withdraw` in the documents list already uses.
+      final GoRouter router = GoRouter.of(context);
       // WIR-19 — the platform's own DM system, so INT-09's vendor selection is not needed.
       // Nobody available is a real answer and not an error: the conversation does not
       // open, and the hotline on this same screen is the channel that still works.
@@ -100,7 +106,12 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
           _sayUnavailable();
           return;
         }
-        await _openThread(conversation);
+        // **One thread surface** (`WN-269`). Help used to render the conversation itself,
+        // so the same message looked one way when reached from here and another when
+        // reached from a notification — and only the second names who is at the other
+        // end (`WN-266`). Messages is where a conversation lives; Help is how you get to
+        // one.
+        await router.push<void>(messagesConversationRoute(conversation.id));
       } on Object {
         _sayUnavailable();
       }
@@ -179,14 +190,19 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       );
     }
 
+    // WIR-19 — drawn only when somebody is there. Absent while the roster loads: a card
+    // that appears a second late is better than one that opens onto nobody.
+    final bool isChatAvailable =
+        ref.watch(supportPeersProvider).value?.isNotEmpty ?? false;
+
     final ({String title, String body})? open = _open;
     if (open != null) {
       return HelpTopicScreen(
         title: open.title,
         body: open.body,
         isOffline: isOffline,
-        onChat: chat,
-        onCall: dial,
+        onChat: isChatAvailable ? chat : null,
+        onCall: contact.isConfigured ? dial : null,
         onBack: () => setState(() => _open = null),
       );
     }
@@ -194,10 +210,7 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
     return HelpScreen(
       contact: contact,
       isOffline: isOffline,
-      // WIR-19 — drawn only when somebody is there. Absent while the roster loads: a card
-      // that appears a second late is better than one that opens onto nobody.
-      isChatAvailable:
-          ref.watch(supportPeersProvider).value?.isNotEmpty ?? false,
+      isChatAvailable: isChatAvailable,
       onChat: chat,
       onCall: dial,
       onRefresher: widget.onRefresher,
@@ -226,22 +239,6 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
   /// Read is recorded on **opening**, not on sending: a user who reads a reply and does
   /// not answer has still read it, and leaving it unread would keep telling them about a
   /// message they have seen.
-  Future<void> _openThread(SupportConversation conversation) async {
-    final List<DirectMessage> thread = await ref
-        .read(supportMessagesProvider)
-        .messages(conversation.id);
-    if (!mounted) return;
-    setState(() {
-      _conversation = conversation;
-      _thread = thread;
-    });
-    try {
-      await ref.read(supportMessagesProvider).markRead(conversation.id);
-    } on Object {
-      // A read receipt that did not land is not worth interrupting a conversation for.
-    }
-  }
-
   Future<void> _send(String conversationId, String body) async {
     setState(() {
       _chatSending = true;

@@ -29,6 +29,11 @@ class DocumentPreviewScreen extends StatefulWidget {
     required this.onDelete,
     required this.onGetHelp,
     this.onOpen,
+    this.onDownload,
+    this.onCopyPassword,
+    this.lifecycle,
+    this.fileLockedReason,
+    this.documentPassword,
   });
 
   final PreviewDocument document;
@@ -38,7 +43,13 @@ class DocumentPreviewScreen extends StatefulWidget {
   final void Function(String title) onRename;
 
   /// Called **only** after the SF-24 confirmation has been given.
-  final VoidCallback onDelete;
+  ///
+  /// **Null where the request cannot be withdrawn** (QA-DOC-2 F4). The server has no
+  /// delete; what a client may do is cancel their own review request, and only while it
+  /// is `open`, `pending` or `quote_sent`. An appointment or a quicksign project is not
+  /// covered by that endpoint, so those rows get no control rather than one that would
+  /// promise something nothing can do — the same rule [onOpen] already follows.
+  final VoidCallback? onDelete;
 
   final VoidCallback onGetHelp;
 
@@ -48,7 +59,45 @@ class DocumentPreviewScreen extends StatefulWidget {
   /// review requests and quicksign projects, and only the first has an attachment this
   /// screen can ask for (`WN-241`). Null keeps the honest "not yet" panel rather than
   /// offering a control that would fail.
-  final Future<void> Function()? onOpen;
+  ///
+  /// Answers with the password that opens the sealed PDF, or null when there is none.
+  /// The sheet hands the file to a viewer that will ask for it, so the screen keeps it.
+  final Future<String?> Function()? onOpen;
+
+  /// Keeps the file on the phone without handing it to another app.
+  ///
+  /// Null on the same rows [onOpen] is null on — there is no file to keep. Answers with
+  /// the password, so downloading reveals it just as opening does.
+  final Future<String?> Function()? onDownload;
+
+  /// Puts the password back on the clipboard. A seam for the same reason
+  /// [ClipboardWriter] is one: a copy should be assertable without a platform channel.
+  final Future<void> Function(String password)? onCopyPassword;
+
+  /// What a *notarized* document can have done to it, beneath the document itself
+  /// (`WN-246`).
+  ///
+  /// **A slot rather than a feature.** The certified-copy lifecycle is the delivery
+  /// feature's — its own client, its own five states, its own compliance form — and this
+  /// screen has no business knowing any of that. It knows only that a document may carry
+  /// actions, and where they go. Null for every document that carries none.
+  final Widget? lifecycle;
+
+  /// Why the file itself is withheld, when it is (`WN-247`).
+  ///
+  /// **A withheld file and an unfetchable one are different situations.** `onOpen == null`
+  /// already means "this row's file cannot be resolved", and its copy says we cannot show
+  /// the document *yet* — which reads, to a client whose certified true copy is still
+  /// pending, as a broken app rather than a step they have not finished. When this is set
+  /// the controls are not drawn and this sentence stands in their place.
+  final String? fileLockedReason;
+
+  /// The sealed PDF's password, where the caller already knows one (`WN-251`).
+  ///
+  /// Shown on arrival rather than as a reward for pressing Open, so a client looking at a
+  /// granted document is not handed a file and then a prompt they have nothing to type
+  /// into.
+  final String? documentPassword;
 
   @override
   State<DocumentPreviewScreen> createState() => _DocumentPreviewScreenState();
@@ -63,7 +112,16 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   final TransformationController _transform = TransformationController();
   bool _renaming = false;
   bool _opening = false;
+  bool _downloading = false;
+  bool _downloaded = false;
   String? _openFailure;
+
+  /// The password this screen has learnt, if Open or Download answered with one.
+  ///
+  /// Held separately from [DocumentPreviewScreen.documentPassword] so a caller that
+  /// already knew it and a fetch that revealed it can both feed the same panel.
+  String? _password;
+  bool _passwordCopied = false;
   late final TextEditingController _title = TextEditingController(
     text: widget.document.title,
   );
@@ -112,7 +170,7 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     if (!confirmed || !mounted) return;
 
     QSemantics.announce(context, l10n.docDeleteDone(widget.document.title));
-    widget.onDelete();
+    widget.onDelete?.call();
   }
 
   void _saveName() {
@@ -214,6 +272,17 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
                                   ? _renameForm(theme, l10n)
                                   : _actions(l10n),
                             ),
+                            // **Beneath the document, not among its controls** (`WN-246`).
+                            // What may be *done about* a notarized document — ask for a
+                            // certified copy, verify it, have it voided — is a different
+                            // question from what may be done *with this file*, and the
+                            // delivery feature owns all of it. This screen only knows
+                            // where it goes. Null for documents that carry none.
+                            if (widget.lifecycle case final Widget lifecycle?)
+                              Padding(
+                                padding: AppLayout.pagePadding.copyWith(top: 0),
+                                child: lifecycle,
+                              ),
                           ],
                         ),
                       ),
@@ -271,7 +340,12 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   /// live. Where the row's file cannot be resolved, [DocumentPreviewScreen.onOpen] is null
   /// and the honest original copy stands.
   Widget _unavailable(ThemeData theme, AppL10n l10n) {
-    final bool canOpen = widget.onOpen != null;
+    // **A withheld file is not an unfetchable one** (`WN-247`). When the certified-copy
+    // lifecycle is holding the document back, the controls are not drawn at all and the
+    // reason stands in their place — beside the lifecycle card that says what to do next.
+    final String? locked = widget.fileLockedReason;
+    final bool canOpen = locked == null && widget.onOpen != null;
+    final bool canDownload = locked == null && widget.onDownload != null;
 
     // One expression for both, the shape `WN-184` settled on after a disabled control and
     // its stated reason drifted apart twice.
@@ -336,6 +410,16 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
               ),
             ],
             const SizedBox(height: AppSpacing.lg),
+            if (locked != null) ...<Widget>[
+              Text(
+                locked,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
             if (canOpen) ...<Widget>[
               QButton.primary(
                 label: l10n.docPreviewOpen,
@@ -347,6 +431,32 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
             ],
+            // **Keeping the file is not the same as handing it away** (`WN-245`). Open
+            // sends it to another app; this leaves it on the phone, and a client who
+            // wants their own copy should not have to go through a share sheet to get it.
+            if (canDownload) ...<Widget>[
+              QButton.secondary(
+                label: _downloaded ? l10n.docPreviewDownloaded : l10n.delDownload,
+                onPressed: _downloading || _downloaded ? null : _download,
+                isLoading: _downloading,
+                loadingLabel: l10n.docPreviewDownloading,
+                analyticsAction: 'preview_download_document',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            // The password the sealed PDF will ask for, shown as soon as it is known
+            // rather than only after Open has run (`WN-251`).
+            if (_password ?? widget.documentPassword case final String password?) ...<Widget>[
+              QDocumentPasswordPanel(
+                password: password,
+                copied: _passwordCopied,
+                onCopy: () async {
+                  await widget.onCopyPassword?.call(password);
+                  if (mounted) setState(() => _passwordCopied = true);
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
           ],
         ),
       ),
@@ -354,7 +464,7 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   }
 
   Future<void> _open() async {
-    final Future<void> Function()? open = widget.onOpen;
+    final Future<String?> Function()? open = widget.onOpen;
     if (open == null) return;
     setState(() {
       _opening = true;
@@ -363,7 +473,15 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
       _openFailure = null;
     });
     try {
-      await open();
+      final String? password = await open();
+      if (mounted && password != null) {
+        setState(() {
+          _password = password;
+          // The sheet has it now; the panel below says so rather than offering to copy
+          // something the user has already been handed.
+          _passwordCopied = true;
+        });
+      }
     } on Object catch (error) {
       if (!mounted) return;
       setState(
@@ -374,6 +492,37 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
       );
     } finally {
       if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  /// Saves the file to the phone. The twin of [_open], failing the same way.
+  Future<void> _download() async {
+    final Future<String?> Function()? download = widget.onDownload;
+    if (download == null) return;
+    setState(() {
+      _downloading = true;
+      _openFailure = null;
+    });
+    try {
+      final String? password = await download();
+      if (!mounted) return;
+      setState(() {
+        _downloaded = true;
+        if (password != null) {
+          _password = password;
+          _passwordCopied = true;
+        }
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _openFailure = FailureCopy.of(
+          context.l10n,
+          FailureMapper.map(error),
+        ).body,
+      );
+    } finally {
+      if (mounted) setState(() => _downloading = false);
     }
   }
 
@@ -467,13 +616,19 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
       onPressed: () => setState(() => _renaming = true),
       analyticsAction: 'open_rename',
     );
-    final Widget delete = _ActionTile(
-      icon: QIcons.delete,
-      label: l10n.docDeleteAction,
-      onPressed: _confirmDelete,
-      isDestructive: true,
-      analyticsAction: 'open_delete_confirmation',
-    );
+    // **Drawn only where the withdrawal can actually happen** (QA-DOC-2 F4). The server
+    // covers a client's own review request and nothing else, so an appointment or a
+    // quicksign row gets no control rather than one that would fail after a confirmation
+    // promising the change could not be undone.
+    final Widget? delete = widget.onDelete == null
+        ? null
+        : _ActionTile(
+            icon: QIcons.delete,
+            label: l10n.docDeleteAction,
+            onPressed: _confirmDelete,
+            isDestructive: true,
+            analyticsAction: 'open_delete_confirmation',
+          );
     // **Help is a tile beside the other two, not a card of its own.** The reference draws
     // both; the card repeats what the tile already offers, and FND-4's pill offers it a
     // third time from every screen.
@@ -493,8 +648,10 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
         children: <Widget>[
           rename,
           const SizedBox(height: AppSizing.destructiveNeighbourSpacing),
-          delete,
-          const SizedBox(height: AppSizing.destructiveNeighbourSpacing),
+          if (delete != null) ...<Widget>[
+            delete,
+            const SizedBox(height: AppSizing.destructiveNeighbourSpacing),
+          ],
           help,
         ],
       );
@@ -505,8 +662,10 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
         children: <Widget>[
           Expanded(child: rename),
           const SizedBox(width: AppSizing.destructiveNeighbourSpacing),
-          Expanded(child: delete),
-          const SizedBox(width: AppSizing.destructiveNeighbourSpacing),
+          if (delete != null) ...<Widget>[
+            Expanded(child: delete),
+            const SizedBox(width: AppSizing.destructiveNeighbourSpacing),
+          ],
           Expanded(child: help),
         ],
       ),

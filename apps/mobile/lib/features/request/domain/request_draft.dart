@@ -4,12 +4,12 @@ import 'dart:math' as math;
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 
-/// The seven steps of the wizard (REQ-1, FR-REQ-01, SF-12).
+/// The steps of the wizard (REQ-1, FR-REQ-01, SF-12).
 ///
 /// **One task per screen, and the list is the definition.** SF-12 is not a layout
-/// preference; it is why the progress indicator can say "Step 3 of 7" truthfully. A screen
+/// preference; it is why the progress indicator can say "Step 2 of 3" truthfully. A screen
 /// that asked two questions would make the count a lie.
-/// **Four steps, not seven** (`WN-174`).
+/// **Three steps, not seven** (`WN-174`, and the act step since).
 ///
 /// `notary`, `signers` and `schedule` are gone because the flow they belonged to is not the
 /// one the backend implements. A client does not choose a notary: documents go to the open
@@ -20,9 +20,17 @@ import 'package:mobile/features/request/domain/notarial_act.dart';
 ///
 /// `signers` had nowhere to go: the create contract carries no signers field at all. Times
 /// are the ENP's to propose at quote time, so `schedule` went with it.
+/// **The notarial act is no longer asked here.** It is the ENP's to set when they send the
+/// quote — `documents[].documentType` on the create contract says so outright ("set by the
+/// ENP when sending a quote"), and `documentTypeIds` is marked legacy for the same reason.
+/// The web client's upload form asks for no act either. A client picking one was choosing a
+/// legal characterisation they are not the one qualified to make, and the answer was then
+/// overwritten at quote time regardless.
+///
+/// `mode` stays: the web form still requires a session mode, because remote, in-person and
+/// hybrid are the client's own circumstance rather than a legal judgement.
 enum RequestStep {
   document,
-  act,
   mode,
   review;
 
@@ -32,7 +40,6 @@ enum RequestStep {
 
   String labelOf(AppL10n l10n) => switch (this) {
     RequestStep.document => l10n.reqStepDocument,
-    RequestStep.act => l10n.reqStepAct,
     RequestStep.mode => l10n.reqStepMode,
     RequestStep.review => l10n.reqStepReview,
   };
@@ -86,7 +93,6 @@ class RequestDraft {
     this.documentId,
     this.documentTitle,
     this.documentMimeType,
-    this.act,
     this.mode,
     this.notaryId,
     this.notaryName,
@@ -94,6 +100,8 @@ class RequestDraft {
     this.scheduledAt,
     this.isOnDemand = false,
     this.documentType,
+    this.clientRecordingRequested,
+    this.uploadLimitPaymentIntentId,
     this.note,
     this.documentTypeIds = const <String>[],
     this.bookingDocumentIds = const <String>[],
@@ -123,7 +131,6 @@ class RequestDraft {
   /// Null for a draft written before this field existed, and for a capture whose pages were
   /// stored as more than one type.
   final String? documentMimeType;
-  final NotarialAct? act;
   final SessionMode? mode;
   final String? notaryId;
 
@@ -138,13 +145,37 @@ class RequestDraft {
 
   final bool isOnDemand;
 
-  /// The instrument this upload is — "Deed of Sale", "Special Power of Attorney".
+  /// The instrument the **ENP** decided this upload is (NPR-1).
   ///
-  /// **Required by `CreateDocumentReviewRequestSchema`**, one per file, and the label that
-  /// groups a request's documents into what the ENP quotes for. Chosen from
-  /// `GET /legal-templates/forms`, which is the same list the web client builds its options
-  /// from, with a free-text answer for anything not on it (`WN-174`).
+  /// **Never asked of the client, and never sent on create.** `documents[].documentType` is
+  /// optional on `CreateDocumentReviewRequestSchema` and its comment says who fills it:
+  /// *"set by the ENP when sending a quote"*. Mobile used to require it before Continue
+  /// would enable and sent it on every document, which asked a marketplace client for a
+  /// legal characterisation they are not qualified to make — and which the ENP overwrote at
+  /// quote time regardless. Web's principal upload form has never asked.
+  ///
+  /// Kept on the draft only so a request restored after the ENP has quoted can show the
+  /// answer the ENP gave. Nothing in the wizard writes it.
   final String? documentType;
+
+  /// Whether the client wants this REN meeting recorded (NPR-1).
+  ///
+  /// **Three states, not two.** Null means the client has not been asked yet, which is why
+  /// the review step can insist on an answer; `false` is a declined recording and is sent
+  /// explicitly. Collapsing the two would make "not asked" indistinguishable from "no",
+  /// and `clientRecordingRequested` is the field that decides whether the room is recorded
+  /// at all.
+  ///
+  /// Only meaningful for a video session — see [SessionMode.usesVideoMeeting]. An
+  /// in-person request sends `false` whatever is stored here.
+  final bool? clientRecordingRequested;
+
+  /// A succeeded `document_upload_limit` payment intent to apply to this request (NPR-1).
+  ///
+  /// The contract consumes it on create, so it is carried on the draft rather than held in
+  /// screen state: an app killed between paying for the upgrade and submitting would
+  /// otherwise lose a payment the user has already made.
+  final String? uploadLimitPaymentIntentId;
 
   /// Anything the reviewing notary should know. Optional, and the contract's `note`.
   final String? note;
@@ -173,16 +204,33 @@ class RequestDraft {
 
   /// Whether [step] has everything it needs.
   ///
-  /// The document step needs a **type** as well as a file: `documents[].documentType` is
-  /// required by the create contract, and it is what groups a request's files into the
-  /// instrument the ENP quotes for.
+  /// **The document step needs a file, and nothing else** (NPR-1). It used to also require
+  /// an instrument, which is the ENP's to set at quote time — so Continue stayed disabled
+  /// until the client answered a legal question that was not theirs to answer.
+  ///
+  /// **The mode step needs a mode the client is allowed to pick.** A draft written by a
+  /// build that offered Hybrid restores with it, and letting that through would submit a
+  /// mode neither surface offers today.
+  ///
+  /// **A video request needs a recording answer.** `clientRecordingRequested` decides
+  /// whether the room is recorded; sending an unasked null as "no" would make a silent
+  /// default out of a decision the client is entitled to make.
   bool isComplete(RequestStep step) => switch (step) {
-    RequestStep.document =>
-      documentId != null && (documentType ?? '').isNotEmpty,
-    RequestStep.act => act != null,
-    RequestStep.mode => mode != null,
+    RequestStep.document => documentId != null,
+    RequestStep.mode =>
+      mode != null &&
+          mode!.isPrincipalSelectable &&
+          (!mode!.usesVideoMeeting || clientRecordingRequested != null),
     RequestStep.review => false,
   };
+
+  /// The preference to send, given the chosen mode.
+  ///
+  /// `resolveClientRecordingRequested` on the shared contract: an in-person session cannot
+  /// be recorded, so it sends `false` rather than whatever the client answered before
+  /// changing their mind about the mode.
+  bool get recordingPreferenceToSend =>
+      (mode?.usesVideoMeeting ?? false) && clientRecordingRequested == true;
 
   /// The first step still missing something — where a resumed wizard opens.
   RequestStep get firstIncomplete {
@@ -201,7 +249,6 @@ class RequestDraft {
     String? documentId,
     String? documentTitle,
     String? documentMimeType,
-    NotarialAct? act,
     SessionMode? mode,
     String? notaryId,
     String? notaryName,
@@ -211,6 +258,8 @@ class RequestDraft {
     List<String>? documentTypeIds,
     List<String>? bookingDocumentIds,
     String? documentType,
+    bool? clientRecordingRequested,
+    String? uploadLimitPaymentIntentId,
     String? note,
     String? bookingInviteToken,
     String? idempotencyKey,
@@ -219,7 +268,6 @@ class RequestDraft {
     documentId: documentId ?? this.documentId,
     documentTitle: documentTitle ?? this.documentTitle,
     documentMimeType: documentMimeType ?? this.documentMimeType,
-    act: act ?? this.act,
     mode: mode ?? this.mode,
     notaryId: notaryId ?? this.notaryId,
     notaryName: notaryName ?? this.notaryName,
@@ -229,6 +277,10 @@ class RequestDraft {
     documentTypeIds: documentTypeIds ?? this.documentTypeIds,
     bookingDocumentIds: bookingDocumentIds ?? this.bookingDocumentIds,
     documentType: documentType ?? this.documentType,
+    clientRecordingRequested:
+        clientRecordingRequested ?? this.clientRecordingRequested,
+    uploadLimitPaymentIntentId:
+        uploadLimitPaymentIntentId ?? this.uploadLimitPaymentIntentId,
     note: note ?? this.note,
     bookingInviteToken: bookingInviteToken ?? this.bookingInviteToken,
     idempotencyKey: idempotencyKey ?? this.idempotencyKey,
@@ -244,13 +296,15 @@ class RequestDraft {
     documentId: documentId,
     documentTitle: documentTitle,
     documentMimeType: documentMimeType,
-    act: act,
     mode: mode,
     notaryId: notaryId,
     notaryName: notaryName,
     signers: signers,
     scheduledAt: when,
     isOnDemand: false,
+    documentType: documentType,
+    clientRecordingRequested: clientRecordingRequested,
+    uploadLimitPaymentIntentId: uploadLimitPaymentIntentId,
     documentTypeIds: documentTypeIds,
     bookingDocumentIds: bookingDocumentIds,
     bookingInviteToken: bookingInviteToken,
@@ -262,13 +316,15 @@ class RequestDraft {
     documentId: documentId,
     documentTitle: documentTitle,
     documentMimeType: documentMimeType,
-    act: act,
     mode: mode,
     notaryId: notaryId,
     notaryName: notaryName,
     signers: signers,
     scheduledAt: null,
     isOnDemand: true,
+    documentType: documentType,
+    clientRecordingRequested: clientRecordingRequested,
+    uploadLimitPaymentIntentId: uploadLimitPaymentIntentId,
     documentTypeIds: documentTypeIds,
     bookingDocumentIds: bookingDocumentIds,
     bookingInviteToken: bookingInviteToken,
@@ -294,7 +350,6 @@ class RequestDraft {
       'documentId': documentId,
       'documentTitle': documentTitle,
       'documentMimeType': documentMimeType,
-      'act': act?.wireName,
       'mode': mode?.wireName,
       'notaryId': notaryId,
       'notaryName': notaryName,
@@ -304,6 +359,8 @@ class RequestDraft {
       'documentTypeIds': documentTypeIds,
       'bookingDocumentIds': bookingDocumentIds,
       'documentType': documentType,
+      'clientRecordingRequested': clientRecordingRequested,
+      'uploadLimitPaymentIntentId': uploadLimitPaymentIntentId,
       'note': note,
       'bookingInviteToken': bookingInviteToken,
       'idempotencyKey': idempotencyKey,
@@ -326,8 +383,7 @@ class RequestDraft {
         documentId: decoded['documentId'] as String?,
         documentTitle: decoded['documentTitle'] as String?,
         documentMimeType: decoded['documentMimeType'] as String?,
-        act: NotarialAct.fromWire(decoded['act'] as String?),
-        mode: SessionMode.fromWire(decoded['mode'] as String?),
+            mode: SessionMode.fromWire(decoded['mode'] as String?),
         notaryId: decoded['notaryId'] as String?,
         notaryName: decoded['notaryName'] as String?,
         signers: <AdditionalSigner>[
@@ -342,6 +398,13 @@ class RequestDraft {
         documentTypeIds: _strings(decoded['documentTypeIds']),
         bookingDocumentIds: _strings(decoded['bookingDocumentIds']),
         documentType: decoded['documentType'] as String?,
+        // **`as bool?`, never `== true`.** The two differ exactly where it matters: a
+        // draft written before this field existed decodes to null, which means "not yet
+        // asked", and coercing that to false would silently answer the recording question
+        // on the client's behalf.
+        clientRecordingRequested: decoded['clientRecordingRequested'] as bool?,
+        uploadLimitPaymentIntentId:
+            decoded['uploadLimitPaymentIntentId'] as String?,
         note: decoded['note'] as String?,
         bookingInviteToken: decoded['bookingInviteToken'] as String?,
         idempotencyKey: decoded['idempotencyKey'] as String?,

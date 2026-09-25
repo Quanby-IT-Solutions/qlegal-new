@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -12,9 +14,14 @@ import 'package:mobile/features/notifications/domain/notification_category.dart'
 import 'package:mobile/features/notifications/data/message_alerts.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
+import 'package:go_router/go_router.dart';
+
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/features/notifications/data/http_push_devices.dart';
@@ -73,10 +80,13 @@ PushGateway pushGateway(Ref ref) =>
 
 /// Raises the OS notification (NOT-1, `WN-149`).
 @Riverpod(keepAlive: true)
-NotificationPresenter notificationPresenter(Ref ref) =>
-    DeviceNotificationPresenter(
-      permission: ref.watch(notificationPermissionProvider),
-    );
+NotificationPresenter notificationPresenter(Ref ref) {
+  final DeviceNotificationPresenter presenter = DeviceNotificationPresenter(
+    permission: ref.watch(notificationPermissionProvider),
+  );
+  ref.onDispose(presenter.dispose);
+  return presenter;
+}
 
 /// **The join `PushGateway` never had** (`WN-149`).
 ///
@@ -104,14 +114,37 @@ MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
       body: l10n.notLockScreenBody,
     );
   },
+  // **The server decides whether this is news** (`WN-268`). The event goes to the sender
+  // as well as the peer, so without this a user pressing "Chat with us" was notified about
+  // their own context note. A message you sent leaves nothing unread for you.
+  isUnread: (String conversationId) async {
+    try {
+      final List<SupportConversation> unread = await ref
+          .read(supportMessagesProvider)
+          .unread();
+      return unread.any((SupportConversation c) => c.id == conversationId);
+    } on Object {
+      // Unreachable server: raise it. A missed message is worse than one extra banner,
+      // and this is the only branch where the app cannot tell.
+      return true;
+    }
+  },
   buildPayload: (String conversationId, DateTime at) {
     final AppL10n l10n = lookupAppL10n(ref.read(localeControllerProvider));
     return PushPayload(
-      id: 'dm:$conversationId',
+      // **The id the merged entry uses** (`WN-256`), so the socket alert and the unread
+      // reply are one card rather than two deliveries of the same message competing in
+      // the same list.
+      id: supportConversationNotificationId(conversationId),
       category: NotificationCategory.message,
       title: l10n.notMessageArrivedTitle,
       body: l10n.notMessageArrivedBody,
       sentAt: at,
+      // **The conversation it arrived in** (`WN-255`). This carried no destination at all,
+      // so a "New message" card in the centre marked itself read on tap and did nothing
+      // else — the one notification whose entire purpose is to take you to the message.
+      // The id is right here in the event; it was simply being dropped.
+      deepLinkPath: helpConversationDeepLink(conversationId),
     );
   },
 );
@@ -128,6 +161,67 @@ PushDelivery pushDelivery(Ref ref) => PushDelivery(
 /// outlive every screen that could claim it.
 @Riverpod(keepAlive: true)
 PendingDeepLink pendingDeepLink(Ref ref) => PendingDeepLink();
+
+/// Turns a tapped notification into a pending destination (FR-NOT-03, `AC-F-05`).
+///
+/// **The writer `PendingDeepLink` never had.** The holder, its one-shot `take`, and the
+/// router's own gating were all built; nothing put anything in. This listens for taps the
+/// OS delivers while the app is running, and asks once for the tap that launched it from
+/// terminated.
+///
+/// It only *parks* the destination. Claiming it is the router's, because only the redirect
+/// knows whether the target's gate is satisfied yet — a link into a session route tapped
+/// while signed out has to wait for sign-in rather than be spent on a bounce to the login
+/// screen.
+@Riverpod(keepAlive: true)
+class NotificationTapRouter extends _$NotificationTapRouter {
+  @override
+  Future<void> build() async {
+    final NotificationPresenter presenter = ref.watch(
+      notificationPresenterProvider,
+    );
+    final PendingDeepLink pending = ref.watch(pendingDeepLinkProvider);
+
+    final StreamSubscription<String> subscription = presenter.taps.listen((
+      String raw,
+    ) {
+      _park(pending, raw, PushDeliveryState.foreground);
+    });
+    ref.onDispose(subscription.cancel);
+
+    // Asked for once, at the first moment the app has somewhere to send the answer.
+    final String? launch = await presenter.takeLaunchTap();
+    if (launch != null) {
+      _park(pending, launch, PushDeliveryState.terminated);
+    }
+  }
+
+  void _park(PendingDeepLink pending, String raw, PushDeliveryState state) {
+    final ({String id, String? path}) tap = PushPayload.readTapPayload(raw);
+    final String? path = tap.path;
+    if (path == null) {
+      // An unnamed or unrecognised route is not a dead end: the centre lists what
+      // happened, which is what the user tapped the banner to find out.
+      pending.offer(
+        DeepLinkIntent(path: AppRoutes.notifications, state: state),
+      );
+    } else {
+      pending.offer(DeepLinkIntent(path: path, state: state));
+    }
+    ref.read(notificationTapSignalProvider).value++;
+  }
+}
+
+/// Bumped whenever a destination is parked, so the router re-runs its redirect.
+///
+/// The tap arrives from the OS, outside any navigation, so nothing would otherwise ask
+/// the redirect to look again.
+@Riverpod(keepAlive: true)
+ValueNotifier<int> notificationTapSignal(Ref ref) {
+  final ValueNotifier<int> notifier = ValueNotifier<int>(0);
+  ref.onDispose(notifier.dispose);
+  return notifier;
+}
 
 /// Registers the device and retires the registration on sign-out (FR-NOT-01).
 ///
@@ -179,6 +273,35 @@ class PushRegistration extends _$PushRegistration {
   }
 }
 
+/// Where tapping [notification] goes (`WN-258`).
+///
+/// **The stored link first, then the id.** The inbox is persisted, so a card written
+/// before its notification type carried a destination keeps `deepLink: null` for as long
+/// as the row survives — and `merge` only rewrites a row when a fresh event with the same
+/// id arrives. Recomputing from the id heals those rows on the next tap instead of leaving
+/// the user with a card that has never done anything and a fix that never reaches it.
+///
+/// Null when there is genuinely nowhere to go, which keeps the tap a mark-as-read.
+String? destinationOf(AppNotification notification) {
+  // **A derivable destination is always recomputed** (`WN-265`). The stored link used to
+  // win, and a stored link is a snapshot of where the destination was *on the day the row
+  // was written* — these cards were saved when a conversation opened under `/help`, and
+  // `WN-260` moved it to `/messages`. Preferring the snapshot sent every card that had
+  // ever been read back to the channel menu, for good, however many times the destination
+  // was corrected.
+  //
+  // The id is the durable fact; the path is not. So where the id names a conversation,
+  // the current path for it wins.
+  final String? conversationId = supportConversationIdFromNotificationId(
+    notification.id,
+  );
+  if (conversationId != null) return helpConversationDeepLink(conversationId);
+
+  // Everything else has no id to derive from, so the stored link is all there is.
+  final String? stored = notification.deepLink?.trim();
+  return stored == null || stored.isEmpty ? null : stored;
+}
+
 /// The notification centre's contents (FR-NOT-04).
 @Riverpod(keepAlive: true)
 class NotificationCentre extends _$NotificationCentre {
@@ -202,11 +325,17 @@ class NotificationCentre extends _$NotificationCentre {
       final List<SupportConversation> unread = await ref
           .read(supportMessagesProvider)
           .unread();
+      final String? selfId = ref.read(currentProfileProvider).value?.id;
       return <AppNotification>[
         for (final SupportConversation conversation in unread)
           supportReplyNotification(
             conversation,
-            title: supportReplyTitle ?? '',
+            title:
+                supportReplyLine?.call(
+                  conversation.peerNameFor(selfId),
+                  conversation.unreadCount,
+                ) ??
+                '',
           ),
       ];
     } on Object {
@@ -214,9 +343,48 @@ class NotificationCentre extends _$NotificationCentre {
     }
   }
 
-  /// The localised title, set by the screen that has an `AppL10n`. Null before then — a
-  /// data layer that reached for a `BuildContext` would be the wrong shape (`WN-020`).
-  static String? supportReplyTitle;
+  /// Builds the card's line from the peer and the unread count (`WN-259`).
+  ///
+  /// **Web's own rule**: "New message from Atty. Reyes", or "3 unread messages from
+  /// Atty. Reyes" — one card per conversation, naming who wrote. Supplied by the screen
+  /// that has an `AppL10n`, because a data layer reaching for a `BuildContext` would be
+  /// the wrong shape (`WN-020`). Null before the screen has mounted once.
+  static String Function(String? peer, int unreadCount)? supportReplyLine;
+
+  /// Removes the card for [conversationId] once the server says it is gone (`WN-263`).
+  ///
+  /// Called by the Messages screen when opening the conversation answers *not found* — the
+  /// one moment the app learns a stored card's subject no longer exists. Derived cards
+  /// need no help: they come from `unread()` and a deleted conversation simply stops being
+  /// listed. This is for the stored ones, which nothing else would ever clear.
+  Future<void> forgetConversation(String conversationId) async {
+    // **Every id this conversation has ever been keyed by** (`WN-264`). The card on a
+    // user's phone today was written as `dm:<id>`; `WN-256` changed new ones to
+    // `support-reply-<id>`. Constructing one id and deleting that removed nothing from
+    // the only inboxes that still hold a dead card. The resolver is the same one the tap
+    // already uses to find the conversation, so the two cannot disagree about which rows
+    // belong to it.
+    bool belongsToConversation(AppNotification n) =>
+        supportConversationIdFromNotificationId(n.id) == conversationId;
+
+    // **The store first, and not only the state.** This is called from the Messages
+    // screen, which can be reached from a deep link without the centre ever having been
+    // built — and an unbuilt provider has a null `state.value`, so writing to state alone
+    // dropped the removal on the floor in exactly the case that matters. The inbox on
+    // disk is the durable thing; the state is a view of it.
+    final NotificationStore store = ref.read(notificationStoreProvider);
+    final NotificationInbox stored = await store.readInbox();
+    final NotificationInbox next = stored.withoutWhere(belongsToConversation);
+    if (next.notifications.length != stored.notifications.length) {
+      await store.saveInbox(next);
+    }
+    final NotificationInbox? current = state.value;
+    if (current != null) {
+      state = AsyncValue<NotificationInbox>.data(
+        current.withoutWhere(belongsToConversation),
+      );
+    }
+  }
 
   Future<void> markRead(String id) async {
     final NotificationInbox? current = state.value;
@@ -294,7 +462,13 @@ class NotificationCentreRoute extends ConsumerWidget {
     // WIR-19 — the one localised string the merge needs, handed down from the screen that
     // has an `AppL10n`. A data layer reaching for a `BuildContext` would be the wrong
     // shape, and a hard-coded English title would be a Copy Deck string in Dart (`WN-020`).
-    NotificationCentre.supportReplyTitle = context.l10n.notSupportReplyTitle;
+    NotificationCentre.supportReplyLine = (String? peer, int unreadCount) {
+      final AppL10n l10n = context.l10n;
+      if (peer == null || peer.isEmpty) return l10n.notMessageFromUnknown;
+      return unreadCount > 1
+          ? l10n.notMessagesFrom(unreadCount, peer)
+          : l10n.notMessageFrom(peer);
+    };
 
     final AsyncValue<NotificationInbox> inbox = ref.watch(
       notificationCentreProvider,
@@ -308,6 +482,11 @@ class NotificationCentreRoute extends ConsumerWidget {
       error: (Object error, StackTrace stack) => QErrorView(
         failure: FailureMapper.map(error),
         onRetry: () => ref.invalidate(notificationCentreProvider),
+        // SF-26, and **not** "Back" here: this is a bottom-tab root, so there is nothing
+        // to go back to. Home is the honest destination, and `navHome` is already the
+        // approved word for it rather than copy invented for a ticket that is not ours.
+        alternativeLabel: context.l10n.navHome,
+        onAlternative: () => context.go(AppRoutes.home),
       ),
       data: (NotificationInbox value) => NotificationCentreScreen(
         // The refetch the tabs used to get by accident (`WN-183`).
@@ -332,11 +511,17 @@ class NotificationCentreRoute extends ConsumerWidget {
             policy.value?.authorization == NotificationAuthorization.unknown,
         onMarkAllRead: () =>
             ref.read(notificationCentreProvider.notifier).markAllRead(),
+        // The header avatar reaches Settings the same way the documents list does — Annex
+        // A-2's four-destination bar has no Profile tab (`WN-059`).
+        onOpenProfile: () => context.push(AppRoutes.settings),
+        initials: QScreenHeader.initialsFrom(
+          ref.watch(currentProfileProvider).value?.name,
+        ),
         onOpen: (AppNotification notification) {
           ref
               .read(notificationCentreProvider.notifier)
               .markRead(notification.id);
-          final String? path = notification.deepLink;
+          final String? path = destinationOf(notification);
           if (path != null) onFollowDeepLink(path);
         },
       ),

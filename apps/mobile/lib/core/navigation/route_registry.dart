@@ -233,6 +233,16 @@ class RouteRegistry {
     ),
 
     AppRoute(
+      name: 'request_offers',
+      path: AppRoutes.requestOffers,
+      gate: RouteGate.session,
+      // The same topic as the quote it leads to: every question here is about price.
+      helpTopic: 'payment',
+      // Outside the shell for the reason the quote is: this is a decision about money.
+      isFullScreen: true,
+    ),
+
+    AppRoute(
       name: 'request_quote',
       path: AppRoutes.requestQuote,
       gate: RouteGate.session,
@@ -406,6 +416,15 @@ class RouteRegistry {
       destination: NavDestination.notifications,
     ),
     AppRoute(
+      name: 'messages',
+      path: AppRoutes.messages,
+      // The same gate Help carries: a conversation is this user's own, and a browse-only
+      // visitor has none.
+      gate: RouteGate.session,
+      helpTopic: 'help',
+      isFullScreen: true,
+    ),
+    AppRoute(
       name: 'help',
       path: AppRoutes.help,
       gate: RouteGate.session,
@@ -414,11 +433,24 @@ class RouteRegistry {
     ),
   ];
 
+  /// The route at [path], ignoring any query on it (`WN-255`).
+  ///
+  /// **A query does not make a different route.** `/help?conversation=abc` is Help with a
+  /// conversation named, and an exact string match said it was no route at all — which
+  /// would have cost the nav bar its Help highlight and told the deep-link claim that a
+  /// registered destination was unregistered. The fragment goes the same way, for the same
+  /// reason.
   static AppRoute? byPath(String path) {
+    final String bare = _withoutQuery(path);
     for (final AppRoute route in routes) {
-      if (route.path == path) return route;
+      if (route.path == bare) return route;
     }
     return null;
+  }
+
+  static String _withoutQuery(String path) {
+    final int cut = path.indexOf(RegExp(r'[?#]'));
+    return cut < 0 ? path : path.substring(0, cut);
   }
 
   static AppRoute? byName(String name) {

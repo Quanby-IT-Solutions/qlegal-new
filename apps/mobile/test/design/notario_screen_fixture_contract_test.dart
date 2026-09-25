@@ -29,12 +29,12 @@ void main() {
     'tab-root evidence uses the real shell and selected destination',
     (WidgetTester tester) async {
       const List<(String, int, String)> cases = <(String, int, String)>[
-        ('18-main-home-dashboard-final.png', 0, 'Home'),
-        ('19-main-home-empty-final.png', 0, 'Home'),
-        ('20-documents-list-final.png', 1, 'Documents'),
-        ('21-documents-list-offline-final.png', 1, 'Documents'),
-        ('23-notifications-centre-final.png', 2, 'Notifications'),
-        ('24-help-centre-final.png', 3, 'Help'),
+        ('main-home-dashboard-final.png', 0, 'Home'),
+        ('main-home-empty-final.png', 0, 'Home'),
+        ('documents-list-final.png', 1, 'Documents'),
+        ('documents-list-offline-final.png', 1, 'Documents'),
+        ('notifications-centre-final.png', 2, 'Notifications'),
+        ('help-centre-final.png', 3, 'Help'),
       ];
 
       for (final (String file, int index, String label) in cases) {
@@ -56,7 +56,7 @@ void main() {
   testWidgets('tab-root fixture follows a real navigation tap', (
     WidgetTester tester,
   ) async {
-    await _pumpEntry(tester, screens, '18-main-home-dashboard-final.png');
+    await _pumpEntry(tester, screens, 'main-home-dashboard-final.png');
 
     await tester.tap(find.text('Documents').last);
     await tester.pump();
@@ -71,11 +71,11 @@ void main() {
     'home operational states are framed inside the production shell',
     (WidgetTester tester) async {
       const List<(String, Type)> cases = <(String, Type)>[
-        ('57-state-loading-final.png', QLoadingView),
-        ('58-state-error-final.png', QErrorView),
-        ('59-state-connection-required-final.png', QConnectionRequiredView),
-        ('60-state-timeout-warning-final.png', QTimeoutWarning),
-        ('61-state-timeout-expired-final.png', QTimeoutExpiredView),
+        ('state-loading-final.png', QLoadingView),
+        ('state-error-final.png', QErrorView),
+        ('state-connection-required-final.png', QConnectionRequiredView),
+        ('state-timeout-warning-final.png', QTimeoutWarning),
+        ('state-timeout-expired-final.png', QTimeoutExpiredView),
       ];
 
       for (final (String file, Type stateType) in cases) {
@@ -103,7 +103,7 @@ void main() {
   testWidgets('ID review shows a truthful captured sample composition', (
     WidgetTester tester,
   ) async {
-    await _pumpEntry(tester, screens, '09-onboarding-id-review-final.png');
+    await _pumpEntry(tester, screens, 'onboarding-id-review-final.png');
 
     final Finder preview = find.byKey(const Key('sample-captured-id-preview'));
     expect(preview, findsOneWidget);
@@ -119,7 +119,7 @@ void main() {
   testWidgets('live-session evidence distinguishes remote and self video', (
     WidgetTester tester,
   ) async {
-    await _pumpEntry(tester, screens, '45-session-live-final.png');
+    await _pumpEntry(tester, screens, 'session-live-final.png');
     await tester.pumpAndSettle();
 
     final Finder remote = find.byKey(const Key('notary-video-fixture'));
@@ -173,7 +173,7 @@ void main() {
   testWidgets('review-and-sign evidence includes a readable document page', (
     WidgetTester tester,
   ) async {
-    await _pumpEntry(tester, screens, '46-session-review-and-sign-final.png');
+    await _pumpEntry(tester, screens, 'session-review-and-sign-final.png');
 
     expect(find.byKey(const Key('review-document-preview')), findsOneWidget);
     expect(find.text('AFFIDAVIT OF LOSS'), findsOneWidget);
@@ -183,15 +183,15 @@ void main() {
   testWidgets('final-product copy remains truthful in settings and states', (
     WidgetTester tester,
   ) async {
-    await _pumpEntry(tester, screens, '51-settings-appearance-final.png');
+    await _pumpEntry(tester, screens, 'settings-appearance-final.png');
     expect(find.text('Light'), findsOneWidget);
     expect(find.text('Dark'), findsNothing);
     expect(find.text('Match my device'), findsNothing);
 
-    await _pumpEntry(tester, screens, '54-settings-privacy-final.png');
+    await _pumpEntry(tester, screens, 'settings-privacy-final.png');
     expect(find.text('Continue'), findsOneWidget);
 
-    await _pumpEntry(tester, screens, '58-state-error-final.png');
+    await _pumpEntry(tester, screens, 'state-error-final.png');
     expect(find.text('Support reference: QL20'), findsOneWidget);
   });
 }
@@ -217,8 +217,11 @@ Future<void> _pumpEntry(
   List<NotarioScreenEntry> screens,
   String fileName,
 ) async {
+  // Matched on the slug rather than the leading number: adding a screen earlier in the
+  // manifest renumbers every frame after it, and these fixtures name surfaces, not
+  // positions.
   final NotarioScreenEntry entry = screens.singleWhere(
-    (NotarioScreenEntry item) => item.fileName == fileName,
+    (NotarioScreenEntry item) => item.fileName.endsWith(fileName),
   );
   await pumpComponent(
     tester,

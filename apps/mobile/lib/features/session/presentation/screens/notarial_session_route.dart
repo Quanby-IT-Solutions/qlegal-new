@@ -3,6 +3,8 @@ import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import 'dart:async';
 
+import 'package:clock/clock.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -46,6 +48,23 @@ WakeLock wakeLock(Ref ref) => const DeviceWakeLock();
 @Riverpod(keepAlive: true)
 RecordingDisclosureRecorder recordingDisclosureRecorder(Ref ref) =>
     const UnavailableRecordingDisclosureRecorder();
+
+/// How often the live screen re-asks the server for its own status while parked in a
+/// waiting phase (`session end` fix, following `PAL-20`).
+///
+/// **A bounded fallback, not a replacement for the socket.** Observed live on 2026-09-23
+/// (appointment `f7bf1f3f`): the notary ended the session from the web, the server flipped
+/// `appointments.status` and `session_rooms.ended_at`, but the backend does not delete the
+/// LiveKit room on end — so `_onRoomChanged` never saw `VideoPhase.disconnected`, the
+/// `appointments:updated` socket event evidently never arrived, and the phone sat on
+/// "Your notary's connection dropped" indefinitely. Nothing here is stale to show while
+/// parked in a waiting phase (`_pollingPhases`) — nobody is present to go stale — which is
+/// what keeps this from being the "poll instead of socket" shape `SessionEvents`'s own
+/// class doc warns against for a *live* view.
+///
+/// Injectable so a test can shrink it rather than wait fifteen real seconds.
+@Riverpod(keepAlive: true)
+Duration sessionStatusPollInterval(Ref ref) => const Duration(seconds: 15);
 
 /// The realtime session channel (WIR-18, INT-05).
 ///
@@ -120,9 +139,18 @@ class NotarialSessionRoute extends ConsumerStatefulWidget {
     this.notaryName,
     this.ticket,
     this.appointmentId,
+    this.withCamera = true,
   });
 
   final String? notaryName;
+
+  /// Whether to publish this device's camera on joining (NFR-OFF-05).
+  ///
+  /// **False is a choice, not a fault**, and the difference shows on screen: a camera this
+  /// session never published still exists, so the control reads "Camera off" and turns
+  /// back on. A camera that was tried and failed reads "No camera" and does not, because
+  /// retrying a publish that already failed cannot succeed (`VID2-T09`, WN-089).
+  final bool withCamera;
 
   /// Which appointment this session belongs to (`WN-209`).
   ///
@@ -143,6 +171,9 @@ class NotarialSessionRoute extends ConsumerStatefulWidget {
       _NotarialSessionRouteState();
 }
 
+/// Where the completion screen's one-time fetch of the sealed PDF stands (`PAL-20`).
+enum _NotarizedFetchState { idle, fetching, ready, failed }
+
 class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   NotarialSessionState _state = const NotarialSessionState();
   bool _available = true;
@@ -158,6 +189,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   late final WakeLock _wakeLock = ref.read(wakeLockProvider);
   late final SocketSessionEvents _events = ref.read(sessionEventsProvider);
   late final SessionVideo _videoRoom = ref.read(sessionVideoProvider);
+  late final Duration _statusPollInterval = ref.read(
+    sessionStatusPollIntervalProvider,
+  );
 
   @override
   void initState() {
@@ -167,11 +201,100 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     _wakeLock;
     _events;
     _videoRoom;
+    _statusPollInterval;
     _start();
   }
 
   /// Stops listening to the room when the screen goes.
   StreamSubscription<VideoRoomState>? _video;
+
+  /// Advances the session clock (`QA-SESS-2` F3).
+  ///
+  /// **The header has always drawn an elapsed time and nothing ever moved it**, so a
+  /// twenty-minute notarial act read `00:00:00` throughout and VoiceOver announced it as
+  /// "in session for 0 seconds". Confirmed on a live run: still zero at three minutes,
+  /// still zero at fourteen.
+  Timer? _clock;
+
+  /// Re-asks the server on a bounded interval while parked in a waiting phase
+  /// (`session end` fix, following `PAL-20`). Null whenever the phase is not one of
+  /// [_pollingPhases] — see [_syncStatusPoll], which is the only place that starts or
+  /// stops it.
+  Timer? _statusPoll;
+
+  /// Guards against two overlapping reads: a slow response must not be raced by the next
+  /// tick starting a second one before the first has answered.
+  bool _statusPollBusy = false;
+
+  /// The phases where nothing the video room or the socket says will change on its own.
+  ///
+  /// Nobody is present in any of these — the notary has not spoken, or this device is
+  /// mid-reconnect to its own network — so there is no live view to go stale by asking.
+  /// That is what keeps this apart from the "poll instead of socket" shape
+  /// `SessionEvents`'s own class doc warns against: this never runs while
+  /// [ConnectionPhase.connected].
+  static const Set<ConnectionPhase> _pollingPhases = <ConnectionPhase>{
+    ConnectionPhase.waitingForNotary,
+    ConnectionPhase.notaryNotJoinedYet,
+    ConnectionPhase.reconnectingSelf,
+  };
+
+  /// Starts or stops [_statusPoll] to match the current phase.
+  ///
+  /// **Called after every `setState` that can change `_state.phase`**, the same pattern
+  /// [_maybePrefetchNotarizedDocument] already uses and for the same reason: a phase
+  /// change can arrive from three places (`_onRoomChanged`, `_readState`'s own
+  /// `isOver` branch, and — once it lands — this timer's own tick), and each has to leave
+  /// the timer in the state that matches where it left `_state.phase`.
+  void _syncStatusPoll() {
+    final bool shouldPoll = _pollingPhases.contains(_state.phase);
+    if (shouldPoll) {
+      _statusPoll ??= Timer.periodic(
+        _statusPollInterval,
+        (Timer _) => unawaited(_pollSessionStatus()),
+      );
+    } else {
+      _statusPoll?.cancel();
+      _statusPoll = null;
+    }
+  }
+
+  /// One tick of [_statusPoll] — the same [_readState] the `sessionEnded` socket event
+  /// and the `dropped` room phase already trigger, so a missed notification reaches the
+  /// identical path rather than a second one that could disagree with it.
+  Future<void> _pollSessionStatus() async {
+    if (_statusPollBusy) return;
+    _statusPollBusy = true;
+    try {
+      await _readState();
+    } finally {
+      _statusPollBusy = false;
+    }
+  }
+
+  /// When this device actually got into the room.
+  ///
+  /// **The elapsed time is derived from this, never accumulated by the ticker.** A timer
+  /// that adds a second per tick drifts, stops counting when the app is backgrounded, and
+  /// would under-report the length of a legal proceeding — the one direction this number
+  /// must not be wrong in. Subtracting two wall-clock readings survives all three.
+  DateTime? _joinedAt;
+
+  /// Starts the clock the first time the call is genuinely up, and never restarts it.
+  ///
+  /// A reconnect is not a new session: the act has been running throughout, and resetting
+  /// here would shorten the recorded duration every time the network hiccuped.
+  void _startClock() {
+    if (_joinedAt != null) return;
+    _joinedAt = clock.now();
+    _clock = Timer.periodic(const Duration(seconds: 1), (Timer _) {
+      final DateTime? start = _joinedAt;
+      if (!mounted || start == null) return;
+      setState(
+        () => _state = _state.copyWith(elapsed: clock.now().difference(start)),
+      );
+    });
+  }
 
   Future<void> _start() async {
     // **Started, not awaited** (`WN-192`). Released in `dispose`, so the pairing still
@@ -213,8 +336,34 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // only to whoever thought to try the button. The event carries no detail on purpose;
     // it is a nudge to re-read the answers the server owns.
     _signingFeed = _events.events.listen((SessionEvent event) {
-      if (!mounted || event != SessionEvent.signingChanged) return;
-      unawaited(_refreshSigning());
+      if (!mounted) return;
+      switch (event) {
+        case SessionEvent.signingChanged:
+          unawaited(_refreshSigning());
+        // **The notary ending the session reaches the phone** (`QA-SESS-2` F4). This
+        // listener used to return on anything that was not `signingChanged`, so every
+        // connection event the gateway published was dropped on the floor — including
+        // this one. The visible cost: a notary who ends the act from the web leaves the
+        // client sitting on a live-looking screen until something else happens to
+        // disturb it, which in a session whose LiveKit room is not deleted is never.
+        //
+        // The event is a nudge, not an answer: `_readState` asks the server whether the
+        // session is genuinely over, exactly as the `dropped` path already does. A
+        // socket message is not authority to tell someone their notarisation finished.
+        case SessionEvent.sessionEnded:
+          unawaited(_readState());
+        // The notary's presence is already drawn from the room's own participant list,
+        // which is the stronger signal — it reflects the media path the user is actually
+        // watching. These arrive earlier than the room notices, so they are worth a
+        // re-read, but they are deliberately not allowed to set the phase themselves.
+        case SessionEvent.notaryJoined:
+        case SessionEvent.notaryDropped:
+        case SessionEvent.selfDropped:
+        case SessionEvent.reconnected:
+          unawaited(_readState());
+        case SessionEvent.signatureRequested:
+          break;
+      }
     });
     _chatFeed = _events.chat.listen((SessionMessage message) {
       if (!mounted) return;
@@ -269,7 +418,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     }
 
     _video = _videoRoom.changes.listen(_onRoomChanged);
-    await _videoRoom.connect(ticket);
+    await _videoRoom.connect(ticket, publishCamera: widget.withCamera);
     if (mounted) _onRoomChanged(_videoRoom.state);
   }
 
@@ -286,6 +435,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         phase: switch (room.phase) {
           VideoPhase.reconnecting => ConnectionPhase.reconnectingSelf,
           VideoPhase.disconnected => ConnectionPhase.ended,
+          // **Thrown out is not finished** (`WN-230`). The kicked phase draws the
+          // reconnect-failed screen — "your appointment hasn't been lost", with Rejoin —
+          // and the server is asked underneath (`_readState`, below) so a session that
+          // genuinely ended still says so on its authority rather than the socket's.
+          VideoPhase.dropped => ConnectionPhase.reconnectFailed,
           // **Two different empty rooms** (`WN-202`). Nobody has ever been here — the
           // notary has not joined — or someone was and is gone. The old mapping sent both
           // to `waitingForNotary`, whose copy reads "Your notary's connection dropped", so
@@ -305,6 +459,13 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         isMicrophoneOn: room.isMicrophoneOn,
         isCameraOn: room.isCameraOn,
         isSpeakerOn: room.isSpeakerOn,
+        // Straight through from the SDK that is doing the retrying (`QA-SESS-2` F1). The
+        // screen used to read a field with no writer, so the overlay promised an attempt
+        // count and drew "Attempt 0 of 3" for the whole reconnect.
+        reconnectAttempt: room.reconnectAttempt,
+        reconnectAttemptLimit: room.reconnectAttemptLimit,
+        // VID-2 AC3's trigger, measured at last (`QA-SESS-2` F2).
+        isConnectionWeak: room.isConnectionWeak,
         // Read back from the room, never from the tap (`WN-229`): the system consent
         // dialog decides, and a control drawn as "Stop sharing" over a share the user
         // declined would be the app claiming their screen is exposed when it is not.
@@ -315,6 +476,22 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // silently suppressed by a preference the user set minutes ago.
       if (room.sharingScreen == null) _preferCamera = false;
     });
+    // The clock starts when the call does, not when the screen was pushed: the lobby, the
+    // token mint and the handshake are not part of the act.
+    if (room.phase == VideoPhase.connected) _startClock();
+    // A drop is the one reading the socket cannot settle by itself: the room refused us,
+    // but only the server knows whether the session is over. Asked once here — if it
+    // answers `completed`, `_readState` flips the screen to ended on its authority.
+    if (room.phase == VideoPhase.dropped) unawaited(_readState());
+    // `VideoPhase.disconnected` maps straight to `ConnectionPhase.ended` above, with no
+    // server round trip in between — so the completion prefetch has to be triggered from
+    // here too, not only from `_readState`'s own callers (`PAL-20`).
+    _maybePrefetchNotarizedDocument();
+    // The phase this render just landed on decides whether the fallback poll should be
+    // running (`session end` fix). Checked on every room change, not only the ones that
+    // enter a waiting phase, because leaving one — reconnected, or thrown out — has to
+    // stop it just as reliably.
+    _syncStatusPoll();
   }
 
   VideoRoomState _room = const VideoRoomState();
@@ -376,6 +553,12 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   String? _signingNotice;
   bool _signingNoticeIsError = false;
 
+  /// Whether the sealed PDF's password is already on the clipboard (`WN-244`).
+  bool _passwordCopied = false;
+
+  /// Whether the sealed PDF is already saved on this phone.
+  bool _documentDownloaded = false;
+
   /// True between the signing page closing and the server confirming.
   bool _reconciling = false;
 
@@ -385,6 +568,22 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// away still takes the stage. The default is the document, every time it appears: that
   /// is the thing they are being asked to sign.
   bool _preferCamera = false;
+
+  /// The completion screen's one-time fetch of the sealed PDF (`PAL-20`).
+  ///
+  /// **A roster saying `notarizedPdfReady` is not a phone holding the bytes.** The server
+  /// still refuses the fetch to a client after the session ends unless session fees are
+  /// settled (`WN-232`), so the completion screen has three real states beyond "the act is
+  /// done": still asking, has it, or was refused — and this is which.
+  _NotarizedFetchState _notarizedFetchState = _NotarizedFetchState.idle;
+
+  /// Why the fetch failed, when it did. Read for its copy (`FailureCopy.of`) and its
+  /// [FailureRecovery] (whether a retry is worth offering).
+  QFailure? _notarizedFetchFailure;
+
+  /// The sealed PDF, once fetched and written — cached so View, Download and Share never
+  /// ask the server twice for the same bytes (`PAL-20`).
+  File? _notarizedFile;
 
   /// Reflects the server's status, including the notary having ended the session.
   Future<void> _readState() async {
@@ -399,11 +598,66 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // socket has not said otherwise is the ambiguity FR-VID-04 exists to remove.
       if (remote.status.isOver) {
         setState(() => _state = _state.copyWith(phase: ConnectionPhase.ended));
+        _maybePrefetchNotarizedDocument();
+        // Whatever was polling (this read may itself have been one tick of it) has
+        // nothing left to watch for once the phase is `ended`.
+        _syncStatusPoll();
       }
     } on Object {
       // The status could not be read. The screen keeps what it has rather than declaring
       // an outcome it does not know.
     }
+  }
+
+  /// Whether the completion screen would show right now (`PAL-20`).
+  ///
+  /// The same condition the screen is given: the call is over, and this signer's journey
+  /// is complete with the sealed document ready. Kept as one getter so the trigger below
+  /// and the screen's own gate can never read it differently.
+  bool get _showsCompletion =>
+      _state.phase == ConnectionPhase.ended &&
+      _journey.stage == SigningStage.complete &&
+      _journey.notarizedPdfReady;
+
+  /// Starts the one-time fetch the moment [_showsCompletion] would first be true
+  /// (`PAL-20`).
+  ///
+  /// **Called after every state change that could newly satisfy it** — the video room
+  /// ending, `_readState`'s server read, and a signing refresh — rather than from
+  /// `build()`, which must stay free of side effects. A no-op once a fetch has started or
+  /// finished, so calling it defensively from three places costs nothing: this is also
+  /// what lets the seal arriving *after* the session already reads as ended still trigger
+  /// the fetch, through the same `signingChanged` listener `_refreshSigning` already runs
+  /// on.
+  void _maybePrefetchNotarizedDocument() {
+    if (!_showsCompletion) return;
+    if (_notarizedFetchState != _NotarizedFetchState.idle) return;
+    unawaited(_fetchNotarizedDocumentForCompletion());
+  }
+
+  Future<void> _fetchNotarizedDocumentForCompletion() async {
+    setState(() => _notarizedFetchState = _NotarizedFetchState.fetching);
+    try {
+      await _fetchNotarizedFile();
+      if (!mounted) return;
+      setState(() => _notarizedFetchState = _NotarizedFetchState.ready);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _notarizedFetchFailure = FailureMapper.map(error);
+        _notarizedFetchState = _NotarizedFetchState.failed;
+      });
+    }
+  }
+
+  /// Tries the fetch again (`PAL-20`). Offered only when the refusal is one retrying can
+  /// fix — see the route's `onRetryDocument` wiring below.
+  void _retryNotarizedDocument() {
+    setState(() {
+      _notarizedFetchState = _NotarizedFetchState.idle;
+      _notarizedFetchFailure = null;
+    });
+    _maybePrefetchNotarizedDocument();
   }
 
   @override
@@ -413,6 +667,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     unawaited(_video?.cancel());
     unawaited(_chatFeed?.cancel());
     unawaited(_signingFeed?.cancel());
+    _clock?.cancel();
+    _statusPoll?.cancel();
     _wakeLock.release();
     _events.disconnect();
     // **The room is left too.** A camera still publishing after the user walked out of a
@@ -598,6 +854,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     }
 
     _logJourney();
+    // Covers both directions: the roster or book phase completing the journey while the
+    // call is still ending, and the seal arriving after the screen already reads as ended
+    // (`PAL-20`) — the scenario `signingChanged` exists to notify this method about.
+    _maybePrefetchNotarizedDocument();
   }
 
   /// The stage the last log line named, so a poll that changes nothing stays quiet.
@@ -713,6 +973,36 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// the system sheet, which is where saving, opening and sharing already live — the same
   /// place the delivery screen sends them, reached without moving.
   Future<void> _shareNotarizedDocument() async {
+    await _withNotarizedDocument((File file, AppL10n l10n) async {
+      await ref
+          .read(shareSheetProvider)
+          .shareFile(file.path, title: l10n.delViewDocument);
+      return l10n.vidDocumentReady;
+    });
+  }
+
+  /// Keeps the sealed PDF on the phone, and opens nothing.
+  ///
+  /// **Download is not Share.** DEL-1's own copy calls it saving to the phone, so the file
+  /// is written to the same app-private folder and left there — readable afterwards with
+  /// no connection (NFR-OFF-04), which a sheet handing it to another app does not give.
+  Future<void> _downloadNotarizedDocument() async {
+    await _withNotarizedDocument((File _, AppL10n l10n) async {
+      if (mounted) setState(() => _documentDownloaded = true);
+      return l10n.docPreviewDownloaded;
+    });
+  }
+
+  /// Fetches the sealed PDF, saves it, and lets the caller say what happens next.
+  ///
+  /// Shared by view and download so the two cannot disagree about which bytes they took,
+  /// where they were written, or whether the password came with them. **And, since
+  /// `PAL-20`, with the completion screen's own prefetch** — [_fetchNotarizedFile] is the
+  /// one place that asks the server, so whichever of the three runs first is the only one
+  /// that does.
+  Future<void> _withNotarizedDocument(
+    Future<String> Function(File file, AppL10n l10n) then,
+  ) async {
     final String? id = widget.appointmentId;
     final String? doc = _documentFileId;
     if (id == null || doc == null) return;
@@ -723,36 +1013,63 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       _signingNoticeIsError = false;
     });
     try {
-      final List<int> bytes = await ref
-          .read(ienSigningClientProvider)
-          .notarizedPdf(meetingId: id, documentId: doc);
-
-      // App-private, never the shared Documents folder: a notarised instrument sitting
-      // where every app can read it is the rule `HttpNotarizedDocumentDownloader` keeps,
-      // and it holds just as well for this copy.
-      final Directory root = await getApplicationDocumentsDirectory();
-      final Directory folder = Directory('${root.path}/notarized');
-      if (!folder.existsSync()) folder.createSync(recursive: true);
-      final File file = File('${folder.path}/$doc.pdf');
-      await file.writeAsBytes(bytes, flush: true);
-
+      final File file = await _fetchNotarizedFile();
       if (!mounted) return;
-      await ref
-          .read(shareSheetProvider)
-          .shareFile(file.path, title: l10n.delViewDocument);
+      // Before anything opens, so the viewer's password prompt can be pasted into rather
+      // than sending the signer back here to read it off the panel.
+      final String? password = _roster?.isPasswordProtected == true
+          ? _roster!.documentPassword!.trim()
+          : null;
+      if (password != null) {
+        await ref.read(clipboardWriterProvider).copy(password);
+        if (mounted) setState(() => _passwordCopied = true);
+      }
+
+      final String notice = await then(file, l10n);
       if (mounted) {
         setState(() {
-          _signingNotice = l10n.vidDocumentReady;
+          _signingNotice = notice;
           _signingNoticeIsError = false;
         });
       }
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {
+        // The server's reason, in the catalogue's words (`WN-232`) — the code-to-copy
+        // branch lives in `FailureCopy.of`, so this surface and the document preview
+        // cannot drift apart on the same refusal.
         _signingNotice = FailureCopy.of(l10n, FailureMapper.map(error)).body;
         _signingNoticeIsError = true;
       });
     }
+  }
+
+  /// Fetches and writes the sealed PDF exactly once per screen (`PAL-20`).
+  ///
+  /// **The cache, not a second door to the network.** `_notarizedFile` is set only after a
+  /// successful write, so a failed attempt leaves it null and the next call — a retry, a
+  /// different button — tries again rather than replaying a refusal.
+  Future<File> _fetchNotarizedFile() async {
+    final File? cached = _notarizedFile;
+    if (cached != null) return cached;
+    final String? id = widget.appointmentId;
+    final String? doc = _documentFileId;
+    if (id == null || doc == null) throw FailureMapper.of(FailureKind.unknown);
+
+    final List<int> bytes = await ref
+        .read(ienSigningClientProvider)
+        .notarizedPdf(meetingId: id, documentId: doc);
+
+    // App-private, never the shared Documents folder: a notarised instrument sitting
+    // where every app can read it is the rule `HttpNotarizedDocumentDownloader` keeps,
+    // and it holds just as well for this copy.
+    final Directory root = await getApplicationDocumentsDirectory();
+    final Directory folder = Directory('${root.path}/notarized');
+    if (!folder.existsSync()) folder.createSync(recursive: true);
+    final File file = File('${folder.path}/$doc.pdf');
+    await file.writeAsBytes(bytes, flush: true);
+    _notarizedFile = file;
+    return file;
   }
 
   /// against the account anyway — it is a check, not a choice.
@@ -872,14 +1189,25 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         }
         return;
       }
-      await _recordSignature(alreadyRefreshed: true);
+      // **Not a claim that they signed.** The server still says pending, and a closed
+      // sheet is not evidence either way. Asking it to mark-signed is what lets a real
+      // signature through when DocOnChain has not synced yet — the server re-checks the
+      // provider — but if it refuses, the user did not sign, and must not be told they did.
+      await _recordSignature(alreadyRefreshed: true, providerConfirmed: false);
     } finally {
       if (mounted) setState(() => _reconciling = false);
     }
   }
 
   /// Tells the server this signer is done, and re-reads what that changed.
-  Future<void> _recordSignature({bool alreadyRefreshed = false}) async {
+  ///
+  /// [providerConfirmed] is whether the provider itself reported a signature (a parsed
+  /// `signing_complete` return). It decides what a refusal means: see
+  /// [signingRefusalNotice].
+  Future<void> _recordSignature({
+    bool alreadyRefreshed = false,
+    bool providerConfirmed = true,
+  }) async {
     final String? id = widget.appointmentId;
     final String? doc = _documentFileId;
     final AppL10n l10n = context.l10n;
@@ -910,7 +1238,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       QDiagnostics.debugPrint('[signing] could not mark signed: $error');
       if (mounted) {
         setState(() {
-          _signingNotice = l10n.vidSignMarkFailed;
+          _signingNotice = signingRefusalNotice(
+            l10n,
+            providerConfirmed: providerConfirmed,
+          );
           _signingNoticeIsError = true;
         });
       }
@@ -1137,6 +1468,34 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           : context.l10n.vidSwapToScreen,
       isShowingScreenShare: _showingScreenShare,
       unreadMessages: _unread,
+      // **Whether the completion screen replaces the plain "it's over" state** (`PAL-20`).
+      // Both are needed: the notary seals and the file follows, so a session can finish
+      // for this signer before the server has produced the PDF.
+      isSigningComplete: _journey.stage == SigningStage.complete,
+      notarizedPdfReady: _journey.notarizedPdfReady,
+      // **Whether the phone has actually got the bytes** (`PAL-20`), independent of the
+      // two above: the server can still refuse the fetch (`WN-232` — a client's session
+      // fee unsettled), and that refusal has nothing to do with whether the act is done.
+      isDocumentReady: _notarizedFetchState == _NotarizedFetchState.ready,
+      documentUnavailableReason: switch (_notarizedFetchState) {
+        _NotarizedFetchState.idle ||
+        _NotarizedFetchState.fetching => context.l10n.vidDocumentPreparing,
+        _NotarizedFetchState.ready => null,
+        _NotarizedFetchState.failed => FailureCopy.of(
+          context.l10n,
+          _notarizedFetchFailure!,
+        ).body,
+      },
+      // **No retry for a refusal retrying cannot fix** (`PAL-20`). `FailureRecovery`
+      // already draws this line everywhere else in the app (`QErrorView`'s own three
+      // endings): `contactSupport` is what a named 403 — the session-fee gate, or a
+      // certified-true-copy code if that gate is ever reinstated — maps to, and asking
+      // the server again gets the identical refusal.
+      onRetryDocument:
+          _notarizedFetchState == _NotarizedFetchState.failed &&
+              _notarizedFetchFailure!.recovery != FailureRecovery.contactSupport
+          ? _retryNotarizedDocument
+          : null,
       // **Whichever signature is actually owed** (`WN-218`). The act has two, and the
       // server says which one is next: the document while it is this signer's turn, then
       // the notarial book entry once it has one waiting. Nothing is offered while the
@@ -1159,6 +1518,24 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           _journey.stage == SigningStage.complete && _journey.notarizedPdfReady
           ? () => unawaited(_shareNotarizedDocument())
           : null,
+      // Shown once the sealed PDF exists — the same moment the control appears, and the
+      // same condition, so a document that can be opened is never one whose key is hidden.
+      documentPassword:
+          _journey.stage == SigningStage.complete &&
+              _journey.notarizedPdfReady &&
+              _roster?.isPasswordProtected == true
+          ? _roster!.documentPassword!.trim()
+          : null,
+      onDownloadDocument:
+          _journey.stage == SigningStage.complete && _journey.notarizedPdfReady
+          ? () => unawaited(_downloadNotarizedDocument())
+          : null,
+      documentDownloaded: _documentDownloaded,
+      documentPasswordCopied: _passwordCopied,
+      onCopyDocumentPassword: (String password) async {
+        await ref.read(clipboardWriterProvider).copy(password);
+        if (mounted) setState(() => _passwordCopied = true);
+      },
       signingStatus: _signingStatusLine(context.l10n).text,
       signingStatusIsError: _signingStatusLine(context.l10n).isError,
       signing: _attestationOpen
@@ -1210,8 +1587,27 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           : null,
       hasCamera: _room.hasCamera,
       hasMicrophone: _room.hasMicrophone,
+      // Offered only when there is video to give up: an audio-only session cannot fall
+      // back to audio only, and a camera this device does not have is not a lever.
+      onSwitchToAudioOnly: _room.hasCamera && _state.isCameraOn
+          ? () => unawaited(_videoRoom.setCamera(on: false))
+          : null,
       // **Absent, never disabled, where the platform cannot do it** (`WN-229`, `WN-089`).
       canShareScreen: ScreenShareSupport.isAvailable,
     ),
   );
 }
+
+/// What to tell the signer when the server refuses to mark their signature (`PAL-25`).
+///
+/// **Only a provider-confirmed signature may be called one.** After a parsed
+/// `signing_complete` return the signature exists and only the telling failed, so the
+/// notary is named as the way forward ([AppL10n.vidSignMarkFailed]). After a plain close —
+/// the user's own Close, or DocOnChain's completion page, which is reported the same way
+/// on purpose — the server's refusal means it found no signature, so the sheet is said to
+/// have closed without one ([AppL10n.vidSignNotRecorded]). Observed on 2026-09-23: a
+/// signer who closed the sheet without signing was told "You've signed, but we couldn't
+/// tell your notary" while both signature rows stayed `pending`.
+@visibleForTesting
+String signingRefusalNotice(AppL10n l10n, {required bool providerConfirmed}) =>
+    providerConfirmed ? l10n.vidSignMarkFailed : l10n.vidSignNotRecorded;

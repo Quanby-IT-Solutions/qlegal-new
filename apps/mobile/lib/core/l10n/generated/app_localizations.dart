@@ -7115,6 +7115,984 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We\'re temporarily unable to validate this booking link due to a connection or service issue, so the status is uncertain. This doesn\'t mean the link is wrong.'**
   String get bookInviteCheckingBody;
+
+  /// NPR-2 — code change_of_plans, in a client's words rather than the console's.
+  ///
+  /// In en, this message translates to:
+  /// **'I changed my mind'**
+  String get apptCancelReasonChangedMind;
+
+  /// NPR-2 — code documents_not_ready.
+  ///
+  /// In en, this message translates to:
+  /// **'My documents aren\'t ready'**
+  String get apptCancelReasonDocuments;
+
+  /// NPR-2 — code personal_emergency.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal emergency'**
+  String get apptCancelReasonEmergency;
+
+  /// NPR-2 — code other, which is also the server's default when no code is sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Something else'**
+  String get apptCancelReasonOther;
+
+  /// NPR-2 — code found_another_notary.
+  ///
+  /// In en, this message translates to:
+  /// **'I found another notary'**
+  String get apptCancelReasonOtherNotary;
+
+  /// NPR-2 — CLIENT_CANCEL_REASON_OPTIONS code schedule_conflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule conflict'**
+  String get apptCancelReasonSchedule;
+
+  /// NPR-6 — no CTC request exists and the server permits one. Offered only where it does.
+  ///
+  /// In en, this message translates to:
+  /// **'You can ask your notary for a certified true copy.'**
+  String get ctcStageAvailable;
+
+  /// NPR-6 — submitted, not yet priced. Distinct from payment due: nothing is owed yet and the client can do nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary is working out the fee for your certified copy.'**
+  String get ctcStageAwaitingQuote;
+
+  /// NPR-6 — granted; the authorised certified content is available with no mislabelled fallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Your certified copy is ready.'**
+  String get ctcStageGranted;
+
+  /// NPR-6 — its own state because its remedy is its own: the funding path, never a debit the server would refuse.
+  ///
+  /// In en, this message translates to:
+  /// **'Your certified copy costs {amount} and your wallet has {balance}. Top up to continue.'**
+  String ctcStageInsufficientBalance(String amount, String balance);
+
+  /// NPR-6 — paid is not granted. A second payment is refused by the server's partial unique index and is not offered.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid. Your notary is preparing the certified copy.'**
+  String get ctcStagePaidAwaitingGrant;
+
+  /// NPR-6 — priced and unpaid, with the wallet covering it. The figure is the server's quotedFeePhp; nothing is computed here.
+  ///
+  /// In en, this message translates to:
+  /// **'Your certified copy costs {amount}. Pay from your wallet to continue.'**
+  String ctcStagePaymentDue(String amount);
+
+  /// NPR-6 — refused. The ENP's own reason is shown beside this, verbatim rather than paraphrased.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary couldn\'t issue a certified copy.'**
+  String get ctcStageRefused;
+
+  /// NPR-6 — an unrecognised outcome. Never treated as granted or paid.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t tell where your certified copy request has got to. Pull to refresh.'**
+  String get ctcStageUnknown;
+
+  /// NPR-5 — the one label that must never borrow the word notarised. An unsealed source presented as notarised is a client taking an unnotarised PDF to a bank.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the document you uploaded. It has not been notarised.'**
+  String get delStateOriginalOnly;
+
+  /// NPR-5 — the session ended and no seal is published yet. Progress, not readiness: the client re-reads rather than being told the document is ready.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary is finalising the document. This usually takes a few minutes.'**
+  String get delStateProcessing;
+
+  /// NPR-5 — provider refusal, an unpublished document, or a scan block. Its own remedy: support, with the reference, rather than a retry that cannot help.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary couldn\'t publish this document. Please contact support with your reference.'**
+  String get delStateRefused;
+
+  /// NPR-5 — a published sealed PDF this client is authorised to read. The only state where export is offered.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarised document is ready.'**
+  String get delStateSealedReady;
+
+  /// NPR-5 — a different account, a revoked grant or an expired link. Distinct from 'not ready', which is what it used to look like.
+  ///
+  /// In en, this message translates to:
+  /// **'This document belongs to a different account.'**
+  String get delStateUnauthorized;
+
+  /// NPR-5 — an unrecognised delivery state. Never resolved to ready: showing a document as notarised on a state this build does not understand is the worst outcome here.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t tell whether this document is ready yet. Pull to refresh and try again.'**
+  String get delStateUnknown;
+
+  /// NPR-5 — RegistryCompletionStatusEnum void. The sealed artefact still exists and is no longer a valid output, which is why it is never offered for export.
+  ///
+  /// In en, this message translates to:
+  /// **'This notarial entry was voided, so the document is no longer valid.'**
+  String get delStateVoided;
+
+  /// DOC-2 — an open-pool request that notaries have bid on, where the count is not available. The row form with the count is docStatusOffersReadyCount; this one is used by the filter chips, which stand over many documents and so cannot name one document's offers.
+  ///
+  /// In en, this message translates to:
+  /// **'Notaries have quoted'**
+  String get docStatusOffersReady;
+
+  /// DOC-2 — the row label for an open-pool request with standing offers. **The count is the point**: it tells the user there is a choice to make, which "Your quote is ready" would hide. The request itself stays `open` throughout, so this number cannot be read off the status and comes from the offers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 notary has quoted} other{{count} notaries have quoted}}'**
+  String docStatusOffersReadyCount(num count);
+
+  /// DOC-2 — says what the user will do on the next screen, and that arriving there costs nothing. Mirrors docStatusQuoteReadyDetail's promise for the same reason: the row has to be safe to tap.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare their prices and times, then choose one. Nothing is charged until you agree a price.'**
+  String get docStatusOffersReadyDetail;
+
+  /// FND-6 — the same failure when no field-level message came back, so there is nothing marked to point at. The backend names the offending field inside its message ('[body.email] Invalid email address') rather than in a details object, which readFieldErrors does not read, so this is the common case rather than the rare one. Promising marks that do not exist leaves the user hunting. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Please check the details you entered.'**
+  String get shellErrorValidationBodyUnmarked;
+
+  /// WN-276 — replaces the generic 400 copy, which asked the user to check details they never entered. Names the act and where it happens.
+  ///
+  /// In en, this message translates to:
+  /// **'Stand near your notary and complete the presence check. The document opens once that is done.'**
+  String get signingPresenceRequired;
+
+  /// WN-276 — the server refuses signing until the in-person presence check is done. Not an error heading: the user has something to do, and it is the next thing.
+  ///
+  /// In en, this message translates to:
+  /// **'One step first'**
+  String get signingPresenceRequiredTitle;
+
+  /// WN-276 — the server's own sentence names the exact time, and FR-GEN-05 keeps server prose out, so this says the shape of the answer without it.
+  ///
+  /// In en, this message translates to:
+  /// **'Your signing window hasn\'t opened yet. Try again closer to your appointment time.'**
+  String get signingScheduleNotOpen;
+
+  /// WN-276 — the signing window has not opened. A time, not a fault.
+  ///
+  /// In en, this message translates to:
+  /// **'Not open yet'**
+  String get signingScheduleNotOpenTitle;
+
+  /// WN-275 — replaces the generic 400 copy "Please check the details you entered", which was shown to a user who entered nothing and whose remedy is to wait.
+  ///
+  /// In en, this message translates to:
+  /// **'You can sign once your notary starts the session. The link stays valid until then.'**
+  String get signingSessionNotActive;
+
+  /// WN-275 — the server refuses signing outside an active session. A heading that is not an error, because waiting for your notary is not a fault.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get signingSessionNotActiveTitle;
+
+  /// VID-1 / SF-08 — why the audio-only action is unavailable. Deliberately not vidReadinessPending, which asks the user to confirm they can be SEEN as well; on this path there is nothing to see.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm you can be heard before joining.'**
+  String get vidAudioOnlyConfirmAudio;
+
+  /// VID-2 / WN-232 — the CTC exists but its online fee has not settled (code: certified_true_copy_payment_required).
+  ///
+  /// In en, this message translates to:
+  /// **'Your certified true copy is approved — it opens once its fee is paid.'**
+  String get vidDocCtcPaymentRequired;
+
+  /// VID-2 / WN-232 — the server refuses post-session viewing until a certified true copy request is granted (its code: certified_true_copy_required). Names the remedy, and reassures: the refusal is about viewing, never about whether the act happened.
+  ///
+  /// In en, this message translates to:
+  /// **'To view your notarized document, ask your notary to approve a certified true copy. Your signature is recorded either way.'**
+  String get vidDocCtcRequired;
+
+  /// VID-2 / WN-232 — the session fee has no succeeded payment yet (code: session_fee_payment_required).
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarized document opens once the session fee is settled.'**
+  String get vidDocSessionFeeRequired;
+
+  /// VID-1 / NFR-OFF-05 / QA-SESS-1 AC2 — the second sentence is the load-bearing one: a client mid-notarisation will refuse the fallback unless told the session is still valid without video.
+  ///
+  /// In en, this message translates to:
+  /// **'You can join with audio only. The notary can still verify you and the session still counts.'**
+  String get vidNoCameraBody;
+
+  /// VID-1 / NFR-OFF-05 / QA-SESS-1 AC2 — the audio-only offer when the camera check failed. Says nothing about why the camera failed, because the check's own row directly above it already does and offers the settings link.
+  ///
+  /// In en, this message translates to:
+  /// **'No camera available'**
+  String get vidNoCameraTitle;
+
+  /// VID-1 / SF-08 — why the Join action is unavailable when a readiness check has FAILED, as opposed to the confirmations being outstanding. Names the check rather than repeating its fix line, which is already on screen in that check's own row (PAL-17 F2).
+  ///
+  /// In en, this message translates to:
+  /// **'Fix the {check} check above before joining.'**
+  String vidReadinessBlockedBy(Object check);
+
+  /// NPR-6 — no void request exists and the server permits one.
+  ///
+  /// In en, this message translates to:
+  /// **'You can ask your notary to void this entry.'**
+  String get voidStageAvailable;
+
+  /// NPR-6 — SignedDocumentVoidRequestStatusEnum pending. The action is not offered again; a duplicate is refused.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary is reviewing your request to void this entry.'**
+  String get voidStagePending;
+
+  /// NPR-6 — an unrecognised status is not "no request": re-offering the action would submit a duplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t tell where your void request has got to. Pull to refresh.'**
+  String get voidStageUnknown;
+
+  /// NPR-6 — voided, shown beside the ENP's recorded reason.
+  ///
+  /// In en, this message translates to:
+  /// **'This entry has been voided.'**
+  String get voidStageVoided;
+
+  /// WN-247 — the heading over a notarized document whose file is withheld until the certified-copy request is granted. Distinct from docPreviewUnavailable, which means the file could not be fetched at all.
+  ///
+  /// In en, this message translates to:
+  /// **'Certified true copy needed'**
+  String get ctcAccessLockedTitle;
+
+  /// DOC-3 / NFR-OFF-04 — the download control once it has run. The copy is app-private and readable with no connection; `delDownloadedAt` says the same thing with a date on the delivery screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to this phone'**
+  String get docPreviewDownloaded;
+
+  /// DOC-3 / FR-DEL-03 — the download control while it runs. Says saving, not downloading, because the file is being kept on this phone rather than sent anywhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get docPreviewDownloading;
+
+  /// DOC-3 — says what the password is for, in the words of the prompt the user is about to meet.
+  ///
+  /// In en, this message translates to:
+  /// **'Your document is locked. Use this password when your phone asks for one.'**
+  String get docPreviewPasswordBody;
+
+  /// DOC-3 / SF-08 — confirms the copy and names the next step, rather than a bare 'Copied'.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied. Paste it when your phone asks for a password.'**
+  String get docPreviewPasswordCopied;
+
+  /// DOC-3 / FR-DEL-04 — the copy control on the password panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy password'**
+  String get docPreviewPasswordCopy;
+
+  /// DOC-3 / FR-DEL-02 — the sealed PDF is locked by DocOnChain and the system viewer asks for this. It was only ever visible in the notary's web registry, which a client cannot reach.
+  ///
+  /// In en, this message translates to:
+  /// **'Document password'**
+  String get docPreviewPasswordHeading;
+
+  /// NPR-2 — announced after the action, because a screen changing is not the same as being told what happened.
+  ///
+  /// In en, this message translates to:
+  /// **'Your appointment is cancelled.'**
+  String get apptCancelDone;
+
+  /// NPR-3 — the IEN sign URL is withheld until the acknowledgement is recorded. Says why there is no link rather than reporting a failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary will ask you to confirm a statement before you can sign.'**
+  String get apptEntryAcknowledgementFirst;
+
+  /// NPR-3 — a split multi-signer REN whose parent is a billing shell with no resolved child meeting. Joining the parent would join a record, not a room.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re still working out which session is yours. Pull to refresh and try again.'**
+  String get apptEntryChildMissing;
+
+  /// NPR-3 — the IEN link resolved but the phone refused to open it.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open your signing page. Please try again.'**
+  String get apptEntryCouldNotOpen;
+
+  /// NPR-3 — in-person signing needs the booked document; an appointment carrying none is a session with nothing to sign rather than an error.
+  ///
+  /// In en, this message translates to:
+  /// **'There\'s no document booked for this session yet. Your notary will add it.'**
+  String get apptEntryNoDocument;
+
+  /// NPR-3 / SF-30 — a busy control announces what it is doing while the IEN link is resolved.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening your signing page…'**
+  String get apptEntryOpening;
+
+  /// NPR-3 — the server sent no sessionMode, so neither the video lobby nor in-person signing may be opened. Honest refusal rather than a guess that lands the client in a room that was never created.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t tell how this session runs yet. Pull to refresh and try again.'**
+  String get apptEntryUnknown;
+
+  /// WN-247 / SF-08 — why Open and Download are not on screen, and what makes them appear. The card below names which step the request is on.
+  ///
+  /// In en, this message translates to:
+  /// **'You can open and download this document once your notary grants your certified true copy.'**
+  String get ctcAccessLocked;
+
+  /// WN-246 / SF-08 — why the send control is unavailable, naming the next thing to do.
+  ///
+  /// In en, this message translates to:
+  /// **'Draw your signature, then choose \"Use this signature\".'**
+  String get ctcFormSignatureMissing;
+
+  /// WN-246 — announced after the debit succeeds, because paid is not granted and the screen otherwise looks unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment received. Your notary has been told.'**
+  String get ctcPaidConfirmation;
+
+  /// WN-246 — confirmation after the form is submitted. Names the person it went to, because it goes to a notary rather than into a queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Request sent to {enp}.'**
+  String ctcRequestSent(String enp);
+
+  /// NPR-1 — after a succeeded wallet debit. Says when it takes effect, because the payment is consumed on create rather than immediately.
+  ///
+  /// In en, this message translates to:
+  /// **'Your upload limit is now {limit}. It applies to the request you send next.'**
+  String docUploadLimitPaid(String limit);
+
+  /// QA-DOC-2 F4 — the cancel endpoint refuses a request that has moved past open, pending or quote_sent, and the connection can fail like any other. Saying so beats a control that appears to have done nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t withdraw that just now. Please try again.'**
+  String get docWithdrawFailed;
+
+  /// WN-259 — a single unread message, naming who wrote it. Web's own wording; the card used to say 'the Q-Legal team' whoever had actually written, which filed a notary's message as customer support.
+  ///
+  /// In en, this message translates to:
+  /// **'New message from {peer}'**
+  String notMessageFrom(String peer);
+
+  /// WN-259 — the fallback when the server named no participant. Says less rather than attributing the message to someone who may not have sent it.
+  ///
+  /// In en, this message translates to:
+  /// **'New message'**
+  String get notMessageFromUnknown;
+
+  /// WN-259 — several unread messages in one conversation, as web counts them. One card per conversation, never one per message.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unread messages from {peer}'**
+  String notMessagesFrom(num count, String peer);
+
+  /// A select-offer that the server refused. Names the likeliest cause, which is a race the user cannot see, and gives the one action that resolves it.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not choose that notary. Their offer may have just been withdrawn — pull to refresh and try again.'**
+  String get reqOffersChooseFailed;
+
+  /// NPR-2 — confirmation after a cash acceptance. Matches web's wording so the two clients describe one outcome the same way.
+  ///
+  /// In en, this message translates to:
+  /// **'Booked. Pay your notary in person at the session.'**
+  String get reqQuoteCashAccepted;
+
+  /// BEN-3 — the per-consent withdraw button, and the confirm label in the dialog it opens. Replaces the old top-level 'Withdraw an agreement' right, which withdrew nothing because it never named a real consent.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw'**
+  String get setConsentWithdraw;
+
+  /// BEN-3 / SF-24 — names the specific agreement being withdrawn, not a generic 'this agreement'. {purpose} is the consent's own purpose text, already shown as the card's heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw {purpose}?'**
+  String setConsentWithdrawConfirmTitle(String purpose);
+
+  /// BEN-3 / FR-SET-04 / SF-24 — the plain consequence for the per-consent withdraw confirmation. Not destructive: the request is reported back before it takes effect, same as the other non-erasure rights.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll stop relying on this agreement right away. If we need it again later, we\'ll ask you to agree once more.'**
+  String get setConsentWithdrawConsequence;
+
+  /// WN-246 — announced after submission, because the row's own wording changes only on the next refresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Void request sent to your notary.'**
+  String get voidRequestSent;
+
+  /// Annex A-2 screen 10 — spoken label for the avatar in the header, which shows the user's initials. The initials are not readable as words, so the control needs a name of its own (SF-30).
+  ///
+  /// In en, this message translates to:
+  /// **'Your profile'**
+  String get docListOpenProfile;
+
+  /// DOC-1 / QA-DOC-1 AC5 — the camera permission was refused, so photographing pages cannot start. Names the cause; the route used to report this into a ScaffoldMessenger with no Scaffold on the page, so the user saw nothing at all. Says "this app" rather than a product name on purpose: CFBundleDisplayName is still the scaffolded "Mobile", so iOS Settings lists it under a name no copy in the app uses, and sending the user to look for "QLegal" would send them looking for something that is not there.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera is switched off for this app'**
+  String get docCameraDeniedTitle;
+
+  /// DOC-1 / QA-DOC-1 AC5 — the recovery. Names the one-tap route to Settings and the two routes that need no camera, so the state is never a dead end (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'Turn the camera on in Settings to photograph your pages. You can also choose a file already on this phone, or from Google Drive or iCloud.'**
+  String get docCameraDeniedBody;
+
+  /// DOC-1 / QA-DOC-1 AC5 — opens the OS settings page for the app. Its own key rather than reusing onbCameraOpenSettings: the onboarding copy belongs to identity verification and must stay free to change without moving this one.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get docCameraOpenSettings;
+
+  /// NPR-1 — heading for the paid aggregate upload-limit upgrade. Asks rather than announces: declining is a normal answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Need more room?'**
+  String get docUploadLimitUpgradeTitle;
+
+  /// NPR-1 — one server-offered tier. Both numbers come from GET upload-limit/payment-status; neither is computed here.
+  ///
+  /// In en, this message translates to:
+  /// **'Raise the limit to {limit} — {price}'**
+  String docUploadLimitUpgradeOption(String limit, String price);
+
+  /// NPR-1 — shown instead of a pay control the server would refuse. Names the real balance and both ways forward.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet has {balance}. Top it up to buy this, or send fewer files for now.'**
+  String docUploadLimitInsufficientBalance(String balance);
+
+  /// NPR-1 — the create route caps a request's documents in aggregate, not per file. States both numbers because the remedy depends on the gap: drop a file, or buy a larger tier.
+  ///
+  /// In en, this message translates to:
+  /// **'These files come to {total} together, and a request can carry {limit}.'**
+  String docRejectAggregateTooLarge(String total, String limit);
+
+  /// WN-246 — which document is being asked about, restated on the form so it cannot be mistaken.
+  ///
+  /// In en, this message translates to:
+  /// **'Document: {title}'**
+  String ctcFormDocument(String title);
+
+  /// WN-246 — where to find the code, said before it is asked for.
+  ///
+  /// In en, this message translates to:
+  /// **'The reference printed on your notarized document.'**
+  String get verifyReferenceHelper;
+
+  /// WN-246 — the DocOnChain code POST /verify/document takes. Typed, because the document screen holds no code of its own.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification reference'**
+  String get verifyReferenceLabel;
+
+  /// WN-246 / SF-08 — why the check control is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the reference from your document.'**
+  String get verifyReferenceMissing;
+
+  /// WN-254 — opens the camera on the verification screen. The QR on the sealed PDF is the intended way to verify; typing the code is the fallback beneath it.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the QR code'**
+  String get verifyScanAction;
+
+  /// WN-254 — what to do, said before the camera opens rather than left to be worked out.
+  ///
+  /// In en, this message translates to:
+  /// **'Point your camera at the QR code on the notarized document.'**
+  String get verifyScanInstruction;
+
+  /// WN-254 / SF-08 — the camera was refused or is unavailable, and the alternative is named in the same breath.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t open the camera. Type the reference instead.'**
+  String get verifyScanNoCamera;
+
+  /// WN-254 — the scanner screen's heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the document\'s QR code'**
+  String get verifyScanTitle;
+
+  /// WN-254 / SF-14 / SF-30 — the non-visual alternative to a camera. A scan cannot be performed by someone who cannot aim a phone, and the typed field is the equivalent path rather than a lesser one.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the reference instead'**
+  String get verifyScanTypeInstead;
+
+  /// WN-254 — a QR that carries no document code. Deliberately not phrased as a failed verification: the document may be perfectly good and the wrong square was scanned.
+  ///
+  /// In en, this message translates to:
+  /// **'That QR code isn\'t a QLegal document. Try the reference printed beside it.'**
+  String get verifyScanUnreadable;
+
+  /// WN-246 — who sees the reason, said before it is written.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary reads this.'**
+  String get voidReasonHelper;
+
+  /// WN-246 — the reason the contract bounds at 1 to 2000 characters.
+  ///
+  /// In en, this message translates to:
+  /// **'Why should this entry be voided?'**
+  String get voidReasonLabel;
+
+  /// WN-246 — an empty or over-long reason, refused in the app rather than by the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Please say why this entry should be voided.'**
+  String get voidReasonMissing;
+
+  /// WN-246 — what a void request does and does not do. A client who expects the file to disappear is owed this before they ask.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary reads your reason and decides. The document itself is not deleted.'**
+  String get voidRequestBody;
+
+  /// WN-246 — the reason form's heading. A question, because the notary decides.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask your notary to void this entry?'**
+  String get voidRequestTitle;
+
+  /// WN-246 / SF-24 — the control names the action it performs.
+  ///
+  /// In en, this message translates to:
+  /// **'Send void request'**
+  String get voidSubmitAction;
+
+  /// WN-246 — the void request is in flight.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get voidSubmitting;
+
+  /// NPR-2 / SF-24 — the destructive confirmation, named for what it does rather than 'Yes'.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the appointment'**
+  String get apptCancelConfirm;
+
+  /// NPR-2 — creditToTokenPhp. Names what the money becomes, because 'refunded' would be the wrong word and the wrong expectation.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} you have already paid becomes wallet credit, not a refund to your card.'**
+  String apptCancelCredit(String amount);
+
+  /// NPR-2 — deferFeeToNextQuotePhp. Says WHEN, which is the part a client plans around; 'you will be charged' would be wrong about the timing.
+  ///
+  /// In en, this message translates to:
+  /// **'A {amount} cancellation fee will be added to your next paid quote. It is not charged today.'**
+  String apptCancelFeeDeferred(String amount);
+
+  /// NPR-2 — isFirstFreeCancellation, or a preview with no fee at all. Stated plainly so a free cancellation does not read as a risky one.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling this one costs you nothing.'**
+  String get apptCancelFree;
+
+  /// NPR-2 / SF-24 — the safe option, offered first.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get apptCancelKeep;
+
+  /// NPR-2 / SF-24 — a preview that fails to load blocks the action rather than letting someone cancel without seeing the consequence.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t check what cancelling would cost. Please try again.'**
+  String get apptCancelPreviewFailed;
+
+  /// NPR-2 — the required reason. CancelAppointmentSchema needs `reason`; `reasonCode` carries the preset for analytics.
+  ///
+  /// In en, this message translates to:
+  /// **'Why are you cancelling?'**
+  String get apptCancelReasonPrompt;
+
+  /// NPR-2 / SF-24 — the booked-appointment cancellation. Asks, because the consequence is shown before the answer is taken.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this appointment?'**
+  String get apptCancelTitle;
+
+  /// WN-246 — notarialActDate. Free text, because the client may only know it as it is written on the document.
+  ///
+  /// In en, this message translates to:
+  /// **'Date of the notarial act'**
+  String get ctcFieldActDate;
+
+  /// WN-246 — requesterAddress on the contract. Goes on the notarial record.
+  ///
+  /// In en, this message translates to:
+  /// **'Your address'**
+  String get ctcFieldAddress;
+
+  /// WN-246 — why the address is asked for, said before it is typed.
+  ///
+  /// In en, this message translates to:
+  /// **'This goes on the record of your request.'**
+  String get ctcFieldAddressHelper;
+
+  /// WN-246 — lawEnforcementCourtOrderAttached. Stated in the first person because it is the requester's own declaration.
+  ///
+  /// In en, this message translates to:
+  /// **'I am law enforcement and a court order is attached'**
+  String get ctcFieldCourtOrder;
+
+  /// WN-246 — lawEnforcementNotes. Required by the contract's own refine once the box is ticked.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe the court order'**
+  String get ctcFieldCourtOrderNotes;
+
+  /// WN-246 — documentType on the compliance form.
+  ///
+  /// In en, this message translates to:
+  /// **'Type of notarial document'**
+  String get ctcFieldDocumentType;
+
+  /// WN-246 — entryRequested. Locked to the server's hint where there is one.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry requested'**
+  String get ctcFieldEntry;
+
+  /// WN-246 — an example entry label, shown only where the server named none.
+  ///
+  /// In en, this message translates to:
+  /// **'Book 6 / Entry 103'**
+  String get ctcFieldEntryHint;
+
+  /// WN-246 / SF-08 — why the field cannot be edited: a client must not name an entry other than the one they opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Taken from the registry entry for this document.'**
+  String get ctcFieldEntryLocked;
+
+  /// WN-246 — requestingPartyIdentityCheck. Prefilled with the app's own check and editable.
+  ///
+  /// In en, this message translates to:
+  /// **'How your identity was checked'**
+  String get ctcFieldIdentityCheck;
+
+  /// WN-246 — paymentMethod on the compliance form. The fee itself is quoted later, by the notary.
+  ///
+  /// In en, this message translates to:
+  /// **'How you will pay'**
+  String get ctcFieldPayment;
+
+  /// WN-246 — principalNames on the compliance form.
+  ///
+  /// In en, this message translates to:
+  /// **'Name of principals'**
+  String get ctcFieldPrincipals;
+
+  /// WN-246 — purposeOfRequest. The lawful purpose the rule requires.
+  ///
+  /// In en, this message translates to:
+  /// **'Purpose of the request'**
+  String get ctcFieldPurpose;
+
+  /// WN-246 — who is asking. Prefilled from the signed-in account.
+  ///
+  /// In en, this message translates to:
+  /// **'Requesting party'**
+  String get ctcFieldRequester;
+
+  /// WN-246 — witnessNames. Optional on the contract, and left blank rather than sent empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Name of witnesses (if any)'**
+  String get ctcFieldWitnesses;
+
+  /// WN-246 / FR-GEN-05 — refused in the app, in words the person reading the form can act on.
+  ///
+  /// In en, this message translates to:
+  /// **'Please give your address.'**
+  String get ctcFormAddressMissing;
+
+  /// WN-246 — the contract's one cross-field rule, named as the field a person can find.
+  ///
+  /// In en, this message translates to:
+  /// **'Please describe the court order you attached.'**
+  String get ctcFormCourtOrderMissing;
+
+  /// WN-246 — the notarial book entry the request names, from the server's own registryEntryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Registry entry: {entry}'**
+  String ctcFormEntry(String entry);
+
+  /// WN-246 — a blank required answer. Caught here so the server's field names never reach the user.
+  ///
+  /// In en, this message translates to:
+  /// **'Please answer every question above.'**
+  String get ctcFormIncomplete;
+
+  /// WN-246 — what the form is and who reads it.
+  ///
+  /// In en, this message translates to:
+  /// **'{enp} reviews this request. Answer every question below, then sign as the requesting party.'**
+  String ctcFormIntro(String enp);
+
+  /// WN-246 — submits the compliance form and the signature together.
+  ///
+  /// In en, this message translates to:
+  /// **'Send request'**
+  String get ctcFormSubmit;
+
+  /// WN-246 — the request is in flight.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get ctcFormSubmitting;
+
+  /// WN-246 — the ENB compliance form screen's heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Request certified true copy'**
+  String get ctcFormTitle;
+
+  /// WN-246 — settles the quoted fee. Offered only when the wallet covers it; see ctcStageInsufficientBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay from wallet'**
+  String get ctcPayAction;
+
+  /// WN-246 — the wallet debit is in flight. SF-30: a busy control says what it is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Paying…'**
+  String get ctcPaying;
+
+  /// WN-246 — CtcPaymentMethodEnum cash. Settled with the notary directly.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash'**
+  String get ctcPaymentCash;
+
+  /// WN-246 — what choosing cash means, said before it is chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'You settle the fee with your notary.'**
+  String get ctcPaymentCashDetail;
+
+  /// WN-246 — CtcPaymentMethodEnum online. Paid from the QLegal wallet once the notary sends a quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get ctcPaymentOnline;
+
+  /// WN-246 — what choosing online means. The fee is the notary's to set; nothing is owed yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay from your wallet once your notary sends the fee.'**
+  String get ctcPaymentOnlineDetail;
+
+  /// WN-249 / SF-30 — the certified-copy state is being re-read from the server. A busy control says what it is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get ctcRefreshing;
+
+  /// WN-246 — the ENP's own words, verbatim rather than paraphrased.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary\'s reason: {reason}'**
+  String ctcRefusalReason(String reason);
+
+  /// WN-246 — opens the ENB compliance form. Offered only where the server permits a request.
+  ///
+  /// In en, this message translates to:
+  /// **'Request certified true copy'**
+  String get ctcRequestAction;
+
+  /// WN-246 — after a refusal. A refusal with a fixable reason otherwise leaves the client with no way back.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit a new request'**
+  String get ctcRequestAgainAction;
+
+  /// WN-246 — the post-notarization section on DOC-3's document screen. The same lifecycle web's Signed page offers.
+  ///
+  /// In en, this message translates to:
+  /// **'Certified true copy'**
+  String get ctcSectionHeading;
+
+  /// WN-246 / SF-14 / SF-35 — the signature pad's tap alternative on the certified-copy form. Not the session's copy: there is no notary on a call here to ask, so it goes to support.
+  ///
+  /// In en, this message translates to:
+  /// **'If drawing is hard, tap here to get help.'**
+  String get ctcSignTapAlternative;
+
+  /// WN-246 — the signature step of the form. The mark is filed with the request.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign as the requesting party'**
+  String get ctcSignatureHeading;
+
+  /// WN-253 — a quote has arrived and the wallet balance has not. Distinct from insufficient balance, which is a figure we actually have; saying 'your wallet has' with a blank is how the quote state used to render.
+  ///
+  /// In en, this message translates to:
+  /// **'Your certified copy costs {amount}. Checking your wallet…'**
+  String ctcStageCheckingBalance(String amount);
+
+  /// WN-260 — what would put something on this screen, said plainly so an empty list does not read as a fault.
+  ///
+  /// In en, this message translates to:
+  /// **'When your notary or the QLegal team writes to you, the conversation appears here.'**
+  String get msgEmptyBody;
+
+  /// WN-260 — nobody has written and the user has started nothing. A real state, not an error.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet'**
+  String get msgEmptyTitle;
+
+  /// WN-260 — a conversation that exists with nothing said in it. Distinct from a preview the server withheld.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet'**
+  String get msgNoPreview;
+
+  /// WN-260 — the Messages screen, mobile's equivalent of web's /messages page. Reached from a notification and from Help.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get msgTitle;
+
+  /// WN-260 — how many messages in one conversation are unread. Announced in words, never as a bare dot (SF-07).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unread} other{{count} unread}}'**
+  String msgUnreadBadge(num count);
+
+  /// The per-offer action. Names the consequence — a notary is assigned — rather than "Select", because this is the tap that ends the bidding.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose this notary'**
+  String get reqOffersChoose;
+
+  /// The disabled reason on every other card while one selection is in flight, so SF-08 is satisfied and a second tap cannot start a second assignment.
+  ///
+  /// In en, this message translates to:
+  /// **'Assigning your notary…'**
+  String get reqOffersChoosing;
+
+  /// The pool's own deadline, shown because an unchosen pool stops growing when it passes. Omitted where the server sent no window rather than guessing one.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers close {date}.'**
+  String reqOffersClosesAt(String date);
+
+  /// How long this notary expects the session to take, beside their proposed time.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String reqOffersDuration(num minutes);
+
+  /// Says the request is still working, so the user does not withdraw it thinking it died.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody has a standing offer on this request. We will tell you as soon as one arrives.'**
+  String get reqOffersEmptyBody;
+
+  /// Every offer was withdrawn, or the last one was taken while this screen was open. Not an error — the request is still live and notaries can still bid.
+  ///
+  /// In en, this message translates to:
+  /// **'No offers right now'**
+  String get reqOffersEmptyTitle;
+
+  /// Sits under the offers screen's title and names the size of the choice. Separate from docStatusOffersReadyCount because that one labels a row in a list of documents and this one is a sentence about the request already open.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 notary has quoted your request.} other{{count} notaries have quoted your request.}}'**
+  String reqOffersSubtitle(num count);
+
+  /// Shown for an offer that proposed no times. **Not an omission the user has to notice**: a card that simply had no time line would read as an oversight beside one that has three.
+  ///
+  /// In en, this message translates to:
+  /// **'This notary will confirm the time with you.'**
+  String get reqOffersTimeToBeConfirmed;
+
+  /// The open-pool offers screen. **An instruction, not a state**, for the same reason docStatusSessionLive is: the whole screen exists because nothing moves until the user picks one.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your notary'**
+  String get reqOffersTitle;
+
+  /// WN-246 — opens the registry check from the document screen, the same control web puts beside a signed document.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get verifyOpenAction;
+
+  /// WN-246 — the ENP's recorded reason once the entry is void.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary\'s reason: {reason}'**
+  String voidEnpReason(String reason);
+
+  /// WN-246 — opens the reason form. The same control web puts on the Signed row.
+  ///
+  /// In en, this message translates to:
+  /// **'Void request'**
+  String get voidRequestAction;
+
+  /// WN-246 — the void half of the post-notarization section. Offered only where a registry entry exists to void.
+  ///
+  /// In en, this message translates to:
+  /// **'Void this entry'**
+  String get voidSectionHeading;
+
+  /// WN-246 — the client's own reason, echoed back so a pending request shows what was asked.
+  ///
+  /// In en, this message translates to:
+  /// **'Your reason: {reason}'**
+  String voidYourReason(String reason);
+
+  /// session end fix — the ended lobby's forward action for a document that is not yet sealed. Names the destination in the same words as navDocuments, since it is the same tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Documents'**
+  String get vidLobbyGoToDocuments;
+
+  /// session end fix — an appointment opened from the list after the notary already ended it. Distinct from vidLobbyGateBlockedTitle ("We can't let you into this session"), which reads as a fault; nothing here is wrong, the session is simply over.
+  ///
+  /// In en, this message translates to:
+  /// **'This session has ended'**
+  String get vidLobbyEndedTitle;
+
+  /// session end fix — states the fact plainly and names the one place a status update will show up, so the screen is a destination rather than a dead end.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary already finished this session. If your document is still being prepared, you\'ll find it in Documents once it\'s ready.'**
+  String get vidLobbyEndedBody;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

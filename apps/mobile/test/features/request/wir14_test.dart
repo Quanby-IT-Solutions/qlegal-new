@@ -107,8 +107,10 @@ RequestDraft completeDraft({
   documentId: 'doc-1',
   documentTitle: 'Deed of Sale',
   documentType: documentType,
-  act: NotarialAct.acknowledgment,
   mode: SessionMode.remote,
+  // A remote session is a video meeting, and the mode step is unfinished until the
+  // recording preference is answered.
+  clientRecordingRequested: false,
   // **No notary by default** (`WN-174`). A client does not choose one: the documents go to
   // the open pool and an ENP claims them. The parameter remains because a booking invite
   // legitimately arrives naming an ENP.
@@ -176,14 +178,15 @@ void main() {
             'own words',
       );
       expect(body['title'], 'Deed of Sale');
-      expect(body['notarizationType'], 'acknowledgment');
       expect(body['sessionMode'], 'remote');
       expect(body['appointmentPurpose'], 'notarization');
+      // **No `documentType` on the line either.** It is the ENP's to set when it sends
+      // the quote — "set by the ENP" in the create contract's own words — so the client
+      // posts the file and its name and nothing about what the instrument is.
       expect(body['documents'], <Map<String, Object?>>[
         <String, Object?>{
           'fileObjectId': 'file-1',
           'displayName': 'Deed of Sale',
-          'documentType': 'Deed of Sale',
         },
       ]);
       // The ENP sets services and times at quote time; the client states neither.
@@ -239,8 +242,9 @@ void main() {
       // act on (`WN-076`).
       for (final RequestDraft draft in <RequestDraft>[
         completeDraft(files: const <String>[]),
-        completeDraft(documentType: null),
-        completeDraft(documentType: '   '),
+        // `documentType: null` and a blank one used to belong here. They no longer refuse:
+        // the ENP sets the instrument when it sends the quote, so the client not having
+        // named one is not an incomplete request.
       ]) {
         final _Router r = _Router();
         await expectLater(

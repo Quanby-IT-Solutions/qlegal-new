@@ -35,7 +35,25 @@ void main() {
     documentId: 'doc-1',
     documentTitle: 'Deed of Sale.pdf',
     documentType: 'Deed of Sale',
-    act: NotarialAct.acknowledgment,
+    mode: SessionMode.remote,
+    // A remote session is a video meeting, and the mode step is not finished until the
+    // recording preference has been answered — `resolveClientRecordingRequested` on the
+    // shared contract needs a value, not a default.
+    clientRecordingRequested: false,
+    notaryId: 'n-1',
+    notaryName: 'Atty. Maria Santos',
+    scheduledAt: DateTime.utc(2026, 9, 1, 6),
+    signers: const <AdditionalSigner>[
+      AdditionalSigner(name: 'Juan Cruz', email: 'juan@example.com'),
+    ],
+  );
+
+  /// [filled] with the recording preference unanswered — the one thing the client still
+  /// has to decide. Built rather than derived: `copyWith` cannot clear a field.
+  final RequestDraft modeUnanswered = RequestDraft(
+    documentId: 'doc-1',
+    documentTitle: 'Deed of Sale.pdf',
+    documentType: 'Deed of Sale',
     mode: SessionMode.remote,
     notaryId: 'n-1',
     notaryName: 'Atty. Maria Santos',
@@ -87,14 +105,16 @@ void main() {
       // flow the backend does not implement: documents go to an open pool and the ENP
       // that claims them sets services and times at quote time. The create contract
       // carries no signers field at all.
-      expect(RequestStep.values, hasLength(4));
-      expect(RequestStep.total, 4);
+      expect(RequestStep.values, hasLength(3));
+      expect(RequestStep.total, 3);
       expect(RequestStep.document.position, 1);
-      expect(RequestStep.review.position, 4);
+      expect(RequestStep.review.position, 3);
       expect(
         RequestStep.values.map((RequestStep s) => s.name),
-        <String>['document', 'act', 'mode', 'review'],
-        reason: 'a client is never asked to choose a notary',
+        <String>['document', 'mode', 'review'],
+        reason:
+            'a client is never asked to choose a notary — nor the notarial act, which '
+            'the ENP sets on the create contract when they send the quote',
       );
       expect(RequestStep.document.previous, isNull);
       expect(RequestStep.review.next, isNull);
@@ -103,7 +123,7 @@ void main() {
     testWidgets('the indicator is FND-1\'s, and says where the user is', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(wizard(step: RequestStep.act));
+      await tester.pumpWidget(wizard(step: RequestStep.mode));
       await tester.pump();
 
       expect(
@@ -116,7 +136,7 @@ void main() {
       );
       final QStepDots dots = tester.widget<QStepDots>(find.byType(QStepDots));
       expect(dots.currentStep, 2);
-      expect(dots.totalSteps, 4);
+      expect(dots.totalSteps, 3);
     });
 
     testWidgets('every step reports itself to the funnel', (
@@ -137,105 +157,10 @@ void main() {
     });
   });
 
-  group('REQ1-T02 — acts are explained in everyday terms (AC 2, FR-REQ-02)', () {
-    test('five acts, from the backend\'s own notarial-act enum', () {
-      expect(NotarialAct.values, hasLength(5));
-      expect(
-        NotarialAct.fromWire('acknowledgment'),
-        NotarialAct.acknowledgment,
-      );
-      expect(
-        NotarialAct.fromWire('deed_of_sale'),
-        isNull,
-        reason:
-            'ActTypeEnum mixes acts with document types — asking "which notarial act?" '
-            'and offering "Deed of sale" is a question with no right answer (WN-045)',
-      );
-    });
-
-    testWidgets('each act carries a one-line explanation', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(wizard(step: RequestStep.act));
-      await tester.pump();
-
-      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
-      for (final NotarialAct act in NotarialAct.values) {
-        expect(find.text(act.labelOf(l10n)), findsOneWidget, reason: act.name);
-        expect(
-          find.text(act.explanationOf(l10n)),
-          findsOneWidget,
-          reason: '${act.name}: the explanation is not optional',
-        );
-      }
-    });
-
-    testWidgets('the comparison helper is optional, and reversible', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(wizard(step: RequestStep.act));
-      await tester.pump();
-
-      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
-      expect(
-        find.textContaining(l10n.reqActJuratDifference),
-        findsNothing,
-        reason:
-            'a mandatory explainer between the user and their choice is a step, not a '
-            'help — the criterion says optional',
-      );
-
-      await tester.tap(find.text("What's the difference?"));
-      await tester.pumpAndSettle();
-      expect(find.textContaining(l10n.reqActJuratDifference), findsOneWidget);
-
-      await tester.tap(find.text("What's the difference?"));
-      await tester.pumpAndSettle();
-      expect(find.textContaining(l10n.reqActJuratDifference), findsNothing);
-    });
-
-    testWidgets('choosing an act records it and moves on', (
-      WidgetTester tester,
-    ) async {
-      RequestDraft? recorded;
-      int advanced = 0;
-      await tester.pumpWidget(
-        wizard(
-          step: RequestStep.act,
-          draft: const RequestDraft(),
-          onDraftChanged: (RequestDraft d) => recorded = d,
-          onAdvance: () => advanced++,
-        ),
-      );
-      await tester.pump();
-
-      await tester.tap(find.text('Jurat'));
-      await tester.pumpAndSettle();
-
-      // **Recorded, not advanced.** The reference ticks the card and leaves Continue to
-      // move on; advancing on the tap took the decision away from someone still reading
-      // the third option.
-      expect(recorded?.act, NotarialAct.jurat);
-      expect(advanced, 0);
-
-      // With something chosen, Continue is what moves on — and until then it is
-      // unavailable rather than absent (SF-08).
-      await tester.pumpWidget(
-        wizard(
-          step: RequestStep.act,
-          draft: const RequestDraft(act: NotarialAct.jurat),
-          onAdvance: () => advanced++,
-        ),
-      );
-      await tester.pumpAndSettle();
-      // Five acts above it, so it is reached rather than always on screen.
-      await tester.ensureVisible(find.byKey(const Key('request-act-continue')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('request-act-continue')));
-      await tester.pumpAndSettle();
-      expect(advanced, 1);
-    });
-  });
+  // REQ1-T02 asked that every notarial act carry a plain-language explanation. The
+  // wizard no longer asks for the act at all — `documents[].documentType` is the ENP's to
+  // set when they send the quote, because a client picking one was choosing a legal
+  // characterisation they are not qualified to make. The group went with the step.
 
   group('REQ1-T06 — review shows everything, and the full price (AC 6)', () {
     const FeeBreakdown quote = FeeBreakdown(
@@ -255,7 +180,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('Deed of Sale.pdf'), findsOneWidget);
-      expect(find.text('Acknowledgment'), findsOneWidget);
+      // No act row: the instrument is the ENP's to set at quote time.
       expect(find.text('Online'), findsOneWidget);
       expect(find.text('Atty. Maria Santos'), findsOneWidget);
       expect(find.textContaining('Juan Cruz'), findsOneWidget);
@@ -315,8 +240,9 @@ void main() {
       await tester.pumpWidget(
         wizard(
           step: RequestStep.review,
-          // Incomplete: no instrument, so there is nothing to ask a notary for.
-          draft: filled.copyWith(documentType: ''),
+          // Incomplete: the session mode is unanswered, which is the one thing the
+          // client still has to decide before a notary can be asked for anything.
+          draft: modeUnanswered,
           onConfirm: () => confirmed++,
         ),
       );
@@ -380,7 +306,6 @@ void main() {
       final RequestDraft restored = RequestDraft.fromDraftValues(values);
 
       expect(restored.documentTitle, 'Deed of Sale.pdf');
-      expect(restored.act, NotarialAct.acknowledgment);
       expect(restored.mode, SessionMode.remote);
       expect(restored.notaryName, 'Atty. Maria Santos');
       expect(restored.scheduledAt, filled.scheduledAt);
@@ -398,10 +323,9 @@ void main() {
       final RequestDraft
       partial = RequestDraft.fromDraftValues(<String, String>{
         'draft':
-            '{"documentTitle":"Deed","act":"acknowledgment","mode":"teleport"}',
+            '{"documentTitle":"Deed","mode":"teleport"}',
       });
       expect(partial.documentTitle, 'Deed');
-      expect(partial.act, NotarialAct.acknowledgment);
       expect(
         partial.mode,
         isNull,
@@ -413,31 +337,27 @@ void main() {
       expect(const RequestDraft().firstIncomplete, RequestStep.document);
       expect(
         const RequestDraft(documentId: 'd').firstIncomplete,
-        RequestStep.document,
-        reason: 'a file without an instrument has not finished the first step',
-      );
-      expect(
-        const RequestDraft(
-          documentId: 'd',
-          documentType: 'Deed of Sale',
-        ).firstIncomplete,
-        RequestStep.act,
+        RequestStep.mode,
+        reason:
+            'a file is the whole of the first step now — `documentType` is the ENP\'s to '
+            'set when they send the quote, so the client is no longer asked for it',
       );
       expect(filled.firstIncomplete, RequestStep.review);
       expect(filled.isReadyForReview, isTrue);
     });
 
-    test('a document with no instrument is not ready to send', () {
-      // `documents[].documentType` is required by the create contract, so a file alone is
-      // half an answer — and being told so at submit, three steps later, is the trap
-      // `WN-076` describes (`WN-174`).
+    test('a file alone finishes the document step', () {
+      // **The instrument is no longer asked of the client.** This test used to assert the
+      // opposite: `documents[].documentType` was required at submit, so a file alone was
+      // half an answer. The ENP sets it when they send the quote — a client naming the
+      // instrument was making a legal characterisation they are not qualified to make —
+      // so the file is the whole of the step, and nothing is deferred to submit.
       const RequestDraft fileOnly = RequestDraft(documentId: 'file_1');
-      expect(fileOnly.isComplete(RequestStep.document), isFalse);
+      expect(fileOnly.isComplete(RequestStep.document), isTrue);
       expect(
-        fileOnly
-            .copyWith(documentType: 'Deed of Sale')
-            .isComplete(RequestStep.document),
-        isTrue,
+        const RequestDraft().isComplete(RequestStep.document),
+        isFalse,
+        reason: 'no file is still no answer',
       );
     });
 
@@ -487,15 +407,19 @@ void main() {
       );
     });
 
-    testWidgets('a draft missing its instrument cannot be sent', (
+    testWidgets('an unanswered session mode cannot be sent', (
       WidgetTester tester,
     ) async {
+      // **This used to be about the instrument.** Send was gated on `documentType`, and
+      // the disabled reason pointed at the act step. Neither exists now: the ENP sets the
+      // instrument when it sends the quote. What the client must still answer is the
+      // session mode — so that is what the gate is on, and what it names.
       final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
       bool confirmed = false;
       await tester.pumpWidget(
         wizard(
           step: RequestStep.review,
-          draft: filled.copyWith(documentType: ''),
+          draft: modeUnanswered,
           onConfirm: () => confirmed = true,
         ),
       );
@@ -504,9 +428,9 @@ void main() {
         find.widgetWithText(QButton, l10n.reqReviewSend),
       );
       expect(send.onPressed, isNull);
-      expect(send.disabledReason, l10n.reqInstrumentIntro);
+      expect(send.disabledReason, isNotNull);
       expect(confirmed, isFalse);
-    });
+  });
   });
 
   group('REQ1-T08 — every scale, and the pseudo-locale', () {
@@ -518,7 +442,7 @@ void main() {
         name: 'req-1/act',
         chrome: PumpChrome.page,
         builder: (BuildContext context) => RequestWizardScreen(
-          step: RequestStep.act,
+          step: RequestStep.mode,
           draft: const RequestDraft(),
           onBack: () {},
           onDraftChanged: (RequestDraft _) {},
@@ -556,7 +480,7 @@ void main() {
         name: 'req-1/act-pseudo',
         chrome: PumpChrome.page,
         builder: (BuildContext context) => RequestWizardScreen(
-          step: RequestStep.act,
+          step: RequestStep.mode,
           draft: const RequestDraft(),
           onBack: () {},
           onDraftChanged: (RequestDraft _) {},

@@ -10,10 +10,28 @@ class FeeBreakdown {
     required this.processingFeePhp,
     required this.vatPhp,
     required this.totalPhp,
+    this.qreditsConsumed = 0,
+    this.qreditsFeePhp = 0,
     this.processingFeeLabel,
   });
 
   final int notarialFeePhp;
+
+  /// Flat session Qredits consumed (1 per signer), pass-through billed in PHP.
+  ///
+  /// **PAL-16.** Absent on the old wire shape (a quote with no session fee), so it
+  /// defaults to zero rather than being required — the same treatment the server gives it
+  /// (`z.number().int().nonnegative().default(0)` in `MeetingFeeBreakdownSchema`).
+  final int qreditsConsumed;
+
+  /// `qreditsConsumed × TOKEN_PHP_PER_TOKEN` — the client-paid Qredits line (PAL-16).
+  ///
+  /// Rendered as its own row on the web client (`MeetingFeeBreakdownView`'s "Platform
+  /// fee") whenever it is above zero, and must count towards [isConsistent] the same way:
+  /// the server's own total already includes it
+  /// (`notarial + qreditsFeePhp + convenienceFeePhp + processingFeePhp + vatPhp`).
+  final int qreditsFeePhp;
+
   final int convenienceFeePhp;
   final int processingFeePhp;
   final int vatPhp;
@@ -37,8 +55,17 @@ class FeeBreakdown {
   /// review screen shows the total **without** a breakdown, because an incomplete
   /// itemisation is worse than none — it invites the user to believe they have seen
   /// everything.
+  ///
+  /// **Mirrors the server's formula exactly** (`meeting-payment-breakdown.ts`):
+  /// `notarial + qreditsFeePhp + convenienceFeePhp + processingFeePhp + vatPhp`. Before
+  /// PAL-16 this summed four of the five parts, so any quote carrying a Qredits fee failed
+  /// this check and the whole card vanished even though the quote was correct.
   bool get isConsistent =>
-      notarialFeePhp + convenienceFeePhp + processingFeePhp + vatPhp ==
+      notarialFeePhp +
+          qreditsFeePhp +
+          convenienceFeePhp +
+          processingFeePhp +
+          vatPhp ==
       totalPhp;
 
   static FeeBreakdown? fromJson(Map<String, Object?> json) {
@@ -51,6 +78,8 @@ class FeeBreakdown {
     if (total == null) return null;
     return FeeBreakdown(
       notarialFeePhp: asInt('notarialFeePhp') ?? 0,
+      qreditsConsumed: asInt('qreditsConsumed') ?? 0,
+      qreditsFeePhp: asInt('qreditsFeePhp') ?? 0,
       convenienceFeePhp: asInt('convenienceFeePhp') ?? 0,
       processingFeePhp: asInt('processingFeePhp') ?? 0,
       vatPhp: asInt('vatPhp') ?? 0,

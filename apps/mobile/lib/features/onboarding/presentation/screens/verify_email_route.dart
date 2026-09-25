@@ -13,6 +13,7 @@ import 'package:mobile/features/onboarding/data/http_email_verifier.dart';
 import 'package:mobile/features/onboarding/data/otp_email_verifier.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/onboarding/domain/verify_email_route_state.dart';
+import 'package:mobile/features/onboarding/presentation/sign_up_hand_off.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
 
@@ -88,6 +89,37 @@ class _VerifyEmailRouteState extends ConsumerState<VerifyEmailRoute> {
     );
   }
 
+  /// Where a verified address leads (`QA-ONB-2` AC 2).
+  ///
+  /// **This was `push(identityIntro)` unconditionally**, for all four screen-3 intents. So
+  /// "just exploring" — the option whose entire promise is looking around without a
+  /// government ID — put the camera in front of the user exactly like the other three, and
+  /// there was no way past it. [RouteRules.afterSignUp] owns the choice now.
+  Future<void> _handOff() async {
+    // The account was created minutes ago and nothing has looked at an ID, so the server's
+    // verdict is not in doubt here. It is passed rather than left implicit so the rule
+    // reads identically at all three of its call sites.
+    final String destination = await resolveSignUpHandOff(
+      ref,
+      isIdentityVerified: false,
+    );
+    if (!mounted) return;
+
+    if (destination == AppRoutes.identityIntro) {
+      // **ONB-7, not the `/onboarding` host.** That path served the Flutter template's
+      // "Welcome to Turbo" carousel, so verifying a code dropped the user into a different
+      // product's onboarding and out of Annex A entirely (`WN-096`).
+      //
+      // Pushed, so screens 7 to 9 keep Annex A beneath them and Back still walks it.
+      context.push(destination);
+      return;
+    }
+
+    // A deferred check hands the user out of the flow, and the stack goes with it: Back
+    // from Home must not walk into a signup form for an account that already exists.
+    context.go(destination);
+  }
+
   @override
   Widget build(BuildContext context) {
     return switch (_state) {
@@ -102,10 +134,7 @@ class _VerifyEmailRouteState extends ConsumerState<VerifyEmailRoute> {
         email: email,
         verifier: ref.watch(onboardingEmailVerifierProvider)(email),
         onOpenEmailApp: ref.watch(openEmailAppProvider),
-        // **ONB-7, not the `/onboarding` host.** That path served the Flutter template's
-        // "Welcome to Turbo" carousel, so verifying a code dropped the user into a
-        // different product's onboarding and out of Annex A entirely (`WN-096`).
-        onVerified: () => context.push(AppRoutes.identityIntro),
+        onVerified: _handOff,
         // AC 4: screen 5 reopens with the value editable and prior data intact — the
         // draft is untouched, so "intact" is the absence of an action rather than a
         // restore.

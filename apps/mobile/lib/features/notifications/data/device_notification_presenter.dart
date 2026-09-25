@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'package:mobile/core/security/diagnostics.dart';
@@ -26,6 +28,15 @@ class DeviceNotificationPresenter implements NotificationPresenter {
 
   final FlutterLocalNotificationsPlugin _plugin;
   bool _ready = false;
+
+  /// Broadcast: the router listens, and so may a test, without either excluding the other.
+  final StreamController<String> _taps = StreamController<String>.broadcast();
+
+  /// Claimed once. A second reader would re-navigate a user who has since gone elsewhere.
+  bool _launchTapTaken = false;
+
+  @override
+  Stream<String> get taps => _taps.stream;
 
   /// **Every permission flag is false, and that is the whole point** (SEC-10, `WN-026`).
   ///
@@ -67,6 +78,14 @@ class DeviceNotificationPresenter implements NotificationPresenter {
         iOS: darwinSettings,
         macOS: darwinSettings,
       ),
+      // **The half this layer never had.** Without it a tap did nothing but raise the app:
+      // the OS delivered the response, no one was listening, and `PendingDeepLink` — built
+      // for exactly this — had no writer. Foreground and background taps arrive here;
+      // terminated launches do not, and are read by [takeLaunchTap].
+      onDidReceiveNotificationResponse: (NotificationResponse response) {
+        final String? raw = response.payload;
+        if (raw != null && raw.isNotEmpty && !_taps.isClosed) _taps.add(raw);
+      },
     );
     _ready = true;
   }
@@ -113,7 +132,9 @@ class DeviceNotificationPresenter implements NotificationPresenter {
           android: _androidFor(payload.category),
           iOS: const DarwinNotificationDetails(),
         ),
-        payload: payload.id,
+        // Carries the route as well as the id: a terminated launch is resolved before
+        // any store exists to look one up in (`PushPayload.tapPayload`).
+        payload: payload.tapPayload,
       );
       QDiagnostics.debugPrint('[messages] handed to the OS');
     } on Object catch (error) {
@@ -132,4 +153,33 @@ class DeviceNotificationPresenter implements NotificationPresenter {
       // As above.
     }
   }
+
+  /// **Initialising to ask this is safe, and that is not an accident** (SEC-10, `WN-026`).
+  ///
+  /// `getNotificationAppLaunchDetails` needs the plugin initialised, and the rule is that
+  /// nothing may touch this layer at startup because initialising used to mean prompting.
+  /// It does not here: every flag in [darwinSettings] is false and a test asserts it, so
+  /// `initialize` shows no dialog. This is still called from the app rather than from
+  /// `main.dart`, so the rule holds by construction as well as in effect.
+  @override
+  Future<String?> takeLaunchTap() async {
+    if (_launchTapTaken) return null;
+    _launchTapTaken = true;
+    try {
+      await _ensureReady();
+      final NotificationAppLaunchDetails? details = await _plugin
+          .getNotificationAppLaunchDetails();
+      if (details?.didNotificationLaunchApp != true) return null;
+      final String? raw = details?.notificationResponse?.payload;
+      return (raw == null || raw.isEmpty) ? null : raw;
+    } on Object catch (error) {
+      QDiagnostics.debugPrint(
+        '[messages] could not read the launch tap: $error',
+      );
+      return null;
+    }
+  }
+
+  /// Closes the tap sink. The presenter is app-lived, so this runs at provider disposal.
+  void dispose() => _taps.close();
 }

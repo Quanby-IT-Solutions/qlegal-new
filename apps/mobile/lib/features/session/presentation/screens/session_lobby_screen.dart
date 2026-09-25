@@ -34,6 +34,9 @@ class SessionLobbyScreen extends StatelessWidget {
     this.gateDetail,
     this.onJoinAudioOnly,
     this.onGetHelp,
+    this.isEndedSession = false,
+    this.completion,
+    this.onGoToDocuments,
   });
 
   final SessionReadiness readiness;
@@ -83,6 +86,25 @@ class SessionLobbyScreen extends StatelessWidget {
 
   final VoidCallback? onGetHelp;
 
+  /// Whether the appointment is simply over.
+  ///
+  /// Replaces [_unavailable]'s generic "we can't let you in" with an honest "this session
+  /// has ended" and a way forward — an expected, ordinary outcome should not be described
+  /// as though something had gone wrong.
+  final bool isEndedSession;
+
+  /// The sealed document's own screen, built by the caller once it knows the act is
+  /// complete for this signer.
+  ///
+  /// **A whole widget, not a set of booleans.** The route already owns the fetch-once
+  /// state, so it builds the `CompletionScreen` itself and hands it down. Null while that
+  /// is still being found out, which is when the plain ended copy shows instead.
+  final Widget? completion;
+
+  /// Sends an unsealed-but-ended appointment back to the Documents tab. Null only when
+  /// [isEndedSession] is false, where it is never read.
+  final VoidCallback? onGoToDocuments;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -130,6 +152,8 @@ class SessionLobbyScreen extends StatelessWidget {
               Expanded(
                 child: isAvailable
                     ? _lobby(context, theme, l10n)
+                    : isEndedSession
+                    ? (completion ?? _ended(theme, l10n))
                     : _unavailable(theme, l10n),
               ),
             ],
@@ -146,13 +170,10 @@ class SessionLobbyScreen extends StatelessWidget {
   /// (`WN-090`) — but a **wrong** explanation is worse than a general one, so the general
   /// case says only what is certainly true and offers a person.
   ({String title, String body}) _refusal(AppL10n l10n) => switch (gate) {
-    // The one gate with a specific, actionable cause: the backend requires a linked Google
-    // account before a guest may enter (`sessions.service.ts` — `guest_requires_google`).
-    // Telling the user that is the difference between a door and a wall.
-    LobbyGate.guestNeedsGoogle => (
-      title: l10n.vidLobbyGoogleRequiredTitle,
-      body: l10n.vidLobbyGoogleRequiredBody,
-    ),
+    // The `guest_requires_google` gate used to have its own words here. The backend no
+    // longer returns it — `LobbyGate` has no such constant — so the case went with it
+    // rather than being kept as an unreachable branch that reads like a live rule.
+    //
     // Some gate closed. Which one is not something this screen should guess at in words it
     // made up — but when the server sends its own sentence, that beats the general copy,
     // because it is the only description of this refusal that is certainly accurate
@@ -170,6 +191,25 @@ class SessionLobbyScreen extends StatelessWidget {
       body: gateDetail ?? l10n.vidLobbyUnavailableBody,
     ),
   };
+
+  /// The honest ended state: the appointment is over, plainly said, with a way forward
+  /// to the document rather than the generic "we can't let you in".
+  ///
+  /// **Only reached when [completion] is null** — sealed for this user, `build` shows
+  /// that instead. This is "not sealed yet, or still finding out", and either way
+  /// Documents is where the answer lands.
+  Widget _ended(ThemeData theme, AppL10n l10n) => QFormLayout(
+    primaryAction: QButton.primary(
+      label: l10n.vidLobbyGoToDocuments,
+      onPressed: onGoToDocuments,
+      analyticsAction: 'lobby_ended_go_to_documents',
+    ),
+    children: <Widget>[
+      Text(l10n.vidLobbyEndedTitle, style: theme.textTheme.headlineMedium),
+      const SizedBox(height: AppSpacing.sm),
+      Text(l10n.vidLobbyEndedBody, style: theme.textTheme.bodyLarge),
+    ],
+  );
 
   Widget _unavailable(ThemeData theme, AppL10n l10n) {
     final ({String title, String body}) copy = _refusal(l10n);

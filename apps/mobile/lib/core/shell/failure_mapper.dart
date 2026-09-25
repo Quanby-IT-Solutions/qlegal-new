@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -80,11 +81,51 @@ class FailureMapper {
   /// Reads the field names an API conventionally uses, and accepts a value **only** if it
   /// passes `QFailure.isCodeShaped`. A message like "MFA required for this user's account"
   /// is rejected: it is prose, it may name someone, and it is not something to branch on.
-  static String? readServerCode(Object? body) {
+  static String? readServerCode(Object? rawBody) {
+    final Object? body = _decodedBody(rawBody);
     if (body is! Map<String, Object?>) return null;
     for (final String key in <String>['code', 'errorCode', 'error']) {
       final Object? value = body[key];
       if (value is String && QFailure.isCodeShaped(value)) return value.trim();
+    }
+    // The Nest envelope (`QA-AUTH-2` F2): `{success, error: {code, message, details}}`.
+    // Better Auth answers flat, which the loop above reads; every Nest route nests, and
+    // until this branch existed no server code from one ever reached the app. The reason
+    // code, when a route sends one, sits at `error.details.code` (the exception filter's
+    // own convention, and the one key it keeps in production); `error.code` is only the
+    // exception class name, read last so a real reason always wins.
+    final Object? nested = body['error'];
+    if (nested is! Map<String, Object?>) return null;
+    final Object? details = nested['details'];
+    final Object? reason = details is Map<String, Object?>
+        ? details['code']
+        : null;
+    if (reason is String && QFailure.isCodeShaped(reason)) return reason.trim();
+    final Object? className = nested['code'];
+    if (className is String && QFailure.isCodeShaped(className)) {
+      return className.trim();
+    }
+    return null;
+  }
+
+  /// The body as structure, when it is JSON that arrived in another container (`WN-232`).
+  ///
+  /// A request made with `ResponseType.bytes` — the notarised-PDF fetch — gets its *error*
+  /// body as bytes too, so the refusal's code reached here as a `List<int>` and read as
+  /// "no code": the one refusal with a remedy rendered as a generic no-access. Decoded,
+  /// bounded, and swallowed on failure — a body that is not JSON is simply a body with no
+  /// code in it, which is already the answer for every other unrecognised shape.
+  static Object? _decodedBody(Object? body) {
+    if (body is Map<String, Object?>) return body;
+    try {
+      if (body is List<int> && body.isNotEmpty && body.length <= 4096) {
+        return jsonDecode(utf8.decode(body));
+      }
+      if (body is String && body.isNotEmpty && body.length <= 4096) {
+        return jsonDecode(body);
+      }
+    } on Object {
+      // Not JSON. The status already carries the failure; there is no code to add.
     }
     return null;
   }
@@ -196,8 +237,23 @@ class FailureMapper {
     return result;
   }
 
+  /// How long the server asked us to wait, under **either** spelling.
+  ///
+  /// **Better Auth sends `x-retry-after`, and no `Retry-After` at all** (`QA-AUTH-1`).
+  /// Verified against the running backend: `/sign-in/email` rate-limits on the fourth
+  /// attempt in a window and answers `429` with `x-retry-after: 10`. Reading only the RFC
+  /// name left [QFailure.retryAfter] null on every throttle the app can actually be sent —
+  /// and that field is the *only* thing separating "we are busy" from "we are broken", so
+  /// a rate-limited sign-in rendered FND-6's outage copy and its support code, telling the
+  /// user something had broken on our side and inviting a retry that would fail again.
+  /// `recovery_client.dart` made the same test, and `NetworkPolicy` fell back to its own
+  /// backoff rather than the delay the server had named.
+  ///
+  /// The RFC name is read first, so a server that later grows a standard header is
+  /// believed over the vendor one.
   static Duration? _retryAfter(Headers? headers) {
-    final String? raw = headers?.value('retry-after');
+    final String? raw =
+        headers?.value('retry-after') ?? headers?.value('x-retry-after');
     if (raw == null) return null;
     final int? seconds = int.tryParse(raw.trim());
     if (seconds == null || seconds < 0) return null;

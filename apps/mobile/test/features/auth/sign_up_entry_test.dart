@@ -91,7 +91,6 @@ void main() {
     for (final (String file, String forward) in <(String, String)>[
       ('your_name_route.dart', 'context.push(AppRoutes.yourEmail)'),
       ('your_email_route.dart', 'context.push(AppRoutes.verifyEmail)'),
-      ('verify_email_route.dart', 'context.push(AppRoutes.identityIntro)'),
     ]) {
       final String source = File(
         'lib/features/onboarding/presentation/screens/$file',
@@ -102,6 +101,32 @@ void main() {
         reason: '$file strands the backs after it',
       );
     }
+
+    // **Screen 6's destination is computed now, so the literal moved** (`QA-ONB-2` AC 2).
+    // "Just exploring" defers identity verification, so this screen leads either to screen
+    // 7 or out of Annex A altogether, and the push-or-replace choice follows the
+    // destination instead of being fixed. The guarantee this test exists for is unchanged
+    // and still asserted below: the way on to screen 7 pushes, so screens 1 to 6 stay
+    // under it, and the way out replaces, so Back cannot walk into a signup form for an
+    // account that already exists.
+    final String verifyEmail = File(
+      'lib/features/onboarding/presentation/screens/verify_email_route.dart',
+    ).readAsStringSync();
+    expect(
+      verifyEmail,
+      contains('destination == AppRoutes.identityIntro'),
+      reason: 'screen 7 must still be a destination this screen can choose',
+    );
+    expect(
+      verifyEmail,
+      contains('context.push(destination)'),
+      reason: 'verify_email_route.dart strands the backs after it',
+    );
+    expect(
+      verifyEmail,
+      isNot(contains('context.go(AppRoutes.identityIntro)')),
+      reason: 'a `go` onto screen 7 throws away screens 1 to 6',
+    );
   });
 
   test(

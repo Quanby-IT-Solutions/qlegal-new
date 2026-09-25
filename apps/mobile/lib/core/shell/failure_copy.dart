@@ -30,6 +30,58 @@ class FailureCopy {
   /// point: adding a kind without adding its copy stops compiling, so a new failure can
   /// never reach a user as "something went wrong" merely because nobody wrote its words.
   factory FailureCopy.of(AppL10n l10n, QFailure failure) {
+    // **The server's reason outranks the kind, when it sent one we have words for**
+    // (`WN-232`). A 403 with `certified_true_copy_required` rendered as "your account
+    // doesn't have access" — false in the direction that frightens, over a refusal whose
+    // real remedy is a request the user can make. The codes are ours (the backend's own
+    // gates), the copy is the catalogue's, and an unrecognised code falls through to the
+    // kind exactly as before.
+    final (String, String)? specific = switch (failure.serverCode
+        ?.toLowerCase()) {
+      'certified_true_copy_required' => (
+        l10n.shellErrorForbiddenTitle,
+        l10n.vidDocCtcRequired,
+      ),
+      'certified_true_copy_payment_required' => (
+        l10n.shellErrorForbiddenTitle,
+        l10n.vidDocCtcPaymentRequired,
+      ),
+      'session_fee_payment_required' => (
+        l10n.shellErrorForbiddenTitle,
+        l10n.vidDocSessionFeeRequired,
+      ),
+      // `WN-275` — a 400 whose remedy is to wait, not to correct something. The generic
+      // validation copy asks the user to check details they never entered.
+      // `WN-276` — the refusals a client meets on the signing endpoint, each with a
+      // remedy of its own. All of them are 400s, and a 400 with no code reads as "check
+      // the details you entered" to someone who entered nothing.
+      'ien_sign_presence_required' => (
+        l10n.signingPresenceRequiredTitle,
+        l10n.signingPresenceRequired,
+      ),
+      'ien_sign_schedule_not_open' => (
+        l10n.signingScheduleNotOpenTitle,
+        l10n.signingScheduleNotOpen,
+      ),
+      'signing_session_not_active' => (
+        l10n.signingSessionNotActiveTitle,
+        l10n.signingSessionNotActive,
+      ),
+      _ => null,
+    };
+    if (specific != null) {
+      return FailureCopy(
+        title: specific.$1,
+        body: specific.$2,
+        // Formatted, exactly as the kind-driven branch below does it. Passing the raw
+        // token here would render a bare "QL31" where every other failure reads
+        // "Reference: QL31" — latent today, because the two screens that surface these
+        // codes take only `body`, and a trap for the first one that renders a full card.
+        supportCode: l10n.shellSupportCode(failure.supportCode),
+        recovery: failure.recovery,
+      );
+    }
+
     final (String title, String body) = switch (failure.kind) {
       FailureKind.offline => (
         l10n.shellErrorOfflineTitle,
@@ -59,9 +111,17 @@ class FailureCopy {
         l10n.shellErrorConflictTitle,
         l10n.shellErrorConflictBody,
       ),
+      // **Only say the fields are marked when they are.** The backend names the offending
+      // field inside its message — "[body.email] Invalid email address" — rather than in
+      // the details object `FailureMapper.readFieldErrors` looks for, so a validation
+      // failure normally arrives carrying nothing. The card still told the user we had
+      // marked the ones to check, and nothing was marked: observed on sign-up with a
+      // trailing comma in the address, where the only thing on screen was a support code.
       FailureKind.validation => (
         l10n.shellErrorValidationTitle,
-        l10n.shellErrorValidationBody,
+        failure.fieldErrors.isEmpty
+            ? l10n.shellErrorValidationBodyUnmarked
+            : l10n.shellErrorValidationBody,
       ),
       FailureKind.unknown => (
         l10n.shellErrorUnknownTitle,

@@ -65,6 +65,17 @@ class QStepDots extends StatelessWidget {
     final double railsAndDiscs =
         totalSteps * disc + (totalSteps - 1) * AppSpacing.md;
 
+    // **Past the guard rail the discs go, however few of them there are.**
+    //
+    // The width test below was doing this job by accident: four discs were wider than a
+    // phone at 3.1x, so they dropped. A flow with three keeps them — and the header grew
+    // 78dp, which pushed the request wizard's own actions into the space FND-4 reserves
+    // for the help pill (`WN-242`, and the reason `task4_request_integration_geometry`
+    // measures it). The rule this widget already states — the graphic half goes first, the
+    // stated half stays — should not depend on how many steps a flow happens to have.
+    final bool scaleAllowsDiscs =
+        MediaQuery.textScalerOf(context).scale(1) <= 3;
+
     return Semantics(
       label: semanticLabel,
       excludeSemantics: true,
@@ -79,7 +90,7 @@ class QStepDots extends StatelessWidget {
             // than shrink text, and the words below say the same thing the discs do — so
             // the graphic half drops and the stated half stays, rather than both being
             // squeezed until neither can be read.
-            if (railsAndDiscs <= constraints.maxWidth)
+            if (scaleAllowsDiscs && railsAndDiscs <= constraints.maxWidth)
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
@@ -103,7 +114,7 @@ class QStepDots extends StatelessWidget {
                   ],
                 ],
               ),
-            if (railsAndDiscs <= constraints.maxWidth)
+            if (scaleAllowsDiscs && railsAndDiscs <= constraints.maxWidth)
               const SizedBox(height: AppSpacing.xxs),
             // Wraps rather than overflows: at 200% scale, or in the deliberately wide
             // placeholder font a widget test renders in, this label is wider than the

@@ -4114,6 +4114,628 @@ class AppL10nEn extends AppL10n {
   @override
   String get bookInviteCheckingBody =>
       'We\'re temporarily unable to validate this booking link due to a connection or service issue, so the status is uncertain. This doesn\'t mean the link is wrong.';
+
+  @override
+  String get apptCancelReasonChangedMind => 'I changed my mind';
+
+  @override
+  String get apptCancelReasonDocuments => 'My documents aren\'t ready';
+
+  @override
+  String get apptCancelReasonEmergency => 'Personal emergency';
+
+  @override
+  String get apptCancelReasonOther => 'Something else';
+
+  @override
+  String get apptCancelReasonOtherNotary => 'I found another notary';
+
+  @override
+  String get apptCancelReasonSchedule => 'Schedule conflict';
+
+  @override
+  String get ctcStageAvailable =>
+      'You can ask your notary for a certified true copy.';
+
+  @override
+  String get ctcStageAwaitingQuote =>
+      'Your notary is working out the fee for your certified copy.';
+
+  @override
+  String get ctcStageGranted => 'Your certified copy is ready.';
+
+  @override
+  String ctcStageInsufficientBalance(String amount, String balance) {
+    return 'Your certified copy costs $amount and your wallet has $balance. Top up to continue.';
+  }
+
+  @override
+  String get ctcStagePaidAwaitingGrant =>
+      'Paid. Your notary is preparing the certified copy.';
+
+  @override
+  String ctcStagePaymentDue(String amount) {
+    return 'Your certified copy costs $amount. Pay from your wallet to continue.';
+  }
+
+  @override
+  String get ctcStageRefused => 'Your notary couldn\'t issue a certified copy.';
+
+  @override
+  String get ctcStageUnknown =>
+      'We can\'t tell where your certified copy request has got to. Pull to refresh.';
+
+  @override
+  String get delStateOriginalOnly =>
+      'This is the document you uploaded. It has not been notarised.';
+
+  @override
+  String get delStateProcessing =>
+      'Your notary is finalising the document. This usually takes a few minutes.';
+
+  @override
+  String get delStateRefused =>
+      'Your notary couldn\'t publish this document. Please contact support with your reference.';
+
+  @override
+  String get delStateSealedReady => 'Your notarised document is ready.';
+
+  @override
+  String get delStateUnauthorized =>
+      'This document belongs to a different account.';
+
+  @override
+  String get delStateUnknown =>
+      'We can\'t tell whether this document is ready yet. Pull to refresh and try again.';
+
+  @override
+  String get delStateVoided =>
+      'This notarial entry was voided, so the document is no longer valid.';
+
+  @override
+  String get docStatusOffersReady => 'Notaries have quoted';
+
+  @override
+  String docStatusOffersReadyCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count notaries have quoted',
+      one: '1 notary has quoted',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get docStatusOffersReadyDetail =>
+      'Compare their prices and times, then choose one. Nothing is charged until you agree a price.';
+
+  @override
+  String get shellErrorValidationBodyUnmarked =>
+      'Please check the details you entered.';
+
+  @override
+  String get signingPresenceRequired =>
+      'Stand near your notary and complete the presence check. The document opens once that is done.';
+
+  @override
+  String get signingPresenceRequiredTitle => 'One step first';
+
+  @override
+  String get signingScheduleNotOpen =>
+      'Your signing window hasn\'t opened yet. Try again closer to your appointment time.';
+
+  @override
+  String get signingScheduleNotOpenTitle => 'Not open yet';
+
+  @override
+  String get signingSessionNotActive =>
+      'You can sign once your notary starts the session. The link stays valid until then.';
+
+  @override
+  String get signingSessionNotActiveTitle => 'Not yet';
+
+  @override
+  String get vidAudioOnlyConfirmAudio =>
+      'Confirm you can be heard before joining.';
+
+  @override
+  String get vidDocCtcPaymentRequired =>
+      'Your certified true copy is approved — it opens once its fee is paid.';
+
+  @override
+  String get vidDocCtcRequired =>
+      'To view your notarized document, ask your notary to approve a certified true copy. Your signature is recorded either way.';
+
+  @override
+  String get vidDocSessionFeeRequired =>
+      'Your notarized document opens once the session fee is settled.';
+
+  @override
+  String get vidNoCameraBody =>
+      'You can join with audio only. The notary can still verify you and the session still counts.';
+
+  @override
+  String get vidNoCameraTitle => 'No camera available';
+
+  @override
+  String vidReadinessBlockedBy(Object check) {
+    return 'Fix the $check check above before joining.';
+  }
+
+  @override
+  String get voidStageAvailable =>
+      'You can ask your notary to void this entry.';
+
+  @override
+  String get voidStagePending =>
+      'Your notary is reviewing your request to void this entry.';
+
+  @override
+  String get voidStageUnknown =>
+      'We can\'t tell where your void request has got to. Pull to refresh.';
+
+  @override
+  String get voidStageVoided => 'This entry has been voided.';
+
+  @override
+  String get ctcAccessLockedTitle => 'Certified true copy needed';
+
+  @override
+  String get docPreviewDownloaded => 'Saved to this phone';
+
+  @override
+  String get docPreviewDownloading => 'Saving…';
+
+  @override
+  String get docPreviewPasswordBody =>
+      'Your document is locked. Use this password when your phone asks for one.';
+
+  @override
+  String get docPreviewPasswordCopied =>
+      'Copied. Paste it when your phone asks for a password.';
+
+  @override
+  String get docPreviewPasswordCopy => 'Copy password';
+
+  @override
+  String get docPreviewPasswordHeading => 'Document password';
+
+  @override
+  String get apptCancelDone => 'Your appointment is cancelled.';
+
+  @override
+  String get apptEntryAcknowledgementFirst =>
+      'Your notary will ask you to confirm a statement before you can sign.';
+
+  @override
+  String get apptEntryChildMissing =>
+      'We\'re still working out which session is yours. Pull to refresh and try again.';
+
+  @override
+  String get apptEntryCouldNotOpen =>
+      'We couldn\'t open your signing page. Please try again.';
+
+  @override
+  String get apptEntryNoDocument =>
+      'There\'s no document booked for this session yet. Your notary will add it.';
+
+  @override
+  String get apptEntryOpening => 'Opening your signing page…';
+
+  @override
+  String get apptEntryUnknown =>
+      'We can\'t tell how this session runs yet. Pull to refresh and try again.';
+
+  @override
+  String get ctcAccessLocked =>
+      'You can open and download this document once your notary grants your certified true copy.';
+
+  @override
+  String get ctcFormSignatureMissing =>
+      'Draw your signature, then choose \"Use this signature\".';
+
+  @override
+  String get ctcPaidConfirmation =>
+      'Payment received. Your notary has been told.';
+
+  @override
+  String ctcRequestSent(String enp) {
+    return 'Request sent to $enp.';
+  }
+
+  @override
+  String docUploadLimitPaid(String limit) {
+    return 'Your upload limit is now $limit. It applies to the request you send next.';
+  }
+
+  @override
+  String get docWithdrawFailed =>
+      'We couldn\'t withdraw that just now. Please try again.';
+
+  @override
+  String notMessageFrom(String peer) {
+    return 'New message from $peer';
+  }
+
+  @override
+  String get notMessageFromUnknown => 'New message';
+
+  @override
+  String notMessagesFrom(num count, String peer) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString unread messages from $peer';
+  }
+
+  @override
+  String get reqOffersChooseFailed =>
+      'We could not choose that notary. Their offer may have just been withdrawn — pull to refresh and try again.';
+
+  @override
+  String get reqQuoteCashAccepted =>
+      'Booked. Pay your notary in person at the session.';
+
+  @override
+  String get setConsentWithdraw => 'Withdraw';
+
+  @override
+  String setConsentWithdrawConfirmTitle(String purpose) {
+    return 'Withdraw $purpose?';
+  }
+
+  @override
+  String get setConsentWithdrawConsequence =>
+      'We\'ll stop relying on this agreement right away. If we need it again later, we\'ll ask you to agree once more.';
+
+  @override
+  String get voidRequestSent => 'Void request sent to your notary.';
+
+  @override
+  String get docListOpenProfile => 'Your profile';
+
+  @override
+  String get docCameraDeniedTitle => 'The camera is switched off for this app';
+
+  @override
+  String get docCameraDeniedBody =>
+      'Turn the camera on in Settings to photograph your pages. You can also choose a file already on this phone, or from Google Drive or iCloud.';
+
+  @override
+  String get docCameraOpenSettings => 'Open Settings';
+
+  @override
+  String get docUploadLimitUpgradeTitle => 'Need more room?';
+
+  @override
+  String docUploadLimitUpgradeOption(String limit, String price) {
+    return 'Raise the limit to $limit — $price';
+  }
+
+  @override
+  String docUploadLimitInsufficientBalance(String balance) {
+    return 'Your wallet has $balance. Top it up to buy this, or send fewer files for now.';
+  }
+
+  @override
+  String docRejectAggregateTooLarge(String total, String limit) {
+    return 'These files come to $total together, and a request can carry $limit.';
+  }
+
+  @override
+  String ctcFormDocument(String title) {
+    return 'Document: $title';
+  }
+
+  @override
+  String get verifyReferenceHelper =>
+      'The reference printed on your notarized document.';
+
+  @override
+  String get verifyReferenceLabel => 'Verification reference';
+
+  @override
+  String get verifyReferenceMissing =>
+      'Enter the reference from your document.';
+
+  @override
+  String get verifyScanAction => 'Scan the QR code';
+
+  @override
+  String get verifyScanInstruction =>
+      'Point your camera at the QR code on the notarized document.';
+
+  @override
+  String get verifyScanNoCamera =>
+      'We can\'t open the camera. Type the reference instead.';
+
+  @override
+  String get verifyScanTitle => 'Scan the document\'s QR code';
+
+  @override
+  String get verifyScanTypeInstead => 'Type the reference instead';
+
+  @override
+  String get verifyScanUnreadable =>
+      'That QR code isn\'t a QLegal document. Try the reference printed beside it.';
+
+  @override
+  String get voidReasonHelper => 'Your notary reads this.';
+
+  @override
+  String get voidReasonLabel => 'Why should this entry be voided?';
+
+  @override
+  String get voidReasonMissing => 'Please say why this entry should be voided.';
+
+  @override
+  String get voidRequestBody =>
+      'Your notary reads your reason and decides. The document itself is not deleted.';
+
+  @override
+  String get voidRequestTitle => 'Ask your notary to void this entry?';
+
+  @override
+  String get voidSubmitAction => 'Send void request';
+
+  @override
+  String get voidSubmitting => 'Sending…';
+
+  @override
+  String get apptCancelConfirm => 'Cancel the appointment';
+
+  @override
+  String apptCancelCredit(String amount) {
+    return '$amount you have already paid becomes wallet credit, not a refund to your card.';
+  }
+
+  @override
+  String apptCancelFeeDeferred(String amount) {
+    return 'A $amount cancellation fee will be added to your next paid quote. It is not charged today.';
+  }
+
+  @override
+  String get apptCancelFree => 'Cancelling this one costs you nothing.';
+
+  @override
+  String get apptCancelKeep => 'Keep it';
+
+  @override
+  String get apptCancelPreviewFailed =>
+      'We couldn\'t check what cancelling would cost. Please try again.';
+
+  @override
+  String get apptCancelReasonPrompt => 'Why are you cancelling?';
+
+  @override
+  String get apptCancelTitle => 'Cancel this appointment?';
+
+  @override
+  String get ctcFieldActDate => 'Date of the notarial act';
+
+  @override
+  String get ctcFieldAddress => 'Your address';
+
+  @override
+  String get ctcFieldAddressHelper =>
+      'This goes on the record of your request.';
+
+  @override
+  String get ctcFieldCourtOrder =>
+      'I am law enforcement and a court order is attached';
+
+  @override
+  String get ctcFieldCourtOrderNotes => 'Describe the court order';
+
+  @override
+  String get ctcFieldDocumentType => 'Type of notarial document';
+
+  @override
+  String get ctcFieldEntry => 'Entry requested';
+
+  @override
+  String get ctcFieldEntryHint => 'Book 6 / Entry 103';
+
+  @override
+  String get ctcFieldEntryLocked =>
+      'Taken from the registry entry for this document.';
+
+  @override
+  String get ctcFieldIdentityCheck => 'How your identity was checked';
+
+  @override
+  String get ctcFieldPayment => 'How you will pay';
+
+  @override
+  String get ctcFieldPrincipals => 'Name of principals';
+
+  @override
+  String get ctcFieldPurpose => 'Purpose of the request';
+
+  @override
+  String get ctcFieldRequester => 'Requesting party';
+
+  @override
+  String get ctcFieldWitnesses => 'Name of witnesses (if any)';
+
+  @override
+  String get ctcFormAddressMissing => 'Please give your address.';
+
+  @override
+  String get ctcFormCourtOrderMissing =>
+      'Please describe the court order you attached.';
+
+  @override
+  String ctcFormEntry(String entry) {
+    return 'Registry entry: $entry';
+  }
+
+  @override
+  String get ctcFormIncomplete => 'Please answer every question above.';
+
+  @override
+  String ctcFormIntro(String enp) {
+    return '$enp reviews this request. Answer every question below, then sign as the requesting party.';
+  }
+
+  @override
+  String get ctcFormSubmit => 'Send request';
+
+  @override
+  String get ctcFormSubmitting => 'Sending…';
+
+  @override
+  String get ctcFormTitle => 'Request certified true copy';
+
+  @override
+  String get ctcPayAction => 'Pay from wallet';
+
+  @override
+  String get ctcPaying => 'Paying…';
+
+  @override
+  String get ctcPaymentCash => 'Cash';
+
+  @override
+  String get ctcPaymentCashDetail => 'You settle the fee with your notary.';
+
+  @override
+  String get ctcPaymentOnline => 'Online';
+
+  @override
+  String get ctcPaymentOnlineDetail =>
+      'Pay from your wallet once your notary sends the fee.';
+
+  @override
+  String get ctcRefreshing => 'Checking…';
+
+  @override
+  String ctcRefusalReason(String reason) {
+    return 'Your notary\'s reason: $reason';
+  }
+
+  @override
+  String get ctcRequestAction => 'Request certified true copy';
+
+  @override
+  String get ctcRequestAgainAction => 'Submit a new request';
+
+  @override
+  String get ctcSectionHeading => 'Certified true copy';
+
+  @override
+  String get ctcSignTapAlternative =>
+      'If drawing is hard, tap here to get help.';
+
+  @override
+  String get ctcSignatureHeading => 'Sign as the requesting party';
+
+  @override
+  String ctcStageCheckingBalance(String amount) {
+    return 'Your certified copy costs $amount. Checking your wallet…';
+  }
+
+  @override
+  String get msgEmptyBody =>
+      'When your notary or the QLegal team writes to you, the conversation appears here.';
+
+  @override
+  String get msgEmptyTitle => 'No messages yet';
+
+  @override
+  String get msgNoPreview => 'No messages yet';
+
+  @override
+  String get msgTitle => 'Messages';
+
+  @override
+  String msgUnreadBadge(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString unread',
+      one: '1 unread',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get reqOffersChoose => 'Choose this notary';
+
+  @override
+  String get reqOffersChoosing => 'Assigning your notary…';
+
+  @override
+  String reqOffersClosesAt(String date) {
+    return 'Offers close $date.';
+  }
+
+  @override
+  String reqOffersDuration(num minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get reqOffersEmptyBody =>
+      'Nobody has a standing offer on this request. We will tell you as soon as one arrives.';
+
+  @override
+  String get reqOffersEmptyTitle => 'No offers right now';
+
+  @override
+  String reqOffersSubtitle(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count notaries have quoted your request.',
+      one: '1 notary has quoted your request.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get reqOffersTimeToBeConfirmed =>
+      'This notary will confirm the time with you.';
+
+  @override
+  String get reqOffersTitle => 'Choose your notary';
+
+  @override
+  String get verifyOpenAction => 'Verify';
+
+  @override
+  String voidEnpReason(String reason) {
+    return 'Your notary\'s reason: $reason';
+  }
+
+  @override
+  String get voidRequestAction => 'Void request';
+
+  @override
+  String get voidSectionHeading => 'Void this entry';
+
+  @override
+  String voidYourReason(String reason) {
+    return 'Your reason: $reason';
+  }
+
+  @override
+  String get vidLobbyGoToDocuments => 'Go to Documents';
+
+  @override
+  String get vidLobbyEndedTitle => 'This session has ended';
+
+  @override
+  String get vidLobbyEndedBody =>
+      'Your notary already finished this session. If your document is still being prepared, you\'ll find it in Documents once it\'s ready.';
 }
 
 /// The translations for English (`en_XA`).
@@ -8367,4 +8989,640 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get bookInviteCheckingBody =>
       '«Ŵé\'řé ţémpôřářîļÿ ûñábļé ţô váļîðáţé ţĥîš bôôķîñğ ļîñķ ðûé ţô á çôññéçţîôñ ôř šéřvîçé îššûé, šô ţĥé šţáţûš îš ûñçéřţáîñ. Ţĥîš ðôéšñ\'ţ méáñ ţĥé ļîñķ îš ŵřôñğ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get apptCancelReasonChangedMind => '«Î çĥáñğéð mÿ mîñð ng ang»';
+
+  @override
+  String get apptCancelReasonDocuments =>
+      '«Mÿ ðôçûméñţš ářéñ\'ţ řéáðÿ ng ang mga»';
+
+  @override
+  String get apptCancelReasonEmergency => '«Péřšôñáļ éméřğéñçÿ ng ang mga»';
+
+  @override
+  String get apptCancelReasonOther => '«Šôméţĥîñğ éļšé ng ang»';
+
+  @override
+  String get apptCancelReasonOtherNotary =>
+      '«Î fôûñð áñôţĥéř ñôţářÿ ng ang mga»';
+
+  @override
+  String get apptCancelReasonSchedule => '«Šçĥéðûļé çôñfļîçţ ng ang»';
+
+  @override
+  String get ctcStageAvailable =>
+      '«Ÿôû çáñ ášķ ÿôûř ñôţářÿ fôř á çéřţîfîéð ţřûé çôpÿ. ng ang mga sa ay at»';
+
+  @override
+  String get ctcStageAwaitingQuote =>
+      '«Ÿôûř ñôţářÿ îš ŵôřķîñğ ôûţ ţĥé féé fôř ÿôûř çéřţîfîéð çôpÿ. ng ang mga sa ay at ito»';
+
+  @override
+  String get ctcStageGranted => '«Ÿôûř çéřţîfîéð çôpÿ îš řéáðÿ. ng ang mga sa»';
+
+  @override
+  String ctcStageInsufficientBalance(String amount, String balance) {
+    return '«Ÿôûř çéřţîfîéð çôpÿ çôšţš $amount áñð ÿôûř ŵáļļéţ ĥáš $balance. Ţôp ûp ţô çôñţîñûé. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get ctcStagePaidAwaitingGrant =>
+      '«Páîð. Ÿôûř ñôţářÿ îš přépářîñğ ţĥé çéřţîfîéð çôpÿ. ng ang mga sa ay at»';
+
+  @override
+  String ctcStagePaymentDue(String amount) {
+    return '«Ÿôûř çéřţîfîéð çôpÿ çôšţš $amount. Páÿ fřôm ÿôûř ŵáļļéţ ţô çôñţîñûé. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get ctcStageRefused =>
+      '«Ÿôûř ñôţářÿ çôûļðñ\'ţ îššûé á çéřţîfîéð çôpÿ. ng ang mga sa ay at»';
+
+  @override
+  String get ctcStageUnknown =>
+      '«Ŵé çáñ\'ţ ţéļļ ŵĥéřé ÿôûř çéřţîfîéð çôpÿ řéqûéšţ ĥáš ğôţ ţô. Pûļļ ţô řéfřéšĥ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get delStateOriginalOnly =>
+      '«Ţĥîš îš ţĥé ðôçûméñţ ÿôû ûpļôáðéð. Îţ ĥáš ñôţ bééñ ñôţářîšéð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get delStateProcessing =>
+      '«Ÿôûř ñôţářÿ îš fîñáļîšîñğ ţĥé ðôçûméñţ. Ţĥîš ûšûáļļÿ ţáķéš á féŵ mîñûţéš. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get delStateRefused =>
+      '«Ÿôûř ñôţářÿ çôûļðñ\'ţ pûbļîšĥ ţĥîš ðôçûméñţ. Pļéášé çôñţáçţ šûppôřţ ŵîţĥ ÿôûř řéféřéñçé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get delStateSealedReady =>
+      '«Ÿôûř ñôţářîšéð ðôçûméñţ îš řéáðÿ. ng ang mga sa»';
+
+  @override
+  String get delStateUnauthorized =>
+      '«Ţĥîš ðôçûméñţ béļôñğš ţô á ðîfféřéñţ áççôûñţ. ng ang mga sa ay at»';
+
+  @override
+  String get delStateUnknown =>
+      '«Ŵé çáñ\'ţ ţéļļ ŵĥéţĥéř ţĥîš ðôçûméñţ îš řéáðÿ ÿéţ. Pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get delStateVoided =>
+      '«Ţĥîš ñôţářîáļ éñţřÿ ŵáš vôîðéð, šô ţĥé ðôçûméñţ îš ñô ļôñğéř váļîð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get docStatusOffersReady => '«Ñôţářîéš ĥávé qûôţéð ng ang mga»';
+
+  @override
+  String docStatusOffersReadyCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ñôţářîéš ĥávé qûôţéð',
+      one: '1 ñôţářÿ ĥáš qûôţéð',
+    );
+    return '«$_temp0 ng ang mga sa ay at»';
+  }
+
+  @override
+  String get docStatusOffersReadyDetail =>
+      '«Çômpářé ţĥéîř přîçéš áñð ţîméš, ţĥéñ çĥôôšé ôñé. Ñôţĥîñğ îš çĥářğéð ûñţîļ ÿôû áğřéé á přîçé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get shellErrorValidationBodyUnmarked =>
+      '«Pļéášé çĥéçķ ţĥé ðéţáîļš ÿôû éñţéřéð. ng ang mga sa ay»';
+
+  @override
+  String get signingPresenceRequired =>
+      '«Šţáñð ñéář ÿôûř ñôţářÿ áñð çômpļéţé ţĥé přéšéñçé çĥéçķ. Ţĥé ðôçûméñţ ôpéñš ôñçé ţĥáţ îš ðôñé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get signingPresenceRequiredTitle => '«Ôñé šţép fîřšţ ng ang»';
+
+  @override
+  String get signingScheduleNotOpen =>
+      '«Ÿôûř šîğñîñğ ŵîñðôŵ ĥášñ\'ţ ôpéñéð ÿéţ. Ţřÿ áğáîñ çļôšéř ţô ÿôûř áppôîñţméñţ ţîmé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get signingScheduleNotOpenTitle => '«Ñôţ ôpéñ ÿéţ ng ang»';
+
+  @override
+  String get signingSessionNotActive =>
+      '«Ÿôû çáñ šîğñ ôñçé ÿôûř ñôţářÿ šţářţš ţĥé šéššîôñ. Ţĥé ļîñķ šţáÿš váļîð ûñţîļ ţĥéñ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get signingSessionNotActiveTitle => '«Ñôţ ÿéţ ng»';
+
+  @override
+  String get vidAudioOnlyConfirmAudio =>
+      '«Çôñfîřm ÿôû çáñ bé ĥéářð béfôřé ĵôîñîñğ. ng ang mga sa ay»';
+
+  @override
+  String get vidDocCtcPaymentRequired =>
+      '«Ÿôûř çéřţîfîéð ţřûé çôpÿ îš áppřôvéð — îţ ôpéñš ôñçé îţš féé îš páîð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidDocCtcRequired =>
+      '«Ţô vîéŵ ÿôûř ñôţářîžéð ðôçûméñţ, ášķ ÿôûř ñôţářÿ ţô áppřôvé á çéřţîfîéð ţřûé çôpÿ. Ÿôûř šîğñáţûřé îš řéçôřðéð éîţĥéř ŵáÿ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get vidDocSessionFeeRequired =>
+      '«Ÿôûř ñôţářîžéð ðôçûméñţ ôpéñš ôñçé ţĥé šéššîôñ féé îš šéţţļéð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidNoCameraBody =>
+      '«Ÿôû çáñ ĵôîñ ŵîţĥ áûðîô ôñļÿ. Ţĥé ñôţářÿ çáñ šţîļļ véřîfÿ ÿôû áñð ţĥé šéššîôñ šţîļļ çôûñţš. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get vidNoCameraTitle => '«Ñô çáméřá áváîļábļé ng ang mga»';
+
+  @override
+  String vidReadinessBlockedBy(Object check) {
+    return '«Fîx ţĥé $check çĥéçķ ábôvé béfôřé ĵôîñîñğ. ng ang mga sa ay»';
+  }
+
+  @override
+  String get voidStageAvailable =>
+      '«Ÿôû çáñ ášķ ÿôûř ñôţářÿ ţô vôîð ţĥîš éñţřÿ. ng ang mga sa ay at»';
+
+  @override
+  String get voidStagePending =>
+      '«Ÿôûř ñôţářÿ îš řévîéŵîñğ ÿôûř řéqûéšţ ţô vôîð ţĥîš éñţřÿ. ng ang mga sa ay at ito»';
+
+  @override
+  String get voidStageUnknown =>
+      '«Ŵé çáñ\'ţ ţéļļ ŵĥéřé ÿôûř vôîð řéqûéšţ ĥáš ğôţ ţô. Pûļļ ţô řéfřéšĥ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get voidStageVoided => '«Ţĥîš éñţřÿ ĥáš bééñ vôîðéð. ng ang mga»';
+
+  @override
+  String get ctcAccessLockedTitle => '«Çéřţîfîéð ţřûé çôpÿ ñééðéð ng ang mga»';
+
+  @override
+  String get docPreviewDownloaded => '«Šávéð ţô ţĥîš pĥôñé ng ang mga»';
+
+  @override
+  String get docPreviewDownloading => '«Šávîñğ… ng»';
+
+  @override
+  String get docPreviewPasswordBody =>
+      '«Ÿôûř ðôçûméñţ îš ļôçķéð. Ûšé ţĥîš páššŵôřð ŵĥéñ ÿôûř pĥôñé ášķš fôř ôñé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get docPreviewPasswordCopied =>
+      '«Çôpîéð. Pášţé îţ ŵĥéñ ÿôûř pĥôñé ášķš fôř á páššŵôřð. ng ang mga sa ay at ito»';
+
+  @override
+  String get docPreviewPasswordCopy => '«Çôpÿ páššŵôřð ng ang»';
+
+  @override
+  String get docPreviewPasswordHeading => '«Ðôçûméñţ páššŵôřð ng ang»';
+
+  @override
+  String get apptCancelDone => '«Ÿôûř áppôîñţméñţ îš çáñçéļļéð. ng ang mga sa»';
+
+  @override
+  String get apptEntryAcknowledgementFirst =>
+      '«Ÿôûř ñôţářÿ ŵîļļ ášķ ÿôû ţô çôñfîřm á šţáţéméñţ béfôřé ÿôû çáñ šîğñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get apptEntryChildMissing =>
+      '«Ŵé\'řé šţîļļ ŵôřķîñğ ôûţ ŵĥîçĥ šéššîôñ îš ÿôûřš. Pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get apptEntryCouldNotOpen =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ÿôûř šîğñîñğ páğé. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String get apptEntryNoDocument =>
+      '«Ţĥéřé\'š ñô ðôçûméñţ bôôķéð fôř ţĥîš šéššîôñ ÿéţ. Ÿôûř ñôţářÿ ŵîļļ áðð îţ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get apptEntryOpening => '«Ôpéñîñğ ÿôûř šîğñîñğ páğé… ng ang mga»';
+
+  @override
+  String get apptEntryUnknown =>
+      '«Ŵé çáñ\'ţ ţéļļ ĥôŵ ţĥîš šéššîôñ řûñš ÿéţ. Pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ctcAccessLocked =>
+      '«Ÿôû çáñ ôpéñ áñð ðôŵñļôáð ţĥîš ðôçûméñţ ôñçé ÿôûř ñôţářÿ ğřáñţš ÿôûř çéřţîfîéð ţřûé çôpÿ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get ctcFormSignatureMissing =>
+      '«Ðřáŵ ÿôûř šîğñáţûřé, ţĥéñ çĥôôšé \"Ûšé ţĥîš šîğñáţûřé\". ng ang mga sa ay at ito»';
+
+  @override
+  String get ctcPaidConfirmation =>
+      '«Páÿméñţ řéçéîvéð. Ÿôûř ñôţářÿ ĥáš bééñ ţôļð. ng ang mga sa ay at»';
+
+  @override
+  String ctcRequestSent(String enp) {
+    return '«Řéqûéšţ šéñţ ţô $enp. ng ang»';
+  }
+
+  @override
+  String docUploadLimitPaid(String limit) {
+    return '«Ÿôûř ûpļôáð ļîmîţ îš ñôŵ $limit. Îţ áppļîéš ţô ţĥé řéqûéšţ ÿôû šéñð ñéxţ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get docWithdrawFailed =>
+      '«Ŵé çôûļðñ\'ţ ŵîţĥðřáŵ ţĥáţ ĵûšţ ñôŵ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String notMessageFrom(String peer) {
+    return '«Ñéŵ méššáğé fřôm $peer ng ang»';
+  }
+
+  @override
+  String get notMessageFromUnknown => '«Ñéŵ méššáğé ng ang»';
+
+  @override
+  String notMessagesFrom(num count, String peer) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    return '«$countString ûñřéáð méššáğéš fřôm $peer ng ang mga»';
+  }
+
+  @override
+  String get reqOffersChooseFailed =>
+      '«Ŵé çôûļð ñôţ çĥôôšé ţĥáţ ñôţářÿ. Ţĥéîř ôfféř máÿ ĥávé ĵûšţ bééñ ŵîţĥðřáŵñ — pûļļ ţô řéfřéšĥ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get reqQuoteCashAccepted =>
+      '«Bôôķéð. Páÿ ÿôûř ñôţářÿ îñ péřšôñ áţ ţĥé šéššîôñ. ng ang mga sa ay at»';
+
+  @override
+  String get setConsentWithdraw => '«Ŵîţĥðřáŵ ng ang»';
+
+  @override
+  String setConsentWithdrawConfirmTitle(String purpose) {
+    return '«Ŵîţĥðřáŵ $purpose? ng ang»';
+  }
+
+  @override
+  String get setConsentWithdrawConsequence =>
+      '«Ŵé\'ļļ šţôp řéļÿîñğ ôñ ţĥîš áğřééméñţ řîğĥţ áŵáÿ. Îf ŵé ñééð îţ áğáîñ ļáţéř, ŵé\'ļļ ášķ ÿôû ţô áğřéé ôñçé môřé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get voidRequestSent =>
+      '«Vôîð řéqûéšţ šéñţ ţô ÿôûř ñôţářÿ. ng ang mga sa»';
+
+  @override
+  String get docListOpenProfile => '«Ÿôûř přôfîļé ng ang»';
+
+  @override
+  String get docCameraDeniedTitle =>
+      '«Ţĥé çáméřá îš šŵîţçĥéð ôff fôř ţĥîš ápp ng ang mga sa ay»';
+
+  @override
+  String get docCameraDeniedBody =>
+      '«Ţûřñ ţĥé çáméřá ôñ îñ Šéţţîñğš ţô pĥôţôğřápĥ ÿôûř páğéš. Ÿôû çáñ áļšô çĥôôšé á fîļé áļřéáðÿ ôñ ţĥîš pĥôñé, ôř fřôm Ğôôğļé Ðřîvé ôř îÇļôûð. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get docCameraOpenSettings => '«Ôpéñ Šéţţîñğš ng ang»';
+
+  @override
+  String get docUploadLimitUpgradeTitle => '«Ñééð môřé řôôm? ng ang»';
+
+  @override
+  String docUploadLimitUpgradeOption(String limit, String price) {
+    return '«Řáîšé ţĥé ļîmîţ ţô $limit — $price ng ang mga»';
+  }
+
+  @override
+  String docUploadLimitInsufficientBalance(String balance) {
+    return '«Ÿôûř ŵáļļéţ ĥáš $balance. Ţôp îţ ûp ţô bûÿ ţĥîš, ôř šéñð féŵéř fîļéš fôř ñôŵ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String docRejectAggregateTooLarge(String total, String limit) {
+    return '«Ţĥéšé fîļéš çômé ţô $total ţôğéţĥéř, áñð á řéqûéšţ çáñ çářřÿ $limit. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String ctcFormDocument(String title) {
+    return '«Ðôçûméñţ: $title ng ang»';
+  }
+
+  @override
+  String get verifyReferenceHelper =>
+      '«Ţĥé řéféřéñçé přîñţéð ôñ ÿôûř ñôţářîžéð ðôçûméñţ. ng ang mga sa ay at»';
+
+  @override
+  String get verifyReferenceLabel => '«Véřîfîçáţîôñ řéféřéñçé ng ang mga»';
+
+  @override
+  String get verifyReferenceMissing =>
+      '«Éñţéř ţĥé řéféřéñçé fřôm ÿôûř ðôçûméñţ. ng ang mga sa ay»';
+
+  @override
+  String get verifyScanAction => '«Šçáñ ţĥé QŘ çôðé ng ang»';
+
+  @override
+  String get verifyScanInstruction =>
+      '«Pôîñţ ÿôûř çáméřá áţ ţĥé QŘ çôðé ôñ ţĥé ñôţářîžéð ðôçûméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get verifyScanNoCamera =>
+      '«Ŵé çáñ\'ţ ôpéñ ţĥé çáméřá. Ţÿpé ţĥé řéféřéñçé îñšţéáð. ng ang mga sa ay at ito»';
+
+  @override
+  String get verifyScanTitle => '«Šçáñ ţĥé ðôçûméñţ\'š QŘ çôðé ng ang mga»';
+
+  @override
+  String get verifyScanTypeInstead => '«Ţÿpé ţĥé řéféřéñçé îñšţéáð ng ang mga»';
+
+  @override
+  String get verifyScanUnreadable =>
+      '«Ţĥáţ QŘ çôðé îšñ\'ţ á QĻéğáļ ðôçûméñţ. Ţřÿ ţĥé řéféřéñçé přîñţéð béšîðé îţ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get voidReasonHelper => '«Ÿôûř ñôţářÿ řéáðš ţĥîš. ng ang mga»';
+
+  @override
+  String get voidReasonLabel =>
+      '«Ŵĥÿ šĥôûļð ţĥîš éñţřÿ bé vôîðéð? ng ang mga sa»';
+
+  @override
+  String get voidReasonMissing =>
+      '«Pļéášé šáÿ ŵĥÿ ţĥîš éñţřÿ šĥôûļð bé vôîðéð. ng ang mga sa ay at»';
+
+  @override
+  String get voidRequestBody =>
+      '«Ÿôûř ñôţářÿ řéáðš ÿôûř řéášôñ áñð ðéçîðéš. Ţĥé ðôçûméñţ îţšéļf îš ñôţ ðéļéţéð. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get voidRequestTitle =>
+      '«Ášķ ÿôûř ñôţářÿ ţô vôîð ţĥîš éñţřÿ? ng ang mga sa»';
+
+  @override
+  String get voidSubmitAction => '«Šéñð vôîð řéqûéšţ ng ang»';
+
+  @override
+  String get voidSubmitting => '«Šéñðîñğ… ng ang»';
+
+  @override
+  String get apptCancelConfirm => '«Çáñçéļ ţĥé áppôîñţméñţ ng ang mga»';
+
+  @override
+  String apptCancelCredit(String amount) {
+    return '«$amount ÿôû ĥávé áļřéáðÿ páîð béçôméš ŵáļļéţ çřéðîţ, ñôţ á řéfûñð ţô ÿôûř çářð. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String apptCancelFeeDeferred(String amount) {
+    return '«Á $amount çáñçéļļáţîôñ féé ŵîļļ bé áððéð ţô ÿôûř ñéxţ páîð qûôţé. Îţ îš ñôţ çĥářğéð ţôðáÿ. ng ang mga sa ay at ito para ng ang»';
+  }
+
+  @override
+  String get apptCancelFree =>
+      '«Çáñçéļļîñğ ţĥîš ôñé çôšţš ÿôû ñôţĥîñğ. ng ang mga sa ay»';
+
+  @override
+  String get apptCancelKeep => '«Ķéép îţ ng»';
+
+  @override
+  String get apptCancelPreviewFailed =>
+      '«Ŵé çôûļðñ\'ţ çĥéçķ ŵĥáţ çáñçéļļîñğ ŵôûļð çôšţ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get apptCancelReasonPrompt => '«Ŵĥÿ ářé ÿôû çáñçéļļîñğ? ng ang mga»';
+
+  @override
+  String get apptCancelTitle => '«Çáñçéļ ţĥîš áppôîñţméñţ? ng ang mga»';
+
+  @override
+  String get ctcFieldActDate => '«Ðáţé ôf ţĥé ñôţářîáļ áçţ ng ang mga»';
+
+  @override
+  String get ctcFieldAddress => '«Ÿôûř áððřéšš ng ang»';
+
+  @override
+  String get ctcFieldAddressHelper =>
+      '«Ţĥîš ğôéš ôñ ţĥé řéçôřð ôf ÿôûř řéqûéšţ. ng ang mga sa ay»';
+
+  @override
+  String get ctcFieldCourtOrder =>
+      '«Î ám ļáŵ éñfôřçéméñţ áñð á çôûřţ ôřðéř îš áţţáçĥéð ng ang mga sa ay at»';
+
+  @override
+  String get ctcFieldCourtOrderNotes => '«Ðéšçřîbé ţĥé çôûřţ ôřðéř ng ang mga»';
+
+  @override
+  String get ctcFieldDocumentType => '«Ţÿpé ôf ñôţářîáļ ðôçûméñţ ng ang mga»';
+
+  @override
+  String get ctcFieldEntry => '«Éñţřÿ řéqûéšţéð ng ang»';
+
+  @override
+  String get ctcFieldEntryHint => '«Bôôķ 6 / Éñţřÿ 103 ng ang mga»';
+
+  @override
+  String get ctcFieldEntryLocked =>
+      '«Ţáķéñ fřôm ţĥé řéğîšţřÿ éñţřÿ fôř ţĥîš ðôçûméñţ. ng ang mga sa ay at»';
+
+  @override
+  String get ctcFieldIdentityCheck =>
+      '«Ĥôŵ ÿôûř îðéñţîţÿ ŵáš çĥéçķéð ng ang mga sa»';
+
+  @override
+  String get ctcFieldPayment => '«Ĥôŵ ÿôû ŵîļļ páÿ ng ang»';
+
+  @override
+  String get ctcFieldPrincipals => '«Ñámé ôf přîñçîpáļš ng ang mga»';
+
+  @override
+  String get ctcFieldPurpose => '«Pûřpôšé ôf ţĥé řéqûéšţ ng ang mga»';
+
+  @override
+  String get ctcFieldRequester => '«Řéqûéšţîñğ pářţÿ ng ang»';
+
+  @override
+  String get ctcFieldWitnesses => '«Ñámé ôf ŵîţñéššéš (îf áñÿ) ng ang mga»';
+
+  @override
+  String get ctcFormAddressMissing => '«Pļéášé ğîvé ÿôûř áððřéšš. ng ang mga»';
+
+  @override
+  String get ctcFormCourtOrderMissing =>
+      '«Pļéášé ðéšçřîbé ţĥé çôûřţ ôřðéř ÿôû áţţáçĥéð. ng ang mga sa ay at»';
+
+  @override
+  String ctcFormEntry(String entry) {
+    return '«Řéğîšţřÿ éñţřÿ: $entry ng ang»';
+  }
+
+  @override
+  String get ctcFormIncomplete =>
+      '«Pļéášé áñšŵéř évéřÿ qûéšţîôñ ábôvé. ng ang mga sa»';
+
+  @override
+  String ctcFormIntro(String enp) {
+    return '«$enp řévîéŵš ţĥîš řéqûéšţ. Áñšŵéř évéřÿ qûéšţîôñ béļôŵ, ţĥéñ šîğñ áš ţĥé řéqûéšţîñğ pářţÿ. ng ang mga sa ay at ito para ng ang»';
+  }
+
+  @override
+  String get ctcFormSubmit => '«Šéñð řéqûéšţ ng ang»';
+
+  @override
+  String get ctcFormSubmitting => '«Šéñðîñğ… ng ang»';
+
+  @override
+  String get ctcFormTitle => '«Řéqûéšţ çéřţîfîéð ţřûé çôpÿ ng ang mga»';
+
+  @override
+  String get ctcPayAction => '«Páÿ fřôm ŵáļļéţ ng ang»';
+
+  @override
+  String get ctcPaying => '«Páÿîñğ… ng»';
+
+  @override
+  String get ctcPaymentCash => '«Çášĥ ng»';
+
+  @override
+  String get ctcPaymentCashDetail =>
+      '«Ÿôû šéţţļé ţĥé féé ŵîţĥ ÿôûř ñôţářÿ. ng ang mga sa ay»';
+
+  @override
+  String get ctcPaymentOnline => '«Ôñļîñé ng»';
+
+  @override
+  String get ctcPaymentOnlineDetail =>
+      '«Páÿ fřôm ÿôûř ŵáļļéţ ôñçé ÿôûř ñôţářÿ šéñðš ţĥé féé. ng ang mga sa ay at ito»';
+
+  @override
+  String get ctcRefreshing => '«Çĥéçķîñğ… ng ang»';
+
+  @override
+  String ctcRefusalReason(String reason) {
+    return '«Ÿôûř ñôţářÿ\'š řéášôñ: $reason ng ang mga»';
+  }
+
+  @override
+  String get ctcRequestAction => '«Řéqûéšţ çéřţîfîéð ţřûé çôpÿ ng ang mga»';
+
+  @override
+  String get ctcRequestAgainAction => '«Šûbmîţ á ñéŵ řéqûéšţ ng ang mga»';
+
+  @override
+  String get ctcSectionHeading => '«Çéřţîfîéð ţřûé çôpÿ ng ang mga»';
+
+  @override
+  String get ctcSignTapAlternative =>
+      '«Îf ðřáŵîñğ îš ĥářð, ţáp ĥéřé ţô ğéţ ĥéļp. ng ang mga sa ay»';
+
+  @override
+  String get ctcSignatureHeading =>
+      '«Šîğñ áš ţĥé řéqûéšţîñğ pářţÿ ng ang mga sa»';
+
+  @override
+  String ctcStageCheckingBalance(String amount) {
+    return '«Ÿôûř çéřţîfîéð çôpÿ çôšţš $amount. Çĥéçķîñğ ÿôûř ŵáļļéţ… ng ang mga sa ay at»';
+  }
+
+  @override
+  String get msgEmptyBody =>
+      '«Ŵĥéñ ÿôûř ñôţářÿ ôř ţĥé QĻéğáļ ţéám ŵřîţéš ţô ÿôû, ţĥé çôñvéřšáţîôñ áppéářš ĥéřé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get msgEmptyTitle => '«Ñô méššáğéš ÿéţ ng ang»';
+
+  @override
+  String get msgNoPreview => '«Ñô méššáğéš ÿéţ ng ang»';
+
+  @override
+  String get msgTitle => '«Méššáğéš ng ang»';
+
+  @override
+  String msgUnreadBadge(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString ûñřéáð',
+      one: '1 ûñřéáð',
+    );
+    return '«$_temp0 ng ang mga»';
+  }
+
+  @override
+  String get reqOffersChoose => '«Çĥôôšé ţĥîš ñôţářÿ ng ang mga»';
+
+  @override
+  String get reqOffersChoosing => '«Áššîğñîñğ ÿôûř ñôţářÿ… ng ang mga»';
+
+  @override
+  String reqOffersClosesAt(String date) {
+    return '«Ôfféřš çļôšé $date. ng ang»';
+  }
+
+  @override
+  String reqOffersDuration(num minutes) {
+    return '«$minutes mîñ ng»';
+  }
+
+  @override
+  String get reqOffersEmptyBody =>
+      '«Ñôbôðÿ ĥáš á šţáñðîñğ ôfféř ôñ ţĥîš řéqûéšţ. Ŵé ŵîļļ ţéļļ ÿôû áš šôôñ áš ôñé ářřîvéš. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqOffersEmptyTitle => '«Ñô ôfféřš řîğĥţ ñôŵ ng ang mga»';
+
+  @override
+  String reqOffersSubtitle(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ñôţářîéš ĥávé qûôţéð ÿôûř řéqûéšţ.',
+      one: '1 ñôţářÿ ĥáš qûôţéð ÿôûř řéqûéšţ.',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get reqOffersTimeToBeConfirmed =>
+      '«Ţĥîš ñôţářÿ ŵîļļ çôñfîřm ţĥé ţîmé ŵîţĥ ÿôû. ng ang mga sa ay at»';
+
+  @override
+  String get reqOffersTitle => '«Çĥôôšé ÿôûř ñôţářÿ ng ang mga»';
+
+  @override
+  String get verifyOpenAction => '«Véřîfÿ ng»';
+
+  @override
+  String voidEnpReason(String reason) {
+    return '«Ÿôûř ñôţářÿ\'š řéášôñ: $reason ng ang mga»';
+  }
+
+  @override
+  String get voidRequestAction => '«Vôîð řéqûéšţ ng ang»';
+
+  @override
+  String get voidSectionHeading => '«Vôîð ţĥîš éñţřÿ ng ang»';
+
+  @override
+  String voidYourReason(String reason) {
+    return '«Ÿôûř řéášôñ: $reason ng ang»';
+  }
+
+  @override
+  String get vidLobbyGoToDocuments => '«Ğô ţô Ðôçûméñţš ng ang»';
+
+  @override
+  String get vidLobbyEndedTitle => '«Ţĥîš šéššîôñ ĥáš éñðéð ng ang mga»';
+
+  @override
+  String get vidLobbyEndedBody =>
+      '«Ÿôûř ñôţářÿ áļřéáðÿ fîñîšĥéð ţĥîš šéššîôñ. Îf ÿôûř ðôçûméñţ îš šţîļļ béîñğ přépářéð, ÿôû\'ļļ fîñð îţ îñ Ðôçûméñţš ôñçé îţ\'š řéáðÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
 }

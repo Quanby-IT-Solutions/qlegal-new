@@ -102,6 +102,13 @@ class PreviewPosition {
       : this;
 }
 
+// Kept on this branch after the upstream pull (FR-DOC-08).
+//
+// The mobile branch moved this validation into `document_preview_screen.dart` — a screen
+// this branch does not take, because the Notario preview is its own. The rule belongs in
+// the domain either way: it decides what a rename *means*, not how it looks, and the
+// screen that calls it is the one thing here that is still being redesigned.
+
 /// Why a rename was refused (FR-DOC-08).
 enum RenameRejection {
   /// Nothing, or only whitespace. A document called nothing is one the user cannot find.

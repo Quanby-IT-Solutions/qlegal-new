@@ -51,6 +51,11 @@ class HomeRoute extends ConsumerWidget {
           // Saying "Nothing here yet" then is the confident lie `DocumentListController`
           // documents; saying nothing is honest and lets "See all" carry the user through.
           documentsUnknown: list == null || (list.isEmpty && list.isStale),
+          // The other end of the same signal (QA-HOME-1 AC3). `isStale` was being reduced
+          // to `documentsUnknown` alone, which only ever suppresses the empty state — so a
+          // user reading cached rows offline was given no way to tell they were cached.
+          documentsStale: list?.isStale ?? false,
+          documentsRetrievedAt: list?.retrievedAt,
           // The server's verdict (`WN-130`). This inferred verification from onboarding
           // completion, and `_startNotarization` below admits a verified user straight into
           // the wizard — so the inference did not merely mislabel a badge, it opened the

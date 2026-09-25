@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -121,7 +122,11 @@ void main() {
       },
     );
 
-    test('a connection error mid-check falls back to deviceOffline', () async {
+    test('a connection error with no readable cause is a service outage, not the '
+        'user\'s (QA-FND-1 F6)', () async {
+      // Previously this fell back to deviceOffline on the bare DioExceptionType alone.
+      // An unclassified connectionError gets the same treatment as any other
+      // unclassified failure: never blame the device without evidence for it.
       expect(
         await probeWith(
           network: true,
@@ -130,7 +135,7 @@ void main() {
             type: DioExceptionType.connectionError,
           ),
         ).probe(),
-        Reachability.deviceOffline,
+        Reachability.serviceUnavailable,
       );
     });
 
@@ -153,6 +158,178 @@ void main() {
         expect(r, isNot(Reachability.serviceUnavailable));
       },
     );
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────────────
+  // A refused or reset TCP connection is a service outage, not the user's device
+  // (QA-FND-1 F6, Linear PAL-5). The network check has already passed by the time any of
+  // these fire, so every case here means the device is known reachable.
+  // ───────────────────────────────────────────────────────────────────────────────────
+  group('WIR2-T04 — connectionError is classified by what actually failed', () {
+    /// Builds the `DioException` Dio itself raises for a `connectionError`, carrying a
+    /// `SocketException` with the stated errno — matching `io_adapter.dart`'s
+    /// `DioException.connectionError(requestOptions: ..., reason: e.message, error: e)`.
+    DioException connectionErrorFrom(
+      String osMessage,
+      int errorCode, {
+      String socketMessage = 'connection failed',
+    }) => DioException(
+      requestOptions: RequestOptions(),
+      type: DioExceptionType.connectionError,
+      error: SocketException(
+        socketMessage,
+        osError: OSError(osMessage, errorCode),
+      ),
+    );
+
+    test('refused (Darwin 61) is a service outage', () async {
+      expect(
+        await probeWith(
+          network: true,
+          error: connectionErrorFrom('Connection refused', 61),
+        ).probe(),
+        Reachability.serviceUnavailable,
+      );
+    });
+
+    test('refused (Linux/Android 111) is a service outage', () async {
+      expect(
+        await probeWith(
+          network: true,
+          error: connectionErrorFrom('Connection refused', 111),
+        ).probe(),
+        Reachability.serviceUnavailable,
+      );
+    });
+
+    test('reset (Darwin 54) is a service outage', () async {
+      expect(
+        await probeWith(
+          network: true,
+          error: connectionErrorFrom('Connection reset by peer', 54),
+        ).probe(),
+        Reachability.serviceUnavailable,
+      );
+    });
+
+    test('reset (Linux/Android 104) is a service outage', () async {
+      expect(
+        await probeWith(
+          network: true,
+          error: connectionErrorFrom('Connection reset by peer', 104),
+        ).probe(),
+        Reachability.serviceUnavailable,
+      );
+    });
+
+    test('network unreachable (Darwin 51) is the device', () async {
+      expect(
+        await probeWith(
+          network: true,
+          error: connectionErrorFrom('Network is unreachable', 51),
+        ).probe(),
+        Reachability.deviceOffline,
+      );
+    });
+
+    test('network unreachable (Linux/Android 101) is the device', () async {
+      expect(
+        await probeWith(
+          network: true,
+          error: connectionErrorFrom('Network is unreachable', 101),
+        ).probe(),
+        Reachability.deviceOffline,
+      );
+    });
+
+    test('host unreachable (Darwin 65) is the device', () async {
+      expect(
+        await probeWith(
+          network: true,
+          error: connectionErrorFrom('No route to host', 65),
+        ).probe(),
+        Reachability.deviceOffline,
+      );
+    });
+
+    test('host unreachable (Linux/Android 113) is the device', () async {
+      expect(
+        await probeWith(
+          network: true,
+          error: connectionErrorFrom('No route to host', 113),
+        ).probe(),
+        Reachability.deviceOffline,
+      );
+    });
+
+    test('DNS failure (Darwin errno 8) is the device', () async {
+      expect(
+        await probeWith(
+          network: true,
+          error: connectionErrorFrom(
+            'nodename nor servname provided, or not known',
+            8,
+          ),
+        ).probe(),
+        Reachability.deviceOffline,
+      );
+    });
+
+    test(
+      'DNS failure reported by message only (no stable errno) is the device',
+      () async {
+        // Android/Linux getaddrinfo failures do not carry one portable errno, so this
+        // reads the `dart:io` HttpClient's own message shape instead.
+        expect(
+          await probeWith(
+            network: true,
+            error: connectionErrorFrom(
+              'Failed host lookup: \'api.qlegal.local\'',
+              0,
+              socketMessage: 'Failed host lookup: \'api.qlegal.local\'',
+            ),
+          ).probe(),
+          Reachability.deviceOffline,
+        );
+      },
+    );
+
+    test('an unrecognised errno never blames the device', () async {
+      // Neither table above names this code: default to our own fault rather than guess.
+      expect(
+        await probeWith(
+          network: true,
+          error: connectionErrorFrom('Something else entirely', 9999),
+        ).probe(),
+        Reachability.serviceUnavailable,
+      );
+    });
+
+    test('a 503 response is a service outage', () async {
+      // Same family as WIR2-T01's 500/503 case, kept here so every AC3/F6 shape reads
+      // from one group.
+      expect(
+        await probeWith(network: true, status: 503).probe(),
+        Reachability.serviceUnavailable,
+      );
+    });
+
+    test('the timeout ruling: a hung connect/receive is a service outage, not '
+        'the device (unchanged by this fix)', () async {
+      // The probe's own `.timeout()` throws a plain TimeoutException, handled before
+      // DioException is ever reached — already correct, and pinned here so the F6 fix
+      // stays scoped to the connectionError branch it actually changed.
+      expect(
+        await probeWith(
+          network: true,
+          error: DioException.connectionTimeout(
+            timeout: const Duration(seconds: 1),
+            requestOptions: RequestOptions(),
+          ),
+        ).probe(),
+        Reachability.serviceUnavailable,
+      );
+    });
   });
 
   // ───────────────────────────────────────────────────────────────────────────────────

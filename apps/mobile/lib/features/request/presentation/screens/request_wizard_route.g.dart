@@ -232,66 +232,6 @@ final class RequestDocumentTypesFamily extends $Family
   String toString() => r'requestDocumentTypesProvider';
 }
 
-/// The instrument names a document may be labelled with (`WN-174`).
-///
-/// Unkeyed, because the list belongs to the platform rather than to any notary — which is
-/// the whole difference from `requestDocumentTypes` above. Failing to fetch it is not fatal:
-/// the step still offers "something else" and a free-text answer, so a user is never stuck
-/// behind a list that would not load.
-
-@ProviderFor(requestInstrumentTypes)
-const requestInstrumentTypesProvider = RequestInstrumentTypesProvider._();
-
-/// The instrument names a document may be labelled with (`WN-174`).
-///
-/// Unkeyed, because the list belongs to the platform rather than to any notary — which is
-/// the whole difference from `requestDocumentTypes` above. Failing to fetch it is not fatal:
-/// the step still offers "something else" and a free-text answer, so a user is never stuck
-/// behind a list that would not load.
-
-final class RequestInstrumentTypesProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<List<String>>,
-          List<String>,
-          FutureOr<List<String>>
-        >
-    with $FutureModifier<List<String>>, $FutureProvider<List<String>> {
-  /// The instrument names a document may be labelled with (`WN-174`).
-  ///
-  /// Unkeyed, because the list belongs to the platform rather than to any notary — which is
-  /// the whole difference from `requestDocumentTypes` above. Failing to fetch it is not fatal:
-  /// the step still offers "something else" and a free-text answer, so a user is never stuck
-  /// behind a list that would not load.
-  const RequestInstrumentTypesProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'requestInstrumentTypesProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$requestInstrumentTypesHash();
-
-  @$internal
-  @override
-  $FutureProviderElement<List<String>> $createElement(
-    $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<List<String>> create(Ref ref) {
-    return requestInstrumentTypes(ref);
-  }
-}
-
-String _$requestInstrumentTypesHash() =>
-    r'7f8145729d78a2789eaeb4289b479e03de20112b';
-
 /// Submits the wizard, once (WIR-14, FR-REQ-02).
 ///
 /// The key is written to the draft **before** the request is sent, so an app killed
@@ -335,7 +275,7 @@ final class RequestSubmissionControllerProvider
 }
 
 String _$requestSubmissionControllerHash() =>
-    r'3c9be24fe6537e46218e8769631721b520405863';
+    r'c30850c8338ce44c9b32d5a7e408828bcf3ebbe2';
 
 /// Submits the wizard, once (WIR-14, FR-REQ-02).
 ///
@@ -892,4 +832,163 @@ final class ReviewQuoteFamily extends $Family
 
   @override
   String toString() => r'reviewQuoteProvider';
+}
+
+/// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
+///
+/// **A second, read-only fetch — never a POST.** [reviewQuote] reports what the ENP
+/// typed, which is only the notarial line; the platform's Qredits fee, processing and VAT
+/// are not in that response at all. They are on
+/// `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the same read
+/// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
+/// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
+/// effect the moment it is called — merely opening this screen must not do that.
+///
+/// **A not-found is an error here, not "no charge".** The id came from the server's own
+/// quote, so a 404 means the appointment behind it is gone (the orphaned-payment shape,
+/// where an appointment is deleted out from under its quote). Treating that as `null`
+/// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
+/// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
+/// the screen's refusal instead.
+
+@ProviderFor(reviewQuoteCharge)
+const reviewQuoteChargeProvider = ReviewQuoteChargeFamily._();
+
+/// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
+///
+/// **A second, read-only fetch — never a POST.** [reviewQuote] reports what the ENP
+/// typed, which is only the notarial line; the platform's Qredits fee, processing and VAT
+/// are not in that response at all. They are on
+/// `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the same read
+/// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
+/// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
+/// effect the moment it is called — merely opening this screen must not do that.
+///
+/// **A not-found is an error here, not "no charge".** The id came from the server's own
+/// quote, so a 404 means the appointment behind it is gone (the orphaned-payment shape,
+/// where an appointment is deleted out from under its quote). Treating that as `null`
+/// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
+/// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
+/// the screen's refusal instead.
+
+final class ReviewQuoteChargeProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<QuotePayment?>,
+          QuotePayment?,
+          FutureOr<QuotePayment?>
+        >
+    with $FutureModifier<QuotePayment?>, $FutureProvider<QuotePayment?> {
+  /// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
+  ///
+  /// **A second, read-only fetch — never a POST.** [reviewQuote] reports what the ENP
+  /// typed, which is only the notarial line; the platform's Qredits fee, processing and VAT
+  /// are not in that response at all. They are on
+  /// `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the same read
+  /// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
+  /// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
+  /// effect the moment it is called — merely opening this screen must not do that.
+  ///
+  /// **A not-found is an error here, not "no charge".** The id came from the server's own
+  /// quote, so a 404 means the appointment behind it is gone (the orphaned-payment shape,
+  /// where an appointment is deleted out from under its quote). Treating that as `null`
+  /// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
+  /// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
+  /// the screen's refusal instead.
+  const ReviewQuoteChargeProvider._({
+    required ReviewQuoteChargeFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: null,
+         name: r'reviewQuoteChargeProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$reviewQuoteChargeHash();
+
+  @override
+  String toString() {
+    return r'reviewQuoteChargeProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<QuotePayment?> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<QuotePayment?> create(Ref ref) {
+    final argument = this.argument as String;
+    return reviewQuoteCharge(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is ReviewQuoteChargeProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$reviewQuoteChargeHash() => r'a4774370fc0ff735ab38bf916a92dbcc12cbae22';
+
+/// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
+///
+/// **A second, read-only fetch — never a POST.** [reviewQuote] reports what the ENP
+/// typed, which is only the notarial line; the platform's Qredits fee, processing and VAT
+/// are not in that response at all. They are on
+/// `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the same read
+/// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
+/// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
+/// effect the moment it is called — merely opening this screen must not do that.
+///
+/// **A not-found is an error here, not "no charge".** The id came from the server's own
+/// quote, so a 404 means the appointment behind it is gone (the orphaned-payment shape,
+/// where an appointment is deleted out from under its quote). Treating that as `null`
+/// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
+/// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
+/// the screen's refusal instead.
+
+final class ReviewQuoteChargeFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<QuotePayment?>, String> {
+  const ReviewQuoteChargeFamily._()
+    : super(
+        retry: null,
+        name: r'reviewQuoteChargeProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// The real charge behind a pooled request's quote (PAL-16, `QA-PAY-1`).
+  ///
+  /// **A second, read-only fetch — never a POST.** [reviewQuote] reports what the ENP
+  /// typed, which is only the notarial line; the platform's Qredits fee, processing and VAT
+  /// are not in that response at all. They are on
+  /// `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the same read
+  /// [HttpRequestClient.quotePaymentStatus] already makes for the in-app checkout flow.
+  /// Deliberately not `startQuotePayment`, which also *creates* a checkout as a side
+  /// effect the moment it is called — merely opening this screen must not do that.
+  ///
+  /// **A not-found is an error here, not "no charge".** The id came from the server's own
+  /// quote, so a 404 means the appointment behind it is gone (the orphaned-payment shape,
+  /// where an appointment is deleted out from under its quote). Treating that as `null`
+  /// would leave the unmerged quote on screen, and with it the ENP's notarial fee on the
+  /// Pay button: the exact defect this fetch exists to remove. So every failure surfaces as
+  /// the screen's refusal instead.
+
+  ReviewQuoteChargeProvider call(String quoteAppointmentId) =>
+      ReviewQuoteChargeProvider._(argument: quoteAppointmentId, from: this);
+
+  @override
+  String toString() => r'reviewQuoteChargeProvider';
 }
