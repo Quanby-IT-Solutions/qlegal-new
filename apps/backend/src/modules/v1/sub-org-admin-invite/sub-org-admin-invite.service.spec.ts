@@ -129,4 +129,50 @@ describe("SubOrgAdminInviteService", () => {
 		expect(updateWhere).toHaveBeenCalled()
 		expect(dbMock.transaction).not.toHaveBeenCalled()
 	})
+
+	it("completes signup for a provisioned sub-org admin without credentials", async () => {
+		mockSelectSequence([
+			[{ id: "admin-user-1", platformRole: "sub_org_admin", deletedAt: null }],
+			[{ id: "firm-org-1" }],
+			[{ id: "invite-1", acceptedAt: null }],
+			[],
+		])
+		const inserted: Record<string, unknown>[] = []
+		const tx = {
+			insert: jest.fn().mockReturnValue({
+				values: jest.fn((vals: Record<string, unknown>) => {
+					inserted.push(vals)
+					return Promise.resolve(undefined)
+				}),
+			}),
+			update: jest.fn().mockReturnValue({
+				set: jest.fn().mockReturnValue({
+					where: jest.fn().mockResolvedValue(undefined),
+				}),
+			}),
+		}
+		dbMock.transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx))
+
+		const result = await service.completeSignup({
+			email: "maria@firm.ph",
+			password: "password1",
+			name: "Maria Santos",
+		})
+
+		expect(result.ok).toBe(true)
+		expect(inserted[0]).toMatchObject({
+			accountId: "admin-user-1",
+			providerId: "credential",
+			userId: "admin-user-1",
+			password: "hashed-password",
+		})
+		expect(tx.update).toHaveBeenCalled()
+	})
+
+	it("rejects completeSignup when the email is not a pending sub-org admin", async () => {
+		mockSelectSequence([[]])
+		await expect(
+			service.completeSignup({ email: "other@example.com", password: "password1" })
+		).rejects.toBeInstanceOf(NotFoundException)
+	})
 })
