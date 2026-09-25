@@ -145,14 +145,8 @@ class VerifyEmailContent extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      // Sentence case, not the letter-spaced eyebrow (`NPH-OB-1` AC8).
-                      Text(
-                        l10n.onbVerifyEyebrow,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
+                      // No eyebrow (`NPH-OB-1` AC8): "Verify your account" over "Verify
+                      // your email." said the same thing twice.
                       Text(
                         key: const Key('verify-email-title'),
                         l10n.onbVerifyHeadline,

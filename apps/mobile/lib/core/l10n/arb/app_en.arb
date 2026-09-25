@@ -1235,10 +1235,6 @@
     }
   },
 
-  "onbVerifyEyebrow": "Verify your account",
-  "@onbVerifyEyebrow": {
-    "description": "Annex A screen 6 — the phase line above the headline. Stored in sentence case and rendered in capitals by the screen."
-  },
 
   "onbVerifyHeadline": "Verify your email.",
   "@onbVerifyHeadline": {

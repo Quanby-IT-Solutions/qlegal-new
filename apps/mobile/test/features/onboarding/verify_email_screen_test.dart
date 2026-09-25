@@ -103,8 +103,9 @@ void main() {
           await tester.pumpWidget(screen());
           await tester.pump();
 
-          // Sentence case, not the letter-spaced eyebrow (`NPH-OB-1` AC8).
-          expect(find.text('Verify your account'), findsOneWidget);
+          // No eyebrow (`NPH-OB-1` AC8): it repeated the headline.
+          expect(find.text('Verify your account'), findsNothing);
+          expect(find.text('VERIFY YOUR ACCOUNT'), findsNothing);
           expect(find.text('Verify your email.'), findsOneWidget);
           expect(find.text('juan@example.ph'), findsOneWidget);
           expect(find.text("Didn't receive the email?"), findsOneWidget);

@@ -789,9 +789,6 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get onbVerifyEyebrow => 'Verify your account';
-
-  @override
   String get onbVerifyHeadline => 'Verify your email.';
 
   @override
@@ -5606,9 +5603,6 @@ class AppL10nEnXa extends AppL10nEn {
   String onbVerifyResendIn(int seconds) {
     return '«Řéšéñð émáîļ îñ $secondsš ng ang»';
   }
-
-  @override
-  String get onbVerifyEyebrow => '«Véřîfÿ ÿôûř áççôûñţ ng ang mga»';
 
   @override
   String get onbVerifyHeadline => '«Véřîfÿ ÿôûř émáîļ. ng ang mga»';

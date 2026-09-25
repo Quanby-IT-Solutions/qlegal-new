@@ -1476,12 +1476,6 @@ abstract class AppL10n {
   /// **'Resend email in {seconds}s'**
   String onbVerifyResendIn(int seconds);
 
-  /// Annex A screen 6 — the phase line above the headline. Stored in sentence case and rendered in capitals by the screen.
-  ///
-  /// In en, this message translates to:
-  /// **'Verify your account'**
-  String get onbVerifyEyebrow;
-
   /// Annex A screen 6 — the headline.
   ///
   /// In en, this message translates to:
