@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- NPH-OB-8: the app's page colour (AppPalette.warmGray), so the native launch
+         screen and the Flutter launch orbit share a background and the hand-over does not
+         flash. Separate from ic_launcher_background, which is the launcher icon's. -->
+    <color name="launch_page">#F5F7FA</color>
+</resources>

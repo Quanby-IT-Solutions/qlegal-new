@@ -16,24 +16,23 @@
                     <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <!-- The coastal lower half with the "From Siargao. Notarized."
-                                 script baked into the supplied composite. Pinned to the
-                                 bottom edge; aspectFill keeps the horizon level while the
-                                 white-to-transparent top melts into the page. -->
-                            <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleAspectFill" image="LaunchIsland" translatesAutoresizingMaskIntoConstraints="NO" id="isl-nd-Im1">
-                            </imageView>
+                            <!-- NPH-OB-8: the stacked lockup alone, centred on the whole
+                                 screen at 35.2% of its width on the app's page colour. This
+                                 is the first frame of the Flutter launch orbit
+                                 (LaunchOrbitGate.lockupShareOfWidth), so the hand-over does
+                                 not move. Centred rather than pinned to the top layout guide,
+                                 which iOS resolves differently during the launch animation
+                                 and which put the mark under the Dynamic Island. The island
+                                 photo is gone with the "From Siargao" copy it carried. -->
                             <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleAspectFit" image="LaunchImage" translatesAutoresizingMaskIntoConstraints="NO" id="YRO-k0-Ey4">
                             </imageView>
                         </subviews>
-                        <color key="backgroundColor" red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <color key="backgroundColor" red="0.96078431372549" green="0.96862745098039" blue="0.98039215686275" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
-                            <constraint firstItem="isl-nd-Im1" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="isl-c1-lea"/>
-                            <constraint firstItem="isl-nd-Im1" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="isl-c2-tra"/>
-                            <constraint firstItem="isl-nd-Im1" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" id="isl-c3-bot"/>
-                            <constraint firstItem="isl-nd-Im1" firstAttribute="height" secondItem="Ze5-6b-2t3" secondAttribute="height" multiplier="0.5" id="isl-c4-hgt"/>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="1a2-6s-vTC"/>
-                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="top" secondItem="Ydg-fD-yQy" secondAttribute="bottom" constant="96" id="4X2-HB-R7a"/>
-                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="width" secondItem="Ze5-6b-2t3" secondAttribute="width" multiplier="0.4" id="log-c5-wid"/>
+                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="log-c6-cty"/>
+                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="width" secondItem="Ze5-6b-2t3" secondAttribute="width" multiplier="0.352" id="log-c5-wid"/>
+                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="height" secondItem="YRO-k0-Ey4" secondAttribute="width" id="log-c7-sqr"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -43,7 +42,6 @@
         </scene>
     </scenes>
     <resources>
-        <image name="LaunchImage" width="120" height="120"/>
-        <image name="LaunchIsland" width="500" height="400"/>
+        <image name="LaunchImage" width="140" height="140"/>
     </resources>
 </document>
