@@ -3,6 +3,7 @@ import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/delivery/domain/certified_copy.dart';
 import 'package:mobile/features/delivery/presentation/screens/certified_copy_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
+import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/documents/data/document_file_reader.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:path_provider/path_provider.dart';
@@ -351,6 +352,36 @@ class DocumentListRoute extends ConsumerWidget {
   /// a viewer's password prompt with no way to satisfy it. It is put on the clipboard by
   /// [_fetchDocumentFile], before the sheet opens, so the prompt can simply be pasted into
   /// — and returned so the screen can keep showing it for the next time.
+  /// Fetches the file and reads it **in the app** (`WN-265`).
+  ///
+  /// The same bytes and the same app-private folder as [_openDocumentFile] and
+  /// [_downloadDocumentFile]; the difference is that nothing is handed to another app, so
+  /// the instrument stays under the `document_preview` screenshot protection this surface
+  /// already claims.
+  static Future<String?> _viewDocumentFile(
+    BuildContext context,
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final _FetchedDocument fetched = await _fetchDocumentFile(ref, document);
+    if (!context.mounted) return fetched.password;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => NotarizedPdfViewerScreen(
+          path: fetched.file.path,
+          title: document.title,
+          // **The same password the fetch already resolved** (`WN-262`). It was read from
+          // the roster, put on the clipboard for the system sheet's prompt, and returned
+          // to the caller — and then not given to the one viewer that renders the file
+          // itself, which is why every notarized instrument reported itself unreadable.
+          password: fetched.password,
+          onBack: () => Navigator.of(context).pop(),
+        ),
+      ),
+    );
+    return fetched.password;
+  }
+
   static Future<String?> _openDocumentFile(
     WidgetRef ref,
     DocumentSummary document,
@@ -383,6 +414,24 @@ class DocumentListRoute extends ConsumerWidget {
     WidgetRef ref,
     DocumentSummary document,
   ) async {
+    // **A quicksign project is asked for directly.** Its row id *is* the project id, and
+    // the notarized route resolves the sealed PDF from the vault itself — including the
+    // `425` wait while DocOnChain is still publishing it. Routing it through the
+    // appointment reader below would look up an appointment that does not exist.
+    if (document.kind == DocumentRowKind.quicksign) {
+      final List<int> sealed = await ref
+          .read(notarizedDocumentDownloaderProvider)
+          .sealedBytes(document.id);
+      final File file = await _writeDocumentFile(
+        '${document.id}-notarized',
+        sealed,
+      );
+      // No password here: the roster that carries one is an appointment's, and a quicksign
+      // project has no such row. Claiming otherwise would put an empty string on the
+      // clipboard and send the user to a prompt with nothing to type.
+      return _FetchedDocument(file: file, password: null);
+    }
+
     final AppointmentSigning read = await ref
         .read(ienSigningReaderProvider)
         .read(document.id);
@@ -415,17 +464,12 @@ class DocumentListRoute extends ConsumerWidget {
               .notarizedPdf(meetingId: document.id, documentId: fileId)
         : await DocumentFileReader(ref.read(dioProvider)).bytes(fileId);
 
-    // App-private, never the shared Documents folder: a notarised instrument readable by
-    // every app on the device is the rule `HttpNotarizedDocumentDownloader` keeps.
-    final Directory root = await getApplicationDocumentsDirectory();
-    final Directory folder = Directory('${root.path}/documents');
-    if (!folder.existsSync()) folder.createSync(recursive: true);
-    // Distinct names: a sealed copy arriving after an unsealed view must not be hidden
-    // behind a cached file of the same name.
-    final File file = File(
-      '${folder.path}/$fileId${sealed ? '-notarized' : ''}.pdf',
+    final File file = await _writeDocumentFile(
+      // Distinct names: a sealed copy arriving after an unsealed view must not be hidden
+      // behind a cached file of the same name.
+      '$fileId${sealed ? '-notarized' : ''}',
+      bytes,
     );
-    await file.writeAsBytes(bytes, flush: true);
 
     // Only a sealed document has a password, and only the sealed fetch proves we hold it.
     final String? password = sealed && roster.isPasswordProtected
@@ -437,6 +481,19 @@ class DocumentListRoute extends ConsumerWidget {
     }
 
     return _FetchedDocument(file: file, password: password);
+  }
+
+  /// Writes document bytes where only this app can read them.
+  ///
+  /// App-private, never the shared Documents folder: a notarised instrument readable by
+  /// every app on the device is the rule `HttpNotarizedDocumentDownloader` keeps.
+  static Future<File> _writeDocumentFile(String name, List<int> bytes) async {
+    final Directory root = await getApplicationDocumentsDirectory();
+    final Directory folder = Directory('${root.path}/documents');
+    if (!folder.existsSync()) folder.createSync(recursive: true);
+    final File file = File('${folder.path}/$name.pdf');
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
   }
 
   static void _ignore(DocumentSummary _) {}
@@ -506,14 +563,31 @@ class DocumentListRoute extends ConsumerWidget {
                     documentTitle: document.title,
                   );
 
-            // **The rule web's Signed row applies** — granted, settled, and not voided.
-            // Scoped to documents the signed list actually returns, which are the
-            // notarized ones: a document still being prepared has no certified copy to
-            // grant, and gating its original upload behind one would withhold a file the
-            // certified-copy lifecycle has nothing to say about.
-            final bool locked = signed != null && !signed.allowsCtcAccess;
+            // **Voided, and nothing else** (`WN-264`).
+            //
+            // This read `!signed.allowsCtcAccess`, under a comment claiming it was the rule
+            // web's Signed row applies. It is not. Web gates View and Download on
+            // `!isVoided` alone — the certified-true-copy lifecycle governs a *separate*
+            // certified artefact, not the client's access to their own sealed PDF — and the
+            // server agrees: the only gate on the notarized stream is
+            // `assertMeetingNotarizedPdfViewAllowed`, which asks whether the **session fee**
+            // is settled and says nothing about certified copies.
+            //
+            // So a client who had simply never asked for a certified true copy was told
+            // "you can open and download this once your notary grants your certified true
+            // copy" — an instruction to request something they do not need, for a document
+            // that was already theirs to read.
+            final bool locked = signed?.isVoided ?? false;
+            // **A quicksign row is a notarized document, and its id is the project's**
+            // (`WN-263`). `WN-241` excluded it because the three lists' ids are not
+            // interchangeable and only an appointment's file was reachable — but
+            // `/quicksign/{projectId}/notarized-pdf` takes exactly this id, so the only
+            // thing still stopping it was the gate. A review request is genuinely
+            // different: it is pre-notarisation, and there is no sealed PDF to fetch yet.
             final bool hasFile =
-                !locked && document.kind == DocumentRowKind.appointment;
+                !locked &&
+                (document.kind == DocumentRowKind.appointment ||
+                    document.kind == DocumentRowKind.quicksign);
 
             // **The password, read rather than stumbled upon** (`WN-251`). It used to
             // arrive only as a by-product of pressing Open, so a client looking at their
@@ -555,11 +629,14 @@ class DocumentListRoute extends ConsumerWidget {
               // (`WN-241`). A notarized document awaiting its certified true copy is
               // reachable and still withheld, which `fileLockedReason` explains rather
               // than leaving the "we can't show this yet" panel to imply a fault.
+              onView: hasFile
+                  ? () => _viewDocumentFile(context, ref, document)
+                  : null,
               onOpen: hasFile ? () => _openDocumentFile(ref, document) : null,
               onDownload: hasFile
                   ? () => _downloadDocumentFile(ref, document)
                   : null,
-              fileLockedReason: locked ? context.l10n.ctcAccessLocked : null,
+              fileLockedReason: locked ? context.l10n.docFileVoided : null,
               documentPassword: documentPassword,
               onCopyPassword: (String password) =>
                   ref.read(clipboardWriterProvider).copy(password),

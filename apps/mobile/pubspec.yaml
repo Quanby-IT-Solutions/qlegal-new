@@ -87,13 +87,6 @@ dependencies:
   # than an honest disconnected state.
   socket_io_client: ^3.1.6
   share_plus: ^13.3.0
-  # DEL-1 / `WN-262` — renders the sealed PDF **inside** the app.
-  #
-  # Not `open_filex`: handing the file to the device's PDF viewer takes a notarial
-  # instrument out of the app, and with it every protection SEC-06 claims over it. The
-  # notarized copy is a `document_preview` surface in the screenshot matrix, and that is
-  # only true while we are the ones drawing it.
-  pdfx: ^2.9.1
   lottie: ^3.5.1
   # WIR-26 — native Google sign-in (`WN-090`). Not a convenience: the backend refuses a
   # guest without a linked Google account before they may join a notarial session
@@ -126,6 +119,19 @@ dependencies:
   # A fallback, not the flow — and it is the one this product's user is least able to
   # do accurately. MLKit on Android, AVFoundation on iOS; no network of its own.
   mobile_scanner: ^7.0.1
+  # DEL-1 / `WN-262` — renders the sealed PDF **inside** the app.
+  #
+  # Not `open_filex`: handing the file to the device's PDF viewer takes a notarial
+  # instrument out of the app, and with it every protection SEC-06 claims over it. The
+  # notarized copy is a `document_preview` surface in the screenshot matrix, and that is
+  # only true while we are the ones drawing it.
+  #
+  # **`pdfrx`, not `pdfx`, and the difference is the password.** The sealed instrument is
+  # AES-256 encrypted with a real user password (`/V 5 /R 6`). `pdfx` accepts a password
+  # and forwards it on web only — on Android it borrows the platform's PDF stack and drops
+  # it, so every notarized document reported itself unreadable. `pdfrx` bundles its own
+  # PDFium and passes the password to `FPDF_LoadDocument` on every platform.
+  pdfrx: ^2.4.8
 
 dev_dependencies:
   flutter_test:

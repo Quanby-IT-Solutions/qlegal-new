@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:pdfx/pdfx.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -25,6 +25,7 @@ class NotarizedPdfViewerScreen extends StatefulWidget {
     required this.path,
     required this.title,
     required this.onBack,
+    this.password,
   });
 
   /// The app-private file written by the downloader.
@@ -34,26 +35,30 @@ class NotarizedPdfViewerScreen extends StatefulWidget {
   /// a user with several notarized instruments no way to tell which one they opened.
   final String title;
 
+  /// The sealed PDF's password, where the roster says it has one (`WN-262`).
+  ///
+  /// **Not optional in practice, and the reason this screen needed a second engine.** The
+  /// notarized instrument is AES-256 encrypted with a real user password — `/V 5 /R 6` in
+  /// its trailer — so a renderer handed only a path gets "incorrect password" and the
+  /// screen can only report that the copy would not open. That is what it did: `pdfx`
+  /// forwards a password on web and drops it on Android, where it borrows the platform's
+  /// own PDF stack. `pdfrx` carries its own PDFium and takes one everywhere.
+  ///
+  /// Null for a document the roster reports as unprotected; the viewer then tries the
+  /// empty password first, which is what `firstAttemptByEmptyPassword` already does.
+  final String? password;
+
   final VoidCallback onBack;
 
   @override
-  State<NotarizedPdfViewerScreen> createState() => _NotarizedPdfViewerScreenState();
+  State<NotarizedPdfViewerScreen> createState() =>
+      _NotarizedPdfViewerScreenState();
 }
 
 class _NotarizedPdfViewerScreenState extends State<NotarizedPdfViewerScreen> {
-  late final PdfControllerPinch _controller = PdfControllerPinch(
-    document: PdfDocument.openFile(widget.path),
-  );
-
   /// Set when the renderer rejects the file. Nothing else sets it: a failed *fetch* never
   /// reaches this screen.
   bool _unreadable = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -82,11 +87,17 @@ class _NotarizedPdfViewerScreenState extends State<NotarizedPdfViewerScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        QBackControl(label: l10n.commonBack, onPressed: widget.onBack),
+                        QBackControl(
+                          label: l10n.commonBack,
+                          onPressed: widget.onBack,
+                        ),
                         const SizedBox(height: AppSpacing.xs),
                         Semantics(
                           header: true,
-                          child: Text(widget.title, style: theme.textTheme.titleLarge),
+                          child: Text(
+                            widget.title,
+                            style: theme.textTheme.titleLarge,
+                          ),
                         ),
                       ],
                     ),
@@ -103,14 +114,33 @@ class _NotarizedPdfViewerScreenState extends State<NotarizedPdfViewerScreen> {
                             ),
                           ),
                         )
-                      : PdfViewPinch(
+                      : PdfViewer.file(
+                          widget.path,
                           key: const Key('notarized-pdf-canvas'),
-                          controller: _controller,
-                          onDocumentError: (Object _) {
+                          // Asked for only after the empty password is tried, so an
+                          // unprotected copy never needs one supplied.
+                          passwordProvider: () => widget.password,
+                          params: PdfViewerParams(
                             // Reported, never swallowed: a blank grey rectangle is the one
-                            // outcome a user cannot act on.
-                            if (mounted) setState(() => _unreadable = true);
-                          },
+                            // outcome a user cannot act on. Deferred a frame because the
+                            // builder runs during layout.
+                            errorBannerBuilder:
+                                (
+                                  BuildContext context,
+                                  Object error,
+                                  StackTrace? stackTrace,
+                                  PdfDocumentRef documentRef,
+                                ) {
+                                  WidgetsBinding.instance.addPostFrameCallback((
+                                    _,
+                                  ) {
+                                    if (mounted) {
+                                      setState(() => _unreadable = true);
+                                    }
+                                  });
+                                  return const SizedBox.shrink();
+                                },
+                          ),
                         ),
                 ),
               ],
