@@ -24,69 +24,61 @@ void main() {
     );
   });
 
-  testWidgets(
-    'notification first viewport contains every intersecting action',
-    (WidgetTester tester) async {
-      await SnapshotHarness.verify(
-        tester,
-        name: 'task-6/notification-action-boundary',
-        builder: (_) => buildNotifications(),
-        scales: const <double>[1],
-        chrome: PumpChrome.page,
-        surfaceSize: referenceViewport,
-        capture: false,
-        capturePadding: EdgeInsets.zero,
-        checkGuardRail: false,
-        checkAccessibility: false,
-      );
+  testWidgets('notification first viewport contains every intersecting action', (
+    WidgetTester tester,
+  ) async {
+    await SnapshotHarness.verify(
+      tester,
+      name: 'task-6/notification-action-boundary',
+      builder: (_) => buildNotifications(),
+      scales: const <double>[1],
+      chrome: PumpChrome.page,
+      surfaceSize: referenceViewport,
+      capture: false,
+      capturePadding: EdgeInsets.zero,
+      checkGuardRail: false,
+      checkAccessibility: false,
+    );
 
-      expectInsideViewport(
-        tester.getRect(find.byType(QBackControl)),
-        referenceViewport,
-        reason: 'back control',
-      );
+    expectInsideViewport(
+      tester.getRect(find.byType(QBackControl)),
+      referenceViewport,
+      reason: 'back control',
+    );
 
-      final Finder categoryGroup = find.byKey(
-        const Key('notification-category-group'),
-      );
-      final Finder quietHours = find.byKey(
-        const Key('notification-quiet-hours-group'),
-      );
-      final Finder override = find.byKey(
-        const Key('notification-quiet-hours-override-group'),
-      );
-      for (final (Finder finder, String reason) in <(Finder, String)>[
-        (categoryGroup, 'category group'),
-        (quietHours, 'quiet hours'),
-      ]) {
-        expectInsideViewport(
-          tester.getRect(finder),
-          referenceViewport,
-          reason: reason,
-        );
-      }
-      final Rect overrideRect = tester.getRect(override);
-      if (overrideRect.top < referenceViewport.height) {
-        expectInsideViewport(
-          overrideRect,
-          referenceViewport,
-          reason: 'intersecting override action',
-        );
-      }
-      final Finder cue = find.byKey(
-        const Key('notification-override-continuation'),
-      );
+    final Finder categoryGroup = find.byKey(
+      const Key('notification-category-group'),
+    );
+    final Finder quietHours = find.byKey(
+      const Key('notification-quiet-hours-group'),
+    );
+    final Finder override = find.byKey(
+      const Key('notification-quiet-hours-override-group'),
+    );
+    for (final (Finder finder, String reason) in <(Finder, String)>[
+      (categoryGroup, 'category group'),
+      (quietHours, 'quiet hours'),
+    ]) {
       expectInsideViewport(
-        tester.getRect(cue),
+        tester.getRect(finder),
         referenceViewport,
-        reason: 'localized continuation cue',
+        reason: reason,
       );
-      expect(
-        find.descendant(of: cue, matching: find.byType(InkWell)),
-        findsNothing,
+    }
+    final Rect overrideRect = tester.getRect(override);
+    if (overrideRect.top < referenceViewport.height) {
+      expectInsideViewport(
+        overrideRect,
+        referenceViewport,
+        reason: 'intersecting override action',
       );
-    },
-  );
+    }
+    // NPH-UI-4: the "Continue" cue above the override is gone; it read like a button.
+    expect(
+      find.byKey(const Key('notification-override-continuation')),
+      findsNothing,
+    );
+  });
 
   testWidgets('notification sections keep compact natural flow', (
     WidgetTester tester,
@@ -102,16 +94,12 @@ void main() {
     final Rect quietHours = tester.getRect(
       find.byKey(const Key('notification-quiet-hours-group')),
     );
-    final Rect overrideCue = tester.getRect(
-      find.byKey(const Key('notification-override-continuation')),
-    );
     final Rect override = tester.getRect(
       find.byKey(const Key('notification-quiet-hours-override-group')),
     );
     expect(firstCue.top - categoryGroup.bottom, lessThanOrEqualTo(16));
     expect(quietHours.top - firstCue.bottom, lessThanOrEqualTo(96));
-    expect(overrideCue.top - quietHours.bottom, lessThanOrEqualTo(16));
-    expect(override.top - overrideCue.bottom, lessThanOrEqualTo(96));
+    expect(override.top - quietHours.bottom, lessThanOrEqualTo(24));
   });
 
   testWidgets(

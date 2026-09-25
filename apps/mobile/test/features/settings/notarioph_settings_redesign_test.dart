@@ -110,20 +110,16 @@ void main() {
         checkAccessibility: false,
       );
 
-      expect(find.byType(QContinuationCue), findsOneWidget);
+      // NPH-UI-4: no "Continue" cue between the groups; it read like a button.
+      expect(find.byType(QContinuationCue), findsNothing);
       final Rect feedback = tester.getRect(
         find.byKey(const Key('settings-group-feedback')),
-      );
-      final Rect cue = tester.getRect(
-        find.byKey(const Key('settings-main-continuation')),
       );
       final Rect notifications = tester.getRect(
         find.byKey(const Key('settings-group-feedback-notifications')),
       );
-      expect(feedback.bottom, lessThanOrEqualTo(cue.top));
-      expect(cue.bottom, lessThanOrEqualTo(notifications.top));
-      expect(cue.top - feedback.bottom, lessThanOrEqualTo(16));
-      expect(notifications.top - cue.bottom, lessThanOrEqualTo(16));
+      expect(feedback.bottom, lessThan(notifications.top));
+      expect(notifications.top - feedback.bottom, lessThanOrEqualTo(24));
       for (final String row in <String>['haptics', 'sounds', 'notifications']) {
         expectInsideViewport(
           tester.getRect(find.byKey(Key('settings-row-$row'))),

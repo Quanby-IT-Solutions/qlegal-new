@@ -133,12 +133,9 @@ class NotificationPreferencesScreen extends StatelessWidget {
                     ),
                   ),
                   if (quiet != null) ...<Widget>[
-                    const SizedBox(height: AppSpacing.xs),
-                    QContinuationCue(
-                      key: const Key('notification-override-continuation'),
-                      label: l10n.commonContinue,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
+                    // No "Continue" cue above the override (`NPH-UI-4`): it read like a
+                    // button and did nothing when tapped.
+                    const SizedBox(height: AppSpacing.md),
                     QCard(
                       key: const Key('notification-quiet-hours-override-group'),
                       padding: EdgeInsets.zero,

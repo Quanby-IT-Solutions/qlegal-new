@@ -7,7 +7,6 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/settings/presentation/widgets/compact_text_size_control.dart';
 import 'package:mobile/features/settings/presentation/widgets/settings_group.dart';
 import 'package:mobile/features/settings/presentation/widgets/settings_profile_summary.dart';
-import 'package:mobile/shared/widgets/q_continuation_cue.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Settings (SET-1, FR-SET-01..06).
@@ -172,12 +171,9 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  QContinuationCue(
-                    key: const Key('settings-main-continuation'),
-                    label: l10n.commonContinue,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
+                  // No "Continue" cue between these groups (`NPH-UI-4`): it read like a
+                  // button and did nothing when tapped. The gap alone separates them.
+                  const SizedBox(height: AppSpacing.md),
                   SettingsGroup(
                     key: const Key('settings-group-feedback-notifications'),
                     children: <Widget>[
@@ -192,7 +188,8 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.md),
 
-                  SettingsSectionHeading(l10n.setSectionPrivacy),
+                  // No section heading here (`NPH-UI-4`): the section's only row carries
+                  // the same words, so the heading said "Privacy and my data" twice.
                   SettingsGroup(
                     key: const Key('settings-group-privacy'),
                     children: <Widget>[

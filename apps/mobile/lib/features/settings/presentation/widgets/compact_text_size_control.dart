@@ -121,8 +121,10 @@ class _TextSizeIcon extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.xs),
+        // The magnifier, the usual sign for "make it bigger"; Appearance keeps the gear
+        // (`NPH-UI-4`: both rows showed the same icon).
         child: QIcon(
-          QIcons.settings,
+          QIcons.search,
           size: AppSizing.iconMd,
           color: theme.colorScheme.primary,
         ),
