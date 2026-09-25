@@ -1,4 +1,7 @@
 import {
+	BillerooPurchaseRequestBodySchema,
+	BillerooPurchaseRequestResponseSchema,
+	BillerooCompanyUpsertRequestSchema,
 	BillerooVoucherGenerateWebhookSchema,
 	BillerooVoucherRedeemWebhookSchema,
 } from "@repo/contracts"
@@ -37,5 +40,51 @@ describe("Billeroo voucher webhook schemas", () => {
 				companyCode: "090",
 			})
 		).toThrow()
+	})
+})
+
+describe("Billeroo outbound schemas", () => {
+	it("parses company upsert body", () => {
+		const parsed = BillerooCompanyUpsertRequestSchema.parse({
+			data: [{ code: "100", email: "a@b.com", name: "Test", status: 1 }],
+		})
+		expect(parsed.data[0]?.code).toBe("100")
+	})
+
+	it("maps amount 500 → voucherCount 10 at fee 50", () => {
+		const amountPhp = 500
+		const voucherFee = 50
+		const voucherCount = amountPhp / voucherFee
+		const body = BillerooPurchaseRequestBodySchema.parse({
+			companyCode: "100",
+			companyName: "Testbuff",
+			contact: "09999999999",
+			email: "sample@example.com",
+			firstName: "test",
+			lastName: "test",
+			reference: "payment-intent-id",
+			totalAmount: amountPhp,
+			voucherCount,
+			voucherFee,
+		})
+		expect(body.voucherCount).toBe(10)
+		expect(body.totalAmount).toBe(body.voucherCount * body.voucherFee)
+	})
+
+	it("parses purchase-request response invoice reference", () => {
+		const parsed = BillerooPurchaseRequestResponseSchema.parse({
+			timestamp: "2026-01-06 09:48:22 +0000",
+			status: 201,
+			message: "Created",
+			path: "/voucher/purchase-request",
+			data: {
+				code: "OK.06.00.011",
+				message: "Invoice generated successfully.",
+				timestamp: "2026-01-06 09:48:22.650",
+				reference: "INV-000658",
+				merchantReference: "test2342345435wd12341",
+			},
+		})
+		expect(parsed.data.reference).toBe("INV-000658")
 	})
 })
