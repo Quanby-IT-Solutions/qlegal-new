@@ -668,11 +668,22 @@ export {
 } from "./modules/v1/enterprise-applications/enterprise-applications.schema.js"
 export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
 export type {
+	BillerooCompanyUpsertItem,
+	BillerooCompanyUpsertRequest,
+	BillerooPurchaseRequestBody,
+	BillerooPurchaseRequestResponse,
+	BillerooPurchaseRequestResponseData,
 	BillerooVoucherGenerateWebhook,
 	BillerooVoucherRedeemWebhook,
 	BillerooVoucherWebhookAck,
 } from "./modules/v1/vouchers/vouchers.schema.js"
 export {
+	BillerooCompanyUpsertItemSchema,
+	BillerooCompanyUpsertRequestSchema,
+	BillerooCompanyUpsertResponseSchema,
+	BillerooPurchaseRequestBodySchema,
+	BillerooPurchaseRequestResponseDataSchema,
+	BillerooPurchaseRequestResponseSchema,
 	BillerooVoucherGenerateWebhookSchema,
 	BillerooVoucherRedeemWebhookSchema,
 	BillerooVoucherWebhookAckSchema,
