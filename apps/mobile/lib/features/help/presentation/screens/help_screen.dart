@@ -215,7 +215,10 @@ class HelpScreen extends StatelessWidget {
                         key: const Key('help-refresher-action'),
                         title: l10n.helpRefresher,
                         semanticLabel: l10n.helpRefresher,
-                        leadingIcon: const QIcon(QIcons.information),
+                        // Outlined, like every other row here (`NPH-UI-5`). The information
+                        // glyph is a filled disc and stood out as the one heavy icon on the
+                        // page; this is the same mark "What happens next" uses for the journey.
+                        leadingIcon: const QIcon(QIcons.trackStatus),
                         onTap: onRefresher,
                       ),
                     ],
