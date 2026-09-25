@@ -80,6 +80,18 @@ void main() {
       expect(find.byType(QBrandLockup), findsOneWidget);
     });
 
+    testWidgets('and the header names this brand to a screen reader', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await tester.pumpWidget(app(documents(onOpenProfile: () {})));
+      await tester.pump();
+
+      expect(find.bySemanticsLabel('NotarioPH'), findsOneWidget);
+      expect(find.bySemanticsLabel('Quanby Legal'), findsNothing);
+      semantics.dispose();
+    });
+
     testWidgets('without it', (WidgetTester tester) async {
       await tester.pumpWidget(app(documents()));
       await tester.pump();

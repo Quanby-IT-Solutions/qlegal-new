@@ -65,13 +65,15 @@ class QScreenHeader extends StatelessWidget {
 
     return Row(
       children: <Widget>[
-        const Expanded(
+        Expanded(
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            // DES-11: the lockup names the product, so it is not decorative.
+            // DES-11: the lockup names the product, so it is not decorative. The name
+            // comes from `appTitle`, as every other lockup's does, so the white-label
+            // announces its own brand rather than the parent product's.
             child: QBrandLockup(
               height: AppSizing.brandLockupHeight,
-              semantics: QImageSemantics.informative('Quanby Legal'),
+              semantics: QImageSemantics.informative(l10n.appTitle),
             ),
           ),
         ),
