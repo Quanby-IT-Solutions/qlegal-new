@@ -14,6 +14,7 @@ import type {
 } from "@repo/contracts"
 
 import { env } from "@/config/env.config"
+import { SubOrgTokensService } from "@/modules/v1/sub-org-tokens/sub-org-tokens.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 function authorizationMatches(actual: string | undefined, expected: string): boolean {
@@ -31,7 +32,9 @@ export class VouchersService implements OnModuleInit {
 
 	constructor(
 		@Inject(forwardRef(() => TokensService))
-		private readonly tokens: TokensService
+		private readonly tokens: TokensService,
+		@Inject(forwardRef(() => SubOrgTokensService))
+		private readonly subOrgTokens: SubOrgTokensService
 	) {}
 
 	onModuleInit(): void {
@@ -51,20 +54,25 @@ export class VouchersService implements OnModuleInit {
 	}
 
 	/**
-	 * Generate notification = payment success for Billeroo-backed ENP Qredit purchases.
-	 * Matches invoiceReference → marks intent succeeded → credits Qredits.
+	 * Generate notification = payment success for Billeroo-backed Qredit purchases
+	 * (personal ENP buy or firm admin restock).
 	 */
 	async handleGenerateWebhook(payload: BillerooVoucherGenerateWebhook): Promise<{ ok: true }> {
 		this.log.log(
 			`Billeroo generate webhook: company=${payload.companyCode} invoice=${payload.invoiceReference} count=${payload.voucherCount} amount=${payload.invoiceAmount}`
 		)
 
-		const result = await this.tokens.settleTokenPurchaseFromBillerooGenerate({
+		const settlePayload = {
 			invoiceReference: payload.invoiceReference,
 			invoiceAmount: payload.invoiceAmount,
 			voucherCount: payload.voucherCount,
 			companyCode: payload.companyCode,
-		})
+		}
+
+		let result = await this.tokens.settleTokenPurchaseFromBillerooGenerate(settlePayload)
+		if (!result.matched) {
+			result = await this.subOrgTokens.settleRestockFromBillerooGenerate(settlePayload)
+		}
 
 		if (!result.matched) {
 			this.log.warn(

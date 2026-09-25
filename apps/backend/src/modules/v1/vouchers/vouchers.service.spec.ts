@@ -10,6 +10,10 @@ jest.mock("@/modules/v1/tokens/tokens.service", () => ({
 	TokensService: class TokensService {},
 }))
 
+jest.mock("@/modules/v1/sub-org-tokens/sub-org-tokens.service", () => ({
+	SubOrgTokensService: class SubOrgTokensService {},
+}))
+
 import { env } from "@/config/env.config"
 
 import { VouchersService } from "./vouchers.service"
@@ -21,12 +25,19 @@ describe("VouchersService webhook auth", () => {
 			credited: false,
 		}),
 	}
-	const service = new VouchersService(tokens as never)
+	const subOrgTokens = {
+		settleRestockFromBillerooGenerate: jest.fn().mockResolvedValue({
+			matched: false,
+			credited: false,
+		}),
+	}
+	const service = new VouchersService(tokens as never, subOrgTokens as never)
 
 	beforeEach(() => {
 		;(env as { BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION?: string }).BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION =
 			undefined
 		tokens.settleTokenPurchaseFromBillerooGenerate.mockClear()
+		subOrgTokens.settleRestockFromBillerooGenerate.mockClear()
 	})
 
 	it("allows requests when webhook authorization is unset", () => {
@@ -63,6 +74,32 @@ describe("VouchersService webhook auth", () => {
 			invoiceAmount: 500,
 			voucherCount: 10,
 			companyCode: "EABC",
+		})
+		expect(subOrgTokens.settleRestockFromBillerooGenerate).not.toHaveBeenCalled()
+	})
+
+	it("falls back to firm restock settlement when personal buy is unmatched", async () => {
+		tokens.settleTokenPurchaseFromBillerooGenerate.mockResolvedValueOnce({
+			matched: false,
+			credited: false,
+		})
+		subOrgTokens.settleRestockFromBillerooGenerate.mockResolvedValueOnce({
+			matched: true,
+			credited: true,
+		})
+		const ack = await service.handleGenerateWebhook({
+			timestamp: "2025-04-28 05:13:23 +0000",
+			invoiceReference: "INV-000099",
+			invoiceAmount: 500,
+			voucherCount: 10,
+			companyCode: "IYD",
+		})
+		expect(ack).toEqual({ ok: true })
+		expect(subOrgTokens.settleRestockFromBillerooGenerate).toHaveBeenCalledWith({
+			invoiceReference: "INV-000099",
+			invoiceAmount: 500,
+			voucherCount: 10,
+			companyCode: "IYD",
 		})
 	})
 })
