@@ -118,29 +118,35 @@ class QScreenHeader extends StatelessWidget {
               button: true,
               label: l10n.docListOpenProfile,
               excludeSemantics: true,
-              child: InkWell(
-                onTap: onOpenProfile,
-                customBorder: const CircleBorder(),
-                child: Container(
-                  height: _avatarSize,
-                  width: _avatarSize,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
-                    shape: BoxShape.circle,
-                  ),
-                  child: initials == null
-                      ? Icon(
-                          Icons.person_outline,
-                          color: theme.colorScheme.primary,
-                        )
-                      : Text(
-                          initials!,
-                          style: theme.textTheme.labelMedium?.copyWith(
+              // Its own ink surface, so the ripple does not depend on a Scaffold above
+              // the header: Home's dashboard is built without one in its tests.
+              child: Material(
+                type: MaterialType.transparency,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  onTap: onOpenProfile,
+                  customBorder: const CircleBorder(),
+                  child: Container(
+                    height: _avatarSize,
+                    width: _avatarSize,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primaryContainer,
+                      shape: BoxShape.circle,
+                    ),
+                    child: initials == null
+                        ? Icon(
+                            Icons.person_outline,
                             color: theme.colorScheme.primary,
-                            fontWeight: FontWeight.w700,
+                          )
+                        : Text(
+                            initials!,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
+                  ),
                 ),
               ),
             ),

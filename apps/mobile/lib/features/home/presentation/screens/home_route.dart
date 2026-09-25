@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/home/domain/recent_home_documents.dart';
@@ -87,6 +88,9 @@ class HomeRoute extends ConsumerWidget {
       // from, and `go` leaves nothing to come back to — no paired transition and, on iOS,
       // no back-swipe. The tabs stay on `go`, because switching tab is not going deeper.
       onOpenSettings: () => context.push(AppRoutes.settings),
+      initials: QScreenHeader.initialsFrom(
+        ref.watch(currentProfileProvider).value?.name,
+      ),
     );
   }
 

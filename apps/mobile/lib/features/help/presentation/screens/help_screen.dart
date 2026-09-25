@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -24,6 +22,8 @@ class HelpScreen extends StatelessWidget {
     required this.onLeaveMessage,
     this.contextualEntry,
     this.isOffline = false,
+    this.onOpenProfile,
+    this.initials,
   });
 
   /// FND-4's contact details. **Read, not restated** — a second hotline constant is a
@@ -44,6 +44,12 @@ class HelpScreen extends StatelessWidget {
 
   /// WIR-4 — leave a message, for the user who cannot ring during opening hours.
   final VoidCallback onLeaveMessage;
+
+  /// Opens Settings from the header avatar, as on every other tab (`NPH-UI-5`).
+  final VoidCallback? onOpenProfile;
+
+  /// The account's initials for that avatar.
+  final String? initials;
 
   /// Help for the screen the user came from, when there is one (FR-SUP-04).
   final HelpEntry? contextualEntry;
@@ -71,9 +77,9 @@ class HelpScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  QBrandLockup(
-                    height: AppSizing.brandLockupHeight,
-                    semantics: QImageSemantics.informative(l10n.appTitle),
+                  QScreenHeader(
+                    onOpenProfile: onOpenProfile,
+                    initials: initials,
                   ),
                   Semantics(
                     header: true,

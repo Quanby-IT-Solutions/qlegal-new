@@ -33,6 +33,8 @@ import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/document_preview_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
 part 'document_list_route.g.dart';
 
@@ -212,8 +214,12 @@ class DocumentListRoute extends ConsumerWidget {
         // The header the reference sheet draws. **Settings, not a fifth tab** — Annex A-2's
         // four-destination bar is binding under DES-01 and has no Profile destination, so
         // the avatar reaches SET-1 the same way the home dashboard's gear does (`WN-059`).
-        onOpenNotifications: () => context.push(AppRoutes.notifications),
+        // No bell (`NPH-UI-5`): Notifications is a tab of its own one thumb away, and
+        // the other tabs' headers carry only the avatar.
         onOpenProfile: () => context.push(AppRoutes.settings),
+        initials: QScreenHeader.initialsFrom(
+          ref.watch(currentProfileProvider).value?.name,
+        ),
         // **The refetch the tabs used to get by accident** (`WN-183`). `WN-161` keeps each
         // tab alive, which removed the rebuild that happened to refetch on every switch;
         // this is the deliberate replacement.

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/home/domain/home_summary.dart';
@@ -24,6 +23,7 @@ class HomeDashboard extends StatelessWidget {
     required this.onSeeAllDocuments,
     required this.onOpenDocument,
     required this.onOpenSettings,
+    this.initials,
     this.onRefresh,
     this.now,
   });
@@ -40,6 +40,9 @@ class HomeDashboard extends StatelessWidget {
   /// SET-1 (FR-SET-01). The header control, because Annex A-2's binding nav bar has no
   /// Profile tab for Settings to live in — see `WN-059`.
   final VoidCallback onOpenSettings;
+
+  /// The account's initials for the header avatar, or null for a person glyph.
+  final String? initials;
 
   /// Fetches the dashboard again (`WN-183`).
   final Future<void> Function()? onRefresh;
@@ -86,22 +89,13 @@ class HomeDashboard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Row(
+                  // **The same header as every other tab** (`NPH-UI-5`): the lockup and the
+                  // account's initials, which open Settings. Home drew a gear here while
+                  // Documents drew a bell and a person and Help drew nothing.
+                  QScreenHeader(
                     key: const Key('home-header'),
-                    children: <Widget>[
-                      QBrandLockup(
-                        height: AppSizing.brandLockupHeight,
-                        semantics: QImageSemantics.informative(l10n.appTitle),
-                      ),
-                      const Spacer(),
-                      QTapTarget(
-                        child: IconButton(
-                          onPressed: onOpenSettings,
-                          icon: const QIcon(QIcons.settings),
-                          tooltip: l10n.setTitle,
-                        ),
-                      ),
-                    ],
+                    onOpenProfile: onOpenSettings,
+                    initials: initials,
                   ),
                   // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
                   Text(

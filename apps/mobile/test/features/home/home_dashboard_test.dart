@@ -593,4 +593,23 @@ void main() {
       );
     });
   });
+
+  testWidgets(
+    'NPH-UI-5: the header is the shared one, initials opening Settings',
+    (WidgetTester tester) async {
+      int opened = 0;
+      await tester.pumpWidget(home(onSettings: () => opened++));
+      await tester.pump();
+
+      expect(find.byType(QScreenHeader), findsOneWidget);
+      expect(
+        find.byIcon(Icons.notifications_outlined),
+        findsNothing,
+        reason: 'Notifications is a tab of its own',
+      );
+      await tester.tap(find.bySemanticsLabel('Your profile'));
+      await tester.pump();
+      expect(opened, 1);
+    },
+  );
 }

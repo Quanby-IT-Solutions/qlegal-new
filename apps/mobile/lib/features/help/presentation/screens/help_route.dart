@@ -20,6 +20,8 @@ import 'package:mobile/features/help/domain/help_entry.dart';
 import 'package:mobile/features/help/presentation/screens/help_screen.dart';
 import 'package:mobile/features/help/presentation/screens/help_topic_screen.dart';
 import 'package:mobile/features/help/presentation/screens/support_ticket_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 
 part 'help_route.g.dart';
 
@@ -218,6 +220,10 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
     }
 
     return HelpScreen(
+      onOpenProfile: () => context.push(AppRoutes.settings),
+      initials: QScreenHeader.initialsFrom(
+        ref.watch(currentProfileProvider).value?.name,
+      ),
       contact: contact,
       isOffline: isOffline,
       isChatAvailable: isChatAvailable,
