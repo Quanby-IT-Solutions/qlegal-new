@@ -3421,6 +3421,36 @@ class AppL10nEn extends AppL10n {
   String get delShare => 'Share';
 
   @override
+  String get delView => 'View';
+
+  @override
+  String get delViewOpening => 'Opening your document…';
+
+  @override
+  String get delDownloadSaving => 'Saving to this device…';
+
+  @override
+  String get delViewerUnreadableTitle => 'This copy could not be opened';
+
+  @override
+  String get delViewerUnreadableBody =>
+      'The file is saved on this device but could not be displayed. Download it again, or open it from the share sheet.';
+
+  @override
+  String get delNotReadyTitle => 'Your sealed copy is still being prepared';
+
+  @override
+  String get delNotReadyBody =>
+      'The notarization is finished. Publishing the sealed PDF usually takes a few moments — try again shortly.';
+
+  @override
+  String get delSavedConfirmation => 'Saved to this device.';
+
+  @override
+  String get delSavedBody =>
+      'You can open it without a connection, or use Share to send a copy.';
+
+  @override
   String get delBackToHome => 'Back to Home';
 
   @override
@@ -4730,12 +4760,6 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbWelcomeHeadlineAccent => 'Online';
-
-  @override
-  String get brandScriptAccessible => '24/7 Accessible.';
-
-  @override
-  String get brandScriptMinutes => 'Done in Minutes.';
 
   @override
   String get trustCourtTitle => 'Supreme Court-accredited ENP';
@@ -8325,6 +8349,38 @@ class AppL10nEnXa extends AppL10nEn {
   String get delShare => '«Šĥářé ng»';
 
   @override
+  String get delView => '«Vîéŵ ng»';
+
+  @override
+  String get delViewOpening => '«Ôpéñîñğ ÿôûř ðôçûméñţ… ng ang mga»';
+
+  @override
+  String get delDownloadSaving => '«Šávîñğ ţô ţĥîš ðévîçé… ng ang mga»';
+
+  @override
+  String get delViewerUnreadableTitle =>
+      '«Ţĥîš çôpÿ çôûļð ñôţ bé ôpéñéð ng ang mga sa»';
+
+  @override
+  String get delViewerUnreadableBody =>
+      '«Ţĥé fîļé îš šávéð ôñ ţĥîš ðévîçé bûţ çôûļð ñôţ bé ðîšpļáÿéð. Ðôŵñļôáð îţ áğáîñ, ôř ôpéñ îţ fřôm ţĥé šĥářé šĥééţ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get delNotReadyTitle =>
+      '«Ÿôûř šéáļéð çôpÿ îš šţîļļ béîñğ přépářéð ng ang mga sa ay»';
+
+  @override
+  String get delNotReadyBody =>
+      '«Ţĥé ñôţářîžáţîôñ îš fîñîšĥéð. Pûbļîšĥîñğ ţĥé šéáļéð PÐF ûšûáļļÿ ţáķéš á féŵ môméñţš — ţřÿ áğáîñ šĥôřţļÿ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get delSavedConfirmation => '«Šávéð ţô ţĥîš ðévîçé. ng ang mga»';
+
+  @override
+  String get delSavedBody =>
+      '«Ÿôû çáñ ôpéñ îţ ŵîţĥôûţ á çôññéçţîôñ, ôř ûšé Šĥářé ţô šéñð á çôpÿ. ng ang mga sa ay at ito para»';
+
+  @override
   String get delBackToHome => '«Báçķ ţô Ĥômé ng ang»';
 
   @override
@@ -9667,12 +9723,6 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbWelcomeHeadlineAccent => '«Ôñļîñé ng»';
-
-  @override
-  String get brandScriptAccessible => '«24/7 Áççéššîbļé. ng ang»';
-
-  @override
-  String get brandScriptMinutes => '«Ðôñé îñ Mîñûţéš. ng ang»';
 
   @override
   String get trustCourtTitle => '«Šûpřémé Çôûřţ-áççřéðîţéð ÉÑP ng ang mga sa»';

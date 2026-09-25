@@ -251,16 +251,26 @@ class _BrandSupport extends StatelessWidget {
     ),
     child: Column(
       children: <Widget>[
+        // **Claims first, then the mark — the web's own phone order.** Its hero has two
+        // renderings: above `lg` the orbit sits beside the copy, and below `lg` a second
+        // one is drawn *after* `HeroTrustGrid`. The four statements of fact earn the
+        // screenful before the decoration does.
+        const QTrustGrid(),
+        const SizedBox(height: AppSpacing.xl),
         LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) =>
               QBrandOrbit(diameter: constraints.maxWidth * _orbitWidth),
         ),
-        const SizedBox(height: AppSpacing.xl),
-        const QTrustGrid(),
       ],
     ),
   );
 }
+
+// The web's two handwritten accents — "24/7 Accessible. Done in Minutes." and "Notarize
+// from anywhere" — are deliberately absent. They live in the hero's `lg:flex` branch, so
+// a phone never sees them; adding them here would have been inventing a treatment rather
+// than mirroring one, and it would have cost a bundled typeface the Client's own web app
+// does not ship.
 
 /// The promise, with one word in the accent red under a hand-drawn swoosh.
 ///

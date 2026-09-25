@@ -5898,6 +5898,60 @@ abstract class AppL10n {
   /// **'Share'**
   String get delShare;
 
+  /// DEL-1 / `WN-262` — opens the sealed PDF in the in-app reader. Web's View, on a phone.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get delView;
+
+  /// DEL-1 / `WN-262` — the View wait. It covers the 425 retry, so it can run for tens of seconds and must not read as a hang.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening your document…'**
+  String get delViewOpening;
+
+  /// DEL-1 / FR-DEL-03 — the Download wait, same 425 retry behind it.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving to this device…'**
+  String get delDownloadSaving;
+
+  /// DEL-1 — the reader rejected a file that was already fetched and checked. Rare, and never a fetch failure.
+  ///
+  /// In en, this message translates to:
+  /// **'This copy could not be opened'**
+  String get delViewerUnreadableTitle;
+
+  /// DEL-1 — names the two ways out, so the viewer is not a dead end (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'The file is saved on this device but could not be displayed. Download it again, or open it from the share sheet.'**
+  String get delViewerUnreadableBody;
+
+  /// DEL-1 / `WN-262` — the 425 case. Nothing has failed; the vault has not published the seal yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sealed copy is still being prepared'**
+  String get delNotReadyTitle;
+
+  /// DEL-1 / `WN-262` — says the act succeeded, so a user does not read a wait as a loss.
+  ///
+  /// In en, this message translates to:
+  /// **'The notarization is finished. Publishing the sealed PDF usually takes a few moments — try again shortly.'**
+  String get delNotReadyBody;
+
+  /// DEL-1 / FR-DEL-03 — confirms the download wrote a file, since it goes to app-private storage the user cannot browse.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to this device.'**
+  String get delSavedConfirmation;
+
+  /// DEL-1 / NFR-OFF-04 — says what having saved it is good for, since the file itself is not browsable on the device.
+  ///
+  /// In en, this message translates to:
+  /// **'You can open it without a connection, or use Share to send a copy.'**
+  String get delSavedBody;
+
   /// DEL-1 — verbatim from Annex A-2 screen 9.
   ///
   /// In en, this message translates to:
@@ -8081,18 +8135,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Online'**
   String get onbWelcomeHeadlineAccent;
-
-  /// First line of the hero's handwritten accent, from the web hero. Decorative emphasis: the claim it makes is repeated in plain type by the trust tiles below it.
-  ///
-  /// In en, this message translates to:
-  /// **'24/7 Accessible.'**
-  String get brandScriptAccessible;
-
-  /// Second line of the hero's handwritten accent, from the web hero.
-  ///
-  /// In en, this message translates to:
-  /// **'Done in Minutes.'**
-  String get brandScriptMinutes;
 
   /// Hero trust tile 1 title, from the web hero's trust grid.
   ///
