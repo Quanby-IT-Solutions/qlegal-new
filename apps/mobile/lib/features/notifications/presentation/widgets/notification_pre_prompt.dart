@@ -38,6 +38,17 @@ class NotificationPrePrompt extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          // The category that explains why we are asking *now*, so the request is tied to
+          // the thing the user has just done rather than arriving out of nowhere.
+          // **Above the title, as a label** (`NPH-UI-5`): set small and grey between the
+          // sentence and the buttons, "Your documents" read as a stray leftover.
+          Text(
+            moment.rationale.labelOf(l10n),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xxs),
           Semantics(
             header: true,
             child: Text(
@@ -47,15 +58,6 @@ class NotificationPrePrompt extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(l10n.notPrePromptBody, style: theme.textTheme.bodyMedium),
-          const SizedBox(height: AppSpacing.xs),
-          // The category that explains why we are asking *now*, so the request is tied to
-          // the thing the user has just done rather than arriving out of nowhere.
-          Text(
-            moment.rationale.labelOf(l10n),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
           const SizedBox(height: AppSpacing.md),
           // Decline first in the source, second on screen: both are ordinary buttons of
           // equal weight. A pre-prompt whose "no" is a grey link is a dark pattern, and
