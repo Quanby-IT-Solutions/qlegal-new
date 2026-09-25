@@ -4,7 +4,6 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
@@ -152,9 +151,10 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                         height: AppSizing.brandLockupHeight,
                         semantics: QImageSemantics.informative(l10n.appTitle),
                       ),
+                    // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
                     Text(
-                      l10n.authEyebrow.toUpperCase(),
-                      style: theme.extension<QTypography>()!.eyebrow.copyWith(
+                      l10n.authEyebrow,
+                      style: theme.textTheme.labelLarge?.copyWith(
                         color: theme.colorScheme.primary,
                       ),
                     ),

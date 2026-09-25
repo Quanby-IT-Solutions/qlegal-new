@@ -112,7 +112,7 @@ void main() {
       expect(find.byType(QBrandLockup), findsOneWidget);
       expect(
         tester.getBottomLeft(find.byType(QScreenHeader)).dy,
-        lessThanOrEqualTo(tester.getTopLeft(find.text('STAY INFORMED')).dy),
+        lessThanOrEqualTo(tester.getTopLeft(find.text('Stay informed')).dy),
         reason: 'the eyebrow belongs under the header, not between two logos',
       );
     });

@@ -114,11 +114,16 @@ void main() {
     );
     expect(lastContent.bottom, lessThanOrEqualTo(874));
     expect(find.text('Create an account').hitTestable(), findsOneWidget);
-    expect(
-      find.text('ANYWHERE IN THE PHILIPPINES'),
-      findsNothing,
-      reason: 'the eyebrow was dropped to make the room',
-    );
+    for (final String eyebrow in <String>[
+      'ANYWHERE IN THE PHILIPPINES',
+      'Anywhere in the Philippines',
+    ]) {
+      expect(
+        find.text(eyebrow),
+        findsNothing,
+        reason: 'the eyebrow was dropped to make the room',
+      );
+    }
   });
 
   testWidgets('a seven-character password is refused before it is sent', (
