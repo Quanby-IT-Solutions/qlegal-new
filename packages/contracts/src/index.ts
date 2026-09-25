@@ -954,6 +954,7 @@ export type {
 	ListSubOrgTokenAllocationsResult,
 	ListSubOrgTokenMembersResult,
 	QuanbyTokenBankTransferInstructions,
+	SubOrgRestockPaymentBrands,
 	SubOrgRestockPurchaseStatus,
 	SubOrgTokenAllocationRequest,
 	SubOrgTokenGrantResult,
