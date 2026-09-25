@@ -50,7 +50,6 @@ void main() {
     VoidCallback? onAdvance,
     ValueChanged<String>? onSignInWith,
     String initial = '',
-    VoidCallback? onUseGoogle,
   }) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
@@ -60,7 +59,6 @@ void main() {
       service: analytics,
       child: YourEmailScreen(
         initialEmail: initial,
-        onUseGoogle: onUseGoogle,
         onSubmit:
             onSubmit ??
             (String _, String _) async => const EmailSubmission.accepted(),
@@ -164,7 +162,8 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text('CREATE YOUR ACCOUNT'), findsOneWidget);
+      // Sentence case, not the letter-spaced eyebrow (`NPH-OB-1` AC8).
+      expect(find.text('Create your account'), findsOneWidget);
       expect(find.text('Your email.'), findsOneWidget);
       expect(
         find.text(
@@ -447,23 +446,15 @@ void main() {
       );
     });
 
-    testWidgets('the Google shortcut is offered here too, and gated the same way', (
+    testWidgets('the Google shortcut is not repeated here', (
       WidgetTester tester,
     ) async {
       await tallSurface(tester);
-      // A user who scrolled past it on screen 4 has no other chance to take it, and this
-      // is the screen whose cost — type an address, wait for a code, type that too —
-      // Google removes entirely (`WN-093`).
+      // `NPH-OB-3` AC5 (Miguel 2026-09-25): Google is offered once, first, on Your name.
+      // Offered again here it was a second copy of the same choice on consecutive screens.
       await tester.pumpWidget(screen());
       await tester.pump();
-      // **Found by type, not by text.** The wording lives inside Google's supplied artwork
-      // now, so there is no `Text` to match — the label a user hears comes from the widget's
-      // `semanticLabel`. See `GoogleSignInButton` for why the button is theirs and not ours.
       expect(find.byType(GoogleSignInButton), findsNothing);
-
-      await tester.pumpWidget(screen(onUseGoogle: () {}));
-      await tester.pump();
-      expect(find.byType(GoogleSignInButton), findsOneWidget);
     });
 
     test('the refusing seam is no longer what ships', () async {

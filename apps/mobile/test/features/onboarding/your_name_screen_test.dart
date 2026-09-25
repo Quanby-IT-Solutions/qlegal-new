@@ -126,7 +126,8 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text('CREATE YOUR ACCOUNT'), findsOneWidget);
+      // Sentence case, not the letter-spaced eyebrow (`NPH-OB-1` AC8).
+      expect(find.text('Create your account'), findsOneWidget);
       expect(find.text('Your name.'), findsOneWidget);
       expect(find.text('First name'), findsOneWidget);
       expect(find.text('Enter your first name'), findsOneWidget);

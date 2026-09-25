@@ -238,7 +238,6 @@ class _YourNameScreenState extends State<YourNameScreen> {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final QTypography typography = theme.extension<QTypography>()!;
     final AppL10n l10n = context.l10n;
 
     return QAnalyticsStep(
@@ -253,196 +252,217 @@ class _YourNameScreenState extends State<YourNameScreen> {
         body: Column(
           children: <Widget>[
             Expanded(
-              child: SingleChildScrollView(
-                child: QReadableWidth(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      AppLayout.pageGutter,
-                      MediaQuery.paddingOf(context).top + AppSpacing.xxs,
-                      AppLayout.pageGutter,
-                      0,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        SizedBox(
-                          width: double.infinity,
-                          child: Wrap(
-                            key: const Key('your-name-header'),
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            runSpacing: AppSpacing.xs,
-                            children: <Widget>[
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  QBackControl(
-                                    label: l10n.commonBack,
-                                    onPressed: widget.onBack,
-                                    showLabel: false,
-                                  ),
-                                  const SizedBox(width: AppSpacing.xxs),
-                                  QBrandLockup(
-                                    height: AppSizing.brandLockupHeight,
-                                    semantics: QImageSemantics.informative(
-                                      l10n.appTitle,
+              // Inside the safe area, so scrolled content stops below the clock
+              // (`NPH-OB-3` AC8).
+              child: SafeArea(
+                bottom: false,
+                child: SingleChildScrollView(
+                  child: QReadableWidth(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppLayout.pageGutter,
+                        AppSpacing.xxs,
+                        AppLayout.pageGutter,
+                        AppSpacing.md,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              key: const Key('your-name-header'),
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              runSpacing: AppSpacing.xs,
+                              children: <Widget>[
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    QBackControl(
+                                      label: l10n.commonBack,
+                                      onPressed: widget.onBack,
+                                      showLabel: false,
                                     ),
+                                    const SizedBox(width: AppSpacing.xxs),
+                                    QBrandLockup(
+                                      height: AppSizing.brandLockupHeight,
+                                      semantics: QImageSemantics.informative(
+                                        l10n.appTitle,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                QStepDots(
+                                  currentStep: YourNameScreen.phaseStep,
+                                  totalSteps: YourNameScreen.phaseLength,
+                                  label: l10n.onbAccountPhase(
+                                    YourNameScreen.phaseStep,
+                                    YourNameScreen.phaseLength,
                                   ),
-                                ],
-                              ),
-                              QStepDots(
-                                currentStep: YourNameScreen.phaseStep,
-                                totalSteps: YourNameScreen.phaseLength,
-                                label: l10n.onbAccountPhase(
-                                  YourNameScreen.phaseStep,
-                                  YourNameScreen.phaseLength,
+                                  semanticLabel: l10n.onbAccountPhaseSpoken(
+                                    YourNameScreen.phaseStep,
+                                    YourNameScreen.phaseLength,
+                                  ),
                                 ),
-                                semanticLabel: l10n.onbAccountPhaseSpoken(
-                                  YourNameScreen.phaseStep,
-                                  YourNameScreen.phaseLength,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          l10n.onbCreateAccountEyebrow.toUpperCase(),
-                          style: typography.eyebrow.copyWith(
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          key: const Key('your-name-title'),
-                          l10n.onbYourNameHeadline,
-                          style: theme.textTheme.displayLarge,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Text(
-                          l10n.onbYourNameBody,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        if (widget.onUseGoogle != null) ...<Widget>[
-                          Center(
-                            child: GoogleSignInButton(
-                              onPressed: widget.isGoogleBusy
-                                  ? null
-                                  : widget.onUseGoogle,
-                              isLoading: widget.isGoogleBusy,
-                              semanticLabel: l10n.onbUseGoogleAction,
-                              loadingLabel: l10n.shellLoadingLabel,
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          // SF-19: say what will be taken and what is gained, before
-                          // they commit.
-                          Text(
-                            l10n.onbUseGoogleHint,
-                            style: theme.textTheme.bodySmall,
-                            textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: AppSpacing.md),
-                        ],
-                        QTextField(
-                          label: l10n.onbFirstNameLabel,
-                          hintText: l10n.onbFirstNameHint,
-                          controller: _first,
-                          focusNode: _firstFocus,
-                          errorText: _messageFor(_firstProblem, isFirst: true),
-                          keyboardType: TextInputType.name,
-                          textCapitalization: TextCapitalization.words,
-                          autocorrect: false,
-                          textInputAction: TextInputAction.next,
-                          autofillHints: const <String>[
-                            AutofillHints.givenName,
-                          ],
-                          onSubmitted: (_) => _lastFocus.requestFocus(),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        QTextField(
-                          label: l10n.onbMiddleNameLabel,
-                          hintText: l10n.onbMiddleNameHint,
-                          controller: _middle,
-                          errorText: _optionalMessage(_middleProblem),
-                          keyboardType: TextInputType.name,
-                          textCapitalization: TextCapitalization.words,
-                          autocorrect: false,
-                          textInputAction: TextInputAction.next,
-                          autofillHints: const <String>[
-                            AutofillHints.middleName,
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        QTextField(
-                          label: l10n.onbLastNameLabel,
-                          hintText: l10n.onbLastNameHint,
-                          controller: _last,
-                          focusNode: _lastFocus,
-                          errorText: _messageFor(_lastProblem, isFirst: false),
-                          keyboardType: TextInputType.name,
-                          textCapitalization: TextCapitalization.words,
-                          autocorrect: false,
-                          textInputAction: TextInputAction.done,
-                          autofillHints: const <String>[
-                            AutofillHints.familyName,
-                          ],
-                          onSubmitted: (_) => _submit(),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        QTextField(
-                          label: l10n.onbSuffixLabel,
-                          hintText: l10n.onbSuffixHint,
-                          controller: _suffix,
-                          errorText: _optionalMessage(_suffixProblem),
-                          keyboardType: TextInputType.name,
-                          textCapitalization: TextCapitalization.words,
-                          autocorrect: false,
-                          textInputAction: TextInputAction.done,
-                          autofillHints: const <String>[
-                            AutofillHints.nameSuffix,
-                          ],
-                          onSubmitted: (_) => _submit(),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        QGuidanceSlot(
-                          key: const Key('your-name-last-content'),
-                          message: l10n.onbNameLegalNote,
-                          tone: QCardTone.tinted,
-                        ),
-                        if (_isReady) ...<Widget>[
-                          const SizedBox(height: AppSpacing.sm),
-                          _ReadyLine(message: l10n.onbYourNameReady),
-                        ],
-                        const SizedBox(height: AppSpacing.md),
-                        QButton.primary(
-                          key: const Key('your-name-primary'),
-                          label: l10n.onbContinueAction,
-                          onPressed: _submit,
-                          icon: Icons.arrow_forward,
-                          iconAlignment: IconAlignment.end,
-                          analyticsAction: 'continue_from_your_name',
-                        ),
-                        if (widget.onSignIn != null) ...<Widget>[
-                          const SizedBox(height: AppSpacing.xs),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.primaryContainer,
-                              borderRadius: AppRadius.controlAll,
-                            ),
-                            child: QButton.tertiary(
-                              label: l10n.onbWelcomeSignInAction,
-                              onPressed: widget.onSignIn,
-                              fullWidth: true,
-                              analyticsAction: 'sign_in_from_your_name',
+                          // Sentence case, not the letter-spaced eyebrow (`NPH-OB-1` AC8): it
+                          // names the phase the counter is counting, and that is all.
+                          Text(
+                            l10n.onbCreateAccountEyebrow,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: theme.colorScheme.primary,
                             ),
                           ),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            key: const Key('your-name-title'),
+                            l10n.onbYourNameHeadline,
+                            style: theme.textTheme.displayLarge,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            l10n.onbYourNameBody,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+                          // **Google first, then "or"** (`NPH-OB-3` AC5, Miguel 2026-09-25).
+                          // It skips this screen, the email, the password and the code, the
+                          // hardest part of the flow for the users most likely to be here, so
+                          // it leads. Offered here only: the email step no longer repeats it.
+                          if (widget.onUseGoogle != null) ...<Widget>[
+                            Center(
+                              child: GoogleSignInButton(
+                                onPressed: widget.isGoogleBusy
+                                    ? null
+                                    : widget.onUseGoogle,
+                                isLoading: widget.isGoogleBusy,
+                                semanticLabel: l10n.onbUseGoogleAction,
+                                loadingLabel: l10n.shellLoadingLabel,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            // SF-19: say what will be taken and what is gained, before
+                            // they commit.
+                            Text(
+                              l10n.onbUseGoogleHint,
+                              style: theme.textTheme.bodySmall,
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            QOrDivider(
+                              key: const Key('your-name-or'),
+                              label: l10n.signInOrDivider.toUpperCase(),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                          ],
+                          // **Before the fields, not after** (`NPH-OB-3` AC4): the rule for
+                          // what to type is read before typing, not discovered once done.
+                          QGuidanceSlot(
+                            key: const Key('your-name-id-note'),
+                            message: l10n.onbNameLegalNote,
+                            tone: QCardTone.tinted,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          QTextField(
+                            label: l10n.onbFirstNameLabel,
+                            hintText: l10n.onbFirstNameHint,
+                            controller: _first,
+                            focusNode: _firstFocus,
+                            errorText: _messageFor(
+                              _firstProblem,
+                              isFirst: true,
+                            ),
+                            keyboardType: TextInputType.name,
+                            textCapitalization: TextCapitalization.words,
+                            autocorrect: false,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const <String>[
+                              AutofillHints.givenName,
+                            ],
+                            onSubmitted: (_) => _lastFocus.requestFocus(),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          QTextField(
+                            label: l10n.onbMiddleNameLabel,
+                            hintText: l10n.onbMiddleNameHint,
+                            controller: _middle,
+                            errorText: _optionalMessage(_middleProblem),
+                            keyboardType: TextInputType.name,
+                            textCapitalization: TextCapitalization.words,
+                            autocorrect: false,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const <String>[
+                              AutofillHints.middleName,
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          QTextField(
+                            label: l10n.onbLastNameLabel,
+                            hintText: l10n.onbLastNameHint,
+                            controller: _last,
+                            focusNode: _lastFocus,
+                            errorText: _messageFor(
+                              _lastProblem,
+                              isFirst: false,
+                            ),
+                            keyboardType: TextInputType.name,
+                            textCapitalization: TextCapitalization.words,
+                            autocorrect: false,
+                            textInputAction: TextInputAction.done,
+                            autofillHints: const <String>[
+                              AutofillHints.familyName,
+                            ],
+                            onSubmitted: (_) => _submit(),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          QTextField(
+                            key: const Key('your-name-last-content'),
+                            label: l10n.onbSuffixLabel,
+                            hintText: l10n.onbSuffixHint,
+                            controller: _suffix,
+                            errorText: _optionalMessage(_suffixProblem),
+                            keyboardType: TextInputType.name,
+                            textCapitalization: TextCapitalization.words,
+                            autocorrect: false,
+                            textInputAction: TextInputAction.done,
+                            autofillHints: const <String>[
+                              AutofillHints.nameSuffix,
+                            ],
+                            onSubmitted: (_) => _submit(),
+                          ),
+                          if (_isReady) ...<Widget>[
+                            const SizedBox(height: AppSpacing.md),
+                            _ReadyLine(message: l10n.onbYourNameReady),
+                          ],
+                          const SizedBox(height: AppSpacing.xl),
+                          QButton.primary(
+                            key: const Key('your-name-primary'),
+                            label: l10n.onbContinueAction,
+                            onPressed: _submit,
+                            icon: Icons.arrow_forward,
+                            iconAlignment: IconAlignment.end,
+                            analyticsAction: 'continue_from_your_name',
+                          ),
+                          if (widget.onSignIn != null) ...<Widget>[
+                            const SizedBox(height: AppSpacing.xs),
+                            Center(
+                              child: QPromptLine(
+                                key: const Key('your-name-sign-in'),
+                                prompt: l10n.onbHaveAccountPrompt,
+                                actionLabel: l10n.onbWelcomeSignInAction,
+                                onPressed: widget.onSignIn!,
+                                analyticsAction: 'sign_in_from_your_name',
+                              ),
+                            ),
+                          ],
                         ],
-                        const SizedBox(height: AppSpacing.xs),
-                      ],
+                      ),
                     ),
                   ),
                 ),
