@@ -4047,6 +4047,9 @@
   "setSectionPrivacy": "Privacy and my data",
   "@setSectionPrivacy": { "description": "SET-1 / FR-SET-04 — verbatim from the proposed design." },
 
+  "setSectionAccount": "Notifications and privacy",
+  "@setSectionAccount": { "description": "NPH-UI-4 — groups Notifications and Privacy and my data on Settings. Not \"Your account\": that is already the profile card's title when no name is on file (setProfileNameUnavailable), and the screen would say it twice." },
+
   "setSectionAbout": "About this app",
   "@setSectionAbout": { "description": "SET-1 / FR-SET-05 — groups legal documents, version and contact." },
 

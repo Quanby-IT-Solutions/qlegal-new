@@ -6108,6 +6108,12 @@ abstract class AppL10n {
   /// **'Privacy and my data'**
   String get setSectionPrivacy;
 
+  /// NPH-UI-4 — groups Notifications and Privacy and my data on Settings. Not "Your account": that is already the profile card's title when no name is on file (setProfileNameUnavailable), and the screen would say it twice.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications and privacy'**
+  String get setSectionAccount;
+
   /// SET-1 / FR-SET-05 — groups legal documents, version and contact.
   ///
   /// In en, this message translates to:

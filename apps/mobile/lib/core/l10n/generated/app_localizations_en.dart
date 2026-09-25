@@ -3538,6 +3538,9 @@ class AppL10nEn extends AppL10n {
   String get setSectionPrivacy => 'Privacy and my data';
 
   @override
+  String get setSectionAccount => 'Notifications and privacy';
+
+  @override
   String get setSectionAbout => 'About this app';
 
   @override
@@ -8461,6 +8464,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get setSectionPrivacy => '«Přîváçÿ áñð mÿ ðáţá ng ang mga»';
+
+  @override
+  String get setSectionAccount => '«Ñôţîfîçáţîôñš áñð přîváçÿ ng ang mga»';
 
   @override
   String get setSectionAbout => '«Ábôûţ ţĥîš ápp ng ang»';

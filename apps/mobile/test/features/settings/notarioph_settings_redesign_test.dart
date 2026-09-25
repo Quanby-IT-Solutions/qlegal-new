@@ -31,7 +31,7 @@ void main() {
     for (final String group in <String>[
       'display',
       'feedback',
-      'privacy',
+      'account', // NPH-UI-4: Notifications and Privacy share one group now.
       'about',
     ]) {
       final Rect rect = tester.getRect(
@@ -115,11 +115,12 @@ void main() {
       final Rect feedback = tester.getRect(
         find.byKey(const Key('settings-group-feedback')),
       );
-      final Rect notifications = tester.getRect(
-        find.byKey(const Key('settings-group-feedback-notifications')),
+      // NPH-UI-4: Notifications now opens the "Notifications and privacy" group.
+      final Rect account = tester.getRect(
+        find.byKey(const Key('settings-group-account')),
       );
-      expect(feedback.bottom, lessThan(notifications.top));
-      expect(notifications.top - feedback.bottom, lessThanOrEqualTo(24));
+      expect(feedback.bottom, lessThan(account.top));
+      expect(find.text('Notifications and privacy'), findsOneWidget);
       for (final String row in <String>['haptics', 'sounds', 'notifications']) {
         expectInsideViewport(
           tester.getRect(find.byKey(Key('settings-row-$row'))),

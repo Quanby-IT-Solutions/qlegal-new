@@ -171,11 +171,16 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-                  // No "Continue" cue between these groups (`NPH-UI-4`): it read like a
-                  // button and did nothing when tapped. The gap alone separates them.
                   const SizedBox(height: AppSpacing.md),
+
+                  // **One "Notifications and privacy" group** (`NPH-UI-4`, Miguel
+                  // 2026-09-25).
+                  // Notifications sat under "Sounds and vibration", which it is not, and
+                  // Privacy had a heading repeating its only row. Together they are what
+                  // the app sends the user and what it keeps about them.
+                  SettingsSectionHeading(l10n.setSectionAccount),
                   SettingsGroup(
-                    key: const Key('settings-group-feedback-notifications'),
+                    key: const Key('settings-group-account'),
                     children: <Widget>[
                       SettingsNavigationRow(
                         key: const Key('settings-row-notifications'),
@@ -184,15 +189,6 @@ class SettingsScreen extends StatelessWidget {
                         subtitle: l10n.setNotificationsSubtitle,
                         onTap: onNotifications,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  // No section heading here (`NPH-UI-4`): the section's only row carries
-                  // the same words, so the heading said "Privacy and my data" twice.
-                  SettingsGroup(
-                    key: const Key('settings-group-privacy'),
-                    children: <Widget>[
                       SettingsNavigationRow(
                         key: const Key('settings-row-privacy'),
                         icon: QIcons.privacy,
