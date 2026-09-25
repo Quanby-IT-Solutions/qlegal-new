@@ -36,43 +36,53 @@ class CameraPrePermissionScreen extends StatelessWidget {
       index: 7,
       count: 10,
       child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: onBack,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: QFormLayout(
-                  primaryAction: QButton.primary(
-                    label: l10n.onbCameraPrePermissionAction,
-                    onPressed: onRequest,
-                    icon: Icons.photo_camera_outlined,
-                    analyticsAction: 'request_camera_permission',
-                  ),
+        body: Column(
+          children: <Widget>[
+            Expanded(
+              // Seals under every onboarding step, camera screens included (`NPH-UI-5`):
+              // without the band the help pill floated alone over an empty corner.
+              child: SafeArea(
+                bottom: false,
+                child: Column(
                   children: <Widget>[
-                    Text(
-                      l10n.onbCameraPrePermissionTitle,
-                      style: theme.textTheme.headlineSmall,
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: AppSpacing.sm),
+                        child: QBackControl(
+                          label: l10n.commonBack,
+                          onPressed: onBack,
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      l10n.onbCameraPrePermissionBody,
-                      style: theme.textTheme.bodyMedium,
+                    Expanded(
+                      child: QFormLayout(
+                        primaryAction: QButton.primary(
+                          label: l10n.onbCameraPrePermissionAction,
+                          onPressed: onRequest,
+                          icon: Icons.photo_camera_outlined,
+                          analyticsAction: 'request_camera_permission',
+                        ),
+                        children: <Widget>[
+                          Text(
+                            l10n.onbCameraPrePermissionTitle,
+                            style: theme.textTheme.headlineSmall,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            l10n.onbCameraPrePermissionBody,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+            const QTrustFooter(),
+          ],
         ),
       ),
     );
@@ -110,53 +120,63 @@ class CameraDeniedScreen extends StatelessWidget {
       index: 7,
       count: 10,
       child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: onBack,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: QFormLayout(
-                  primaryAction: QButton.primary(
-                    label: l10n.onbCameraOpenSettings,
-                    onPressed: () => onOpenSettings(),
-                    icon: Icons.settings_outlined,
-                    analyticsAction: 'open_settings_after_camera_denial',
-                  ),
+        body: Column(
+          children: <Widget>[
+            Expanded(
+              // Seals under every onboarding step, camera screens included (`NPH-UI-5`):
+              // without the band the help pill floated alone over an empty corner.
+              child: SafeArea(
+                bottom: false,
+                child: Column(
                   children: <Widget>[
-                    Semantics(
-                      container: true,
-                      liveRegion: true,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: AppSpacing.sm),
+                        child: QBackControl(
+                          label: l10n.commonBack,
+                          onPressed: onBack,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: QFormLayout(
+                        primaryAction: QButton.primary(
+                          label: l10n.onbCameraOpenSettings,
+                          onPressed: () => onOpenSettings(),
+                          icon: Icons.settings_outlined,
+                          analyticsAction: 'open_settings_after_camera_denial',
+                        ),
                         children: <Widget>[
-                          Text(
-                            l10n.onbCameraDeniedTitle,
-                            style: theme.textTheme.headlineSmall,
+                          Semantics(
+                            container: true,
+                            liveRegion: true,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  l10n.onbCameraDeniedTitle,
+                                  style: theme.textTheme.headlineSmall,
+                                ),
+                                const SizedBox(height: AppSpacing.md),
+                                Text(
+                                  l10n.onbCameraDeniedBody,
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            l10n.onbCameraDeniedBody,
-                            style: theme.textTheme.bodyMedium,
-                          ),
+                          const SizedBox(height: AppSpacing.lg),
                         ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+            const QTrustFooter(),
+          ],
         ),
       ),
     );

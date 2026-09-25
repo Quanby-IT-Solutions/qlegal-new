@@ -6,6 +6,7 @@ import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/onboarding/data/http_id_capture.dart';
 import 'package:mobile/shared/widgets/q_button.dart';
+import 'package:mobile/shared/widgets/q_trust_footer.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
@@ -262,11 +263,21 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
           // untrue and leaves the one person who can fix it — by allowing camera access —
           // with nothing to do.
           ? Scaffold(
-              body: SafeArea(
-                child: _CameraBlocked(
-                  onRetry: _verify,
-                  onBack: () => stepBack(context, AppRoutes.identityIntro),
-                ),
+              body: Column(
+                children: <Widget>[
+                  Expanded(
+                    // The seal band every onboarding step closes with (`NPH-UI-5`).
+                    child: SafeArea(
+                      bottom: false,
+                      child: _CameraBlocked(
+                        onRetry: _verify,
+                        onBack: () =>
+                            stepBack(context, AppRoutes.identityIntro),
+                      ),
+                    ),
+                  ),
+                  const QTrustFooter(),
+                ],
               ),
             )
           : failure != null
