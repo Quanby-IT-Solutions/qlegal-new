@@ -6,7 +6,7 @@ import 'package:mobile/core/theme/app_colors.dart';
 class AppTypeScale {
   const AppTypeScale._();
 
-  static const String fontFamily = 'Plus Jakarta Sans';
+  static const String fontFamily = 'Montserrat';
 
   static const TextStyle display = TextStyle(
     fontSize: 40,

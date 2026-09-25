@@ -111,7 +111,7 @@ void main() {
     });
 
     test('type uses navy hierarchy and dark-gray reading copy', () {
-      expect(theme.textTheme.bodyMedium?.fontFamily, 'Plus Jakarta Sans');
+      expect(theme.textTheme.bodyMedium?.fontFamily, 'Montserrat');
       expect(theme.textTheme.headlineLarge?.color, AppPalette.navy);
       expect(theme.textTheme.headlineMedium?.color, AppPalette.navy);
       expect(theme.textTheme.titleMedium?.color, AppPalette.navy);

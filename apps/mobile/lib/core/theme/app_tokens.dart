@@ -48,8 +48,8 @@ class AppSpacing {
 class AppRadius {
   const AppRadius._();
 
-  static const double control = 12;
-  static const double card = 16;
+  static const double control = 10;
+  static const double card = 14;
   static const double dialog = 24;
   static const double pill = 999;
 

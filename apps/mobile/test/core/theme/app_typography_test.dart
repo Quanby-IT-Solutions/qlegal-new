@@ -97,16 +97,16 @@ void main() {
   });
 
   group('NotarioPH font family and exact roles', () {
-    test('uses Plus Jakarta Sans without requiring a runtime font fetch', () {
-      expect(AppTypeScale.fontFamily, 'Plus Jakarta Sans');
+    test('uses Montserrat without requiring a runtime font fetch', () {
+      expect(AppTypeScale.fontFamily, 'Montserrat');
     });
 
     test('bundles every declared static weight', () async {
       const List<String> fontAssets = <String>[
-        'assets/fonts/plus-jakarta-sans/PlusJakartaSans-Regular.ttf',
-        'assets/fonts/plus-jakarta-sans/PlusJakartaSans-Medium.ttf',
-        'assets/fonts/plus-jakarta-sans/PlusJakartaSans-SemiBold.ttf',
-        'assets/fonts/plus-jakarta-sans/PlusJakartaSans-Bold.ttf',
+        'assets/fonts/montserrat/Montserrat-Regular.ttf',
+        'assets/fonts/montserrat/Montserrat-Medium.ttf',
+        'assets/fonts/montserrat/Montserrat-SemiBold.ttf',
+        'assets/fonts/montserrat/Montserrat-Bold.ttf',
       ];
 
       for (final String asset in fontAssets) {

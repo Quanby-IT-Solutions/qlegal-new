@@ -7,8 +7,10 @@ FilledButtonThemeData _filledButtonTheme(
 ) => FilledButtonThemeData(
   style:
       FilledButton.styleFrom(
-        backgroundColor: scheme.primary,
-        foregroundColor: scheme.onPrimary,
+        // Primary actions are navy, as notario.ph's own primary button is (NPH-OB-0);
+        // `primary` stays royal blue because it is the accent every eyebrow and link reads.
+        backgroundColor: scheme.secondary,
+        foregroundColor: scheme.onSecondary,
         disabledBackgroundColor: semantic.disabledSurface,
         disabledForegroundColor: semantic.disabledForeground,
         minimumSize: const Size(
@@ -26,8 +28,7 @@ FilledButtonThemeData _filledButtonTheme(
           if (states.contains(WidgetState.disabled)) {
             return semantic.disabledSurface;
           }
-          if (states.contains(WidgetState.pressed)) return AppPalette.navy;
-          return scheme.primary;
+          return scheme.secondary;
         }),
       ),
 );

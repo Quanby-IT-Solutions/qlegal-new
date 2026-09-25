@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 class AppPalette {
   const AppPalette._();
 
-  static const Color navy = Color(0xFF0E2D66);
+  static const Color navy = Color(0xFF0B2A68);
   static const Color royalBlue = Color(0xFF1E4DB7);
-  static const Color accentRed = Color(0xFFE11D2E);
+  static const Color accentRed = Color(0xFFD71920);
   static const Color lightBlue = Color(0xFFE8F1FF);
   static const Color warmGray = Color(0xFFF5F7FA);
-  static const Color darkGray = Color(0xFF2D3748);
+  static const Color darkGray = Color(0xFF3A3F4B);
   static const Color white = Color(0xFFFFFFFF);
   static const Color campaignSand = Color(0xFFFFF7E6);
 }
@@ -26,8 +26,8 @@ class AppSemanticColors {
   static const Color errorContainer = Color(0xFFFEF3F2);
   static const Color info = Color(0xFF1E4DB7);
   static const Color infoContainer = Color(0xFFE8F1FF);
-  static const Color textPrimary = Color(0xFF0E2D66);
-  static const Color textBody = Color(0xFF2D3748);
+  static const Color textPrimary = Color(0xFF0B2A68);
+  static const Color textBody = Color(0xFF3A3F4B);
   static const Color textSecondary = Color(0xFF4A5568);
   static const Color disabledForeground = Color(0xFF667085);
   static const Color disabledSurface = Color(0xFFE4E7EC);
@@ -36,7 +36,7 @@ class AppSemanticColors {
   static const Color focusRing = Color(0xFF1E4DB7);
 
   /// Authority-navy modal scrim at the approved 56 percent opacity.
-  static const Color scrim = Color(0x8F0E2D66);
+  static const Color scrim = Color(0x8F0B2A68);
 
   /// Document-domain ink, independent of the display theme.
   static const Color signatureInk = Color(0xFF1A1420);

@@ -10,15 +10,15 @@ The authoritative NotarioPH product appearance.
 
 | Pairing | Measured | Required | Class | Result | Used for |
 |---|---|---|---|---|---|
-| `textPrimary on white` | 13.24:1 | 4.5:1 | normalText | PASS | Headings and trust-leading text on cards |
-| `textPrimary on warmGray` | 12.34:1 | 4.5:1 | normalText | PASS | Screen headings on the page background |
-| `textPrimary on lightBlue` | 11.64:1 | 4.5:1 | normalText | PASS | Headings on information panels |
-| `textBody on white` | 11.99:1 | 4.5:1 | normalText | PASS | Body copy on cards and forms |
-| `textBody on warmGray` | 11.17:1 | 4.5:1 | normalText | PASS | Body copy on page backgrounds |
+| `textPrimary on white` | 13.59:1 | 4.5:1 | normalText | PASS | Headings and trust-leading text on cards |
+| `textPrimary on warmGray` | 12.66:1 | 4.5:1 | normalText | PASS | Screen headings on the page background |
+| `textPrimary on lightBlue` | 11.94:1 | 4.5:1 | normalText | PASS | Headings on information panels |
+| `textBody on white` | 10.54:1 | 4.5:1 | normalText | PASS | Body copy on cards and forms |
+| `textBody on warmGray` | 9.82:1 | 4.5:1 | normalText | PASS | Body copy on page backgrounds |
 | `textSecondary on white` | 7.53:1 | 4.5:1 | normalText | PASS | Hints and secondary metadata |
 | `textSecondary on warmGray` | 7.01:1 | 4.5:1 | normalText | PASS | Secondary metadata on page backgrounds |
 | `white on royalBlue` | 7.50:1 | 4.5:1 | normalText | PASS | Primary action labels |
-| `white on navy` | 13.24:1 | 4.5:1 | normalText | PASS | Pressed actions and approved authority surfaces |
+| `white on navy` | 13.59:1 | 4.5:1 | normalText | PASS | Pressed actions and approved authority surfaces |
 | `royalBlue on white` | 7.50:1 | 4.5:1 | normalText | PASS | Links, secondary actions and selected navigation |
 | `royalBlue on warmGray` | 6.99:1 | 4.5:1 | normalText | PASS | Links and actions on the page background |
 | `info on infoContainer` | 6.59:1 | 4.5:1 | normalText | PASS | Information badge and panel content |
@@ -40,14 +40,14 @@ A navy-based legibility check. It is not an approved or reachable product theme.
 
 | Pairing | Measured | Required | Class | Result | Used for |
 |---|---|---|---|---|---|
-| `onSurface on darkSurface` | 13.24:1 | 4.5:1 | normalText | PASS | Headings and body copy |
+| `onSurface on darkSurface` | 13.59:1 | 4.5:1 | normalText | PASS | Headings and body copy |
 | `onSurface on darkSurfaceElevated` | 10.94:1 | 4.5:1 | normalText | PASS | Copy on raised surfaces |
-| `onSurfaceMuted on darkSurface` | 10.50:1 | 4.5:1 | normalText | PASS | Supporting copy |
-| `darkPrimary on darkSurface` | 11.64:1 | 4.5:1 | normalText | PASS | Primary actions and active navigation |
-| `navy on darkPrimary` | 11.64:1 | 4.5:1 | normalText | PASS | Filled action labels |
-| `darkAccent on darkSurface` | 12.42:1 | 4.5:1 | normalText | PASS | Restrained accent content |
-| `darkSuccess on darkSurface` | 9.43:1 | 4.5:1 | normalText | PASS | Success content |
-| `darkError on darkSurface` | 6.98:1 | 4.5:1 | normalText | PASS | Error content |
-| `darkWarning on darkSurface` | 9.18:1 | 4.5:1 | normalText | PASS | Warning content |
-| `darkInfo on darkSurface` | 9.32:1 | 4.5:1 | normalText | PASS | Information content |
-| `darkBorderStrong on darkSurface` | 7.75:1 | 3.0:1 | nonText | PASS | Control and focus boundaries |
+| `onSurfaceMuted on darkSurface` | 10.77:1 | 4.5:1 | normalText | PASS | Supporting copy |
+| `darkPrimary on darkSurface` | 11.94:1 | 4.5:1 | normalText | PASS | Primary actions and active navigation |
+| `navy on darkPrimary` | 11.94:1 | 4.5:1 | normalText | PASS | Filled action labels |
+| `darkAccent on darkSurface` | 12.75:1 | 4.5:1 | normalText | PASS | Restrained accent content |
+| `darkSuccess on darkSurface` | 9.68:1 | 4.5:1 | normalText | PASS | Success content |
+| `darkError on darkSurface` | 7.16:1 | 4.5:1 | normalText | PASS | Error content |
+| `darkWarning on darkSurface` | 9.42:1 | 4.5:1 | normalText | PASS | Warning content |
+| `darkInfo on darkSurface` | 9.56:1 | 4.5:1 | normalText | PASS | Information content |
+| `darkBorderStrong on darkSurface` | 7.95:1 | 3.0:1 | nonText | PASS | Control and focus boundaries |
