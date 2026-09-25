@@ -1,8 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, isNull, sql } from "drizzle-orm"
 
 import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
-import { enpProfiles, subOrgs, users } from "@repo/db/schema"
+import { enpProfiles, enterpriseApplications, subOrgs, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { ActiveWorkspace } from "@/common/session/qlegal-session.types"
@@ -16,7 +16,9 @@ import {
 	billerooMerchantReferenceFromIntentId,
 	isAllocatedEnpBillerooCompanyCode,
 	isAllocatedFirmBillerooCompanyCode,
+	normalizeBillerooPhoneE164,
 	shouldUseFirmBillerooCompany,
+	splitBillerooDisplayName,
 } from "./billeroo-mapping"
 import { billerooPurchaseRequest } from "./billeroo-purchase-request"
 import { billerooConfigured } from "./billeroo.client"
@@ -56,6 +58,13 @@ type BuyerProfile = {
 	enpBillerooCompanySyncedAt: Date | null
 }
 
+type FirmAdminContact = {
+	email: string
+	firstName: string
+	lastName: string
+	phoneE164: string
+}
+
 @Injectable()
 export class BillerooService {
 	private readonly log = new Logger(BillerooService.name)
@@ -86,6 +95,19 @@ export class BillerooService {
 			return this.ensureFirmCompany(userId, opts.activeSubOrgId.trim(), buyer)
 		}
 		return this.ensureEnpCompany(userId, buyer)
+	}
+
+	/**
+	 * Firm-admin Restock: always use the firm merchant (`sub_orgs`).
+	 * Invoice contact = logged-in admin (email/name from `users`; phone from ENP profile
+	 * or matching enterprise_applications.adminPhone).
+	 */
+	async ensureCompanyForFirmRestock(
+		adminUserId: string,
+		firmSubOrgId: string
+	): Promise<EnsuredBillerooCompany> {
+		const contact = await this.loadFirmAdminContact(adminUserId)
+		return this.ensureFirmCompanyForRestock(adminUserId, firmSubOrgId.trim(), contact)
 	}
 
 	private async loadBuyerProfile(userId: string): Promise<BuyerProfile> {
@@ -128,10 +150,58 @@ export class BillerooService {
 		}
 	}
 
-	private buyerContactFields(buyer: BuyerProfile): Pick<
-		EnsuredBillerooCompany,
-		"email" | "firstName" | "lastName" | "contact" | "phoneE164"
-	> {
+	/** Firm-admin contact for restock invoices (does not require an ENP profile). */
+	private async loadFirmAdminContact(adminUserId: string): Promise<FirmAdminContact> {
+		const [userRow] = await db
+			.select({
+				email: users.email,
+				name: users.name,
+				userPhoneE164: users.phoneE164,
+				enpPhoneE164: enpProfiles.phoneE164,
+			})
+			.from(users)
+			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(eq(users.id, adminUserId))
+			.limit(1)
+
+		if (!userRow) {
+			throw new Error("User not found")
+		}
+		const email = userRow.email?.trim()
+		if (!email) {
+			throw new Error("Email is required for Billeroo restock")
+		}
+
+		const { firstName, lastName } = splitBillerooDisplayName(userRow.name ?? "")
+
+		let phoneE164 =
+			normalizeBillerooPhoneE164(userRow.userPhoneE164?.trim() ?? "") ||
+			normalizeBillerooPhoneE164(userRow.enpPhoneE164?.trim() ?? "")
+		if (!phoneE164) {
+			const [appRow] = await db
+				.select({ adminPhone: enterpriseApplications.adminPhone })
+				.from(enterpriseApplications)
+				.where(sql`lower(${enterpriseApplications.adminEmail}) = ${email.toLowerCase()}`)
+				.orderBy(desc(enterpriseApplications.createdAt))
+				.limit(1)
+			phoneE164 = normalizeBillerooPhoneE164(appRow?.adminPhone?.trim() ?? "")
+		}
+
+		if (!phoneE164) {
+			throw new Error(
+				"A phone number is required for Billeroo restock. Save a phone number on your Profile page, then try again."
+			)
+		}
+
+		return { email, firstName, lastName, phoneE164 }
+	}
+
+	private buyerContactFields(buyer: {
+		email: string
+		firstName: string
+		lastName: string
+		phoneE164: string
+	}): Pick<EnsuredBillerooCompany, "email" | "firstName" | "lastName" | "contact" | "phoneE164"> {
 		return {
 			email: buyer.email,
 			firstName: buyer.firstName,
@@ -287,6 +357,90 @@ export class BillerooService {
 
 		this.log.log(
 			`Billeroo company upserted for firm ${firmSubOrgId} (buyer ENP ${userId}) code=${companyCode} name=${companyName}`
+		)
+		return localCompany
+	}
+
+	/**
+	 * Firm restock path: firm merchant only (no ENP fallback). Contact = firm admin.
+	 */
+	private async ensureFirmCompanyForRestock(
+		adminUserId: string,
+		firmSubOrgId: string,
+		contact: FirmAdminContact
+	): Promise<EnsuredBillerooCompany> {
+		const [firm] = await db
+			.select({
+				id: subOrgs.id,
+				name: subOrgs.name,
+				kind: subOrgs.kind,
+				billerooCompanyCode: subOrgs.billerooCompanyCode,
+				billerooCompanySyncedAt: subOrgs.billerooCompanySyncedAt,
+			})
+			.from(subOrgs)
+			.where(and(eq(subOrgs.id, firmSubOrgId), isNull(subOrgs.deletedAt)))
+			.limit(1)
+
+		if (!firm || firm.kind !== "firm") {
+			throw new Error("Firm sub-organization not found for Billeroo restock")
+		}
+
+		const expectedCode = allocateBillerooFirmCompanyCode(firmSubOrgId)
+		let companyCode = firm.billerooCompanyCode?.trim() || null
+		const needsAllocate = companyCode !== expectedCode
+		if (needsAllocate) {
+			companyCode = expectedCode
+			await db
+				.update(subOrgs)
+				.set({
+					billerooCompanyCode: companyCode,
+					billerooCompanySyncedAt: null,
+					updatedAt: new Date(),
+				})
+				.where(eq(subOrgs.id, firmSubOrgId))
+		}
+
+		const companyName = firm.name.trim() || "Firm"
+		const localCompany: EnsuredBillerooCompany = {
+			companyCode: companyCode!,
+			companyName,
+			...this.buyerContactFields(contact),
+		}
+
+		if (!needsAllocate && firm.billerooCompanySyncedAt) {
+			this.log.log(
+				`Billeroo company already synced for firm ${firmSubOrgId} code=${companyCode} — skipping PUT`
+			)
+			return localCompany
+		}
+
+		try {
+			await billerooUpsertCompanies([
+				{
+					code: companyCode!,
+					email: contact.email,
+					name: companyName,
+					status: 1,
+				},
+			])
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			if (isAllocatedFirmBillerooCompanyCode(firm.billerooCompanyCode) && !needsAllocate) {
+				this.log.warn(
+					`Billeroo company upsert failed for firm ${firmSubOrgId}; continuing with local company: ${msg}`
+				)
+				return localCompany
+			}
+			throw e
+		}
+
+		await db
+			.update(subOrgs)
+			.set({ billerooCompanySyncedAt: new Date(), updatedAt: new Date() })
+			.where(eq(subOrgs.id, firmSubOrgId))
+
+		this.log.log(
+			`Billeroo company upserted for firm ${firmSubOrgId} (admin ${adminUserId}) code=${companyCode} name=${companyName}`
 		)
 		return localCompany
 	}
