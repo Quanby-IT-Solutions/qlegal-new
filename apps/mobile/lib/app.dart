@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/core/launch/launch_orbit.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/text_scale/text_scale_scope.dart';
 import 'package:mobile/core/theme/theme_provider.dart';
@@ -88,13 +89,19 @@ class App extends ConsumerWidget {
         child: TextScaleScope(
           child: AnalyticsScope(
             service: analytics,
-            child: AppShell(
-              // OPS-1 — the maintenance and forced-update screens, *inside* SupportScope
-              // so the help affordance still paints over them. NFR-REL-02 requires help to
-              // remain reachable below the minimum version, and a gate mounted above the
-              // support wrapper would take it away at exactly the moment it is needed.
-              child: SupportScope(
-                child: OperationalGate(child: child ?? const SizedBox.shrink()),
+            // NPH-OB-8 — the launch orbit, over everything including the support pill,
+            // for its moment at cold start; the router builds underneath it throughout.
+            child: LaunchOrbitGate(
+              child: AppShell(
+                // OPS-1 — the maintenance and forced-update screens, *inside* SupportScope
+                // so the help affordance still paints over them. NFR-REL-02 requires help to
+                // remain reachable below the minimum version, and a gate mounted above the
+                // support wrapper would take it away at exactly the moment it is needed.
+                child: SupportScope(
+                  child: OperationalGate(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                ),
               ),
             ),
           ),
