@@ -1111,8 +1111,12 @@ export class AuthProfileService {
 			normalizedNameParts = { firstName, middleName, lastName }
 			userPatch.name = composeDisplayName(normalizedNameParts)
 		} else if (data.name !== undefined) {
-			normalizedNameParts = splitDisplayName(data.name)
-			userPatch.name = composeDisplayName(normalizedNameParts)
+			const trimmedName = data.name.trim()
+			if (!trimmedName) {
+				throw new BadRequestException("Full name is required.")
+			}
+			normalizedNameParts = splitDisplayName(trimmedName)
+			userPatch.name = trimmedName
 		}
 		if (data.avatarUrl !== undefined) userPatch.image = data.avatarUrl
 

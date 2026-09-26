@@ -87,9 +87,7 @@ function ReadOnlyField({ label, value, id }: { label: string; value: string; id?
 }
 
 type ProfileFormState = {
-	firstName: string
-	middleName: string
-	lastName: string
+	name: string
 	email: string
 	phone: string
 	rollNumber: string
@@ -112,9 +110,7 @@ type ProfileFormState = {
 type ProfileSkeletonVariant = "principal" | "enp"
 
 const PERSONAL_FIELDS: Array<keyof ProfileFormState> = [
-	"firstName",
-	"middleName",
-	"lastName",
+	"name",
 	"email",
 	"phone",
 	"residentialAddress",
@@ -139,9 +135,7 @@ const NOTARIAL_FIELDS: Array<keyof ProfileFormState> = [
 
 function emptyProfileForm(): ProfileFormState {
 	return {
-		firstName: "",
-		middleName: "",
-		lastName: "",
+		name: "",
 		email: "",
 		phone: "",
 		rollNumber: "",
@@ -163,14 +157,8 @@ function emptyProfileForm(): ProfileFormState {
 }
 
 function profileToForm(profile: UserProfile): ProfileFormState {
-	const parts = profile.name.trim().split(/\s+/).filter(Boolean)
-	const firstNameFromApi = profile.firstName?.trim()
-	const middleNameFromApi = profile.middleName?.trim()
-	const lastNameFromApi = profile.lastName?.trim()
 	return {
-		firstName: firstNameFromApi ?? parts[0] ?? "",
-		middleName: middleNameFromApi ?? (parts.length > 2 ? parts.slice(1, -1).join(" ") : ""),
-		lastName: lastNameFromApi ?? (parts.length > 1 ? (parts[parts.length - 1] ?? "") : ""),
+		name: profile.name.trim(),
 		email: profile.email,
 		phone: profile.phone ?? "",
 		rollNumber: profile.rollNumber ?? "",
@@ -359,15 +347,12 @@ export function ProfilePageContent({
 	}, [profile])
 
 	const savePersonal = async (): Promise<boolean> => {
-		const firstName = form.firstName.trim()
-		const middleName = form.middleName.trim()
-		const lastName = form.lastName.trim()
+		const name = form.name.trim()
 		const nameLocked = profile?.identityStatus === "verified"
-		if (!nameLocked && (!firstName || !lastName)) {
-			toast.error("First name and last name are required.")
+		if (!nameLocked && !name) {
+			toast.error("Full name is required.")
 			return false
 		}
-		const name = [firstName, middleName, lastName].filter(Boolean).join(" ").trim()
 		if (!isValidPhoneInput(form.phone)) {
 			toast.error("Enter a valid Philippine mobile number before saving personal information.")
 			return false
@@ -375,20 +360,13 @@ export function ProfilePageContent({
 		const showAddress = profile?.role === "client" || profile?.role === "enp"
 		try {
 			await updateProfile.mutateAsync({
-				...(nameLocked
-					? {}
-					: {
-							name,
-							firstName,
-							middleName,
-							lastName,
-						}),
+				...(nameLocked ? {} : { name }),
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress.trim() } : {}),
 			})
 			setSavedFormSnapshot(previous => ({
 				...previous,
-				...(nameLocked ? {} : { firstName, middleName, lastName }),
+				...(nameLocked ? {} : { name }),
 				email: form.email,
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress } : {}),
@@ -568,45 +546,18 @@ export function ProfilePageContent({
 									Name is locked to your verified government ID and cannot be edited.
 								</div>
 							) : null}
-							<div className="space-y-1.5">
-								<Label htmlFor="p-fn">First Name</Label>
+							<div className="space-y-1.5 sm:col-span-3">
+								<Label htmlFor="p-fullname">Full Name</Label>
 								<Input
-									id="p-fn"
-									value={form.firstName}
+									id="p-fullname"
+									value={form.name}
 									disabled={nameLocked}
 									readOnly={nameLocked}
+									autoComplete="name"
 									onChange={e =>
 										nameLocked
 											? undefined
-											: update("firstName", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))
-									}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="p-mn">Middle Name</Label>
-								<Input
-									id="p-mn"
-									value={form.middleName}
-									disabled={nameLocked}
-									readOnly={nameLocked}
-									onChange={e =>
-										nameLocked
-											? undefined
-											: update("middleName", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))
-									}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="p-ln">Last Name</Label>
-								<Input
-									id="p-ln"
-									value={form.lastName}
-									disabled={nameLocked}
-									readOnly={nameLocked}
-									onChange={e =>
-										nameLocked
-											? undefined
-											: update("lastName", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))
+											: update("name", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))
 									}
 								/>
 							</div>
@@ -655,9 +606,9 @@ export function ProfilePageContent({
 						</div>
 					) : (
 						<div className="grid gap-4 sm:grid-cols-3">
-							<ReadOnlyField label="First Name" value={form.firstName} />
-							<ReadOnlyField label="Middle Name" value={form.middleName} />
-							<ReadOnlyField label="Last Name" value={form.lastName} />
+							<div className="sm:col-span-3">
+								<ReadOnlyField label="Full Name" value={form.name} />
+							</div>
 							<ReadOnlyField label="Email" value={form.email} />
 							<ReadOnlyField label="Phone" value={form.phone} />
 							{showPersonalAddress ? (
