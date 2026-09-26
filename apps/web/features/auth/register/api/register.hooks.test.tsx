@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 	authProfileAcceptTerms: vi.fn(),
 	authProfileEnsureClientProfile: vi.fn(),
 	authProfileUpdate: vi.fn(),
+	completeProvisionedSubOrgAdminSignup: vi.fn(),
 	emailMfaRequestOtp: vi.fn(),
 	ensureGuestAuthOrNavigate: vi.fn(),
 	navigateToMfa: vi.fn(),
@@ -47,6 +48,10 @@ vi.mock("@/features/auth/lib/navigate-after-auth", () => ({
 	navigateToMfa: mocks.navigateToMfa,
 }))
 
+vi.mock("@/features/auth/lib/complete-provisioned-sub-org-admin-signup", () => ({
+	completeProvisionedSubOrgAdminSignup: mocks.completeProvisionedSubOrgAdminSignup,
+}))
+
 function wrapper({ children }: { children: React.ReactNode }) {
 	const queryClient = new QueryClient({
 		defaultOptions: {
@@ -64,6 +69,7 @@ describe("useRegisterMutation", () => {
 		mocks.authProfileAcceptTerms.mockResolvedValue({})
 		mocks.authProfileEnsureClientProfile.mockResolvedValue({})
 		mocks.authProfileUpdate.mockResolvedValue({})
+		mocks.completeProvisionedSubOrgAdminSignup.mockResolvedValue(false)
 		mocks.emailMfaRequestOtp.mockResolvedValue({})
 		mocks.ensureGuestAuthOrNavigate.mockResolvedValue(true)
 		mocks.signUpEmail.mockResolvedValue({ data: { user: { id: "user-1" } }, error: null })
@@ -121,6 +127,35 @@ describe("useRegisterMutation", () => {
 			firstName: "Juan",
 			middleName: "Santos",
 			lastName: "Dela Cruz Jr.",
+		})
+	})
+
+	it("completes a provisioned sub-org admin when sign-up says the user already exists", async () => {
+		mocks.signUpEmail.mockResolvedValue({
+			data: null,
+			error: { message: "User already exists. Use another email." },
+		})
+		mocks.completeProvisionedSubOrgAdminSignup.mockResolvedValue(true)
+
+		const { result } = renderHook(() => useRegisterMutation(), { wrapper })
+
+		await result.current.mutateAsync({
+			email: "maria@firm.ph",
+			firstName: "Maria",
+			middleName: "",
+			lastName: "Santos",
+			suffix: "",
+			password: "password123",
+		})
+
+		expect(mocks.completeProvisionedSubOrgAdminSignup).toHaveBeenCalledWith({
+			email: "maria@firm.ph",
+			password: "password123",
+			name: "Maria Santos",
+			signUpError: { message: "User already exists. Use another email." },
+		})
+		await waitFor(() => {
+			expect(mocks.navigateToMfa).toHaveBeenCalled()
 		})
 	})
 })

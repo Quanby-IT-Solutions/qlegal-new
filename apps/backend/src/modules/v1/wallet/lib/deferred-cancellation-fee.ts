@@ -1,5 +1,5 @@
 /** Matches `CLIENT_CANCELLATION_FEE_PHP` from @repo/contracts (kept local for unit tests). */
-export const DEFERRED_CANCELLATION_FEE_PHP = 75 as const
+export const DEFERRED_CANCELLATION_FEE_PHP = 50 as const
 
 /** Fee deferred on 2nd+ client cancel or any client no-show. */
 export function deferredCancellationFeePhp(input: {

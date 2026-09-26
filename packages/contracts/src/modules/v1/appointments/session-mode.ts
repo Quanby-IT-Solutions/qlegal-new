@@ -13,16 +13,38 @@ export function sessionIsInPersonOnly(mode: AppointmentSessionMode): boolean {
 }
 
 /**
+ * Persist only for hybrid sessions. Non-hybrid bookings store null.
+ * When hybrid and the uploader did not choose, default the booking principal to in-person.
+ */
+export function resolveClientAppearanceModeForSession(args: {
+	sessionMode: AppointmentSessionMode
+	preferred?: SignerAppearanceMode | null
+}): SignerAppearanceMode | null {
+	if (args.sessionMode !== "hybrid") return null
+	if (args.preferred === "remote" || args.preferred === "in_person") return args.preferred
+	return "in_person"
+}
+
+/**
  * Default appearance when the ENP has not set one yet.
- * Hybrid: notary and booking client are in-office; invited guests join on video.
+ * Hybrid: notary in-office; booking client uses their upload preference (default in-office);
+ * invited guests join on video.
  */
 export function defaultSignerAppearance(args: {
 	sessionMode: AppointmentSessionMode
 	isAppointmentClient: boolean
 	isEnp?: boolean
+	/** Hybrid only: booking principal preference from upload / booking. */
+	clientPreferredAppearance?: SignerAppearanceMode | null
 }): SignerAppearanceMode {
 	if (args.sessionMode === "in_person") return "in_person"
 	if (args.sessionMode === "remote") return "remote"
-	if (args.isEnp || args.isAppointmentClient) return "in_person"
+	if (args.isEnp) return "in_person"
+	if (args.isAppointmentClient) {
+		return resolveClientAppearanceModeForSession({
+			sessionMode: "hybrid",
+			preferred: args.clientPreferredAppearance,
+		})!
+	}
 	return "remote"
 }

@@ -221,8 +221,9 @@ export function SignedContent() {
 		<div className="space-y-4">
 			<div className="bg-muted/30 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
 				<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-					Request a certified true copy for each document you need. View and download unlock after
-					your notary approves. Online payments are collected on this page before access is granted.
+					View and download your notarized documents here. You can also request a certified true
+					copy from your notary when you need one; online payments for copy requests are collected
+					on this page.
 				</p>
 				<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
 			</div>
@@ -346,6 +347,7 @@ function SignedSessionCard({
 											appointmentId={doc.appointmentId}
 											documentFileId={doc.documentFileId}
 											documentTitle={doc.documentTitle}
+											documentPassword={doc.documentPassword}
 											ctcRequest={doc.ctcRequest}
 											voidRequest={doc.voidRequest}
 											canRequestVoid={Boolean(doc.registryActId)}

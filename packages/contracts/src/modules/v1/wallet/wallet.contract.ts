@@ -95,7 +95,7 @@ export const walletContract = {
 		.route({
 			method: "POST",
 			path: "/wallet/cancellation-fee-payment",
-			summary: "Create a ₱75 cancellation fee payment when wallet balance is insufficient",
+			summary: "Create a ₱50 cancellation fee payment when wallet balance is insufficient",
 			tags: ["Wallet"],
 		})
 		.input(CreateCancellationFeePaymentInputSchema)

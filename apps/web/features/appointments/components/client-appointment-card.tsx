@@ -62,8 +62,12 @@ export function ClientAppointmentCard({
 	const isCalendar = layout === "calendar"
 	const meetingStarted = a.status === "in_session" && a.canRejoin
 	const meetingConfirmed = a.status === "confirmed"
+	const startWindowOpen = a.canStart === true
 	const canOpenMeetingLobby = canAccessMeetingLobby(a)
 	const showJoinSlot = canOpenMeetingLobby && (meetingStarted || meetingConfirmed) && kycVerified
+	const showClientStart = showJoinSlot && meetingConfirmed && startWindowOpen && !meetingStarted
+	const showClientWaitingForWindow =
+		showJoinSlot && meetingConfirmed && !startWindowOpen && !meetingStarted
 	const showKycHint = canOpenMeetingLobby && !kycVerified
 	const modeLabel =
 		a.sessionMode === "in_person"
@@ -161,7 +165,17 @@ export function ClientAppointmentCard({
 					>
 						Join meeting
 					</Link>
-				) : (
+				) : showClientStart ? (
+					<Link
+						href={`/appointments/${a.id}/lobby` as Route}
+						className={cn(
+							buttonVariants({ size: joinButtonSize, variant: "default" }),
+							"inline-flex"
+						)}
+					>
+						Start meeting
+					</Link>
+				) : showClientWaitingForWindow ? (
 					<TooltipProvider delay={150}>
 						<Tooltip>
 							<TooltipTrigger
@@ -174,7 +188,7 @@ export function ClientAppointmentCard({
 											"inline-flex cursor-not-allowed opacity-50"
 										)}
 									>
-										Join meeting
+										Start meeting
 									</button>
 								}
 							/>
@@ -183,14 +197,15 @@ export function ClientAppointmentCard({
 								align="end"
 								className="max-w-72 flex-col items-start text-left"
 							>
-								<p className="font-medium">Waiting for your notary to start</p>
+								<p className="font-medium">Not open yet</p>
 								<p className="text-background/80 mt-1 text-xs leading-relaxed">
-									The Join button will unlock as soon as the meeting is opened.
+									You can start shortly before the scheduled meeting time. If your notary has not
+									joined within 10 minutes after you start, you may cancel as a notary no-show.
 								</p>
 							</TooltipContent>
 						</Tooltip>
 					</TooltipProvider>
-				)
+				) : null
 			) : null}
 			{showKycHint ? (
 				<span

@@ -139,8 +139,9 @@ export function IdentityVerificationCard({
 	const idTypeLabel =
 		formatGovernmentIdTypeLabel(profile.governmentIdType) ||
 		profile.governmentIdType?.trim() ||
-		"Government ID"
+		null
 	const expiryKind = profile.governmentIdExpiryKind
+	const idTypeDisplay = idTypeLabel ?? "Not captured"
 
 	const statusSection = (
 		<>
@@ -206,7 +207,7 @@ export function IdentityVerificationCard({
 				<div className="bg-muted/40 space-y-3 rounded-md border px-3 py-2.5">
 					<div className="space-y-1">
 						<p className="text-muted-foreground text-xs font-medium">ID used for verification</p>
-						<p className="text-sm font-medium">{idTypeLabel}</p>
+						<p className="text-sm font-medium">{idTypeDisplay}</p>
 					</div>
 					{expiryKind === "dated" && profile.governmentIdExpiry ? (
 						<div className="space-y-1">
@@ -243,9 +244,9 @@ export function IdentityVerificationCard({
 						<div className="space-y-1">
 							<p className="text-muted-foreground text-xs font-medium">Expiration</p>
 							<p className="text-muted-foreground text-sm leading-relaxed">
-								We could not read an expiration date from your ID during verification. Run identity
-								verification again with a clear photo of your government-issued ID if your card
-								shows an expiry date.
+								{profile.governmentIdType?.trim()
+									? "We could not read an expiration date from your ID during verification. Run identity verification again with a clear photo of your government-issued ID if your card shows an expiry date."
+									: "We could not capture your ID type or expiration from verification. Run identity verification again with a clear photo of your government-issued ID."}
 							</p>
 						</div>
 					)}

@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { AuthSignInCard } from "./auth-sign-in-card"
@@ -27,32 +28,39 @@ vi.mock("@/features/auth/components/auth-email-credentials-form", () => ({
 	AuthEmailCredentialsForm: () => <form aria-label="Email credentials form" />,
 }))
 
-vi.mock("@/features/auth/register/components/enterprise-register-wizard", () => ({
-	EnterpriseRegisterWizard: () => (
-		<div data-testid="legacy-enterprise-register-wizard">Legacy enterprise self-submit wizard</div>
-	),
-}))
-
 describe("AuthSignInCard", () => {
-	it("routes enterprise registration to Talk to Sales instead of rendering the legacy wizard", () => {
+	it("shows the normal signup form without account-type chooser controls", () => {
 		render(
 			<AuthSignInCard
 				viewMode="register"
-				accountType="enterprise"
 				postAuthRedirectPath={null}
 				onSwitchMode={vi.fn()}
-				onChangeAccountType={vi.fn()}
 				errorDetails={null}
 				isPending={false}
 				onGoogleSignIn={vi.fn()}
 			/>
 		)
 
-		expect(screen.queryByTestId("legacy-enterprise-register-wizard")).not.toBeInTheDocument()
-		expect(screen.getByRole("link", { name: /talk to sales/i })).toHaveAttribute(
-			"href",
-			"/talk-to-sales"
+		expect(screen.getByLabelText("Email credentials form")).toBeInTheDocument()
+		expect(screen.queryByText(/back to account types/i)).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: /talk to sales/i })).not.toBeInTheDocument()
+	})
+
+	it("switches to sign-in from the register footer", async () => {
+		const onSwitchMode = vi.fn()
+		const user = userEvent.setup()
+		render(
+			<AuthSignInCard
+				viewMode="register"
+				postAuthRedirectPath={null}
+				onSwitchMode={onSwitchMode}
+				errorDetails={null}
+				isPending={false}
+				onGoogleSignIn={vi.fn()}
+			/>
 		)
-		expect(screen.getByText(/sales prepares your enterprise application/i)).toBeInTheDocument()
+
+		await user.click(screen.getByTestId("switch-to-sign-in"))
+		expect(onSwitchMode).toHaveBeenCalledWith("login")
 	})
 })

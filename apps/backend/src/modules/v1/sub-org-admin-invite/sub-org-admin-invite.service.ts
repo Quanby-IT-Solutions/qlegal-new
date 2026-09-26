@@ -57,6 +57,53 @@ export class SubOrgAdminInviteService {
 		})
 	}
 
+	/**
+	 * When a sub-org is created, the admin email may be reserved as a `users` row
+	 * without a credential account. Normal Better Auth sign-up then fails with
+	 * "User already exists". This completes that provisioned account so sign-up /
+	 * sign-in work with the password chosen on the public register form.
+	 */
+	async completeSignup(input: { email: string; password: string; name?: string }) {
+		const email = input.email.trim().toLowerCase()
+		const displayName = input.name?.trim()
+
+		const [user] = await db
+			.select({
+				id: users.id,
+				platformRole: users.platformRole,
+				deletedAt: users.deletedAt,
+			})
+			.from(users)
+			.where(sql`lower(${users.email}) = ${email}`)
+			.limit(1)
+
+		if (!user || user.deletedAt || user.platformRole !== "sub_org_admin") {
+			throw new NotFoundException("No pending sub-organization admin account for this email")
+		}
+
+		const [ownedFirm] = await db
+			.select({ id: subOrgs.id })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.ownerId, user.id), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			.limit(1)
+		if (!ownedFirm) {
+			throw new NotFoundException("No pending sub-organization admin account for this email")
+		}
+
+		const [invite] = await db
+			.select({ id: subOrgAdminInvites.id, acceptedAt: subOrgAdminInvites.acceptedAt })
+			.from(subOrgAdminInvites)
+			.where(eq(subOrgAdminInvites.userId, user.id))
+			.limit(1)
+
+		return this.setPasswordForExistingUser({
+			userId: user.id,
+			inviteId: invite && !invite.acceptedAt ? invite.id : null,
+			password: input.password,
+			name: displayName,
+		})
+	}
+
 	private async createAccountFromPlaceholderInvite(input: {
 		inviteId: string
 		subOrgId: string

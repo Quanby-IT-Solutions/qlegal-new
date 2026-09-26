@@ -60,6 +60,8 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		uploadLimitMb: 15,
 		offersOpenUntil: null,
 		offers: [],
+		alreadyApprovedByViewer: false,
+		viewerBusyWithExclusiveUpload: false,
 		respondedAt: null,
 		files: [],
 		createdAt: "2026-09-04T00:00:00.000Z",
@@ -72,11 +74,23 @@ describe("DocumentReviewCard", () => {
 	it("routes ENPs to the focused upload page to review and send a quote", () => {
 		render(<DocumentReviewCard request={request()} isEnp />)
 
-		expect(screen.getByRole("link", { name: "Review quote" })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: "Send quote" })).toHaveAttribute(
 			"href",
 			"/upload-document/review_123"
 		)
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+	})
+
+	it("shows Approve for open-pool uploads", () => {
+		render(
+			<DocumentReviewCard
+				request={request({ status: "open", enpId: null, enpName: null })}
+				isEnp
+				onApprove={() => undefined}
+			/>
+		)
+
+		expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument()
 	})
 
 	it("hides Review/Download files when notarization is complete and tells clients about email", () => {

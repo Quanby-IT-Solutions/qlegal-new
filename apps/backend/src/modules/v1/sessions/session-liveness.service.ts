@@ -369,10 +369,12 @@ export class SessionLivenessService {
 			} catch (e) {
 				lastError = e
 				const msg = e instanceof Error ? e.message : String(e)
+				const lower = msg.toLowerCase()
+				if (lower.includes("rate limit")) throw e
 				const inputRelated =
-					msg.toLowerCase().includes("input") ||
-					msg.toLowerCase().includes("workflow inputs") ||
-					msg.toLowerCase().includes("unexpected")
+					lower.includes("input") ||
+					lower.includes("workflow inputs") ||
+					lower.includes("unexpected")
 				if (!inputRelated) throw e
 			}
 		}

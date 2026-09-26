@@ -3,6 +3,7 @@ import { oc } from "@orpc/contract"
 import {
 	SubOrgAdminInviteAcceptResultSchema,
 	SubOrgAdminInviteAcceptSchema,
+	SubOrgAdminInviteCompleteSignupSchema,
 	SubOrgAdminInviteResolveSchema,
 	SubOrgAdminInviteTokenParamSchema,
 } from "./sub-org-admin-invite.schema.js"
@@ -28,5 +29,16 @@ export const subOrgAdminInviteContract = {
 			spec: spec => ({ ...spec, security: [] }),
 		})
 		.input(SubOrgAdminInviteAcceptSchema)
+		.output(SubOrgAdminInviteAcceptResultSchema),
+
+	completeSignup: oc
+		.route({
+			method: "POST",
+			path: "/sub-org-admin-invite/complete-signup",
+			summary: "Set a password for a provisioned sub-org admin during normal sign-up (public)",
+			tags: ["Sub-org Admin Invite"],
+			spec: spec => ({ ...spec, security: [] }),
+		})
+		.input(SubOrgAdminInviteCompleteSignupSchema)
 		.output(SubOrgAdminInviteAcceptResultSchema),
 }

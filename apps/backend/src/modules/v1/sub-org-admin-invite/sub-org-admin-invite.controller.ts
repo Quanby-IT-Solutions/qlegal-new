@@ -36,4 +36,12 @@ export class SubOrgAdminInviteController {
 			return runOrpcHandler(() => this.service.accept(input))
 		})
 	}
+
+	@AllowAnonymous()
+	@Implement(v1.subOrgAdminInvite.completeSignup)
+	async completeSignup() {
+		return implement(v1.subOrgAdminInvite.completeSignup).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.completeSignup(input))
+		})
+	}
 }

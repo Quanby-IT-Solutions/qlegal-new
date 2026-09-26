@@ -4,7 +4,6 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 import {
 	appointmentDocuments,
 	clientWalletLedger,
-	enbAccessRequests,
 	fileObjects,
 	paymentIntents,
 } from "@repo/db/schema"
@@ -68,26 +67,11 @@ async function findSucceededMeetingPaymentIntent(appointmentId: string) {
 	return row ?? null
 }
 
-async function findSucceededCtcPaymentIntent(requestId: string) {
-	const [row] = await db
-		.select({ id: paymentIntents.id })
-		.from(paymentIntents)
-		.where(
-			and(
-				eq(paymentIntents.enbAccessRequestId, requestId),
-				eq(paymentIntents.purpose, "ctc_request"),
-				eq(paymentIntents.status, "succeeded")
-			)
-		)
-		.orderBy(desc(paymentIntents.paidAt))
-		.limit(1)
-	return row ?? null
-}
-
 /**
  * ENP may always view notarized PDFs. Clients and witnesses (everyone else) must wait until
- * session fees are paid when document fees are required. After the session ends, principals
- * also need an approved certified true copy request before post-session view/download.
+ * session fees are paid when document fees are required. The sealed notarized PDF itself is
+ * available after session settlement — certified true copy requests are a separate optional flow
+ * and do not gate view/download of the original notarized document.
  *
  * Settlement matches getMeetingPaymentStatus: cash booking, succeeded meeting_session intent,
  * or wallet quote_apply credit that fully covers the notarial fee.
@@ -120,48 +104,6 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 							"Complete session fee payment before viewing or downloading notarized documents",
 					})
 				}
-			}
-		}
-	}
-
-	const documentFileObjectId = opts?.documentFileObjectId?.trim()
-	const clientUserId = opts?.clientUserId?.trim()
-	if (
-		opts?.appointmentStatus === "ended" &&
-		clientUserId &&
-		viewerUserId === clientUserId &&
-		documentFileObjectId
-	) {
-		const [granted] = await db
-			.select({
-				id: enbAccessRequests.id,
-				requesterPaymentMethod: enbAccessRequests.requesterPaymentMethod,
-			})
-			.from(enbAccessRequests)
-			.where(
-				and(
-					eq(enbAccessRequests.requesterUserId, viewerUserId),
-					eq(enbAccessRequests.appointmentId, appointmentId),
-					eq(enbAccessRequests.documentFileObjectId, documentFileObjectId),
-					eq(enbAccessRequests.certifiedTrueCopy, true),
-					eq(enbAccessRequests.outcome, "granted")
-				)
-			)
-			.limit(1)
-		if (!granted) {
-			throw new ORPCError("FORBIDDEN", {
-				message:
-					"View and download are available after your notary approves your certified true copy request",
-			})
-		}
-
-		if (granted.requesterPaymentMethod === "online") {
-			const paid = await findSucceededCtcPaymentIntent(granted.id)
-			if (!paid) {
-				throw new ORPCError("FORBIDDEN", {
-					message:
-						"Complete your certified true copy fee payment before viewing or downloading this document",
-				})
 			}
 		}
 	}

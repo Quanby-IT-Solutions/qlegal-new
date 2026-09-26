@@ -988,6 +988,7 @@ export class SecretaryService {
 					createdAt: registryActs.createdAt,
 				})
 				.from(registryActs)
+				.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
 				.where(where)
 				.orderBy(desc(registryActs.executedAt))
 				.limit(input.limit)
@@ -1351,7 +1352,14 @@ export class SecretaryService {
 	}
 
 	private registryWhere(enpIds: string[], input: SecretaryScopedFilterInput): SQL {
-		const conditions: SQL[] = [inArray(registryActs.enpUserId, enpIds)]
+		const conditions: SQL[] = [
+			inArray(registryActs.enpUserId, enpIds),
+			// Match ENP notarial book: hide mid-session incomplete drafts and in-session meetings.
+			or(
+				and(isNull(registryActs.appointmentId), ne(registryActs.completionStatus, "incomplete")),
+				eq(appointments.status, "ended")
+			) as SQL,
+		]
 		if ("status" in input && input.status) {
 			conditions.push(
 				eq(registryActs.scStatus, input.status as typeof registryActs.$inferSelect.scStatus)
@@ -1529,6 +1537,7 @@ export class SecretaryService {
 		const [row] = await this.database
 			.select({ total: count() })
 			.from(registryActs)
+			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
 			.where(this.registryWhere(enpIds, input))
 		return Number(row?.total ?? 0)
 	}

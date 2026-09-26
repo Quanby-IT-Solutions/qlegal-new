@@ -47,19 +47,6 @@ vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	}),
 }))
 
-vi.mock("@/features/enp-onboarding/api/enp-onboarding-sub-orgs.hooks", () => ({
-	useEnpOnboardingSubOrgsQuery: () => ({
-		isPending: false,
-		isError: false,
-		data: {
-			items: [
-				{ id: "suborg_quanby", name: "Quanby Legal" },
-				{ id: "suborg_notario", name: "NotarioPH" },
-			],
-		},
-	}),
-}))
-
 function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 	const { firmBranding = null, ...profileOverrides } = overrides
 
@@ -153,7 +140,7 @@ describe("ApplyAsEnpButton", () => {
 		expect(launchHyperverge).toHaveBeenCalledTimes(1)
 	})
 
-	it("opens partner dialog then bootstraps ENP when KYC is verified", async () => {
+	it("bootstraps ENP and redirects to onboarding when KYC is verified", async () => {
 		mutateAsync.mockResolvedValue(undefined)
 		const user = userEvent.setup()
 		render(
@@ -162,23 +149,17 @@ describe("ApplyAsEnpButton", () => {
 
 		await user.click(screen.getByRole("button", { name: /apply as enp/i }))
 
-		expect(mutateAsync).not.toHaveBeenCalled()
-		expect(screen.getByRole("heading", { name: /choose your partner group/i })).toBeTruthy()
-
-		await user.click(screen.getByRole("button", { name: /^continue$/i }))
-
 		await waitFor(() => {
-			expect(mutateAsync).toHaveBeenCalledWith({
-				role: "enp",
-				enpOnboardingSubOrgId: "suborg_quanby",
-				enpOnboardingSubOrgLocked: false,
-			})
+			expect(mutateAsync).toHaveBeenCalledWith({ role: "enp" })
 		})
 		expect(push).toHaveBeenCalledWith("/onboarding")
+		expect(screen.queryByRole("heading", { name: /choose your partner group/i })).toBeNull()
 	})
 
-	it("allows no partner group and assigns Quanby Legal by default", async () => {
+	it("forwards invite-link partner cookie on bootstrap", async () => {
 		mutateAsync.mockResolvedValue(undefined)
+		document.cookie = "enp_onboarding_sub_org=suborg_notario; path=/"
+		document.cookie = "enp_onboarding_sub_org_locked=1; path=/"
 		const user = userEvent.setup()
 		render(
 			<ApplyAsEnpButton profile={profile({ identityStatus: "verified" })} visibility="mobile" />
@@ -186,23 +167,17 @@ describe("ApplyAsEnpButton", () => {
 
 		await user.click(screen.getByRole("button", { name: /apply as enp/i }))
 
-		expect(screen.getByRole("combobox", { name: /partner group/i })).toHaveTextContent(
-			"No partner group"
-		)
-
-		await user.click(screen.getByRole("button", { name: /^continue$/i }))
-
 		await waitFor(() => {
 			expect(mutateAsync).toHaveBeenCalledWith({
 				role: "enp",
-				enpOnboardingSubOrgId: "suborg_quanby",
-				enpOnboardingSubOrgLocked: false,
+				enpOnboardingSubOrgId: "suborg_notario",
+				enpOnboardingSubOrgLocked: true,
 			})
 		})
 		expect(push).toHaveBeenCalledWith("/onboarding")
 	})
 
-	it("opens partner dialog for in-progress ENP and saves partner before onboarding", async () => {
+	it("continues in-progress ENP setup without re-bootstrapping", async () => {
 		mutateAsync.mockResolvedValue(undefined)
 		const user = userEvent.setup()
 		render(
@@ -221,18 +196,10 @@ describe("ApplyAsEnpButton", () => {
 
 		await user.click(screen.getByRole("button", { name: /continue enp setup/i }))
 
-		expect(screen.getByRole("heading", { name: /your partner group/i })).toBeTruthy()
-		expect(screen.getByText(/Current assignment:/i)).toHaveTextContent("Quanby Legal")
-
-		await user.click(screen.getByRole("button", { name: /continue to onboarding/i }))
-
 		await waitFor(() => {
-			expect(mutateAsync).toHaveBeenCalledWith({
-				role: "enp",
-				enpOnboardingSubOrgId: "suborg_quanby",
-				enpOnboardingSubOrgLocked: false,
-			})
+			expect(push).toHaveBeenCalledWith("/onboarding")
 		})
-		expect(push).toHaveBeenCalledWith("/onboarding")
+		expect(mutateAsync).not.toHaveBeenCalled()
+		expect(screen.queryByRole("heading", { name: /your partner group/i })).toBeNull()
 	})
 })

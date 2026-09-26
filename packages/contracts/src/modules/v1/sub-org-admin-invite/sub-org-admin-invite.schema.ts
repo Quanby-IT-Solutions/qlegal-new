@@ -21,6 +21,14 @@ export const SubOrgAdminInviteAcceptResultSchema = z.object({
 	message: z.string(),
 })
 
+/** Completes a provisioned sub-org admin via normal sign-up (email already reserved, no password yet). */
+export const SubOrgAdminInviteCompleteSignupSchema = z.object({
+	email: z.string().email().max(255),
+	password: z.string().min(8).max(128),
+	name: z.string().trim().min(1).max(255).optional(),
+})
+
 export type SubOrgAdminInviteResolve = z.infer<typeof SubOrgAdminInviteResolveSchema>
 export type SubOrgAdminInviteAccept = z.infer<typeof SubOrgAdminInviteAcceptSchema>
 export type SubOrgAdminInviteAcceptResult = z.infer<typeof SubOrgAdminInviteAcceptResultSchema>
+export type SubOrgAdminInviteCompleteSignup = z.infer<typeof SubOrgAdminInviteCompleteSignupSchema>

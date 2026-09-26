@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	defaultSignerAppearance,
+	resolveClientAppearanceModeForSession,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
 } from "./session-mode.js"
@@ -46,5 +47,46 @@ describe("defaultSignerAppearance", () => {
 				isEnp: true,
 			})
 		).toBe("in_person")
+	})
+
+	it("honors the booking principal hybrid appearance preference", () => {
+		expect(
+			defaultSignerAppearance({
+				sessionMode: "hybrid",
+				isAppointmentClient: true,
+				clientPreferredAppearance: "remote",
+			})
+		).toBe("remote")
+		expect(
+			defaultSignerAppearance({
+				sessionMode: "hybrid",
+				isAppointmentClient: true,
+				clientPreferredAppearance: "in_person",
+			})
+		).toBe("in_person")
+	})
+})
+
+describe("resolveClientAppearanceModeForSession", () => {
+	it("stores null outside hybrid", () => {
+		expect(
+			resolveClientAppearanceModeForSession({
+				sessionMode: "remote",
+				preferred: "in_person",
+			})
+		).toBeNull()
+		expect(
+			resolveClientAppearanceModeForSession({
+				sessionMode: "in_person",
+				preferred: "remote",
+			})
+		).toBeNull()
+	})
+
+	it("defaults hybrid principals to in-person when unset", () => {
+		expect(resolveClientAppearanceModeForSession({ sessionMode: "hybrid" })).toBe("in_person")
+		expect(
+			resolveClientAppearanceModeForSession({ sessionMode: "hybrid", preferred: "remote" })
+		).toBe("remote")
 	})
 })

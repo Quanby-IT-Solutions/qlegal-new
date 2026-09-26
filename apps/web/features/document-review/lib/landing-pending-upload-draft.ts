@@ -1,5 +1,6 @@
 import type {
 	WizardAppointmentPurpose,
+	WizardClientAppearanceMode,
 	WizardSessionMode,
 } from "@/features/document-review/lib/constants"
 
@@ -15,6 +16,7 @@ export interface LandingPendingUploadDraftMeta {
 	savedAt: string
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode
+	clientAppearanceMode?: WizardClientAppearanceMode
 	clientRecordingRequested?: boolean
 	/** Consultation length in minutes (30-minute steps). */
 	durationMinutes?: number
@@ -100,6 +102,7 @@ export function readLandingPendingUploadDraftMeta(): LandingPendingUploadDraftMe
 export async function saveLandingPendingUploadDraft(args: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode
+	clientAppearanceMode?: WizardClientAppearanceMode
 	clientRecordingRequested?: boolean
 	durationMinutes?: number
 	note?: string
@@ -114,6 +117,12 @@ export async function saveLandingPendingUploadDraft(args: {
 		savedAt: new Date().toISOString(),
 		appointmentPurpose: args.appointmentPurpose,
 		sessionMode: args.sessionMode,
+		clientAppearanceMode:
+			args.sessionMode === "hybrid"
+				? args.clientAppearanceMode === "remote"
+					? "remote"
+					: "in_person"
+				: undefined,
 		clientRecordingRequested:
 			args.sessionMode === "remote" || args.sessionMode === "hybrid"
 				? Boolean(args.clientRecordingRequested)
