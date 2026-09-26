@@ -928,9 +928,7 @@ export class AdminService {
 					}
 				: null
 			const adminFromOwner =
-				owner?.platformRole === "sub_org_admin" && owner.userId && owner.email
-					? owner
-					: null
+				owner?.platformRole === "sub_org_admin" && owner.userId && owner.email ? owner : null
 			const admin = adminFromInvite ?? adminFromOwner
 			if (!admin?.email) continue
 

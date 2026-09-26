@@ -49,7 +49,9 @@ export async function claimPendingSubOrgAdminInvite(
 		await tx
 			.update(subOrgs)
 			.set({ ownerId: input.userId, updatedAt: now })
-			.where(and(eq(subOrgs.id, invite.subOrgId), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			.where(
+				and(eq(subOrgs.id, invite.subOrgId), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt))
+			)
 
 		await tx
 			.update(subOrgAdminInvites)

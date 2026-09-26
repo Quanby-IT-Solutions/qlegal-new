@@ -476,7 +476,11 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		})
 		expect(inserted).toEqual(
 			expect.arrayContaining([
-				expect.objectContaining({ kind: "firm", name: "DocOnChain Sub Org", ownerId: "admin-user-1" }),
+				expect.objectContaining({
+					kind: "firm",
+					name: "DocOnChain Sub Org",
+					ownerId: "admin-user-1",
+				}),
 				expect.objectContaining({
 					email: "maria@firm.ph",
 					adminName: "Maria Santos",
@@ -998,9 +1002,11 @@ describe("AdminService sub-org admin provisioning", () => {
 			.mockReturnValueOnce({
 				from: jest.fn().mockReturnValue({
 					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([
-							{ id: "existing-user", platformRole: "sub_org_admin", deletedAt: null },
-						]),
+						limit: jest
+							.fn()
+							.mockResolvedValue([
+								{ id: "existing-user", platformRole: "sub_org_admin", deletedAt: null },
+							]),
 					}),
 				}),
 			})
@@ -1040,9 +1046,11 @@ describe("AdminService sub-org admin provisioning", () => {
 			.mockReturnValueOnce({
 				from: jest.fn().mockReturnValue({
 					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([
-							{ id: "existing-user-1", platformRole: "none", deletedAt: null },
-						]),
+						limit: jest
+							.fn()
+							.mockResolvedValue([
+								{ id: "existing-user-1", platformRole: "none", deletedAt: null },
+							]),
 					}),
 				}),
 			})

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin"
+
 const mocks = vi.hoisted(() => ({
 	select: vi.fn(),
 	transaction: vi.fn(),
@@ -32,8 +34,6 @@ vi.mock("drizzle-orm", () => ({
 	isNull: (v: unknown) => v,
 	sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values }),
 }))
-
-import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin"
 
 describe("claimPendingSubOrgAdminInvite", () => {
 	beforeEach(() => {

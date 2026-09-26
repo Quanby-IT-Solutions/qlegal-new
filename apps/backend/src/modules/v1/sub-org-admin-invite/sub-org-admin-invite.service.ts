@@ -188,10 +188,7 @@ export class SubOrgAdminInviteService {
 					.update(subOrgAdminInvites)
 					.set({ acceptedAt: now, updatedAt: now, userId: input.userId })
 					.where(
-						and(
-							eq(subOrgAdminInvites.userId, input.userId),
-							isNull(subOrgAdminInvites.acceptedAt)
-						)
+						and(eq(subOrgAdminInvites.userId, input.userId), isNull(subOrgAdminInvites.acceptedAt))
 					)
 			}
 		})
