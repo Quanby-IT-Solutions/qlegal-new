@@ -381,16 +381,21 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = vars.name?.trim() || "there"
 	const orgName = vars.orgName?.trim() || "your sub-organization"
-	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
-	const subject = subjectFallback ?? "Set up your Quanby Legal sub-organization admin account"
+	const registerUrl =
+		vars.registerUrl?.trim() ||
+		`${publicAppUrl()}/register?email=${encodeURIComponent(vars.email?.trim() || "")}`
+	const inviteUrl = vars.inviteUrl?.trim() || registerUrl
+	const subject = subjectFallback ?? "Create your Quanby Legal sub-organization admin account"
 	const text = [
 		`Hello ${name},`,
 		"",
 		`You have been invited to administer ${orgName} on Quanby Legal.`,
-		"Set your password using this link (expires in 7 days):",
-		inviteUrl,
+		"Create your account with this email (or open the invite link):",
+		registerUrl,
 		"",
-		"After you set a password, sign in at /login or /admin/signin with this email.",
+		`Invite link: ${inviteUrl}`,
+		"",
+		"After you create your account, sign in at /login or /admin/signin with this email.",
 	].join("\n")
 	const html = `<!doctype html>
 <html>
@@ -402,20 +407,20 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
             <tr>
               <td style="padding:28px 32px 8px 32px;">
                 <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
-                <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Set up your admin account</h1>
+                <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Create your admin account</h1>
               </td>
             </tr>
             <tr>
               <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
                 Hello ${escapeHtml(name)}, you have been invited to administer
                 <strong style="color:${BRAND.text};">${escapeHtml(orgName)}</strong>.
-                Choose a password to finish setup. This link expires in 7 days.
+                Sign up with this email to become the sub-organization admin. This invite expires in 7 days.
               </td>
             </tr>
             <tr>
               <td align="center" style="padding:28px 32px;">
-                <a href="${escapeHtml(inviteUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
-                  Set your password
+                <a href="${escapeHtml(registerUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                  Create account
                 </a>
               </td>
             </tr>

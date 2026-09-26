@@ -474,16 +474,20 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		})
 		expect(inserted).toEqual(
 			expect.arrayContaining([
+				expect.objectContaining({ kind: "firm", name: "DocOnChain Sub Org", ownerId: "admin-user-1" }),
 				expect.objectContaining({
 					email: "maria@firm.ph",
-					name: "Maria Santos",
-					platformRole: "sub_org_admin",
-				}),
-				expect.objectContaining({ kind: "firm", name: "DocOnChain Sub Org" }),
-				expect.objectContaining({
-					email: "maria@firm.ph",
+					adminName: "Maria Santos",
 					subOrgId: "firm-org-1",
+					userId: null,
 					tokenHash: expect.any(String),
+				}),
+			])
+		)
+		expect(inserted).not.toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					platformRole: "sub_org_admin",
 				}),
 			])
 		)
@@ -493,6 +497,7 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 			expect.objectContaining({
 				name: "Maria Santos",
 				orgName: "DocOnChain Sub Org",
+				registerUrl: expect.stringContaining("/register?email="),
 				inviteUrl: expect.stringContaining("/join/sub-org-admin/"),
 			})
 		)
@@ -984,10 +989,26 @@ describe("AdminService sub-org admin provisioning", () => {
 		emailMock.sendTransactional.mockResolvedValue(undefined)
 	})
 
-	it("rejects create when the admin email already exists", async () => {
+	it("rejects create when the admin email already owns an active firm", async () => {
 		const createSubOrganization = jest.fn()
 		const service = createService({ createSubOrganization })
-		mockSelectWhereLimitRows([{ id: "existing-user", platformRole: "none", deletedAt: null }])
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([
+							{ id: "existing-user", platformRole: "sub_org_admin", deletedAt: null },
+						]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ id: "firm-already" }]),
+					}),
+				}),
+			})
 
 		await expect(
 			service.createDoconchainSubOrg(
@@ -1005,7 +1026,7 @@ describe("AdminService sub-org admin provisioning", () => {
 		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
 	})
 
-	it("reuses a former sub-org admin when their old firm is no longer active", async () => {
+	it("promotes an existing account that does not own an active firm", async () => {
 		const service = createService({
 			createSubOrganization: jest
 				.fn()
@@ -1018,12 +1039,22 @@ describe("AdminService sub-org admin provisioning", () => {
 				from: jest.fn().mockReturnValue({
 					where: jest.fn().mockReturnValue({
 						limit: jest.fn().mockResolvedValue([
-							{
-								id: "former-admin-1",
-								platformRole: "sub_org_admin",
-								deletedAt: new Date("2026-08-01T00:00:00.000Z"),
-							},
+							{ id: "existing-user-1", platformRole: "none", deletedAt: null },
 						]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ userId: "existing-user-1" }]),
 					}),
 				}),
 			})
@@ -1046,21 +1077,69 @@ describe("AdminService sub-org admin provisioning", () => {
 			"admin-user-1"
 		)
 
-		expect(result.adminUserId).toBe("former-admin-1")
+		expect(result.adminUserId).toBe("existing-user-1")
+		expect(result.adminInvitePending).toBe(false)
 		expect(tx.update).toHaveBeenCalledWith(users)
-		expect(inserted).not.toEqual(
-			expect.arrayContaining([expect.objectContaining({ platformRole: "sub_org_admin" })])
-		)
 		expect(inserted).toEqual(
 			expect.arrayContaining([
-				expect.objectContaining({ ownerId: "former-admin-1", kind: "firm" }),
+				expect.objectContaining({ ownerId: "existing-user-1", kind: "firm" }),
 				expect.objectContaining({
-					userId: "former-admin-1",
+					userId: "existing-user-1",
 					email: "maria@firm.ph",
 					subOrgId: "firm-org-1",
+					acceptedAt: expect.any(Date),
 				}),
 			])
 		)
+		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("stores a placeholder invite when the email has no account yet", async () => {
+		const service = createService({
+			createSubOrganization: jest
+				.fn()
+				.mockResolvedValue(doconchainOrg({ clientSecret: "secret-value-1234" })),
+		})
+		mockCredentialInsert()
+		const { inserted } = mockProvisionTransaction()
+		mockSelectWhereLimitRows([])
+
+		const result = await service.createDoconchainSubOrg(
+			{
+				name: "New DocOnChain Sub Org",
+				address: "Makati",
+				subOrganizationTypeName: "Firm",
+				adminName: "Maria Santos",
+				adminEmail: "maria@firm.ph",
+			},
+			"admin-user-1"
+		)
+
+		expect(result.adminUserId).toBeNull()
+		expect(result.adminInvitePending).toBe(true)
+		expect(inserted).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ ownerId: "admin-user-1", kind: "firm" }),
+				expect.objectContaining({
+					userId: null,
+					email: "maria@firm.ph",
+					adminName: "Maria Santos",
+				}),
+			])
+		)
+		expect(emailMock.sendTransactional).toHaveBeenCalled()
+	})
+})
+
+describe("AdminService DocOnChain tenant listing", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		dbMock.select.mockReset()
+		dbMock.insert.mockReset()
+		dbMock.update.mockReset()
+		dbMock.transaction.mockReset()
+		dbMock.delete.mockReset()
+		emailMock.sendTransactional.mockResolvedValue(undefined)
 	})
 
 	it("lists only DocOnChain orgs linked to the tenant sub-org", async () => {

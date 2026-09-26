@@ -1014,7 +1014,7 @@ export const doconchainSubOrgInviteClaims = createTable(
 	]
 )
 
-/** Invite for a provisioned `sub_org_admin` to set their password (public `/join/sub-org-admin/{token}`). */
+/** Invite / placeholder for a firm admin email until they sign up (or accept the join link). */
 export const subOrgAdminInvites = createTable(
 	"sub_org_admin_invites",
 	t => ({
@@ -1022,15 +1022,15 @@ export const subOrgAdminInvites = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
-		userId: t
-			.text("user_id")
-			.notNull()
-			.references(() => users.id, { onDelete: "cascade" }),
+		/** Set when the admin signs up or accepts the invite; null while email is only a placeholder. */
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
 		subOrgId: t
 			.text("sub_org_id")
 			.notNull()
 			.references(() => subOrgs.id, { onDelete: "cascade" }),
 		email: t.text("email").notNull(),
+		/** Display name captured at firm creation (before an account exists). */
+		adminName: t.text("admin_name"),
 		tokenHash: t.text("token_hash").notNull(),
 		expiresAt: t.timestamp("expires_at").notNull(),
 		acceptedAt: t.timestamp("accepted_at"),
@@ -1038,10 +1038,15 @@ export const subOrgAdminInvites = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("sub_org_admin_invites_user_id_unique").on(t.userId),
+		uniqueIndex("sub_org_admin_invites_user_id_unique")
+			.on(t.userId)
+			.where(sql`${t.userId} is not null`),
 		index("sub_org_admin_invites_sub_org_id_idx").on(t.subOrgId),
 		index("sub_org_admin_invites_email_idx").on(t.email),
 		uniqueIndex("sub_org_admin_invites_token_hash_unique").on(t.tokenHash),
+		uniqueIndex("sub_org_admin_invites_pending_email_uidx")
+			.on(t.email)
+			.where(sql`${t.acceptedAt} is null`),
 	]
 )
 

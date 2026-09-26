@@ -485,12 +485,15 @@ export class AdminService {
 		orgName: string
 		token: string
 	}): Promise<void> {
+		const registerUrl = `${publicAppUrl()}/register?email=${encodeURIComponent(input.email)}`
 		const inviteUrl = `${publicAppUrl()}/join/sub-org-admin/${input.token}`
 		try {
 			await this.email.sendTransactional(input.email, "sub_org_admin_invite", {
 				name: input.name,
 				orgName: input.orgName,
 				inviteUrl,
+				registerUrl,
+				email: input.email,
 			})
 		} catch (err) {
 			this.log.warn(
@@ -839,14 +842,16 @@ export class AdminService {
 		const inviteRows = await db
 			.select({
 				subOrgId: subOrgAdminInvites.subOrgId,
-				userId: users.id,
+				userId: subOrgAdminInvites.userId,
+				inviteEmail: subOrgAdminInvites.email,
+				inviteAdminName: subOrgAdminInvites.adminName,
 				name: users.name,
 				email: users.email,
 				acceptedAt: subOrgAdminInvites.acceptedAt,
 				platformRole: users.platformRole,
 			})
 			.from(subOrgAdminInvites)
-			.innerJoin(users, eq(subOrgAdminInvites.userId, users.id))
+			.leftJoin(users, eq(subOrgAdminInvites.userId, users.id))
 			.where(inArray(subOrgAdminInvites.subOrgId, subOrgIds))
 
 		const ownerRows = await db
@@ -866,7 +871,7 @@ export class AdminService {
 		const adminUserIds = Array.from(
 			new Set(
 				[...inviteRows, ...ownerRows]
-					.map(row => row.userId)
+					.map(row => ("userId" in row ? row.userId : null))
 					.filter((id): id is string => Boolean(id))
 			)
 		)
@@ -907,20 +912,32 @@ export class AdminService {
 				(linkOrgId ? orgByKey.get(linkOrgId) : undefined)
 			const invite = inviteBySubOrg.get(subOrgId)
 			const owner = ownerBySubOrg.get(subOrgId)
-			const admin =
-				invite?.userId && invite.email
-					? invite
-					: owner?.platformRole === "sub_org_admin" && owner.userId && owner.email
-						? owner
-						: null
-			if (!admin) continue
+			const inviteEmail = invite?.inviteEmail?.trim() || invite?.email?.trim() || null
+			const inviteName =
+				invite?.inviteAdminName?.trim() || invite?.name?.trim() || inviteEmail || null
+			const adminFromInvite = inviteEmail
+				? {
+						userId: invite?.userId ?? null,
+						name: inviteName,
+						email: inviteEmail,
+						acceptedAt: invite?.acceptedAt ?? null,
+					}
+				: null
+			const adminFromOwner =
+				owner?.platformRole === "sub_org_admin" && owner.userId && owner.email
+					? owner
+					: null
+			const admin = adminFromInvite ?? adminFromOwner
+			if (!admin?.email) continue
 
 			const entry = {
 				adminUserId: admin.userId,
 				adminName: admin.name?.trim() || null,
 				adminEmail: admin.email.trim().toLowerCase(),
 				adminInvitePending:
-					Boolean(invite) && invite.acceptedAt == null && !signedInUserIds.has(admin.userId),
+					Boolean(invite) &&
+					invite.acceptedAt == null &&
+					(!admin.userId || !signedInUserIds.has(admin.userId)),
 			}
 
 			const indexKeys = new Set<string>()
@@ -3394,12 +3411,9 @@ export class AdminService {
 			.from(users)
 			.where(sql`lower(${users.email}) = ${adminEmail}`)
 			.limit(1)
-		if (existingUser && existingUser.platformRole !== "sub_org_admin") {
-			throw new BadRequestException(
-				"A user with this email already exists. Choose a unique work email for the sub-org admin."
-			)
-		}
-		if (existingUser) {
+
+		let promoteExistingUserId: string | null = null
+		if (existingUser && !existingUser.deletedAt) {
 			const [activeOwnedFirm] = await db
 				.select({ id: subOrgs.id })
 				.from(subOrgs)
@@ -3415,6 +3429,29 @@ export class AdminService {
 				throw new BadRequestException(
 					"A user with this email already exists. Choose a unique work email for the sub-org admin."
 				)
+			}
+
+			const [existingAccount] = await db
+				.select({ userId: accounts.userId })
+				.from(accounts)
+				.where(eq(accounts.userId, existingUser.id))
+				.limit(1)
+
+			if (existingAccount) {
+				// Official account already exists — promote them when the firm is created.
+				promoteExistingUserId = existingUser.id
+			} else {
+				// Legacy orphan row (reserved email, no password). Free the email for real sign-up.
+				const freedAt = new Date()
+				await db
+					.update(users)
+					.set({
+						email: `freed.${existingUser.id}.${freedAt.getTime()}@invalid.local`,
+						platformRole: "none",
+						deletedAt: freedAt,
+						updatedAt: freedAt,
+					})
+					.where(eq(users.id, existingUser.id))
 			}
 		}
 		if (!env.DATA_ENCRYPTION_KEY?.trim()) {
@@ -3461,14 +3498,17 @@ export class AdminService {
 		const { token, tokenHash } = newSubOrgAdminInviteToken()
 		const now = new Date()
 		const expiresAt = new Date(now.getTime() + SUB_ORG_ADMIN_INVITE_TTL_MS)
-		const adminUserId = existingUser?.id ?? randomUUID()
 		const dcInviteToken = randomBytes(24).toString("base64url")
 		const subOrganizationUuid = created.uuid?.trim() || created.id?.trim()
 		const doconchainOrganizationId =
 			pickNumericDoconchainId(created.id, created.uuid) || created.id?.trim() || subOrganizationUuid
+		/** Holding owner until the placeholder email signs up; or the existing promoted account. */
+		const firmOwnerId = promoteExistingUserId ?? actorUserId
+		const adminUserId = promoteExistingUserId
+		const inviteAcceptedAt = promoteExistingUserId ? now : null
 
 		const provisioned = await db.transaction(async tx => {
-			if (existingUser) {
+			if (promoteExistingUserId) {
 				await tx
 					.update(users)
 					.set({
@@ -3478,23 +3518,13 @@ export class AdminService {
 						deletedAt: null,
 						updatedAt: now,
 					})
-					.where(eq(users.id, adminUserId))
-			} else {
-				await tx.insert(users).values({
-					id: adminUserId,
-					name: adminName,
-					email: adminEmail,
-					emailVerified: true,
-					platformRole: "sub_org_admin",
-					createdAt: now,
-					updatedAt: now,
-				})
+					.where(eq(users.id, promoteExistingUserId))
 			}
 
 			const [firm] = await tx
 				.insert(subOrgs)
 				.values({
-					ownerId: adminUserId,
+					ownerId: firmOwnerId,
 					name: created.name.trim() || input.name.trim(),
 					kind: "firm",
 					createdAt: now,
@@ -3544,18 +3574,24 @@ export class AdminService {
 			const [existingAdminInvite] = await tx
 				.select()
 				.from(subOrgAdminInvites)
-				.where(eq(subOrgAdminInvites.userId, adminUserId))
+				.where(
+					and(
+						eq(subOrgAdminInvites.subOrgId, firm.id),
+						sql`lower(${subOrgAdminInvites.email}) = ${adminEmail}`
+					)
+				)
 				.limit(1)
 
 			if (existingAdminInvite) {
 				await tx
 					.update(subOrgAdminInvites)
 					.set({
-						subOrgId: firm.id,
+						userId: adminUserId,
 						email: adminEmail,
+						adminName,
 						tokenHash,
 						expiresAt,
-						acceptedAt: null,
+						acceptedAt: inviteAcceptedAt,
 						updatedAt: now,
 					})
 					.where(eq(subOrgAdminInvites.id, existingAdminInvite.id))
@@ -3564,8 +3600,10 @@ export class AdminService {
 					userId: adminUserId,
 					subOrgId: firm.id,
 					email: adminEmail,
+					adminName,
 					tokenHash,
 					expiresAt,
+					acceptedAt: inviteAcceptedAt,
 					createdAt: now,
 					updatedAt: now,
 				})
@@ -3574,12 +3612,14 @@ export class AdminService {
 			return { qlegalSubOrgId: firm.id }
 		})
 
-		await this.sendSubOrgAdminInviteEmail({
-			email: adminEmail,
-			name: adminName,
-			orgName: created.name,
-			token,
-		})
+		if (!promoteExistingUserId) {
+			await this.sendSubOrgAdminInviteEmail({
+				email: adminEmail,
+				name: adminName,
+				orgName: created.name,
+				token,
+			})
+		}
 
 		await this.insertAudit(
 			actorUserId,
@@ -3594,6 +3634,7 @@ export class AdminService {
 				adminUserId,
 				qlegalSubOrgId: provisioned.qlegalSubOrgId,
 				inviteEmail: adminEmail,
+				placeholderAdmin: !promoteExistingUserId,
 			}
 		)
 		return {
@@ -3601,7 +3642,7 @@ export class AdminService {
 				adminUserId,
 				adminName,
 				adminEmail,
-				adminInvitePending: true,
+				adminInvitePending: !promoteExistingUserId,
 			}),
 			inviteEmail: adminEmail,
 			qlegalSubOrgId: provisioned.qlegalSubOrgId,
@@ -3818,16 +3859,15 @@ export class AdminService {
 			throw new BadRequestException("This invite has already been accepted")
 		}
 
-		const [adminUser] = await db.select().from(users).where(eq(users.id, invite.userId)).limit(1)
-		if (!adminUser) throw new NotFoundException("Sub-org admin user not found")
-
-		const [existingAccount] = await db
-			.select({ userId: accounts.userId })
-			.from(accounts)
-			.where(eq(accounts.userId, invite.userId))
-			.limit(1)
-		if (existingAccount) {
-			throw new BadRequestException("This invite has already been accepted")
+		if (invite.userId) {
+			const [existingAccount] = await db
+				.select({ userId: accounts.userId })
+				.from(accounts)
+				.where(eq(accounts.userId, invite.userId))
+				.limit(1)
+			if (existingAccount) {
+				throw new BadRequestException("This invite has already been accepted")
+			}
 		}
 
 		const { token, tokenHash } = newSubOrgAdminInviteToken()
@@ -3843,7 +3883,7 @@ export class AdminService {
 
 		await this.sendSubOrgAdminInviteEmail({
 			email: invite.email,
-			name: adminUser.name,
+			name: invite.adminName?.trim() || invite.email,
 			orgName: dcInvite.name,
 			token,
 		})

@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import dynamic from "next/dynamic"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import { getApiUrl } from "@/core/lib/utils"
@@ -110,10 +110,12 @@ export function FullPageSocialAuth({
 	postAuthRedirectPath,
 }: FullPageSocialAuthProps) {
 	const router = useRouter()
+	const searchParams = useSearchParams()
 	const [isPending, setIsPending] = React.useState(false)
 	const [errorDetails, setErrorDetails] = React.useState<SSOErrorDetails | null>(null)
 
 	const isLogin = mode === "login"
+	const initialEmail = searchParams.get("email")?.trim() || null
 
 	const switchAuthMode = React.useCallback(
 		(next: "login" | "register") => {
@@ -194,6 +196,7 @@ export function FullPageSocialAuth({
 			<AuthSignInCard
 				viewMode={isLogin ? "login" : "register"}
 				postAuthRedirectPath={postAuthRedirectPath}
+				initialEmail={initialEmail}
 				onSwitchMode={switchAuthMode}
 				errorDetails={errorDetails}
 				isPending={isPending}
