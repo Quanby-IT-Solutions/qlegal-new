@@ -175,6 +175,7 @@ export function FullPageSocialAuth({
 
 	const wantsSignInDialog = mode === "login" && searchParams.get("intent") === "signin"
 	const accountType = parseRegisterAccountType(searchParams.get("type"))
+	const initialEmail = searchParams.get("email")?.trim() || null
 	const showAccountTypeChooser = !wantsSignInDialog && !(mode === "register" && accountType)
 
 	const setAccountType = React.useCallback(
@@ -296,6 +297,7 @@ export function FullPageSocialAuth({
 				viewMode={showingLogin ? "login" : "register"}
 				accountType={showingLogin ? null : accountType}
 				postAuthRedirectPath={postAuthRedirectPath}
+				initialEmail={initialEmail}
 				onSwitchMode={switchAuthMode}
 				onChangeAccountType={setAccountType}
 				errorDetails={errorDetails}

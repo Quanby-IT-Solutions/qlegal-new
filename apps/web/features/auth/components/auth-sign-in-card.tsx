@@ -27,6 +27,7 @@ interface AuthSignInCardProps {
 	/** Set when register dialog is shown after account-type chooser. */
 	accountType?: RegisterAccountType | null
 	postAuthRedirectPath?: string | null
+	initialEmail?: string | null
 	onSwitchMode: (next: "login" | "register") => void
 	onChangeAccountType?: (next: RegisterAccountType | null) => void
 	errorDetails: SSOErrorDetails | null
@@ -38,6 +39,7 @@ export function AuthSignInCard({
 	viewMode,
 	accountType = null,
 	postAuthRedirectPath,
+	initialEmail = null,
 	onSwitchMode,
 	onChangeAccountType,
 	errorDetails,
@@ -102,6 +104,7 @@ export function AuthSignInCard({
 		<AuthEmailCredentialsForm
 			mode={viewMode}
 			postAuthRedirectPath={postAuthRedirectPath}
+			initialEmail={initialEmail}
 			googlePending={isPending}
 			onGoogleSignIn={isRegister ? handleGoogleButtonClick : undefined}
 		/>

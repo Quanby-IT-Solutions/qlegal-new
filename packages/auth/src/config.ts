@@ -10,6 +10,7 @@ import { createDBClient } from "@repo/db/client"
 import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
+import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
 import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 
 /**
@@ -622,6 +623,30 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								updatedAt: new Date(),
 							})
 							.where(eq(users.id, user.id))
+
+						// Placeholder firm-admin emails become real `sub_org_admin` accounts on sign-up.
+						try {
+							await claimPendingSubOrgAdminInvite(db, {
+								userId: user.id,
+								email: user.email,
+								name: user.name,
+							})
+						} catch {
+							// Never break account creation if claim fails.
+						}
+
+						const createdHandler = authLifecycleHandlers.onUserCreated
+						if (createdHandler) {
+							try {
+								await createdHandler({
+									id: user.id,
+									email: user.email,
+									name: user.name?.trim() || "",
+								})
+							} catch {
+								// Handlers must never break auth.
+							}
+						}
 					},
 				},
 			},
@@ -630,6 +655,25 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 					after: async (session, context) => {
 						// Only sign-in / sign-up / OAuth callback sessions.
 						if (!isMfaRequiredAuthPath(context?.path)) return
+
+						// Google (and returning email users) skip `user.create` when an
+						// account already exists — still promote placeholder firm admins.
+						try {
+							const [row] = await db
+								.select({ email: users.email, name: users.name })
+								.from(users)
+								.where(eq(users.id, session.userId))
+								.limit(1)
+							if (row?.email) {
+								await claimPendingSubOrgAdminInvite(db, {
+									userId: session.userId,
+									email: row.email,
+									name: row.name,
+								})
+							}
+						} catch {
+							// Never break sign-in if claim fails.
+						}
 
 						if (await isEmailMfaRequiredForUser(session.userId)) {
 							const now = new Date()
