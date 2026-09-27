@@ -715,6 +715,7 @@ export type {
 	AttestationTemplateKey,
 	IenAttestationEntry,
 	IenAttestationRole,
+	IenPartyAttestationStatus,
 	ListAttestationTemplatesResponse,
 	ListIenAttestationsResponse,
 	ResolveIenSignUrlResponse,
