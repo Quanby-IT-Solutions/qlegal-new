@@ -856,7 +856,8 @@ export function AdminSubOrgsContent() {
 								placeholder="admin@firm.com"
 							/>
 							<p className="text-muted-foreground text-xs">
-								They will receive an invite to set their own password. Use a unique work email.
+								They will receive an invite to set their password, or they can sign up / sign in on
+								the public register page with this email. Use a unique work email.
 							</p>
 						</div>
 					</div>

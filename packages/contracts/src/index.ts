@@ -610,6 +610,7 @@ export type {
 export type {
 	SubOrgAdminInviteAccept,
 	SubOrgAdminInviteAcceptResult,
+	SubOrgAdminInviteCompleteSignup,
 	SubOrgAdminInviteResolve,
 } from "./modules/v1/sub-org-admin-invite/sub-org-admin-invite.schema.js"
 export type {

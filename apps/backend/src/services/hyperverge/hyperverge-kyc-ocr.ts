@@ -689,27 +689,30 @@ export function parseFullNameToLegalParts(fullName: string): LegalNameFromOcr | 
 	}
 }
 
-/** True when structured firstName is only the first token of a multi-word PH given name. */
-function isTruncatedGivenName(
-	structuredFirstName: string,
-	fromFullName: LegalNameFromOcr
-): boolean {
-	const givenParts = fromFullName.firstName.split(/\s+/).filter(Boolean)
-	if (givenParts.length < 2) return false
-	return structuredFirstName.toLowerCase() === givenParts[0]!.toLowerCase()
-}
-
 export function extractLegalNameFromOcr(ocr: Record<string, unknown>): LegalNameFromOcr | null {
 	const firstName = sanitizeNamePart(extractFieldFromOcr(ocr, FIRST_NAME_FIELD_KEYS))
 	const middleName = sanitizeNamePart(extractFieldFromOcr(ocr, MIDDLE_NAME_FIELD_KEYS)) ?? ""
 	const lastName = sanitizeNamePart(extractFieldFromOcr(ocr, LAST_NAME_FIELD_KEYS))
 	const fullName = sanitizeNamePart(extractFieldFromOcr(ocr, FULL_NAME_FIELD_KEYS))
-	const fromFullName = fullName ? parseFullNameToLegalParts(fullName) : null
+
+	/**
+	 * Prefer HyperVerge OCR fullName as platform display name.
+	 * Split parts are still derived for seals / NOT NULL lastName constraints.
+	 */
+	if (fullName) {
+		const fromFullName = parseFullNameToLegalParts(fullName)
+		if (fromFullName) {
+			return { ...fromFullName, displayName: fullName }
+		}
+		return {
+			firstName: fullName,
+			middleName: "",
+			lastName: ".",
+			displayName: fullName,
+		}
+	}
 
 	if (firstName && lastName) {
-		if (fromFullName && isTruncatedGivenName(firstName, fromFullName)) {
-			return fromFullName
-		}
 		return {
 			firstName,
 			middleName,
@@ -717,8 +720,6 @@ export function extractLegalNameFromOcr(ocr: Record<string, unknown>): LegalName
 			displayName: composeLegalDisplayName({ firstName, middleName, lastName }),
 		}
 	}
-
-	if (fromFullName) return fromFullName
 
 	// Structured first-only is not enough for platform lastName NOT NULL constraints.
 	if (firstName && !lastName) {
