@@ -81,7 +81,7 @@ function ReadOnlyField({ label, value, id }: { label: string; value: string; id?
 	return (
 		<div id={id} className="min-w-0 scroll-mt-24 space-y-1">
 			<p className="text-muted-foreground text-xs font-medium">{label}</p>
-			<p className="min-w-0 break-words text-sm [overflow-wrap:anywhere]">{value || "—"}</p>
+			<p className="min-w-0 text-sm [overflow-wrap:anywhere] break-words">{value || "—"}</p>
 		</div>
 	)
 }

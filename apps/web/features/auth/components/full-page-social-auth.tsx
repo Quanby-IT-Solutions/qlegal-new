@@ -58,10 +58,7 @@ interface FullPageSocialAuthProps {
 	postAuthRedirectPath?: string | null
 }
 
-function buildAuthHref(
-	mode: "login" | "register",
-	postAuthRedirectPath?: string | null
-): Route {
+function buildAuthHref(mode: "login" | "register", postAuthRedirectPath?: string | null): Route {
 	const params = new URLSearchParams()
 	if (postAuthRedirectPath) params.set("redirect", postAuthRedirectPath)
 	const qs = params.toString()

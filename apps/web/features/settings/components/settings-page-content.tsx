@@ -362,7 +362,7 @@ export function SettingsPageContent() {
 	async function handleSaveAccount() {
 		const nameLocked = profile?.identityStatus === "verified"
 		const nextErrors = validateAccountForm({
-			name: nameLocked ? profile?.name ?? name : name,
+			name: nameLocked ? (profile?.name ?? name) : name,
 			phone,
 		})
 		setAccountErrors(nextErrors)
