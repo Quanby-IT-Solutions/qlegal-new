@@ -119,13 +119,14 @@ async function main(): Promise<number> {
 	console.log(`Backend is not reachable at ${backendOrigin}; starting apps/backend...`)
 	startBackend()
 
-	if (await waitForBackend(45_000)) {
+	// Nest --watch cold starts can exceed a minute on Windows (SWC + DI + module init).
+	if (await waitForBackend(180_000)) {
 		console.log(`Backend is ready at ${backendOrigin}`)
 		return 0
 	}
 
 	console.error(
-		`Backend did not become reachable at ${backendOrigin}. Check apps/web/.cache/backend-dev.log, then rerun pnpm run dev.`
+		`Backend did not become reachable at ${backendOrigin} within 180s. Check apps/web/.cache/backend-dev.log, or start it manually with \`pnpm -F @repo/backend dev\`, then rerun pnpm run dev.`
 	)
 	return 1
 }

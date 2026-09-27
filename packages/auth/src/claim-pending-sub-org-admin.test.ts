@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin"
+
+const mocks = vi.hoisted(() => ({
+	select: vi.fn(),
+	transaction: vi.fn(),
+}))
+
+vi.mock("@repo/db/client", () => ({
+	createDBClient: () => ({
+		select: mocks.select,
+		transaction: mocks.transaction,
+	}),
+}))
+
+vi.mock("@repo/db/schema", () => ({
+	accounts: { userId: "user_id" },
+	subOrgAdminInvites: {
+		id: "id",
+		subOrgId: "sub_org_id",
+		adminName: "admin_name",
+		email: "email",
+		acceptedAt: "accepted_at",
+		userId: "user_id",
+	},
+	subOrgs: { id: "id", ownerId: "owner_id", kind: "kind", deletedAt: "deleted_at" },
+	users: { id: "id", platformRole: "platform_role", name: "name", emailVerified: "email_verified" },
+}))
+
+vi.mock("drizzle-orm", () => ({
+	and: (...args: unknown[]) => args,
+	eq: (...args: unknown[]) => args,
+	isNull: (v: unknown) => v,
+	sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values }),
+}))
+
+describe("claimPendingSubOrgAdminInvite", () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+	})
+
+	it("returns false when no pending invite exists", async () => {
+		mocks.select.mockReturnValue({
+			from: () => ({
+				where: () => ({
+					limit: async () => [],
+				}),
+			}),
+		})
+
+		const db = { select: mocks.select, transaction: mocks.transaction } as never
+		const claimed = await claimPendingSubOrgAdminInvite(db, {
+			userId: "u1",
+			email: "maria@firm.ph",
+		})
+		expect(claimed).toBe(false)
+		expect(mocks.transaction).not.toHaveBeenCalled()
+	})
+
+	it("promotes the user and transfers firm ownership", async () => {
+		mocks.select.mockReturnValue({
+			from: () => ({
+				where: () => ({
+					limit: async () => [{ id: "invite-1", subOrgId: "firm-1", adminName: "Maria" }],
+				}),
+			}),
+		})
+		const updates: unknown[] = []
+		mocks.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) =>
+			cb({
+				update: () => ({
+					set: (vals: unknown) => {
+						updates.push(vals)
+						return { where: async () => undefined }
+					},
+				}),
+			})
+		)
+
+		const db = { select: mocks.select, transaction: mocks.transaction } as never
+		const claimed = await claimPendingSubOrgAdminInvite(db, {
+			userId: "u1",
+			email: "maria@firm.ph",
+			name: "Maria Santos",
+		})
+		expect(claimed).toBe(true)
+		expect(updates).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ platformRole: "sub_org_admin" }),
+				expect.objectContaining({ ownerId: "u1" }),
+				expect.objectContaining({ userId: "u1" }),
+			])
+		)
+	})
+})

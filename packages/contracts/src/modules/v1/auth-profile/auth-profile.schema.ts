@@ -74,6 +74,10 @@ export const UserProfileSchema = z.object({
 	mcleDate: z.string().nullable(),
 	/** Home / residential address (client principals and ENP) */
 	residentialAddress: z.string().nullable(),
+	/** Client principal barangay (SC ENF(P) `principalAddress.barangay`) */
+	residentialBarangay: z.string().nullable().optional(),
+	/** Client principal city / province (SC ENF(P) `principalAddress.cityProvince`) */
+	residentialCityProvince: z.string().nullable().optional(),
 	/** Notarial commission jurisdiction (ENP); stored with region/city */
 	commissionArea: z.string().nullable(),
 	/** Issued ENP certificate public id (e.g. QL-ENP-…); null until certified */
@@ -302,6 +306,8 @@ export const UpdateProfileSchema = z
 		mcleNumber: z.string().max(128).optional(),
 		mcleDate: CalendarYmdStringSchema.optional(),
 		residentialAddress: z.string().max(2000).optional(),
+		residentialBarangay: z.string().max(255).optional(),
+		residentialCityProvince: z.string().max(255).optional(),
 		commissionArea: z.string().max(500).optional(),
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
 	})

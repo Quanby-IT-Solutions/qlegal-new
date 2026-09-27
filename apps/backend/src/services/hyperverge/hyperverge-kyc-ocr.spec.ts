@@ -215,7 +215,7 @@ describe("hyperverge-kyc-ocr", () => {
 				firstName: "JANE",
 				middleName: "",
 				lastName: "DOE",
-				displayName: "JANE DOE",
+				displayName: "DOE, JANE",
 			})
 			expect(extractExpiryDateFromLogs(logs)).toBe("2032-03-01")
 		})
@@ -339,23 +339,23 @@ describe("hyperverge-kyc-ocr", () => {
 	})
 
 	describe("extractLegalNameFromOcr / extractLegalNameFromLogs", () => {
-		it("prefers structured first/middle/last", () => {
+		it("prefers OCR fullName over structured first/middle/last for displayName", () => {
 			expect(
 				extractLegalNameFromOcr({
 					first_name: "Jane",
 					middle_name: "A",
 					last_name: "Doe",
-					fullName: "IGNORED",
+					fullName: "CLARENCE BALLERAS VEGA",
 				})
 			).toEqual({
-				firstName: "Jane",
-				middleName: "A",
-				lastName: "Doe",
-				displayName: "Jane A Doe",
+				firstName: "CLARENCE",
+				middleName: "BALLERAS",
+				lastName: "VEGA",
+				displayName: "CLARENCE BALLERAS VEGA",
 			})
 		})
 
-		it("overrides truncated structured firstName using PH fullName", () => {
+		it("derives parts from PH fullName when OCR fullName is present", () => {
 			expect(
 				extractLegalNameFromOcr({
 					firstName: "F",
@@ -371,7 +371,7 @@ describe("hyperverge-kyc-ocr", () => {
 			})
 		})
 
-		it("overrides truncated structured firstName with compound DE LA middle", () => {
+		it("keeps OCR fullName as displayName with compound DE LA middle", () => {
 			expect(
 				extractLegalNameFromOcr({
 					firstName: "KIM",
@@ -387,12 +387,27 @@ describe("hyperverge-kyc-ocr", () => {
 			})
 		})
 
-		it("falls back to fullName when parts missing", () => {
+		it("uses OCR fullName string as displayName even when LAST, GIVEN format", () => {
 			expect(extractLegalNameFromOcr({ fullName: "DOE, JANE" })).toEqual({
 				firstName: "JANE",
 				middleName: "",
 				lastName: "DOE",
-				displayName: "JANE DOE",
+				displayName: "DOE, JANE",
+			})
+		})
+
+		it("falls back to structured parts when fullName missing", () => {
+			expect(
+				extractLegalNameFromOcr({
+					first_name: "Jane",
+					middle_name: "A",
+					last_name: "Doe",
+				})
+			).toEqual({
+				firstName: "Jane",
+				middleName: "A",
+				lastName: "Doe",
+				displayName: "Jane A Doe",
 			})
 		})
 

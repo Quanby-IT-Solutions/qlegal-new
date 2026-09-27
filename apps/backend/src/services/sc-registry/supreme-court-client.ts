@@ -9,12 +9,36 @@ import {
 const log = new Logger("SupremeCourtClient")
 
 const SC_FETCH_TIMEOUT_MS = 45_000
+/** Guide v1.1 §7: HTTP 429 → exponential backoff. */
+const SC_RATE_LIMIT_MAX_RETRIES = 4
+const SC_RATE_LIMIT_BASE_DELAY_MS = 1_000
 
 const MODE_IEN = "IEN (In-Person Electronic Notarization)"
 const MODE_REN = "REN (Remote Electronic Notarization)"
 
 function scFetchTimeoutSignal(): AbortSignal {
 	return AbortSignal.timeout(SC_FETCH_TIMEOUT_MS)
+}
+
+function sleep(ms: number): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+function retryAfterMs(res: Response, attempt: number): number {
+	const header = Number.parseInt(res.headers.get("retry-after") ?? "", 10)
+	if (Number.isFinite(header) && header > 0) return header * 1000
+	return SC_RATE_LIMIT_BASE_DELAY_MS * 2 ** attempt
+}
+
+/** `fetch` that retries HTTP 429 with exponential backoff (honours `Retry-After`). */
+async function scFetchWithBackoff(url: string, init: () => RequestInit): Promise<Response> {
+	for (let attempt = 0; ; attempt++) {
+		const res = await fetch(url, { ...init(), signal: scFetchTimeoutSignal() })
+		if (res.status !== 429 || attempt >= SC_RATE_LIMIT_MAX_RETRIES) return res
+		const delay = retryAfterMs(res, attempt)
+		log.warn(`SC rate limited (429) on ${url}; retrying in ${delay}ms`)
+		await sleep(delay)
+	}
 }
 
 export type ScAddress = {
@@ -69,7 +93,7 @@ export function scNormalizeId(value: string | null | undefined, prefix: string):
 }
 
 /**
- * Registry / DB act type → SC `notarialActType` (ENF(P) Guide v1.0).
+ * Registry / DB act type → SC `notarialActType` (ENF(P) Guide v1.1).
  * Allowed: acknowledgments | jurats | oaths and affirmations | copy certifications | signature witnessing
  */
 export function mapRegistryActTypeToSc(notarialActType: string): string {
@@ -106,37 +130,6 @@ export function formatScDate(value: Date | string): string {
 	return d.toISOString()
 }
 
-/** Split free-text address into SC shape; defaults match legacy `parseAddress`. */
-export function parseScAddress(text: string | null | undefined): ScAddress {
-	const raw = text?.trim()
-	if (!raw) {
-		return { homeStreet: "Not specified", barangay: "Not specified", cityProvince: "Not specified" }
-	}
-	const parts = raw
-		.split(",")
-		.map(p => p.trim())
-		.filter(Boolean)
-	if (parts.length >= 3) {
-		return {
-			homeStreet: parts[0] ?? "Not specified",
-			barangay: parts[1] ?? "Not specified",
-			cityProvince: parts.slice(2).join(", ") || "Not specified",
-		}
-	}
-	if (parts.length === 2) {
-		return {
-			homeStreet: parts[0] ?? "Not specified",
-			barangay: "Not specified",
-			cityProvince: parts[1] ?? "Not specified",
-		}
-	}
-	return {
-		homeStreet: raw,
-		barangay: "Not specified",
-		cityProvince: "Not specified",
-	}
-}
-
 /** Session mode → ENF(P) `modeOfNotarization` (IEN / REN). */
 export function resolveModeOfNotarization(
 	sessionMode?: "remote" | "in_person" | "hybrid" | null
@@ -145,12 +138,28 @@ export function resolveModeOfNotarization(
 	return MODE_REN
 }
 
-export function defaultScAddress(fallbackCity?: string | null): ScAddress {
-	return {
-		homeStreet: "N/A",
-		barangay: "N/A",
-		cityProvince: fallbackCity?.trim() || "Philippines",
+const PLACEHOLDER_ADDRESS_VALUES = new Set(["", "n/a", "na", "not specified", "none", "-"])
+
+/** True when every SC address part is present and not a placeholder. */
+export function isCompleteScAddress(address: Partial<ScAddress> | null | undefined): boolean {
+	if (!address) return false
+	return [address.homeStreet, address.barangay, address.cityProvince].every(
+		part => !PLACEHOLDER_ADDRESS_VALUES.has(part?.trim().toLowerCase() ?? "")
+	)
+}
+
+/** Builds an SC address from profile columns, or null when any part is missing. */
+export function scAddressFromProfile(row: {
+	homeStreet?: string | null
+	barangay?: string | null
+	cityProvince?: string | null
+}): ScAddress | null {
+	const address = {
+		homeStreet: row.homeStreet?.trim() ?? "",
+		barangay: row.barangay?.trim() ?? "",
+		cityProvince: row.cityProvince?.trim() ?? "",
 	}
+	return isCompleteScAddress(address) ? address : null
 }
 
 /**
@@ -224,15 +233,14 @@ export async function supremeCourtRequest(
 	if (!base) throw new Error("SUPREME_COURT_API_URL is not set")
 
 	const url = `${base.replace(/\/$/, "")}/${path.replace(/^\//, "")}`
-	const res = await fetch(url, {
+	const res = await scFetchWithBackoff(url, () => ({
 		method,
 		headers: {
 			"Content-Type": "application/json",
 			"Authorization": `Bearer ${token}`,
 		},
 		body: method === "POST" ? JSON.stringify(payload ?? {}) : undefined,
-		signal: scFetchTimeoutSignal(),
-	})
+	}))
 
 	const raw = await res.text()
 	let json: Record<string, unknown> = {}
@@ -375,14 +383,13 @@ type PresignFileEntry = {
  */
 export async function uploadNotarialPdfToSupremeCourt(args: {
 	token: string
-	nrid: string
 	/** Required — ENF(P) upload endpoints key on NRN. */
 	nrn: string
 	pdfBytes: Buffer
 	fileName: string
 	/** Same value as metaData.notarialActType / notarialDocumentType. */
 	notarialDocumentType: string
-}): Promise<void> {
+}): Promise<{ fileKeys: string[] }> {
 	const safeName = args.fileName.trim().toLowerCase().endsWith(".pdf")
 		? args.fileName.trim()
 		: `${args.fileName.trim() || "notarized_document"}.pdf`
@@ -431,12 +438,11 @@ export async function uploadNotarialPdfToSupremeCourt(args: {
 		)
 	}
 
-	const putRes = await fetch(uploadUrl, {
+	const putRes = await scFetchWithBackoff(uploadUrl, () => ({
 		method: "PUT",
 		headers: { "Content-Type": contentType },
 		body: new Uint8Array(args.pdfBytes),
-		signal: scFetchTimeoutSignal(),
-	})
+	}))
 	if (!putRes.ok) {
 		throw new Error(`SC S3 PDF upload failed (${putRes.status})`)
 	}
@@ -451,4 +457,6 @@ export async function uploadNotarialPdfToSupremeCourt(args: {
 		},
 		args.token
 	)
+
+	return { fileKeys: [s3Key] }
 }

@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
+import { completeProvisionedSubOrgAdminSignup } from "@/features/auth/lib/complete-provisioned-sub-org-admin-signup"
 import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
 
 import type { BusinessRegister } from "./business-register.schema"
@@ -21,13 +22,22 @@ export function useBusinessRegisterMutation(options?: { postAuthRedirectPath?: s
 			if (!canSignUp) return { skipped: true as const }
 
 			const name = `${data.firstName.trim()} ${data.lastName.trim()}`.trim()
+			const email = data.email.trim()
 			const result = await authClient.signUp.email({
 				name,
-				email: data.email,
+				email,
 				password: data.password,
 			})
 			if (result.error) {
-				throw new Error(result.error.message || "Failed to sign up")
+				const completed = await completeProvisionedSubOrgAdminSignup({
+					email,
+					password: data.password,
+					name,
+					signUpError: result.error,
+				})
+				if (!completed) {
+					throw new Error(result.error.message || "Failed to sign up")
+				}
 			}
 
 			try {
@@ -41,7 +51,9 @@ export function useBusinessRegisterMutation(options?: { postAuthRedirectPath?: s
 				// Best-effort — account is already created.
 			}
 
-			return result
+			return result.error
+				? { data: { user: { id: "provisioned-sub-org-admin" } }, error: null }
+				: result
 		},
 		onSuccess: async result => {
 			if ("skipped" in result && result.skipped) return

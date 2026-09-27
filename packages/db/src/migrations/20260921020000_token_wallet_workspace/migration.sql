@@ -115,6 +115,27 @@ BEGIN
 		RAISE EXCEPTION 'client_token_wallets.workspace_sub_org_id backfill incomplete';
 	END IF;
 
+	-- Collapse duplicates created while the table had no composite PK
+	-- (ensureWalletTx onConflictDoNothing is a no-op without a unique target).
+	CREATE TEMP TABLE "client_token_wallets_merged" ON COMMIT DROP AS
+	SELECT
+		"user_id",
+		"workspace_sub_org_id",
+		SUM("available_tokens")::int AS "available_tokens",
+		SUM("token_debt")::int AS "token_debt",
+		MIN("created_at") AS "created_at",
+		MAX("updated_at") AS "updated_at"
+	FROM "client_token_wallets"
+	GROUP BY "user_id", "workspace_sub_org_id";
+
+	DELETE FROM "client_token_wallets";
+	INSERT INTO "client_token_wallets" (
+		"user_id", "workspace_sub_org_id", "available_tokens", "token_debt", "created_at", "updated_at"
+	)
+	SELECT
+		"user_id", "workspace_sub_org_id", "available_tokens", "token_debt", "created_at", "updated_at"
+	FROM "client_token_wallets_merged";
+
 	ALTER TABLE "client_token_wallets" DROP CONSTRAINT IF EXISTS "client_token_wallets_pkey";
 	ALTER TABLE "client_token_wallets" ALTER COLUMN "workspace_sub_org_id" SET NOT NULL;
 	ALTER TABLE "client_token_wallets"
