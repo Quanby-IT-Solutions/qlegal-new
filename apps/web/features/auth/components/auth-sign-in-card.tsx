@@ -1,12 +1,16 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
 import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
+import { RegisterAccountTypeBack } from "@/features/auth/register/components/register-account-type-chooser"
+import type { RegisterAccountType } from "@/features/auth/register/lib/register-account-type"
 
 import { GoogleIcon } from "./social-icons"
 
@@ -20,9 +24,12 @@ interface SSOErrorDetails {
 
 interface AuthSignInCardProps {
 	viewMode: "login" | "register"
+	/** Set when register dialog is shown after account-type chooser. */
+	accountType?: RegisterAccountType | null
 	postAuthRedirectPath?: string | null
 	initialEmail?: string | null
 	onSwitchMode: (next: "login" | "register") => void
+	onChangeAccountType?: (next: RegisterAccountType | null) => void
 	errorDetails: SSOErrorDetails | null
 	isPending: boolean
 	onGoogleSignIn: () => void
@@ -30,9 +37,11 @@ interface AuthSignInCardProps {
 
 export function AuthSignInCard({
 	viewMode,
+	accountType = null,
 	postAuthRedirectPath,
 	initialEmail = null,
 	onSwitchMode,
+	onChangeAccountType,
 	errorDetails,
 	isPending,
 	onGoogleSignIn,
@@ -101,32 +110,55 @@ export function AuthSignInCard({
 		/>
 	)
 
-	const formContent = !isRegister ? (
-		<>
-			{emailForm}
-			{divider}
-			{errorAlert}
-			{googleButton}
-		</>
-	) : (
-		<>
-			{errorAlert}
-			{emailForm}
-		</>
-	)
+	let formContent: React.ReactNode
+	if (!isRegister) {
+		formContent = (
+			<>
+				{emailForm}
+				{divider}
+				{errorAlert}
+				{googleButton}
+			</>
+		)
+	} else if (accountType === "enterprise") {
+		formContent = <EnterpriseSalesLedRegistration onBack={() => onChangeAccountType?.(null)} />
+	} else {
+		formContent = (
+			<>
+				{onChangeAccountType ? (
+					<RegisterAccountTypeBack
+						onBack={() => onChangeAccountType(null)}
+						label="Back to account types"
+					/>
+				) : null}
+				{errorAlert}
+				{emailForm}
+			</>
+		)
+	}
 
 	const formTransition = shouldReduceMotion
 		? { duration: 0 }
 		: { duration: 0.22, ease: "easeOut" as const }
 
+	const contentKey = !isRegister
+		? "login"
+		: accountType === "enterprise"
+			? "register-enterprise"
+			: "register-basic"
+
+	const showModeSegment = !isRegister || accountType === "basic"
+
 	return (
 		<div className="flex w-full flex-col gap-3">
-			<AuthModeSegment mode={viewMode} onChange={onSwitchMode} className="w-full" />
+			{showModeSegment ? (
+				<AuthModeSegment mode={viewMode} onChange={onSwitchMode} className="w-full" />
+			) : null}
 
-			<div className="overflow-hidden">
+			<div className={accountType === "enterprise" ? undefined : "overflow-hidden"}>
 				<AnimatePresence mode="wait" initial={false}>
 					<motion.div
-						key={isRegister ? "register" : "login"}
+						key={contentKey}
 						initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
 						animate={{ opacity: 1, y: 0 }}
 						exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
@@ -140,7 +172,10 @@ export function AuthSignInCard({
 
 			<p
 				className={cn(
-					"text-muted-foreground border-border/60 border-t pt-3 text-center text-sm dark:border-white/10 dark:text-white/55"
+					"text-muted-foreground text-center text-sm dark:text-white/55",
+					accountType === "enterprise"
+						? "pt-1"
+						: "border-border/60 border-t pt-3 dark:border-white/10"
 				)}
 			>
 				{isRegister ? (
@@ -169,6 +204,29 @@ export function AuthSignInCard({
 					</>
 				)}
 			</p>
+		</div>
+	)
+}
+
+function EnterpriseSalesLedRegistration({ onBack }: { onBack: () => void }) {
+	return (
+		<div className="border-border/70 bg-background/95 flex flex-col gap-4 rounded-2xl border p-5 shadow-sm dark:border-white/10 dark:bg-[#071735]/80">
+			<RegisterAccountTypeBack onBack={onBack} label="Back to account types" />
+			<div className="space-y-2">
+				<h2 className="text-foreground text-xl font-semibold tracking-tight">
+					Sales-led enterprise applications
+				</h2>
+				<p className="text-muted-foreground text-sm leading-relaxed">
+					Sales prepares your enterprise application from your inquiry and supporting documents,
+					then sends your organization a unique secure link to review, complete, sign, and submit.
+				</p>
+			</div>
+			<Link
+				href={"/talk-to-sales" as Route}
+				className={cn(buttonVariants({ size: "lg" }), "w-full")}
+			>
+				Talk to Sales
+			</Link>
 		</div>
 	)
 }
