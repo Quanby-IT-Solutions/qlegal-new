@@ -1,12 +1,11 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, like, max, ne, sql } from "drizzle-orm"
+import { and, asc, desc, eq, isNotNull, isNull, like, max, ne, sql } from "drizzle-orm"
 import type { Response } from "express"
 
 import {
 	normalizeEdstCount,
 	normalizeSessionSignerRoles,
-	requiresNotarialAttestation,
 	sessionParticipantRolesFromSignerRoles,
 	sessionUsesVideoMeeting,
 	type CreateQuicksignProject,
@@ -61,7 +60,6 @@ import {
 	type DocusignEnvelopeSigner,
 } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import { buildIenPresignedAttestationInviteEmail } from "@/services/email/ien-presigned-attestation-invite-email"
 import { buildIenSigningTurnInviteEmail } from "@/services/email/ien-signing-turn-invite-email"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
@@ -455,119 +453,6 @@ export class QuicksignService {
 		}
 
 		return principalSent
-	}
-
-	private async trySendPreSignedPartyAttestationInvites(args: {
-		enpUserId: string
-		projectId: string
-		appointmentId: string
-		documentFileId: string
-		documentTitle: string
-	}): Promise<void> {
-		try {
-			await this.sendPreSignedPartyAttestationInvites(args)
-		} catch (error) {
-			this.log.warn(
-				`Pre-signed attestation invites failed appointment=${args.appointmentId}: ${
-					error instanceof Error ? error.message : String(error)
-				}`
-			)
-		}
-	}
-
-	/**
-	 * Pre-signed IEN: email + Messages every principal and witness a link to attest before the ENP
-	 * signs. Claims `principalSigningInviteSentAt` so repeat finalize/sync calls do not re-send.
-	 */
-	private async sendPreSignedPartyAttestationInvites(args: {
-		enpUserId: string
-		projectId: string
-		appointmentId: string
-		documentFileId: string
-		documentTitle: string
-	}): Promise<void> {
-		const [apt] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, args.appointmentId))
-			.limit(1)
-		if (!apt || !requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })) {
-			return
-		}
-
-		const parties = await this.ienAttestation.listPreSignedPartyAttestations(
-			apt,
-			args.documentFileId,
-			[]
-		)
-		if (!parties.length) return
-
-		const claimedAt = await this.claimInviteSentFlag(args.projectId, "principalSigningInviteSentAt")
-		if (!claimedAt) return
-
-		const enpRow = await this.loadEnpRow(args.enpUserId)
-		const enpName = enpRow ? formatEnpName(enpRow) : "Your notary"
-		const notarizationTypeLabel = this.formatNotarizationLabel(apt.notarizationType)
-		const emailRows = await db
-			.select({ id: users.id, email: users.email })
-			.from(users)
-			.where(
-				inArray(
-					users.id,
-					parties.map(p => p.userId)
-				)
-			)
-		const emailByUserId = new Map(emailRows.map(r => [r.id, r.email?.trim() ?? ""]))
-
-		for (const party of parties) {
-			const attestUrl = this.ienAttestation.buildIenSignPageUrl(
-				args.appointmentId,
-				args.documentFileId,
-				party.role
-			)
-			const email = emailByUserId.get(party.userId)
-			if (email) {
-				try {
-					const invite = buildIenPresignedAttestationInviteEmail({
-						recipientName: party.name,
-						enpName,
-						documentTitle: args.documentTitle,
-						notarizationTypeLabel,
-						role: party.role,
-						attestUrl,
-					})
-					await this.email.sendQuicksignSessionInvite(email, invite)
-				} catch (error) {
-					this.log.warn(
-						`Pre-signed attestation invite email failed for ${party.role} ${email}: ${
-							error instanceof Error ? error.message : String(error)
-						}`
-					)
-				}
-			} else {
-				this.log.warn(`Pre-signed attestation invite skipped: no email for ${party.userId}`)
-			}
-
-			if (party.userId === args.enpUserId) continue
-			try {
-				await this.messages.sendDirectTextMessage({
-					senderUserId: args.enpUserId,
-					recipientUserId: party.userId,
-					content: [
-						`Please confirm your notarial attestation as ${party.role} for "${args.documentTitle}" before I sign as notary.`,
-						"",
-						"Open this link, read the statement, check the box, then click Done:",
-						attestUrl,
-					].join("\n"),
-				})
-			} catch (error) {
-				this.log.warn(
-					`Pre-signed attestation invite DM failed for ${party.userId}: ${
-						error instanceof Error ? error.message : String(error)
-					}`
-				)
-			}
-		}
 	}
 
 	private async sendIenWitnessSigningInvites(args: {
@@ -4382,16 +4267,6 @@ export class QuicksignService {
 			.set({ appointmentId: sharedAppointmentId, updatedAt: now })
 			.where(eq(quicksignProjects.id, row.id))
 
-		if (isPreSigned) {
-			await this.trySendPreSignedPartyAttestationInvites({
-				enpUserId: ctx.userId,
-				projectId: row.id,
-				appointmentId: sharedAppointmentId,
-				documentFileId: row.documentFileObjectId,
-				documentTitle: title,
-			})
-		}
-
 		const linkedRow = { ...row, appointmentId: sharedAppointmentId }
 		const progress = await this.syncSigningProgressForProject(linkedRow, enpEmail, {
 			freshSync: true,
@@ -4527,16 +4402,6 @@ export class QuicksignService {
 				isPreSigned,
 				lobbyUrl: clientJoinUrl,
 			})
-
-		if (isPreSigned) {
-			await this.trySendPreSignedPartyAttestationInvites({
-				enpUserId: ctx.userId,
-				projectId: row.id,
-				appointmentId,
-				documentFileId: row.documentFileObjectId,
-				documentTitle: apt?.title ?? row.title,
-			})
-		}
 
 		const signingLinksSent =
 			isPreSigned ||
@@ -4841,16 +4706,6 @@ export class QuicksignService {
 					documentFileId: row.documentFileObjectId,
 				})
 			}
-			if (isPreSigned) {
-				await this.trySendPreSignedPartyAttestationInvites({
-					enpUserId: ctx.userId,
-					projectId: row.id,
-					appointmentId: apt.id,
-					documentFileId: row.documentFileObjectId,
-					documentTitle: title,
-				})
-			}
-
 			const appBase = publicAppUrl()
 			const lobbyPath = `/appointments/${apt.id}/lobby`
 			const clientJoinUrl = `${appBase}${lobbyPath}`
