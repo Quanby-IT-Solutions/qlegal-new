@@ -477,7 +477,7 @@ export function RegistryExpandPanel({
 					<div className="min-w-0 space-y-1">
 						<p className="text-sm font-medium">{scMode} notarial acknowledgments</p>
 						<p className="text-muted-foreground text-xs wrap-break-word">
-							Checkbox confirmations recorded during ENB signing.
+							Attestations each party confirmed before notarization.
 						</p>
 					</div>
 					<ul className="space-y-3">
