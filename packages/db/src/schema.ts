@@ -34,9 +34,9 @@ export const users = createTable("users", t => ({
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	/**
 	 * When true, this user must complete email OTP MFA on each new sign-in.
-	 * Toggleable from Settings → Security. Defaults to off for new users.
+	 * Toggleable from Settings → Security. Defaults to on for new users.
 	 */
-	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(false),
+	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
 	/**
 	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 	 * Kept for backfill; no longer written by presence heartbeats.
