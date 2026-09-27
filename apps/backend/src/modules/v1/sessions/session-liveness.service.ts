@@ -21,8 +21,10 @@ import {
 
 import {
 	HypervergeKycLogsService,
+	HypervergeTransactionNotFoundError,
 	pickBestFaceImageUrlFromLogs,
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { sleepMs } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import {
 	HypervergeLivenessService,
 	isSparseFailDecision,
@@ -42,6 +44,17 @@ import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-da
 type StartDto = V1Outputs["session"]["startHostedLiveness"]
 type StatusDto = V1Outputs["session"]["getSessionLivenessStatus"]
 type CompleteDto = V1Outputs["session"]["completeSessionLiveness"]
+
+type ReferenceLookup = {
+	image: string | null
+	/** A KYC transaction exists but HyperVerge could not be read (rate limit, network, 5xx). */
+	lookupFailed: boolean
+}
+
+const REFERENCE_FETCH_RETRY_DELAYS_MS = [0, 1500] as const
+
+const REFERENCE_LOOKUP_FAILED_MESSAGE =
+	"We couldn't load your identity verification photo from our ID provider right now. Please try again in a minute."
 
 function webAppBaseUrl(): string {
 	return env.CORS_ORIGINS.split(",")[0]?.trim() || "http://localhost:3001"
@@ -280,21 +293,35 @@ export class SessionLivenessService {
 		return !!row
 	}
 
-	private async fetchReferenceFromTransaction(hvTransactionId: string): Promise<string | null> {
-		try {
-			const logs = await this.hypervergeKycLogs.getKycLogs(hvTransactionId)
-			const url = pickBestFaceImageUrlFromLogs(logs)
-			if (!url) return null
-			const dataUrl = await this.hypervergeKycLogs.fetchImageUrlAsDataUrl(url)
-			return dataUrl ? stripDataUrlPrefix(dataUrl) : null
-		} catch (e) {
-			this.logger.warn(`Could not fetch KYC reference image for ${hvTransactionId}: ${String(e)}`)
-			return null
+	private async fetchReferenceFromTransaction(hvTransactionId: string): Promise<ReferenceLookup> {
+		let lookupFailed = false
+		for (const [attempt, delay] of REFERENCE_FETCH_RETRY_DELAYS_MS.entries()) {
+			if (delay > 0) await sleepMs(delay)
+			try {
+				const logs = await this.hypervergeKycLogs.getKycLogs(hvTransactionId)
+				const url = pickBestFaceImageUrlFromLogs(logs)
+				if (!url) return { image: null, lookupFailed: false }
+				const dataUrl = await this.hypervergeKycLogs.fetchImageUrlAsDataUrl(url)
+				if (dataUrl) return { image: stripDataUrlPrefix(dataUrl), lookupFailed: false }
+				lookupFailed = true
+				this.logger.warn(
+					`Could not download KYC reference image for ${hvTransactionId} (attempt ${attempt + 1})`
+				)
+			} catch (e) {
+				if (e instanceof HypervergeTransactionNotFoundError) {
+					return { image: null, lookupFailed: false }
+				}
+				lookupFailed = true
+				this.logger.warn(
+					`Could not fetch KYC reference image for ${hvTransactionId} (attempt ${attempt + 1}): ${String(e)}`
+				)
+			}
 		}
+		return { image: null, lookupFailed }
 	}
 
 	/** KYC face reference for workflow_liveness face-match (inputImage), when available. */
-	private async resolveReferenceInputImage(userId: string): Promise<string | null> {
+	private async resolveReferenceInputImage(userId: string): Promise<ReferenceLookup> {
 		await expireIdentityIfNeeded(userId)
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [client] = await db
@@ -303,11 +330,25 @@ export class SessionLivenessService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 
-		if (!this.isIdentityVerified(enp, client)) return null
+		if (!this.isIdentityVerified(enp, client)) return { image: null, lookupFailed: false }
 
-		const profileTxnIds = [enp?.latestHypervergeTxnId, client?.latestHypervergeTxnId].filter(
-			(id): id is string => Boolean(id)
-		)
+		const tried = new Set<string>()
+		let lookupFailed = false
+		const tryTransaction = async (hvTransactionId: string): Promise<string | null> => {
+			if (tried.has(hvTransactionId)) return null
+			tried.add(hvTransactionId)
+			const ref = await this.fetchReferenceFromTransaction(hvTransactionId)
+			if (ref.lookupFailed) lookupFailed = true
+			return ref.image
+		}
+
+		const profileTxnIds = [
+			...new Set(
+				[enp?.latestHypervergeTxnId, client?.latestHypervergeTxnId].filter(
+					(id): id is string => Boolean(id)
+				)
+			),
+		]
 		for (const profileTxnId of profileTxnIds) {
 			const [row] = await db
 				.select({ hvTransactionId: hypervergeTransactions.hvTransactionId })
@@ -315,8 +356,8 @@ export class SessionLivenessService {
 				.where(eq(hypervergeTransactions.id, profileTxnId))
 				.limit(1)
 			if (row?.hvTransactionId) {
-				const ref = await this.fetchReferenceFromTransaction(row.hvTransactionId)
-				if (ref) return ref
+				const image = await tryTransaction(row.hvTransactionId)
+				if (image) return { image, lookupFailed: false }
 			}
 		}
 
@@ -332,11 +373,11 @@ export class SessionLivenessService {
 		for (const txn of recentTxns) {
 			if (!txn.hvTransactionId) continue
 			if (workflowKindFromTxnRaw(txn.rawResponseJson) === "liveness") continue
-			const ref = await this.fetchReferenceFromTransaction(txn.hvTransactionId)
-			if (ref) return ref
+			const image = await tryTransaction(txn.hvTransactionId)
+			if (image) return { image, lookupFailed: false }
 		}
 
-		return null
+		return { image: null, lookupFailed }
 	}
 
 	private selfieOnlyAttemptConfig(
@@ -515,8 +556,8 @@ export class SessionLivenessService {
 			user?.platformRole === "sub_org_admin"
 		if (!platformIdentityAllowed) return null
 
-		const referenceImage = await this.resolveReferenceInputImage(userId)
-		if (referenceImage) return null
+		const reference = await this.resolveReferenceInputImage(userId)
+		if (reference.image || reference.lookupFailed) return null
 
 		const transactionId = generateLivenessTransactionId(userId)
 		const today = manilaCalendarDate()
@@ -623,7 +664,8 @@ export class SessionLivenessService {
 			})
 		}
 
-		let referenceImage = await this.resolveReferenceInputImage(userId)
+		const reference = await this.resolveReferenceInputImage(userId)
+		let referenceImage = reference.image
 		if (referenceImage && referenceImage.length > 1_500_000) {
 			this.logger.warn(
 				`Dropping oversized KYC face reference for user ${userId} (${referenceImage.length} chars)`
@@ -632,9 +674,12 @@ export class SessionLivenessService {
 		}
 
 		if (!referenceImage) {
+			if (reference.lookupFailed) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", { message: REFERENCE_LOOKUP_FAILED_MESSAGE })
+			}
 			throw new ORPCError("PRECONDITION_FAILED", {
 				message:
-					"Complete identity verification on your Profile first so we have a face reference for today's liveness check, then try again.",
+					"We couldn't find a face photo from your identity verification. Run identity verification again on your Profile, then try today's liveness check.",
 			})
 		}
 
@@ -894,7 +939,8 @@ export class SessionLivenessService {
 			})
 		}
 
-		let referenceImage = await this.resolveReferenceInputImage(userId)
+		const reference = await this.resolveReferenceInputImage(userId)
+		let referenceImage = reference.image
 		// Oversized base64 face refs can make HyperVerge hosted link-kyc crash mid-launch.
 		if (referenceImage && referenceImage.length > 1_500_000) {
 			this.logger.warn(
@@ -913,6 +959,9 @@ export class SessionLivenessService {
 		 * record an authenticated-host pass instead of opening a broken hosted session.
 		 */
 		if (!referenceImage) {
+			if (reference.lookupFailed) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", { message: REFERENCE_LOOKUP_FAILED_MESSAGE })
+			}
 			if (platformIdentityAllowed && apt.kind === "commission_hearing") {
 				const decision: LivenessDecisionResult = {
 					isLive: true,
@@ -961,7 +1010,7 @@ export class SessionLivenessService {
 			throw new ORPCError("PRECONDITION_FAILED", {
 				message: trimmedGuest
 					? "Complete government ID verification first so we can confirm your face, then run the liveness check again."
-					: "Complete identity verification on your Profile first so we have a face reference for the liveness check, then try again.",
+					: "We couldn't find a face photo from your identity verification. Run identity verification again on your Profile, then try the liveness check.",
 			})
 		}
 
