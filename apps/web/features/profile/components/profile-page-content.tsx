@@ -81,7 +81,7 @@ function ReadOnlyField({ label, value, id }: { label: string; value: string; id?
 	return (
 		<div id={id} className="min-w-0 scroll-mt-24 space-y-1">
 			<p className="text-muted-foreground text-xs font-medium">{label}</p>
-			<p className="min-w-0 text-sm [overflow-wrap:anywhere] break-words">{value || "—"}</p>
+			<p className="min-w-0 break-words text-sm [overflow-wrap:anywhere]">{value || "—"}</p>
 		</div>
 	)
 }
@@ -104,6 +104,8 @@ type ProfileFormState = {
 	mcleDate: string
 	officeAddress: string
 	residentialAddress: string
+	residentialBarangay: string
+	residentialCityProvince: string
 	commissionArea: string
 }
 
@@ -114,6 +116,8 @@ const PERSONAL_FIELDS: Array<keyof ProfileFormState> = [
 	"email",
 	"phone",
 	"residentialAddress",
+	"residentialBarangay",
+	"residentialCityProvince",
 ]
 
 const NOTARIAL_FIELDS: Array<keyof ProfileFormState> = [
@@ -152,6 +156,8 @@ function emptyProfileForm(): ProfileFormState {
 		mcleDate: "",
 		officeAddress: "",
 		residentialAddress: "",
+		residentialBarangay: "",
+		residentialCityProvince: "",
 		commissionArea: "",
 	}
 }
@@ -175,6 +181,8 @@ function profileToForm(profile: UserProfile): ProfileFormState {
 		mcleDate: profile.mcleDate ?? "",
 		officeAddress: profile.officeAddress ?? "",
 		residentialAddress: profile.residentialAddress ?? "",
+		residentialBarangay: profile.residentialBarangay ?? "",
+		residentialCityProvince: profile.residentialCityProvince ?? "",
 		commissionArea: profile.commissionArea ?? profile.regionProvinceCity ?? "",
 	}
 }
@@ -358,11 +366,18 @@ export function ProfilePageContent({
 			return false
 		}
 		const showAddress = profile?.role === "client" || profile?.role === "enp"
+		const showPrincipalAddressParts = profile?.role === "client"
 		try {
 			await updateProfile.mutateAsync({
 				...(nameLocked ? {} : { name }),
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress.trim() } : {}),
+				...(showPrincipalAddressParts
+					? {
+							residentialBarangay: form.residentialBarangay.trim(),
+							residentialCityProvince: form.residentialCityProvince.trim(),
+						}
+					: {}),
 			})
 			setSavedFormSnapshot(previous => ({
 				...previous,
@@ -370,6 +385,12 @@ export function ProfilePageContent({
 				email: form.email,
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress } : {}),
+				...(showPrincipalAddressParts
+					? {
+							residentialBarangay: form.residentialBarangay,
+							residentialCityProvince: form.residentialCityProvince,
+						}
+					: {}),
 			}))
 			toast.success("Personal information saved")
 			return true
@@ -591,7 +612,45 @@ export function ProfilePageContent({
 									</p>
 								) : null}
 							</div>
-							{showPersonalAddress ? (
+							{showPersonalAddress && isClient ? (
+								<>
+									<div className="space-y-1.5 sm:col-span-3">
+										<Label htmlFor="p-address">House no. / Street</Label>
+										<Input
+											id="p-address"
+											value={form.residentialAddress}
+											onChange={e => update("residentialAddress", e.target.value)}
+											placeholder="123 Rizal Avenue"
+											autoComplete="address-line1"
+										/>
+									</div>
+									<div className="space-y-1.5">
+										<Label htmlFor="p-barangay">Barangay</Label>
+										<Input
+											id="p-barangay"
+											value={form.residentialBarangay}
+											onChange={e => update("residentialBarangay", e.target.value)}
+											placeholder="San Antonio"
+											maxLength={255}
+										/>
+									</div>
+									<div className="space-y-1.5 sm:col-span-2">
+										<Label htmlFor="p-city-province">City / Province</Label>
+										<Input
+											id="p-city-province"
+											value={form.residentialCityProvince}
+											onChange={e => update("residentialCityProvince", e.target.value)}
+											placeholder="Quezon City, Metro Manila"
+											maxLength={255}
+											autoComplete="address-level2"
+										/>
+									</div>
+									<p className="text-muted-foreground text-xs sm:col-span-3">
+										Required for notarization. Your address is recorded in the Supreme Court
+										eNotarization registry for each document you sign.
+									</p>
+								</>
+							) : showPersonalAddress ? (
 								<div className="space-y-1.5 sm:col-span-3">
 									<Label htmlFor="p-address">Address</Label>
 									<Textarea
@@ -611,7 +670,17 @@ export function ProfilePageContent({
 							</div>
 							<ReadOnlyField label="Email" value={form.email} />
 							<ReadOnlyField label="Phone" value={form.phone} />
-							{showPersonalAddress ? (
+							{showPersonalAddress && isClient ? (
+								<>
+									<div className="sm:col-span-3">
+										<ReadOnlyField label="House no. / Street" value={form.residentialAddress} />
+									</div>
+									<ReadOnlyField label="Barangay" value={form.residentialBarangay} />
+									<div className="sm:col-span-2">
+										<ReadOnlyField label="City / Province" value={form.residentialCityProvince} />
+									</div>
+								</>
+							) : showPersonalAddress ? (
 								<div className="sm:col-span-3">
 									<ReadOnlyField label="Address" value={form.residentialAddress} />
 								</div>
