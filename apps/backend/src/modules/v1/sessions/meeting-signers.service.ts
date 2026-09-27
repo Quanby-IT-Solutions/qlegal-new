@@ -474,9 +474,25 @@ export class MeetingSignersService {
 			})
 		}
 
+		// Pre-signed DocOnChain projects only list the ENP, but the appointment client is still the
+		// principal who attests before sealing and signs the ENB pad afterwards.
+		const preSignedClientPrincipalId =
+			preSignedEnpOnly && apt.clientUserId && apt.clientUserId !== apt.enpUserId
+				? apt.clientUserId
+				: null
+
 		// ENP/notary always signs last — ignore client-provided notarial order.
 		const orderedSigners = preSignedEnpOnly
 			? [
+					...(preSignedClientPrincipalId
+						? [
+								{
+									userId: preSignedClientPrincipalId,
+									role: "principal" as MeetingSignerRole,
+									appearanceMode: undefined as SignerAppearanceMode | undefined,
+								},
+							]
+						: []),
 					{
 						userId: apt.enpUserId,
 						role: "notary" as MeetingSignerRole,
@@ -606,7 +622,7 @@ export class MeetingSignersService {
 							email: meta.email,
 							role,
 							sequenceOrder: 0,
-							signedAt: null,
+							signedAt: isPreSigned && role !== "notary" ? now : null,
 						},
 					]
 				})

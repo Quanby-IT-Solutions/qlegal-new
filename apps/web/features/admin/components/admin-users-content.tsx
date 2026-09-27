@@ -12,7 +12,7 @@ import {
 	Pdf01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import type { UseMutationResult } from "@tanstack/react-query"
+import { useQueryClient, type UseMutationResult } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { AdminListUsersInput, AdminUser, AdminUserSummary, UserRole } from "@repo/contracts"
@@ -66,6 +66,7 @@ import {
 } from "@/core/components/ui/table"
 import { cn } from "@/core/lib/utils"
 import {
+	fetchAllAdminUsers,
 	useAdminUsersQuery,
 	useReinstateCertificateMutation,
 	useRestoreUserMutation,
@@ -194,6 +195,7 @@ function scStatusBadgeVariant(
 }
 
 export function AdminUsersContent() {
+	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const canMutateUsers = profileQ.data?.role === "admin" || profileQ.data?.role === "super_admin"
 	const reinstateCert = useReinstateCertificateMutation()
@@ -321,17 +323,27 @@ export function AdminUsersContent() {
 		[search, roleFilter, datePreset, showDeleted, showPartnerFilter, selectedPartnerLabel]
 	)
 
-	function handleExportCsv() {
-		if (visibleUsers.length === 0) {
-			toast.error("No loaded users to export.")
+	async function handleExportCsv() {
+		if (total === 0) {
+			toast.error("No users to export.")
 			return
 		}
 		setExporting("csv")
 		try {
-			downloadAdminUsersCsv(visibleUsers, exportMeta)
-			toast.success(
-				`Exported ${visibleUsers.length} loaded user${visibleUsers.length === 1 ? "" : "s"} as CSV.`
-			)
+			const allUsers = await fetchAllAdminUsers(queryClient, {
+				createdAtPreset: datePreset,
+				certificateFilter: "all",
+				includeDeleted: showDeleted,
+				...(search ? { search } : {}),
+				...(roleFilter !== "all" ? { role: roleFilter } : {}),
+				...(showPartnerFilter && partnerFilter !== "all" ? { subOrgId: partnerFilter } : {}),
+			})
+			if (allUsers.length === 0) {
+				toast.error("No users to export.")
+				return
+			}
+			downloadAdminUsersCsv(allUsers, exportMeta)
+			toast.success(`Exported ${allUsers.length} user${allUsers.length === 1 ? "" : "s"} as CSV.`)
 		} catch {
 			toast.error("Could not generate CSV.")
 		} finally {
@@ -531,9 +543,9 @@ export function AdminUsersContent() {
 								type="button"
 								variant="outline"
 								size="sm"
-								disabled={exporting !== null || isPending || visibleUsers.length === 0}
-								onClick={handleExportCsv}
-								aria-label="Export loaded user page as CSV"
+								disabled={exporting !== null || isPending || total === 0}
+								onClick={() => void handleExportCsv()}
+								aria-label="Export all filtered users as CSV"
 							>
 								{exporting === "csv" ? (
 									<HugeiconsIcon
@@ -544,7 +556,7 @@ export function AdminUsersContent() {
 								) : (
 									<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
 								)}
-								Export page CSV
+								Export CSV
 							</Button>
 							<Button
 								type="button"

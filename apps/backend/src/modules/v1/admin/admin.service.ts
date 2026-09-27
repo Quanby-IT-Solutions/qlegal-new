@@ -621,7 +621,7 @@ export class AdminService {
 					err instanceof Error ? err.message : String(err)
 				}`
 			)
-			return await load()
+			return load()
 		}
 	}
 
@@ -937,8 +937,8 @@ export class AdminService {
 				adminName: admin.name?.trim() || null,
 				adminEmail: admin.email.trim().toLowerCase(),
 				adminInvitePending:
-					invite != null &&
-					invite.acceptedAt == null &&
+					invite !== undefined &&
+					!invite.acceptedAt &&
 					(!admin.userId || !signedInUserIds.has(admin.userId)),
 			}
 

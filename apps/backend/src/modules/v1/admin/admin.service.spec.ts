@@ -238,17 +238,22 @@ function mockTicketStatusTransaction(
 
 function mockSelectChain(rows: unknown[]) {
 	const limit = jest.fn().mockResolvedValue(rows)
+	const groupBy = jest.fn().mockResolvedValue(rows)
 	const where = jest.fn().mockImplementation(() => ({
 		limit,
+		groupBy,
 		then: (resolve: (value: unknown) => void, reject: (reason?: unknown) => void) =>
 			Promise.resolve(rows).then(resolve, reject),
 	}))
-	const chain: { where: jest.Mock; innerJoin: jest.Mock; limit: jest.Mock } = {
-		where,
-		innerJoin: jest.fn(),
-		limit,
-	}
+	const chain: { where: jest.Mock; innerJoin: jest.Mock; leftJoin: jest.Mock; limit: jest.Mock } =
+		{
+			where,
+			innerJoin: jest.fn(),
+			leftJoin: jest.fn(),
+			limit,
+		}
 	chain.innerJoin.mockReturnValue(chain)
+	chain.leftJoin.mockReturnValue(chain)
 	const from = jest.fn().mockReturnValue(chain)
 	return { from, where, chain, limit }
 }
@@ -428,6 +433,8 @@ const subOrgAdminCtx = {
 describe("AdminService DocOnChain sub-org secrets", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
+		// clearAllMocks keeps unconsumed mockReturnValueOnce queues, which leak into later tests.
+		for (const fn of Object.values(dbMock)) fn.mockReset()
 	})
 
 	it("persists returned client secrets encrypted and returns only a masked secret", async () => {
