@@ -588,6 +588,11 @@ export const MeetingEnbSigningStatusSchema = z.object({
 	 * Pre-signed IEN/REN keep the in-app pad (parties do not sign on DocOnChain).
 	 */
 	ienLiveUsesDoconchainPrincipalSignature: z.boolean().default(false),
+	/**
+	 * Pre-signed IEN in-person: the current user must pass today's liveness and the location check
+	 * near the ENP before signing their pending ENB entries.
+	 */
+	myPendingRequiresPresence: z.boolean().default(false),
 })
 
 export const StartMeetingEnbSigningResultSchema = MeetingEnbSigningStatusSchema

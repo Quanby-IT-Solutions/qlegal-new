@@ -566,7 +566,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						<CardTitle className="text-base">Attestation recorded</CardTitle>
 						<CardDescription>
 							Thank you. Your attestation as {roleLabel.toLowerCase()} has been recorded. The notary
-							can sign and seal the document once every party has attested.
+							can sign and seal the document once every party has attested. You will then receive
+							the notarial book signing link by email and Messages.
 						</CardDescription>
 					</CardHeader>
 					<CardContent>

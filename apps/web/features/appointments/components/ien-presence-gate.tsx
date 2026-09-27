@@ -53,6 +53,8 @@ interface IenPresenceGateProps {
 	 * opening automatically (pre-signed attestation — nothing is signed on this page).
 	 */
 	completion?: "auto" | "manual"
+	/** What opens once the checks pass — only changes the copy. */
+	target?: "document" | "notarial_book"
 }
 
 function presenceBlockedCopy(
@@ -87,8 +89,13 @@ export function IenPresenceGate({
 	onBeforeGateOpen,
 	onBack,
 	completion = "auto",
+	target = "document",
 }: IenPresenceGateProps) {
 	const manual = completion === "manual"
+	const forNotarialBook = target === "notarial_book"
+	const openingCopy = forNotarialBook
+		? "Verification complete — opening the notarial book…"
+		: "Verification complete — opening document to sign…"
 	const [livenessVerified, setLivenessVerified] = React.useState(false)
 	const [lobbyLocationVerified, setLobbyLocationVerified] = React.useState(false)
 	const [verifiedLocation, setVerifiedLocation] = React.useState<VerifiedLobbyLocation | null>(null)
@@ -194,7 +201,9 @@ export function IenPresenceGate({
 
 	const roleHint = manual
 		? "Check the attestation, confirm today's liveness and your location near the ENP, then click Done."
-		: role === "enp"
+		: forNotarialBook
+			? "Confirm today's liveness and your location near the ENP. Then check the attestation and sign the notarial book."
+			: role === "enp"
 			? showAttestation
 				? "Acknowledge the notarial certification, then confirm today's liveness and location before signing as notary (ENP)."
 				: "Confirm today's liveness and location before signing as notary (ENP)."
@@ -209,6 +218,8 @@ export function IenPresenceGate({
 					<h1 className="text-foreground text-lg font-semibold tracking-tight">
 						{manual
 							? "Attest & verify before notarization"
+							: forNotarialBook
+							? "Verify before signing the notarial book"
 							: showAttestation
 								? "Acknowledge & verify before signing"
 								: "Verify before signing"}
@@ -259,9 +270,7 @@ export function IenPresenceGate({
 				{capturingPresence || (preparingOpen && !manual) ? (
 					<div className="text-muted-foreground flex items-center gap-2 text-sm">
 						<Spinner className="size-4" />
-						{preparingOpen
-							? "Verification complete — opening document to sign…"
-							: "Recording your verified presence…"}
+						{preparingOpen ? openingCopy : "Recording your verified presence…"}
 					</div>
 				) : null}
 
@@ -287,7 +296,7 @@ export function IenPresenceGate({
 				{!manual && presence?.gateOpen && acknowledgmentOk && !preparingOpen ? (
 					<div className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
 						<Spinner className="size-4" />
-						Verification complete — opening document to sign…
+						{openingCopy}
 					</div>
 				) : null}
 
