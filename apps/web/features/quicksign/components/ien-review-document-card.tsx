@@ -613,9 +613,7 @@ export function IenReviewDocumentCard({
 		documentFileId ?? null,
 		{ enabled: Boolean(isPreSigned && effectiveLinksSent && !enpSigned) }
 	)
-	const partyAttestationsData = partyAttestationsQ.data as
-		| ListIenAttestationsResponse
-		| undefined
+	const partyAttestationsData = partyAttestationsQ.data as ListIenAttestationsResponse | undefined
 	const partyAttestations = partyAttestationsData?.partyAttestations ?? []
 	const partyAttestationsComplete = partyAttestationsData?.partyAttestationsComplete === true
 	const { refetch: refetchPartyAttestations } = partyAttestationsQ
@@ -1442,13 +1440,7 @@ export function IenReviewDocumentCard({
 								Sign &amp; seal (ENP)
 							</Button>
 						) : effectiveLinksSent && enpSignUrl ? (
-							<Button
-								type="button"
-								size="sm"
-								variant="default"
-								className="sm:flex-1"
-								disabled
-							>
+							<Button type="button" size="sm" variant="default" className="sm:flex-1" disabled>
 								<Spinner className="mr-2" />
 								Waiting for client attestation
 							</Button>
@@ -1500,8 +1492,8 @@ export function IenReviewDocumentCard({
 						</p>
 						<p className="text-muted-foreground text-[11px] leading-snug">
 							Each principal and witness received an attestation link by email and Messages. They
-							confirm today&apos;s liveness and their location near your signing location, check
-							the attestation, then click Done. Sign &amp; seal unlocks once everyone has attested.
+							confirm today&apos;s liveness and their location near your signing location, check the
+							attestation, then click Done. Sign &amp; seal unlocks once everyone has attested.
 						</p>
 						{partyAttestations.map(party => (
 							<div
