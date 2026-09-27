@@ -34,9 +34,9 @@ export const users = createTable("users", t => ({
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	/**
 	 * When true, this user must complete email OTP MFA on each new sign-in.
-	 * Toggleable from Settings → Security. Defaults to off for new users.
+	 * Toggleable from Settings → Security. Defaults to on for new users.
 	 */
-	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(false),
+	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
 	/**
 	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 	 * Kept for backfill; no longer written by presence heartbeats.
@@ -1276,6 +1276,7 @@ export const fileObjects = createTable(
 				| "dm_attachment"
 				| "legal_template_upload"
 				| "org_logo"
+				| "void_request_attachment"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -3415,6 +3416,10 @@ export const registryActs = createTable(
 		voidRequestedByUserId: t
 			.text("void_requested_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
+		/** Optional client-supplied supporting PDF for the void request. */
+		voidRequestAttachmentFileId: t
+			.text("void_request_attachment_file_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
 		/** Reason recorded by the ENP when marking the entry void. */
 		voidReason: t.text("void_reason"),
 		/**
