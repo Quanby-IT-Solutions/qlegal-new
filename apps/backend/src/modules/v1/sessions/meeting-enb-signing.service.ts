@@ -378,7 +378,7 @@ export class MeetingEnbSigningService {
 		const now = new Date()
 
 		if (
-			(await this.pendingEntriesRequirePresence(apt, toSign)) &&
+			(await this.pendingEntriesRequirePresence(apt, ctx.userId, toSign)) &&
 			!(await isPresenceGateOpenForUser(ctx.userId, apt.id))
 		) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -1220,6 +1220,7 @@ export class MeetingEnbSigningService {
 			await this.appointmentUsesIenLiveDoconchainPrincipalSignature(workingApt)
 		const myPendingRequiresPresence = await this.pendingEntriesRequirePresence(
 			workingApt,
+			currentUserId,
 			myPending
 		)
 
@@ -1242,9 +1243,13 @@ export class MeetingEnbSigningService {
 		}
 	}
 
-	/** Pre-signed IEN in-person: parties pass liveness + location near the ENP before signing ENB. */
+	/**
+	 * Pre-signed IEN in-person: parties pass liveness + location near the ENP before signing ENB.
+	 * Parties who already attested (with that check) before the ENP sealed are not asked again.
+	 */
 	private async pendingEntriesRequirePresence(
 		apt: typeof appointments.$inferSelect,
+		userId: string,
 		pending: { registryActId: string }[]
 	): Promise<boolean> {
 		if (!pending.length || apt.kind !== "quicksign" || apt.sessionMode !== "in_person") {
@@ -1257,7 +1262,20 @@ export class MeetingEnbSigningService {
 				.where(eq(registryActs.id, row.registryActId))
 				.limit(1)
 			const fileId = parseFileObjectIdFromDescription(act?.description)
-			if (fileId && (await isPreSignedMeetingDocument(apt.id, fileId))) return true
+			if (!fileId || !(await isPreSignedMeetingDocument(apt.id, fileId))) continue
+			const qs = await this.loadMeetingDoconchainProject(apt.enpUserId, fileId, apt.id)
+			if (!qs) return true
+			const [attested] = await db
+				.select({ id: ienNotarialAttestations.id })
+				.from(ienNotarialAttestations)
+				.where(
+					and(
+						eq(ienNotarialAttestations.quicksignProjectId, qs.id),
+						eq(ienNotarialAttestations.userId, userId)
+					)
+				)
+				.limit(1)
+			if (!attested) return true
 		}
 		return false
 	}

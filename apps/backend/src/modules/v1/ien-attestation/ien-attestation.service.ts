@@ -571,7 +571,7 @@ export class IenAttestationService {
 			}
 		}
 
-		// Pre-signed parties never sign on DocOnChain; they attest and draw on the ENB pad after the ENP seals.
+		// Pre-signed parties only attest here; they draw on the ENB pad after the ENP seals.
 		if (project.signingMode === "pre_signed" && role !== "enp") {
 			return {
 				signDocumentUrl: null,
@@ -581,7 +581,9 @@ export class IenAttestationService {
 		}
 
 		if (role === "enp") {
-			if (project.signingMode !== "pre_signed") {
+			if (project.signingMode === "pre_signed") {
+				await this.assertPreSignedPartyAttestationsComplete(apt, documentFileId, attestationRows)
+			} else {
 				await this.assertNonNotarySignersComplete(appointmentId, documentFileId, apt.enpUserId)
 			}
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
@@ -659,6 +661,9 @@ export class IenAttestationService {
 
 		const project = await this.loadProjectForAppointmentDocument(args.apt, args.documentFileId)
 		const rows = await this.loadAttestationRows(project.id)
+		if (role === "enp" && project.signingMode === "pre_signed") {
+			await this.assertPreSignedPartyAttestationsComplete(args.apt, args.documentFileId, rows)
+		}
 		if (rows.some(r => r.userId === args.signerUserId && r.role === role)) return
 
 		throw new ORPCError("BAD_REQUEST", {
@@ -667,8 +672,8 @@ export class IenAttestationService {
 	}
 
 	/**
-	 * Pre-signed IEN: every principal and witness assigned to the document attests on the ENB step
-	 * after the ENP seals. Witnesses only count when witness attestation applies to the notarial act.
+	 * Pre-signed IEN: every principal and witness assigned to the document attests before the ENP
+	 * signs. Witnesses only count when witness attestation applies to the notarial act.
 	 */
 	async listPreSignedPartyAttestations(
 		apt: AppointmentRow,
@@ -719,6 +724,19 @@ export class IenAttestationService {
 				attested: rows.some(r => r.userId === party.userId && r.role === party.role),
 			}))
 		)
+	}
+
+	private async assertPreSignedPartyAttestationsComplete(
+		apt: AppointmentRow,
+		documentFileId: string,
+		rows: (typeof ienNotarialAttestations.$inferSelect)[]
+	): Promise<void> {
+		const parties = await this.listPreSignedPartyAttestations(apt, documentFileId, rows)
+		const pending = parties.filter(p => !p.attested)
+		if (!pending.length) return
+		throw new ORPCError("BAD_REQUEST", {
+			message: `Waiting for attestation from ${pending.map(p => `${p.name} (${p.role})`).join(", ")} before the notary can sign.`,
+		})
 	}
 
 	async assertEnpAttestationBeforeFinalize(projectId: string, enpUserId: string): Promise<void> {
