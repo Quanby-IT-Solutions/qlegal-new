@@ -90,6 +90,26 @@ export function useAdminUsersQuery(input: AdminListUsersInput) {
 	})
 }
 
+const ADMIN_USERS_EXPORT_PAGE_SIZE = 100
+
+/** Every user matching the filters, paged at the API max `limit` (100). */
+export async function fetchAllAdminUsers(
+	queryClient: ReturnType<typeof useQueryClient>,
+	filters: Omit<AdminListUsersInput, "page" | "limit">
+): Promise<AdminUser[]> {
+	const byId = new Map<string, AdminUser>()
+	for (let page = 0; ; page++) {
+		const result = (await queryClient.fetchQuery(
+			api.admin.listUsers.queryOptions({
+				input: { ...filters, page, limit: ADMIN_USERS_EXPORT_PAGE_SIZE },
+			})
+		)) as AdminListUsersResult
+		for (const user of result.items) byId.set(user.id, user)
+		if (result.items.length < ADMIN_USERS_EXPORT_PAGE_SIZE || byId.size >= result.total) break
+	}
+	return [...byId.values()]
+}
+
 export function useAdminDashboardQuery() {
 	return useQuery<AdminDashboardStats>({
 		...api.admin.dashboard.queryOptions({

@@ -136,6 +136,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return Date.now() >= opens
 	}, [signerAvailableAt])
 	const attestationResponse = attestationsQ.data as ListIenAttestationsResponse | undefined
+	// Pre-signed IEN: principals/witnesses only attest here; the ENP signs after everyone has attested.
+	const isPreSignedParty = role !== "enp" && attestationResponse?.signingMode === "pre_signed"
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		appointmentId,
 		documentFileId || undefined,
@@ -437,6 +439,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		if (!userId || !documentFileId || !apt) return
 		if (error) return
 		if (attestationsQ.isPending) return
+		if (isPreSignedParty) return
 		if (!isInPersonQuickSign) {
 			if (!attestationSatisfied) return
 			// Must persist attestation before resolveSignUrl; otherwise the backend
@@ -470,6 +473,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		error,
 		enpPresenceSatisfied,
 		isInPersonQuickSign,
+		isPreSignedParty,
 		meetingSignersQ.isError,
 		meetingSignersQ.isLoading,
 		principalHasSigned,
@@ -536,6 +540,116 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
 					>
 						Back to meeting
+					</Button>
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (role !== "enp" && attestationsQ.isPending) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				Loading…
+			</div>
+		)
+	}
+
+	if (isPreSignedParty) {
+		const roleLabel = IEN_ATTESTATION_ROLE_LABELS[role]
+		const busy = recordAttestation.isPending
+
+		if (userAttested) {
+			return (
+				<Card className="mx-auto max-w-lg">
+					<CardHeader>
+						<CardTitle className="text-base">Attestation recorded</CardTitle>
+						<CardDescription>
+							Thank you. Your attestation as {roleLabel.toLowerCase()} has been recorded. The notary
+							can sign and seal the document once every party has attested.
+						</CardDescription>
+					</CardHeader>
+					<CardContent>
+						<Button
+							variant="outline"
+							className="w-full"
+							onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						>
+							Back to meeting
+						</Button>
+					</CardContent>
+				</Card>
+			)
+		}
+
+		if (isInPersonQuickSign) {
+			return (
+				<>
+					<IenPresenceGate
+						appointmentId={appointmentId}
+						role={role}
+						returnPath={returnPath}
+						completion="manual"
+						attestation={{
+							role,
+							notarizationType: apt?.notarizationType ?? "acknowledgment",
+							attestationText,
+							acknowledged,
+							onAcknowledgedChange,
+							alreadyRecorded: false,
+							disabled: busy,
+						}}
+						onBeforeGateOpen={async () => {
+							setError(null)
+							return ensureAttestationRecorded()
+						}}
+						onGateOpen={() => {}}
+						onBack={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					/>
+					{error ? (
+						<p className="text-destructive mx-auto mt-2 max-w-lg text-center text-sm" role="alert">
+							{error}
+						</p>
+					) : null}
+				</>
+			)
+		}
+
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">Attest before notarization</CardTitle>
+					<CardDescription>
+						As the {roleLabel.toLowerCase()}, read and confirm the notarial statement below, then
+						click Done. The notary can only sign after every party has attested.
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="space-y-4">
+					<IenAttestationPrompt
+						role={role}
+						notarizationType={apt?.notarizationType ?? "acknowledgment"}
+						attestationText={attestationText}
+						acknowledged={acknowledged}
+						onAcknowledgedChange={onAcknowledgedChange}
+						disabled={busy}
+					/>
+
+					{error ? (
+						<p className="text-destructive text-sm" role="alert">
+							{error}
+						</p>
+					) : null}
+
+					<Button
+						className="w-full"
+						disabled={!acknowledged || busy}
+						onClick={() => {
+							setError(null)
+							void ensureAttestationRecorded()
+						}}
+					>
+						{busy && <Spinner className="mr-2" />}
+						Done
 					</Button>
 				</CardContent>
 			</Card>
