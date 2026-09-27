@@ -937,7 +937,7 @@ export class AdminService {
 				adminName: admin.name?.trim() || null,
 				adminEmail: admin.email.trim().toLowerCase(),
 				adminInvitePending:
-					Boolean(invite) &&
+					invite != null &&
 					invite.acceptedAt == null &&
 					(!admin.userId || !signedInUserIds.has(admin.userId)),
 			}

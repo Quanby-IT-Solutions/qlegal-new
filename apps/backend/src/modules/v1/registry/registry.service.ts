@@ -76,6 +76,7 @@ import {
 	registryProtestProceedings,
 	users,
 	type ClientTokenLedgerEntryType,
+	type RegistryActParty,
 } from "@repo/db/schema"
 
 import {
@@ -85,8 +86,16 @@ import {
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
-import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
-import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
+import {
+	ScRegistryAdapterService,
+	type ScRegistrySubmitResult,
+} from "@/services/sc-registry/sc-registry-adapter.service"
+import {
+	isCompleteScAddress,
+	scAddressFromProfile,
+	type ScAddress,
+} from "@/services/sc-registry/supreme-court-client.js"
+import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.js"
 import { db } from "@/common/database/database.client"
 import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { env, usesDocusignForLiveSigning } from "@/config/env.config"
@@ -780,7 +789,7 @@ export class RegistryService {
 		signers: (typeof quicksignSigners.$inferSelect)[],
 		meetingRows: { signerUserId: string; signerRole: string }[],
 		enpEmailNorm: string
-	): Promise<{ name: string; role: string }[]> {
+	): Promise<RegistryActParty[]> {
 		if (meetingRows.length > 0) {
 			const userIds = [...new Set(meetingRows.map(r => r.signerUserId))]
 			const nameRows = await db
@@ -796,8 +805,9 @@ export class RegistryService {
 				.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
 				.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
 				.where(inArray(users.id, userIds))
+			const addresses = await this.loadScAddressesByUserId(userIds)
 
-			const parties = meetingRows.map(r => {
+			const parties: RegistryActParty[] = meetingRows.map(r => {
 				const u = nameRows.find(n => n.userId === r.signerUserId)
 				const name =
 					u?.firstName && u?.lastName
@@ -811,18 +821,45 @@ export class RegistryService {
 						: r.signerRole === "witness"
 							? "Witness"
 							: "Principal"
-				return { name, role }
+				return {
+					name,
+					role,
+					userId: r.signerUserId,
+					email: u?.email ?? null,
+					address: role === "Notary" ? null : (addresses.get(r.signerUserId) ?? null),
+				}
 			})
 			if (!parties.some(p => p.role === "Notary")) {
-				parties.push({ name: enpDisplayName, role: "Notary" })
+				parties.push({ name: enpDisplayName, role: "Notary", userId: enpUserId })
 			}
 			return parties
 		}
 
-		const parties: { name: string; role: string }[] = signers.map(s => ({
-			name: `${s.firstName} ${s.lastName}`.trim(),
-			role: enpEmailNorm && s.email.trim().toLowerCase() === enpEmailNorm ? "Notary" : "Principal",
-		}))
+		const signerEmails = [
+			...new Set(signers.map(s => s.email.trim().toLowerCase()).filter(Boolean)),
+		]
+		const signerUsers =
+			signerEmails.length > 0
+				? await db
+						.select({ id: users.id, email: users.email })
+						.from(users)
+						.where(inArray(sql`lower(${users.email})`, signerEmails))
+				: []
+		const userIdByEmail = new Map(signerUsers.map(u => [u.email.trim().toLowerCase(), u.id]))
+		const signerAddresses = await this.loadScAddressesByUserId([...userIdByEmail.values()])
+
+		const parties: RegistryActParty[] = signers.map(s => {
+			const emailNorm = s.email.trim().toLowerCase()
+			const isNotary = Boolean(enpEmailNorm) && emailNorm === enpEmailNorm
+			const userId = userIdByEmail.get(emailNorm) ?? null
+			return {
+				name: `${s.firstName} ${s.lastName}`.trim(),
+				role: isNotary ? "Notary" : "Principal",
+				userId,
+				email: emailNorm || null,
+				address: isNotary || !userId ? null : (signerAddresses.get(userId) ?? null),
+			}
+		})
 		if (!parties.some(p => p.role === "Notary")) {
 			parties.push({ name: enpDisplayName, role: "Notary" })
 		}
@@ -2706,29 +2743,237 @@ export class RegistryService {
 			.select({
 				rollNo: enpProfiles.rollNo,
 				npnCommissionNo: enpProfiles.npnCommissionNo,
-				homeStreet: enpProfiles.homeStreet,
-				barangay: enpProfiles.barangay,
-				cityProvince: enpProfiles.cityProvince,
-				notaryAddress: enpProfiles.notaryAddress,
 			})
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, enpUserId))
 			.limit(1)
 		if (!row) return null
 
-		const address = defaultScAddress(
-			row.cityProvince ?? row.notaryAddress ?? "Remote Electronic Notarization"
-		)
-		if (row.homeStreet?.trim()) address.homeStreet = row.homeStreet.trim()
-		if (row.barangay?.trim()) address.barangay = row.barangay.trim()
-		if (row.cityProvince?.trim()) address.cityProvince = row.cityProvince.trim()
-
 		return {
 			npn: row.npnCommissionNo?.trim() ?? "",
 			rollNumber: row.rollNo?.trim() ?? "",
 			notaryFacilityNumber: env.SUPREME_COURT_NFN?.trim() ?? "",
-			address,
 		}
+	}
+
+	/** Complete SC addresses keyed by user id (client profile first, then ENP profile). */
+	private async loadScAddressesByUserId(userIds: string[]): Promise<Map<string, ScAddress>> {
+		const ids = [...new Set(userIds.filter(Boolean))]
+		const out = new Map<string, ScAddress>()
+		if (ids.length === 0) return out
+
+		const rows = await db
+			.select({
+				userId: users.id,
+				clientHomeStreet: clientProfiles.homeStreet,
+				clientBarangay: clientProfiles.barangay,
+				clientCityProvince: clientProfiles.cityProvince,
+				enpHomeStreet: enpProfiles.homeStreet,
+				enpBarangay: enpProfiles.barangay,
+				enpCityProvince: enpProfiles.cityProvince,
+			})
+			.from(users)
+			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(inArray(users.id, ids))
+
+		const partial = (homeStreet: string | null, barangay: string | null, city: string | null) => {
+			const address = {
+				homeStreet: homeStreet?.trim() ?? "",
+				barangay: barangay?.trim() ?? "",
+				cityProvince: city?.trim() ?? "",
+			}
+			return address.homeStreet || address.barangay || address.cityProvince ? address : null
+		}
+
+		for (const r of rows) {
+			const address =
+				scAddressFromProfile({
+					homeStreet: r.clientHomeStreet,
+					barangay: r.clientBarangay,
+					cityProvince: r.clientCityProvince,
+				}) ??
+				scAddressFromProfile({
+					homeStreet: r.enpHomeStreet,
+					barangay: r.enpBarangay,
+					cityProvince: r.enpCityProvince,
+				}) ??
+				partial(r.clientHomeStreet, r.clientBarangay, r.clientCityProvince) ??
+				partial(r.enpHomeStreet, r.enpBarangay, r.enpCityProvince)
+			if (address) out.set(r.userId, address)
+		}
+		return out
+	}
+
+	/**
+	 * Fills each principal/witness address from their current profile. Older acts only stored
+	 * `{ name, role }`, so user ids are recovered from email or the act's session signers by name.
+	 */
+	private async resolveScPartiesForAct(
+		row: typeof registryActs.$inferSelect
+	): Promise<RegistryActParty[]> {
+		const parties = (row.parties ?? []).map(p => ({ ...p }))
+		const needsAddress = parties.filter(
+			p => !/\bnotary\b/i.test(p.role) && !isCompleteScAddress(p.address)
+		)
+		if (needsAddress.length === 0) return parties
+
+		const normName = (n: string) => n.trim().toLowerCase().replace(/\s+/g, " ")
+
+		const emails = needsAddress
+			.filter(p => !p.userId && p.email?.trim())
+			.map(p => p.email!.trim().toLowerCase())
+		const emailUsers =
+			emails.length > 0
+				? await db
+						.select({ id: users.id, email: users.email })
+						.from(users)
+						.where(inArray(sql`lower(${users.email})`, emails))
+				: []
+		const userIdByEmail = new Map(emailUsers.map(u => [u.email.trim().toLowerCase(), u.id]))
+
+		const userIdByName = new Map<string, string>()
+		if (needsAddress.some(p => !p.userId && !p.email)) {
+			const enbSigners = await db
+				.select({
+					userId: meetingEnbSignatureRequests.signerUserId,
+					name: meetingEnbSignatureRequests.signerName,
+				})
+				.from(meetingEnbSignatureRequests)
+				.where(eq(meetingEnbSignatureRequests.registryActId, row.id))
+			for (const s of enbSigners) userIdByName.set(normName(s.name), s.userId)
+
+			if (row.appointmentId) {
+				const sessionSigners = await db
+					.select({
+						userId: meetingSignatureRequests.signerUserId,
+						clientFirst: clientProfiles.firstName,
+						clientLast: clientProfiles.lastName,
+						enpFirst: enpProfiles.firstName,
+						enpLast: enpProfiles.lastName,
+					})
+					.from(meetingSignatureRequests)
+					.leftJoin(
+						clientProfiles,
+						eq(clientProfiles.userId, meetingSignatureRequests.signerUserId)
+					)
+					.leftJoin(enpProfiles, eq(enpProfiles.userId, meetingSignatureRequests.signerUserId))
+					.where(eq(meetingSignatureRequests.appointmentId, row.appointmentId))
+				for (const s of sessionSigners) {
+					for (const [first, last] of [
+						[s.clientFirst, s.clientLast],
+						[s.enpFirst, s.enpLast],
+					]) {
+						if (first && last) {
+							const key = normName(`${first} ${last}`)
+							if (!userIdByName.has(key)) userIdByName.set(key, s.userId)
+						}
+					}
+				}
+			}
+		}
+
+		for (const p of needsAddress) {
+			p.userId =
+				p.userId ??
+				(p.email ? userIdByEmail.get(p.email.trim().toLowerCase()) : undefined) ??
+				userIdByName.get(normName(p.name)) ??
+				null
+		}
+
+		const addresses = await this.loadScAddressesByUserId(
+			needsAddress.map(p => p.userId).filter((id): id is string => Boolean(id))
+		)
+		for (const p of needsAddress) {
+			if (p.userId && addresses.has(p.userId)) p.address = addresses.get(p.userId)
+		}
+		return parties
+	}
+
+	private scUploadColumns(upload: ScUploadOutcome | undefined, now: Date) {
+		if (!upload) {
+			return { scUploadStatus: null, scUploadError: null }
+		}
+		if (upload.status === "uploaded") {
+			return {
+				scUploadStatus: "uploaded" as const,
+				scUploadError: null,
+				scUploadedAt: now,
+				scUploadedFileKeys: upload.fileKeys,
+			}
+		}
+		if (upload.status === "missing_pdf") {
+			return {
+				scUploadStatus: "missing_pdf" as const,
+				scUploadError: "Notarized PDF was not available when syncing to the Supreme Court.",
+			}
+		}
+		return { scUploadStatus: "failed" as const, scUploadError: upload.error }
+	}
+
+	/** Saves an SC submit result (registry record + document upload) on the act row. */
+	private async persistScSubmitResult(
+		actId: string,
+		submit: ScRegistrySubmitResult,
+		parties: RegistryActParty[]
+	): Promise<void> {
+		const now = new Date()
+		if (!submit.ok) {
+			await db
+				.update(registryActs)
+				.set({
+					scStatus: "sync_failed",
+					scRejectionReason: submit.error ?? "Supreme Court sync rejected submission",
+					updatedAt: now,
+				})
+				.where(eq(registryActs.id, actId))
+			this.scheduleEnbBackup(actId)
+			return
+		}
+
+		await db
+			.update(registryActs)
+			.set({
+				scStatus: submit.stub ? "pending_review" : "synced",
+				scSubmittedAt: now,
+				scSyncedAt: submit.stub ? null : now,
+				scExternalRef: submit.externalReference ?? submit.nrid ?? null,
+				scRejectionReason: submit.stub
+					? "Stub sync — configure SUPREME_COURT_* env vars for live SC API"
+					: null,
+				parties,
+				...this.scUploadColumns(submit.upload, now),
+				updatedAt: now,
+			})
+			.where(eq(registryActs.id, actId))
+		this.scheduleEnbBackup(actId)
+	}
+
+	/** Upload-only retry for an act SC already registered; returns an error message on failure. */
+	private async retryScDocumentUpload(
+		enpUserId: string,
+		row: typeof registryActs.$inferSelect,
+		meetingDocumentType: string | null
+	): Promise<string | null> {
+		const nrn = row.scExternalRef?.split("|")[1]?.trim()
+		if (!nrn) return "Supreme Court registry number (NRN) is missing for this act."
+
+		const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row)
+		const upload = await this.scRegistry.uploadActDocument({
+			nrn,
+			actType: scActTypeForRegistryRow(row.actType, meetingDocumentType),
+			pdf,
+		})
+		const now = new Date()
+		await db
+			.update(registryActs)
+			.set({ ...this.scUploadColumns(upload, now), updatedAt: now })
+			.where(eq(registryActs.id, row.id))
+		this.scheduleEnbBackup(row.id)
+
+		if (upload.status === "uploaded") return null
+		if (upload.status === "missing_pdf") return "Notarized PDF is not available yet."
+		return upload.error
 	}
 
 	/**
@@ -2747,14 +2992,17 @@ export class RegistryService {
 		if (!enpCreds?.rollNumber || !enpCreds.npn) return
 
 		try {
-			const pdf = await this.loadPdfBytesForRegistryAct(args.enpUserId, args.row)
+			const [pdf, parties] = await Promise.all([
+				this.loadPdfBytesForRegistryAct(args.enpUserId, args.row),
+				this.resolveScPartiesForAct(args.row),
+			])
 			const submit = await this.scRegistry.submitAct({
 				enpUserId: args.enpUserId,
 				externalActId: args.row.id,
 				actNumber: args.row.actNumber,
 				actType: scActTypeForRegistryRow(args.row.actType, args.meetingDocumentType),
 				title: args.row.title,
-				parties: args.row.parties as { name: string; role: string }[],
+				parties,
 				executedAtIso: executedAtToIso(args.row.executedAt),
 				bookNo: args.row.bookNo,
 				pageNo: args.row.pageNo,
@@ -2763,35 +3011,7 @@ export class RegistryService {
 				sessionMode: args.sessionMode,
 				pdf,
 			})
-
-			const now = new Date()
-			if (!submit.ok) {
-				await db
-					.update(registryActs)
-					.set({
-						scStatus: "sync_failed",
-						scRejectionReason: submit.error ?? "Supreme Court sync rejected submission",
-						updatedAt: now,
-					})
-					.where(eq(registryActs.id, args.row.id))
-				this.scheduleEnbBackup(args.row.id)
-				return
-			}
-
-			await db
-				.update(registryActs)
-				.set({
-					scStatus: submit.stub ? "pending_review" : "synced",
-					scSubmittedAt: now,
-					scSyncedAt: submit.stub ? null : now,
-					scExternalRef: submit.externalReference ?? submit.nrid ?? null,
-					scRejectionReason: submit.stub
-						? "Stub sync — configure SUPREME_COURT_* env vars for live SC API"
-						: null,
-					updatedAt: now,
-				})
-				.where(eq(registryActs.id, args.row.id))
-			this.scheduleEnbBackup(args.row.id)
+			await this.persistScSubmitResult(args.row.id, submit, parties)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`SC auto-sync after registry insert ${args.row.id}: ${msg.slice(0, 240)}`)
@@ -2985,20 +3205,38 @@ export class RegistryService {
 					const row = byId.get(actId)
 					if (!row) return { actId, success: false, error: `Act ${actId} not found` } as const
 
+					const meetingDocumentType = await this.loadMeetingDocumentTypeForAct(
+						row.appointmentId,
+						row.description
+					)
+
 					if (
 						row.scStatus === "synced" ||
 						row.scStatus === "approved" ||
 						hasLiveScExternalRef(row.scExternalRef)
 					) {
-						return { actId, success: true, error: null } as const
+						if (row.scUploadStatus !== "failed" && row.scUploadStatus !== "missing_pdf") {
+							return { actId, success: true, error: null } as const
+						}
+						const uploadError = await this.retryScDocumentUpload(
+							enpUserId,
+							row,
+							meetingDocumentType
+						)
+						return uploadError
+							? ({
+									actId,
+									success: false,
+									error: `Registered with the Supreme Court, but document upload failed: ${uploadError}`,
+								} as const)
+							: ({ actId, success: true, error: null } as const)
 					}
 
-					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row)
-					const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
-					const meetingDocumentType = await this.loadMeetingDocumentTypeForAct(
-						row.appointmentId,
-						row.description
-					)
+					const [pdf, sessionMode, parties] = await Promise.all([
+						this.loadPdfBytesForRegistryAct(enpUserId, row),
+						this.loadSessionModeForAct(row.appointmentId),
+						this.resolveScPartiesForAct(row),
+					])
 
 					const submit = await this.scRegistry.submitAct({
 						enpUserId,
@@ -3006,7 +3244,7 @@ export class RegistryService {
 						actNumber: row.actNumber,
 						actType: scActTypeForRegistryRow(row.actType, meetingDocumentType),
 						title: row.title,
-						parties: row.parties as { name: string; role: string }[],
+						parties,
 						executedAtIso: executedAtToIso(row.executedAt),
 						bookNo: row.bookNo,
 						pageNo: row.pageNo,
@@ -3015,35 +3253,22 @@ export class RegistryService {
 						sessionMode,
 						pdf,
 					})
+					await this.persistScSubmitResult(actId, submit, parties)
 
 					if (!submit.ok) {
-						await db
-							.update(registryActs)
-							.set({
-								scStatus: "sync_failed",
-								scRejectionReason: submit.error ?? "Supreme Court sync rejected submission",
-								updatedAt: now,
-							})
-							.where(eq(registryActs.id, actId))
-						this.scheduleEnbBackup(actId)
 						return { actId, success: false, error: submit.error ?? "SC sync failed" } as const
 					}
-
-					await db
-						.update(registryActs)
-						.set({
-							scStatus: submit.stub ? "pending_review" : "synced",
-							scSubmittedAt: now,
-							scSyncedAt: submit.stub ? null : now,
-							scExternalRef: submit.externalReference ?? submit.nrid ?? null,
-							scRejectionReason: submit.stub
-								? "Stub sync — configure SUPREME_COURT_* env vars for live SC API"
-								: null,
-							updatedAt: now,
-						})
-						.where(eq(registryActs.id, actId))
-					this.scheduleEnbBackup(actId)
-
+					if (submit.upload?.status === "failed" || submit.upload?.status === "missing_pdf") {
+						const reason =
+							submit.upload.status === "failed"
+								? submit.upload.error
+								: "Notarized PDF is not available yet."
+						return {
+							actId,
+							success: false,
+							error: `Registered with the Supreme Court, but document upload failed: ${reason}`,
+						} as const
+					}
 					return { actId, success: true, error: null } as const
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)

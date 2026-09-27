@@ -848,6 +848,8 @@ export class AuthProfileService {
 				residentialAddress: enpInProgress
 					? (enpRow?.homeStreet ?? null)
 					: (clientRow.homeStreet ?? null),
+				residentialBarangay: enpInProgress ? null : (clientRow.barangay ?? null),
+				residentialCityProvince: enpInProgress ? null : (clientRow.cityProvince ?? null),
 				commissionArea: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
 				// Always surface the client workspace KYC while role is still `client`.
 				// ENP onboarding KYC lives on the ENP profile and is checked in onboarding,
@@ -1221,6 +1223,14 @@ export class AuthProfileService {
 			}
 			if (data.residentialAddress !== undefined) {
 				clientPatch.homeStreet = data.residentialAddress || null
+				clientDirty = true
+			}
+			if (data.residentialBarangay !== undefined) {
+				clientPatch.barangay = data.residentialBarangay.trim() || null
+				clientDirty = true
+			}
+			if (data.residentialCityProvince !== undefined) {
+				clientPatch.cityProvince = data.residentialCityProvince.trim() || null
 				clientDirty = true
 			}
 			if (clientDirty) {
