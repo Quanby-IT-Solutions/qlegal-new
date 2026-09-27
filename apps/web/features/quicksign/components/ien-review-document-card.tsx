@@ -12,6 +12,7 @@ import { toast } from "sonner"
 import {
 	nonEnpSessionSignerSlots,
 	syncEnpScheduledAtFromNonEnpSigners,
+	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
 	type QuicksignProject,
@@ -34,6 +35,7 @@ import {
 	useAppointmentQuery,
 	useRescheduleIenSignerSlotsMutation,
 } from "@/features/appointments/api/appointments.hooks"
+import { useListAppointmentIenAttestationsQuery } from "@/features/appointments/api/ien-attestation.hooks"
 import {
 	useListMeetingDocumentSignersQuery,
 	useMeetingEnbSigningStatusQuery,
@@ -606,13 +608,34 @@ export function IenReviewDocumentCard({
 		inviteLinksSent,
 		meetingSigners: meetingSigners?.signers,
 	})
+	const partyAttestationsQ = useListAppointmentIenAttestationsQuery(
+		appointmentId ?? null,
+		documentFileId ?? null,
+		{ enabled: Boolean(isPreSigned && effectiveLinksSent && !enpSigned) }
+	)
+	const partyAttestationsData = partyAttestationsQ.data as
+		| ListIenAttestationsResponse
+		| undefined
+	const partyAttestations = partyAttestationsData?.partyAttestations ?? []
+	const partyAttestationsComplete = partyAttestationsData?.partyAttestationsComplete === true
+	const { refetch: refetchPartyAttestations } = partyAttestationsQ
+	React.useEffect(() => {
+		if (!isPreSigned || !effectiveLinksSent || enpSigned || partyAttestationsComplete) return
+		const timer = window.setInterval(() => void refetchPartyAttestations(), 5000)
+		return () => window.clearInterval(timer)
+	}, [
+		effectiveLinksSent,
+		enpSigned,
+		isPreSigned,
+		partyAttestationsComplete,
+		refetchPartyAttestations,
+	])
 	/**
 	 * Live: ENP seals once parties finished this document — ENB is independent.
-	 * Pre-signed: ENP signs first (after setting the signing location); principals/witnesses do
-	 * liveness, location and attestation on the ENB link once the notarized document is ready.
+	 * Pre-signed: ENP seals once every principal/witness attested from their own device.
 	 */
 	const enpReadyToSign = isPreSigned
-		? effectiveLinksSent && enpAnchorReady && !enpSigned
+		? effectiveLinksSent && partyAttestationsComplete && !enpSigned
 		: effectiveLinksSent && partiesDocumentComplete && !enpSigned
 	/**
 	 * Live (not pre-signed): once the ENP seals, the document is complete — parties already
@@ -1154,7 +1177,11 @@ export function IenReviewDocumentCard({
 					className="mb-3"
 				/>
 			) : null}
-			{isPreSigned && appointmentId && effectiveLinksSent && !enpSigned ? (
+			{isPreSigned &&
+			appointmentId &&
+			effectiveLinksSent &&
+			!enpSigned &&
+			!partyAttestationsComplete ? (
 				<EnpLocationAnchorCard
 					appointmentId={appointmentId}
 					returnPath={anchorReturnPath}
@@ -1415,8 +1442,15 @@ export function IenReviewDocumentCard({
 								Sign &amp; seal (ENP)
 							</Button>
 						) : effectiveLinksSent && enpSignUrl ? (
-							<Button type="button" size="sm" variant="default" className="sm:flex-1" disabled>
-								Set signing location first
+							<Button
+								type="button"
+								size="sm"
+								variant="default"
+								className="sm:flex-1"
+								disabled
+							>
+								<Spinner className="mr-2" />
+								Waiting for client attestation
 							</Button>
 						) : (
 							<Button
@@ -1458,6 +1492,43 @@ export function IenReviewDocumentCard({
 						</Button>
 					)}
 				</div>
+
+				{isPreSigned && effectiveLinksSent && !enpSigned && partyAttestations.length > 0 ? (
+					<div className="space-y-2 border-t pt-3">
+						<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+							Signer attestation
+						</p>
+						<p className="text-muted-foreground text-[11px] leading-snug">
+							Each principal and witness received an attestation link by email and Messages. They
+							confirm today&apos;s liveness and their location near your signing location, check
+							the attestation, then click Done. Sign &amp; seal unlocks once everyone has attested.
+						</p>
+						{partyAttestations.map(party => (
+							<div
+								key={`${party.role}:${party.userId}`}
+								className="flex items-center justify-between gap-2 rounded-md border p-2.5"
+							>
+								<p className="text-xs font-medium">
+									{party.role === "principal" ? "Principal" : "Witness"}: {party.name}
+								</p>
+								{party.attested ? (
+									<Badge className="gap-1 text-[10px] font-normal">
+										<HugeiconsIcon
+											icon={CheckmarkCircle02Icon}
+											className="size-3"
+											strokeWidth={2}
+										/>
+										Attested
+									</Badge>
+								) : (
+									<Badge variant="outline" className="text-[10px] font-normal">
+										Waiting
+									</Badge>
+								)}
+							</div>
+						))}
+					</div>
+				) : null}
 
 				{showLiveSigningPanel ? (
 					<div className="space-y-2.5 border-t pt-3">
@@ -1615,8 +1686,7 @@ export function IenReviewDocumentCard({
 							</p>
 							<p className="text-muted-foreground text-[11px] leading-snug">
 								The principal{hasWitnesses ? " and witnesses" : ""} received the notarial book link by
-								email and Messages. They complete today&apos;s liveness, their location near you, and
-								the attestation, then sign the notarial book.
+								email and Messages to sign the notarial book.
 							</p>
 						</div>
 					</div>
