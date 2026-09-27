@@ -12,8 +12,12 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/core/components/ui/alert-dialog"
+import { Button } from "@/core/components/ui/button"
+import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+
+import { validateVoidRequestAttachment } from "../api/void-request-attachment"
 
 interface RequestVoidDialogProps {
 	open: boolean
@@ -21,7 +25,7 @@ interface RequestVoidDialogProps {
 	documentTitle: string
 	enpName: string
 	isSubmitting?: boolean
-	onSubmit: (reason: string) => void
+	onSubmit: (reason: string, file: File | null) => void
 }
 
 export function RequestVoidDialog({
@@ -33,9 +37,36 @@ export function RequestVoidDialog({
 	onSubmit,
 }: RequestVoidDialogProps) {
 	const [reason, setReason] = React.useState("")
+	const [file, setFile] = React.useState<File | null>(null)
+	const [fileError, setFileError] = React.useState<string | null>(null)
+	const fileInputRef = React.useRef<HTMLInputElement>(null)
+
+	function clearFile() {
+		setFile(null)
+		setFileError(null)
+		if (fileInputRef.current) fileInputRef.current.value = ""
+	}
 
 	function reset() {
 		setReason("")
+		clearFile()
+	}
+
+	function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+		const next = event.target.files?.[0] ?? null
+		if (!next) {
+			clearFile()
+			return
+		}
+		const error = validateVoidRequestAttachment(next)
+		if (error) {
+			setFile(null)
+			setFileError(error)
+			event.target.value = ""
+			return
+		}
+		setFile(next)
+		setFileError(null)
 	}
 
 	const trimmed = reason.trim()
@@ -71,6 +102,41 @@ export function RequestVoidDialog({
 					/>
 					<p className="text-muted-foreground text-right text-[11px]">{trimmed.length}/2000</p>
 				</div>
+				<div className="space-y-2">
+					<Label htmlFor="void-request-attachment">Supporting document (PDF, optional)</Label>
+					{file ? (
+						<div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+							<span className="truncate" title={file.name}>
+								{file.name}
+							</span>
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								onClick={clearFile}
+								disabled={isSubmitting}
+							>
+								Remove
+							</Button>
+						</div>
+					) : (
+						<Input
+							ref={fileInputRef}
+							id="void-request-attachment"
+							type="file"
+							accept="application/pdf,.pdf"
+							onChange={handleFileChange}
+							disabled={isSubmitting}
+						/>
+					)}
+					{fileError ? (
+						<p className="text-destructive text-xs" role="alert">
+							{fileError}
+						</p>
+					) : (
+						<p className="text-muted-foreground text-[11px]">PDF only, up to 10MB.</p>
+					)}
+				</div>
 				<AlertDialogFooter>
 					<AlertDialogCancel disabled={isSubmitting}>Cancel</AlertDialogCancel>
 					<AlertDialogAction
@@ -79,7 +145,7 @@ export function RequestVoidDialog({
 						onClick={event => {
 							event.preventDefault()
 							if (!canSubmit) return
-							onSubmit(trimmed)
+							onSubmit(trimmed, file)
 						}}
 					>
 						{isSubmitting ? "Sending…" : "Send void request"}

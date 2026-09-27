@@ -120,6 +120,7 @@ import {
 } from "./lib/registry-storage-validation"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
+import { isValidVoidRequestAttachment } from "./lib/void-request-attachment.js"
 import { explicitFeePhp, positiveFeePhp, resolveRegistryFeePhp } from "./resolve-registry-fee-php"
 import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
 
@@ -412,6 +413,7 @@ function rowToAct(
 		voidRequestReason: row.voidRequestReason ?? null,
 		voidRequestedAt: toIso(row.voidRequestedAt),
 		voidRequestedByUserId: row.voidRequestedByUserId ?? null,
+		voidRequestAttachmentFileId: row.voidRequestAttachmentFileId ?? null,
 		voidReason: row.voidReason ?? null,
 		actType: row.actType,
 		title: row.title,
@@ -3412,12 +3414,42 @@ export class RegistryService {
 		return rowToAct(row, loaded.sessionMode, loaded.appointmentPurpose)
 	}
 
+	private async assertVoidRequestAttachment(
+		fileId: string,
+		clientUserId: string,
+		enpUserId: string
+	): Promise<void> {
+		const [file] = await db
+			.select({
+				ownerUserId: fileObjects.ownerUserId,
+				purpose: fileObjects.purpose,
+				mime: fileObjects.mime,
+				subOrgId: fileObjects.subOrgId,
+			})
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		if (!isValidVoidRequestAttachment(file, clientUserId, enp?.subOrgId)) {
+			throw new BadRequestException("The attached supporting document is invalid. Upload it again.")
+		}
+	}
+
 	/**
 	 * Client asks the ENP to void a completed notarial book entry for a signed document.
 	 */
 	async requestVoidForClientDocument(
 		clientUserId: string,
-		input: { appointmentId: string; documentFileId: string; reason: string }
+		input: {
+			appointmentId: string
+			documentFileId: string
+			reason: string
+			attachmentFileId?: string
+		}
 	): Promise<RegistryAct> {
 		const reason = input.reason.trim()
 		if (!reason) {
@@ -3479,6 +3511,11 @@ export class RegistryService {
 			throw new BadRequestException("You already have a pending void request for this document")
 		}
 
+		const attachmentFileId = input.attachmentFileId?.trim() || null
+		if (attachmentFileId) {
+			await this.assertVoidRequestAttachment(attachmentFileId, clientUserId, act.enpUserId)
+		}
+
 		const now = new Date()
 		const [row] = await db
 			.update(registryActs)
@@ -3486,6 +3523,7 @@ export class RegistryService {
 				voidRequestReason: reason,
 				voidRequestedAt: now,
 				voidRequestedByUserId: clientUserId,
+				voidRequestAttachmentFileId: attachmentFileId,
 				updatedAt: now,
 			})
 			.where(eq(registryActs.id, act.id))
@@ -4204,6 +4242,7 @@ export class RegistryService {
 					status: "pending" | "voided"
 					reason: string
 					requestedAt: string
+					attachmentFileId: string | null
 					voidReason: string | null
 				} | null
 			}
@@ -4217,6 +4256,7 @@ export class RegistryService {
 					status: "pending" | "voided"
 					reason: string
 					requestedAt: string
+					attachmentFileId: string | null
 					voidReason: string | null
 				} | null
 			}
@@ -4251,10 +4291,12 @@ export class RegistryService {
 
 			const requestReason = act.voidRequestReason?.trim() || ""
 			const requestedAtIso = toIso(act.voidRequestedAt)
+			const attachmentFileId = act.voidRequestAttachmentFileId ?? null
 			let voidRequest: {
 				status: "pending" | "voided"
 				reason: string
 				requestedAt: string
+				attachmentFileId: string | null
 				voidReason: string | null
 			} | null = null
 
@@ -4263,6 +4305,7 @@ export class RegistryService {
 					status: "voided",
 					reason: requestReason || act.voidReason?.trim() || "Voided",
 					requestedAt: requestedAtIso ?? toIso(act.updatedAt) ?? new Date().toISOString(),
+					attachmentFileId,
 					voidReason: act.voidReason?.trim() || null,
 				}
 			} else if (requestReason && requestedAtIso) {
@@ -4270,6 +4313,7 @@ export class RegistryService {
 					status: "pending",
 					reason: requestReason,
 					requestedAt: requestedAtIso,
+					attachmentFileId,
 					voidReason: null,
 				}
 			}

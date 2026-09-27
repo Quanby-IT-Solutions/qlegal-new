@@ -1276,6 +1276,7 @@ export const fileObjects = createTable(
 				| "dm_attachment"
 				| "legal_template_upload"
 				| "org_logo"
+				| "void_request_attachment"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -3415,6 +3416,10 @@ export const registryActs = createTable(
 		voidRequestedByUserId: t
 			.text("void_requested_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
+		/** Optional client-supplied supporting PDF for the void request. */
+		voidRequestAttachmentFileId: t
+			.text("void_request_attachment_file_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
 		/** Reason recorded by the ENP when marking the entry void. */
 		voidReason: t.text("void_reason"),
 		/**
