@@ -19,12 +19,12 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { sleepMs } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import {
 	HypervergeKycLogsService,
 	HypervergeTransactionNotFoundError,
 	pickBestFaceImageUrlFromLogs,
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-import { sleepMs } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import {
 	HypervergeLivenessService,
 	isSparseFailDecision,
@@ -344,8 +344,8 @@ export class SessionLivenessService {
 
 		const profileTxnIds = [
 			...new Set(
-				[enp?.latestHypervergeTxnId, client?.latestHypervergeTxnId].filter(
-					(id): id is string => Boolean(id)
+				[enp?.latestHypervergeTxnId, client?.latestHypervergeTxnId].filter((id): id is string =>
+					Boolean(id)
 				)
 			),
 		]

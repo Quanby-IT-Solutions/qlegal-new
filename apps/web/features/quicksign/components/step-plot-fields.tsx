@@ -293,8 +293,8 @@ export function StepPlotFields({
 							<>
 								{isPreSignedReview ? (
 									<>
-										Principal pre-signed the document{" "}
-										<strong>{documentTitle || projectRef}</strong>.
+										Principal pre-signed the document <strong>{documentTitle || projectRef}</strong>
+										.
 										{multiDocReview
 											? " Initiate all documents, then plot notary fields and sign as ENP for each document."
 											: " Principal is required to attest."}
