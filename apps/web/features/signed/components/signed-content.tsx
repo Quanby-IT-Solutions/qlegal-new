@@ -30,6 +30,7 @@ import {
 	useSignedCtcPaymentReturnFromAltPayNet,
 	useSignedDocumentsQuery,
 } from "../api/signed.hooks"
+import { uploadVoidRequestAttachment } from "../api/void-request-attachment"
 import { defaultRequesterAddress, defaultRequesterName, RequestCtcModal } from "./request-ctc-modal"
 import { RequestVoidDialog } from "./request-void-dialog"
 import {
@@ -102,6 +103,7 @@ export function SignedContent() {
 	const requestVoid = useRequestVoidDocumentMutation()
 	const [ctcTarget, setCtcTarget] = React.useState<SignedDocument | null>(null)
 	const [voidTarget, setVoidTarget] = React.useState<SignedDocument | null>(null)
+	const [voidAttachmentUploading, setVoidAttachmentUploading] = React.useState(false)
 
 	React.useEffect(() => {
 		if (!isClient) return
@@ -154,13 +156,30 @@ export function SignedContent() {
 		}
 	}
 
-	async function submitVoidRequest(reason: string) {
+	async function submitVoidRequest(reason: string, file: File | null) {
 		if (!voidTarget) return
+		let attachmentFileId: string | undefined
+		if (file) {
+			setVoidAttachmentUploading(true)
+			try {
+				attachmentFileId = await uploadVoidRequestAttachment({
+					file,
+					appointmentId: voidTarget.appointmentId,
+					documentFileId: voidTarget.documentFileId,
+				})
+			} catch (e) {
+				toast.error(e instanceof Error ? e.message : "Could not upload your PDF.")
+				return
+			} finally {
+				setVoidAttachmentUploading(false)
+			}
+		}
 		try {
 			await requestVoid.mutateAsync({
 				appointmentId: voidTarget.appointmentId,
 				documentFileId: voidTarget.documentFileId,
 				reason,
+				...(attachmentFileId ? { attachmentFileId } : {}),
 			})
 			toast.success("Void request sent to your notary.")
 			setVoidTarget(null)
@@ -256,8 +275,8 @@ export function SignedContent() {
 				onOpenChange={open => !open && setVoidTarget(null)}
 				documentTitle={voidTarget?.documentTitle ?? ""}
 				enpName={voidTarget?.enpName ?? "your notary"}
-				isSubmitting={requestVoid.isPending}
-				onSubmit={reason => void submitVoidRequest(reason)}
+				isSubmitting={voidAttachmentUploading || requestVoid.isPending}
+				onSubmit={(reason, file) => void submitVoidRequest(reason, file)}
 			/>
 		</div>
 	)

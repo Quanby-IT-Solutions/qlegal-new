@@ -26,7 +26,7 @@ jest.mock("drizzle-orm", () => ({
 	eq: jest.fn((...args: unknown[]) => args),
 }))
 
-describe("isEmailMfaRequiredForUser default-off", () => {
+describe("isEmailMfaRequiredForUser fallbacks", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		invalidateEmailMfaPreferenceCache()
@@ -53,7 +53,7 @@ describe("isEmailMfaRequiredForUser default-off", () => {
 		await expect(isEmailMfaRequiredForUser("user-error")).resolves.toBe(false)
 	})
 
-	it("deprecated isEmailMfaRequired returns false (default off)", async () => {
+	it("deprecated isEmailMfaRequired returns false (no global gate)", async () => {
 		await expect(isEmailMfaRequired()).resolves.toBe(false)
 	})
 })

@@ -248,22 +248,7 @@ export function IenReviewDocumentsPanel({
 				/>
 			))}
 
-			<p className="text-muted-foreground text-xs leading-relaxed">
-				{isPreSignedReview ? (
-					<>
-						Signers were set in your quote (ENP and client are locked). Fill in any witness slots
-						from the quote, plot notary fields, then sign as ENP. After you seal, ENB signing opens
-						and the principal and any witnesses receive their links in Messages.
-					</>
-				) : (
-					<>
-						All {rows.length} documents are ready. Signers match your quote — ENP and client are
-						locked; complete any witness slots per document. Live signing order: principal and
-						witnesses finish assigned documents → you seal as ENP. Once you have sealed every
-						document, this IEN session is complete.
-					</>
-				)}
-			</p>
+		
 
 			{notarizationComplete ? (
 				<div

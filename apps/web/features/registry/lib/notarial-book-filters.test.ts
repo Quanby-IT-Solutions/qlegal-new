@@ -13,6 +13,7 @@ function act(
 		voidRequestReason: null,
 		voidRequestedAt: null,
 		voidRequestedByUserId: null,
+		voidRequestAttachmentFileId: null,
 		voidReason: null,
 		date: partial.executedAt.slice(0, 10),
 		documentTitle: "Doc",

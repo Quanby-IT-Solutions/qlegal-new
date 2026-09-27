@@ -62,9 +62,10 @@ export function pickBestFaceImageUrlFromLogs(logs: HyperVergeLogsApiResponse): s
 	const root = logs.result ?? {}
 	const scoreKey = (k: string): number => {
 		const key = k.toLowerCase()
+		// ID card crops also match "cropped"; the KYC selfie is the real face reference.
+		if (key.includes("selfie")) return 130
 		if (key.includes("cropped")) return 120
 		if (key.includes("face")) return 100
-		if (key.includes("selfie")) return 90
 		if (key.includes("startkyc") || key.includes("link")) return -50
 		return 10
 	}

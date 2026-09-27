@@ -609,17 +609,17 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 						data: {
 							...user,
 							emailVerified: true,
-							// Explicit opt-in only — never inherit an on-by-default column.
-							emailMfaEnabled: false,
+							// MFA on by default; users can turn it off in Settings → Security.
+							emailMfaEnabled: true,
 						},
 					}),
 					after: async user => {
-						// Enforce MFA off at create time even if the DB column default is still true.
+						// Enforce MFA on at create time even if a database's column default is still false.
 						await db
 							.update(users)
 							.set({
 								emailVerified: true,
-								emailMfaEnabled: false,
+								emailMfaEnabled: true,
 								updatedAt: new Date(),
 							})
 							.where(eq(users.id, user.id))
