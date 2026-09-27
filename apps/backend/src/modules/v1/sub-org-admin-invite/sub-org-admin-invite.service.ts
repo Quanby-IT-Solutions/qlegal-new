@@ -35,15 +35,30 @@ export class SubOrgAdminInviteService {
 
 	async accept(input: { token: string; password: string }) {
 		const invite = await this.findActiveInvite(input.token)
-		return this.setPasswordForProvisionedAdmin({
-			userId: invite.userId,
+		const password = input.password.trim()
+		if (password.length < 8) {
+			throw new BadRequestException("Password must be at least 8 characters")
+		}
+
+		if (invite.userId) {
+			return this.setPasswordForExistingUser({
+				userId: invite.userId,
+				inviteId: invite.id,
+				password,
+			})
+		}
+
+		return this.createAccountFromPlaceholderInvite({
 			inviteId: invite.id,
-			password: input.password,
+			subOrgId: invite.subOrgId,
+			email: invite.email,
+			adminName: invite.adminName,
+			password,
 		})
 	}
 
 	/**
-	 * When a sub-org is created, the admin email is reserved as a `users` row
+	 * When a sub-org is created, the admin email may be reserved as a `users` row
 	 * without a credential account. Normal Better Auth sign-up then fails with
 	 * "User already exists". This completes that provisioned account so sign-up /
 	 * sign-in work with the password chosen on the public register form.
@@ -81,41 +96,11 @@ export class SubOrgAdminInviteService {
 			.where(eq(subOrgAdminInvites.userId, user.id))
 			.limit(1)
 
-		const result = await this.setPasswordForProvisionedAdmin({
+		return this.setPasswordForExistingUser({
 			userId: user.id,
 			inviteId: invite && !invite.acceptedAt ? invite.id : null,
 			password: input.password,
 			name: displayName,
-		})
-
-		return result
-	}
-
-	private async setPasswordForProvisionedAdmin(input: {
-		userId: string
-		inviteId: string | null
-		password: string
-		name?: string
-	}) {
-		const password = input.password.trim()
-		if (password.length < 8) {
-			throw new BadRequestException("Password must be at least 8 characters")
-		}
-
-		if (invite.userId) {
-			return this.setPasswordForExistingUser({
-				userId: invite.userId,
-				inviteId: invite.id,
-				password,
-			})
-		}
-
-		return this.createAccountFromPlaceholderInvite({
-			inviteId: invite.id,
-			subOrgId: invite.subOrgId,
-			email: invite.email,
-			adminName: invite.adminName,
-			password,
 		})
 	}
 
