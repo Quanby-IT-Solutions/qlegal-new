@@ -8,6 +8,7 @@ import type { HypervergeWorkflowKind } from "./hyperverge-workflow"
 
 const DEFAULT_ONBOARDING_WORKFLOW = "workflow_onboarding"
 const DEFAULT_LIVENESS_WORKFLOW = "workflow_liveness"
+const DEFAULT_FACEAUTH_WORKFLOW = "workflow_liveness_faceauth"
 
 export interface HypervergeStartAttemptResult {
 	transactionId: string
@@ -36,6 +37,9 @@ export class HypervergeClient {
 	resolveWorkflowId(workflowKind: HypervergeWorkflowKind = "onboarding"): string {
 		if (workflowKind === "liveness") {
 			return env.HYPERVERGE_LIVENESS_WORKFLOW_ID?.trim() || DEFAULT_LIVENESS_WORKFLOW
+		}
+		if (workflowKind === "faceauth") {
+			return env.HYPERVERGE_FACEAUTH_WORKFLOW_ID?.trim() || DEFAULT_FACEAUTH_WORKFLOW
 		}
 		return env.HYPERVERGE_WORKFLOW_ID?.trim() || DEFAULT_ONBOARDING_WORKFLOW
 	}
