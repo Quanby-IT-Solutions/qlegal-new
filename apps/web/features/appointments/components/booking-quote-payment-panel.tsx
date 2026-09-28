@@ -24,6 +24,7 @@ import {
 	useApplyWalletToQuoteMutation,
 	useWalletQuery,
 } from "@/features/appointments/api/wallet.hooks"
+import { EinvoicePaymentStatus } from "@/features/appointments/components/einvoice-payment-status"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
@@ -46,7 +47,10 @@ interface BookingQuotePaymentPanelProps {
 	hideFeeBreakdown?: boolean
 }
 
-/** Wallet-only quote settlement. Top up from Profile when short — no inline checkout. */
+/**
+ * Quote settlement: e-Snapped e-invoice when enabled on the server, otherwise wallet-only
+ * (top up from Profile when short — no inline checkout).
+ */
 export function BookingQuotePaymentPanel({
 	appointmentId,
 	enabled = true,
@@ -64,6 +68,7 @@ export function BookingQuotePaymentPanel({
 
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
+	const einvoiceMode = Boolean(status?.einvoiceEnabled || status?.einvoice)
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const walletBalancePhp = Math.max(
 		0,
@@ -152,6 +157,7 @@ export function BookingQuotePaymentPanel({
 	if (paid) {
 		const savedCreditPhp = status?.paidWithTokenCreditPhp ?? 0
 		const paidWithSavedCredit = savedCreditPhp > 0
+		const paidInvoiceRef = status?.einvoice?.referenceNo
 
 		return (
 			<div className="space-y-3">
@@ -172,6 +178,11 @@ export function BookingQuotePaymentPanel({
 						{paidWithSavedCredit ? (
 							<p className="text-muted-foreground text-left text-xs leading-relaxed">
 								Your QLegal Wallet balance covered this quote.
+							</p>
+						) : null}
+						{paidInvoiceRef ? (
+							<p className="text-muted-foreground text-left text-xs leading-relaxed">
+								Paid through e-invoice {paidInvoiceRef}.
 							</p>
 						) : null}
 						<PaymentSettlementHint
@@ -227,7 +238,16 @@ export function BookingQuotePaymentPanel({
 				</p>
 			) : null}
 
-			{hideFeeBreakdown && amountDuePhp > 0 ? (
+			{einvoiceMode ? (
+				<EinvoicePaymentStatus
+					einvoice={status?.einvoice}
+					amountDuePhp={totalFeePhp}
+					checking={statusQ.isFetching}
+					onCheckStatus={() => void refetchStatus()}
+				/>
+			) : null}
+
+			{einvoiceMode ? null : hideFeeBreakdown && amountDuePhp > 0 ? (
 				<div className="border-primary/30 bg-primary/10 rounded-xl border px-3 py-2.5">
 					<p className="text-sm font-medium">Total due: {formatPhp(amountDuePhp)}</p>
 					<p className="text-muted-foreground mt-0.5 text-xs">
@@ -240,11 +260,11 @@ export function BookingQuotePaymentPanel({
 				</p>
 			)}
 
-			{!balanceReady ? (
+			{!einvoiceMode && !balanceReady ? (
 				<p className="text-muted-foreground text-xs">Loading wallet balance…</p>
 			) : null}
 
-			{canPayWithWallet ? (
+			{!einvoiceMode && canPayWithWallet ? (
 				<Button
 					type="button"
 					className="w-full"
@@ -264,7 +284,7 @@ export function BookingQuotePaymentPanel({
 				</Button>
 			) : null}
 
-			{!canPayWithWallet && amountDuePhp > 0 && balanceReady ? (
+			{!einvoiceMode && !canPayWithWallet && amountDuePhp > 0 && balanceReady ? (
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-sm">
 						{walletBalancePhp <= 0
