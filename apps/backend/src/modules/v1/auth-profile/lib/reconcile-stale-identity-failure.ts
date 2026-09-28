@@ -3,9 +3,10 @@ import { and, desc, eq } from "drizzle-orm"
 import { clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
+import { dedupeReviewDecisionFromTxnRaw } from "@/modules/v1/onboarding/lib/apply-dedupe-outcome-from-kyc"
 
 import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
+import { isInsideKycValidityWindow } from "./kyc-validity-window"
 
 type ProfileRow = {
 	userId: string
@@ -15,6 +16,9 @@ type ProfileRow = {
 	governmentIdExpiryNoticeDismissals: string[]
 	governmentIdExpiryNoticeSnoozeUntil: Date | null
 	latestHypervergeTxnId: string | null
+	hypervergeDedupeEnrolledAt: Date | null
+	hypervergeDedupeUid: string | null
+	identityReviewReason: string | null
 }
 
 function verifiedAtFromTxn(txn: typeof hypervergeTransactions.$inferSelect): Date {
@@ -23,6 +27,7 @@ function verifiedAtFromTxn(txn: typeof hypervergeTransactions.$inferSelect): Dat
 
 async function reconcileProfileRow(row: ProfileRow, table: "enp" | "client"): Promise<boolean> {
 	if (row.identityStatus !== "failed") return false
+	if (row.identityReviewReason) return false
 
 	const gov = deriveGovernmentIdValidation({
 		governmentIdValidUntil: row.governmentIdValidUntil,
@@ -45,9 +50,10 @@ async function reconcileProfileRow(row: ProfileRow, table: "enp" | "client"): Pr
 
 	if (!lastSuccess) return false
 
+	if (dedupeReviewDecisionFromTxnRaw(lastSuccess.rawResponseJson) === "rejected") return false
+
 	const verifiedAt = verifiedAtFromTxn(lastSuccess)
-	const validityMs = env.KYC_VERIFICATION_VALIDITY_DAYS * 24 * 60 * 60 * 1000
-	if (Date.now() - verifiedAt.getTime() >= validityMs) return false
+	if (!isInsideKycValidityWindow(verifiedAt, row)) return false
 
 	const now = new Date()
 	const patch = {
@@ -80,6 +86,9 @@ export async function reconcileStaleIdentityFailure(userId: string): Promise<boo
 				governmentIdExpiryNoticeDismissals: enp.governmentIdExpiryNoticeDismissals ?? [],
 				governmentIdExpiryNoticeSnoozeUntil: enp.governmentIdExpiryNoticeSnoozeUntil,
 				latestHypervergeTxnId: enp.latestHypervergeTxnId,
+				hypervergeDedupeEnrolledAt: enp.hypervergeDedupeEnrolledAt ?? null,
+				hypervergeDedupeUid: enp.hypervergeDedupeUid ?? null,
+				identityReviewReason: enp.identityReviewReason ?? null,
 			},
 			"enp"
 		)
@@ -101,6 +110,9 @@ export async function reconcileStaleIdentityFailure(userId: string): Promise<boo
 			governmentIdExpiryNoticeDismissals: client.governmentIdExpiryNoticeDismissals ?? [],
 			governmentIdExpiryNoticeSnoozeUntil: client.governmentIdExpiryNoticeSnoozeUntil,
 			latestHypervergeTxnId: client.latestHypervergeTxnId,
+			hypervergeDedupeEnrolledAt: client.hypervergeDedupeEnrolledAt ?? null,
+			hypervergeDedupeUid: client.hypervergeDedupeUid ?? null,
+			identityReviewReason: client.identityReviewReason ?? null,
 		},
 		"client"
 	)

@@ -14,6 +14,7 @@ import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
 import {
+	isLivenessWorkflowKind,
 	mergeTxnRawWithWebhook,
 	workflowKindFromTxnRaw,
 } from "@/services/hyperverge/hyperverge-workflow"
@@ -23,6 +24,11 @@ import { env } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import {
+	applyDedupeOutcomeFromKyc,
+	dedupeReviewDecisionFromTxnRaw,
+	type DedupeApplyResult,
+} from "./lib/apply-dedupe-outcome-from-kyc"
 import {
 	applyLivenessDecisionFromHypervergeOutput,
 	isLivenessWebhookDeferredStatus,
@@ -134,7 +140,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 				sdkCallbackAt: txn.sdkCallbackAt,
 				now,
 			})
-			if (workflowKind === "liveness" && !isLivenessWebhookDeferredStatus(hyperStatus)) {
+			if (isLivenessWorkflowKind(workflowKind) && !isLivenessWebhookDeferredStatus(hyperStatus)) {
 				try {
 					await applyLivenessDecisionFromHypervergeOutput(
 						{ liveness: this.hypervergeLiveness },
@@ -147,8 +153,12 @@ export class HypervergeWebhookService implements OnModuleInit {
 				}
 				return {}
 			}
-			if (dbStatus === "success" && workflowKind !== "liveness") {
+			if (isLivenessWorkflowKind(workflowKind)) return {}
+			if (dbStatus === "success") {
 				return await this.runSuccessSideEffects(txn, transactionId)
+			}
+			if (dbStatus === "needs_review") {
+				await this.runDedupeOutcome(txn, transactionId)
 			}
 			return {}
 		}
@@ -176,7 +186,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 				.where(eq(clientProfiles.userId, txn.userId))
 				.limit(1)
 
-			if (workflowKind === "liveness") {
+			if (isLivenessWorkflowKind(workflowKind)) {
 				const auditSubOrgId = enp?.subOrgId ?? client?.subOrgId ?? null
 				await tx.insert(auditEvents).values({
 					id: randomUUID(),
@@ -204,6 +214,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 				webhookReceivedAt: txn.webhookReceivedAt,
 				sdkCallbackAt: txn.sdkCallbackAt,
 				now,
+				txnBlockedAsDuplicate: dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson) === "rejected",
 			})
 
 			let auditSubOrgId: string | null = null
@@ -259,7 +270,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 			})
 		})
 
-		if (workflowKind === "liveness") {
+		if (isLivenessWorkflowKind(workflowKind)) {
 			if (!isLivenessWebhookDeferredStatus(hyperStatus)) {
 				try {
 					await applyLivenessDecisionFromHypervergeOutput(
@@ -278,13 +289,31 @@ export class HypervergeWebhookService implements OnModuleInit {
 		if (dbStatus === "success") {
 			return await this.runSuccessSideEffects(txn, transactionId)
 		}
+		if (dbStatus === "needs_review") {
+			await this.runDedupeOutcome(txn, transactionId)
+		}
 		return {}
+	}
+
+	/** A face already registered to another account (or blocklisted) blocks the identity outright. */
+	private async runDedupeOutcome(
+		txn: { id: string; userId: string },
+		transactionId: string
+	): Promise<DedupeApplyResult> {
+		return applyDedupeOutcomeFromKyc(this.hypervergeKycLogs, {
+			userId: txn.userId,
+			txnId: txn.id,
+			hvTransactionId: transactionId,
+			actorUserId: null,
+		})
 	}
 
 	private async runSuccessSideEffects(
 		txn: { id: string; userId: string },
 		transactionId: string
 	): Promise<{ transactionNotFound?: boolean }> {
+		const dedupe = await this.runDedupeOutcome(txn, transactionId)
+		if (dedupe.kind === "blocked") return {}
 		const govId = await syncGovernmentIdExpiryFromKyc(
 			this.hypervergeKycLogs,
 			txn.userId,

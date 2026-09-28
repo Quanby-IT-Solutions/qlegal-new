@@ -6,6 +6,7 @@ import {
 } from "@/services/hyperverge/hyperverge-results-rate-limit"
 import { env } from "@/config/env.config"
 
+import { extractFaceAuthDecision } from "./hyperverge-dedupe-faceauth"
 import {
 	hypervergeHostedStartBases,
 	hypervergeResultsApiBase,
@@ -20,7 +21,12 @@ export interface LivenessDecisionResult {
 	qualityIssues: string[]
 	liveFaceValue: "yes" | "no" | "unknown"
 	summaryAction: "pass" | "fail" | "unknown"
+	/** Face Authentication against the dedupe-enrolled face; absent for plain liveness workflows. */
+	faceAuthMatch?: "yes" | "no" | "unknown"
 }
+
+export const FACE_AUTH_MISMATCH_MESSAGE =
+	"Face Authentication: Your face does not match your verified identity."
 
 export interface HostedWorkflowConfig {
 	workflowId: string
@@ -68,6 +74,7 @@ export type LivenessDecisionInputs = {
 	summaryAction: "pass" | "fail" | "unknown"
 	qualityChecks?: QualityChecks
 	workflowFlags: string[]
+	faceAuthMatch?: "yes" | "no" | "unknown"
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -88,6 +95,9 @@ function validateCredentials(): void {
 /** Match HyperVerge dashboard module labels (e.g. "Face Match"). */
 export function formatHypervergeModuleLabel(moduleId: string): string {
 	const id = moduleId.toLowerCase().replace(/^module_/, "")
+	if (id.includes("faceauth") || id.includes("face_auth") || id.includes("face-auth")) {
+		return "Face Authentication"
+	}
 	if (id.includes("facematch") || id.includes("face_match") || id.includes("face-match")) {
 		return "Face Match"
 	}
@@ -177,27 +187,43 @@ export function extractDecisionInputsFromLinkKycResults(
 	}
 
 	const workflowFlags = extractWorkflowFlagsFromResults(result)
+	const faceAuth = extractFaceAuthDecision(result)
+	if (faceAuth?.match === "no") moduleFail = true
 	const applicationStatus =
 		typeof result.applicationStatus === "string" ? result.applicationStatus : undefined
 	const summaryAction = mapStatusToAction(
 		applicationStatus ?? (moduleFail ? "fail" : liveFaceValue === "yes" ? "pass" : undefined)
 	)
 
-	return { liveFaceValue, summaryAction, qualityChecks, workflowFlags }
+	return {
+		liveFaceValue,
+		summaryAction: faceAuth?.match === "no" ? "fail" : summaryAction,
+		qualityChecks,
+		workflowFlags,
+		...(faceAuth ? { faceAuthMatch: faceAuth.match } : {}),
+	}
 }
 
 export function makeLivenessDecision(
 	liveFaceValue: string | undefined,
 	summaryAction: string | undefined,
 	qualityChecks?: QualityChecks,
-	workflowFlags: string[] = []
+	workflowFlags: string[] = [],
+	faceAuthMatch?: "yes" | "no" | "unknown"
 ): LivenessDecisionResult {
+	const faceAuthFailed = faceAuthMatch === "no"
 	const isLive =
 		liveFaceValue === "yes" || (liveFaceValue === "unknown" && summaryAction === "pass")
-	const actionPassed = summaryAction === "pass"
+	const actionPassed = summaryAction === "pass" && !faceAuthFailed
 	const isApproved = actionPassed
 
 	const qualityIssues: string[] = [...workflowFlags]
+	if (
+		faceAuthFailed &&
+		!qualityIssues.some(issue => issue.toLowerCase().startsWith("face authentication"))
+	) {
+		qualityIssues.unshift(FACE_AUTH_MISMATCH_MESSAGE)
+	}
 	if (qualityChecks?.eyesClosed?.value === "yes") qualityIssues.push("Eyes closed detected")
 	if (qualityChecks?.occlusion?.value === "yes") qualityIssues.push("Face occlusion detected")
 	if (qualityChecks?.multipleFaces?.value === "yes") qualityIssues.push("Multiple faces detected")
@@ -227,7 +253,12 @@ export function makeLivenessDecision(
 		message,
 		qualityIssues,
 		liveFaceValue: liveFaceValue === "yes" || liveFaceValue === "no" ? liveFaceValue : "unknown",
-		summaryAction: summaryAction === "pass" || summaryAction === "fail" ? summaryAction : "unknown",
+		summaryAction: faceAuthFailed
+			? "fail"
+			: summaryAction === "pass" || summaryAction === "fail"
+				? summaryAction
+				: "unknown",
+		...(faceAuthMatch ? { faceAuthMatch } : {}),
 	}
 }
 
@@ -269,6 +300,16 @@ export class HypervergeLivenessService {
 
 	livenessWorkflowId(): string {
 		return env.HYPERVERGE_LIVENESS_WORKFLOW_ID?.trim() || "workflow_liveness"
+	}
+
+	faceAuthWorkflowId(): string {
+		return env.HYPERVERGE_FACEAUTH_WORKFLOW_ID?.trim() || "workflow_liveness_faceauth"
+	}
+
+	/** Workflow inputs that point face auth at the dedupe-enrolled onboarding record. */
+	faceAuthInputs(enrolledUid: string): Record<string, unknown> {
+		const key = env.HYPERVERGE_FACEAUTH_UID_INPUT_KEY?.trim() || "uid"
+		return { [key]: enrolledUid }
 	}
 
 	async startHostedWorkflow(config: HostedWorkflowConfig): Promise<HostedWorkflowResponse> {
@@ -468,6 +509,7 @@ export class HypervergeLivenessService {
 		}
 
 		let finalAction = result.result?.summary?.action ?? mapStatusToAction(result.result?.status)
+		let faceAuthMatch = extractFaceAuthDecision(result.result)?.match
 
 		// /v1/output often returns only { status: auto_declined } with no module details.
 		// Enrich from link-kyc/results so Face Match flags match the HyperVerge dashboard.
@@ -479,6 +521,9 @@ export class HypervergeLivenessService {
 				if (enriched.qualityChecks) qualityChecks = enriched.qualityChecks
 				if (enriched.workflowFlags.length) workflowFlags = enriched.workflowFlags
 				if (enriched.summaryAction !== "unknown") finalAction = enriched.summaryAction
+				if (enriched.faceAuthMatch && enriched.faceAuthMatch !== "unknown") {
+					faceAuthMatch = enriched.faceAuthMatch
+				}
 			}
 		} catch (e) {
 			if (e instanceof HypervergeResultsRateLimitedError) {
@@ -492,7 +537,13 @@ export class HypervergeLivenessService {
 			}
 		}
 
-		const decision = makeLivenessDecision(liveFaceValue, finalAction, qualityChecks, workflowFlags)
+		const decision = makeLivenessDecision(
+			liveFaceValue,
+			finalAction,
+			qualityChecks,
+			workflowFlags,
+			faceAuthMatch
+		)
 
 		return { ...result, decision }
 	}

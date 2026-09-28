@@ -9,7 +9,10 @@ import {
 	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
+import {
+	isLivenessWorkflowKind,
+	workflowKindFromTxnRaw,
+} from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 import { FilesService } from "@/modules/v1/files/files.service"
 
@@ -117,7 +120,7 @@ export class HypervergeKycReconcileService {
 				await this.touchAttempt(txn, now, { lastReconcileSkip: "missing_transaction_id" })
 				continue
 			}
-			if (workflowKindFromTxnRaw(txn.rawResponseJson) === "liveness") {
+			if (isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))) {
 				result.skipped += 1
 				await this.touchAttempt(txn, now, { lastReconcileSkip: "liveness" })
 				continue
@@ -235,7 +238,7 @@ export class HypervergeKycReconcileService {
 		for (const txn of rows) {
 			const transactionId = txn.hvTransactionId?.trim()
 			if (!transactionId) continue
-			if (workflowKindFromTxnRaw(txn.rawResponseJson) === "liveness") continue
+			if (isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))) continue
 
 			try {
 				if (pacedCalls > 0) await sleepMs(REQUEST_GAP_MS)
