@@ -37,15 +37,31 @@ export const REVIEW_SESSION_MODES = [
 		description:
 			"A notary validates your document and approves it for in-person electronic notarization. Signing continues in the IEN session at the notary's office.",
 	},
-	// Hybrid is implemented end-to-end, but hidden from principal upload until we
-	// re-enable this as a user-facing booking choice.
-	// {
-	// 	value: "hybrid" as const,
-	// 	label: "Hybrid",
-	// 	description:
-	// 		"One notarization session where some principals or witnesses appear in person at the notary's office and others join on video. The notary assigns each signer's appearance during the session.",
-	// },
+	{
+		value: "hybrid" as const,
+		label: "Hybrid",
+		description:
+			"One session mixing IEN and REN. Choose whether you appear in person (signing link) or on video (meeting). Additional signers are each assigned IEN or REN later.",
+	},
 ] satisfies { value: WizardSessionMode; label: string; description: string }[]
+
+/** How the booking principal appears when session mode is hybrid. */
+export const HYBRID_CLIENT_APPEARANCE_OPTIONS = [
+	{
+		value: "in_person" as const,
+		label: "IEN — I appear in person",
+		description:
+			"You go to the notary's office and receive a document signing link. You do not join the video meeting.",
+	},
+	{
+		value: "remote" as const,
+		label: "REN — I appear on video",
+		description:
+			"You join the hybrid session on video. Other signers may still appear in person at the office.",
+	},
+] as const
+
+export type WizardClientAppearanceMode = (typeof HYBRID_CLIENT_APPEARANCE_OPTIONS)[number]["value"]
 
 /** Principal-facing session delivery for consultation uploads — remote (REN) only. */
 export const REVIEW_CONSULTATION_SESSION_MODES = [

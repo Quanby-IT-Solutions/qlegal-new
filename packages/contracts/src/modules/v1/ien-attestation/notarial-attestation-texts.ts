@@ -29,9 +29,15 @@ export function notarialAttestationChannel(
 export function requiresNotarialAttestation(args: {
 	kind: "standard" | "quicksign" | "commission_hearing"
 	sessionMode: NotarialAttestationSessionMode
+	/** Hybrid: only in-person appearance uses the IEN attestation gate. */
+	appearanceMode?: SignerAppearanceMode | null
 }): boolean {
 	if (args.kind === "commission_hearing") return false
-	if (args.kind === "quicksign" && args.sessionMode === "in_person") return true
+	if (args.kind === "quicksign") {
+		if (args.sessionMode === "in_person") return true
+		if (args.sessionMode === "hybrid" && args.appearanceMode === "in_person") return true
+		return false
+	}
 	if (args.kind === "standard") return true
 	return false
 }

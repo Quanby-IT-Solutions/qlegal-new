@@ -251,7 +251,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const requestQ = useDocumentReviewRequestQuery(reviewRequestId)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
-	const isEnp = profile?.role === "enp"
+	const isEnp = profile?.role === "enp" && !(profile.id && requestQ.data?.clientId === profile.id)
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)

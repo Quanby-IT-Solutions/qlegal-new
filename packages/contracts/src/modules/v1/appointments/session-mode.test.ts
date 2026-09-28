@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest"
 
 import {
 	defaultSignerAppearance,
+	resolveClientAppearanceModeForSession,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
+	signerUsesIenSigningPath,
+	signerUsesVideoMeeting,
 } from "./session-mode.js"
 
 describe("sessionUsesVideoMeeting", () => {
@@ -19,6 +22,28 @@ describe("sessionIsInPersonOnly", () => {
 		expect(sessionIsInPersonOnly("in_person")).toBe(true)
 		expect(sessionIsInPersonOnly("remote")).toBe(false)
 		expect(sessionIsInPersonOnly("hybrid")).toBe(false)
+	})
+})
+
+describe("signerUsesVideoMeeting", () => {
+	it("keeps remote and hybrid-remote on video", () => {
+		expect(signerUsesVideoMeeting("remote")).toBe(true)
+		expect(signerUsesVideoMeeting("hybrid", "remote")).toBe(true)
+		expect(signerUsesVideoMeeting("hybrid")).toBe(true)
+	})
+
+	it("skips LiveKit for pure IEN and hybrid in-person", () => {
+		expect(signerUsesVideoMeeting("in_person")).toBe(false)
+		expect(signerUsesVideoMeeting("hybrid", "in_person")).toBe(false)
+	})
+})
+
+describe("signerUsesIenSigningPath", () => {
+	it("is true for pure IEN and hybrid in-person only", () => {
+		expect(signerUsesIenSigningPath("in_person")).toBe(true)
+		expect(signerUsesIenSigningPath("hybrid", "in_person")).toBe(true)
+		expect(signerUsesIenSigningPath("hybrid", "remote")).toBe(false)
+		expect(signerUsesIenSigningPath("remote")).toBe(false)
 	})
 })
 
@@ -46,5 +71,46 @@ describe("defaultSignerAppearance", () => {
 				isEnp: true,
 			})
 		).toBe("in_person")
+	})
+
+	it("honors the booking principal hybrid appearance preference", () => {
+		expect(
+			defaultSignerAppearance({
+				sessionMode: "hybrid",
+				isAppointmentClient: true,
+				clientPreferredAppearance: "remote",
+			})
+		).toBe("remote")
+		expect(
+			defaultSignerAppearance({
+				sessionMode: "hybrid",
+				isAppointmentClient: true,
+				clientPreferredAppearance: "in_person",
+			})
+		).toBe("in_person")
+	})
+})
+
+describe("resolveClientAppearanceModeForSession", () => {
+	it("stores null outside hybrid", () => {
+		expect(
+			resolveClientAppearanceModeForSession({
+				sessionMode: "remote",
+				preferred: "in_person",
+			})
+		).toBeNull()
+		expect(
+			resolveClientAppearanceModeForSession({
+				sessionMode: "in_person",
+				preferred: "remote",
+			})
+		).toBeNull()
+	})
+
+	it("defaults hybrid principals to in-person when unset", () => {
+		expect(resolveClientAppearanceModeForSession({ sessionMode: "hybrid" })).toBe("in_person")
+		expect(
+			resolveClientAppearanceModeForSession({ sessionMode: "hybrid", preferred: "remote" })
+		).toBe("remote")
 	})
 })

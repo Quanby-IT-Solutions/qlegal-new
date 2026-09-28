@@ -180,8 +180,11 @@ export {
 } from "./modules/v1/appointments/edst.schema.js"
 export {
 	defaultSignerAppearance,
+	resolveClientAppearanceModeForSession,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
+	signerUsesIenSigningPath,
+	signerUsesVideoMeeting,
 } from "./modules/v1/appointments/session-mode.js"
 export type {
 	AppointmentSessionMode,
@@ -218,9 +221,12 @@ export type {
 } from "./modules/v1/content-filter/content-filter.schema.js"
 export type {
 	DocoChainSignLinkResult,
+	HybridSignerSetup,
+	HybridSignerSetupSlot,
 	InitiateMeetingSigningResult,
 	InviteSessionGuestInput,
 	JoinTokenPayload,
+	SaveHybridSignerSetupInput,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,
@@ -608,6 +614,7 @@ export type {
 export type {
 	SubOrgAdminInviteAccept,
 	SubOrgAdminInviteAcceptResult,
+	SubOrgAdminInviteCompleteSignup,
 	SubOrgAdminInviteResolve,
 } from "./modules/v1/sub-org-admin-invite/sub-org-admin-invite.schema.js"
 export type {
@@ -735,6 +742,7 @@ export type {
 	AttestationTemplateKey,
 	IenAttestationEntry,
 	IenAttestationRole,
+	IenPartyAttestationStatus,
 	ListAttestationTemplatesResponse,
 	ListIenAttestationsResponse,
 	ResolveIenSignUrlResponse,

@@ -34,6 +34,7 @@ export const enbBackupRegistryActs = createTable(
 		voidRequestReason: t.text("void_request_reason"),
 		voidRequestedAt: t.timestamp("void_requested_at"),
 		voidRequestedByUserId: t.text("void_requested_by_user_id"),
+		voidRequestAttachmentFileId: t.text("void_request_attachment_file_id"),
 		voidReason: t.text("void_reason"),
 		sourceCreatedAt: t.timestamp("source_created_at").notNull(),
 		sourceUpdatedAt: t.timestamp("source_updated_at").notNull(),

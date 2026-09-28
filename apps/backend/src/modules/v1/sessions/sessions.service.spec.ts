@@ -69,6 +69,8 @@ jest.mock("@/services/livekit/livekit-egress.service", () => ({
 
 jest.mock("@repo/contracts", () => ({
 	sessionUsesVideoMeeting: (mode: string) => mode === "remote" || mode === "hybrid",
+	signerUsesIenSigningPath: (sessionMode: string, appearanceMode?: string | null) =>
+		sessionMode === "in_person" || (sessionMode === "hybrid" && appearanceMode === "in_person"),
 	shouldAutoStartRenRoomRecording: jest.fn(
 		(input: {
 			kind?: string | null
@@ -359,6 +361,7 @@ describe("SessionsService inviteSessionGuest", () => {
 
 		expect(result.guestInviteToken).toBe("guest-token")
 		expect(result.joinMeetingUrl).toContain("guest=guest-token")
+		expect(result.inviteKind).toBe("meeting")
 		expect(
 			(service as unknown as { ensureRoomForGuestInvite: jest.Mock }).ensureRoomForGuestInvite
 		).toHaveBeenCalledWith("apt-1")
@@ -373,6 +376,59 @@ describe("SessionsService inviteSessionGuest", () => {
 			parentAppointmentId: undefined,
 			intendedRole: "witness",
 		})
+	})
+
+	it("returns an IEN signing link for hybrid in-person guest invites", async () => {
+		mockSelectLimitOnce([
+			{
+				id: "apt-hybrid",
+				enpUserId: "enp-1",
+				status: "confirmed",
+				sessionMode: "hybrid",
+				appointmentPurpose: "notarization",
+				expectedSessionSignerCount: 4,
+				sessionSignerRoles: ["enp", "principal", "witness"],
+				clientUserId: "client-1",
+				title: "Hybrid Affidavit",
+			},
+		])
+		;(service as unknown as { ensureRoomForGuestInvite: jest.Mock }).ensureRoomForGuestInvite = jest
+			.fn()
+			.mockResolvedValue(undefined)
+		mockSelectLimitOnce([{ id: "room-1", appointmentId: "apt-hybrid", endedAt: null }])
+		mockSelectLimitOnce([])
+		;(service as unknown as { countSessionSignerSlots: jest.Mock }).countSessionSignerSlots = jest
+			.fn()
+			.mockResolvedValue(2)
+		;(service as unknown as { mintGuestInviteToken: jest.Mock }).mintGuestInviteToken = jest
+			.fn()
+			.mockResolvedValue({ token: "guest-token", expiresAt: new Date("2030-01-01T00:00:00.000Z") })
+		;(
+			service as unknown as { buildHybridInPersonSigningInviteUrl: jest.Mock }
+		).buildHybridInPersonSigningInviteUrl = jest
+			.fn()
+			.mockResolvedValue(
+				"http://localhost:3000/appointments/apt-hybrid/ien-sign?role=witness&documentFileId=doc-1"
+			)
+		;(
+			service as unknown as { registerInvitedGuestForSignerList: jest.Mock }
+		).registerInvitedGuestForSignerList = jest.fn().mockResolvedValue(undefined)
+
+		const result = await service.inviteSessionGuest(ctx, {
+			appointmentId: "apt-hybrid",
+			recipientEmail: "witness@example.com",
+			intendedRole: "witness",
+			appearanceMode: "in_person",
+			sendEmail: false,
+		})
+
+		expect(result.inviteKind).toBe("signing")
+		expect(result.joinMeetingUrl).toContain("/ien-sign")
+		expect(result.joinMeetingUrl).not.toContain("guest=")
+		expect(
+			(service as unknown as { buildHybridInPersonSigningInviteUrl: jest.Mock })
+				.buildHybridInPersonSigningInviteUrl
+		).toHaveBeenCalledWith("apt-hybrid", "witness")
 	})
 
 	it("does not count the appointment client toward a witness-only child meeting cap", async () => {

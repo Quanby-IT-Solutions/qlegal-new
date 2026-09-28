@@ -182,13 +182,18 @@ function AppointmentStatusMobileFilter({
 	)
 }
 
-export function AppointmentsContent() {
+export function AppointmentsContent({
+	asPrincipal = false,
+}: {
+	/** Show the viewer's principal-side appointments, even when the viewer is an ENP. */
+	asPrincipal?: boolean
+} = {}) {
 	const router = useRouter()
 	const searchParams = useSearchParams()
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
-	const isClientView = profile?.role !== "enp"
+	const isClientView = asPrincipal || profile?.role !== "enp"
 	const consultationsOnly = isLawyerAccount(profile)
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !consultationsOnly
 	const isMobile = useIsMobile()
@@ -232,6 +237,7 @@ export function AppointmentsContent() {
 		limit: isCalendarLayout ? 100 : APPOINTMENTS_PAGE_SIZE,
 		status: isClientView ? undefined : listStatus,
 		excludeInPersonQuicksign: !isClientView,
+		asPrincipal: asPrincipal && profile?.role === "enp",
 	})
 	const directoryQuery = useNotaryDirectoryQuery({})
 	const listResponse = selectAppointmentList(listQuery.data)

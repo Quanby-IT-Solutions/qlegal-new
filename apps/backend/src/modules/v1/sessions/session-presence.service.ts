@@ -48,7 +48,9 @@ interface AppointmentParties {
 type SelfState = PresenceStatusResult["self"]
 
 function isSequentialIenQuicksign(apt: AppointmentParties): boolean {
-	return apt.sessionMode === "in_person" && apt.kind === "quicksign"
+	return (
+		apt.kind === "quicksign" && (apt.sessionMode === "in_person" || apt.sessionMode === "hybrid")
+	)
 }
 
 function presenceTtlMs(): number {

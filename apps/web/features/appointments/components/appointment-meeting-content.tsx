@@ -710,6 +710,7 @@ export function AppointmentMeetingContent({
 							sessionMode: "hybrid",
 							isAppointmentClient: Boolean(currentUserId && apt.clientId === currentUserId),
 							isEnp: Boolean(currentUserId && apt.enpId === currentUserId),
+							clientPreferredAppearance: apt.clientAppearanceMode,
 						})
 					: undefined
 		return resolveRenAttestationText({

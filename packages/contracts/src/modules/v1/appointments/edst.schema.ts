@@ -9,7 +9,7 @@ export const EDST_CERTIFICATE_FOOTER = "CERTIFICATE OF REGISTRATION (BIR eSTAMPS
 export const EDST_COUNT_MIN = 0
 export const EDST_COUNT_MAX = 10
 /** Default stamps the ENP attaches when composing a quote. */
-export const EDST_COUNT_DEFAULT = 1
+export const EDST_COUNT_DEFAULT = 0
 
 export const EdstCountSchema = z.number().int().min(EDST_COUNT_MIN).max(EDST_COUNT_MAX)
 

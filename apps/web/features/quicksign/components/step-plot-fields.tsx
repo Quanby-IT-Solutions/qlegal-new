@@ -281,16 +281,11 @@ export function StepPlotFields({
 						{showReviewDocumentsPanel ? (
 							<>
 								{isPreSignedReview ? (
-									<>
-										Pre-signed review: signers match your quote (ENP and client are locked). Fill in
-										any witness slots, plot notary fields, sign as ENP, download the sealed PDF,
-										then complete ENB attestation.
-									</>
+									<>Add any witnesses, plot notary fields, and sign as ENP.</>
 								) : (
 									<>
-										Signers match your quote — ENP and client are locked; complete any witness slots
-										per document, then plot fields and send signing links. Principal:{" "}
-										<strong>{signerEmail || "—"}</strong>.
+										Add any witnesses, then plot fields and send signing links to{" "}
+										<strong>{signerEmail || "the principal"}</strong>.
 									</>
 								)}
 							</>
@@ -298,11 +293,11 @@ export function StepPlotFields({
 							<>
 								{isPreSignedReview ? (
 									<>
-										Pre-signed review: the principal already signed{" "}
-										<strong>{documentTitle || projectRef}</strong>.
+										Principal pre-signed the document <strong>{documentTitle || projectRef}</strong>
+										.
 										{multiDocReview
 											? " Initiate all documents, then plot notary fields and sign as ENP for each document."
-											: " Plot notary fields and sign as ENP to apply the seal and certificate."}
+											: " Principal is required to attest."}
 									</>
 								) : (
 									<>

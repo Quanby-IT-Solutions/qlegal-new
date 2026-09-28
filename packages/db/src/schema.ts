@@ -34,9 +34,9 @@ export const users = createTable("users", t => ({
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	/**
 	 * When true, this user must complete email OTP MFA on each new sign-in.
-	 * Toggleable from Settings → Security. Defaults to off for new users.
+	 * Toggleable from Settings → Security. Defaults to on for new users.
 	 */
-	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(false),
+	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
 	/**
 	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 	 * Kept for backfill; no longer written by presence heartbeats.
@@ -1029,7 +1029,7 @@ export const doconchainSubOrgInviteClaims = createTable(
 	]
 )
 
-/** Invite for a provisioned `sub_org_admin` to set their password (public `/join/sub-org-admin/{token}`). */
+/** Invite / placeholder for a firm admin email until they sign up (or accept the join link). */
 export const subOrgAdminInvites = createTable(
 	"sub_org_admin_invites",
 	t => ({
@@ -1037,15 +1037,15 @@ export const subOrgAdminInvites = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
-		userId: t
-			.text("user_id")
-			.notNull()
-			.references(() => users.id, { onDelete: "cascade" }),
+		/** Set when the admin signs up or accepts the invite; null while email is only a placeholder. */
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
 		subOrgId: t
 			.text("sub_org_id")
 			.notNull()
 			.references(() => subOrgs.id, { onDelete: "cascade" }),
 		email: t.text("email").notNull(),
+		/** Display name captured at firm creation (before an account exists). */
+		adminName: t.text("admin_name"),
 		tokenHash: t.text("token_hash").notNull(),
 		expiresAt: t.timestamp("expires_at").notNull(),
 		acceptedAt: t.timestamp("accepted_at"),
@@ -1053,10 +1053,15 @@ export const subOrgAdminInvites = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("sub_org_admin_invites_user_id_unique").on(t.userId),
+		uniqueIndex("sub_org_admin_invites_user_id_unique")
+			.on(t.userId)
+			.where(sql`${t.userId} is not null`),
 		index("sub_org_admin_invites_sub_org_id_idx").on(t.subOrgId),
 		index("sub_org_admin_invites_email_idx").on(t.email),
 		uniqueIndex("sub_org_admin_invites_token_hash_unique").on(t.tokenHash),
+		uniqueIndex("sub_org_admin_invites_pending_email_uidx")
+			.on(t.email)
+			.where(sql`${t.acceptedAt} is null`),
 	]
 )
 
@@ -1286,6 +1291,7 @@ export const fileObjects = createTable(
 				| "dm_attachment"
 				| "legal_template_upload"
 				| "org_logo"
+				| "void_request_attachment"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -1497,8 +1503,10 @@ export const clientProfiles = createTable(
 		middleName: t.text("middle_name").notNull().default(""),
 		lastName: t.text("last_name").notNull(),
 		phoneE164: t.text("phone_e164"),
-		/** Principal home / mailing address */
+		/** Principal home / mailing address (SC ENF(P) `principalAddress` shape). */
 		homeStreet: t.text("home_street"),
+		barangay: t.text("barangay"),
+		cityProvince: t.text("city_province"),
 		organization: t.text("organization"),
 		position: t.text("position"),
 		identityStatus: t
@@ -2798,6 +2806,11 @@ export const appointments = createTable(
 				| "signature_witnessing"
 			>(),
 		sessionMode: t.text("session_mode").notNull().$type<"remote" | "in_person" | "hybrid">(),
+		/**
+		 * Hybrid only: booking principal appearance preference (in_person | remote).
+		 * Null for remote / in-person sessions.
+		 */
+		clientAppearanceMode: t.text("client_appearance_mode").$type<"in_person" | "remote" | null>(),
 		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
 		appointmentPurpose: t
 			.text("appointment_purpose")
@@ -3353,6 +3366,20 @@ export const meetingSigningScreenShareAcknowledgments = createTable(
 // REGISTRY + SUPREME COURT SYNC (E7)
 // ============================================================================
 
+export type RegistryActPartyAddress = {
+	homeStreet: string
+	barangay: string
+	cityProvince: string
+}
+
+export type RegistryActParty = {
+	name: string
+	role: string
+	userId?: string | null
+	email?: string | null
+	address?: RegistryActPartyAddress | null
+}
+
 export const registryActs = createTable(
 	"registry_acts",
 	t => ({
@@ -3385,7 +3412,7 @@ export const registryActs = createTable(
 				| "other"
 			>(),
 		title: t.text("title").notNull(),
-		parties: t.jsonb("parties").notNull().$type<{ name: string; role: string }[]>(),
+		parties: t.jsonb("parties").notNull().$type<RegistryActParty[]>(),
 		executedAt: t.timestamp("executed_at").notNull(),
 		documentUrl: t.text("document_url"),
 		bookNo: t.text("book_no"),
@@ -3410,6 +3437,13 @@ export const registryActs = createTable(
 		scSyncedAt: t.timestamp("sc_synced_at"),
 		scRejectionReason: t.text("sc_rejection_reason"),
 		scExternalRef: t.text("sc_external_ref"),
+		/** SC `/upload/presign` → S3 PUT → `/upload/confirm` result for the notarized PDF. */
+		scUploadStatus: t
+			.text("sc_upload_status")
+			.$type<"pending" | "uploaded" | "failed" | "missing_pdf">(),
+		scUploadError: t.text("sc_upload_error"),
+		scUploadedAt: t.timestamp("sc_uploaded_at"),
+		scUploadedFileKeys: t.text("sc_uploaded_file_keys").array(),
 		/** Canonical ENB entry number (SC format: doc-page-month-year). */
 		entryNumber: t.text("entry_number"),
 		completionStatus: t
@@ -3426,6 +3460,10 @@ export const registryActs = createTable(
 		voidRequestedByUserId: t
 			.text("void_requested_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
+		/** Optional client-supplied supporting PDF for the void request. */
+		voidRequestAttachmentFileId: t
+			.text("void_request_attachment_file_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
 		/** Reason recorded by the ENP when marking the entry void. */
 		voidReason: t.text("void_reason"),
 		/**
@@ -3712,6 +3750,11 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("remote")
 			.$type<"remote" | "in_person" | "hybrid">(),
+		/**
+		 * Hybrid only: booking principal appearance preference (in_person | remote).
+		 * Null for remote / in-person sessions.
+		 */
+		clientAppearanceMode: t.text("client_appearance_mode").$type<"in_person" | "remote" | null>(),
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** Notarization vs consultation — same quote/payment flow; consultation REN is view-only. */
 		appointmentPurpose: t

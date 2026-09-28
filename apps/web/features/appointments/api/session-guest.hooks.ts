@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { InviteSessionGuestInput, LobbyCheckResult } from "@repo/contracts"
+import type {
+	HybridSignerSetup,
+	InviteSessionGuestInput,
+	LobbyCheckResult,
+	SaveHybridSignerSetupInput,
+} from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 
@@ -44,6 +49,43 @@ export function useInviteSessionGuestMutation() {
 					input: { meetingId: variables.appointmentId },
 				}),
 			})
+		},
+	})
+}
+
+export function useHybridSignerSetupQuery(appointmentId: string, enabled = true) {
+	return useQuery<HybridSignerSetup>({
+		...api.session.getHybridSignerSetup.queryOptions({ input: { appointmentId } }),
+		enabled: Boolean(appointmentId) && enabled,
+		retry: false,
+	})
+}
+
+export function useSaveHybridSignerSetupMutation() {
+	const queryClient = useQueryClient()
+
+	return useMutation({
+		mutationFn: async (payload: SaveHybridSignerSetupInput) =>
+			(
+				orpcClient as {
+					session: {
+						saveHybridSignerSetup: (p: SaveHybridSignerSetupInput) => Promise<HybridSignerSetup>
+					}
+				}
+			).session.saveHybridSignerSetup(payload),
+		onSuccess: async (data, variables) => {
+			queryClient.setQueryData(
+				api.session.getHybridSignerSetup.queryKey({
+					input: { appointmentId: variables.appointmentId },
+				}),
+				data
+			)
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingSignerParticipants.key(),
+				}),
+			])
 		},
 	})
 }

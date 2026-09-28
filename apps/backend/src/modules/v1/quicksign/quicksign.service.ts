@@ -1,11 +1,12 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, isNotNull, isNull, like, max, ne, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, max, ne, sql } from "drizzle-orm"
 import type { Response } from "express"
 
 import {
 	normalizeEdstCount,
 	normalizeSessionSignerRoles,
+	requiresNotarialAttestation,
 	sessionParticipantRolesFromSignerRoles,
 	sessionUsesVideoMeeting,
 	type CreateQuicksignProject,
@@ -60,6 +61,7 @@ import {
 	type DocusignEnvelopeSigner,
 } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { buildIenPresignedAttestationInviteEmail } from "@/services/email/ien-presigned-attestation-invite-email"
 import { buildIenSigningTurnInviteEmail } from "@/services/email/ien-signing-turn-invite-email"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
@@ -455,6 +457,119 @@ export class QuicksignService {
 		return principalSent
 	}
 
+	private async trySendPreSignedPartyAttestationInvites(args: {
+		enpUserId: string
+		projectId: string
+		appointmentId: string
+		documentFileId: string
+		documentTitle: string
+	}): Promise<void> {
+		try {
+			await this.sendPreSignedPartyAttestationInvites(args)
+		} catch (error) {
+			this.log.warn(
+				`Pre-signed attestation invites failed appointment=${args.appointmentId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+	}
+
+	/**
+	 * Pre-signed IEN: email + Messages every principal and witness a link to attest before the ENP
+	 * signs. Claims `principalSigningInviteSentAt` so repeat finalize/sync calls do not re-send.
+	 */
+	private async sendPreSignedPartyAttestationInvites(args: {
+		enpUserId: string
+		projectId: string
+		appointmentId: string
+		documentFileId: string
+		documentTitle: string
+	}): Promise<void> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, args.appointmentId))
+			.limit(1)
+		if (!apt || !requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })) {
+			return
+		}
+
+		const parties = await this.ienAttestation.listPreSignedPartyAttestations(
+			apt,
+			args.documentFileId,
+			[]
+		)
+		if (!parties.length) return
+
+		const claimedAt = await this.claimInviteSentFlag(args.projectId, "principalSigningInviteSentAt")
+		if (!claimedAt) return
+
+		const enpRow = await this.loadEnpRow(args.enpUserId)
+		const enpName = enpRow ? formatEnpName(enpRow) : "Your notary"
+		const notarizationTypeLabel = this.formatNotarizationLabel(apt.notarizationType)
+		const emailRows = await db
+			.select({ id: users.id, email: users.email })
+			.from(users)
+			.where(
+				inArray(
+					users.id,
+					parties.map(p => p.userId)
+				)
+			)
+		const emailByUserId = new Map(emailRows.map(r => [r.id, r.email?.trim() ?? ""]))
+
+		for (const party of parties) {
+			const attestUrl = this.ienAttestation.buildIenSignPageUrl(
+				args.appointmentId,
+				args.documentFileId,
+				party.role
+			)
+			const email = emailByUserId.get(party.userId)
+			if (email) {
+				try {
+					const invite = buildIenPresignedAttestationInviteEmail({
+						recipientName: party.name,
+						enpName,
+						documentTitle: args.documentTitle,
+						notarizationTypeLabel,
+						role: party.role,
+						attestUrl,
+					})
+					await this.email.sendQuicksignSessionInvite(email, invite)
+				} catch (error) {
+					this.log.warn(
+						`Pre-signed attestation invite email failed for ${party.role} ${email}: ${
+							error instanceof Error ? error.message : String(error)
+						}`
+					)
+				}
+			} else {
+				this.log.warn(`Pre-signed attestation invite skipped: no email for ${party.userId}`)
+			}
+
+			if (party.userId === args.enpUserId) continue
+			try {
+				await this.messages.sendDirectTextMessage({
+					senderUserId: args.enpUserId,
+					recipientUserId: party.userId,
+					content: [
+						`Please confirm your notarial attestation as ${party.role} for "${args.documentTitle}" before I sign as notary.`,
+						"",
+						"Open this link, read the statement, check the box, then click Done:",
+						attestUrl,
+					].join("\n"),
+				})
+			} catch (error) {
+				this.log.warn(
+					`Pre-signed attestation invite DM failed for ${party.userId}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
+		}
+	}
+
 	private async sendIenWitnessSigningInvites(args: {
 		enpUserId: string
 		projectId: string
@@ -468,16 +583,27 @@ export class QuicksignService {
 		documentIndex?: number
 		documentCount?: number
 		skipPresenceAssert?: boolean
+		/** Hybrid: only email witnesses assigned appearanceMode=in_person. */
+		inPersonAppearanceOnly?: boolean
 		scheduleCtx?: {
 			slots: SessionSignerSlot[] | null
 			appointmentScheduledAt: Date | null
 		} | null
 	}): Promise<void> {
-		const witnessInviteTargets = await this.loadWitnessInviteTargets({
+		let witnessInviteTargets = await this.loadWitnessInviteTargets({
 			projectSigners: args.projectSigners,
 			appointmentId: args.appointmentId,
 			documentFileObjectId: args.documentFileObjectId,
 		})
+		if (args.inPersonAppearanceOnly) {
+			const inPersonUserIds = await this.loadInPersonAppearanceSignerUserIds(
+				args.appointmentId,
+				args.documentFileObjectId
+			)
+			witnessInviteTargets = witnessInviteTargets.filter(
+				w => w.userId && inPersonUserIds.has(w.userId)
+			)
+		}
 		if (!witnessInviteTargets.length) return
 
 		if (!args.skipPresenceAssert) {
@@ -3229,7 +3355,11 @@ export class QuicksignService {
 				.from(appointments)
 				.where(eq(appointments.id, appointmentId))
 				.limit(1)
-			if (apt?.sessionMode !== "in_person" || apt?.kind !== "quicksign") return
+			if (
+				!(await this.isIenSequentialInviteAppointment(apt, appointmentId, row.documentFileObjectId))
+			) {
+				return
+			}
 
 			const reqRows = await db
 				.select({
@@ -3251,7 +3381,7 @@ export class QuicksignService {
 				row.enpSigningInviteSentAt = claimedAt
 				const enpRow = await this.loadEnpRow(row.enpUserId)
 				const enpName = enpRow ? formatEnpName(enpRow) : "ENP"
-				const notarizationTypeLabel = this.formatNotarizationLabel(apt.notarizationType)
+				const notarizationTypeLabel = this.formatNotarizationLabel(apt!.notarizationType)
 				const appBase = publicAppUrl()
 				const lobbyUrl = `${appBase}/appointments/${appointmentId}/lobby`
 				const signDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
@@ -3283,7 +3413,11 @@ export class QuicksignService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (apt?.sessionMode !== "in_person" || apt?.kind !== "quicksign") return
+		if (
+			!(await this.isIenSequentialInviteAppointment(apt, appointmentId, row.documentFileObjectId))
+		) {
+			return
+		}
 
 		const reqRows = await db
 			.select({
@@ -3312,7 +3446,7 @@ export class QuicksignService {
 			: reqRows.filter(r => r.signerRole !== "notary").every(r => r.status === "signed")
 
 		const enpName = enpRow ? formatEnpName(enpRow) : "ENP"
-		const notarizationTypeLabel = this.formatNotarizationLabel(apt.notarizationType)
+		const notarizationTypeLabel = this.formatNotarizationLabel(apt!.notarizationType)
 		const appBase = publicAppUrl()
 		const lobbyUrl = `${appBase}/appointments/${appointmentId}/lobby`
 
@@ -3333,6 +3467,7 @@ export class QuicksignService {
 				projectSigners: localSigners,
 				documentIndex: ordinal?.documentIndex,
 				documentCount: ordinal?.documentCount,
+				inPersonAppearanceOnly: apt!.sessionMode === "hybrid",
 			})
 		}
 
@@ -3357,6 +3492,58 @@ export class QuicksignService {
 			})
 			await this.email.sendQuicksignSessionInvite(enpEmail, invite)
 		}
+	}
+
+	private async isIenSequentialInviteAppointment(
+		apt:
+			| {
+					sessionMode: "remote" | "in_person" | "hybrid"
+					kind: "standard" | "quicksign" | "commission_hearing"
+					notarizationType: string
+			  }
+			| undefined,
+		appointmentId: string,
+		documentFileObjectId: string
+	): Promise<boolean> {
+		if (!apt || apt.kind !== "quicksign") return false
+		if (apt.sessionMode === "in_person") return true
+		if (apt.sessionMode !== "hybrid") return false
+		return this.hasHybridInPersonSignatureRequest(appointmentId, documentFileObjectId)
+	}
+
+	private async hasHybridInPersonSignatureRequest(
+		appointmentId: string,
+		documentFileObjectId: string
+	): Promise<boolean> {
+		const [row] = await db
+			.select({ id: meetingSignatureRequests.id })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId),
+					eq(meetingSignatureRequests.appearanceMode, "in_person")
+				)
+			)
+			.limit(1)
+		return Boolean(row)
+	}
+
+	private async loadInPersonAppearanceSignerUserIds(
+		appointmentId: string,
+		documentFileObjectId: string
+	): Promise<Set<string>> {
+		const rows = await db
+			.select({ userId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId),
+					eq(meetingSignatureRequests.appearanceMode, "in_person")
+				)
+			)
+		return new Set(rows.map(r => r.userId))
 	}
 
 	private async syncSigningProgressForProject(
@@ -4267,6 +4454,16 @@ export class QuicksignService {
 			.set({ appointmentId: sharedAppointmentId, updatedAt: now })
 			.where(eq(quicksignProjects.id, row.id))
 
+		if (isPreSigned) {
+			await this.trySendPreSignedPartyAttestationInvites({
+				enpUserId: ctx.userId,
+				projectId: row.id,
+				appointmentId: sharedAppointmentId,
+				documentFileId: row.documentFileObjectId,
+				documentTitle: title,
+			})
+		}
+
 		const linkedRow = { ...row, appointmentId: sharedAppointmentId }
 		const progress = await this.syncSigningProgressForProject(linkedRow, enpEmail, {
 			freshSync: true,
@@ -4402,6 +4599,16 @@ export class QuicksignService {
 				isPreSigned,
 				lobbyUrl: clientJoinUrl,
 			})
+
+		if (isPreSigned) {
+			await this.trySendPreSignedPartyAttestationInvites({
+				enpUserId: ctx.userId,
+				projectId: row.id,
+				appointmentId,
+				documentFileId: row.documentFileObjectId,
+				documentTitle: apt?.title ?? row.title,
+			})
+		}
 
 		const signingLinksSent =
 			isPreSigned ||
@@ -4704,6 +4911,15 @@ export class QuicksignService {
 					projectId: row.id,
 					appointmentId: apt.id,
 					documentFileId: row.documentFileObjectId,
+				})
+			}
+			if (isPreSigned) {
+				await this.trySendPreSignedPartyAttestationInvites({
+					enpUserId: ctx.userId,
+					projectId: row.id,
+					appointmentId: apt.id,
+					documentFileId: row.documentFileObjectId,
+					documentTitle: title,
 				})
 			}
 

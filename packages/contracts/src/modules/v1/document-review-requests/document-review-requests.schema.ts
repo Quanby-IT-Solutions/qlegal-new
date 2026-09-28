@@ -10,6 +10,7 @@ import {
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
+import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
 import { PaymentIntentStatusEnum } from "../shared/enums.js"
 import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -154,6 +155,11 @@ export const DocumentReviewRequestSchema = z.object({
 	sessionMode: AppointmentSessionModeEnum,
 	signingMode: SigningModeEnum,
 	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+	/**
+	 * Hybrid only: how the booking principal plans to appear (in person vs on video).
+	 * Null for remote / in-person sessions.
+	 */
+	clientAppearanceMode: SignerAppearanceModeEnum.nullable().optional().default(null),
 	clientRecordingRequested: z.boolean().default(false),
 	enpRecordingRequested: z.boolean().default(false),
 	status: DocumentReviewRequestStatusEnum,
@@ -229,6 +235,11 @@ export const CreateDocumentReviewRequestSchema = z
 		signingMode: SigningModeEnum.default("live").optional(),
 		/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
 		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+		/**
+		 * Hybrid only: booking principal appearance preference (in person vs on video).
+		 * Ignored for remote / in-person; server defaults hybrid to in_person when omitted.
+		 */
+		clientAppearanceMode: SignerAppearanceModeEnum.optional(),
 		/** Client opt-in for REN room recording (ignored for in-person). */
 		clientRecordingRequested: z.boolean().default(false).optional(),
 		/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */

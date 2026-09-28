@@ -33,9 +33,9 @@ describe("isProfileGovernmentIdDetailsPending", () => {
 	})
 
 	it("is pending when verified client has null kind and no ID type", () => {
-		expect(
-			isProfileGovernmentIdDetailsPending(baseProfile({ governmentIdExpiryKind: null }))
-		).toBe(true)
+		expect(isProfileGovernmentIdDetailsPending(baseProfile({ governmentIdExpiryKind: null }))).toBe(
+			true
+		)
 	})
 
 	it("is not pending when ID type is populated", () => {

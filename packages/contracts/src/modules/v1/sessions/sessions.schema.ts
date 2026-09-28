@@ -79,7 +79,48 @@ export const InviteSessionGuestInputSchema = z.object({
 export const InviteSessionGuestOutputSchema = z.object({
 	guestInviteToken: z.string(),
 	expiresAt: z.string(),
+	/** Meeting join URL (REN / hybrid remote) or IEN signing URL (hybrid in-person). */
 	joinMeetingUrl: z.string().url(),
+	/** How the invitee should use the link. */
+	inviteKind: z.enum(["meeting", "signing"]).default("meeting"),
+})
+
+export const HybridSignerSetupInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+})
+
+/** One quoted non-ENP signer seat on a paid hybrid appointment. */
+export const HybridSignerSetupSlotSchema = z.object({
+	role: SessionGuestIntendedRoleSchema,
+	/** The booking client's own principal seat (no email invite needed). */
+	isBookingClient: z.boolean(),
+	email: z.string().nullable(),
+	appearanceMode: SignerAppearanceModeEnum.nullable(),
+	/** When a link was last emailed for this seat. */
+	invitedAt: z.string().nullable(),
+})
+
+export const HybridSignerSetupSchema = z.object({
+	appointmentId: z.string(),
+	/** Locked once the session starts. */
+	editable: z.boolean(),
+	viewerRole: z.enum(["client", "enp"]),
+	slots: z.array(HybridSignerSetupSlotSchema),
+})
+
+export const SaveHybridSignerSetupInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+	clientAppearanceMode: SignerAppearanceModeEnum,
+	/** Additional principals/witnesses; omitted seats stay unassigned and can be filled later. */
+	guests: z
+		.array(
+			z.object({
+				role: SessionGuestIntendedRoleSchema,
+				email: z.string().email(),
+				appearanceMode: SignerAppearanceModeEnum,
+			})
+		)
+		.max(10),
 })
 
 export const IssueJoinTokenInputSchema = z.object({
@@ -537,6 +578,9 @@ export type InitiateMeetingSigningResult = z.infer<typeof InitiateMeetingSigning
 export type MarkSignedForCurrentUserResult = z.infer<typeof MarkSignedForCurrentUserResultSchema>
 export type SessionGuestIntendedRole = z.infer<typeof SessionGuestIntendedRoleSchema>
 export type InviteSessionGuestInput = z.infer<typeof InviteSessionGuestInputSchema>
+export type HybridSignerSetup = z.infer<typeof HybridSignerSetupSchema>
+export type HybridSignerSetupSlot = z.infer<typeof HybridSignerSetupSlotSchema>
+export type SaveHybridSignerSetupInput = z.infer<typeof SaveHybridSignerSetupInputSchema>
 
 // --- Meeting ENB principal e-signing (Rule §4) ---
 
@@ -588,6 +632,11 @@ export const MeetingEnbSigningStatusSchema = z.object({
 	 * Pre-signed IEN/REN keep the in-app pad (parties do not sign on DocOnChain).
 	 */
 	ienLiveUsesDoconchainPrincipalSignature: z.boolean().default(false),
+	/**
+	 * Pre-signed IEN in-person: the current user must pass today's liveness and the location check
+	 * near the ENP before signing their pending ENB entries.
+	 */
+	myPendingRequiresPresence: z.boolean().default(false),
 })
 
 export const StartMeetingEnbSigningResultSchema = MeetingEnbSigningStatusSchema

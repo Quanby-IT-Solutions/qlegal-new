@@ -105,6 +105,11 @@ export const AppointmentSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
 	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+	/**
+	 * Hybrid only: booking principal appearance preference (in person vs on video).
+	 * Null for remote / in-person sessions.
+	 */
+	clientAppearanceMode: z.enum(["in_person", "remote"]).nullable().optional().default(null),
 	/** Client opted into room recording; requires their tab/screen share in REN. */
 	clientRecordingRequested: z.boolean().default(false),
 	/** ENP opted into room recording; requires their tab/screen share in REN. */
@@ -165,6 +170,11 @@ export const CreateAppointmentSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
 	appointmentPurpose: AppointmentPurposeEnum.default("notarization").optional(),
+	/**
+	 * Hybrid only: booking principal appearance preference.
+	 * Ignored for remote / in-person; server defaults hybrid to in_person when omitted.
+	 */
+	clientAppearanceMode: z.enum(["in_person", "remote"]).optional(),
 	/** Client opt-in for REN room recording (ignored for in-person). */
 	clientRecordingRequested: z.boolean().default(false).optional(),
 	/** ENP-configured document type IDs selected by the client (1+ required). */
@@ -209,6 +219,8 @@ export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	 * IEN appointments are resumed from the dedicated In-Person Session tab.
 	 */
 	excludeInPersonQuicksign: BooleanQueryParamSchema.optional(),
+	/** List appointments where the caller is the principal, even when the caller is an ENP. */
+	asPrincipal: BooleanQueryParamSchema.optional(),
 })
 
 /** Per-status totals for inbox tabs (independent of the current page filter). */

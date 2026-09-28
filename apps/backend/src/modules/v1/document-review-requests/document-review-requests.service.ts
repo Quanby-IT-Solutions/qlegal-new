@@ -13,6 +13,7 @@ import {
 	normalizeDocumentUploadLimitMb,
 	normalizeEdstCount,
 	pickSessionSignerRolesForEstimate,
+	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
 	sessionUsesVideoMeeting,
 	validateSessionSignerRolesForSigningMode,
@@ -530,7 +531,7 @@ export class DocumentReviewRequestsService {
 				.limit(1)
 			canSendAsClient = Boolean(existingClient)
 		}
-		if (!canSendAsClient && ctx.role === "none") {
+		if (!canSendAsClient && (ctx.role === "none" || ctx.role === "enp")) {
 			const [user] = await db
 				.select({ name: users.name })
 				.from(users)
@@ -551,7 +552,11 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const kyc = await assertProfileKycVerified(ctx.userId, "client", "booking")
+		// ENPs booking as a principal verified identity on their ENP profile, not the client one.
+		const kyc =
+			ctx.role === "enp"
+				? await assertProfileKycVerified(ctx.userId, "enp", "booking")
+				: await assertProfileKycVerified(ctx.userId, "client", "booking")
 		if (!kyc.ok) {
 			throw new ORPCError("FORBIDDEN", { message: kyc.detail })
 		}
@@ -561,6 +566,11 @@ export class DocumentReviewRequestsService {
 		}
 
 		const targetEnpId = input.enpId?.trim() || null
+		if (targetEnpId && targetEnpId === ctx.userId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "You cannot send a document to yourself. Choose another notary.",
+			})
+		}
 		const clientFirmId =
 			ctx.activeContext === "firm" ? await firmSubOrgIdForClientUser(ctx.userId) : null
 		if (clientFirmId && !targetEnpId) {
@@ -653,6 +663,10 @@ export class DocumentReviewRequestsService {
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
 				sessionMode: input.sessionMode,
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: input.sessionMode,
+					preferred: input.clientAppearanceMode,
+				}),
 				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
 				appointmentPurpose,
 				clientRecordingRequested:
@@ -818,6 +832,10 @@ export class DocumentReviewRequestsService {
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
 				sessionMode: input.sessionMode,
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: input.sessionMode,
+					preferred: input.clientAppearanceMode,
+				}),
 				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
 				appointmentPurpose,
 				clientRecordingRequested:
@@ -904,6 +922,9 @@ export class DocumentReviewRequestsService {
 			.limit(1)
 		if (!openRow) {
 			throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
+		}
+		if (openRow.clientUserId === ctx.userId) {
+			throw new ORPCError("FORBIDDEN", { message: "You cannot claim your own upload" })
 		}
 
 		const isConsultation = (openRow.appointmentPurpose ?? "notarization") === "consultation"
@@ -2418,6 +2439,10 @@ export class DocumentReviewRequestsService {
 				notarizationType: input.notarizationType,
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: row.sessionMode,
+					preferred: row.clientAppearanceMode,
+				}),
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				confirmedAt: now,
@@ -2557,6 +2582,10 @@ export class DocumentReviewRequestsService {
 				notarizationType: createdAppt.notarizationType,
 				sessionMode: createdAppt.sessionMode,
 				appointmentPurpose: createdAppt.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: createdAppt.sessionMode,
+					preferred: createdAppt.clientAppearanceMode,
+				}),
 				clientRecordingRequested: createdAppt.clientRecordingRequested ?? false,
 				enpRecordingRequested: createdAppt.enpRecordingRequested ?? false,
 				kind: createdAppt.kind,
@@ -3632,7 +3661,7 @@ export class DocumentReviewRequestsService {
 			)
 
 		for (const enp of enpRows) {
-			if (enp.kind === "firm") continue
+			if (enp.kind === "firm" || enp.userId === clientId) continue
 			if (excluded.has(enp.userId)) continue
 			this.events.emitToUser(enp.userId, "document-review:open", {
 				reviewRequestId,
@@ -3888,6 +3917,10 @@ export class DocumentReviewRequestsService {
 				await db
 					.update(appointments)
 					.set({
+						clientAppearanceMode: resolveClientAppearanceModeForSession({
+							sessionMode: row.sessionMode,
+							preferred: row.clientAppearanceMode,
+						}),
 						clientRecordingRequested: row.clientRecordingRequested ?? false,
 						enpRecordingRequested: row.enpRecordingRequested ?? false,
 						...(lockedScheduledAt ? { scheduledAt: lockedScheduledAt } : {}),
@@ -3999,6 +4032,10 @@ export class DocumentReviewRequestsService {
 				notarizationType: primaryNotarizationType,
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: row.sessionMode,
+					preferred: row.clientAppearanceMode,
+				}),
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				quoteSentAt: row.quoteSentAt ?? now,
@@ -4332,6 +4369,10 @@ export class DocumentReviewRequestsService {
 				notarizationType: apt.notarizationType,
 				sessionMode: apt.sessionMode,
 				appointmentPurpose: apt.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: apt.sessionMode,
+					preferred: apt.clientAppearanceMode,
+				}),
 				clientRecordingRequested: apt.clientRecordingRequested ?? false,
 				enpRecordingRequested: apt.enpRecordingRequested ?? false,
 				kind: apt.kind,
@@ -4736,6 +4777,10 @@ export class DocumentReviewRequestsService {
 				sessionMode: row.sessionMode,
 				signingMode: row.signingMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: row.sessionMode,
+					preferred: row.clientAppearanceMode,
+				}),
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				status: row.status,

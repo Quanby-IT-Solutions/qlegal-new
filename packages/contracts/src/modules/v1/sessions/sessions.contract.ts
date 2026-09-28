@@ -10,6 +10,8 @@ import {
 	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
 	GenerateDocoChainSignLinkInputSchema,
+	HybridSignerSetupInputSchema,
+	HybridSignerSetupSchema,
 	InitiateMeetingSigningInputSchema,
 	InitiateMeetingSigningResultSchema,
 	InviteSessionGuestInputSchema,
@@ -37,6 +39,7 @@ import {
 	MeetingIdSchema,
 	MeetingSignerParticipantSchema,
 	NotarialSessionSchema,
+	SaveHybridSignerSetupInputSchema,
 	SendSessionChatInputSchema,
 	SessionChatMessageSchema,
 	SessionIdSchema,
@@ -196,6 +199,26 @@ export const sessionsContract = {
 		})
 		.input(InviteSessionGuestInputSchema)
 		.output(InviteSessionGuestOutputSchema),
+
+	getHybridSignerSetup: oc
+		.route({
+			method: "GET",
+			path: "/sessions/hybrid-signer-setup/{appointmentId}",
+			summary: "Quoted signer seats with IEN/REN choices for a paid hybrid appointment",
+			tags: ["Sessions"],
+		})
+		.input(HybridSignerSetupInputSchema)
+		.output(HybridSignerSetupSchema),
+
+	saveHybridSignerSetup: oc
+		.route({
+			method: "POST",
+			path: "/sessions/hybrid-signer-setup",
+			summary: "Client (or ENP override) sets IEN/REN per signer; emails signing or meeting links",
+			tags: ["Sessions"],
+		})
+		.input(SaveHybridSignerSetupInputSchema)
+		.output(HybridSignerSetupSchema),
 
 	listSessionChat: oc
 		.route({

@@ -201,6 +201,7 @@ export function GuestMeetingPrejoinChecks({
 							? defaultSignerAppearance({
 									sessionMode: "hybrid",
 									isAppointmentClient: false,
+									clientPreferredAppearance: apt.clientAppearanceMode,
 								})
 							: undefined
 					}

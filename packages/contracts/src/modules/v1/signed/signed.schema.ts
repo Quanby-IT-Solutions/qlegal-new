@@ -40,6 +40,8 @@ export const SignedDocumentVoidRequestSchema = z.object({
 	/** Client reason submitted with the void request. */
 	reason: z.string(),
 	requestedAt: z.string(),
+	/** Optional client-supplied supporting PDF (`file_objects.id`). */
+	attachmentFileId: z.string().nullable(),
 	/** ENP-recorded void reason once the entry is marked void. */
 	voidReason: z.string().nullable(),
 })
@@ -60,6 +62,8 @@ export const SignedDocumentSchema = z.object({
 	registryEntryHint: z.string().nullable(),
 	/** Linked notarial book entry id when available. */
 	registryActId: z.string().nullable(),
+	/** Sealed notarized PDF open-password (from DocOnChain / QuickSign project). */
+	documentPassword: z.string().nullable(),
 	/** Latest certified true copy request for this document, if any. */
 	ctcRequest: SignedDocumentCtcRequestSchema.nullable(),
 	/** Client void request / ENP void status for this document's registry entry. */
@@ -83,6 +87,8 @@ export const RequestVoidDocumentSchema = z.object({
 	appointmentId: z.string().uuid(),
 	documentFileId: z.string().min(1),
 	reason: z.string().min(1, "Please provide a reason for the void request").max(2000),
+	/** `fileObjectId` from `POST /v1/files/void-request-attachment`. */
+	attachmentFileId: z.string().min(1).optional(),
 })
 
 export const CtcRequestIdSchema = z.object({

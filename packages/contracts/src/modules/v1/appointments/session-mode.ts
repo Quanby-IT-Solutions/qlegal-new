@@ -13,16 +13,60 @@ export function sessionIsInPersonOnly(mode: AppointmentSessionMode): boolean {
 }
 
 /**
+ * Whether this signer joins LiveKit. Hybrid in-person parties use IEN signing
+ * instead of the video room; remote hybrid and full REN join the meeting.
+ */
+export function signerUsesVideoMeeting(
+	sessionMode: AppointmentSessionMode,
+	appearanceMode?: SignerAppearanceMode | null
+): boolean {
+	if (!sessionUsesVideoMeeting(sessionMode)) return false
+	if (sessionMode === "hybrid" && appearanceMode === "in_person") return false
+	return true
+}
+
+/** IEN signing path (ien-sign + presence): pure IEN, or hybrid with in-person appearance. */
+export function signerUsesIenSigningPath(
+	sessionMode: AppointmentSessionMode,
+	appearanceMode?: SignerAppearanceMode | null
+): boolean {
+	if (sessionMode === "in_person") return true
+	return sessionMode === "hybrid" && appearanceMode === "in_person"
+}
+
+/**
+ * Persist only for hybrid sessions. Non-hybrid bookings store null.
+ * When hybrid and the uploader did not choose, default the booking principal to in-person.
+ */
+export function resolveClientAppearanceModeForSession(args: {
+	sessionMode: AppointmentSessionMode
+	preferred?: SignerAppearanceMode | null
+}): SignerAppearanceMode | null {
+	if (args.sessionMode !== "hybrid") return null
+	if (args.preferred === "remote" || args.preferred === "in_person") return args.preferred
+	return "in_person"
+}
+
+/**
  * Default appearance when the ENP has not set one yet.
- * Hybrid: notary and booking client are in-office; invited guests join on video.
+ * Hybrid: notary in-office; booking client uses their upload preference (default in-office);
+ * invited guests join on video.
  */
 export function defaultSignerAppearance(args: {
 	sessionMode: AppointmentSessionMode
 	isAppointmentClient: boolean
 	isEnp?: boolean
+	/** Hybrid only: booking principal preference from upload / booking. */
+	clientPreferredAppearance?: SignerAppearanceMode | null
 }): SignerAppearanceMode {
 	if (args.sessionMode === "in_person") return "in_person"
 	if (args.sessionMode === "remote") return "remote"
-	if (args.isEnp || args.isAppointmentClient) return "in_person"
+	if (args.isEnp) return "in_person"
+	if (args.isAppointmentClient) {
+		return resolveClientAppearanceModeForSession({
+			sessionMode: "hybrid",
+			preferred: args.clientPreferredAppearance,
+		})!
+	}
 	return "remote"
 }

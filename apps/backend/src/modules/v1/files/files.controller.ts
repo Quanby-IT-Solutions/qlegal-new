@@ -224,6 +224,42 @@ export class FilesController {
 		})
 	}
 
+	@Post("void-request-attachment")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadVoidRequestAttachment(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q) {
+			throw new BadRequestException("Missing session")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		const body = req.body as Record<string, unknown>
+		const appointmentId = body["appointment_id"]
+		const documentFileId = body["document_file_id"]
+		if (typeof appointmentId !== "string" || appointmentId.trim().length === 0) {
+			throw new BadRequestException("Form field `appointment_id` is required")
+		}
+		if (typeof documentFileId !== "string" || documentFileId.trim().length === 0) {
+			throw new BadRequestException("Form field `document_file_id` is required")
+		}
+		const { fileObjectId } = await this.filesService.uploadVoidRequestAttachment({
+			appointmentId: appointmentId.trim(),
+			documentFileId: documentFileId.trim(),
+			userId: q.userId,
+			file,
+		})
+		return { fileObjectId }
+	}
+
 	@Post("dm-attachment")
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	async uploadDmAttachment(
