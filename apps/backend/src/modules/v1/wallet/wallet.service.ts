@@ -20,6 +20,7 @@ import {
 	clientProfiles,
 	clientWalletLedger,
 	clientWallets,
+	enbAccessRequests,
 	enpWalletLedger,
 	enpWallets,
 	paymentIntents,
@@ -28,6 +29,7 @@ import {
 	type EnpWalletLedgerEntryType,
 } from "@repo/db/schema"
 
+import { esnappedEnabled } from "@/services/esnapped/esnapped.client"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
@@ -461,7 +463,61 @@ export class WalletService {
 				},
 			})
 
+			await this.appendEsnappedRefundReceivableTx(tx, {
+				intent: input.intent,
+				appointmentId: input.appointmentId,
+				amountPhp,
+				reason: input.reason,
+			})
+
 			return { creditedPhp: amountPhp, balancePhp }
+		})
+	}
+
+	/**
+	 * A superseded e-Snapped invoice (quote revised/cancelled) was paid anyway: credit the client
+	 * wallet and record the ENP receivable. Idempotent per intent.
+	 */
+	async creditFromSupersededEsnappedInvoice(input: {
+		intent: PaymentIntentRow
+		reason: string
+	}): Promise<{ creditedPhp: number }> {
+		const amountPhp = Math.floor(input.intent.amount)
+		if (input.intent.provider !== "esnapped" || amountPhp <= 0) return { creditedPhp: 0 }
+		const userId = input.intent.userId
+		const appointmentId = input.intent.appointmentId ?? null
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(userId, appointmentId)
+
+		return db.transaction(async tx => {
+			const [existing] = await tx
+				.select({ id: clientWalletLedger.id })
+				.from(clientWalletLedger)
+				.where(
+					and(
+						eq(clientWalletLedger.paymentIntentId, input.intent.id),
+						inArray(clientWalletLedger.entryType, ["cancel_credit", "migration"])
+					)
+				)
+				.limit(1)
+			if (existing) return { creditedPhp: 0 }
+
+			await this.appendLedgerTx(tx, {
+				userId,
+				workspaceSubOrgId,
+				amountPhp,
+				entryType: "cancel_credit",
+				remainingPhp: amountPhp,
+				appointmentId,
+				paymentIntentId: input.intent.id,
+				metadata: { supersededEsnappedInvoice: true, reason: input.reason.slice(0, 500) },
+			})
+			await this.appendEsnappedRefundReceivableTx(tx, {
+				intent: input.intent,
+				appointmentId,
+				amountPhp,
+				reason: input.reason,
+			})
+			return { creditedPhp: amountPhp }
 		})
 	}
 
@@ -617,6 +673,14 @@ export class WalletService {
 					},
 				})
 			}
+
+			await this.appendEsnappedRefundReceivableTx(tx, {
+				intent: input.intent,
+				appointmentId: input.appointmentId,
+				enpUserId: input.enpUserId,
+				amountPhp: paidPhp,
+				reason: input.reason,
+			})
 
 			return { creditedPhp: creditPhp, feePhp, balancePhp }
 		})
@@ -873,6 +937,12 @@ export class WalletService {
 		opts?: { quoteTotalPhp?: number }
 	): Promise<WalletApplyToQuoteResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		if (esnappedEnabled()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Quotes are paid through the e-invoice emailed to you. Your wallet balance is kept for cancellation credits and fees.",
+			})
+		}
 
 		const [row] = await db
 			.select()
@@ -1391,6 +1461,75 @@ export class WalletService {
 		return row?.availableBalancePhp ?? 0
 	}
 
+	/**
+	 * e-Snapped quote payments settle to the ENP through AltPayNet, so when QLegal refunds the
+	 * client to the wallet the ENP owes that amount back (PROVISIONAL until AltPayNet confirms
+	 * settlement-side refunds). Idempotent per payment intent.
+	 */
+	private async appendEsnappedRefundReceivableTx(
+		tx: DbTx,
+		input: {
+			intent: PaymentIntentRow
+			appointmentId: string | null
+			amountPhp: number
+			reason: string
+			enpUserId?: string
+		}
+	): Promise<void> {
+		if (input.intent.provider !== "esnapped" || input.amountPhp <= 0) return
+		const [existing] = await tx
+			.select({ id: enpWalletLedger.id })
+			.from(enpWalletLedger)
+			.where(
+				and(
+					eq(enpWalletLedger.paymentIntentId, input.intent.id),
+					eq(enpWalletLedger.entryType, "esnapped_refund_receivable")
+				)
+			)
+			.limit(1)
+		if (existing) return
+
+		let enpUserId = input.enpUserId ?? null
+		if (!enpUserId && input.appointmentId) {
+			const [apt] = await tx
+				.select({ enpUserId: appointments.enpUserId })
+				.from(appointments)
+				.where(eq(appointments.id, input.appointmentId))
+				.limit(1)
+			enpUserId = apt?.enpUserId ?? null
+		}
+		if (!enpUserId && input.intent.enbAccessRequestId) {
+			const [req] = await tx
+				.select({ enpUserId: enbAccessRequests.enpUserId })
+				.from(enbAccessRequests)
+				.where(eq(enbAccessRequests.id, input.intent.enbAccessRequestId))
+				.limit(1)
+			enpUserId = req?.enpUserId ?? null
+		}
+		if (!enpUserId) return
+
+		const meta =
+			input.intent.metadata && typeof input.intent.metadata === "object"
+				? (input.intent.metadata as Record<string, unknown>)
+				: {}
+		await this.appendEnpLedgerTx(tx, {
+			userId: enpUserId,
+			amountPhp: -input.amountPhp,
+			entryType: "esnapped_refund_receivable",
+			appointmentId: input.appointmentId,
+			paymentIntentId: input.intent.id,
+			allowNegative: true,
+			metadata: {
+				billerooCompanyCode: meta.billerooCompanyCode ?? null,
+				billerooCompanyOwner: meta.billerooCompanyOwner ?? null,
+				firmSubOrgId: meta.firmSubOrgId ?? null,
+				invoiceId: meta.esnappedInvoiceId ?? input.intent.externalId ?? null,
+				referenceNo: meta.esnappedReferenceNo ?? null,
+				reason: input.reason.slice(0, 500),
+			},
+		})
+	}
+
 	private async appendEnpLedgerTx(
 		tx: DbTx,
 		input: {
@@ -1400,6 +1539,7 @@ export class WalletService {
 			appointmentId?: string | null
 			paymentIntentId?: string | null
 			metadata?: Record<string, unknown> | null
+			allowNegative?: boolean
 		}
 	): Promise<number> {
 		await this.ensureEnpWalletTx(tx, input.userId)
@@ -1411,6 +1551,7 @@ export class WalletService {
 				userId: input.userId,
 				deltaPhp: input.amountPhp,
 				now,
+				allowNegative: input.allowNegative,
 			})
 			if (updated === null) {
 				throw new ORPCError("BAD_REQUEST", {

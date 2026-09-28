@@ -233,7 +233,7 @@ export class SignedService {
 				.where(
 					and(
 						inArray(paymentIntents.enbAccessRequestId, unpaidOnlineCtcIds),
-						eq(paymentIntents.provider, "tlpe"),
+						inArray(paymentIntents.provider, ["tlpe", "esnapped"]),
 						eq(paymentIntents.status, "succeeded")
 					)
 				)
