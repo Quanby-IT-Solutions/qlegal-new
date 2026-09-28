@@ -47,7 +47,12 @@ export const WalletListLedgerResultSchema = z.object({
 	items: z.array(WalletLedgerEntrySchema),
 })
 
-export const EnpWalletLedgerEntryTypeEnum = z.enum(["no_show_fee", "cancellation_fee", "payout"])
+export const EnpWalletLedgerEntryTypeEnum = z.enum([
+	"no_show_fee",
+	"cancellation_fee",
+	"payout",
+	"esnapped_refund_receivable",
+])
 
 export const EnpWalletLedgerEntrySchema = z.object({
 	id: z.string(),
