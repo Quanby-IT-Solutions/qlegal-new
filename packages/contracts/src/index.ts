@@ -182,6 +182,8 @@ export {
 	resolveClientAppearanceModeForSession,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
+	signerUsesIenSigningPath,
+	signerUsesVideoMeeting,
 } from "./modules/v1/appointments/session-mode.js"
 export type {
 	AppointmentSessionMode,
@@ -218,9 +220,12 @@ export type {
 } from "./modules/v1/content-filter/content-filter.schema.js"
 export type {
 	DocoChainSignLinkResult,
+	HybridSignerSetup,
+	HybridSignerSetupSlot,
 	InitiateMeetingSigningResult,
 	InviteSessionGuestInput,
 	JoinTokenPayload,
+	SaveHybridSignerSetupInput,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,

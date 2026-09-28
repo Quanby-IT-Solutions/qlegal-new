@@ -136,6 +136,10 @@ vi.mock("./appointment-guest-invite-actions", () => ({
 	),
 }))
 
+vi.mock("./hybrid-signer-setup-card", () => ({
+	HybridSignerSetupCard: () => <div data-testid="hybrid-signer-setup" />,
+}))
+
 describe("AppointmentDetailPageContent", () => {
 	beforeEach(() => {
 		appointmentData = appointmentFixture
@@ -156,6 +160,23 @@ describe("AppointmentDetailPageContent", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Review quote" }))
 
 		expect(screen.getByRole("dialog", { name: "Review notary quote" })).toBeVisible()
+	})
+
+	it("shows hybrid signer setup instead of guest invites once a hybrid quote is paid", () => {
+		appointmentData = {
+			...appointmentFixture,
+			sessionMode: "hybrid",
+			clientAppearanceMode: "remote",
+			status: "confirmed",
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+		}
+		profileData = { id: "enp_123", identityStatus: "verified" }
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByTestId("hybrid-signer-setup")).toBeInTheDocument()
+		expect(screen.queryByTestId("guest-invite-actions")).not.toBeInTheDocument()
 	})
 
 	it("shows a waiting state until the schedule window opens for the client", () => {

@@ -7,26 +7,31 @@ export function buildSessionGuestInviteEmail(args: {
 	appearanceMode?: "in_person" | "remote" | null
 	/** Human-readable schedule so early invites still inform the signer. */
 	scheduledAtLabel?: string | null
+	/** Hybrid in-person uses IEN signing links; remote uses the meeting. */
+	inviteKind?: "meeting" | "signing"
 }): { subject: string; html: string; text: string } {
-	const inPersonHybrid = args.sessionMode === "hybrid" && args.appearanceMode === "in_person"
+	const inPersonHybrid =
+		args.inviteKind === "signing" ||
+		(args.sessionMode === "hybrid" && args.appearanceMode === "in_person")
 	const scheduleLabel = args.scheduledAtLabel?.trim() || null
 
 	const subject = inPersonHybrid
-		? `${args.enpName} invited you to appear in person as ${args.intendedRoleLabel}`
+		? `${args.enpName} invited you to sign in person as ${args.intendedRoleLabel}`
 		: `${args.enpName} invited you to a notarization session`
 
 	const heading = inPersonHybrid
-		? "You're invited to appear in person"
+		? "You're invited to sign in person"
 		: "You're invited to a session"
 
 	const introText = inPersonHybrid
-		? `${args.enpName} invited you to appear in person at the notary's office as ${args.intendedRoleLabel}. Other parties in this hybrid session may join on video.`
+		? `${args.enpName} invited you to appear in person at the notary's office as ${args.intendedRoleLabel}. Use the signing link below — you do not join the video meeting. Other parties in this hybrid session may join on video.`
 		: `${args.enpName} has invited you to join a notarization session as ${args.intendedRoleLabel}. You can open the link early to prepare; join the live meeting when the notary starts it.`
 
 	const introHtml = inPersonHybrid
 		? `<strong style="color:#f1f5f9;">${escapeHtml(args.enpName)}</strong> invited you to appear
               <strong style="color:#f1f5f9;">in person</strong> at the notary's office as
               <strong style="color:#f1f5f9;">${escapeHtml(args.intendedRoleLabel)}</strong>.
+              Use the signing link below — you do not join the video meeting.
               Other parties in this hybrid session may join on video.`
 		: `<strong style="color:#f1f5f9;">${escapeHtml(args.enpName)}</strong> invited you to join as
               <strong style="color:#f1f5f9;">${escapeHtml(args.intendedRoleLabel)}</strong>.
@@ -37,14 +42,14 @@ export function buildSessionGuestInviteEmail(args: {
 		? `<p style="margin:12px 0 0;"><span style="color:#8892a4;">Scheduled:</span> ${escapeHtml(scheduleLabel)}</p>`
 		: ""
 
-	const ctaLabel = inPersonHybrid ? "Check in for in-person session" : "Open meeting link"
+	const ctaLabel = inPersonHybrid ? "Open signing link" : "Open meeting link"
 
 	const footerText = inPersonHybrid
-		? "Go to the notary's office. Sign in or create an account if prompted, then check in so the notary can include you in the session."
+		? "Go to the notary's office. Sign in or create an account if prompted, then open this link to verify presence and sign when the notary assigns the document."
 		: "Sign in or create an account if prompted. If the meeting has not started yet, wait for the notary — then open this link again to join."
 
 	const linkPrompt = inPersonHybrid
-		? "Check in for the in-person session (sign in or create an account if prompted):"
+		? "Signing link (sign in or create an account if prompted):"
 		: "Meeting link (sign in or create an account if prompted):"
 
 	const text = [

@@ -8,6 +8,7 @@ import {
 	resolveIenSignPathFromLobby,
 	shouldRedirectEndedPrincipalLobby,
 	shouldRedirectUnavailablePrincipalSessionRoute,
+	viewerIsHybridIenBookingClient,
 } from "./meeting-access"
 
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
@@ -96,6 +97,20 @@ describe("canAccessMeetingLobby", () => {
 		expect(canAccessMeetingLobby(appointment({ status: "confirmed", sessionMode: "remote" }))).toBe(
 			true
 		)
+	})
+
+	it("keeps hybrid lobby for the ENP but not for an IEN booking client", () => {
+		const hybridIen = appointment({
+			status: "confirmed",
+			sessionMode: "hybrid",
+			clientAppearanceMode: "in_person",
+			kind: "quicksign",
+		})
+		expect(canAccessMeetingLobby(hybridIen)).toBe(true)
+		expect(canAccessMeetingLobby(hybridIen, { viewerUserId: "enp_123" })).toBe(true)
+		expect(canAccessMeetingLobby(hybridIen, { viewerUserId: "client_123" })).toBe(false)
+		expect(viewerIsHybridIenBookingClient(hybridIen, "client_123")).toBe(true)
+		expect(viewerIsHybridIenBookingClient(hybridIen, "enp_123")).toBe(false)
 	})
 })
 
