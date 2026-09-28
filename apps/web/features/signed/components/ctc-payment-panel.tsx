@@ -10,6 +10,7 @@ import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
+import { EinvoicePaymentStatus } from "@/features/appointments/components/einvoice-payment-status"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import {
 	useCtcPaymentStatusQuery,
@@ -38,6 +39,7 @@ export function CtcPaymentPanel({
 
 	const status = statusQ.data as CtcPaymentStatus | undefined
 	const paid = status?.paid ?? false
+	const einvoiceMode = Boolean(status?.einvoiceEnabled || status?.einvoice)
 
 	React.useEffect(() => {
 		if (!paid) return
@@ -65,7 +67,9 @@ export function CtcPaymentPanel({
 	if (status?.quotePending) {
 		return (
 			<p className="text-muted-foreground text-xs leading-relaxed">
-				Your notary has not sent a fee quote yet. Wallet payment unlocks once the quote arrives.
+				{einvoiceMode
+					? "Your notary has not sent a fee quote yet. We will email you an e-invoice once the quote arrives."
+					: "Your notary has not sent a fee quote yet. Wallet payment unlocks once the quote arrives."}
 			</p>
 		)
 	}
@@ -73,8 +77,14 @@ export function CtcPaymentPanel({
 	if (paid) {
 		return (
 			<p className="text-xs font-medium text-emerald-600">
-				Paid from QLegal Wallet
-				{typeof status?.quotedFeePhp === "number" ? ` · ${formatFeePhp(status.quotedFeePhp)}` : ""}
+				{status?.einvoice
+					? `Paid through e-invoice ${status.einvoice.referenceNo ?? ""}`.trim()
+					: "Paid from QLegal Wallet"}
+				{status?.einvoice
+					? ` · ${formatFeePhp(status.einvoice.amountPhp)}`
+					: typeof status?.quotedFeePhp === "number"
+						? ` · ${formatFeePhp(status.quotedFeePhp)}`
+						: ""}
 			</p>
 		)
 	}
@@ -92,11 +102,33 @@ export function CtcPaymentPanel({
 		}
 	}
 
+	const breakdownView =
+		status?.breakdown && status.breakdown.totalPhp > 0 ? (
+			<div className="border-border/70 space-y-2 rounded-lg border p-3">
+				<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Fee</p>
+				<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
+			</div>
+		) : null
+
+	if (einvoiceMode) {
+		return (
+			<div className={cn("space-y-4", compact ? "text-xs" : "text-sm")}>
+				{breakdownView}
+				<EinvoicePaymentStatus
+					einvoice={status?.einvoice}
+					amountDuePhp={status?.totalFeePhp ?? feePhp}
+					checking={statusQ.isFetching}
+					onCheckStatus={() => void statusQ.refetch()}
+				/>
+			</div>
+		)
+	}
+
 	return (
 		<div className={cn("space-y-4", compact ? "text-xs" : "text-sm")}>
 			{status?.breakdown && status.breakdown.totalPhp > 0 ? (
 				<div className="border-border/70 space-y-2 rounded-lg border p-3">
-					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Fee</p>
+					<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Fee</p>
 					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
 				</div>
 			) : (
