@@ -143,6 +143,7 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import type { DocumentReviewRequestsService } from "../document-review-requests/document-review-requests.service"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
@@ -160,10 +161,16 @@ import { PaymentRefundService } from "../payments/payment-refund.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
+import {
+	esnappedInvoiceSummary,
+	QuoteEinvoiceService,
+} from "../quote-einvoice/quote-einvoice.service"
+import type { RegistryService } from "../registry/registry.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "../sessions/lib/can-prepare-meeting-signing"
 import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
+import type { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import type { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
@@ -246,15 +253,14 @@ const getSessionsService = () =>
 
 const getMeetingEnbSigningService = () =>
 	require("../sessions/meeting-enb-signing.service")
-		.MeetingEnbSigningService as typeof import("../sessions/meeting-enb-signing.service").MeetingEnbSigningService
+		.MeetingEnbSigningService as typeof MeetingEnbSigningService
 
 const getRegistryService = () =>
-	require("../registry/registry.service")
-		.RegistryService as typeof import("../registry/registry.service").RegistryService
+	require("../registry/registry.service").RegistryService as typeof RegistryService
 
 const getDocumentReviewRequestsService = () =>
 	require("../document-review-requests/document-review-requests.service")
-		.DocumentReviewRequestsService as typeof import("../document-review-requests/document-review-requests.service").DocumentReviewRequestsService
+		.DocumentReviewRequestsService as typeof DocumentReviewRequestsService
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
@@ -354,7 +360,8 @@ export class AppointmentsService {
 		>,
 		private readonly messages: MessagesService,
 		private readonly ienAttestation: IenAttestationService,
-		private readonly googleCalendar: GoogleCalendarService
+		private readonly googleCalendar: GoogleCalendarService,
+		private readonly quoteEinvoice: QuoteEinvoiceService
 	) {}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
@@ -802,7 +809,8 @@ export class AppointmentsService {
 	}): ListEnpOpenSlotsResult {
 		const resolvedTimeZone = resolveEnpOpenSlotsTimeZone(input.timeZone)
 		const saved = normalizeAvailabilityMap(input.openAvailabilityJson)
-		const configured = input.openAvailabilityJson != null
+		const configured =
+			input.openAvailabilityJson !== null && input.openAvailabilityJson !== undefined
 		const fromDateKey = toDateKeyInTimeZone(new Date(input.fromMs), resolvedTimeZone)
 		const toDateKey = toDateKeyInTimeZone(new Date(input.toMs - 1), resolvedTimeZone)
 		const slots = generateEnpOpenSlots({
@@ -895,7 +903,7 @@ export class AppointmentsService {
 		}
 
 		const timeZone = resolveEnpOpenSlotsTimeZone(calendarBusy.timeZone)
-		const configured = enp.openAvailabilityJson != null
+		const configured = enp.openAvailabilityJson !== null && enp.openAvailabilityJson !== undefined
 		const saved = normalizeAvailabilityMap(enp.openAvailabilityJson)
 		const days = resolveAvailabilityDaysForRange({
 			configured,
@@ -1648,6 +1656,7 @@ export class AppointmentsService {
 				status: appointments.status,
 				durationMinutes: appointments.durationMinutes,
 				sessionSignerSlots: appointments.sessionSignerSlots,
+				appointmentPurpose: appointments.appointmentPurpose,
 			})
 			.from(appointments)
 			.where(
@@ -3827,6 +3836,14 @@ export class AppointmentsService {
 		const bookedTypes = await this.loadBookedDocumentTypes(appointmentId)
 		const bookedTypeIds = new Set(bookedTypes.map(t => t.id))
 
+		const quotedTotalPhp = input.lineItems.reduce(
+			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
+			0
+		)
+		if (quotedTotalPhp > 0) {
+			await this.quoteEinvoice.assertCanInvoiceQuote(row.enpUserId, row.workspaceSubOrgId)
+		}
+
 		const now = new Date()
 		for (const item of input.lineItems) {
 			const enpDocTypeId = item.enpDocumentTypeId?.trim()
@@ -3868,6 +3885,8 @@ export class AppointmentsService {
 			.where(eq(appointments.id, appointmentId))
 			.returning()
 		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
+
+		await this.issueQuoteEinvoice(appointmentId)
 
 		const shaped = (await this.shapeMany([updated]))[0]!
 		this.events.emitToUser(row.clientUserId, "appointments:updated", {
@@ -3919,20 +3938,23 @@ export class AppointmentsService {
 					message: "Remote appointments must be paid from your wallet before confirmation",
 				})
 			}
+			await this.quoteEinvoice.supersedeOpen(
+				{ appointmentId },
+				"Client chose to pay cash in person"
+			)
 			return this.finalizeBookingQuoteAcceptance(row, "cash")
 		}
 
+		const payFirstMessage = this.quoteEinvoice.isEnabled()
+			? "Pay the e-invoice emailed to you before accepting this quote"
+			: "Pay this quote from your wallet before accepting"
 		if (bookingQuoteRequiresWalletPayment(row.sessionMode) && paymentMethod !== "online") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Pay this quote from your wallet before accepting",
-			})
+			throw new ORPCError("BAD_REQUEST", { message: payFirstMessage })
 		}
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (!succeeded) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Pay this quote from your wallet before accepting",
-			})
+			throw new ORPCError("BAD_REQUEST", { message: payFirstMessage })
 		}
 
 		return this.finalizeBookingQuoteAcceptance(row, "online")
@@ -4690,6 +4712,11 @@ export class AppointmentsService {
 			}
 		}
 
+		await this.quoteEinvoice.supersedeOpen(
+			{ appointmentId: row.id },
+			`Appointment cancelled by ${cancelledBy}`
+		)
+
 		/** Always reclaim wallet applied to the quote (ENP cancel must never keep those funds stuck). */
 		if (!opts?.skipQuoteApplyRestore) {
 			await this.wallet.restoreQuoteApplyOnCancel({
@@ -5225,11 +5252,12 @@ export class AppointmentsService {
 
 	private intentPaymentProvider(
 		intent: typeof paymentIntents.$inferSelect | null
-	): MeetingPaymentProviderName {
+	): MeetingPaymentProviderName | "esnapped" {
 		if (
 			intent?.provider === "hitpay" ||
 			intent?.provider === "tlpe" ||
-			intent?.provider === "visa_src"
+			intent?.provider === "visa_src" ||
+			intent?.provider === "esnapped"
 		) {
 			return intent.provider
 		}
@@ -5375,6 +5403,8 @@ export class AppointmentsService {
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
 			qrStale: qrStaleFinal,
 			paymentProvider,
+			einvoice: esnappedInvoiceSummary(intent),
+			einvoiceEnabled: this.quoteEinvoice.isEnabled() || undefined,
 			sandboxTestMode: undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
 			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
@@ -5534,7 +5564,65 @@ export class AppointmentsService {
 		if (intent.provider === "tlpe") {
 			return this.trySyncMeetingPaymentFromTlpe(intent, apt, opts)
 		}
+		if (intent.provider === "esnapped") {
+			const polled = await this.quoteEinvoice.pollIntent(intent)
+			if (!polled?.paid) return polled?.intent ?? null
+			return this.markMeetingPaymentIntentSucceeded(polled.intent, apt.clientUserId, apt.enpUserId)
+		}
 		return null
+	}
+
+	/**
+	 * Issue (or re-issue after a fee change) the e-Snapped e-invoice for a `quote_sent`
+	 * appointment. Provider failures leave a pending intent for the sync cron to retry.
+	 */
+	async issueQuoteEinvoice(appointmentId: string): Promise<void> {
+		if (!this.quoteEinvoice.isEnabled()) return
+		try {
+			const intent = await this.quoteEinvoice.issueForAppointment(appointmentId)
+			if (!intent) return
+			const [apt] = await db
+				.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (apt) this.emitMeetingPaymentRefresh(appointmentId, apt.clientUserId, apt.enpUserId)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(`e-Snapped quote e-invoice failed for appointment ${appointmentId}: ${msg}`)
+		}
+	}
+
+	/**
+	 * Success path for a paid e-Snapped meeting invoice (Billeroo redeem webhook or status
+	 * poll). Idempotent; returns null when the intent is not an open esnapped meeting intent.
+	 */
+	async confirmEsnappedMeetingPayment(
+		intentId: string
+	): Promise<typeof paymentIntents.$inferSelect | null> {
+		const [intent] = await db
+			.select()
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, intentId))
+			.limit(1)
+		if (!intent || intent.provider !== "esnapped" || intent.purpose !== "meeting_session") {
+			return null
+		}
+		if (
+			intent.status !== "pending" &&
+			intent.status !== "processing" &&
+			intent.status !== "succeeded"
+		) {
+			return null
+		}
+		if (!intent.appointmentId) return null
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, intent.appointmentId))
+			.limit(1)
+		if (!apt) return null
+		return this.markMeetingPaymentIntentSucceeded(intent, apt.clientUserId, apt.enpUserId)
 	}
 
 	private async trySyncMeetingPaymentFromTlpe(
@@ -5599,7 +5687,8 @@ export class AppointmentsService {
 	private async syncPendingOnlineBookingQuotePaymentsForClient(
 		clientUserId: string
 	): Promise<void> {
-		if (!this.tlpe.isConfigured()) return
+		const esnappedOn = this.quoteEinvoice.isEnabled()
+		if (!this.tlpe.isConfigured() && !esnappedOn) return
 
 		const rows = await db
 			.select({
@@ -5621,6 +5710,12 @@ export class AppointmentsService {
 			if (succeeded) {
 				// Intent may have been captured while confirm/finalize was skipped (webhook race).
 				await this.healOnlineBookingPaymentSideEffects(row.id, row.clientUserId, row.enpUserId)
+				continue
+			}
+			if (!esnappedOn) continue
+			const active = await this.findActiveMeetingPaymentIntent(row.id)
+			if (active?.provider === "esnapped") {
+				await this.trySyncMeetingPaymentFromRemote(active, row)
 			}
 		}
 	}
@@ -5631,6 +5726,18 @@ export class AppointmentsService {
 		clientUserId: string,
 		enpUserId: string
 	): Promise<void> {
+		if (this.quoteEinvoice.isEnabled()) {
+			const [apt] = await db
+				.select({ status: appointments.status })
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (apt?.status === "quote_sent") {
+				await this.issueQuoteEinvoice(appointmentId)
+				return
+			}
+		}
+
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		if (!active) return
 
@@ -5639,6 +5746,7 @@ export class AppointmentsService {
 		const outstandingPhp = await this.wallet.sumPendingCancellationFeePhp(clientUserId)
 		if (Math.floor(active.amount) === breakdown.totalPhp + outstandingPhp) return
 
+		await this.quoteEinvoice.supersedeOpen({ appointmentId }, "Session fees changed")
 		const now = new Date()
 		await db
 			.update(paymentIntents)
@@ -5893,6 +6001,16 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Quote payment status is only available while a quote is open",
 			})
+		}
+
+		if (
+			this.quoteEinvoice.isEnabled() &&
+			row.status === "quote_sent" &&
+			!row.bookingPaymentMethod &&
+			!(await this.findSucceededMeetingPaymentIntent(appointmentId)) &&
+			!(await this.findActiveMeetingPaymentIntent(appointmentId))
+		) {
+			await this.issueQuoteEinvoice(appointmentId)
 		}
 
 		const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode, {

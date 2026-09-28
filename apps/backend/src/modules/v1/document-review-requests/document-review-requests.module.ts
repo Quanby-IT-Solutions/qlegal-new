@@ -9,6 +9,7 @@ import { FilesModule } from "../files/files.module"
 import { GoogleCalendarModule } from "../google-calendar/google-calendar.module"
 import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
 import { QuicksignModule } from "../quicksign/quicksign.module"
+import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
 import { DocumentReviewRequestsController } from "./document-review-requests.controller"
@@ -23,6 +24,7 @@ import { DocumentUploadLimitPaymentService } from "./document-upload-limit-payme
 		FilesModule,
 		forwardRef(() => IenAttestationModule),
 		QuicksignModule,
+		QuoteEinvoiceModule,
 		TokensModule,
 		WalletModule,
 	],
