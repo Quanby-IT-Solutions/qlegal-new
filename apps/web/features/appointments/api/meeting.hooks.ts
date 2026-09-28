@@ -398,20 +398,31 @@ export function useCreateMeetingDocumentProjectMutation(appointmentId: string) {
 				fileObjectId: input.fileObjectId,
 				...(input.feePhp !== undefined ? { feePhp: input.feePhp } : {}),
 			}) as Promise<AppointmentAttachment>,
-		onSuccess: async (_data, variables) => {
-			await queryClient.invalidateQueries({
-				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
-			})
-			await queryClient.invalidateQueries({
-				queryKey: api.session.listMeetingDocumentSigners.key({
-					input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+		onSuccess: (data, variables) => {
+			queryClient.setQueryData(
+				api.appointment.listAttachments.queryKey({ input: { id: appointmentId } }),
+				(prev: AppointmentAttachment[] | undefined) =>
+					prev?.map(a =>
+						a.fileObjectId === data.fileObjectId || a.fileObjectId === variables.fileObjectId
+							? data
+							: a
+					)
+			)
+			void Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
 				}),
-			})
-			await queryClient.invalidateQueries({
-				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
-					input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+				queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSigners.key({
+						input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+					}),
 				}),
-			})
+				queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+						input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+					}),
+				}),
+			])
 		},
 	})
 }
@@ -482,7 +493,7 @@ export function useListMeetingDocumentSignersQuery(
 	// external DocOnChain completions until something polls with awaitDoconchainSync.
 	const awaitDoconchainSync = pollWhileSigning
 
-	return useQuery({
+	const syncedQ = useQuery({
 		...api.session.listMeetingDocumentSigners.queryOptions({
 			input: {
 				meetingId: meetingId ?? "__skip__",
@@ -517,6 +528,21 @@ export function useListMeetingDocumentSignersQuery(
 		},
 		refetchIntervalInBackground: false,
 	})
+
+	// First paint from the DB-only read (no DocOnChain round trip); disabled once the synced
+	// result lands so invalidations do not refetch both.
+	const dbOnlyQ = useQuery({
+		...api.session.listMeetingDocumentSigners.queryOptions({
+			input: { meetingId: meetingId ?? "__skip__", documentId: documentId ?? "__skip__" },
+		}),
+		enabled: Boolean(meetingId && documentId) && awaitDoconchainSync && syncedQ.data === undefined,
+		staleTime: 5 * 1000,
+	})
+
+	if (!awaitDoconchainSync || syncedQ.data !== undefined || dbOnlyQ.data === undefined) {
+		return syncedQ
+	}
+	return { ...syncedQ, data: dbOnlyQ.data, isPending: false, isLoading: false } as typeof syncedQ
 }
 
 /** ENP government ID images for in-meeting document preview (participants only). */
