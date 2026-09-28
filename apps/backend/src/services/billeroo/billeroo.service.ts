@@ -23,6 +23,11 @@ import {
 import { billerooPurchaseRequest } from "./billeroo-purchase-request"
 import { billerooConfigured } from "./billeroo.client"
 
+export type EnsuredQuoteBillerooCompany = EnsuredBillerooCompany & {
+	owner: "enp" | "firm"
+	firmSubOrgId: string | null
+}
+
 export type EnsuredBillerooCompany = {
 	companyCode: string
 	companyName: string
@@ -108,6 +113,97 @@ export class BillerooService {
 	): Promise<EnsuredBillerooCompany> {
 		const contact = await this.loadFirmAdminContact(adminUserId)
 		return this.ensureFirmCompanyForRestock(adminUserId, firmSubOrgId.trim(), contact)
+	}
+
+	/**
+	 * Company that collects a client quote paid through an e-Snapped e-invoice (AltPayNet
+	 * "Case 2"). Firm-workspace quote by a firm member → firm company; otherwise the ENP's own.
+	 * Same codes as Qredit purchases. When Billeroo is not configured, codes are allocated
+	 * locally and the remote upsert is skipped.
+	 */
+	async ensureCompanyForQuote(
+		enpUserId: string,
+		workspaceSubOrgId: string | null | undefined
+	): Promise<EnsuredQuoteBillerooCompany> {
+		const buyer = await this.loadBuyerProfile(enpUserId)
+		const workspaceId = workspaceSubOrgId?.trim() || null
+		let firmSubOrgId: string | null = null
+		if (
+			workspaceId &&
+			(buyer.enpFirmSubOrgId === workspaceId || buyer.enpSubOrgId === workspaceId)
+		) {
+			const [org] = await db
+				.select({ kind: subOrgs.kind })
+				.from(subOrgs)
+				.where(and(eq(subOrgs.id, workspaceId), isNull(subOrgs.deletedAt)))
+				.limit(1)
+			if (org?.kind === "firm") firmSubOrgId = workspaceId
+		}
+
+		if (!billerooConfigured()) {
+			return this.localCompanyForQuote(enpUserId, buyer, firmSubOrgId)
+		}
+		const company = firmSubOrgId
+			? await this.ensureFirmCompany(enpUserId, firmSubOrgId, buyer)
+			: await this.ensureEnpCompany(enpUserId, buyer)
+		const isFirm =
+			Boolean(firmSubOrgId) &&
+			company.companyCode === allocateBillerooFirmCompanyCode(firmSubOrgId!)
+		return {
+			...company,
+			owner: isFirm ? "firm" : "enp",
+			firmSubOrgId: isFirm ? firmSubOrgId : null,
+		}
+	}
+
+	private async localCompanyForQuote(
+		enpUserId: string,
+		buyer: BuyerProfile,
+		firmSubOrgId: string | null
+	): Promise<EnsuredQuoteBillerooCompany> {
+		if (firmSubOrgId) {
+			const [firm] = await db
+				.select({ name: subOrgs.name, code: subOrgs.billerooCompanyCode })
+				.from(subOrgs)
+				.where(eq(subOrgs.id, firmSubOrgId))
+				.limit(1)
+			const companyCode = allocateBillerooFirmCompanyCode(firmSubOrgId)
+			if (firm && firm.code !== companyCode) {
+				await db
+					.update(subOrgs)
+					.set({
+						billerooCompanyCode: companyCode,
+						billerooCompanySyncedAt: null,
+						updatedAt: new Date(),
+					})
+					.where(eq(subOrgs.id, firmSubOrgId))
+			}
+			return {
+				companyCode,
+				companyName: firm?.name.trim() || "Firm",
+				...this.buyerContactFields(buyer),
+				owner: "firm",
+				firmSubOrgId,
+			}
+		}
+		const companyCode = allocateBillerooCompanyCode(enpUserId)
+		if (buyer.enpBillerooCompanyCode !== companyCode) {
+			await db
+				.update(enpProfiles)
+				.set({
+					billerooCompanyCode: companyCode,
+					billerooCompanySyncedAt: null,
+					updatedAt: new Date(),
+				})
+				.where(eq(enpProfiles.userId, enpUserId))
+		}
+		return {
+			companyCode,
+			companyName: billerooEnpDisplayName(buyer.firstName, buyer.lastName),
+			...this.buyerContactFields(buyer),
+			owner: "enp",
+			firmSubOrgId: null,
+		}
 	}
 
 	private async loadBuyerProfile(userId: string): Promise<BuyerProfile> {
