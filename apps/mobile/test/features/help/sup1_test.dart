@@ -39,6 +39,7 @@ void main() {
     VoidCallback? onRefresher,
     void Function(FaqItem)? onFaq,
     void Function(HelpEntry)? onTopic,
+    VoidCallback? onBrowseQuestions,
     VoidCallback? onLeaveMessage,
   }) => wrap(
     HelpScreen(
@@ -48,6 +49,7 @@ void main() {
       onChat: onChat ?? () {},
       onCall: onCall ?? () {},
       onRefresher: onRefresher ?? () {},
+      onBrowseQuestions: onBrowseQuestions ?? () {},
       onOpenFaq: onFaq ?? (FaqItem _) {},
       onLeaveMessage: onLeaveMessage ?? () {},
       onOpenTopic: onTopic ?? (HelpEntry _) {},
@@ -374,10 +376,16 @@ void main() {
         );
       }
 
-      final Rect finalFaqRect = tester.getRect(finalFaq);
+      // Measured from the **last row of the group**, which is now the row into the
+      // questions the website publishes (FR-SUP-05) rather than the fifth bundled one.
+      // What the assertion is about is unchanged: nothing empty between the list and the
+      // continuation beneath it.
+      final Rect lastQuestionRect = tester.getRect(
+        find.byKey(const Key('help-faq-browse')),
+      );
       final Rect moreSupportRect = tester.getRect(moreSupport);
       expect(
-        moreSupportRect.top - finalFaqRect.bottom,
+        moreSupportRect.top - lastQuestionRect.bottom,
         lessThanOrEqualTo(AppSpacing.xl),
         reason:
             'the continuation must follow the FAQ naturally, without a viewport-filling void',
@@ -429,6 +437,7 @@ void main() {
             onChat: () => chats++,
             onCall: () => calls++,
             onOpenFaq: (FaqItem item) => openedFaqs.add(item.question),
+            onBrowseQuestions: () {},
             onRefresher: () => refreshers++,
             onOpenTopic: (HelpEntry _) {},
             onLeaveMessage: () => messages++,
@@ -492,6 +501,7 @@ void main() {
           contact: contact,
           onChat: () {},
           onCall: () {},
+          onBrowseQuestions: () {},
           onRefresher: () {},
           onOpenFaq: (FaqItem _) {},
           onOpenTopic: (HelpEntry _) {},

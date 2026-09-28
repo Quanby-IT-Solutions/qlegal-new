@@ -253,6 +253,7 @@ Widget _help() => HelpScreen(
   onCall: _noop,
   onRefresher: _noop,
   onOpenFaq: _ignoreFaq,
+  onBrowseQuestions: _noop,
   onOpenTopic: _ignoreHelpEntry,
   onLeaveMessage: _noop,
 );

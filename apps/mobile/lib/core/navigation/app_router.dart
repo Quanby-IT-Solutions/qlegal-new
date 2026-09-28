@@ -15,6 +15,7 @@ import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
+import 'package:mobile/features/settings/domain/legal_document.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
@@ -166,6 +167,16 @@ class AppRoutes {
   static const settingsLanguage = '/settings/language';
   static const settingsNotifications = '/settings/notifications';
   static const settingsPrivacy = '/settings/privacy';
+
+  /// SET-1 / FR-SET-05 — the legal documents, and one of them.
+  ///
+  /// The document is a path segment rather than a query parameter: a link to the Privacy
+  /// Policy is a link to a *page*, and it has to survive being mailed to someone.
+  static const settingsLegal = '/settings/legal';
+  static const settingsLegalDocument = '/settings/legal/:document';
+
+  /// The concrete path for one document — `LegalDocumentKind.slug` supplies the segment.
+  static String settingsLegalDocumentFor(String slug) => '$settingsLegal/$slug';
 
   /// DEL-1 — Annex A-2 screen 9, the completion screen.
   static const deliveryCompleted = '/document/completed';
@@ -702,6 +713,9 @@ GoRouter appRouter(Ref ref) {
             onNotifications: () =>
                 context.push(AppRoutes.settingsNotifications),
             onPrivacy: () => context.push(AppRoutes.settingsPrivacy),
+            // FR-SET-05 — the Terms of Use and the Privacy Policy, the same wording the web
+            // product publishes. It used to be a snackbar saying the copy was being prepared.
+            onLegal: () => context.push(AppRoutes.settingsLegal),
             // FND-4's channel, not a second one: SET-1's "Contact us" and the persistent
             // support affordance must reach the same place, or the hotline changes in one
             // and not the other.
@@ -756,6 +770,36 @@ GoRouter appRouter(Ref ref) {
           child: PrivacyRoute(
             onContact: () => context.go(AppRoutes.help),
             onBack: () => _leave(context, AppRoutes.settings),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsLegal,
+        name: AppRoutes.settingsLegal,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: LegalRoute(
+            onOpen: (LegalDocumentKind kind) =>
+                context.push(AppRoutes.settingsLegalDocumentFor(kind.slug)),
+            onBack: () => _leave(context, AppRoutes.settings),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsLegalDocument,
+        name: AppRoutes.settingsLegalDocument,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: LegalDocumentRoute(
+            slug: state.pathParameters['document'],
+            onOpen: (LegalDocumentKind kind) =>
+                context.push(AppRoutes.settingsLegalDocumentFor(kind.slug)),
+            // **The list, not Settings.** A document is opened from the list, so back means
+            // the list — and a deep link that landed here directly still has somewhere
+            // sensible to go, the same fallback `_leave` exists for.
+            onBack: () => _leave(context, AppRoutes.settingsLegal),
           ),
         ),
       ),
@@ -955,8 +999,6 @@ GoRouter appRouter(Ref ref) {
                     // Read from the query rather than from history: a deep link into Help and a
                     // tap from a screen must behave the same way.
                     fromPath: state.uri.queryParameters['from'],
-                    // FR-SUP-05's refresher opens ONB-2's approved screen, not a second copy.
-                    onRefresher: () => context.go(AppRoutes.howItWorks),
                   ),
                 ),
               ),

@@ -106,6 +106,7 @@ Widget helpWith({required bool isChatAvailable}) => HelpScreen(
   onChat: () {},
   onCall: () {},
   onRefresher: () {},
+  onBrowseQuestions: _noBrowse,
   onOpenFaq: (FaqItem _) {},
   onLeaveMessage: () {},
   onOpenTopic: (HelpEntry _) {},
@@ -515,3 +516,5 @@ void main() {
     });
   });
 }
+
+void _noBrowse() {}

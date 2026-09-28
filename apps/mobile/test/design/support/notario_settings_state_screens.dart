@@ -20,7 +20,11 @@ import 'package:mobile/features/ops/presentation/screens/maintenance_screen.dart
 import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
 import 'package:mobile/features/settings/domain/data_right.dart';
 import 'package:mobile/features/settings/presentation/screens/appearance_screen.dart';
+import 'package:mobile/features/settings/data/legal_content.dart';
+import 'package:mobile/features/settings/domain/legal_document.dart';
 import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/legal_document_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/legal_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
@@ -197,6 +201,23 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       backLabel: 'Back',
     ),
   ),
+  // FR-SET-05 — the legal documents. Appended rather than filed beside the other settings
+  // screens: the pack's filenames are position-numbered, so inserting at 56 would renumber
+  // every screen after it and invalidate a reference pack that is already approved.
+  _entry(
+    'settingsLegal',
+    '67-settings-legal-final.png',
+    (_) => LegalScreen(
+      documents: legalDocuments,
+      onOpen: _ignoreDocument,
+      onBack: _noop,
+    ),
+  ),
+  _entry(
+    'settingsLegalDocument',
+    '68-settings-legal-document-final.png',
+    (_) => LegalDocumentScreen(document: termsOfUse, onBack: _noop),
+  ),
 ];
 
 Widget _homeState(Widget state) => notarioShell(
@@ -234,6 +255,7 @@ void _ignoreString(String _) {}
 void _ignoreLocale(Locale _) {}
 void _ignoreTheme(ThemeMode _) {}
 void _ignoreRight(DataRight _) {}
+void _ignoreDocument(LegalDocument _) {}
 void _ignoreCategory(NotificationCategory _, bool _) {}
 void _ignoreQuietHours(QuietHours? _) {}
 Future<void> _openSettings() async {}

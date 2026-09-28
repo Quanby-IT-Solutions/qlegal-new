@@ -17,6 +17,7 @@ class HelpScreen extends StatelessWidget {
     this.isChatAvailable = true,
     required this.onCall,
     required this.onOpenFaq,
+    required this.onBrowseQuestions,
     required this.onRefresher,
     required this.onOpenTopic,
     required this.onLeaveMessage,
@@ -39,6 +40,11 @@ class HelpScreen extends StatelessWidget {
   final bool isChatAvailable;
   final VoidCallback onCall;
   final void Function(FaqItem item) onOpenFaq;
+
+  /// Opens the questions the website publishes (FR-SUP-05). A separate list rather than
+  /// twenty-four more rows here: these five are the ones a person notarising a document
+  /// asks, and burying them under the enrolment and fee answers would answer nobody first.
+  final VoidCallback onBrowseQuestions;
   final VoidCallback onRefresher;
   final void Function(HelpEntry entry) onOpenTopic;
 
@@ -197,6 +203,15 @@ class HelpScreen extends StatelessWidget {
                           semanticLabel: item.question,
                           onTap: () => onOpenFaq(item),
                         ),
+                      HelpActionItem(
+                        key: const Key('help-faq-browse'),
+                        title: l10n.helpFaqBrowse,
+                        description: l10n.helpFaqBrowseSubtitle,
+                        leadingIcon: const QIcon(QIcons.documents),
+                        semanticLabel:
+                            '${l10n.helpFaqBrowse}. ${l10n.helpFaqBrowseSubtitle}',
+                        onTap: onBrowseQuestions,
+                      ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.sm),

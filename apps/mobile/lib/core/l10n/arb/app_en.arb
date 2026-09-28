@@ -4074,11 +4074,38 @@
   "setLegal": "Terms and Privacy Notice",
   "@setLegal": { "description": "SET-1 / FR-SET-05 — the legal documents row." },
 
+  "setLegalSubtitle": "The documents you agreed to",
+  "@setLegalSubtitle": { "description": "SET-1 / FR-SET-05 — says what the row leads to, now that it leads somewhere." },
+
+  "legalIndexNote": "The same documents published on the website, word for word.",
+  "@legalIndexNote": { "description": "SET-1 / FR-SET-05 — the app shows the Client's approved wording unchanged, not a mobile summary. Says so, because a shortened policy is a different policy." },
+
+  "legalEffective": "Effective {date}",
+  "@legalEffective": {
+    "description": "SET-1 / FR-SET-05 / SEC-08 — which version of the document this is. Consent is recorded against the wording shown, so the date is on the screen rather than behind it.",
+    "placeholders": { "date": { "type": "String", "example": "August 6, 2026" } }
+  },
+
+  "legalIntroMore": "Show the full introduction",
+  "@legalIntroMore": { "description": "SET-1 / FR-SET-05 — the introduction runs to several paragraphs before the first part; the rest is one tap away rather than in the way." },
+
+  "legalIntroLess": "Hide the full introduction",
+  "@legalIntroLess": { "description": "SET-1 — the same control, once it is open. A disclosure that cannot be closed traps the reader below it." },
+
+  "legalSectionsHeading": "What's in this document",
+  "@legalSectionsHeading": { "description": "SET-1 / FR-SET-05 — heads the collapsed parts, which are a table of contents until one is opened." },
+
+  "legalSectionHint": "Tap to read this part",
+  "@legalSectionHint": { "description": "SET-1 / SF-30 — a screen reader announces what happens on tap; a collapsed heading alone does not say it can be opened." },
+
+  "legalSectionHintOpen": "Tap to close this part",
+  "@legalSectionHintOpen": { "description": "SET-1 / SF-30 — the same control once the part is open, so the announcement matches what the tap will do." },
+
+  "legalDocumentUnknown": "We couldn't find that document. Both are listed here.",
+  "@legalDocumentUnknown": { "description": "SET-1 — a link naming a document that does not exist. Says so and points at the list, rather than guessing which policy the reader meant." },
+
   "setSignOutPartial": "You're signed out, but some information couldn't be removed from this device. Please get in touch if you're using a shared phone.",
   "@setSignOutPartial": { "description": "FR-AU-05 / SEC-05 — the purge reports a partial failure. Says what is true (signed out) and what is not (fully cleared), and why it matters (WN-099)." },
-
-  "setLegalUnavailable": "The final wording is being prepared. Contact us and we'll send you a copy.",
-  "@setLegalUnavailable": { "description": "SET-1 — the legal copy is the Client's (out of scope, Sec. 10.1). Says so and names the route that works, rather than showing an empty page or invented terms." },
 
   "setVersion": "Version {version} ({build})",
   "@setVersion": {
@@ -4209,6 +4236,18 @@
 
   "helpCommonQuestions": "Common questions",
   "@helpCommonQuestions": { "description": "SUP-1 / FR-SUP-05 — the FAQ section heading, verbatim from the proposed design." },
+
+  "helpFaqBrowse": "More questions",
+  "@helpFaqBrowse": { "description": "SUP-1 / FR-SUP-05 — opens the questions the QLegal website publishes, and heads that screen. The five above answer what a person getting a document notarised asks; these answer enrolment, fees and policy." },
+
+  "helpFaqBrowseSubtitle": "The full list from the QLegal website",
+  "@helpFaqBrowseSubtitle": { "description": "SUP-1 — says where the answers come from, so a caller knows they are the same ones they read online." },
+
+  "helpFaqBrowseIntro": "The same answers the website publishes, word for word.",
+  "@helpFaqBrowseIntro": { "description": "SUP-1 / DES-32 — the copy is the Client's and is shown unchanged. Says so, because an app that re-words a published answer is giving a second answer." },
+
+  "helpFaqRelated": "Related answer",
+  "@helpFaqRelated": { "description": "SUP-1 / FR-SUP-05 — heads a link the published answer makes to another one, which the website renders inline." },
   "helpAboutThisScreen": "About this screen",
   "@helpAboutThisScreen": { "description": "SUP-1 / FR-SUP-04 — the contextual-help heading. Names what the help is about, so a user who opened it by accident knows why it is there." },
   "helpRefresher": "How NotarioPH works",

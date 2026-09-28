@@ -224,6 +224,7 @@ void main() {
         'lib/features/documents/presentation/widgets/capture_page_row.dart',
         'lib/features/documents/presentation/widgets/upload_progress_card.dart',
         'lib/features/help/presentation/widgets/help_action_group.dart',
+        'lib/features/help/presentation/widgets/help_escalation.dart',
         'lib/features/home/presentation/widgets/verification_required_sheet.dart',
         'lib/features/notifications/presentation/widgets/notification_pre_prompt.dart',
         'lib/features/request/presentation/widgets/booking_quote_content.dart',

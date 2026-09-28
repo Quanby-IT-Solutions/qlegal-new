@@ -3574,12 +3574,39 @@ class AppL10nEn extends AppL10n {
   String get setLegal => 'Terms and Privacy Notice';
 
   @override
-  String get setSignOutPartial =>
-      'You\'re signed out, but some information couldn\'t be removed from this device. Please get in touch if you\'re using a shared phone.';
+  String get setLegalSubtitle => 'The documents you agreed to';
 
   @override
-  String get setLegalUnavailable =>
-      'The final wording is being prepared. Contact us and we\'ll send you a copy.';
+  String get legalIndexNote =>
+      'The same documents published on the website, word for word.';
+
+  @override
+  String legalEffective(String date) {
+    return 'Effective $date';
+  }
+
+  @override
+  String get legalIntroMore => 'Show the full introduction';
+
+  @override
+  String get legalIntroLess => 'Hide the full introduction';
+
+  @override
+  String get legalSectionsHeading => 'What\'s in this document';
+
+  @override
+  String get legalSectionHint => 'Tap to read this part';
+
+  @override
+  String get legalSectionHintOpen => 'Tap to close this part';
+
+  @override
+  String get legalDocumentUnknown =>
+      'We couldn\'t find that document. Both are listed here.';
+
+  @override
+  String get setSignOutPartial =>
+      'You\'re signed out, but some information couldn\'t be removed from this device. Please get in touch if you\'re using a shared phone.';
 
   @override
   String setVersion(String version, String build) {
@@ -3711,6 +3738,19 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get helpCommonQuestions => 'Common questions';
+
+  @override
+  String get helpFaqBrowse => 'More questions';
+
+  @override
+  String get helpFaqBrowseSubtitle => 'The full list from the QLegal website';
+
+  @override
+  String get helpFaqBrowseIntro =>
+      'The same answers the website publishes, word for word.';
+
+  @override
+  String get helpFaqRelated => 'Related answer';
 
   @override
   String get helpAboutThisScreen => 'About this screen';
@@ -8478,12 +8518,39 @@ class AppL10nEnXa extends AppL10nEn {
   String get setLegal => '«Ţéřmš áñð Přîváçÿ Ñôţîçé ng ang mga»';
 
   @override
-  String get setSignOutPartial =>
-      '«Ÿôû\'řé šîğñéð ôûţ, bûţ šômé îñfôřmáţîôñ çôûļðñ\'ţ bé řémôvéð fřôm ţĥîš ðévîçé. Pļéášé ğéţ îñ ţôûçĥ îf ÿôû\'řé ûšîñğ á šĥářéð pĥôñé. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+  String get setLegalSubtitle => '«Ţĥé ðôçûméñţš ÿôû áğřééð ţô ng ang mga»';
 
   @override
-  String get setLegalUnavailable =>
-      '«Ţĥé fîñáļ ŵôřðîñğ îš béîñğ přépářéð. Çôñţáçţ ûš áñð ŵé\'ļļ šéñð ÿôû á çôpÿ. ng ang mga sa ay at ito para ng»';
+  String get legalIndexNote =>
+      '«Ţĥé šámé ðôçûméñţš pûbļîšĥéð ôñ ţĥé ŵébšîţé, ŵôřð fôř ŵôřð. ng ang mga sa ay at ito»';
+
+  @override
+  String legalEffective(String date) {
+    return '«Éfféçţîvé $date ng ang»';
+  }
+
+  @override
+  String get legalIntroMore => '«Šĥôŵ ţĥé fûļļ îñţřôðûçţîôñ ng ang mga»';
+
+  @override
+  String get legalIntroLess => '«Ĥîðé ţĥé fûļļ îñţřôðûçţîôñ ng ang mga»';
+
+  @override
+  String get legalSectionsHeading => '«Ŵĥáţ\'š îñ ţĥîš ðôçûméñţ ng ang mga»';
+
+  @override
+  String get legalSectionHint => '«Ţáp ţô řéáð ţĥîš pářţ ng ang mga»';
+
+  @override
+  String get legalSectionHintOpen => '«Ţáp ţô çļôšé ţĥîš pářţ ng ang mga»';
+
+  @override
+  String get legalDocumentUnknown =>
+      '«Ŵé çôûļðñ\'ţ fîñð ţĥáţ ðôçûméñţ. Bôţĥ ářé ļîšţéð ĥéřé. ng ang mga sa ay at ito»';
+
+  @override
+  String get setSignOutPartial =>
+      '«Ÿôû\'řé šîğñéð ôûţ, bûţ šômé îñfôřmáţîôñ çôûļðñ\'ţ bé řémôvéð fřôm ţĥîš ðévîçé. Pļéášé ğéţ îñ ţôûçĥ îf ÿôû\'řé ûšîñğ á šĥářéð pĥôñé. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
 
   @override
   String setVersion(String version, String build) {
@@ -8617,6 +8684,20 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get helpCommonQuestions => '«Çômmôñ qûéšţîôñš ng ang»';
+
+  @override
+  String get helpFaqBrowse => '«Môřé qûéšţîôñš ng ang»';
+
+  @override
+  String get helpFaqBrowseSubtitle =>
+      '«Ţĥé fûļļ ļîšţ fřôm ţĥé QĻéğáļ ŵébšîţé ng ang mga sa ay»';
+
+  @override
+  String get helpFaqBrowseIntro =>
+      '«Ţĥé šámé áñšŵéřš ţĥé ŵébšîţé pûbļîšĥéš, ŵôřð fôř ŵôřð. ng ang mga sa ay at ito»';
+
+  @override
+  String get helpFaqRelated => '«Řéļáţéð áñšŵéř ng ang»';
 
   @override
   String get helpAboutThisScreen => '«Ábôûţ ţĥîš šçřééñ ng ang»';

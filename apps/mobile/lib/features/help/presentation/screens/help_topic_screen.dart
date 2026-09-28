@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/help/presentation/widgets/help_escalation.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// One help answer, with escalation one tap away (SUP-1, FR-SUP-04).
@@ -68,54 +69,14 @@ class HelpTopicScreen extends StatelessWidget {
                   Text(body, style: theme.textTheme.bodyLarge),
                   const SizedBox(height: AppSpacing.xl),
 
-                  // FR-SUP-04 — "escalation to chat/call one tap away". On the answer
-                  // screen, not only on the list: the moment a person decides the written
-                  // answer is not enough is the moment they are reading it.
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.helpStillStuck,
-                      style: theme.textTheme.titleMedium,
-                    ),
+                  // FR-SUP-04 — escalation one tap away, from the shared block every
+                  // answer screen draws (`HelpEscalation`).
+                  HelpEscalation(
+                    onChat: onChat,
+                    onCall: onCall,
+                    isOffline: isOffline,
+                    ticketTitle: l10n.supTicketTitle,
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-
-                  // **Drawn only where the channel can actually be reached**, which is
-                  // what both callbacks' docs have always claimed and what the help list
-                  // already does with its own `if (isChatAvailable)`. A disabled control
-                  // is for a channel that exists and is momentarily unusable — chat while
-                  // offline — not for one there is no route to at all.
-                  if (onChat != null) ...<Widget>[
-                    QButton.primary(
-                      label: l10n.helpChat,
-                      icon: Icons.chat_bubble_outline,
-                      // Chat needs a connection; calling does not. Disabling with a reason
-                      // beats a control that opens a chat which can never connect (SF-08).
-                      onPressed: isOffline ? null : onChat,
-                      disabledReason: isOffline ? l10n.helpOfflineNotice : null,
-                      analyticsAction: 'help_escalate_chat',
-                    ),
-                    if (onCall != null) const SizedBox(height: AppSpacing.xs),
-                  ],
-                  if (onCall case final VoidCallback call?)
-                    QButton.secondary(
-                      label: l10n.helpCall,
-                      icon: Icons.call_outlined,
-                      onPressed: call,
-                      analyticsAction: 'help_escalate_call',
-                    ),
-
-                  // **The heading above needs an answer even when there is no channel.**
-                  // FR-SUP-04 asks for escalation one tap away; where there is none to
-                  // offer, "Still stuck?" over empty space is the one outcome worse than a
-                  // disabled button. This names the path that does work.
-                  if (onChat == null && onCall == null)
-                    Text(
-                      l10n.helpNoEscalation(l10n.supTicketTitle),
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
                   const SizedBox(height: AppSpacing.xl),
                 ],
               ),

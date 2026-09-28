@@ -58,12 +58,15 @@ void main() {
         reason: 'the swipe-back comes from the page type',
       );
 
-      // Settings and its four sub-pages are the drill-downs: screens with a Back control,
-      // which `WN-132` had to add because there was no way out at all.
+      // Settings and its sub-pages are the drill-downs: screens with a Back control,
+      // which `WN-132` had to add because there was no way out at all. Five of them
+      // (appearance, language, notifications, privacy, legal), plus the two places a
+      // single legal document is opened from — the list, and the list shown again when a
+      // link named a document that does not exist (FR-SET-05).
       expect(
         RegExp(r'context\.push\(AppRoutes\.settings').allMatches(router).length,
-        4,
-        reason: 'the four settings sub-pages are pushed from Settings',
+        7,
+        reason: 'the settings sub-pages are pushed from Settings',
       );
       final String home = File(
         'lib/features/home/presentation/screens/home_route.dart',
@@ -83,12 +86,12 @@ void main() {
       expect(router.contains('context.canPop()'), isTrue);
       expect(
         RegExp(r'onBack: \(\) => _leave\(context').allMatches(router).length,
-        6,
+        8,
         reason:
-            'Settings and its four sub-pages, plus DOC-1\'s add-document screen — every '
-            'route the user is pushed into and comes back from. An exact count rather '
-            'than "at least", so a route added with a bare context.go is noticed here '
-            'instead of on a device (`WN-170`).',
+            'Settings and its five sub-pages, one legal document, plus DOC-1\'s '
+            'add-document screen — every route the user is pushed into and comes back '
+            'from. An exact count rather than "at least", so a route added with a bare '
+            'context.go is noticed here instead of on a device (`WN-170`).',
       );
     });
 

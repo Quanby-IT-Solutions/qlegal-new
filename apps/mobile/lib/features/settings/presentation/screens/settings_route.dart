@@ -20,7 +20,11 @@ import 'package:mobile/features/settings/data/data_rights_client.dart';
 import 'package:mobile/features/settings/data/http_data_rights.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/domain/data_right.dart';
+import 'package:mobile/features/settings/data/legal_content.dart';
+import 'package:mobile/features/settings/domain/legal_document.dart';
 import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/legal_document_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/legal_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
@@ -127,6 +131,7 @@ class SettingsRoute extends ConsumerWidget {
     required this.onLanguage,
     required this.onNotifications,
     required this.onPrivacy,
+    required this.onLegal,
     required this.onContact,
     required this.onVerifyIdentity,
     required this.onBack,
@@ -136,6 +141,10 @@ class SettingsRoute extends ConsumerWidget {
   final VoidCallback onLanguage;
   final VoidCallback onNotifications;
   final VoidCallback onPrivacy;
+
+  /// Opens the Terms of Use and Privacy Policy (FR-SET-05).
+  final VoidCallback onLegal;
+
   final VoidCallback onContact;
   final VoidCallback onVerifyIdentity;
   final VoidCallback onBack;
@@ -173,9 +182,7 @@ class SettingsRoute extends ConsumerWidget {
       onLanguage: onLanguage,
       onNotifications: onNotifications,
       onPrivacy: onPrivacy,
-      // Kept on this branch: the Notario settings screen still offers Legal, and the
-      // honest answer is that the documents are not in the app yet.
-      onLegal: () => _showLegalUnavailable(context),
+      onLegal: onLegal,
       onContact: onContact,
       onVerifyIdentity: onVerifyIdentity,
       hapticEnabled: ref.watch(hapticEnabledProvider),
@@ -196,16 +203,6 @@ class SettingsRoute extends ConsumerWidget {
         if (context.mounted) context.go(AppRoutes.login);
       },
     );
-  }
-
-  /// The legal copy is the Client's (Sec. 10.1, out of scope). Rather than an empty page
-  /// or invented terms, the app says the wording is being prepared and names the channel
-  /// that can supply it today.
-  void _showLegalUnavailable(BuildContext context) {
-    final AppL10n l10n = context.l10n;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(l10n.setLegalUnavailable)));
   }
 }
 
@@ -253,6 +250,63 @@ String _languageName(AppL10n l10n, Locale locale) =>
       'en' => l10n.localeNameEnglish,
       _ => AppLocale.tag(locale),
     };
+
+/// The legal documents, wired (FR-SET-05).
+///
+/// **No provider, no fetch.** The documents are the Client's approved copy, compiled into
+/// the app from the web content by `scripts/mobile/legal-content-sync.mjs`, so a reader with
+/// no signal still reaches the agreement they are bound by — which is the one document the
+/// app must never be unable to show.
+class LegalRoute extends StatelessWidget {
+  const LegalRoute({super.key, required this.onOpen, required this.onBack});
+
+  final void Function(LegalDocumentKind kind) onOpen;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => LegalScreen(
+    documents: legalDocuments,
+    onOpen: (LegalDocument document) => onOpen(document.kind),
+    onBack: onBack,
+  );
+}
+
+/// One legal document, resolved from the path segment (FR-SET-05).
+class LegalDocumentRoute extends StatelessWidget {
+  const LegalDocumentRoute({
+    super.key,
+    required this.slug,
+    required this.onOpen,
+    required this.onBack,
+  });
+
+  /// The `:document` segment. Unrecognised — a stale link, a typo in a mailed URL — lands on
+  /// the list with a note, never on a guess: the two documents say different things, and
+  /// showing the wrong one is worse than showing neither.
+  final String? slug;
+
+  final void Function(LegalDocumentKind kind) onOpen;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final LegalDocumentKind? kind = LegalDocumentKind.bySlug(slug);
+    if (kind == null) {
+      return LegalScreen(
+        documents: legalDocuments,
+        notice: context.l10n.legalDocumentUnknown,
+        onOpen: (LegalDocument document) => onOpen(document.kind),
+        onBack: onBack,
+      );
+    }
+    return LegalDocumentScreen(
+      document: legalDocuments.firstWhere(
+        (LegalDocument document) => document.kind == kind,
+      ),
+      onBack: onBack,
+    );
+  }
+}
 
 /// Notification preferences, wired (FR-SET-03; NOT-1 owns the rules).
 class NotificationPreferencesRoute extends ConsumerWidget {

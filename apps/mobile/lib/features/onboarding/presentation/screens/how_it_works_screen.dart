@@ -34,17 +34,37 @@ import 'package:mobile/shared/widgets/widgets.dart';
 class HowItWorksScreen extends StatelessWidget {
   const HowItWorksScreen({
     super.key,
-    required this.onContinue,
     required this.onBack,
+    this.onContinue,
     this.onSignIn,
-  });
+    this.isRefresher = false,
+  }) : assert(
+         isRefresher || onContinue != null,
+         'ONB-2 is a step in a flow and must offer the way forward.',
+       );
 
-  final VoidCallback onContinue;
+  /// The way on through onboarding. Null in [isRefresher] mode, where there is no flow to
+  /// continue — the reader already has an account.
+  final VoidCallback? onContinue;
+
   final VoidCallback onBack;
 
   /// The help row's destination — SUP-1's help centre, as everywhere else.
 
   final VoidCallback? onSignIn;
+
+  /// Opened from Help as "How NotarioPH works" (SUP-1, FR-SUP-05).
+  ///
+  /// **The same screen, a different context.** SUP-1's row shows ONB-2's approved copy
+  /// rather than a second version of it — but the reader signed in months ago, so the
+  /// onboarding call to action is not drawn, and the view is counted against the help flow
+  /// instead of reporting an onboarding step 2 from somebody who finished long ago.
+  ///
+  /// It is also why Help renders this screen where it stands instead of navigating to
+  /// `/onboarding/how-it-works`: that path is an Annex A screen, and `RouteRules` sends a
+  /// signed-in user who lands on one straight to Home — so the row appeared to bounce back
+  /// to the home screen (reported from a device).
+  final bool isRefresher;
 
   @override
   Widget build(BuildContext context) {
@@ -52,10 +72,10 @@ class HowItWorksScreen extends StatelessWidget {
     final AppL10n l10n = context.l10n;
 
     return QAnalyticsStep(
-      flow: 'onboarding',
+      flow: isRefresher ? 'help' : 'onboarding',
       step: 'how_it_works',
-      index: 2,
-      count: 10,
+      index: isRefresher ? 1 : 2,
+      count: isRefresher ? 1 : 10,
       child: Scaffold(
         // **The campaign band is pinned below the scroll view, not inside it.** At the end
         // of a scrolling column it only covers FND-4's pill once the user has scrolled to
@@ -125,14 +145,18 @@ class HowItWorksScreen extends StatelessWidget {
                           const SizedBox(height: AppSpacing.xl),
                           _Steps(key: const Key('how-it-works-last-content')),
                           const SizedBox(height: AppSpacing.xl),
-                          QButton.primary(
-                            key: const Key('how-it-works-primary'),
-                            label: l10n.onbHowItWorksContinue,
-                            onPressed: onContinue,
-                            icon: Icons.arrow_forward,
-                            iconAlignment: IconAlignment.end,
-                            analyticsAction: 'continue_from_how_it_works',
-                          ),
+                          // Drawn only where there is a flow to continue. From Help the
+                          // reader has an account already, and "Continue" would walk them
+                          // into onboarding's intent chooser.
+                          if (onContinue case final VoidCallback continueOn)
+                            QButton.primary(
+                              key: const Key('how-it-works-primary'),
+                              label: l10n.onbHowItWorksContinue,
+                              onPressed: continueOn,
+                              icon: Icons.arrow_forward,
+                              iconAlignment: IconAlignment.end,
+                              analyticsAction: 'continue_from_how_it_works',
+                            ),
                           if (onSignIn != null) ...<Widget>[
                             const SizedBox(height: AppSpacing.xs),
                             // The big Sign in button lives on Welcome alone (`NPH-OB-1`

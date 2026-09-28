@@ -14,11 +14,16 @@ import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/help/data/published_faq_content.dart';
 import 'package:mobile/features/help/data/support_tickets.dart';
+import 'package:mobile/features/help/domain/published_faq.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
 import 'package:mobile/features/help/domain/help_entry.dart';
 import 'package:mobile/features/help/presentation/screens/help_screen.dart';
 import 'package:mobile/features/help/presentation/screens/help_topic_screen.dart';
+import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
+import 'package:mobile/features/help/presentation/screens/published_faq_answer_screen.dart';
+import 'package:mobile/features/help/presentation/screens/published_faq_screen.dart';
 import 'package:mobile/features/help/presentation/screens/support_ticket_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/navigation/app_router.dart';
@@ -58,10 +63,9 @@ Future<List<SupportPeer>> supportPeers(Ref ref) async {
 /// opener and the dialler all come from `SupportScope`'s providers, so the number shown
 /// here and the number the support sheet dials cannot diverge.
 class HelpRoute extends ConsumerStatefulWidget {
-  const HelpRoute({super.key, required this.onRefresher, this.fromPath});
+  const HelpRoute({super.key, this.fromPath});
 
   /// FR-SUP-05's How-it-works refresher — ONB-2's screen, not a second copy of it.
-  final VoidCallback onRefresher;
 
   /// The screen the user came from, for FR-SUP-04's contextual entry.
   final String? fromPath;
@@ -72,6 +76,24 @@ class HelpRoute extends ConsumerStatefulWidget {
 
 class _HelpRouteState extends ConsumerState<HelpRoute> {
   ({String title, String body})? _open;
+
+  /// FR-SUP-05 — the website's questions: whether the list is open, and which answer.
+  ///
+  /// Two fields rather than one stack, because closing an answer returns to the list and
+  /// closing the list returns to Help — the same two steps the website's modal has. Held in
+  /// state like every other Help surface rather than pushed as routes: Help is a tab, and
+  /// `_open` established that its sub-surfaces live inside it.
+  bool _browsingFaqs = false;
+  PublishedFaq? _publishedFaq;
+
+  /// FR-SUP-05 — "How NotarioPH works", shown where it stands.
+  ///
+  /// **Not a jump to `/onboarding/how-it-works`** (reported from a device: "it just
+  /// redirects me back on the home screen"). That path is an Annex A screen, and rule 2 of
+  /// `RouteRules` sends a signed-in user who lands on one to Home — so the row navigated
+  /// and the redirect bounced it straight back, which reads as the button doing nothing.
+  /// Help already shows its topics, answers and tickets in place; the refresher is one more.
+  bool _refresher = false;
 
   /// WIR-4 — the message-a-person path, alongside chat and the hotline.
   SupportTicketDraft? _ticket;
@@ -207,6 +229,40 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
     final bool isChatAvailable =
         ref.watch(supportPeersProvider).value?.isNotEmpty ?? false;
 
+    if (_refresher) {
+      return HowItWorksScreen(
+        isRefresher: true,
+        onBack: () => setState(() => _refresher = false),
+      );
+    }
+
+    // The published answer sits above its list, which sits above Help: back steps down one
+    // at a time rather than dropping the reader out of the FAQ entirely.
+    final PublishedFaq? published = _publishedFaq;
+    if (published != null) {
+      return PublishedFaqAnswerScreen(
+        entry: published,
+        isOffline: isOffline,
+        onChat: isChatAvailable ? chat : null,
+        onCall: contact.isConfigured ? dial : null,
+        relatedQuestion: (String id) => _publishedFaqById(id)?.question,
+        onOpenRelated: (String id) {
+          final PublishedFaq? related = _publishedFaqById(id);
+          if (related != null) setState(() => _publishedFaq = related);
+        },
+        onBack: () => setState(() => _publishedFaq = null),
+      );
+    }
+
+    if (_browsingFaqs) {
+      return PublishedFaqScreen(
+        categories: publishedFaqCategories,
+        entries: publishedFaqs,
+        onOpen: (PublishedFaq entry) => setState(() => _publishedFaq = entry),
+        onBack: () => setState(() => _browsingFaqs = false),
+      );
+    }
+
     final ({String title, String body})? open = _open;
     if (open != null) {
       return HelpTopicScreen(
@@ -229,7 +285,7 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       isChatAvailable: isChatAvailable,
       onChat: chat,
       onCall: dial,
-      onRefresher: widget.onRefresher,
+      onRefresher: () => setState(() => _refresher = true),
       contextualEntry: widget.fromPath == null
           ? null
           : HelpCatalogue.forPath(l10n, widget.fromPath!),
@@ -237,6 +293,7 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
           setState(() => _open = (title: entry.title, body: entry.body)),
       onOpenFaq: (FaqItem item) =>
           setState(() => _open = (title: item.question, body: item.answer)),
+      onBrowseQuestions: () => setState(() => _browsingFaqs = true),
       onLeaveMessage: () {
         // **Their own name and address, not a second chance to mistype them** (`WN-268`).
         // The queue identifies a sender by these two fields, and the form asked a
@@ -260,6 +317,18 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
         );
       },
     );
+  }
+
+  /// The published answer with this id, or null where the FAQ no longer has one.
+  ///
+  /// Null rather than a throw: a reference is only as current as the copy it was generated
+  /// from, and a question removed from the website should quietly stop being offered rather
+  /// than take the screen down.
+  PublishedFaq? _publishedFaqById(String id) {
+    for (final PublishedFaq entry in publishedFaqs) {
+      if (entry.id == id) return entry;
+    }
+    return null;
   }
 
   /// Shows a conversation, and marks it read.

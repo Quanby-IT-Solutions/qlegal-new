@@ -23,6 +23,7 @@ List<TabletPublicScreenCase> wn242ExtractedPublicScreenCases() =>
           onChat: _noop,
           onCall: _noop,
           onOpenFaq: _ignoreFaq,
+          onBrowseQuestions: _noop,
           onRefresher: _noop,
           onOpenTopic: _ignoreHelpEntry,
           onLeaveMessage: _noop,

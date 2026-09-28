@@ -380,6 +380,22 @@ class RouteRegistry {
       helpTopic: 'privacy',
       isFullScreen: true,
     ),
+    // FR-SET-05 — the legal documents. A session, like the rest of Settings: the agreement
+    // a browse-only user is already bound by is not something to verify their identity for.
+    AppRoute(
+      name: 'settingsLegal',
+      path: AppRoutes.settingsLegal,
+      gate: RouteGate.session,
+      helpTopic: 'settings',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'settingsLegalDocument',
+      path: AppRoutes.settingsLegalDocument,
+      gate: RouteGate.session,
+      helpTopic: 'settings',
+      isFullScreen: true,
+    ),
 
     // DEL-1 — the delivery surface. Full-screen: completion is the end of a flow, and a
     // bottom bar under "You're all set!" invites the user to walk away from the document

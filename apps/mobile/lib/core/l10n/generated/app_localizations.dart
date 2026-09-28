@@ -6192,17 +6192,65 @@ abstract class AppL10n {
   /// **'Terms and Privacy Notice'**
   String get setLegal;
 
+  /// SET-1 / FR-SET-05 — says what the row leads to, now that it leads somewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'The documents you agreed to'**
+  String get setLegalSubtitle;
+
+  /// SET-1 / FR-SET-05 — the app shows the Client's approved wording unchanged, not a mobile summary. Says so, because a shortened policy is a different policy.
+  ///
+  /// In en, this message translates to:
+  /// **'The same documents published on the website, word for word.'**
+  String get legalIndexNote;
+
+  /// SET-1 / FR-SET-05 / SEC-08 — which version of the document this is. Consent is recorded against the wording shown, so the date is on the screen rather than behind it.
+  ///
+  /// In en, this message translates to:
+  /// **'Effective {date}'**
+  String legalEffective(String date);
+
+  /// SET-1 / FR-SET-05 — the introduction runs to several paragraphs before the first part; the rest is one tap away rather than in the way.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the full introduction'**
+  String get legalIntroMore;
+
+  /// SET-1 — the same control, once it is open. A disclosure that cannot be closed traps the reader below it.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide the full introduction'**
+  String get legalIntroLess;
+
+  /// SET-1 / FR-SET-05 — heads the collapsed parts, which are a table of contents until one is opened.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s in this document'**
+  String get legalSectionsHeading;
+
+  /// SET-1 / SF-30 — a screen reader announces what happens on tap; a collapsed heading alone does not say it can be opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to read this part'**
+  String get legalSectionHint;
+
+  /// SET-1 / SF-30 — the same control once the part is open, so the announcement matches what the tap will do.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to close this part'**
+  String get legalSectionHintOpen;
+
+  /// SET-1 — a link naming a document that does not exist. Says so and points at the list, rather than guessing which policy the reader meant.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t find that document. Both are listed here.'**
+  String get legalDocumentUnknown;
+
   /// FR-AU-05 / SEC-05 — the purge reports a partial failure. Says what is true (signed out) and what is not (fully cleared), and why it matters (WN-099).
   ///
   /// In en, this message translates to:
   /// **'You\'re signed out, but some information couldn\'t be removed from this device. Please get in touch if you\'re using a shared phone.'**
   String get setSignOutPartial;
-
-  /// SET-1 — the legal copy is the Client's (out of scope, Sec. 10.1). Says so and names the route that works, rather than showing an empty page or invented terms.
-  ///
-  /// In en, this message translates to:
-  /// **'The final wording is being prepared. Contact us and we\'ll send you a copy.'**
-  String get setLegalUnavailable;
 
   /// SET-1 / FR-SET-05 — the version and build, which support asks for first.
   ///
@@ -6431,6 +6479,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Common questions'**
   String get helpCommonQuestions;
+
+  /// SUP-1 / FR-SUP-05 — opens the questions the QLegal website publishes, and heads that screen. The five above answer what a person getting a document notarised asks; these answer enrolment, fees and policy.
+  ///
+  /// In en, this message translates to:
+  /// **'More questions'**
+  String get helpFaqBrowse;
+
+  /// SUP-1 — says where the answers come from, so a caller knows they are the same ones they read online.
+  ///
+  /// In en, this message translates to:
+  /// **'The full list from the QLegal website'**
+  String get helpFaqBrowseSubtitle;
+
+  /// SUP-1 / DES-32 — the copy is the Client's and is shown unchanged. Says so, because an app that re-words a published answer is giving a second answer.
+  ///
+  /// In en, this message translates to:
+  /// **'The same answers the website publishes, word for word.'**
+  String get helpFaqBrowseIntro;
+
+  /// SUP-1 / FR-SUP-05 — heads a link the published answer makes to another one, which the website renders inline.
+  ///
+  /// In en, this message translates to:
+  /// **'Related answer'**
+  String get helpFaqRelated;
 
   /// SUP-1 / FR-SUP-04 — the contextual-help heading. Names what the help is about, so a user who opened it by accident knows why it is there.
   ///
