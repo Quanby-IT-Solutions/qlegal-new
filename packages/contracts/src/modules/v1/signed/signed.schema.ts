@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import {
 	AppointmentNotarizationTypeEnum,
+	EsnappedInvoiceSummarySchema,
 	MeetingFeeBreakdownSchema,
 } from "../appointments/appointments.schema.js"
 import { PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
@@ -103,7 +104,11 @@ export const CtcPaymentStatusSchema = z.object({
 	status: PaymentIntentStatusEnum.nullable(),
 	qrCode: z.string().nullable(),
 	checkoutUrl: z.string().nullable(),
-	paymentProvider: z.enum(["tlpe", "wallet"]).optional(),
+	paymentProvider: z.enum(["tlpe", "wallet", "esnapped"]).optional(),
+	/** Present when the CTC fee is billed through an e-Snapped e-invoice. */
+	einvoice: EsnappedInvoiceSummarySchema.nullable().optional(),
+	/** True when CTC fees are paid through e-Snapped e-invoices (wallet payment disabled). */
+	einvoiceEnabled: z.boolean().optional(),
 	tlpeTestMode: z.boolean().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
 	...PaymentSettlementFieldsSchema.shape,
