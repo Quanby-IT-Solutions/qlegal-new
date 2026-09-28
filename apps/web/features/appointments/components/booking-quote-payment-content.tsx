@@ -60,8 +60,9 @@ export function BookingQuotePaymentContent({
 	const paymentStatusQ = useBookingQuotePaymentStatusQuery(appointment.id, {
 		enabled: enabled && showWalletFlow && !appointmentConfirmed,
 	})
-	const quotePaid =
-		(paymentStatusQ.data as BookingQuotePaymentStatus | undefined)?.paid ?? appointmentConfirmed
+	const paymentStatus = paymentStatusQ.data as BookingQuotePaymentStatus | undefined
+	const quotePaid = paymentStatus?.paid ?? appointmentConfirmed
+	const einvoiceMode = Boolean(paymentStatus?.einvoiceEnabled || paymentStatus?.einvoice)
 
 	React.useEffect(() => {
 		if (!enabled) {
@@ -119,7 +120,7 @@ export function BookingQuotePaymentContent({
 						<div className="flex items-center gap-2 rounded-lg border p-3">
 							<RadioGroupItem value="wallet" id={`${idPrefix}-wallet`} />
 							<Label htmlFor={`${idPrefix}-wallet`} className="cursor-pointer font-normal">
-								Pay with wallet
+								{einvoiceMode ? "Pay online through the e-invoice" : "Pay with wallet"}
 							</Label>
 						</div>
 						<div className="flex items-center gap-2 rounded-lg border p-3">
@@ -142,8 +143,9 @@ export function BookingQuotePaymentContent({
 			) : (
 				<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
 					<p className="text-muted-foreground text-xs">
-						You will pay your notary in cash at the in-person session. No wallet payment is required
-						now.
+						You will pay your notary in cash at the in-person session. No{" "}
+						{einvoiceMode ? "online" : "wallet"} payment is required now
+						{einvoiceMode ? " — you do not need to pay the emailed e-invoice" : ""}.
 					</p>
 					{typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0 ? (
 						<p className="font-semibold">
@@ -175,7 +177,9 @@ export function BookingQuotePaymentContent({
 					</Button>
 				) : showWalletFlow ? (
 					<p className="text-muted-foreground self-center text-xs">
-						Pay from your wallet above to confirm
+						{einvoiceMode
+							? "Pay the e-invoice sent to your email to confirm"
+							: "Pay from your wallet above to confirm"}
 					</p>
 				) : null}
 			</div>
