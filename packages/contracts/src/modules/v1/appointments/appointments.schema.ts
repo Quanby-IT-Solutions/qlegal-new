@@ -219,6 +219,8 @@ export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	 * IEN appointments are resumed from the dedicated In-Person Session tab.
 	 */
 	excludeInPersonQuicksign: BooleanQueryParamSchema.optional(),
+	/** List appointments where the caller is the principal, even when the caller is an ENP. */
+	asPrincipal: BooleanQueryParamSchema.optional(),
 })
 
 /** Per-status totals for inbox tabs (independent of the current page filter). */
