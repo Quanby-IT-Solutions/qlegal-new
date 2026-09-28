@@ -66,7 +66,9 @@ export function InviteGuestForm({
 				sendEmail,
 			})) as { joinMeetingUrl: string; inviteKind?: "meeting" | "signing" }
 			setLastJoinUrl(result.joinMeetingUrl)
-			setLastInviteKind(result.inviteKind ?? (appearanceMode === "in_person" ? "signing" : "meeting"))
+			setLastInviteKind(
+				result.inviteKind ?? (appearanceMode === "in_person" ? "signing" : "meeting")
+			)
 			onInvited?.(intendedRole)
 			if (sendEmail) {
 				toast.success(

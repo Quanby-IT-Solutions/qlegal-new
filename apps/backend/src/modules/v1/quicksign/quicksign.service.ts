@@ -3240,7 +3240,9 @@ export class QuicksignService {
 				.from(appointments)
 				.where(eq(appointments.id, appointmentId))
 				.limit(1)
-			if (!(await this.isIenSequentialInviteAppointment(apt, appointmentId, row.documentFileObjectId))) {
+			if (
+				!(await this.isIenSequentialInviteAppointment(apt, appointmentId, row.documentFileObjectId))
+			) {
 				return
 			}
 
@@ -3296,7 +3298,9 @@ export class QuicksignService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!(await this.isIenSequentialInviteAppointment(apt, appointmentId, row.documentFileObjectId))) {
+		if (
+			!(await this.isIenSequentialInviteAppointment(apt, appointmentId, row.documentFileObjectId))
+		) {
 			return
 		}
 

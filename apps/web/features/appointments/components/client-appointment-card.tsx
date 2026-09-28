@@ -66,9 +66,7 @@ export function ClientAppointmentCard({
 	const canOpenMeetingLobby = canAccessMeetingLobby(a, { viewerUserId: a.clientId })
 	const clientUsesIenSigning = viewerIsHybridIenBookingClient(a, a.clientId)
 	const showIenSigning =
-		clientUsesIenSigning &&
-		kycVerified &&
-		(a.status === "confirmed" || a.status === "in_session")
+		clientUsesIenSigning && kycVerified && (a.status === "confirmed" || a.status === "in_session")
 	const showJoinSlot = canOpenMeetingLobby && (meetingStarted || meetingConfirmed) && kycVerified
 	const showClientStart = showJoinSlot && meetingConfirmed && startWindowOpen && !meetingStarted
 	const showClientWaitingForWindow =

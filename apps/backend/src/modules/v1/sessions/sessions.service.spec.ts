@@ -70,8 +70,7 @@ jest.mock("@/services/livekit/livekit-egress.service", () => ({
 jest.mock("@repo/contracts", () => ({
 	sessionUsesVideoMeeting: (mode: string) => mode === "remote" || mode === "hybrid",
 	signerUsesIenSigningPath: (sessionMode: string, appearanceMode?: string | null) =>
-		sessionMode === "in_person" ||
-		(sessionMode === "hybrid" && appearanceMode === "in_person"),
+		sessionMode === "in_person" || (sessionMode === "hybrid" && appearanceMode === "in_person"),
 	shouldAutoStartRenRoomRecording: jest.fn(
 		(input: {
 			kind?: string | null

@@ -400,12 +400,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 							: currentUserId && signerRoles[currentUserId] === "witness"
 								? "witness"
 								: "principal"
-						const ownAppearance = currentUserId
-							? signerAppearances[currentUserId]
-							: undefined
+						const ownAppearance = currentUserId ? signerAppearances[currentUserId] : undefined
 						const useIenSign =
-							isInPersonQuickSign ||
-							(sessionMode === "hybrid" && ownAppearance === "in_person")
+							isInPersonQuickSign || (sessionMode === "hybrid" && ownAppearance === "in_person")
 						if (useIenSign) {
 							router.push(
 								`/appointments/${meetingId}/ien-sign?documentFileId=${encodeURIComponent(documentId)}&role=${role}` as Route

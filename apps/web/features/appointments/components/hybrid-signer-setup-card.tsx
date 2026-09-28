@@ -102,7 +102,7 @@ export function HybridSignerSetupCard({
 	return (
 		<div className="space-y-3 sm:col-span-2">
 			<div className="space-y-1">
-				<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 					Signer setup
 				</p>
 				<p className="text-muted-foreground text-xs leading-relaxed">
