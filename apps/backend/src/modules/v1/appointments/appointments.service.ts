@@ -1107,9 +1107,10 @@ export class AppointmentsService {
 		)!
 	}
 
-	private appointmentsScopeWhere(ctx: QlegalSessionContext) {
-		const roleScope =
-			ctx.role === "enp"
+	private appointmentsScopeWhere(ctx: QlegalSessionContext, asPrincipal = false) {
+		const roleScope = asPrincipal
+			? eq(appointments.clientUserId, ctx.userId)
+			: ctx.role === "enp"
 				? eq(appointments.enpUserId, ctx.userId)
 				: ctx.role === "client"
 					? eq(appointments.clientUserId, ctx.userId)
@@ -1146,7 +1147,7 @@ export class AppointmentsService {
 	}
 
 	private appointmentsListWhere(ctx: QlegalSessionContext, input: ListAppointmentsInput) {
-		const scopeWhere = this.appointmentsScopeWhere(ctx)
+		const scopeWhere = this.appointmentsScopeWhere(ctx, input.asPrincipal === true)
 		const visibilityWhere = and(
 			scopeWhere,
 			this.excludeDocumentReviewStagingAppointments(),
@@ -1216,7 +1217,11 @@ export class AppointmentsService {
 				.limit(limit)
 				.offset(offset),
 			db.select({ total: count() }).from(appointments).where(listWhere),
-			this.countAppointmentsByStatus(this.appointmentsScopeWhere(ctx), ctx, input),
+			this.countAppointmentsByStatus(
+				this.appointmentsScopeWhere(ctx, input.asPrincipal === true),
+				ctx,
+				input
+			),
 		])
 
 		const total = Number(totalRow[0]?.total ?? 0)

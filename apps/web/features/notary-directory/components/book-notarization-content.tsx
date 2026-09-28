@@ -37,7 +37,7 @@ export function BookNotarizationContent() {
 	const showGuides = !isEnp
 
 	const pendingPrincipalQ = usePendingPrincipalIenQuicksignQuery({
-		enabled: !profileQ.isLoading && !isEnp,
+		enabled: !profileQ.isLoading,
 	})
 	const pendingPrincipalCount =
 		(pendingPrincipalQ.data as ListPendingPrincipalIenQuicksignResponse | undefined)?.items
@@ -84,7 +84,7 @@ export function BookNotarizationContent() {
 				</div>
 
 				<TabsContent value="uploads" className="mt-0">
-					<DocumentReviewsContent showBookNotarizationActions />
+					<DocumentReviewsContent showBookNotarizationActions asPrincipal />
 				</TabsContent>
 
 				<TabsContent value="find-notary" className="mt-0">
@@ -92,7 +92,7 @@ export function BookNotarizationContent() {
 				</TabsContent>
 
 				<TabsContent value="appointments" className="mt-0">
-					<AppointmentsContent />
+					<AppointmentsContent asPrincipal />
 				</TabsContent>
 
 				<TabsContent value="ien-signing" className="mt-0">

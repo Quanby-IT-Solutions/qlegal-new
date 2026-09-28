@@ -204,12 +204,12 @@ export function IenPresenceGate({
 		: forNotarialBook
 			? "Confirm today's liveness and your location near the ENP. Then check the attestation and sign the notarial book."
 			: role === "enp"
-			? showAttestation
-				? "Acknowledge the notarial certification, then confirm today's liveness and location before signing as notary (ENP)."
-				: "Confirm today's liveness and location before signing as notary (ENP)."
-			: showAttestation
-				? "Acknowledge the statement, then confirm today's liveness and location before opening the document."
-				: "Confirm today's liveness and location before opening the document."
+				? showAttestation
+					? "Acknowledge the notarial certification, then confirm today's liveness and location before signing as notary (ENP)."
+					: "Confirm today's liveness and location before signing as notary (ENP)."
+				: showAttestation
+					? "Acknowledge the statement, then confirm today's liveness and location before opening the document."
+					: "Confirm today's liveness and location before opening the document."
 
 	return (
 		<div className="mx-auto w-full max-w-2xl px-3 py-5 sm:px-4">
@@ -219,10 +219,10 @@ export function IenPresenceGate({
 						{manual
 							? "Attest & verify before notarization"
 							: forNotarialBook
-							? "Verify before signing the notarial book"
-							: showAttestation
-								? "Acknowledge & verify before signing"
-								: "Verify before signing"}
+								? "Verify before signing the notarial book"
+								: showAttestation
+									? "Acknowledge & verify before signing"
+									: "Verify before signing"}
 					</h1>
 					<p className="text-muted-foreground text-sm leading-snug">
 						{roleHint}
