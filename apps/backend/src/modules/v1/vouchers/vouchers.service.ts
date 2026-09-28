@@ -8,12 +8,10 @@ import {
 } from "@nestjs/common"
 import { timingSafeEqual } from "node:crypto"
 
-import type {
-	BillerooVoucherGenerateWebhook,
-	BillerooVoucherRedeemWebhook,
-} from "@repo/contracts"
+import type { BillerooVoucherGenerateWebhook, BillerooVoucherRedeemWebhook } from "@repo/contracts"
 
 import { env } from "@/config/env.config"
+import { QuoteEinvoiceSyncService } from "@/modules/v1/quote-einvoice/quote-einvoice-sync.service"
 import { SubOrgTokensService } from "@/modules/v1/sub-org-tokens/sub-org-tokens.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
@@ -34,7 +32,8 @@ export class VouchersService implements OnModuleInit {
 		@Inject(forwardRef(() => TokensService))
 		private readonly tokens: TokensService,
 		@Inject(forwardRef(() => SubOrgTokensService))
-		private readonly subOrgTokens: SubOrgTokensService
+		private readonly subOrgTokens: SubOrgTokensService,
+		private readonly quoteEinvoiceSync: QuoteEinvoiceSyncService
 	) {}
 
 	onModuleInit(): void {
@@ -92,12 +91,27 @@ export class VouchersService implements OnModuleInit {
 	}
 
 	/**
-	 * Stub: acknowledge redeem notification. Mark voucher redeemed when redeem product lands.
+	 * Redeem notification = AltPayNet approved a client payment into the ENP's Billeroo account
+	 * (e-Snapped quote e-invoice, AltPayNet "Case 2"). Always acknowledged; failures are logged
+	 * and the e-Snapped status cron remains the backup.
 	 */
 	async handleRedeemWebhook(payload: BillerooVoucherRedeemWebhook): Promise<{ ok: true }> {
 		this.log.log(
 			`Billeroo redeem webhook: company=${payload.companyCode} trx=${payload.transactionReference} voucher=${payload.voucherReference ?? "n/a"} status=${payload.statusCode}`
 		)
+		try {
+			const result = await this.quoteEinvoiceSync.handleRedeemWebhook(payload)
+			if (result.matched) {
+				this.log.log(
+					`Billeroo redeem webhook trx=${payload.transactionReference} intent=${result.intentId} outcome=${result.outcome}`
+				)
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(
+				`Billeroo redeem webhook processing failed trx=${payload.transactionReference}: ${msg}`
+			)
+		}
 		return { ok: true }
 	}
 }
