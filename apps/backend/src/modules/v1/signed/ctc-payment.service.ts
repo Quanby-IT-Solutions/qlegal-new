@@ -30,6 +30,11 @@ import {
 	settlementFieldsForApi,
 } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
+import {
+	esnappedIntentMetadata,
+	esnappedInvoiceSummary,
+	QuoteEinvoiceService,
+} from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 @Injectable()
@@ -39,8 +44,18 @@ export class CtcPaymentService {
 	constructor(
 		private readonly tlpe: TlpeService,
 		private readonly events: EventsService,
-		private readonly wallet: WalletService
+		private readonly wallet: WalletService,
+		private readonly quoteEinvoice: QuoteEinvoiceService
 	) {}
+
+	private assertQuotePaymentNotEinvoiced(): void {
+		if (this.quoteEinvoice.isEnabled()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Certified true copy fees are paid through the e-invoice emailed to you. Check your email or refresh the payment status.",
+			})
+		}
+	}
 
 	private resolveCtcFees(baseFeePhp: number, paymentBrandLabel?: string | null) {
 		const fee = Math.max(1, Math.floor(baseFeePhp))
@@ -85,7 +100,7 @@ export class CtcPaymentService {
 			quotedFeePhp?: number | null
 			quotePending?: boolean
 			walletBalancePhp?: number | null
-			paymentProvider?: "tlpe" | "wallet" | null
+			paymentProvider?: "tlpe" | "wallet" | "esnapped" | null
 		}
 	): CtcPaymentStatus {
 		const meta = intent ? this.paymentMetadata(intent) : null
@@ -93,23 +108,30 @@ export class CtcPaymentService {
 		const quotePending = Boolean(opts?.quotePending)
 		const quotedFeePhp = opts?.quotedFeePhp ?? null
 		const baseFee = quotedFeePhp ?? Math.max(1, Math.floor(env.CTC_FEE_PHP))
+		const esnappedPricing =
+			intent?.provider === "esnapped" || (!intent && this.quoteEinvoice.isEnabled())
+		const esnappedBreakdown =
+			intent?.provider === "esnapped" ? esnappedIntentMetadata(intent).feeBreakdown : undefined
 		const useWalletPricing =
-			opts?.paymentProvider === "wallet" ||
-			intent?.provider === "wallet" ||
-			(!intent && !opts?.previewBrandLabel)
-		const { breakdown } = useWalletPricing
-			? {
-					breakdown: {
-						notarialFeePhp: baseFee,
-						qreditsConsumed: 0,
-						qreditsFeePhp: 0,
-						convenienceFeePhp: 0,
-						processingFeePhp: 0,
-						vatPhp: 0,
-						totalPhp: baseFee,
-					},
-				}
-			: this.resolveCtcFees(baseFee, paymentBrandLabel)
+			!esnappedPricing &&
+			(opts?.paymentProvider === "wallet" ||
+				intent?.provider === "wallet" ||
+				(!intent && !opts?.previewBrandLabel))
+		const { breakdown } = esnappedBreakdown
+			? { breakdown: esnappedBreakdown }
+			: useWalletPricing
+				? {
+						breakdown: {
+							notarialFeePhp: baseFee,
+							qreditsConsumed: 0,
+							qreditsFeePhp: 0,
+							convenienceFeePhp: 0,
+							processingFeePhp: 0,
+							vatPhp: 0,
+							totalPhp: baseFee,
+						},
+					}
+				: this.resolveCtcFees(baseFee, paymentBrandLabel)
 		const paid = intent?.status === "succeeded"
 		const emptyBreakdown = {
 			notarialFeePhp: 0,
@@ -121,7 +143,11 @@ export class CtcPaymentService {
 			totalPhp: 0,
 		}
 		const providerFromIntent =
-			intent?.provider === "wallet" || intent?.provider === "tlpe" ? intent.provider : null
+			intent?.provider === "wallet" ||
+			intent?.provider === "tlpe" ||
+			intent?.provider === "esnapped"
+				? intent.provider
+				: null
 		return {
 			requestId,
 			required: true,
@@ -137,6 +163,8 @@ export class CtcPaymentService {
 			qrCode: meta?.qrCode ?? null,
 			checkoutUrl: meta?.checkoutUrl ?? null,
 			paymentProvider: opts?.paymentProvider ?? providerFromIntent ?? undefined,
+			einvoice: esnappedInvoiceSummary(intent),
+			einvoiceEnabled: this.quoteEinvoice.isEnabled() || undefined,
 			tlpeTestMode: tlpeDevTestSimulateEnabled(),
 			selectedPaymentBrand: meta?.paymentBrandLabel ?? null,
 			...settlementFieldsForApi(intent),
@@ -277,8 +305,61 @@ export class CtcPaymentService {
 		return this.markSucceeded(intent, clientUserId, enpUserId, remote.transactionId)
 	}
 
+	private async trySyncFromEsnapped(
+		intent: typeof paymentIntents.$inferSelect,
+		clientUserId: string,
+		enpUserId: string
+	): Promise<typeof paymentIntents.$inferSelect | null> {
+		const polled = await this.quoteEinvoice.pollIntent(intent)
+		if (!polled) return null
+		if (!polled.paid) return polled.intent
+		return this.markSucceeded(polled.intent, clientUserId, enpUserId)
+	}
+
+	private trySyncActiveIntent(
+		intent: typeof paymentIntents.$inferSelect,
+		clientUserId: string,
+		enpUserId: string
+	): Promise<typeof paymentIntents.$inferSelect | null> {
+		if (intent.provider === "esnapped")
+			return this.trySyncFromEsnapped(intent, clientUserId, enpUserId)
+		if (intent.provider === "tlpe") return this.trySyncFromTlpe(intent, clientUserId, enpUserId)
+		return Promise.resolve(null)
+	}
+
+	/**
+	 * Success path for a paid e-Snapped CTC invoice (Billeroo redeem webhook or status poll).
+	 * Idempotent; returns null when the intent is not an open esnapped CTC intent.
+	 */
+	async confirmEsnappedPayment(
+		intentId: string
+	): Promise<typeof paymentIntents.$inferSelect | null> {
+		const [intent] = await db
+			.select()
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, intentId))
+			.limit(1)
+		if (!intent || intent.provider !== "esnapped" || intent.purpose !== "ctc_request") return null
+		if (
+			intent.status !== "pending" &&
+			intent.status !== "processing" &&
+			intent.status !== "succeeded"
+		) {
+			return null
+		}
+		if (!intent.enbAccessRequestId) return null
+		const [request] = await db
+			.select({ enpUserId: enbAccessRequests.enpUserId })
+			.from(enbAccessRequests)
+			.where(eq(enbAccessRequests.id, intent.enbAccessRequestId))
+			.limit(1)
+		if (!request) return null
+		return this.markSucceeded(intent, intent.userId, request.enpUserId)
+	}
+
 	async syncPendingOnlinePaymentsForClient(clientUserId: string): Promise<void> {
-		if (!this.tlpe.isConfigured()) return
+		const esnappedOn = this.quoteEinvoice.isEnabled()
+		if (!this.tlpe.isConfigured() && !esnappedOn) return
 
 		const rows = await db
 			.select({
@@ -289,7 +370,7 @@ export class CtcPaymentService {
 			.where(
 				and(
 					eq(enbAccessRequests.requesterUserId, clientUserId),
-					eq(enbAccessRequests.requesterPaymentMethod, "online"),
+					...(esnappedOn ? [] : [eq(enbAccessRequests.requesterPaymentMethod, "online")]),
 					eq(enbAccessRequests.outcome, "pending"),
 					eq(enbAccessRequests.certifiedTrueCopy, true)
 				)
@@ -300,7 +381,7 @@ export class CtcPaymentService {
 			if (succeeded) continue
 			const active = await this.findActiveIntent(row.id)
 			if (!active) continue
-			await this.trySyncFromTlpe(active, clientUserId, row.enpUserId)
+			await this.trySyncActiveIntent(active, clientUserId, row.enpUserId)
 		}
 	}
 
@@ -324,9 +405,26 @@ export class CtcPaymentService {
 		const succeeded = await this.findSucceededIntent(requestId)
 		if (succeeded) return this.shapeStatus(requestId, succeeded, withWallet)
 
-		const active = await this.findActiveIntent(requestId)
-		if (active && active.provider === "tlpe") {
-			const synced = await this.trySyncFromTlpe(active, request.requesterUserId!, request.enpUserId)
+		let active = await this.findActiveIntent(requestId)
+		if (
+			!active &&
+			!opts.quotePending &&
+			request.outcome === "pending" &&
+			this.quoteEinvoice.isEnabled()
+		) {
+			active = await this.quoteEinvoice.issueForCtc(requestId).catch(e => {
+				this.log.warn(
+					`e-Snapped CTC e-invoice issue on read failed for ${requestId}: ${e instanceof Error ? e.message : String(e)}`
+				)
+				return null
+			})
+		}
+		if (active && (active.provider === "tlpe" || active.provider === "esnapped")) {
+			const synced = await this.trySyncActiveIntent(
+				active,
+				request.requesterUserId!,
+				request.enpUserId
+			)
 			return this.shapeStatus(requestId, synced ?? active, withWallet)
 		}
 
@@ -338,6 +436,7 @@ export class CtcPaymentService {
 		requestId: string
 	): Promise<PayCtcFromWalletResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		this.assertQuotePaymentNotEinvoiced()
 		const request = await this.loadClientCtcRequest(requestId, ctx.userId)
 		const opts = this.statusOptsForRequest(request)
 
@@ -455,6 +554,7 @@ export class CtcPaymentService {
 			const shaped = this.shapeStatus(requestId, existingPaid, opts)
 			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
 		}
+		this.assertQuotePaymentNotEinvoiced()
 
 		if (!tlpeConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {

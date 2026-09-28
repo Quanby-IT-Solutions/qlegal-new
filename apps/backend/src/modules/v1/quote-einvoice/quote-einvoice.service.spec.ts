@@ -1,0 +1,205 @@
+import { EsnappedApiError } from "@/services/esnapped/esnapped-errors"
+
+import { QuoteEinvoiceService } from "./quote-einvoice.service"
+
+jest.mock("@/config/env.config", () => ({ env: { ESNAPPED_ENABLED: "true" } }))
+jest.mock("@/common/database/database.client", () => ({ db: {} }))
+
+function makeIntent(
+	metadata: Record<string, unknown> = {},
+	overrides: Record<string, unknown> = {}
+) {
+	return {
+		id: "intent-1",
+		provider: "esnapped",
+		purpose: "meeting_session",
+		status: "processing",
+		amount: 1500,
+		externalId: "inv-1",
+		metadata: { esnappedInvoiceId: "inv-1", ...metadata },
+		...overrides,
+	} as never
+}
+
+describe("QuoteEinvoiceService 409 recovery", () => {
+	const conflict = new EsnappedApiError("conflict", 409, "CONFLICT", null)
+	const esnapped = {
+		createInvoice: jest.fn(),
+		findInvoiceByMerchantReference: jest.fn(),
+		sendInvoice: jest.fn(),
+		getInvoiceStatus: jest.fn(),
+	}
+	type Internals = {
+		createOrAdoptInvoice(req: unknown, key: string): Promise<unknown>
+		sendOrConfirmSent(id: string): Promise<string>
+	}
+	let service: Internals
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new QuoteEinvoiceService(esnapped as never, {} as never) as unknown as Internals
+	})
+
+	it("adopts the existing invoice when create returns 409 for our merchantReference", async () => {
+		const existing = { id: "inv-1", referenceNo: "INV-000001" }
+		esnapped.createInvoice.mockRejectedValue(conflict)
+		esnapped.findInvoiceByMerchantReference.mockResolvedValue(existing)
+
+		await expect(
+			service.createOrAdoptInvoice({ merchantReference: "A1B-0123" }, "k")
+		).resolves.toBe(existing)
+		expect(esnapped.findInvoiceByMerchantReference).toHaveBeenCalledWith("A1B-0123")
+	})
+
+	it("rethrows the 409 when no invoice carries our merchantReference", async () => {
+		esnapped.createInvoice.mockRejectedValue(conflict)
+		esnapped.findInvoiceByMerchantReference.mockResolvedValue(null)
+
+		await expect(service.createOrAdoptInvoice({ merchantReference: "A1B-0123" }, "k")).rejects.toBe(
+			conflict
+		)
+	})
+
+	it("does not look up invoices for non-409 create errors", async () => {
+		const serverError = new EsnappedApiError("boom", 500, "INTERNAL_ERROR", null)
+		esnapped.createInvoice.mockRejectedValue(serverError)
+
+		await expect(service.createOrAdoptInvoice({ merchantReference: "A1B-0123" }, "k")).rejects.toBe(
+			serverError
+		)
+		expect(esnapped.findInvoiceByMerchantReference).not.toHaveBeenCalled()
+	})
+
+	it("treats a 409 on send as success when the invoice is already out", async () => {
+		esnapped.sendInvoice.mockRejectedValue(conflict)
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "SENT" })
+
+		await expect(service.sendOrConfirmSent("inv-1")).resolves.toBe("SENT")
+	})
+
+	it("rethrows a 409 on send when the invoice was cancelled", async () => {
+		esnapped.sendInvoice.mockRejectedValue(conflict)
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "CANCELLED" })
+
+		await expect(service.sendOrConfirmSent("inv-1")).rejects.toBe(conflict)
+	})
+})
+
+describe("QuoteEinvoiceService.pollIntent", () => {
+	const esnapped = {
+		isConfigured: jest.fn(() => true),
+		getInvoiceStatus: jest.fn(),
+	}
+	let service: QuoteEinvoiceService
+	let patchIntent: jest.SpyInstance
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new QuoteEinvoiceService(esnapped as never, {} as never)
+		patchIntent = jest.spyOn(service as never, "patchIntent").mockImplementation((async (
+			id: string,
+			patch: { metadata: unknown }
+		) => ({
+			id,
+			metadata: patch.metadata,
+		})) as never)
+	})
+
+	it("returns null for non-e-Snapped intents or when e-Snapped is not configured", async () => {
+		await expect(service.pollIntent(makeIntent({}, { provider: "tlpe" }))).resolves.toBeNull()
+		esnapped.isConfigured.mockReturnValueOnce(false)
+		await expect(service.pollIntent(makeIntent())).resolves.toBeNull()
+		expect(esnapped.getInvoiceStatus).not.toHaveBeenCalled()
+	})
+
+	it("returns null when the invoice has not been created yet", async () => {
+		const intent = makeIntent({ esnappedInvoiceId: undefined }, { externalId: "intent-1" })
+
+		await expect(service.pollIntent(intent)).resolves.toBeNull()
+		expect(esnapped.getInvoiceStatus).not.toHaveBeenCalled()
+	})
+
+	it("stores the remote status and reports PAID as paid", async () => {
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "PAID", paymentDate: "2026-09-05" })
+
+		const result = await service.pollIntent(makeIntent())
+
+		expect(esnapped.getInvoiceStatus).toHaveBeenCalledWith("inv-1")
+		expect(result).toMatchObject({ status: "PAID", paid: true })
+		expect(patchIntent).toHaveBeenCalledWith(
+			"intent-1",
+			expect.objectContaining({
+				metadata: expect.objectContaining({
+					esnappedStatus: "PAID",
+					esnappedPaymentDate: "2026-09-05",
+				}),
+			})
+		)
+	})
+
+	it("reports unpaid statuses as not paid", async () => {
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "SENT" })
+
+		await expect(service.pollIntent(makeIntent())).resolves.toMatchObject({
+			status: "SENT",
+			paid: false,
+		})
+	})
+
+	it("uses the cached status inside the throttle window unless forced", async () => {
+		const intent = makeIntent({ lastPolledAt: new Date().toISOString(), esnappedStatus: "PAID" })
+
+		await expect(service.pollIntent(intent)).resolves.toMatchObject({ status: "PAID", paid: true })
+		expect(esnapped.getInvoiceStatus).not.toHaveBeenCalled()
+
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "PAID" })
+		await service.pollIntent(intent, { force: true })
+		expect(esnapped.getInvoiceStatus).toHaveBeenCalledTimes(1)
+	})
+
+	it("polls again once the throttle window has passed", async () => {
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "SENT" })
+		const intent = makeIntent({ lastPolledAt: new Date(Date.now() - 60_000).toISOString() })
+
+		await service.pollIntent(intent)
+
+		expect(esnapped.getInvoiceStatus).toHaveBeenCalledTimes(1)
+	})
+
+	it("shares one in-flight request between concurrent callers", async () => {
+		let resolve!: (v: unknown) => void
+		esnapped.getInvoiceStatus.mockReturnValue(new Promise(r => (resolve = r)))
+
+		const a = service.pollIntent(makeIntent())
+		const b = service.pollIntent(makeIntent())
+		resolve({ status: "PAID" })
+
+		await expect(Promise.all([a, b])).resolves.toEqual([
+			expect.objectContaining({ paid: true }),
+			expect.objectContaining({ paid: true }),
+		])
+		expect(esnapped.getInvoiceStatus).toHaveBeenCalledTimes(1)
+	})
+
+	it("clears the manual-void flag once a superseded invoice is cancelled on e-Snapped", async () => {
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "CANCELLED" })
+
+		await service.pollIntent(makeIntent({ needsManualVoid: true }, { status: "cancelled" }))
+
+		expect(patchIntent).toHaveBeenCalledWith(
+			"intent-1",
+			expect.objectContaining({
+				metadata: expect.objectContaining({ needsManualVoid: false, esnappedStatus: "CANCELLED" }),
+			})
+		)
+	})
+
+	it("records the poll time and returns null when the status call fails", async () => {
+		esnapped.getInvoiceStatus.mockRejectedValue(new Error("timeout"))
+
+		await expect(service.pollIntent(makeIntent())).resolves.toBeNull()
+		expect(patchIntent).toHaveBeenCalledWith("intent-1", {
+			metadata: { lastPolledAt: expect.any(String) },
+		})
+	})
+})
