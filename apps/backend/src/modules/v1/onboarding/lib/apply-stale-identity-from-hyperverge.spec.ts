@@ -106,4 +106,45 @@ describe("applyStaleIdentityFromHypervergeOutcome", () => {
 		expect(applied).toBe(false)
 		expect(mockDb.update).not.toHaveBeenCalled()
 	})
+
+	it("does not lift a duplicate-identity block on replay", async () => {
+		mockDb.select
+			.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [
+							{
+								userId: "u1",
+								identityStatus: "failed",
+								identityVerifiedAt: null,
+								identityReviewReason: "dedupe_match",
+								governmentIdValidUntil: null,
+								governmentIdExpiryNoticeDismissals: [],
+								governmentIdExpiryNoticeSnoozeUntil: null,
+								retakeCount: 0,
+							},
+						],
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [],
+					}),
+				}),
+			})
+
+		const applied = await applyStaleIdentityFromHypervergeOutcome({
+			userId: "u1",
+			txnId: "txn-1",
+			hyperStatus: "auto_approved",
+			workflowKind: "onboarding",
+			webhookReceivedAt: new Date("2026-08-14T10:00:00.000Z"),
+			sdkCallbackAt: new Date("2026-08-13T21:00:00.000Z"),
+		})
+
+		expect(applied).toBe(false)
+		expect(mockDb.update).not.toHaveBeenCalled()
+	})
 })

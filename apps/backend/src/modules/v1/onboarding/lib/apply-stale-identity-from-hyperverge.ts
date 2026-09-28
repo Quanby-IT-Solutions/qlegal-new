@@ -18,7 +18,7 @@ export async function applyStaleIdentityFromHypervergeOutcome(input: {
 	sdkCallbackAt: Date | null
 	now?: Date
 }): Promise<boolean> {
-	if (input.workflowKind === "liveness") return false
+	if (input.workflowKind === "liveness" || input.workflowKind === "faceauth") return false
 
 	const now = input.now ?? new Date()
 	const [enp] = await db
@@ -33,6 +33,8 @@ export async function applyStaleIdentityFromHypervergeOutcome(input: {
 		.limit(1)
 	const profile = enp ?? client
 	if (!profile) return false
+	// Replays never lift a duplicate block; only a fresh KYC attempt can.
+	if (profile.identityReviewReason === "dedupe_match") return false
 
 	const profileUpdate = resolveHypervergeIdentityProfileUpdate(input.hyperStatus, profile, {
 		workflowKind: input.workflowKind,
