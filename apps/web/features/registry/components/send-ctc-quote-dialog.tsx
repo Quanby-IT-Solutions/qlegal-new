@@ -17,6 +17,7 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { QuoteEinvoiceRequirementNotice } from "@/features/appointments/components/quote-einvoice-requirement-notice"
 import { useSendCtcQuoteMutation } from "@/features/registry/api/registry.hooks"
 
 interface SendCtcQuoteDialogProps {
@@ -69,14 +70,14 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 				<DialogHeader className="text-left">
 					<DialogTitle>Send CTC fee quote</DialogTitle>
 					<DialogDescription>
-						Set the certified true copy fee. The client pays this amount from their QLegal Wallet
-						before you can grant the request.
+						Set the certified true copy fee. The client pays this fee (through the emailed e-invoice
+						or their QLegal Wallet) before you can grant the request.
 					</DialogDescription>
 				</DialogHeader>
 
 				{activeRequest.registryActTitle ? (
 					<p
-						className="bg-muted/40 text-foreground rounded-lg px-3 py-2 text-xs font-medium [overflow-wrap:anywhere] wrap-break-word"
+						className="bg-muted/40 text-foreground wrap-break-word rounded-lg px-3 py-2 text-xs font-medium [overflow-wrap:anywhere]"
 						title={activeRequest.registryActTitle}
 					>
 						{activeRequest.registryActTitle}
@@ -102,6 +103,8 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 						</p>
 					) : null}
 				</div>
+
+				<QuoteEinvoiceRequirementNotice error={quoteMutation.error} />
 
 				<DialogFooter>
 					<Button

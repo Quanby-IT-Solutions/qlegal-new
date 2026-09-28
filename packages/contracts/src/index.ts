@@ -143,6 +143,7 @@ export type {
 	ResolvedBookingInvite,
 	MeetingFeeBreakdown,
 	MeetingPaymentStatus,
+	EsnappedInvoiceSummary,
 	CreateMeetingPaymentResult,
 	TlpePaymentBrand,
 	MeetingPaymentBrands,
