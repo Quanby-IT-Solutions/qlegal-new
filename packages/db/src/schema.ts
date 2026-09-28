@@ -1979,7 +1979,9 @@ export const paymentIntents = createTable(
 			.text("provider")
 			.notNull()
 			.default("stub")
-			.$type<"stub" | "paymongo" | "hitpay" | "tlpe" | "visa_src" | "wallet" | "billeroo">(),
+			.$type<
+				"stub" | "paymongo" | "hitpay" | "tlpe" | "visa_src" | "wallet" | "billeroo" | "esnapped"
+			>(),
 		appointmentId: t
 			.text("appointment_id")
 			.references(() => appointments.id, { onDelete: "set null" }),
@@ -2209,7 +2211,12 @@ export const enpWallets = createTable("enp_wallets", t => ({
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
-export type EnpWalletLedgerEntryType = "no_show_fee" | "cancellation_fee" | "payout"
+export type EnpWalletLedgerEntryType =
+	| "no_show_fee"
+	| "cancellation_fee"
+	| "payout"
+	/** Client refund credited to wallet for a quote the ENP collected via e-Snapped. */
+	| "esnapped_refund_receivable"
 
 /** Append-only ledger for ENP earnings movements. */
 export const enpWalletLedger = createTable(
