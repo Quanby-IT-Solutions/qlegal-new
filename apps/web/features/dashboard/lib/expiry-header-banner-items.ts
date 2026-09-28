@@ -6,13 +6,17 @@ import {
 } from "@/features/dashboard/lib/enp-commission-gate"
 import {
 	identityRenewalProfileRoles,
+	isIdentityBlockedAsDuplicate,
 	isIdentityRenewalPending,
 } from "@/features/kyc/lib/identity-renewal-pending"
-import { identityExpiryRenewalBannerMessage } from "@/features/kyc/lib/identity-reverification-copy"
+import {
+	IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE,
+	identityExpiryRenewalBannerMessage,
+} from "@/features/kyc/lib/identity-reverification-copy"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 export type ExpiryHeaderBannerItem = {
-	id: "government-id" | "commission" | "identity-renewal"
+	id: "government-id" | "commission" | "identity-renewal" | "identity-blocked"
 	message: string
 	linkHref: string
 	linkLabel: string
@@ -65,7 +69,14 @@ export function collectExpiryHeaderBannerItems(
 
 	const items: ExpiryHeaderBannerItem[] = []
 
-	if (identityRenewalProfileRoles(profile) && isIdentityRenewalPending(profile)) {
+	if (identityRenewalProfileRoles(profile) && isIdentityBlockedAsDuplicate(profile)) {
+		items.push({
+			id: "identity-blocked",
+			message: IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE,
+			linkHref: profilePath(profile.role, { focus: "kyc" }),
+			linkLabel: "Identity verification",
+		})
+	} else if (identityRenewalProfileRoles(profile) && isIdentityRenewalPending(profile)) {
 		items.push({
 			id: "identity-renewal",
 			message: identityExpiryRenewalBannerMessage(profile.identityVerificationValidityDays),
