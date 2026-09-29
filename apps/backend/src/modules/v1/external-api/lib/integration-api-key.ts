@@ -2,8 +2,32 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 
 export const INTEGRATION_API_KEY_PREFIX = "qleg_live_"
 export const INTEGRATION_ENPS_READ_SCOPE = "enps:read" as const
+export const INTEGRATION_NOTARIZATION_SCOPE = "notarization" as const
 
-export type IntegrationApiKeyScope = typeof INTEGRATION_ENPS_READ_SCOPE
+export type IntegrationApiKeyScope =
+	| typeof INTEGRATION_ENPS_READ_SCOPE
+	| typeof INTEGRATION_NOTARIZATION_SCOPE
+
+export const PARTNER_USER_TOKEN_PREFIX = "qlu_"
+export const PARTNER_AUTH_CODE_PREFIX = "qlc_"
+export const PARTNER_WEBHOOK_SECRET_PREFIX = "whsec_"
+
+export function generatePartnerUserToken(): string {
+	return `${PARTNER_USER_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`
+}
+
+export function generatePartnerAuthCode(): string {
+	return `${PARTNER_AUTH_CODE_PREFIX}${randomBytes(32).toString("base64url")}`
+}
+
+export function generatePartnerWebhookSecret(): string {
+	return `${PARTNER_WEBHOOK_SECRET_PREFIX}${randomBytes(32).toString("base64url")}`
+}
+
+/** SHA-256 hex; used for API keys, partner user tokens, and authorization codes. */
+export function hashPartnerSecret(plaintext: string): string {
+	return createHash("sha256").update(plaintext, "utf8").digest("hex")
+}
 
 /** Generate a plaintext integration API key (`qleg_live_<base64url>`). */
 export function generateIntegrationApiKeyPlaintext(): string {

@@ -27,10 +27,10 @@ export function identityReverificationBadgeLabel(profile: {
 export const IDENTITY_DUPLICATE_BLOCKED_TITLE = "Identity already registered"
 
 export const IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION =
-	"This identity is already registered to another qLegal account. Each person can verify only one account. You can try again, or contact support if you believe this is a mistake."
+	"This identity is already registered to another QLegal account. Each person can verify only one account. You can try again, or contact support if you believe this is a mistake."
 
 export const IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE =
-	"Identity verification blocked: this identity is already registered to another qLegal account."
+	"Identity verification blocked: this identity is already registered to another QLegal account."
 
 export const IDENTITY_SUPPORT_EMAIL = "support@quanbyit.com"
 

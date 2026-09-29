@@ -35,6 +35,18 @@ export function signerUsesIenSigningPath(
 }
 
 /**
+ * Whether in-person (IEN) signing — attestation, presence gate, `/ien-sign` — applies to this
+ * appointment: pure IEN QuickSign, or any hybrid notarization (booked uploads stay `standard`).
+ */
+export function appointmentSupportsIenSigning(apt: {
+	kind: "standard" | "quicksign" | "commission_hearing"
+	sessionMode: AppointmentSessionMode
+}): boolean {
+	if (apt.sessionMode === "in_person") return apt.kind === "quicksign"
+	return apt.sessionMode === "hybrid" && apt.kind !== "commission_hearing"
+}
+
+/**
  * Persist only for hybrid sessions. Non-hybrid bookings store null.
  * When hybrid and the uploader did not choose, default the booking principal to in-person.
  */

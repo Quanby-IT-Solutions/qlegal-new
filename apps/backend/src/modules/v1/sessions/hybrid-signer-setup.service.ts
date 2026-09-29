@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm"
 
@@ -20,6 +20,7 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
+import { QuicksignService } from "../quicksign/quicksign.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import {
 	buildHybridSetupSlots,
@@ -40,7 +41,11 @@ type AppointmentRow = typeof appointments.$inferSelect
 export class HybridSignerSetupService {
 	private readonly log = new Logger(HybridSignerSetupService.name)
 
-	constructor(private readonly sessions: SessionsService) {}
+	constructor(
+		private readonly sessions: SessionsService,
+		@Inject(forwardRef(() => QuicksignService))
+		private readonly quicksign: QuicksignService
+	) {}
 
 	async getSetup(
 		ctx: QlegalSessionContext | null,
@@ -136,7 +141,29 @@ export class HybridSignerSetupService {
 		}
 
 		await this.syncSignatureRequestAppearance(updatedApt, room.id)
+		await this.deliverClientIenLink(apt, updatedApt)
 		return this.shapeSetup(updatedApt, viewerRole)
+	}
+
+	/** The booking client isn't a guest invite, so their IEN signing link is sent separately. */
+	private async deliverClientIenLink(before: AppointmentRow, after: AppointmentRow): Promise<void> {
+		if (after.clientAppearanceMode !== "in_person") {
+			if (before.hybridClientLinkSentAt) {
+				await db
+					.update(appointments)
+					.set({ hybridClientLinkSentAt: null })
+					.where(eq(appointments.id, after.id))
+			}
+			return
+		}
+		try {
+			await this.quicksign.sendHybridClientIenSigningLink(after.id, {
+				force: before.clientAppearanceMode !== "in_person",
+			})
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error)
+			this.log.warn(`Hybrid client IEN link failed appointment=${after.id}: ${message}`)
+		}
 	}
 
 	private async loadForViewer(

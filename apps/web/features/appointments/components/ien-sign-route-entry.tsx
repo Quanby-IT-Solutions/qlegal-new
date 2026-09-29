@@ -7,6 +7,7 @@ import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
 import {
+	appointmentSupportsIenSigning,
 	defaultSignerAppearance,
 	notarialAttestationTextFor,
 	type Appointment,
@@ -253,9 +254,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return assigned === "in_person" || assigned === "remote" ? assigned : undefined
 	}, [meetingSignersQ.data, userId])
 	const isInPersonQuickSign =
-		apt?.kind === "quicksign" &&
-		(apt.sessionMode === "in_person" ||
-			(apt.sessionMode === "hybrid" && assignedAppearance !== "remote"))
+		Boolean(apt && appointmentSupportsIenSigning(apt)) &&
+		(apt?.sessionMode === "in_person" ||
+			(apt?.sessionMode === "hybrid" && assignedAppearance !== "remote"))
 
 	const presenceStatusQ = usePresenceStatusQuery(appointmentId, {
 		enabled: Boolean(userId && isInPersonQuickSign),

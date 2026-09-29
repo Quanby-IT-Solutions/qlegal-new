@@ -1,5 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm"
 
+import { appointmentSupportsIenSigning } from "@repo/contracts"
 import {
 	appointments,
 	meetingSignatureRequests,
@@ -17,9 +18,7 @@ type IenAppointmentShape = {
 }
 
 function isIenSigningAppointment(apt: Pick<IenAppointmentShape, "kind" | "sessionMode">): boolean {
-	return (
-		apt.kind === "quicksign" && (apt.sessionMode === "in_person" || apt.sessionMode === "hybrid")
-	)
+	return appointmentSupportsIenSigning(apt)
 }
 
 async function isAssignedWitness(appointmentId: string, userId: string): Promise<boolean> {

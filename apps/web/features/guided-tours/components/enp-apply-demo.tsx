@@ -176,7 +176,7 @@ function CertificationCourseScreen() {
 
 					<p className="text-muted-foreground text-sm leading-relaxed">
 						Reminder: scroll to the bottom of the course on QLearn and complete the{" "}
-						<strong>Final Quiz</strong> before syncing — qLegal checks QLearn for a passed result.
+						<strong>Final Quiz</strong> before syncing — QLegal checks QLearn for a passed result.
 					</p>
 
 					<Button
