@@ -61,11 +61,11 @@ function identityDescription(profile: UserProfile): string {
 	const isVerified = profile.identityStatus === "verified"
 	if (profile.role === "enp") {
 		return isVerified
-			? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on qLegal."
+			? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on QLegal."
 			: "Complete liveness check and upload a valid government ID to unlock notarization and registry features."
 	}
 	return isVerified
-		? "Your identity is verified. You can book notaries and use secure messaging across qLegal."
+		? "Your identity is verified. You can book notaries and use secure messaging across QLegal."
 		: "Complete liveness check and upload a valid government ID to book sessions and message your notary."
 }
 
