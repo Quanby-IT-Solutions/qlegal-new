@@ -54,12 +54,12 @@ describe("Token wallet workspace isolation wiring", () => {
 		)
 	})
 
-	it("document review token estimate uses active workspace", () => {
+	it("document review token estimate uses the ENP's wallet workspace for the actor", () => {
 		expect(tokensSource).toMatch(
-			/async getDocumentReviewTokenEstimate\([\s\S]*workspaceFromCtx\(ctx\)[\s\S]*loadWalletState\(enpUserId,\s*workspaceSubOrgId\)/
+			/async getDocumentReviewTokenEstimate\([\s\S]*resolveEnpWalletWorkspaceForActor\(ctx,\s*enpUserId\)[\s\S]*loadWalletState\(enpUserId,\s*workspaceSubOrgId\)/
 		)
-		expect(tokensSource).not.toMatch(
-			/async getDocumentReviewTokenEstimate\([\s\S]*resolvePersonalWorkspaceSubOrgId\(enpUserId\)[\s\S]*loadWalletState\(enpUserId/
+		expect(tokensSource).toMatch(
+			/async resolveEnpWalletWorkspaceForActor\([\s\S]*ctx\.userId === enpUserId\) return this\.workspaceFromCtx\(ctx\)[\s\S]*firmSubOrgIdForEnpUser\(enpUserId\)/
 		)
 	})
 

@@ -1476,7 +1476,10 @@ export class DocumentReviewRequestsService {
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
 				: false,
-			workspaceSubOrgId: ctx.activeSubOrgId,
+			workspaceSubOrgId: await this.tokens.resolveEnpWalletWorkspaceForActor(
+				ctx,
+				requireAssignedEnpUserId(row)
+			),
 		})
 
 		const bookedTypes = await db
