@@ -11,8 +11,8 @@ This guide covers two things:
 
 | Item | Example |
 |---|---|
-| API base URL | `https://<qlegal-api-host>/api/v1` |
-| Web URL | `https://<qlegal-web-host>` |
+| API base URL | Staging: `https://stg-qlegal.quanbyit.com/api/v1` · Production: `https://quanbylegal.com/api/v1` |
+| Web URL | Staging: `https://stg-qlegal.quanbyit.com` · Production: `https://quanbylegal.com` |
 | Partner key | `qleg_live_…` (keep it secret, use it only from your server) |
 | Client ID | `abc123` |
 | Webhook secret | `whsec_…` (used to check that a request really came from QLegal) |
@@ -30,13 +30,13 @@ This guide covers two things:
 Add a button in the DMS that opens:
 
 ```text
-https://<qlegal-web-host>/register?partner=<CLIENT_ID>
+https://stg-qlegal.quanbyit.com/register?partner=<CLIENT_ID>
 ```
 
 If the user already has a QLegal account, use:
 
 ```text
-https://<qlegal-web-host>/login?partner=<CLIENT_ID>
+https://stg-qlegal.quanbyit.com/login?partner=<CLIENT_ID>
 ```
 
 ### Step 2: QLegal calls your endpoint
@@ -98,7 +98,7 @@ function isFromQlegal(rawBody, signatureHeader, webhookSecret) {
 The user must finish ID verification (KYC) on QLegal before they can request notarization. Send them to:
 
 ```text
-https://<qlegal-web-host>/profile?focus=kyc
+https://stg-qlegal.quanbyit.com/profile?focus=kyc
 ```
 
 When their status changes, QLegal calls your endpoint again with `"event": "user.identity-updated"` and the same `data.user`. The user is ready when `data.user.identityStatus` is `"verified"`.

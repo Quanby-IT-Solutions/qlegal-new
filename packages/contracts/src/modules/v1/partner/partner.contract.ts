@@ -9,8 +9,14 @@ import {
 	PartnerConnectAuthorizeResultSchema,
 	PartnerConnectListLinksResultSchema,
 	PartnerConnectRevokeLinkInputSchema,
+	PartnerDocumentIdInputSchema,
+	PartnerDocumentSchema,
 	PartnerExchangeCodeInputSchema,
 	PartnerExchangeCodeResultSchema,
+	PartnerHandoffSchema,
+	PartnerHandoffSubmitInputSchema,
+	PartnerHandoffSubmitResultSchema,
+	PartnerHandoffTokenInputSchema,
 	PartnerLinkedUserSchema,
 	PartnerListUsersInputSchema,
 	PartnerListUsersResultSchema,
@@ -89,6 +95,18 @@ export const partnerContract = {
 			spec: spec => ({ ...spec, security: apiKeySecurity }),
 		})
 		.output(PartnerTestWebhookResultSchema),
+
+	/** Upload is `POST /partner/documents` (multipart, plain controller); download is `GET /partner/documents/{id}/notarized-file`. */
+	getDocument: oc
+		.route({
+			method: "GET",
+			path: "/partner/documents/{id}",
+			summary: "Status of a document sent for notarization",
+			tags: ["Partner API"],
+			spec: spec => ({ ...spec, security: apiKeySecurity }),
+		})
+		.input(PartnerDocumentIdInputSchema)
+		.output(PartnerDocumentSchema),
 }
 
 /** Routes used by the QLegal web app `/connect` page and account settings (user session). */
@@ -142,4 +160,24 @@ export const partnerConnectContract = {
 		})
 		.input(PartnerConnectRevokeLinkInputSchema)
 		.output(PartnerOkSchema),
+
+	getHandoff: oc
+		.route({
+			method: "GET",
+			path: "/partner-connect/handoffs/{token}",
+			summary: "Describe a document a partner sent for notarization",
+			tags: ["Partner Connect"],
+		})
+		.input(PartnerHandoffTokenInputSchema)
+		.output(PartnerHandoffSchema),
+
+	submitHandoff: oc
+		.route({
+			method: "POST",
+			path: "/partner-connect/handoffs/{token}/submit",
+			summary: "Copy a partner document into the signed-in user's account as a review request",
+			tags: ["Partner Connect"],
+		})
+		.input(PartnerHandoffSubmitInputSchema)
+		.output(PartnerHandoffSubmitResultSchema),
 }

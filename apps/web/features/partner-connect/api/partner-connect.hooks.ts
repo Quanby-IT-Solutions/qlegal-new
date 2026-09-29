@@ -8,6 +8,9 @@ import type {
 	PartnerConnectAuthorizeInput,
 	PartnerConnectAuthorizeResult,
 	PartnerConnectLink,
+	PartnerDocumentSessionMode,
+	PartnerHandoff,
+	PartnerHandoffSubmitResult,
 } from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
@@ -32,6 +35,22 @@ export function usePartnerConnectApproveMutation() {
 
 export function usePartnerConnectLinksQuery() {
 	return useQuery<{ items: PartnerConnectLink[] }>(api.partnerConnect.listLinks.queryOptions())
+}
+
+export function usePartnerHandoffQuery(token: string) {
+	return useQuery<PartnerHandoff>({
+		...api.partnerConnect.getHandoff.queryOptions({ input: { token } }),
+		retry: false,
+		staleTime: 0,
+	})
+}
+
+export function useSubmitPartnerHandoffMutation() {
+	return useMutation<
+		PartnerHandoffSubmitResult,
+		Error,
+		{ token: string; sessionMode?: PartnerDocumentSessionMode }
+	>(api.partnerConnect.submitHandoff.mutationOptions())
 }
 
 export function useRevokePartnerConnectLinkMutation() {

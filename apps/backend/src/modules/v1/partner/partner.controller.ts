@@ -5,12 +5,14 @@ import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-bett
 import type { Request } from "express"
 
 import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 import {
 	IntegrationApiKeyGuard,
 	RequireIntegrationScope,
 } from "@/modules/v1/external-api/integration-api-key.guard"
 
+import { PartnerDocumentsService } from "./partner-documents.service"
 import { PartnerService } from "./partner.service"
 
 function requireApiKeyId(req: Request): string {
@@ -25,7 +27,10 @@ function requireApiKeyId(req: Request): string {
 @UseGuards(IntegrationApiKeyGuard)
 @RequireIntegrationScope("notarization")
 export class PartnerController {
-	constructor(private readonly service: PartnerService) {}
+	constructor(
+		private readonly service: PartnerService,
+		private readonly documents: PartnerDocumentsService
+	) {}
 
 	@Implement(v1.partner.exchangeCode)
 	async exchangeCode(@Req() req: Request) {
@@ -68,6 +73,13 @@ export class PartnerController {
 			runOrpcHandler(() => this.service.testWebhook(requireApiKeyId(req)))
 		)
 	}
+
+	@Implement(v1.partner.getDocument)
+	async getDocument(@Req() req: Request) {
+		return implement(v1.partner.getDocument).handler(async ({ input }) =>
+			runOrpcHandler(() => this.documents.get(requireApiKeyId(req), input.id))
+		)
+	}
 }
 
 function requireUserId(session: UserSession, req: Request): string {
@@ -82,7 +94,10 @@ function requireUserId(session: UserSession, req: Request): string {
 /** Consent + connected-apps routes for the signed-in QLegal user (web `/connect`, settings). */
 @Controller()
 export class PartnerConnectController {
-	constructor(private readonly service: PartnerService) {}
+	constructor(
+		private readonly service: PartnerService,
+		private readonly documents: PartnerDocumentsService
+	) {}
 
 	@Implement(v1.partnerConnect.authorize)
 	async authorize(@Req() req: Request, @Session() session: UserSession) {
@@ -118,6 +133,30 @@ export class PartnerConnectController {
 	async revokeLink(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.partnerConnect.revokeLink).handler(async ({ input }) =>
 			runOrpcHandler(() => this.service.revokeLinkForUser(requireUserId(session, req), input.id))
+		)
+	}
+
+	@Implement(v1.partnerConnect.getHandoff)
+	async getHandoff(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.partnerConnect.getHandoff).handler(async ({ input }) =>
+			runOrpcHandler(() => this.documents.getHandoff(requireUserId(session, req), input.token))
+		)
+	}
+
+	@Implement(v1.partnerConnect.submitHandoff)
+	async submitHandoff(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.partnerConnect.submitHandoff).handler(async ({ input, context }) =>
+			runOrpcHandler(() => {
+				const userId = requireUserId(session, req)
+				const qlegal =
+					(context as { qlegal?: QlegalSessionContext | null }).qlegal ??
+					req.qlegalSessionContext ??
+					null
+				if (!qlegal || qlegal.userId !== userId) {
+					throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+				}
+				return this.documents.submitHandoff(qlegal, input.token, input.sessionMode)
+			})
 		)
 	}
 }

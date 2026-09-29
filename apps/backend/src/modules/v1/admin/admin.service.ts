@@ -5344,6 +5344,15 @@ export class AdminService {
 			patch.webhookUrl = webhookUrl
 			if (!webhookUrl) patch.webhookSecretEncrypted = null
 		}
+		if (input.documentReturnUrl !== undefined) {
+			patch.documentReturnUrl = input.documentReturnUrl?.trim() || null
+		}
+		if (input.documentReturnApiKey !== undefined) {
+			const returnKey = input.documentReturnApiKey?.trim() || null
+			patch.documentReturnApiKeyEncrypted = returnKey
+				? encryptEnvelopeString(returnKey, env.DATA_ENCRYPTION_KEY)
+				: null
+		}
 
 		const [updated] = await db
 			.update(integrationApiKeys)
@@ -5364,6 +5373,8 @@ export class AdminService {
 				scopes: updated.scopes,
 				redirectUris: updated.redirectUris,
 				webhookUrl: updated.webhookUrl,
+				documentReturnUrl: updated.documentReturnUrl,
+				documentReturnApiKeyChanged: input.documentReturnApiKey !== undefined,
 			}
 		)
 		return this.toIntegrationApiKey(updated)
@@ -5508,6 +5519,8 @@ export class AdminService {
 			redirectUris: row.redirectUris ?? [],
 			webhookUrl: row.webhookUrl,
 			hasWebhookSecret: Boolean(row.webhookSecretEncrypted?.trim()),
+			documentReturnUrl: row.documentReturnUrl,
+			hasDocumentReturnApiKey: Boolean(row.documentReturnApiKeyEncrypted?.trim()),
 			hasRevealableKey: Boolean(row.keyEncrypted?.trim()),
 			createdByUserId: row.createdByUserId,
 			lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,

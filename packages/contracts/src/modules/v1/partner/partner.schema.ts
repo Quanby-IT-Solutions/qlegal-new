@@ -181,6 +181,76 @@ export const PartnerConnectRevokeLinkInputSchema = z.object({
 	id: z.string().min(1),
 })
 
+// ── Partner document handoff (DMS → QLegal → notarized PDF back to DMS) ────
+
+export const PartnerDocumentSessionModeEnum = z.enum(["remote", "in_person"])
+
+export const PartnerDocumentStatusEnum = z.enum([
+	/** Link not opened / not submitted yet. */
+	"awaiting_user",
+	/** User submitted it as a review request; notarization in progress. */
+	"in_progress",
+	/** Notarized PDF is ready (download or already returned). */
+	"notarized",
+	/** Link expired before the user submitted it. */
+	"expired",
+])
+
+export const PartnerDocumentReturnStatusEnum = z.enum([
+	"not_ready",
+	"pending",
+	"succeeded",
+	"failed",
+	"not_configured",
+])
+
+export const PartnerDocumentSchema = z.object({
+	id: z.string(),
+	dmsDocumentId: z.string(),
+	title: z.string(),
+	fileName: z.string(),
+	status: PartnerDocumentStatusEnum,
+	/** QLegal review request status once submitted (`open`, `pending`, `quote_sent`, `approved`, …). */
+	reviewStatus: z.string().nullable(),
+	/** Open this in the user's browser to continue on QLegal. */
+	handoffUrl: z.string().url().nullable(),
+	expiresAt: z.string(),
+	notarizedAt: z.string().nullable(),
+	returnStatus: PartnerDocumentReturnStatusEnum,
+	returnedAt: z.string().nullable(),
+	createdAt: z.string(),
+})
+
+export const PartnerDocumentIdInputSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const PartnerHandoffTokenInputSchema = z.object({
+	token: z.string().min(16).max(200),
+})
+
+export const PartnerHandoffSchema = z.object({
+	partnerName: z.string(),
+	title: z.string(),
+	note: z.string().nullable(),
+	fileName: z.string(),
+	sizeBytes: z.number().int().nonnegative(),
+	sessionMode: PartnerDocumentSessionModeEnum,
+	expiresAt: z.string(),
+	/** Set once the signed-in user submitted it. */
+	reviewRequestId: z.string().nullable(),
+	expired: z.boolean(),
+})
+
+export const PartnerHandoffSubmitInputSchema = z.object({
+	token: z.string().min(16).max(200),
+	sessionMode: PartnerDocumentSessionModeEnum.optional(),
+})
+
+export const PartnerHandoffSubmitResultSchema = z.object({
+	reviewRequestId: z.string(),
+})
+
 export type PartnerExchangeCodeInput = z.infer<typeof PartnerExchangeCodeInputSchema>
 export type PartnerExchangeCodeResult = z.infer<typeof PartnerExchangeCodeResultSchema>
 export type PartnerListUsersInput = z.infer<typeof PartnerListUsersInputSchema>
@@ -195,3 +265,7 @@ export type PartnerConnectApproveInput = z.infer<typeof PartnerConnectApproveInp
 export type PartnerConnectApproveResult = z.infer<typeof PartnerConnectApproveResultSchema>
 export type PartnerConnectLink = z.infer<typeof PartnerConnectLinkSchema>
 export type PartnerConnectAttributeResult = z.infer<typeof PartnerConnectAttributeResultSchema>
+export type PartnerDocument = z.infer<typeof PartnerDocumentSchema>
+export type PartnerDocumentSessionMode = z.infer<typeof PartnerDocumentSessionModeEnum>
+export type PartnerHandoff = z.infer<typeof PartnerHandoffSchema>
+export type PartnerHandoffSubmitResult = z.infer<typeof PartnerHandoffSubmitResultSchema>

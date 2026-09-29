@@ -73,6 +73,7 @@ export function flushPartnerReferral(): Promise<void> {
 			clearPartnerReferral()
 		} catch (error) {
 			if (isClientError(error)) clearPartnerReferral()
+			// eslint-disable-next-line no-console -- attribution is best-effort; surface failures in devtools only
 			console.error("[PartnerReferral] attribution failed", error)
 		}
 	})().finally(() => {

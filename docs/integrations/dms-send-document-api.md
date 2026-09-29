@@ -1,196 +1,111 @@
-# Quanby Legal API: Send a Document for Notarization
+# Quanby Legal API: Send a Document from the DMS for Notarization
 
-Use this API to send a file from the DMS to a user's Quanby Legal (QLegal) account so a notary can notarize it.
+**How it works**
+
+```
+DMS user clicks "Notarize"
+  → DMS sends the file to Quanby Legal          (step 1)
+  → DMS redirects the user to the link we return (step 2)
+  → user logs in / registers on Quanby Legal and submits
+  → notary notarizes it
+  → Quanby Legal sends the notarized PDF back to the DMS (step 3)
+  → DMS saves it as a new version of the original
+```
+
+**API URL**
+
+- Staging: `https://stg-qlegal.quanbyit.com/api/v1`
+- Production: `https://quanbylegal.com/api/v1`
+
+**Header (required on every call)**
+
+```
+X-Api-Key: qleg_live_xxxxxxxx
+```
+
+Your DMS API key, given by Quanby Legal. Call these endpoints from your **server**. Never put the key in the browser.
 
 ---
 
-## How the connection works
+## 1. Send the document
 
-```text
- DMS server                                         QLegal API
- ──────────                                         ──────────
- 1. Upload file         ── API key + user token ──▶  saves file in the user's account
-                        ◀── fileObjectId ─────────
- 2. Create request      ── API key + user token ──▶  notarization request created
-                        ◀── request id ───────────
- 3. Check status        ── API key + user token ──▶  open / pending / quote_sent / approved
+`POST /partner/documents` (multipart/form-data)
+
+| Field           | Required | Description                                                |
+| --------------- | -------- | ---------------------------------------------------------- |
+| `file`          | yes      | The document (PDF recommended, max 15 MB)                  |
+| `dmsDocumentId` | yes      | Your document ID. We send it back with the notarized file. |
+| `title`         | no       | Document title shown to the user (default: file name)      |
+| `note`          | no       | Note for the notary                                        |
+| `sessionMode`   | no       | `remote` (default) or `in_person`. The user can change it. |
+
+```bash
+curl -X POST "https://stg-qlegal.quanbyit.com/api/v1/partner/documents" \
+  -H "X-Api-Key: qleg_live_xxxxxxxx" \
+  -F "file=@deed.pdf" \
+  -F "dmsDocumentId=DOC-12345" \
+  -F "title=Deed of Absolute Sale"
 ```
 
-Every call needs **two credentials**:
-
-| Header | Value | What it identifies | Where it comes from |
-|---|---|---|---|
-| `X-Api-Key` | `qleg_live_…` | The DMS | Given to you by QLegal (one key for the whole DMS) |
-| `X-Qlegal-User-Token` | `qlu_…` | The QLegal user who owns the file | Sent to your server when the user registers or signs in through the DMS link (see below) |
-
-> Call the API **from your server only**. Never put the API key or user tokens in a browser or mobile app.
-
-### Getting the user token
-
-1. Send the user to QLegal from the DMS:
-   `https://<qlegal-web-host>/register?partner=<CLIENT_ID>`
-   (existing QLegal users: `https://<qlegal-web-host>/login?partner=<CLIENT_ID>`)
-2. After they register or sign in, QLegal `POST`s to your endpoint (the URL you gave us):
-
-   ```json
-   {
-     "event": "user.registered",
-     "data": {
-       "user": { "userId": "…", "email": "juan@example.com", "name": "Juan Dela Cruz", "identityStatus": "unverified" },
-       "userToken": "qlu_…"
-     }
-   }
-   ```
-
-3. Save `userToken` with that user in the DMS. It is sent only once.
-4. Reply with HTTP `200`.
-
-   Each call includes an `X-Qlegal-Signature` header. Check it with the webhook secret we give you so no one else can post fake users to your endpoint:
-   `v1` must equal `HMAC-SHA256(webhookSecret, "<t>.<raw body>")` in hex.
-
-Before the user can send documents, they must finish ID verification (KYC) on QLegal: `https://<qlegal-web-host>/profile?focus=kyc`.
-
----
-
-## Base URL
-
-| Environment | Base URL |
-|---|---|
-| Staging | `https://<staging-api-host>/api/v1` |
-| Production | `https://<production-api-host>/api/v1` |
-
----
-
-## 1. Upload the file
-
-```http
-POST /api/v1/files/for-open-upload
-X-Api-Key: qleg_live_…
-X-Qlegal-User-Token: qlu_…
-Content-Type: multipart/form-data
-```
-
-| Form field | Required | Notes |
-|---|---|---|
-| `file` | Yes | PDF, DOCX, or image. Max 50 MB. |
-
-**Response**
-
-```json
-{ "fileObjectId": "3f0c2a8e-7b1d-4c2a-9f3e-1a2b3c4d5e6f" }
-```
-
-> To send the file to a specific notary instead, use `POST /api/v1/files/for-notary` with the extra form field `notary_id`.
-
----
-
-## 2. Create the notarization request
-
-```http
-POST /api/v1/document-review-requests
-X-Api-Key: qleg_live_…
-X-Qlegal-User-Token: qlu_…
-Content-Type: application/json
-```
+Response:
 
 ```json
 {
-  "title": "Deed of Absolute Sale",
-  "sessionMode": "remote",
-  "note": "Two sellers, one buyer.",
-  "documents": [
-    { "fileObjectId": "3f0c2a8e-7b1d-4c2a-9f3e-1a2b3c4d5e6f", "displayName": "Deed of Absolute Sale" }
-  ]
+	"id": "5b0c…",
+	"dmsDocumentId": "DOC-12345",
+	"title": "Deed of Absolute Sale",
+	"status": "awaiting_user",
+	"handoffUrl": "https://stg-qlegal.quanbyit.com/partner-handoff/qlh_…",
+	"expiresAt": "2026-10-06T08:00:00.000Z"
 }
 ```
 
-| Field | Required | Notes |
-|---|---|---|
-| `title` | Yes | Shown to the notary |
-| `sessionMode` | No | `remote` = video notarization (default), `in_person` = in-person |
-| `note` | No | Message to the notary |
-| `documents` | Yes | One or more `fileObjectId` values from step 1 (15 MB total by default) |
-| `enpId` | No | Notary's ID, if you used `for-notary` in step 1 |
+Save `id`. `handoffUrl` is returned **only here**, so use it right away.
 
-**Response (short)**
+## 2. Redirect the user
 
-```json
-{ "id": "a1b2c3d4-…", "status": "open", "title": "Deed of Absolute Sale" }
+Redirect the user's browser to `handoffUrl`. They log in or register on Quanby Legal, then click **Submit for notarization**. The document goes into their account.
+
+- The link is valid for 7 days and works for one user only.
+- Sending the same `dmsDocumentId` again gives a new link and cancels the old unused one.
+
+## 3. Get the notarized file back
+
+When the document is notarized, Quanby Legal sends it to your API automatically:
+
+```
+POST {your return URL}        (multipart/form-data)
+Authorization: Bearer <your DMS API key>
+X-Api-Key: <your DMS API key>
+
+file              the notarized PDF
+dmsDocumentId     DOC-12345
+qlegalDocumentId  5b0c…
+title             Deed of Absolute Sale
+originalFileName  deed.pdf
+notarizedAt       2026-10-01T09:30:00.000Z
 ```
 
-The document is now in the user's QLegal account, waiting for a notary.
+- Tell us your return URL. It can include `{dmsDocumentId}`, e.g. `https://dms.example.com/api/v1/documents/{dmsDocumentId}/versions`.
+- Reply with any `2xx` status. Anything else is retried, up to 10 times.
 
----
-
-## 3. Check the status
-
-```http
-GET /api/v1/document-review-requests/{id}
-X-Api-Key: qleg_live_…
-X-Qlegal-User-Token: qlu_…
-```
-
-| `status` | Meaning |
-|---|---|
-| `open` | Waiting for a notary |
-| `pending` | A notary accepted it |
-| `quote_sent` | The notary sent the price |
-| `approved` | Paid; notarization in progress |
-| `cancelled` | Cancelled |
-
----
-
-## Full example (curl)
+**Or pull it yourself:**
 
 ```bash
-API="https://<qlegal-api-host>/api/v1"
-API_KEY="qleg_live_…"
-USER_TOKEN="qlu_…"
+# Status: awaiting_user | in_progress | notarized | expired
+curl "https://stg-qlegal.quanbyit.com/api/v1/partner/documents/5b0c…" \
+  -H "X-Api-Key: qleg_live_xxxxxxxx"
 
-# 1. Upload
-curl -X POST "$API/files/for-open-upload" \
-  -H "X-Api-Key: $API_KEY" \
-  -H "X-Qlegal-User-Token: $USER_TOKEN" \
-  -F "file=@./deed.pdf"
-# → {"fileObjectId":"3f0c2a8e-…"}
-
-# 2. Create request
-curl -X POST "$API/document-review-requests" \
-  -H "X-Api-Key: $API_KEY" \
-  -H "X-Qlegal-User-Token: $USER_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Deed of Absolute Sale","sessionMode":"remote","documents":[{"fileObjectId":"3f0c2a8e-…"}]}'
-# → {"id":"a1b2c3d4-…","status":"open",…}
-
-# 3. Check status
-curl "$API/document-review-requests/a1b2c3d4-…" \
-  -H "X-Api-Key: $API_KEY" \
-  -H "X-Qlegal-User-Token: $USER_TOKEN"
+# Download the notarized PDF (when status is "notarized")
+curl -o deed-notarized.pdf \
+  "https://stg-qlegal.quanbyit.com/api/v1/partner/documents/5b0c…/notarized-file" \
+  -H "X-Api-Key: qleg_live_xxxxxxxx"
 ```
 
 ---
 
-## Errors
+## What we need from the DMS team
 
-| HTTP | Meaning | What to do |
-|---|---|---|
-| 400 | Invalid input | Read `message` in the response |
-| 401 | Wrong API key, or the user token is invalid or revoked | Check the key; ask the user to sign in again via `/login?partner=<CLIENT_ID>` |
-| 403 | The user hasn't finished ID verification (KYC) | Send the user to `/profile?focus=kyc` |
-| 413 | File too large | Max 50 MB per file, 15 MB total per request |
-| 429 | Too many requests | Wait and retry |
-
-```json
-{ "status": 403, "message": "Complete identity verification on your Profile before booking an appointment." }
-```
-
----
-
-## What QLegal gives you / what we need from you
-
-| QLegal gives you | You give QLegal |
-|---|---|
-| API key (`qleg_live_…`) | Your endpoint URL for receiving the user token |
-| Client ID (for the `?partner=` link) | |
-| Webhook secret (`whsec_…`) | |
-| Base URLs (staging / production) | |
+1. Your return URL (the endpoint that receives the notarized PDF) and the field names it expects.
+2. Your DMS production domain.
+3. A DMS API key for Quanby Legal to call that endpoint. Send it privately, not in chat.

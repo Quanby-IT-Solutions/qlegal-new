@@ -101,12 +101,16 @@ type PartnerSettingsDraft = {
 	scopes: IntegrationScope[]
 	redirectUrisText: string
 	webhookUrl: string
+	documentReturnUrl: string
+	documentReturnApiKey: string
 }
 
 const EMPTY_PARTNER_SETTINGS: PartnerSettingsDraft = {
 	scopes: ["enps:read"],
 	redirectUrisText: "",
 	webhookUrl: "",
+	documentReturnUrl: "",
+	documentReturnApiKey: "",
 }
 
 function parseRedirectUris(text: string): string[] {
@@ -124,10 +128,13 @@ function PartnerSettingsFields({
 	idPrefix,
 	value,
 	onChange,
+	documentReturn,
 }: {
 	idPrefix: string
 	value: PartnerSettingsDraft
 	onChange: (next: PartnerSettingsDraft) => void
+	/** Only on existing keys; the create input has no document-return fields. */
+	documentReturn?: { hasApiKey: boolean }
 }) {
 	const notarization = value.scopes.includes("notarization")
 	return (
@@ -187,6 +194,47 @@ function PartnerSettingsFields({
 							className="font-mono text-xs"
 						/>
 					</div>
+					{documentReturn ? (
+						<>
+							<div className="space-y-2">
+								<Label htmlFor={`${idPrefix}-return-url`}>
+									Notarized document return URL (optional)
+								</Label>
+								<Input
+									id={`${idPrefix}-return-url`}
+									value={value.documentReturnUrl}
+									onChange={e => onChange({ ...value, documentReturnUrl: e.target.value })}
+									placeholder="https://dms.example.com/api/v1/documents/{dmsDocumentId}/versions"
+									className="font-mono text-xs"
+								/>
+								<p className="text-muted-foreground text-xs">
+									QLegal POSTs the notarized PDF here (multipart, field <code>file</code>) for
+									documents sent via <code>POST /partner/documents</code>.{" "}
+									<code>{"{dmsDocumentId}"}</code> is replaced with the partner&apos;s document ID.
+								</p>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor={`${idPrefix}-return-key`}>
+									Partner API key for the return call
+								</Label>
+								<Input
+									id={`${idPrefix}-return-key`}
+									type="password"
+									autoComplete="off"
+									value={value.documentReturnApiKey}
+									onChange={e => onChange({ ...value, documentReturnApiKey: e.target.value })}
+									placeholder={
+										documentReturn.hasApiKey ? "Configured — leave blank to keep" : "Not set"
+									}
+									className="font-mono text-xs"
+								/>
+								<p className="text-muted-foreground text-xs">
+									Sent as <code>Authorization: Bearer …</code> and <code>X-Api-Key</code>. Stored
+									encrypted and never shown again.
+								</p>
+							</div>
+						</>
+					) : null}
 				</>
 			) : null}
 		</div>
@@ -591,6 +639,8 @@ export function AdminIntegrationApiKeysContent() {
 			scopes: key.scopes,
 			redirectUrisText: key.redirectUris.join("\n"),
 			webhookUrl: key.webhookUrl ?? "",
+			documentReturnUrl: key.documentReturnUrl ?? "",
+			documentReturnApiKey: "",
 		})
 	}
 
@@ -602,12 +652,16 @@ export function AdminIntegrationApiKeysContent() {
 			return
 		}
 		const webhookUrl = editSettings.webhookUrl.trim()
+		const documentReturnUrl = editSettings.documentReturnUrl.trim()
+		const documentReturnApiKey = editSettings.documentReturnApiKey.trim()
 		try {
 			const updated = await updateMutation.mutateAsync({
 				id: editTarget.id,
 				scopes: editSettings.scopes,
 				redirectUris: parseRedirectUris(editSettings.redirectUrisText),
 				webhookUrl: webhookUrl || null,
+				documentReturnUrl: documentReturnUrl || null,
+				...(documentReturnApiKey ? { documentReturnApiKey } : {}),
 			})
 			if (updated.webhookUrl && !updated.hasWebhookSecret) {
 				const rotated = await rotateSecretMutation.mutateAsync(updated.id)
@@ -921,6 +975,7 @@ export function AdminIntegrationApiKeysContent() {
 								idPrefix="edit-key"
 								value={editSettings}
 								onChange={setEditSettings}
+								documentReturn={{ hasApiKey: Boolean(editTarget?.hasDocumentReturnApiKey) }}
 							/>
 						</div>
 						<DialogFooter className="gap-2 sm:justify-between sm:gap-0">

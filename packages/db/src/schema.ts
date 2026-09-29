@@ -1725,6 +1725,10 @@ export const integrationApiKeys = createTable(
 		webhookUrl: t.text("webhook_url"),
 		/** Envelope-encrypted webhook signing secret (`DATA_ENCRYPTION_KEY`). */
 		webhookSecretEncrypted: t.text("webhook_secret_encrypted"),
+		/** Partner endpoint that receives notarized PDFs (`{dmsDocumentId}` is substituted). */
+		documentReturnUrl: t.text("document_return_url"),
+		/** Envelope-encrypted partner API key sent with document returns. */
+		documentReturnApiKeyEncrypted: t.text("document_return_api_key_encrypted"),
 		createdByUserId: t
 			.text("created_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
@@ -1833,6 +1837,71 @@ export const integrationWebhookDeliveries = createTable(
 	t => [
 		index("integration_webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt),
 		index("integration_webhook_deliveries_key_created_idx").on(t.apiKeyId, t.createdAt),
+	]
+)
+
+/**
+ * Document sent by a partner (DMS) for notarization. The user opens the handoff link,
+ * the file is copied into their account as a review request, and the notarized PDF is
+ * returned to the partner.
+ */
+export const partnerDocumentHandoffs = createTable(
+	"partner_document_handoffs",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		/** Partner's own document id, echoed back on return. */
+		externalDocumentId: t.text("external_document_id").notNull(),
+		title: t.text("title").notNull(),
+		note: t.text("note"),
+		sessionMode: t
+			.text("session_mode")
+			.$type<"remote" | "in_person">()
+			.notNull()
+			.default("remote"),
+		/** SHA-256 hex of the handoff link token. */
+		tokenHash: t.text("token_hash").notNull().unique(),
+		/** Uploaded bytes before a user claims them (logical bucket `qlegal-documents`). */
+		stagedS3Key: t.text("staged_s3_key").notNull(),
+		fileName: t.text("file_name").notNull(),
+		mime: t.text("mime").notNull(),
+		sizeBytes: t.bigint("size_bytes", { mode: "number" }).notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		claimedByUserId: t
+			.text("claimed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		claimedAt: t.timestamp("claimed_at"),
+		fileObjectId: t.text("file_object_id").references(() => fileObjects.id, { onDelete: "set null" }),
+		reviewRequestId: t
+			.text("review_request_id")
+			.references(() => documentReviewRequests.id, { onDelete: "set null" }),
+		notarizedFileObjectId: t
+			.text("notarized_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		notarizedAt: t.timestamp("notarized_at"),
+		returnStatus: t
+			.text("return_status")
+			.$type<"not_ready" | "pending" | "succeeded" | "failed" | "not_configured">()
+			.notNull()
+			.default("not_ready"),
+		returnAttempts: t.integer("return_attempts").notNull().default(0),
+		nextReturnAt: t.timestamp("next_return_at"),
+		lastReturnStatusCode: t.integer("last_return_status_code"),
+		lastReturnError: t.text("last_return_error"),
+		returnedAt: t.timestamp("returned_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("partner_document_handoffs_key_external_idx").on(t.apiKeyId, t.externalDocumentId),
+		index("partner_document_handoffs_file_object_idx").on(t.fileObjectId),
+		index("partner_document_handoffs_return_due_idx").on(t.returnStatus, t.nextReturnAt),
 	]
 )
 
@@ -5025,6 +5094,7 @@ export const relations = defineRelations(
 		integrationUserLinks,
 		integrationAuthorizationCodes,
 		integrationWebhookDeliveries,
+		partnerDocumentHandoffs,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,
@@ -6385,6 +6455,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		integrationUserLinks,
 		integrationAuthorizationCodes,
 		integrationWebhookDeliveries,
+		partnerDocumentHandoffs,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,

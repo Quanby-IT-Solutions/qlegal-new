@@ -1293,6 +1293,9 @@ export const AdminIntegrationApiKeySchema = z.object({
 	redirectUris: z.array(z.string()),
 	webhookUrl: z.string().nullable(),
 	hasWebhookSecret: z.boolean(),
+	/** Partner endpoint receiving notarized PDFs (`{dmsDocumentId}` placeholder allowed). */
+	documentReturnUrl: z.string().nullable(),
+	hasDocumentReturnApiKey: z.boolean(),
 	/** True when encrypted plaintext is stored and can be revealed. */
 	hasRevealableKey: z.boolean(),
 	createdByUserId: z.string().nullable(),
@@ -1326,6 +1329,10 @@ export const AdminUpdateIntegrationApiKeyInputSchema = z.object({
 	redirectUris: z.array(PartnerRedirectUriSchema).max(20).optional(),
 	/** `null` clears the webhook. */
 	webhookUrl: PartnerWebhookUrlSchema.nullable().optional(),
+	/** `null` clears it. `{dmsDocumentId}` is replaced with the partner's document id. */
+	documentReturnUrl: PartnerWebhookUrlSchema.nullable().optional(),
+	/** Partner-issued API key sent with document returns; `null` clears it. Write-only. */
+	documentReturnApiKey: z.string().trim().min(8).max(500).nullable().optional(),
 })
 
 export const AdminRotateIntegrationWebhookSecretInputSchema = z.object({
