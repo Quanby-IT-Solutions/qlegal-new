@@ -10,6 +10,7 @@ import { isInsideKycValidityWindow, kycValidityMs } from "./kyc-validity-window"
 const UNVERIFIED_IDENTITY_SET = {
 	identityStatus: "unverified" as const,
 	identityVerifiedAt: null,
+	identityReverifyReason: null,
 }
 
 /**

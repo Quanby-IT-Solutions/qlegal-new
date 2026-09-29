@@ -55,6 +55,7 @@ type DedupeProfilePatch = Partial<
 		| "identityStatus"
 		| "identityVerifiedAt"
 		| "identityLastExpiredAt"
+		| "identityReverifyReason"
 		| "latestHypervergeTxnId"
 		| "hypervergeDedupeEnrolledAt"
 		| "hypervergeDedupeUid"
@@ -376,6 +377,7 @@ export async function applyDedupeOutcomeFromKyc(
 						identityStatus: "verified",
 						identityVerifiedAt: now,
 						identityLastExpiredAt: null,
+						identityReverifyReason: null,
 						latestHypervergeTxnId: args.txnId,
 					}
 				: {}),

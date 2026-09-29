@@ -56,12 +56,12 @@ export function buildDirectoryLawyerOnlyFilter(): SQL {
 }
 
 export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL[] {
-	const conditions: SQL[] = [
-		eq(enpProfiles.certificateStatus, "certified"),
-		isNull(users.deletedAt),
-		/** Client "Find a Lawyer" lists consultation-capable lawyers, not commissioned ENPs. */
-		buildDirectoryLawyerOnlyFilter(),
-	]
+	const conditions: SQL[] = [eq(enpProfiles.certificateStatus, "certified"), isNull(users.deletedAt)]
+
+	/** Client "Find a Lawyer" lists consultation-capable lawyers, not commissioned ENPs. */
+	if (input.listing === "lawyers") {
+		conditions.push(buildDirectoryLawyerOnlyFilter())
+	}
 
 	if (input.city?.trim()) {
 		conditions.push(ilike(enpProfiles.cityProvince, `%${input.city.trim()}%`))

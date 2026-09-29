@@ -162,6 +162,7 @@ describe("expireEnpIdentityIfNeeded", () => {
 				identityStatus: "unverified",
 				identityVerifiedAt: null,
 				identityLastExpiredAt: now,
+				identityReverifyReason: null,
 			})
 		)
 	})

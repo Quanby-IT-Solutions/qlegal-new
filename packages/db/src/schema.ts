@@ -1529,6 +1529,8 @@ export const clientProfiles = createTable(
 		identityReviewReason: t.text("identity_review_reason").$type<"dedupe_match">(),
 		/** HyperVerge UID of the conflicting enrolled record. */
 		identityReviewMatchedUid: t.text("identity_review_matched_uid"),
+		/** Why identity was reset for re-verification outside the normal validity window. */
+		identityReverifyReason: t.text("identity_reverify_reason").$type<"flow_upgrade">(),
 		retakeCount: t.integer("retake_count").notNull().default(0),
 		/** Lifetime count of client-initiated appointment cancellations (fee after first). */
 		appointmentCancellationCount: t.integer("appointment_cancellation_count").notNull().default(0),
@@ -1631,6 +1633,8 @@ export const enpProfiles = createTable(
 		identityReviewReason: t.text("identity_review_reason").$type<"dedupe_match">(),
 		/** HyperVerge UID of the conflicting enrolled record. */
 		identityReviewMatchedUid: t.text("identity_review_matched_uid"),
+		/** Why identity was reset for re-verification outside the normal validity window. */
+		identityReverifyReason: t.text("identity_reverify_reason").$type<"flow_upgrade">(),
 		certificateStatus: t
 			.text("certificate_status")
 			.notNull()
