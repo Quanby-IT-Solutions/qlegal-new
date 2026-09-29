@@ -54,6 +54,10 @@ export const HypervergeSdkCallbackResponseSchema = z.object({
 	ok: z.literal(true),
 })
 
+export const RefreshHypervergeStatusResponseSchema = z.object({
+	result: z.enum(["updated", "unchanged", "throttled", "none"]),
+})
+
 export { StartLmsTrainingResponseSchema as StartQLearnCourseResponseSchema } from "../integration/integration.schema.js"
 export type { StartLmsTrainingResponse as StartQLearnCourseResponse } from "../integration/integration.schema.js"
 
@@ -66,3 +70,4 @@ export type StartHypervergeAttemptResponse = z.infer<typeof StartHypervergeAttem
 export type EnpOnboardingGateResponse = z.infer<typeof EnpOnboardingGateResponseSchema>
 export type HypervergeSdkCallbackInput = z.infer<typeof HypervergeSdkCallbackInputSchema>
 export type HypervergeSdkCallbackResponse = z.infer<typeof HypervergeSdkCallbackResponseSchema>
+export type RefreshHypervergeStatusResponse = z.infer<typeof RefreshHypervergeStatusResponseSchema>
