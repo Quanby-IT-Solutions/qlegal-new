@@ -345,7 +345,7 @@ Open these in a **new tab or window**. Add `?partner=<clientId>` to `/register` 
 | Certified + active SC commission | — | Required | — |
 | Qredits (session tokens) | — | Enough for the session (checked at claim and quote) | — |
 
-KYC stays valid for `identityVerificationValidityDays` (default 14) unless the user is enrolled in face dedupe; after that the user must verify again.
+KYC stays valid until the government ID used for verification expires; after that the user must verify again.
 
 ### 4.3 Check a user's verification status
 
@@ -360,7 +360,6 @@ Called **as the user**. Relevant fields:
 | `role` | `client`, `enp`, `secretary`, … |
 | `identityStatus` | `unverified` \| `pending` \| `verified` \| `rejected` |
 | `identityLastExpiredAt` | Set when a previous verification lapsed |
-| `identityVerificationValidityDays` | KYC validity window |
 | `dailyLivenessRequired`, `dailyLivenessComplete`, `dailyLivenessValidForDate` | Today's liveness |
 | `governmentIdValidation` | `{ status: active \| expiring \| blocked, daysRemaining, blocked, blockReason }` |
 | `commissionValidation` | ENP commission state |

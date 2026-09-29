@@ -20,7 +20,7 @@ jest.mock("drizzle-orm", () => ({
 }))
 
 jest.mock("@/config/env.config", () => ({
-	env: { KYC_VERIFICATION_VALIDITY_DAYS: 14 },
+	env: {},
 }))
 
 describe("sync ENP identity from client KYC", () => {

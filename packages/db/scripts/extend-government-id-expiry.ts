@@ -1,11 +1,8 @@
 /**
  * Dev-only: stop identity/ID expiry from blocking specific test accounts.
  *
- * There are two independent expiry clocks; this resets BOTH for the targeted accounts:
- *   1. Government-ID expiry  -> `government_id_valid_until` pushed +N years.
- *   2. KYC re-verification window (`KYC_VERIFICATION_VALIDITY_DAYS`, default 14 days)
- *      -> `identity_verified_at` set to a FUTURE date so its age never exceeds the
- *         window, keeping `identity_status = 'verified'`.
+ * Pushes `government_id_valid_until` +N years and restores `identity_status = 'verified'`
+ * for the targeted accounts.
  *
  * This edits data only — it does NOT weaken the compliance check in code, and it
  * only touches the accounts you name (allowlist or CLI args).
@@ -73,11 +70,9 @@ async function main(): Promise<void> {
 			continue
 		}
 
-		// Reset both expiry clocks: government-ID date AND the KYC re-verification
-		// window (future identity_verified_at keeps its age under the validity window).
 		const profileUpdate = {
 			identityStatus: "verified" as const,
-			identityVerifiedAt: validUntil,
+			identityVerifiedAt: now,
 			identityLastExpiredAt: null,
 			governmentIdValidUntil: validUntil,
 			governmentIdExpiryNoticeDismissals: [] as string[],

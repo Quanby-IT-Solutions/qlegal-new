@@ -150,12 +150,6 @@ export const env = createEnv({
 		/** Min ms between Output/Logs enrich attempts for the same liveness transactionId. */
 		HYPERVERGE_LIVENESS_OUTPUT_COOLDOWN_MS: z.coerce.number().int().nonnegative().default(5_000),
 
-		/**
-		 * Identity validity window (days) for profiles not yet enrolled in HyperVerge dedupe.
-		 * Dedupe-enrolled profiles skip this window and rely on face auth + government-ID expiry.
-		 */
-		KYC_VERIFICATION_VALIDITY_DAYS: z.coerce.number().int().positive().default(14),
-
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
 
