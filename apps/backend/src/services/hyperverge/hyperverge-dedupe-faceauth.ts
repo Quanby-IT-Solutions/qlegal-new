@@ -27,6 +27,8 @@ export type DedupeOutcome = {
 	blocklisted: boolean
 	/** `isEnrolled.reason` when HyperVerge declined to enrol. */
 	reason: string | null
+	/** Matches known only by count (`/v1/output` summary), without their transaction IDs. */
+	unidentifiedMatchCount: number
 }
 
 export type FaceAuthOutcome = {
@@ -122,8 +124,49 @@ export function extractDedupeOutcome(payload: unknown): DedupeOutcome | null {
 		if (summaryAction !== "unknown") action = summaryAction
 	}
 
-	if (!found) return null
-	return { enrolled, action, matchedUids: [...matched], blocklisted, reason }
+	if (!found) return extractDedupeSummary(payload)
+	return {
+		enrolled,
+		action,
+		matchedUids: [...matched],
+		blocklisted,
+		reason,
+		unidentifiedMatchCount: 0,
+	}
+}
+
+function countField(v: unknown): number | null {
+	if (typeof v === "number" && Number.isFinite(v)) return Math.max(0, Math.floor(v))
+	if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) {
+		return Math.max(0, Math.floor(Number(v)))
+	}
+	return null
+}
+
+/**
+ * Dedupe counts from `userDetails` (`/v1/output` has no per-module data). Null when absent or when
+ * HyperVerge reported a dedupe error, so callers treat the result as unknown rather than a pass.
+ */
+export function extractDedupeSummary(payload: unknown): DedupeOutcome | null {
+	for (const { node } of collectNodes(payload)) {
+		const matchCount = countField(node.dedupeMatchCount)
+		const blockCount = countField(node.dedupeBlockCount)
+		if (matchCount === null && blockCount === null) continue
+		const errorCode = node.dedupeErrorCode
+		if (typeof errorCode === "string" && errorCode.trim()) return null
+		const suspicious = countField(node.dedupeSuspiciousMatchCount) ?? 0
+		const blocklisted = (blockCount ?? 0) > 0
+		const unidentified = (matchCount ?? 0) + suspicious
+		return {
+			enrolled: false,
+			action: blocklisted ? "fail" : unidentified > 0 ? "manual_review" : "pass",
+			matchedUids: [],
+			blocklisted,
+			reason: null,
+			unidentifiedMatchCount: unidentified,
+		}
+	}
+	return null
 }
 
 /** Face Authentication module result, or null when the workflow has no face-auth module. */

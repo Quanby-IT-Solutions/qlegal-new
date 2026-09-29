@@ -1,9 +1,11 @@
+import { PgDialect } from "drizzle-orm/pg-core"
+
 import {
 	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 
-import { HypervergeKycReconcileService } from "./hyperverge-kyc-reconcile.service"
+import { HypervergeKycReconcileService, pendingPollDue } from "./hyperverge-kyc-reconcile.service"
 
 jest.mock("@/config/env.config", () => ({
 	env: {},
@@ -86,6 +88,7 @@ describe("HypervergeKycReconcileService", () => {
 	const handleVerifiedJsonPayload = jest.fn()
 	let mockDb: { select: jest.Mock; update: jest.Mock }
 	let service: HypervergeKycReconcileService
+	let updateSets: Array<{ rawResponseJson?: Record<string, unknown> }>
 
 	function mockSelectBatches(
 		needsReview: unknown[],
@@ -95,7 +98,10 @@ describe("HypervergeKycReconcileService", () => {
 	) {
 		const batches = [needsReview, unverifiedSuccess, started, missingArtifacts]
 		let i = 0
-		mockDb.select.mockImplementation(() => {
+		mockDb.select.mockImplementation((fields?: Record<string, unknown>) => {
+			if (fields && Object.keys(fields).length === 1 && "rawResponseJson" in fields) {
+				return { from: () => ({ where: () => ({ limit: async () => [] }) }) }
+			}
 			const rows = batches[i++] ?? []
 			const limit = async () => rows
 			const orderBy = () => ({ limit })
@@ -108,10 +114,12 @@ describe("HypervergeKycReconcileService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		mockDb = require("@/common/database/database.client").db
+		updateSets = []
 		mockDb.update.mockReturnValue({
-			set: () => ({
-				where: async () => undefined,
-			}),
+			set: (values: { rawResponseJson?: Record<string, unknown> }) => {
+				updateSets.push(values)
+				return { where: async () => undefined }
+			},
 		})
 		service = new HypervergeKycReconcileService(
 			{ getKycLogs } as never,
@@ -367,5 +375,69 @@ describe("HypervergeKycReconcileService", () => {
 		})
 		expect(result).toEqual({ scanned: 1, applied: 0, skipped: 1, failed: 0 })
 		expect(mockDb.update).toHaveBeenCalled()
+	})
+
+	it("backs off still-pending rows by recording the poll count", async () => {
+		mockSelectBatches([
+			{
+				id: "pending-row",
+				hvTransactionId: "pending-1",
+				status: "needs_review",
+				rawResponseJson: { workflowKind: "onboarding", pendingReconcilePolls: 2 },
+				sdkCallbackAt: new Date("2026-01-01"),
+				webhookReceivedAt: new Date("2026-01-01"),
+			},
+		])
+		getKycLogs.mockResolvedValue({
+			status: "success",
+			result: { applicationStatus: "needs_review" },
+		})
+
+		const result = await service.reconcileStuckTransactions(new Date("2026-01-02T00:00:00Z"))
+		expect(result).toEqual({ scanned: 1, applied: 0, skipped: 1, failed: 0 })
+		expect(updateSets[0]?.rawResponseJson).toMatchObject({
+			lastReconcileSkip: "still_pending",
+			pendingReconcilePolls: 3,
+			lastReconcileAttemptAt: "2026-01-02T00:00:00.000Z",
+		})
+	})
+
+	it("marks applied rows so the success backfill runs only once", async () => {
+		mockSelectBatches([
+			{
+				id: "approve-row",
+				hvTransactionId: "approve-1",
+				status: "needs_review",
+				rawResponseJson: { workflowKind: "onboarding" },
+				sdkCallbackAt: new Date("2026-01-01"),
+				webhookReceivedAt: null,
+			},
+		])
+		getKycLogs.mockResolvedValue({
+			status: "success",
+			result: { applicationStatus: "manually_approved" },
+		})
+		handleVerifiedJsonPayload.mockResolvedValue({})
+
+		const result = await service.reconcileStuckTransactions()
+		expect(result).toEqual({ scanned: 1, applied: 1, skipped: 0, failed: 0 })
+		expect(updateSets[0]?.rawResponseJson).toMatchObject({
+			reconcileAppliedStatus: "success",
+			lastReconcileSkip: null,
+		})
+	})
+})
+
+describe("pendingPollDue", () => {
+	it("compares naive UTC columns against naive UTC instants", () => {
+		const now = new Date("2026-09-29T03:00:00.000Z")
+		const query = new PgDialect().sqlToQuery(pendingPollDue(now))
+		const text = query.sql.replace(/\s+/g, " ")
+
+		expect(text).not.toMatch(/::timestamptz(?! AT TIME ZONE 'UTC')/)
+		expect(text.match(/AT TIME ZONE 'UTC'/g)).toHaveLength(3)
+		expect(query.params).toEqual(
+			expect.arrayContaining(["2026-09-29T03:00:00.000Z", "2026-09-15T03:00:00.000Z"])
+		)
 	})
 })

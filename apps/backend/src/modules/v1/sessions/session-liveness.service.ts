@@ -22,6 +22,7 @@ import {
 import { sleepMs } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import {
 	HypervergeKycLogsService,
+	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
 	pickBestFaceImageUrlFromLogs,
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
@@ -328,7 +329,9 @@ export class SessionLivenessService {
 		for (const [attempt, delay] of REFERENCE_FETCH_RETRY_DELAYS_MS.entries()) {
 			if (delay > 0) await sleepMs(delay)
 			try {
-				const logs = await this.hypervergeKycLogs.getKycLogs(hvTransactionId)
+				const logs = await this.hypervergeKycLogs.getKycLogs(hvTransactionId, {
+					fresh: attempt > 0,
+				})
 				const url = pickBestFaceImageUrlFromLogs(logs)
 				if (!url) return { image: null, lookupFailed: false }
 				const dataUrl = await this.hypervergeKycLogs.fetchImageUrlAsDataUrl(url)
@@ -340,6 +343,10 @@ export class SessionLivenessService {
 			} catch (e) {
 				if (e instanceof HypervergeTransactionNotFoundError) {
 					return { image: null, lookupFailed: false }
+				}
+				if (e instanceof HypervergeRateLimitError) {
+					this.logger.warn(`KYC reference lookup rate limited for ${hvTransactionId}`)
+					return { image: null, lookupFailed: true }
 				}
 				lookupFailed = true
 				this.logger.warn(

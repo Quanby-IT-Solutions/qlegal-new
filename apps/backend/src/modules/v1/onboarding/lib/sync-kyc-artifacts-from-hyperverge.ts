@@ -115,7 +115,7 @@ export async function syncKycArtifactsFromHyperverge(
 		if (delay > 0) await sleepMs(delay)
 
 		try {
-			const logs = await deps.kycLogs.getKycLogs(args.hvTransactionId)
+			const logs = await deps.kycLogs.getKycLogs(args.hvTransactionId, { fresh: attempt > 0 })
 			images = extractIdImagesFromLogs(logs)
 			ocrJson = buildOcrJsonFromLogs(logs, args.hvTransactionId)
 			if (ocrJson.modules.length > 0 || ocrJson.mergedFields || images.front) {

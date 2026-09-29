@@ -6,6 +6,7 @@ import {
 	HypervergeSdkCallbackResponseSchema,
 	OnboardingProgressSchema,
 	OnboardingStepResultSchema,
+	RefreshHypervergeStatusResponseSchema,
 	StartHypervergeAttemptInputSchema,
 	StartHypervergeAttemptResponseSchema,
 	StartQLearnCourseResponseSchema,
@@ -51,6 +52,16 @@ export const onboardingContract = {
 		})
 		.input(HypervergeSdkCallbackInputSchema)
 		.output(HypervergeSdkCallbackResponseSchema),
+
+	refreshHypervergeStatus: oc
+		.route({
+			method: "POST",
+			path: "/onboarding/hyperverge/refresh-status",
+			summary:
+				"Check HyperVerge for a pending identity review (throttled backup for a late or missed webhook)",
+			tags: ["Onboarding"],
+		})
+		.output(RefreshHypervergeStatusResponseSchema),
 
 	skipEnpKyc: oc
 		.route({

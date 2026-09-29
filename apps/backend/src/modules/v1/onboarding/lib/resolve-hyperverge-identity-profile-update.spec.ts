@@ -127,4 +127,23 @@ describe("resolveHypervergeIdentityProfileUpdate", () => {
 			bumpRetake: false,
 		})
 	})
+
+	it("holds success as pending until dedupe promotes it", () => {
+		const result = resolveHypervergeIdentityProfileUpdate(
+			"auto_approved",
+			{ ...verifiedProfile, identityStatus: "unverified", identityVerifiedAt: null },
+			{
+				workflowKind: "onboarding",
+				webhookReceivedAt: null,
+				sdkCallbackAt: null,
+				successPendingDedupe: true,
+			}
+		)
+		expect(result).toMatchObject({
+			apply: true,
+			identityStatus: "pending",
+			identityVerifiedAt: null,
+			clearIdentityLastExpiredAt: false,
+		})
+	})
 })
