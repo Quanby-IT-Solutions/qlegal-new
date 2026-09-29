@@ -127,6 +127,7 @@ import {
 } from "@/services/visa-src/visa-click-to-pay-brand"
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
+import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
@@ -4212,10 +4213,7 @@ export class AppointmentsService {
 			.select()
 			.from(appointments)
 			.innerJoin(enpProfiles, eq(enpProfiles.userId, appointments.enpUserId))
-			.innerJoin(
-				secretarySubOrgMemberships,
-				eq(secretarySubOrgMemberships.subOrgId, enpProfiles.subOrgId)
-			)
+			.innerJoin(secretarySubOrgMemberships, enpInSecretaryOrg())
 			.where(
 				and(
 					eq(appointments.id, input.appointmentId),
@@ -5492,7 +5490,7 @@ export class AppointmentsService {
 		void db
 			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
 			.from(secretarySubOrgMemberships)
-			.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+			.innerJoin(enpProfiles, enpInSecretaryOrg())
 			.where(eq(enpProfiles.userId, enpUserId))
 			.then(rows => {
 				for (const secretaryUserId of new Set(rows.map(row => row.secretaryUserId))) {

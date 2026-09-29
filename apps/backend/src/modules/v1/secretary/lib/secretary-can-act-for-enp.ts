@@ -4,6 +4,8 @@ import { enpProfiles, secretarySubOrgMemberships, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
+import { enpInSecretaryOrg } from "./enp-in-secretary-org"
+
 export async function secretaryCanActForEnp(
 	secretaryUserId: string,
 	enpUserId: string
@@ -15,7 +17,7 @@ export async function secretaryCanActForEnp(
 	const [row] = await db
 		.select({ enpUserId: enpProfiles.userId })
 		.from(secretarySubOrgMemberships)
-		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+		.innerJoin(enpProfiles, enpInSecretaryOrg())
 		.innerJoin(users, eq(users.id, enpProfiles.userId))
 		.where(
 			and(

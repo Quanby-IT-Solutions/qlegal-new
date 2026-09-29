@@ -15,6 +15,7 @@ jest.mock("drizzle-orm", () => ({
 	and: jest.fn((...conditions: unknown[]) => ({ op: "and", conditions })),
 	eq: jest.fn((left: unknown, right: unknown) => ({ op: "eq", left, right })),
 	isNull: jest.fn((value: unknown) => ({ op: "isNull", value })),
+	or: jest.fn((...conditions: unknown[]) => ({ op: "or", conditions })),
 }))
 
 jest.mock("@repo/db/schema", () => {
@@ -51,6 +52,15 @@ const { enpProfiles, secretarySubOrgMemberships } = require("@repo/db/schema") a
 }
 const { assertClientEnaDmAllowed } =
 	require("./assert-client-ena-dm-allowed") as typeof import("./assert-client-ena-dm-allowed")
+
+/** Firm ENPs sit on a personal org with `firmSubOrgId`; legacy ones on the firm org itself. */
+const SECRETARY_ENP_JOIN = {
+	op: "or",
+	conditions: [
+		{ op: "eq", left: "enpProfiles.subOrgId", right: "secretarySubOrgMemberships.subOrgId" },
+		{ op: "eq", left: "enpProfiles.firmSubOrgId", right: "secretarySubOrgMemberships.subOrgId" },
+	],
+}
 
 describe("assertClientEnaDmAllowed secretary scope", () => {
 	beforeEach(() => {
@@ -95,11 +105,7 @@ describe("assertClientEnaDmAllowed secretary scope", () => {
 		})
 		expect(appointmentQuery.from.mock.calls[0]?.[0]).toBe(secretarySubOrgMemberships)
 		expect(appointmentQuery.innerJoin.mock.calls[0]?.[0]).toBe(enpProfiles)
-		expect(appointmentQuery.innerJoin.mock.calls[0]?.[1]).toMatchObject({
-			op: "eq",
-			left: "enpProfiles.subOrgId",
-			right: "secretarySubOrgMemberships.subOrgId",
-		})
+		expect(appointmentQuery.innerJoin.mock.calls[0]?.[1]).toEqual(SECRETARY_ENP_JOIN)
 	})
 
 	it("denies secretary conversations with non-client peers", async () => {
@@ -178,12 +184,7 @@ function mockCrossSubOrgAppointmentQuery() {
 		const isScopedToSecretarySubOrg =
 			query.from.mock.calls[0]?.[0] === secretarySubOrgMemberships &&
 			joinedTable === enpProfiles &&
-			JSON.stringify(joinedOn) ===
-				JSON.stringify({
-					op: "eq",
-					left: "enpProfiles.subOrgId",
-					right: "secretarySubOrgMemberships.subOrgId",
-				})
+			JSON.stringify(joinedOn) === JSON.stringify(SECRETARY_ENP_JOIN)
 
 		return isScopedToSecretarySubOrg ? [] : [{ id: "appointment-with-other-sub-org-enp" }]
 	})

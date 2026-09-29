@@ -120,6 +120,7 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
 import { db } from "@/common/database/database.client"
+import { enpInSubOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	decryptEnvelopeString,
 	encryptEnvelopeString,
@@ -403,7 +404,7 @@ export class AdminService {
 			.select({ value: count() })
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(and(eq(enpProfiles.subOrgId, subOrgId), isNull(users.deletedAt)))
+			.where(and(enpInSubOrg(subOrgId), isNull(users.deletedAt)))
 		return Number(coveredEnpCount)
 	}
 
