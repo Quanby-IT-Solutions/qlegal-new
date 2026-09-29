@@ -48,6 +48,14 @@ export function useSyncHypervergeSdkCallbackMutation() {
 	})
 }
 
+export type RefreshHypervergeStatusResult = "updated" | "unchanged" | "throttled" | "none"
+
+export function useRefreshHypervergeStatusMutation() {
+	return useMutation<{ result: RefreshHypervergeStatusResult }, Error, void>({
+		...api.onboarding.refreshHypervergeStatus.mutationOptions(),
+	})
+}
+
 export function useDismissIdentityExpiryNoticeMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

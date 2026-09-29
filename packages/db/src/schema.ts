@@ -1860,11 +1860,7 @@ export const partnerDocumentHandoffs = createTable(
 		externalDocumentId: t.text("external_document_id").notNull(),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
-		sessionMode: t
-			.text("session_mode")
-			.$type<"remote" | "in_person">()
-			.notNull()
-			.default("remote"),
+		sessionMode: t.text("session_mode").$type<"remote" | "in_person">().notNull().default("remote"),
 		/** SHA-256 hex of the handoff link token. */
 		tokenHash: t.text("token_hash").notNull().unique(),
 		/** Uploaded bytes before a user claims them (logical bucket `qlegal-documents`). */
@@ -1877,7 +1873,9 @@ export const partnerDocumentHandoffs = createTable(
 			.text("claimed_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
 		claimedAt: t.timestamp("claimed_at"),
-		fileObjectId: t.text("file_object_id").references(() => fileObjects.id, { onDelete: "set null" }),
+		fileObjectId: t
+			.text("file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
 		reviewRequestId: t
 			.text("review_request_id")
 			.references(() => documentReviewRequests.id, { onDelete: "set null" }),

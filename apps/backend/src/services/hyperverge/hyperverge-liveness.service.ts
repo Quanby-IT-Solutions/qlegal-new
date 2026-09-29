@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
 
 import {
-	assertHypervergeResultsBudget,
+	acquireHypervergeResultsBudget,
 	HypervergeResultsRateLimitedError,
 } from "@/services/hyperverge/hyperverge-results-rate-limit"
 import { env } from "@/config/env.config"
@@ -12,6 +12,7 @@ import {
 	hypervergeResultsApiBase,
 	hypervergeResultsFallbackBase,
 } from "./hyperverge-idv-base"
+import { hypervergeLogsRequestTimeoutMs } from "./hyperverge-kyc-logs-retry"
 
 export interface LivenessDecisionResult {
 	isLive: boolean
@@ -410,7 +411,7 @@ export class HypervergeLivenessService {
 
 	/** Full module results + flagsFound (what the HyperVerge QC dashboard shows). */
 	async getLinkKycResults(transactionId: string): Promise<unknown> {
-		assertHypervergeResultsBudget(1)
+		await acquireHypervergeResultsBudget()
 		validateCredentials()
 		const appId = env.HYPERVERGE_APP_ID!.trim()
 		const appKey = env.HYPERVERGE_APP_KEY!.trim()
@@ -429,6 +430,7 @@ export class HypervergeLivenessService {
 				method: "POST",
 				headers: { "Content-Type": "application/json", appId, appKey },
 				body: JSON.stringify(requestBody),
+				signal: AbortSignal.timeout(hypervergeLogsRequestTimeoutMs()),
 			})
 
 		const idvBase = hypervergeResultsApiBase()
@@ -454,7 +456,7 @@ export class HypervergeLivenessService {
 	}
 
 	async getWorkflowOutput(transactionId: string): Promise<OutputAPIResponse> {
-		assertHypervergeResultsBudget(1)
+		await acquireHypervergeResultsBudget()
 		validateCredentials()
 		const appId = env.HYPERVERGE_APP_ID!.trim()
 		const appKey = env.HYPERVERGE_APP_KEY!.trim()
@@ -465,6 +467,7 @@ export class HypervergeLivenessService {
 				method: "POST",
 				headers: { "Content-Type": "application/json", appId, appKey },
 				body: JSON.stringify(requestBody),
+				signal: AbortSignal.timeout(hypervergeLogsRequestTimeoutMs()),
 			})
 
 		const idvBase = hypervergeResultsApiBase()

@@ -34,15 +34,16 @@ export function isProfileGovernmentIdDetailsPending(profile: UserProfile): boole
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
 /**
- * After KYC success, keep refetching until identity is verified and government ID OCR
- * fields are populated (or we time out). Matches backend HyperVerge log retry window (~22s).
+ * After KYC success, keep refetching until identity is verified with government ID OCR fields
+ * populated, or blocked as a duplicate (or we time out). Identity stays `pending` until the
+ * HyperVerge webhook arrives and the backend's dedupe + OCR reads finish (~90s budget).
  */
 export async function pollProfileAfterKycSuccess(
 	refetch: () => Promise<{ data?: UserProfile }>,
 	options?: { maxAttempts?: number; intervalMs?: number }
 ): Promise<UserProfile | undefined> {
-	const maxAttempts = options?.maxAttempts ?? 24
-	const intervalMs = options?.intervalMs ?? 1000
+	const maxAttempts = options?.maxAttempts ?? 60
+	const intervalMs = options?.intervalMs ?? 1500
 
 	let last: UserProfile | undefined
 
@@ -51,6 +52,9 @@ export async function pollProfileAfterKycSuccess(
 		last = refreshed.data
 
 		if (last?.identityStatus === "verified" && isGovernmentIdOcrReady(last)) {
+			return last
+		}
+		if (last?.identityReviewReason === "dedupe_match") {
 			return last
 		}
 

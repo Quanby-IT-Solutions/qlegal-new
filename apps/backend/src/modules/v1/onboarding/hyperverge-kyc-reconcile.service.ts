@@ -21,7 +21,7 @@ import { HypervergeWebhookService } from "./hyperverge-webhook.service"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 
-/** Keep batches small — each row can hit link-kyc + /v1/output (2 calls). */
+/** Keep batches small — each row can hit /v1/output (+ link-kyc on first lookup). */
 const BATCH_SIZE = 10
 /** Pace HV Logs API calls to stay under their rate limit. */
 const REQUEST_GAP_MS = 400
@@ -37,6 +37,41 @@ const EXCLUDE_NOT_FOUND = sql`
 		AND coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileError', '') ~* 'transaction[[:space:]]*id[[:space:]]*not[[:space:]]*found'
 	)
 `
+
+/**
+ * Webhooks are the primary signal; polling is a backstop for missed ones. Pending rows are
+ * re-checked 15m, 1h, 6h, then daily after the previous attempt, and dropped after 14 days.
+ */
+const PENDING_POLL_INTERVALS = ["15 minutes", "1 hour", "6 hours"] as const
+const PENDING_POLL_DAILY = "1 day"
+const PENDING_POLL_MAX_AGE_MS = 14 * 24 * 60 * 60_000
+
+/** `created_at` / `sdk_callback_at` are naive UTC `timestamp` columns; compare everything as naive UTC. */
+function naiveUtc(iso: unknown) {
+	return sql`((${iso})::timestamptz AT TIME ZONE 'UTC')`
+}
+
+export function pendingPollDue(now: Date) {
+	const raw = hypervergeTransactions.rawResponseJson
+	const nowTs = naiveUtc(now.toISOString())
+	const lastAttempt = sql`coalesce(${naiveUtc(sql`nullif(${raw}->>'lastReconcileAttemptAt', '')`)}, ${hypervergeTransactions.sdkCallbackAt}, ${hypervergeTransactions.createdAt})`
+	const polls = sql`coalesce(nullif(${raw}->>'pendingReconcilePolls', '')::int, 0)`
+	return sql`(
+		${hypervergeTransactions.createdAt} > ${naiveUtc(new Date(now.getTime() - PENDING_POLL_MAX_AGE_MS).toISOString())}
+		AND ${lastAttempt} <= ${nowTs} - (CASE ${polls}
+			WHEN 0 THEN ${PENDING_POLL_INTERVALS[0]}::interval
+			WHEN 1 THEN ${PENDING_POLL_INTERVALS[1]}::interval
+			WHEN 2 THEN ${PENDING_POLL_INTERVALS[2]}::interval
+			ELSE ${PENDING_POLL_DAILY}::interval
+		END)
+	)`
+}
+
+function pendingReconcilePolls(raw: unknown): number {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return 0
+	const n = Number((raw as Record<string, unknown>).pendingReconcilePolls)
+	return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+}
 
 function neverStartedOnHyperverge(txn: {
 	status: string
@@ -86,12 +121,14 @@ export class HypervergeKycReconcileService {
 	async reconcileStuckTransactions(now = new Date()): Promise<HypervergeKycReconcileResult> {
 		const startedCutoff = new Date(now.getTime() - STARTED_MIN_AGE_MS)
 
-		const needsReview = await this.selectNeedsReview(BATCH_SIZE)
+		const needsReview = await this.selectNeedsReview(now, BATCH_SIZE)
 		const unverifiedSuccess = await this.selectSuccessWithUnverifiedIdentity(
+			now,
 			BATCH_SIZE - Math.min(needsReview.length, BATCH_SIZE)
 		)
 		const remaining = BATCH_SIZE - needsReview.length - unverifiedSuccess.length
-		const started = remaining > 0 ? await this.selectStuckStarted(startedCutoff, remaining) : []
+		const started =
+			remaining > 0 ? await this.selectStuckStarted(now, startedCutoff, remaining) : []
 
 		const seen = new Set<string>()
 		const rows: HypervergeTxn[] = []
@@ -151,7 +188,16 @@ export class HypervergeKycReconcileService {
 				const dbStatus = mapHypervergeStatusToDbStatus(hyperStatus)
 				if (dbStatus === "needs_review") {
 					result.skipped += 1
+					await this.touchAttempt(txn, now, {
+						lastReconcileSkip: "still_pending",
+						pendingReconcilePolls: pendingReconcilePolls(txn.rawResponseJson) + 1,
+					})
 					continue
+				}
+				if (!txn.webhookReceivedAt || txn.status !== dbStatus) {
+					this.log.warn(
+						`HV_WEBHOOK_MISSING transactionId=${transactionId} localStatus=${txn.status} hvStatus=${hyperStatus}`
+					)
 				}
 
 				const outcome = await this.webhook.handleVerifiedJsonPayload({
@@ -167,6 +213,11 @@ export class HypervergeKycReconcileService {
 					)
 					continue
 				}
+				await this.touchAttempt(txn, now, {
+					lastReconcileSkip: null,
+					reconcileAppliedStatus: dbStatus,
+					pendingReconcilePolls: pendingReconcilePolls(txn.rawResponseJson) + 1,
+				})
 				result.applied += 1
 			} catch (error) {
 				if (error instanceof HypervergeTransactionNotFoundError) {
@@ -279,7 +330,7 @@ export class HypervergeKycReconcileService {
 		return extractHypervergeApplicationStatus(logs)
 	}
 
-	private selectNeedsReview(limit: number): Promise<HypervergeTxn[]> {
+	private selectNeedsReview(now: Date, limit: number): Promise<HypervergeTxn[]> {
 		if (limit <= 0) return Promise.resolve([])
 		return db
 			.select()
@@ -289,14 +340,15 @@ export class HypervergeKycReconcileService {
 					isNull(hypervergeTransactions.deletedAt),
 					isNotNull(hypervergeTransactions.hvTransactionId),
 					eq(hypervergeTransactions.status, "needs_review"),
-					EXCLUDE_NOT_FOUND
+					EXCLUDE_NOT_FOUND,
+					pendingPollDue(now)
 				)
 			)
 			.orderBy(asc(hypervergeTransactions.updatedAt))
 			.limit(limit)
 	}
 
-	private selectStuckStarted(cutoff: Date, limit: number): Promise<HypervergeTxn[]> {
+	private selectStuckStarted(now: Date, cutoff: Date, limit: number): Promise<HypervergeTxn[]> {
 		return db
 			.select()
 			.from(hypervergeTransactions)
@@ -306,14 +358,18 @@ export class HypervergeKycReconcileService {
 					isNotNull(hypervergeTransactions.hvTransactionId),
 					eq(hypervergeTransactions.status, "started"),
 					lt(hypervergeTransactions.updatedAt, cutoff),
-					EXCLUDE_NOT_FOUND
+					EXCLUDE_NOT_FOUND,
+					pendingPollDue(now)
 				)
 			)
 			.orderBy(asc(hypervergeTransactions.updatedAt))
 			.limit(limit)
 	}
 
-	private async selectSuccessWithUnverifiedIdentity(limit: number): Promise<HypervergeTxn[]> {
+	private async selectSuccessWithUnverifiedIdentity(
+		now: Date,
+		limit: number
+	): Promise<HypervergeTxn[]> {
 		if (limit <= 0) return Promise.resolve([])
 		return db
 			.select({
@@ -342,9 +398,19 @@ export class HypervergeKycReconcileService {
 					isNotNull(hypervergeTransactions.hvTransactionId),
 					eq(hypervergeTransactions.status, "success"),
 					EXCLUDE_NOT_FOUND,
+					// Missed webhook, or dedupe deferred by a rate limit: retry with backoff. A blocked
+					// duplicate stays blocked.
+					sql`coalesce(${hypervergeTransactions.rawResponseJson}->'dedupeReview'->>'status', '') <> 'rejected'`,
+					pendingPollDue(now),
 					or(
-						inArray(enpProfiles.identityStatus, [...UNVERIFIED_IDENTITY]),
-						inArray(clientProfiles.identityStatus, [...UNVERIFIED_IDENTITY])
+						and(
+							eq(enpProfiles.latestHypervergeTxnId, hypervergeTransactions.id),
+							inArray(enpProfiles.identityStatus, [...UNVERIFIED_IDENTITY])
+						),
+						and(
+							eq(clientProfiles.latestHypervergeTxnId, hypervergeTransactions.id),
+							inArray(clientProfiles.identityStatus, [...UNVERIFIED_IDENTITY])
+						)
 					)
 				)
 			)

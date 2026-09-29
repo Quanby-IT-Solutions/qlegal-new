@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 
 import { hypervergeTransactions } from "@repo/db/schema"
 
@@ -23,13 +23,77 @@ export function isHypervergeTxnPermanentlySkipped(raw: unknown): boolean {
 export async function isHypervergeTxnPermanentlySkippedByHvId(
 	hvTransactionId: string
 ): Promise<boolean> {
+	return (await loadHypervergeLogsLookupState(hvTransactionId)).skipped
+}
+
+/** Which Results endpoint last returned a KYC payload for this transaction. */
+export type HypervergeLogsSource = "output" | "link_kyc"
+
+export type HypervergeLogsLookupState = {
+	skipped: boolean
+	source: HypervergeLogsSource | null
+	/** Link KYC answered "not found" for this ID, so it has no module-level results to read. */
+	linkKycModulesAbsent: boolean
+	createdAt: Date | null
+}
+
+export function hypervergeLogsSourceFromRaw(raw: unknown): HypervergeLogsSource | null {
+	const source = asRawRecord(raw).hvLogsSource
+	return source === "output" || source === "link_kyc" ? source : null
+}
+
+export async function loadHypervergeLogsLookupState(
+	hvTransactionId: string
+): Promise<HypervergeLogsLookupState> {
 	const [txn] = await db
-		.select({ rawResponseJson: hypervergeTransactions.rawResponseJson })
+		.select({
+			rawResponseJson: hypervergeTransactions.rawResponseJson,
+			createdAt: hypervergeTransactions.createdAt,
+		})
 		.from(hypervergeTransactions)
 		.where(eq(hypervergeTransactions.hvTransactionId, hvTransactionId))
 		.limit(1)
-	if (!txn) return false
-	return isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)
+	if (!txn) return { skipped: false, source: null, linkKycModulesAbsent: false, createdAt: null }
+	return {
+		skipped: isHypervergeTxnPermanentlySkipped(txn.rawResponseJson),
+		source: hypervergeLogsSourceFromRaw(txn.rawResponseJson),
+		linkKycModulesAbsent: asRawRecord(txn.rawResponseJson).hvLinkKycModules === "absent",
+		createdAt: txn.createdAt ?? null,
+	}
+}
+
+export async function rememberHypervergeLinkKycModulesAbsent(
+	hvTransactionId: string
+): Promise<void> {
+	await db
+		.update(hypervergeTransactions)
+		.set({
+			rawResponseJson: sql`coalesce(${hypervergeTransactions.rawResponseJson}, '{}'::jsonb) || jsonb_build_object('hvLinkKycModules', 'absent'::text)`,
+		})
+		.where(
+			and(
+				eq(hypervergeTransactions.hvTransactionId, hvTransactionId),
+				sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'hvLinkKycModules', '') <> 'absent'`
+			)
+		)
+}
+
+/** Remember the endpoint that answered so later lookups skip the one that misses. */
+export async function rememberHypervergeLogsSource(
+	hvTransactionId: string,
+	source: HypervergeLogsSource
+): Promise<void> {
+	await db
+		.update(hypervergeTransactions)
+		.set({
+			rawResponseJson: sql`coalesce(${hypervergeTransactions.rawResponseJson}, '{}'::jsonb) || jsonb_build_object('hvLogsSource', ${source}::text)`,
+		})
+		.where(
+			and(
+				eq(hypervergeTransactions.hvTransactionId, hvTransactionId),
+				sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'hvLogsSource', '') <> ${source}`
+			)
+		)
 }
 
 /**

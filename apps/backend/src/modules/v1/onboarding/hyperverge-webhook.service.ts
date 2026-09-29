@@ -11,6 +11,10 @@ import { eq } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
+import {
+	HYPERVERGE_LOGS_AFTER_WEBHOOK_DELAY_MS,
+	sleepMs,
+} from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
 import {
@@ -21,6 +25,7 @@ import {
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
@@ -36,6 +41,7 @@ import {
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import { markHypervergeTxnNotFound } from "./lib/hyperverge-txn-not-found"
+import { promoteIdentityAfterDedupe } from "./lib/promote-identity-after-dedupe"
 import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
@@ -47,6 +53,16 @@ import {
 	assertHypervergeWebhookSignature,
 	HV_LEGACY_SIGNATURE_HEADER_DEFAULT,
 } from "./lib/verify-hyperverge-webhook-signature"
+
+export type HypervergeWebhookHandleOptions = {
+	/** Webhook endpoint: reply immediately and read Logs in the background. */
+	deferSideEffects?: boolean
+	/** The caller just read complete Logs, so skip the settle-time wait before reading them again. */
+	logsReady?: boolean
+}
+
+/** Pushed to the user whenever their identity status may have changed. */
+export const IDENTITY_UPDATED_EVENT = "identity:updated"
 
 function extractTransactionId(o: Record<string, unknown>): string {
 	const id = o.transactionId ?? o.transaction_id ?? o.requestId ?? o.id
@@ -61,8 +77,19 @@ export class HypervergeWebhookService implements OnModuleInit {
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
 		private readonly hypervergeLiveness: HypervergeLivenessService,
 		private readonly lmsSync: LmsSyncService,
-		private readonly files: FilesService
+		private readonly files: FilesService,
+		private readonly events: EventsService
 	) {}
+
+	private notifyIdentityUpdated(userId: string, transactionId: string): void {
+		try {
+			this.events.emitToUser(userId, IDENTITY_UPDATED_EVENT, { transactionId })
+		} catch (error) {
+			this.log.warn(
+				`identity:updated emit failed for ${userId}: ${error instanceof Error ? error.message : String(error)}`
+			)
+		}
+	}
 
 	private scheduleKycArtifactSync(
 		txn: { id: string; userId: string },
@@ -101,7 +128,10 @@ export class HypervergeWebhookService implements OnModuleInit {
 	 * Authoritative identity outcome: updates `hyperverge_transactions`, denormalizes identity on `enp_profiles` or
 	 * `client_profiles`, and increments `retake_count` on first-time failed processing per transaction row.
 	 */
-	async handleVerifiedJsonPayload(json: unknown): Promise<{ transactionNotFound?: boolean }> {
+	async handleVerifiedJsonPayload(
+		json: unknown,
+		opts: HypervergeWebhookHandleOptions = {}
+	): Promise<{ transactionNotFound?: boolean }> {
 		if (!json || typeof json !== "object") {
 			throw new BadRequestException("Invalid JSON body")
 		}
@@ -140,27 +170,15 @@ export class HypervergeWebhookService implements OnModuleInit {
 				sdkCallbackAt: txn.sdkCallbackAt,
 				now,
 			})
-			if (isLivenessWorkflowKind(workflowKind) && !isLivenessWebhookDeferredStatus(hyperStatus)) {
-				try {
-					await applyLivenessDecisionFromHypervergeOutput(
-						{ liveness: this.hypervergeLiveness },
-						transactionId
-					)
-				} catch (e) {
-					this.log.warn(
-						`Liveness Logs enrich failed for ${transactionId}: ${e instanceof Error ? e.message : String(e)}`
+			if (isLivenessWorkflowKind(workflowKind)) {
+				if (!isLivenessWebhookDeferredStatus(hyperStatus)) {
+					await this.runAfterWebhook(opts, transactionId, () =>
+						this.enrichLivenessDecision(transactionId)
 					)
 				}
 				return {}
 			}
-			if (isLivenessWorkflowKind(workflowKind)) return {}
-			if (dbStatus === "success") {
-				return await this.runSuccessSideEffects(txn, transactionId)
-			}
-			if (dbStatus === "needs_review") {
-				await this.runDedupeOutcome(txn, transactionId)
-			}
-			return {}
+			return this.runKycSideEffects(txn, transactionId, dbStatus, opts)
 		}
 		const mergedRaw = mergeTxnRawWithWebhook(txn.rawResponseJson, o, workflowKind)
 
@@ -215,6 +233,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 				sdkCallbackAt: txn.sdkCallbackAt,
 				now,
 				txnBlockedAsDuplicate: dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson) === "rejected",
+				successPendingDedupe: true,
 			})
 
 			let auditSubOrgId: string | null = null
@@ -272,27 +291,94 @@ export class HypervergeWebhookService implements OnModuleInit {
 
 		if (isLivenessWorkflowKind(workflowKind)) {
 			if (!isLivenessWebhookDeferredStatus(hyperStatus)) {
-				try {
-					await applyLivenessDecisionFromHypervergeOutput(
-						{ liveness: this.hypervergeLiveness },
-						transactionId
-					)
-				} catch (e) {
-					this.log.warn(
-						`Liveness Logs enrich failed for ${transactionId}: ${e instanceof Error ? e.message : String(e)}`
-					)
-				}
+				await this.runAfterWebhook(opts, transactionId, () =>
+					this.enrichLivenessDecision(transactionId)
+				)
 			}
 			return {}
 		}
 
-		if (dbStatus === "success") {
-			return await this.runSuccessSideEffects(txn, transactionId)
-		}
-		if (dbStatus === "needs_review") {
-			await this.runDedupeOutcome(txn, transactionId)
+		this.notifyIdentityUpdated(txn.userId, transactionId)
+		return this.runKycSideEffects(txn, transactionId, dbStatus, opts)
+	}
+
+	/**
+	 * Logs reads happen only after a webhook (or reconcile standing in for a missed one). From the
+	 * webhook endpoint they run in the background after a short wait so HyperVerge gets a fast 204
+	 * and Logs have finished writing; reconcile awaits them directly.
+	 */
+	private async runAfterWebhook<T extends object>(
+		opts: HypervergeWebhookHandleOptions,
+		transactionId: string,
+		work: () => Promise<T>
+	): Promise<T | Record<string, never>> {
+		if (!opts.deferSideEffects) return work()
+		void sleepMs(opts.logsReady ? 0 : HYPERVERGE_LOGS_AFTER_WEBHOOK_DELAY_MS)
+			.then(work)
+			.catch((error: unknown) => {
+				this.log.warn(
+					`HyperVerge webhook side effects failed for ${transactionId}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			})
+		return {}
+	}
+
+	private async enrichLivenessDecision(transactionId: string): Promise<Record<string, never>> {
+		try {
+			await applyLivenessDecisionFromHypervergeOutput(
+				{ liveness: this.hypervergeLiveness },
+				transactionId
+			)
+		} catch (e) {
+			this.log.warn(
+				`Liveness Logs enrich failed for ${transactionId}: ${e instanceof Error ? e.message : String(e)}`
+			)
 		}
 		return {}
+	}
+
+	private async runKycSideEffects(
+		txn: { id: string; userId: string },
+		transactionId: string,
+		dbStatus: string,
+		opts: HypervergeWebhookHandleOptions
+	): Promise<{ transactionNotFound?: boolean }> {
+		if (dbStatus === "success") {
+			return this.runAfterWebhook(opts, transactionId, () =>
+				this.runSuccessSideEffects(txn, transactionId)
+			)
+		}
+		if (dbStatus === "needs_review") {
+			await this.runAfterWebhook(opts, transactionId, async () => {
+				const dedupe = await this.runDedupeOutcome(txn, transactionId)
+				if (dedupe.kind === "blocked" || (dedupe.kind === "enrolled" && dedupe.autoVerified)) {
+					this.notifyIdentityUpdated(txn.userId, transactionId)
+				}
+				return {}
+			})
+		}
+		return {}
+	}
+
+	/**
+	 * Block a duplicate as soon as Link KYC has the dedupe result, without waiting for HyperVerge's
+	 * review webhook. Never enrolls or verifies; that still waits for the decision.
+	 */
+	async checkDuplicateEarly(
+		txn: { id: string; userId: string },
+		transactionId: string,
+		logsRetryDelaysMs: readonly number[]
+	): Promise<DedupeApplyResult> {
+		const result = await applyDedupeOutcomeFromKyc(this.hypervergeKycLogs, {
+			userId: txn.userId,
+			txnId: txn.id,
+			hvTransactionId: transactionId,
+			actorUserId: null,
+			logsRetryDelaysMs,
+			blockOnly: true,
+		})
+		if (result.kind === "blocked") this.notifyIdentityUpdated(txn.userId, transactionId)
+		return result
 	}
 
 	/** A face already registered to another account (or blocklisted) blocks the identity outright. */
@@ -313,19 +399,34 @@ export class HypervergeWebhookService implements OnModuleInit {
 		transactionId: string
 	): Promise<{ transactionNotFound?: boolean }> {
 		const dedupe = await this.runDedupeOutcome(txn, transactionId)
-		if (dedupe.kind === "blocked") return {}
-		const govId = await syncGovernmentIdExpiryFromKyc(
-			this.hypervergeKycLogs,
-			txn.userId,
-			transactionId
-		)
-		const platformName = await syncPlatformNameFromKyc(
-			this.hypervergeKycLogs,
-			txn.userId,
-			transactionId
-		)
+		if (dedupe.kind === "blocked") {
+			this.notifyIdentityUpdated(txn.userId, transactionId)
+			return {}
+		}
+		if (
+			dedupe.kind === "none" &&
+			(dedupe.reason === "rate_limited" ||
+				dedupe.reason === "logs_error" ||
+				dedupe.reason === "no_outcome")
+		) {
+			this.log.warn(
+				`KYC_DEDUPE_DEFERRED userId=${txn.userId} transactionId=${transactionId} reason=${dedupe.reason}; identity stays pending until reconcile retries`
+			)
+			return {}
+		}
+		if (await promoteIdentityAfterDedupe(txn.userId, txn.id)) {
+			this.notifyIdentityUpdated(txn.userId, transactionId)
+		}
+		const dedupeNotFound = dedupe.kind === "none" && dedupe.reason === "not_found"
+		const govId = dedupeNotFound
+			? null
+			: await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+		const platformName =
+			dedupeNotFound || govId?.transactionNotFound
+				? null
+				: await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 		const transactionNotFound = Boolean(
-			govId.transactionNotFound || platformName.transactionNotFound
+			dedupeNotFound || govId?.transactionNotFound || platformName?.transactionNotFound
 		)
 		if (transactionNotFound) {
 			await markHypervergeTxnNotFound(transactionId)
