@@ -4,30 +4,48 @@ import {
 	FLOW_UPGRADE_RENEWAL_BANNER_MESSAGE,
 	FLOW_UPGRADE_RENEWAL_DESCRIPTION,
 	FLOW_UPGRADE_RENEWAL_TITLE,
-	identityExpiryRenewalTitle,
+	IDENTITY_RENEWAL_BANNER_MESSAGE,
+	IDENTITY_RENEWAL_DESCRIPTION,
+	IDENTITY_RENEWAL_TITLE,
 	identityRenewalCopy,
+	identityReverificationBadgeLabel,
 } from "./identity-reverification-copy"
 
 describe("identityRenewalCopy", () => {
 	it("uses new-flow copy when identity was reset for the new verification flow", () => {
-		expect(
-			identityRenewalCopy({
-				identityReverifyReason: "flow_upgrade",
-				identityVerificationValidityDays: 14,
-			})
-		).toEqual({
+		expect(identityRenewalCopy({ identityReverifyReason: "flow_upgrade" })).toEqual({
 			title: FLOW_UPGRADE_RENEWAL_TITLE,
 			description: FLOW_UPGRADE_RENEWAL_DESCRIPTION,
 			bannerMessage: FLOW_UPGRADE_RENEWAL_BANNER_MESSAGE,
 		})
 	})
 
-	it("falls back to validity-window copy without a reset reason", () => {
-		const copy = identityRenewalCopy({
-			identityReverifyReason: null,
-			identityVerificationValidityDays: 30,
+	it("falls back to generic renewal copy without a reset reason", () => {
+		expect(identityRenewalCopy({ identityReverifyReason: null })).toEqual({
+			title: IDENTITY_RENEWAL_TITLE,
+			description: IDENTITY_RENEWAL_DESCRIPTION,
+			bannerMessage: IDENTITY_RENEWAL_BANNER_MESSAGE,
 		})
-		expect(copy.title).toBe(identityExpiryRenewalTitle(30))
-		expect(copy.bannerMessage).toContain("30 days")
+	})
+
+	it("never mentions a day-based reverification period", () => {
+		for (const reason of ["flow_upgrade", null] as const) {
+			const copy = identityRenewalCopy({ identityReverifyReason: reason })
+			for (const text of Object.values(copy)) {
+				expect(text).not.toMatch(/\bdays?\b/i)
+			}
+		}
+	})
+})
+
+describe("identityReverificationBadgeLabel", () => {
+	it("labels face authentication for dedupe-enrolled users", () => {
+		expect(identityReverificationBadgeLabel({ identityDedupeEnrolled: true })).toBe(
+			"Face authentication enabled"
+		)
+	})
+
+	it("returns null for users not enrolled in face dedupe", () => {
+		expect(identityReverificationBadgeLabel({ identityDedupeEnrolled: false })).toBeNull()
 	})
 })

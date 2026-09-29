@@ -1,25 +1,18 @@
 import type { UserProfile } from "@repo/contracts"
 
-/**
- * Copy for users whose identity verification lapsed after the configured validity window
- * (see `UserProfile.identityVerificationValidityDays`).
- */
-export function identityExpiryRenewalTitle(validityDays: number): string {
-	return `${validityDays}-day verification period ended`
-}
+export const IDENTITY_RENEWAL_TITLE = "Please verify your identity again"
 
-export function identityExpiryRenewalDescription(validityDays: number): string {
-	return `For security and to align with our verification provider's data retention, identity checks are only considered valid for about ${validityDays} days. Your previous verification period has ended, so we need a fresh verification.`
-}
+/** Copy for a lapsed verification that isn't the new-flow reset (e.g. an expired government ID). */
+export const IDENTITY_RENEWAL_DESCRIPTION =
+	"Your identity verification is no longer active. Complete identity verification again to keep using bookings and meetings."
 
-export function identityExpiryRenewalBannerMessage(validityDays: number): string {
-	return `Your identity verification period (${validityDays} days) has ended. Complete HyperVerge identity verification again to continue using bookings and meetings.`
-}
+export const IDENTITY_RENEWAL_BANNER_MESSAGE =
+	"Your identity verification is no longer active. Verify your identity again to keep using bookings and meetings."
 
-export const FLOW_UPGRADE_RENEWAL_TITLE = "Please verify your identity again"
+export const FLOW_UPGRADE_RENEWAL_TITLE = IDENTITY_RENEWAL_TITLE
 
 export const FLOW_UPGRADE_RENEWAL_DESCRIPTION =
-	"We've implemented a new flow for identity verification. Please complete identity verification one more time. After this, your face is used to confirm it's you during liveness checks, so you won't need to re-verify every few days."
+	"We've implemented a new flow for identity verification. Please complete identity verification one more time. After this, your face is used to confirm it's you during liveness checks."
 
 export const FLOW_UPGRADE_RENEWAL_BANNER_MESSAGE =
 	"We've implemented a new flow for identity verification. Verify your identity again to keep using bookings and meetings."
@@ -30,9 +23,9 @@ export type IdentityRenewalCopy = {
 	bannerMessage: string
 }
 
-/** Renewal copy for why identity must be verified again: new verification flow or lapsed validity window. */
+/** Renewal copy for why identity must be verified again: new verification flow or a lapsed verification. */
 export function identityRenewalCopy(
-	profile: Pick<UserProfile, "identityReverifyReason" | "identityVerificationValidityDays">
+	profile: Pick<UserProfile, "identityReverifyReason">
 ): IdentityRenewalCopy {
 	if (profile.identityReverifyReason === "flow_upgrade") {
 		return {
@@ -41,22 +34,18 @@ export function identityRenewalCopy(
 			bannerMessage: FLOW_UPGRADE_RENEWAL_BANNER_MESSAGE,
 		}
 	}
-	const days = profile.identityVerificationValidityDays
 	return {
-		title: identityExpiryRenewalTitle(days),
-		description: identityExpiryRenewalDescription(days),
-		bannerMessage: identityExpiryRenewalBannerMessage(days),
+		title: IDENTITY_RENEWAL_TITLE,
+		description: IDENTITY_RENEWAL_DESCRIPTION,
+		bannerMessage: IDENTITY_RENEWAL_BANNER_MESSAGE,
 	}
 }
 
-/** Badge shown next to a verified identity status. */
+/** Badge shown next to a verified identity status; null when there is nothing to highlight. */
 export function identityReverificationBadgeLabel(profile: {
 	identityDedupeEnrolled?: boolean
-	identityVerificationValidityDays: number
-}): string {
-	return profile.identityDedupeEnrolled
-		? "Face authentication — no periodic reverification"
-		: `${profile.identityVerificationValidityDays}-day reverification window`
+}): string | null {
+	return profile.identityDedupeEnrolled ? "Face authentication enabled" : null
 }
 
 export const PENDING_IDENTITY_DESCRIPTION =
