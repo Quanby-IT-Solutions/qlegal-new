@@ -119,6 +119,8 @@ export type V1Contract = {
 	livekitUsage: typeof livekitUsageContract
 	wallet: typeof walletContract
 	tokens: typeof tokensContract
+	privacy: typeof privacyContract
+	push: typeof pushContract
 }
 
 export const v1Contract: V1Contract = oc.prefix("/v1").router(

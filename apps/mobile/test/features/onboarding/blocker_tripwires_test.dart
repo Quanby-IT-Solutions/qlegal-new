@@ -165,6 +165,9 @@ void main() {
       '/sessions/invite-guest',
       '/sessions/{id}/guest-invite',
       '/sub-org-admin-invite/accept',
+      // Arrived with the dev merge. Sets a password for a sub-org admin the platform
+      // provisioned, during ordinary sign-up — no document, no sender, nothing to sign.
+      '/sub-org-admin-invite/complete-signup',
       '/sub-org-admin-invite/{token}',
     };
 
