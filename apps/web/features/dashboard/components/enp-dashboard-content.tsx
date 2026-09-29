@@ -747,7 +747,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 							) : (
 								<p className="text-muted-foreground text-sm leading-relaxed">
 									{profile.identityStatus === "verified"
-										? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on qLegal."
+										? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on QLegal."
 										: "Complete liveness check and upload a valid government ID to unlock notarization and registry features."}
 								</p>
 							)}
