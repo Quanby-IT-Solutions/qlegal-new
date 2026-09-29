@@ -315,6 +315,17 @@ export class DocumentReviewRequestsService {
 				.set({ activeQuicksignProjectId, updatedAt: new Date() })
 				.where(eq(documentReviewRequests.id, row.id))
 		}
+		if (!args.shouldSplit) {
+			await this.quicksign
+				.sendHybridClientIenSigningLink(args.parentAppointmentId)
+				.catch(error =>
+					this.log.warn(
+						`Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${
+							error instanceof Error ? error.message : String(error)
+						}`
+					)
+				)
+		}
 	}
 
 	async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
@@ -2562,6 +2573,8 @@ export class DocumentReviewRequestsService {
 					sessionMode: createdAppt.sessionMode,
 					preferred: createdAppt.clientAppearanceMode,
 				}),
+				enpAppearanceMode:
+					createdAppt.sessionMode === "hybrid" ? (createdAppt.enpAppearanceMode ?? null) : null,
 				clientRecordingRequested: createdAppt.clientRecordingRequested ?? false,
 				enpRecordingRequested: createdAppt.enpRecordingRequested ?? false,
 				kind: createdAppt.kind,
@@ -4304,6 +4317,7 @@ export class DocumentReviewRequestsService {
 					sessionMode: apt.sessionMode,
 					preferred: apt.clientAppearanceMode,
 				}),
+				enpAppearanceMode: apt.sessionMode === "hybrid" ? (apt.enpAppearanceMode ?? null) : null,
 				clientRecordingRequested: apt.clientRecordingRequested ?? false,
 				enpRecordingRequested: apt.enpRecordingRequested ?? false,
 				kind: apt.kind,

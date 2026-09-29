@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray } from "drizzle-orm"
 
 import {
+	appointmentSupportsIenSigning,
 	meetingAttestationRoleForUser,
 	notarialActAttestationHeading,
 	notarialAttestationTextFor,
@@ -542,9 +543,14 @@ export class IenAttestationService {
 			documentFileId,
 			ctx.userId
 		)
-		if (!(apt.kind === "quicksign" && signerUsesIenSigningPath(apt.sessionMode, appearanceMode))) {
+		if (
+			!(
+				appointmentSupportsIenSigning(apt) &&
+				signerUsesIenSigningPath(apt.sessionMode, appearanceMode)
+			)
+		) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "IEN sign URLs apply only to in-person QuickSign sessions",
+				message: "IEN sign URLs apply only to in-person signers",
 			})
 		}
 

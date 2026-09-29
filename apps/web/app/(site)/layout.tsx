@@ -8,6 +8,7 @@ import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { SiteChrome } from "@/features/navigation/components/site-chrome"
 import { SiteNavServer } from "@/features/navigation/components/site-nav-server"
+import { PartnerReferralFlush } from "@/features/partner-connect/lib/partner-referral"
 
 export default async function SiteLayout({
 	children,
@@ -40,6 +41,7 @@ export default async function SiteLayout({
 	const shell = (
 		<SiteChrome>
 			<SiteNavServer>{children}</SiteNavServer>
+			<PartnerReferralFlush />
 			{needsPlatformEntry && bootstrap ? (
 				<TermsAcceptanceModal
 					initialTermsAcceptedAt={bootstrap.termsAcceptedAt}

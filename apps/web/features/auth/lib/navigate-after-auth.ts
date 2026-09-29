@@ -5,6 +5,7 @@ import type { UserProfile } from "@repo/contracts"
 
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
+import { flushPartnerReferral } from "@/features/partner-connect/lib/partner-referral"
 
 import { isAdminRole } from "./admin-role"
 import { consumePostLoginRedirect } from "./post-login-redirect"
@@ -106,6 +107,7 @@ export async function navigateAfterAuth(
 	} catch (error) {
 		console.error("[Auth] profile/me after sign-in (auto-join)", error)
 	}
+	await flushPartnerReferral()
 
 	if (storedRedirect) {
 		replaceRoute(router, storedRedirect, options)

@@ -9,6 +9,7 @@ import {
 	readPostLoginRedirectFromQuery,
 	savePostLoginRedirect,
 } from "@/features/auth/lib/post-login-redirect"
+import { usePartnerReferralCapture } from "@/features/partner-connect/lib/partner-referral"
 
 interface AuthPageClientProps {
 	mode: "login" | "register"
@@ -20,6 +21,7 @@ interface AuthPageClientProps {
 function PostLoginRedirectSync() {
 	const searchParams = useSearchParams()
 	const postAuthRedirectPath = readPostLoginRedirectFromQuery(searchParams)
+	usePartnerReferralCapture()
 
 	React.useEffect(() => {
 		if (postAuthRedirectPath) savePostLoginRedirect(postAuthRedirectPath)
