@@ -91,7 +91,7 @@ if (!values.email) {
 }
 
 const amount = Number(values.amount)
-const merchantReference = `QL-PROBE-${Date.now().toString(36).toUpperCase()}`
+const merchantReference = `QLPROBE${Date.now().toString(36).toUpperCase()}`
 const due = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 const invoice = await call<{
 	id: string
@@ -104,7 +104,7 @@ const invoice = await call<{
 	body: {
 		merchantReference,
 		customer: { type: "B2C", firstName: "Probe", lastName: "Client", email: values.email },
-		billing: { address1: "Manila", countryCode: "PH" },
+		billing: { address1: "Manila", address2: "Metro Manila", countryCode: "PH" },
 		items: [{ productName: "Notarial services (probe)", quantity: 1, unitPrice: amount }],
 		currency: "PHP",
 		dueDate: due,

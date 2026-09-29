@@ -28,7 +28,7 @@ export class EsnappedService {
 		return createEsnappedInvoice(body, idempotencyKey)
 	}
 
-	sendInvoice(invoiceId: string): Promise<void> {
+	sendInvoice(invoiceId: string): Promise<EsnappedInvoice> {
 		return sendEsnappedInvoice(invoiceId)
 	}
 

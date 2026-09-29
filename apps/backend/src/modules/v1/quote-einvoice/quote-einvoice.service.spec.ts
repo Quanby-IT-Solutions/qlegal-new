@@ -21,7 +21,7 @@ function makeIntent(
 	} as never
 }
 
-describe("QuoteEinvoiceService 409 recovery", () => {
+describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 	const conflict = new EsnappedApiError("conflict", 409, "CONFLICT", null)
 	const esnapped = {
 		createInvoice: jest.fn(),
@@ -51,6 +51,44 @@ describe("QuoteEinvoiceService 409 recovery", () => {
 		expect(esnapped.findInvoiceByMerchantReference).toHaveBeenCalledWith("A1B-0123")
 	})
 
+	it("adopts the existing invoice on the 422 duplicate-reference error the API actually returns", async () => {
+		const existing = { id: "inv-1", referenceNo: "INV-000001" }
+		esnapped.createInvoice.mockRejectedValue(
+			new EsnappedApiError(
+				"e-Snapped POST /api/v1/invoices failed (422): UNPROCESSABLE_ENTITY | Invoice Error: Active invoice with this merchant reference already exists",
+				422,
+				"UNPROCESSABLE_ENTITY",
+				null
+			)
+		)
+		esnapped.findInvoiceByMerchantReference.mockResolvedValue(existing)
+
+		await expect(
+			service.createOrAdoptInvoice({ merchantReference: "A1B-0123" }, "k")
+		).resolves.toBe(existing)
+	})
+
+	it("does not treat other 422 validation errors as duplicates", async () => {
+		const validation = new EsnappedApiError(
+			"e-Snapped POST /api/v1/invoices failed (422): UNPROCESSABLE_ENTITY | Validation Error: Validation failed",
+			422,
+			"UNPROCESSABLE_ENTITY",
+			null
+		)
+		esnapped.createInvoice.mockRejectedValue(validation)
+
+		await expect(service.createOrAdoptInvoice({ merchantReference: "A1B-0123" }, "k")).rejects.toBe(
+			validation
+		)
+		expect(esnapped.findInvoiceByMerchantReference).not.toHaveBeenCalled()
+	})
+
+	it("returns the status e-Snapped reports after sending", async () => {
+		esnapped.sendInvoice.mockResolvedValue({ id: "inv-1", status: "EMAIL_SENT" })
+
+		await expect(service.sendOrConfirmSent("inv-1")).resolves.toBe("EMAIL_SENT")
+	})
+
 	it("rethrows the 409 when no invoice carries our merchantReference", async () => {
 		esnapped.createInvoice.mockRejectedValue(conflict)
 		esnapped.findInvoiceByMerchantReference.mockResolvedValue(null)
@@ -72,9 +110,9 @@ describe("QuoteEinvoiceService 409 recovery", () => {
 
 	it("treats a 409 on send as success when the invoice is already out", async () => {
 		esnapped.sendInvoice.mockRejectedValue(conflict)
-		esnapped.getInvoiceStatus.mockResolvedValue({ status: "SENT" })
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "EMAIL_SENT" })
 
-		await expect(service.sendOrConfirmSent("inv-1")).resolves.toBe("SENT")
+		await expect(service.sendOrConfirmSent("inv-1")).resolves.toBe("EMAIL_SENT")
 	})
 
 	it("rethrows a 409 on send when the invoice was cancelled", async () => {

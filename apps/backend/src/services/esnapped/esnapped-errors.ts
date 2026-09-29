@@ -24,6 +24,14 @@ export class EsnappedApiError extends Error {
 	get transient(): boolean {
 		return this.status === 0 || this.status === 429 || this.status >= 500
 	}
+
+	/**
+	 * Duplicate merchantReference. Docs say 409; the test API actually returns 422
+	 * "Active invoice with this merchant reference already exists".
+	 */
+	get duplicateMerchantReference(): boolean {
+		return this.status === 409 || (this.status === 422 && /merchant reference/i.test(this.message))
+	}
 }
 
 export function parseEsnappedProblem(text: string): EsnappedProblem | null {

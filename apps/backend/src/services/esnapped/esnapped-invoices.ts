@@ -35,7 +35,8 @@ export type EsnappedInvoiceItem = {
 export type EsnappedCreateInvoiceRequest = {
 	merchantReference: string
 	customer: EsnappedInvoiceCustomer
-	billing?: EsnappedInvoiceAddress
+	/** Required in practice (both address lines), despite the docs marking it optional. */
+	billing: EsnappedInvoiceAddress
 	items: EsnappedInvoiceItem[]
 	currency: "PHP"
 	dueDate: string
@@ -74,11 +75,14 @@ export function createEsnappedInvoice(
 }
 
 /**
- * POST /api/v1/invoices/{id}/send — emails the invoice (status becomes SENT). In the OpenAPI
- * spec but not yet on the developer portal; 409 when the invoice is not in a sendable state.
+ * POST /api/v1/invoices/{id}/send — emails the invoice (status becomes EMAIL_SENT). In the
+ * OpenAPI spec but not yet on the developer portal; 409 when already sent or not sendable.
  */
-export async function sendEsnappedInvoice(invoiceId: string): Promise<void> {
-	await esnappedRequest<unknown>("POST", `/api/v1/invoices/${encodeURIComponent(invoiceId)}/send`)
+export function sendEsnappedInvoice(invoiceId: string): Promise<EsnappedInvoice> {
+	return esnappedRequest<EsnappedInvoice>(
+		"POST",
+		`/api/v1/invoices/${encodeURIComponent(invoiceId)}/send`
+	)
 }
 
 type EsnappedInvoicePage = {

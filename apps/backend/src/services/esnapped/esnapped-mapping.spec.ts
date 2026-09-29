@@ -1,4 +1,5 @@
 import {
+	buildEsnappedBilling,
 	buildEsnappedCustomer,
 	buildEsnappedInvoiceRequest,
 	buildEsnappedQuoteItems,
@@ -14,8 +15,9 @@ const INTENT_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
 describe("esnappedMerchantReference", () => {
 	it("is exactly 20 chars and carries the company code", () => {
 		const ref = esnappedMerchantReference("a1z", INTENT_ID)
-		expect(ref).toBe("A1Z-3FA85F6457174562")
+		expect(ref).toBe("A1Z3FA85F6457174562B")
 		expect(ref).toHaveLength(20)
+		expect(ref).toMatch(/^[0-9A-Z]+$/)
 		expect(companyCodeFromEsnappedMerchantReference(ref)).toBe("A1Z")
 	})
 
@@ -117,20 +119,52 @@ describe("esnappedDueDate", () => {
 	})
 })
 
+describe("buildEsnappedBilling", () => {
+	it("always fills both address lines (e-Snapped 422s otherwise)", () => {
+		expect(buildEsnappedBilling({})).toEqual({
+			address1: "Philippines",
+			address2: "Philippines",
+			countryCode: "PH",
+		})
+		expect(buildEsnappedBilling({ street: "12 Rizal Ave" })).toEqual({
+			address1: "12 Rizal Ave",
+			address2: "Philippines",
+			countryCode: "PH",
+		})
+		expect(buildEsnappedBilling({ barangay: "Poblacion", cityProvince: "Makati City" })).toEqual({
+			address1: "Poblacion",
+			address2: "Makati City",
+			countryCode: "PH",
+		})
+		expect(
+			buildEsnappedBilling({
+				street: "12 Rizal Ave",
+				barangay: "Poblacion",
+				cityProvince: "Makati City",
+			})
+		).toEqual({ address1: "12 Rizal Ave", address2: "Poblacion, Makati City", countryCode: "PH" })
+	})
+})
+
 describe("buildEsnappedInvoiceRequest", () => {
-	it("builds a PHP invoice and rejects empty items", () => {
+	const billing = buildEsnappedBilling({ street: "12 Rizal Ave", cityProvince: "Makati City" })
+
+	it("builds a PHP invoice with billing and rejects empty items", () => {
 		const customer = buildEsnappedCustomer({ email: "a@b.co", displayName: "Juan Cruz" })
 		const body = buildEsnappedInvoiceRequest({
-			merchantReference: "A1Z-3FA85F6457174562",
+			merchantReference: "A1Z3FA85F6457174562B",
 			customer,
+			billing,
 			items: [{ productName: "x", quantity: 1, unitPrice: 10 }],
 			dueDate: "2026-10-01",
 		})
 		expect(body.currency).toBe("PHP")
+		expect(body.billing).toEqual(billing)
 		expect(() =>
 			buildEsnappedInvoiceRequest({
 				merchantReference: "A",
 				customer,
+				billing,
 				items: [],
 				dueDate: "2026-10-01",
 			})

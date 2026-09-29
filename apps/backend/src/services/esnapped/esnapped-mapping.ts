@@ -14,7 +14,8 @@ const NOTES_MAX = 2000
 const NAME_MAX = 100
 
 /**
- * `{companyCode}-{16 hex of intent id}` — exactly 20 chars for a 3-char Billeroo code.
+ * `{companyCode}{17 hex of intent id}` — exactly 20 chars for a 3-char Billeroo code.
+ * e-Snapped only accepts alphanumeric merchant references (no separators).
  * Carries the ENP/firm company code (until AltPayNet confirms a dedicated field) and stays
  * unique per invoice so the redeem webhook / status poll can match it back to the intent.
  */
@@ -24,13 +25,13 @@ export function esnappedMerchantReference(companyCode: string, paymentIntentId: 
 		throw new Error(`Invalid Billeroo company code for e-Snapped reference: ${companyCode}`)
 	}
 	const hex = paymentIntentId.replace(/[^a-fA-F0-9]/g, "").toUpperCase()
-	if (hex.length < 16) throw new Error("paymentIntentId must be a UUID for e-Snapped reference")
-	return `${code}-${hex.slice(0, ESNAPPED_MERCHANT_REFERENCE_MAX - code.length - 1)}`
+	if (hex.length < 17) throw new Error("paymentIntentId must be a UUID for e-Snapped reference")
+	return `${code}${hex.slice(0, ESNAPPED_MERCHANT_REFERENCE_MAX - code.length)}`
 }
 
 /** Company code prefix from a merchant reference built by {@link esnappedMerchantReference}. */
 export function companyCodeFromEsnappedMerchantReference(reference: string): string | null {
-	const m = /^([0-9A-Z]{3})-[0-9A-F]{16}$/.exec(reference.trim().toUpperCase())
+	const m = /^([0-9A-Z]{3})[0-9A-F]{17}$/.exec(reference.trim().toUpperCase())
 	return m ? m[1]! : null
 }
 
@@ -146,17 +147,24 @@ export function buildEsnappedCustomer(input: {
 	}
 }
 
-export function buildEsnappedBilling(
-	parts: Array<string | null | undefined>
-): EsnappedInvoiceAddress | undefined {
-	const cleaned = parts.map(p => p?.trim()).filter((p): p is string => Boolean(p))
-	if (cleaned.length === 0) return undefined
-	const [address1, ...rest] = cleaned
-	return {
-		address1: clip(address1!, 255),
-		...(rest.length ? { address2: clip(rest.join(", "), 255) } : {}),
-		countryCode: "PH",
-	}
+const BILLING_FALLBACK_LINE = "Philippines"
+
+/**
+ * e-Snapped rejects invoices (422, no field detail) unless billing has both address1 and
+ * address2, although the docs mark billing optional; missing lines fall back to "Philippines".
+ */
+export function buildEsnappedBilling(input: {
+	street?: string | null
+	barangay?: string | null
+	cityProvince?: string | null
+}): EsnappedInvoiceAddress {
+	const street = input.street?.trim()
+	const locality = [input.barangay, input.cityProvince]
+		.map(p => p?.trim())
+		.filter((p): p is string => Boolean(p))
+	const address1 = street || locality.shift() || BILLING_FALLBACK_LINE
+	const address2 = locality.join(", ") || BILLING_FALLBACK_LINE
+	return { address1: clip(address1, 255), address2: clip(address2, 255), countryCode: "PH" }
 }
 
 export function buildEsnappedNotes(input: {
@@ -189,7 +197,7 @@ export function esnappedDueDate(dueDays: number, now: Date = new Date()): string
 export function buildEsnappedInvoiceRequest(input: {
 	merchantReference: string
 	customer: EsnappedInvoiceCustomer
-	billing?: EsnappedInvoiceAddress
+	billing: EsnappedInvoiceAddress
 	items: EsnappedInvoiceItem[]
 	dueDate: string
 	notes?: string
@@ -201,7 +209,7 @@ export function buildEsnappedInvoiceRequest(input: {
 	return {
 		merchantReference: input.merchantReference,
 		customer: input.customer,
-		...(input.billing ? { billing: input.billing } : {}),
+		billing: input.billing,
 		items: input.items,
 		currency: "PHP",
 		dueDate: input.dueDate,

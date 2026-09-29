@@ -358,7 +358,8 @@ export class QuoteEinvoiceService {
 
 	/**
 	 * Idempotency-Key replays only last 24h and only for an identical body (dueDate/notes may
-	 * differ on retry), so a 409 can mean our invoice already exists: adopt it by merchantReference.
+	 * differ on retry), so a duplicate-reference error can mean our invoice already exists:
+	 * adopt it by merchantReference.
 	 */
 	private async createOrAdoptInvoice(
 		request: EsnappedCreateInvoiceRequest,
@@ -367,21 +368,21 @@ export class QuoteEinvoiceService {
 		try {
 			return await this.esnapped.createInvoice(request, idempotencyKey)
 		} catch (e) {
-			if (!(e instanceof EsnappedApiError) || e.status !== 409) throw e
+			if (!(e instanceof EsnappedApiError) || !e.duplicateMerchantReference) throw e
 			const existing = await this.esnapped.findInvoiceByMerchantReference(request.merchantReference)
 			if (!existing) throw e
 			this.log.warn(
-				`e-Snapped create returned 409; adopting existing invoice ${existing.referenceNo} for ${request.merchantReference}`
+				`e-Snapped create rejected a duplicate reference (${e.status}); adopting existing invoice ${existing.referenceNo} for ${request.merchantReference}`
 			)
 			return existing
 		}
 	}
 
-	/** Send, treating a 409 on an invoice that is already out (SENT/OVERDUE/PAID) as success. */
+	/** Send, treating a 409 on an invoice that is already out (EMAIL_SENT/OVERDUE/PAID) as success. */
 	private async sendOrConfirmSent(invoiceId: string): Promise<EsnappedInvoiceStatus> {
 		try {
-			await this.esnapped.sendInvoice(invoiceId)
-			return "SENT"
+			const sent = await this.esnapped.sendInvoice(invoiceId)
+			return sent.status || "EMAIL_SENT"
 		} catch (e) {
 			if (!(e instanceof EsnappedApiError) || e.status !== 409) throw e
 			const remote = await this.esnapped.getInvoiceStatus(invoiceId)
@@ -794,6 +795,8 @@ export class QuoteEinvoiceService {
 				lastName: clientProfiles.lastName,
 				phoneE164: clientProfiles.phoneE164,
 				homeStreet: clientProfiles.homeStreet,
+				barangay: clientProfiles.barangay,
+				cityProvince: clientProfiles.cityProvince,
 			})
 			.from(users)
 			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
@@ -842,7 +845,11 @@ export class QuoteEinvoiceService {
 				displayName: client.name,
 				phoneE164: client.phoneE164,
 			}),
-			billing: buildEsnappedBilling([client.homeStreet]),
+			billing: buildEsnappedBilling({
+				street: client.homeStreet,
+				barangay: client.barangay,
+				cityProvince: client.cityProvince,
+			}),
 			items,
 			notes: buildEsnappedNotes({
 				issuerName: company.companyName,
