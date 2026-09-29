@@ -6,7 +6,6 @@ import { db } from "@/common/database/database.client"
 import { dedupeReviewDecisionFromTxnRaw } from "@/modules/v1/onboarding/lib/apply-dedupe-outcome-from-kyc"
 
 import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
-import { isInsideKycValidityWindow } from "./kyc-validity-window"
 
 type ProfileRow = {
 	userId: string
@@ -53,7 +52,6 @@ async function reconcileProfileRow(row: ProfileRow, table: "enp" | "client"): Pr
 	if (dedupeReviewDecisionFromTxnRaw(lastSuccess.rawResponseJson) === "rejected") return false
 
 	const verifiedAt = verifiedAtFromTxn(lastSuccess)
-	if (!isInsideKycValidityWindow(verifiedAt, row)) return false
 
 	const now = new Date()
 	const patch = {

@@ -3,7 +3,7 @@ import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 import { OnboardingService } from "./onboarding.service"
 
 jest.mock("@/config/env.config", () => ({
-	env: { KYC_VERIFICATION_VALIDITY_DAYS: 365 },
+	env: {},
 }))
 
 jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
