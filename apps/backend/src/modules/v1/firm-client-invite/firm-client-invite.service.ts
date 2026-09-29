@@ -665,15 +665,16 @@ export class FirmClientInviteService {
 			return { kind: "email", invite }
 		}
 		const [enp] = await db
-			.select({
-				userId: enpProfiles.userId,
-				subOrgId: enpProfiles.subOrgId,
-			})
+			.select({ userId: enpProfiles.userId })
 			.from(enpProfiles)
 			.where(eq(enpProfiles.clientJoinToken, trimmed))
 			.limit(1)
 		if (enp) {
-			const org = await this.requireFirm(enp.subOrgId)
+			const firmId = await firmSubOrgIdForEnpUser(enp.userId)
+			if (!firmId) {
+				throw new NotFoundException("This notary is no longer part of a law firm")
+			}
+			const org = await this.requireFirm(firmId)
 			return { kind: "qr", org, invitedByEnpUserId: enp.userId }
 		}
 		const [org] = await db
