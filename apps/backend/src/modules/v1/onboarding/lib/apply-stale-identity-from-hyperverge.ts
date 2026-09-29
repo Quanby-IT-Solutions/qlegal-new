@@ -17,6 +17,7 @@ export async function applyStaleIdentityFromHypervergeOutcome(input: {
 	workflowKind: string | null | undefined
 	webhookReceivedAt: Date | null
 	sdkCallbackAt: Date | null
+	txnCreatedAt?: Date | null
 	now?: Date
 }): Promise<boolean> {
 	if (input.workflowKind === "liveness" || input.workflowKind === "faceauth") return false
@@ -51,6 +52,7 @@ export async function applyStaleIdentityFromHypervergeOutcome(input: {
 		sdkCallbackAt: input.sdkCallbackAt,
 		now,
 		successPendingDedupe: true,
+		txnCreatedAt: input.txnCreatedAt,
 	})
 	if (!profileUpdate.apply) return false
 	if (profile.identityStatus === profileUpdate.identityStatus) return false

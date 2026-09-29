@@ -1,9 +1,11 @@
 import { deriveGovernmentIdValidation } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+
 import { mapHypervergeStatusToDbStatus } from "../hyperverge-status-mapping"
 
 export type IdentityProfileRow = {
 	identityStatus: "unverified" | "pending" | "verified" | "failed"
 	identityVerifiedAt: Date | null
+	identityLastExpiredAt?: Date | null
 	governmentIdValidUntil: Date | null
 	governmentIdExpiryNoticeDismissals: string[]
 	governmentIdExpiryNoticeSnoozeUntil: Date | null
@@ -21,6 +23,18 @@ export type IdentityProfileUpdate =
 			clearIdentityLastExpiredAt: boolean
 			bumpRetake: boolean
 	  }
+
+/**
+ * True when a KYC transaction started before the profile's identity was last lapsed (new-flow
+ * reset or expired government ID). Such an attempt is stale evidence and must not change identity.
+ */
+export function isKycTxnBeforeIdentityLapse(
+	txnCreatedAt: Date | null | undefined,
+	identityLastExpiredAt: Date | null | undefined
+): boolean {
+	if (!txnCreatedAt || !identityLastExpiredAt) return false
+	return txnCreatedAt.getTime() < identityLastExpiredAt.getTime()
+}
 
 export function isHypervergeAttemptCancelledStatus(status: string): boolean {
 	const x = status.toLowerCase().trim().replace(/\s+/g, "_")
@@ -54,6 +68,7 @@ export function resolveHypervergeIdentityProfileUpdate(
 		txnBlockedAsDuplicate?: boolean
 		/** Success waits as `pending` until the webhook-driven dedupe check promotes it. */
 		successPendingDedupe?: boolean
+		txnCreatedAt?: Date | null
 	}
 ): IdentityProfileUpdate {
 	if (opts.workflowKind === "liveness" || opts.workflowKind === "faceauth") {
@@ -66,6 +81,11 @@ export function resolveHypervergeIdentityProfileUpdate(
 
 	// This attempt was blocked as a duplicate identity: late webhooks / SDK callbacks must not re-open it.
 	if (opts.txnBlockedAsDuplicate) {
+		return { apply: false, bumpRetake: false }
+	}
+
+	// Replays of a pre-lapse attempt (reconcile, late webhooks) must not undo the lapse.
+	if (isKycTxnBeforeIdentityLapse(opts.txnCreatedAt, profile.identityLastExpiredAt)) {
 		return { apply: false, bumpRetake: false }
 	}
 
