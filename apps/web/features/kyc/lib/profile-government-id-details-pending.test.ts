@@ -108,4 +108,20 @@ describe("pollProfileAfterKycSuccess", () => {
 		expect(calls).toBe(3)
 		expect(result).toEqual(profile)
 	})
+
+	it("stops as soon as the identity is blocked as a duplicate", async () => {
+		let calls = 0
+		const blocked = baseProfile({ identityReviewReason: "dedupe_match" })
+
+		const result = await pollProfileAfterKycSuccess(
+			async () => {
+				calls += 1
+				return { data: calls < 2 ? baseProfile() : blocked }
+			},
+			{ maxAttempts: 5, intervalMs: 1 }
+		)
+
+		expect(calls).toBe(2)
+		expect(result).toEqual(blocked)
+	})
 })
