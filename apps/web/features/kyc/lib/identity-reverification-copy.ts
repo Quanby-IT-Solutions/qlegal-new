@@ -24,6 +24,9 @@ export function identityReverificationBadgeLabel(profile: {
 		: `${profile.identityVerificationValidityDays}-day reverification window`
 }
 
+export const PENDING_IDENTITY_DESCRIPTION =
+	"Your verification is being reviewed. This page updates automatically once it's complete."
+
 export const IDENTITY_DUPLICATE_BLOCKED_TITLE = "Identity already registered"
 
 export const IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION =
