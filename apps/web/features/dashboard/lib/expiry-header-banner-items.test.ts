@@ -102,4 +102,29 @@ describe("collectExpiryHeaderBannerItems", () => {
 		)
 		expect(items.some(item => item.id === "identity-renewal")).toBe(false)
 	})
+
+	it("omits identity renewal banner for dedupe-enrolled users with a stale expiry marker", () => {
+		const items = collectExpiryHeaderBannerItems(
+			profile({
+				identityStatus: "unverified",
+				identityLastExpiredAt: "2026-08-08T00:00:00.000Z",
+				identityDedupeEnrolled: true,
+			})
+		)
+		expect(items.some(item => item.id === "identity-renewal")).toBe(false)
+	})
+
+	it("shows the blocked banner instead of renewal when the identity is a duplicate", () => {
+		const items = collectExpiryHeaderBannerItems(
+			profile({
+				identityStatus: "rejected",
+				identityLastExpiredAt: "2026-08-08T00:00:00.000Z",
+				identityReviewReason: "dedupe_match",
+			})
+		)
+		expect(items.find(item => item.id === "identity-blocked")?.message).toContain(
+			"already registered"
+		)
+		expect(items.some(item => item.id === "identity-renewal")).toBe(false)
+	})
 })

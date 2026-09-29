@@ -13,6 +13,7 @@ import {
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
+	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
 	type HypervergeWorkflowKind,
 } from "@/services/hyperverge/hyperverge-workflow"
@@ -26,6 +27,10 @@ import { IntegrationService } from "@/modules/v1/integration/integration.service
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import {
+	applyDedupeOutcomeFromKyc,
+	dedupeReviewDecisionFromTxnRaw,
+} from "./lib/apply-dedupe-outcome-from-kyc"
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
 import {
 	identityProfileSetFromUpdate,
@@ -46,6 +51,9 @@ const STEP_ORDER = [
 	"review",
 	"complete",
 ] as const
+
+const INLINE_DEDUPE_LOGS_RETRY_DELAYS_MS = [0, 1500, 3000] as const
+const INLINE_DEDUPE_TIMEOUT_MS = 8000
 
 type OnboardingStepKey = (typeof STEP_ORDER)[number]
 type OnboardingProgressDto = V1Outputs["onboarding"]["progress"]
@@ -117,6 +125,56 @@ export class OnboardingService {
 				)
 			}
 		})()
+	}
+
+	/**
+	 * Apply the dedupe result before answering the SDK so a duplicate identity is already blocked
+	 * when the client refetches its profile. If Logs are not ready within the time limit, dedupe
+	 * keeps running in the background with the full retry schedule.
+	 */
+	private async applyKycOutcomeSideEffects(
+		txn: { id: string; userId: string },
+		hvTransactionId: string,
+		dbStatus: "success" | "fail" | "needs_review"
+	): Promise<void> {
+		if (dbStatus === "fail") return
+
+		const dedupeArgs = {
+			userId: txn.userId,
+			txnId: txn.id,
+			hvTransactionId,
+			actorUserId: txn.userId,
+		}
+		const inline = applyDedupeOutcomeFromKyc(this.hypervergeKycLogs, {
+			...dedupeArgs,
+			logsRetryDelaysMs: INLINE_DEDUPE_LOGS_RETRY_DELAYS_MS,
+		})
+		const dedupe = inline.then(result =>
+			result.kind === "none"
+				? applyDedupeOutcomeFromKyc(this.hypervergeKycLogs, dedupeArgs)
+				: result
+		)
+		void dedupe
+			.then(result => {
+				if (dbStatus === "success" && result.kind !== "blocked") {
+					this.scheduleKycSuccessSideEffects(txn, hvTransactionId)
+				}
+			})
+			.catch(error => {
+				this.log.warn(
+					`KYC dedupe outcome failed for user ${txn.userId} transaction ${hvTransactionId}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			})
+
+		let timer: ReturnType<typeof setTimeout> | undefined
+		const timeLimit = new Promise<void>(resolve => {
+			timer = setTimeout(resolve, INLINE_DEDUPE_TIMEOUT_MS)
+		})
+		try {
+			await Promise.race([inline, timeLimit])
+		} finally {
+			clearTimeout(timer)
+		}
 	}
 
 	/**
@@ -345,8 +403,8 @@ export class OnboardingService {
 				sdkCallbackAt: txn.sdkCallbackAt,
 				now,
 			})
-			if (dbStatus === "success" && workflowKind !== "liveness") {
-				this.scheduleKycSuccessSideEffects(txn, tid)
+			if (!isLivenessWorkflowKind(workflowKind)) {
+				await this.applyKycOutcomeSideEffects(txn, tid, dbStatus)
 			}
 			return { ok: true as const }
 		}
@@ -383,7 +441,7 @@ export class OnboardingService {
 				.where(eq(clientProfiles.userId, txn.userId))
 				.limit(1)
 
-			if (workflowKind === "liveness") {
+			if (isLivenessWorkflowKind(workflowKind)) {
 				const auditSubOrgId = enpRow?.subOrgId ?? clientRow?.subOrgId ?? null
 				await tx.insert(auditEvents).values({
 					id: randomUUID(),
@@ -406,6 +464,7 @@ export class OnboardingService {
 				webhookReceivedAt: txn.webhookReceivedAt,
 				sdkCallbackAt: txn.sdkCallbackAt,
 				now,
+				txnBlockedAsDuplicate: dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson) === "rejected",
 			})
 
 			let auditSubOrgId: string | null = null
@@ -461,8 +520,8 @@ export class OnboardingService {
 			})
 		})
 
-		if (dbStatus === "success" && workflowKind !== "liveness") {
-			this.scheduleKycSuccessSideEffects(txn, tid)
+		if (!isLivenessWorkflowKind(workflowKind)) {
+			await this.applyKycOutcomeSideEffects(txn, tid, dbStatus)
 		}
 
 		return { ok: true as const }

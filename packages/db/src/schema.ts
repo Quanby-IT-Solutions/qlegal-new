@@ -1521,6 +1521,14 @@ export const clientProfiles = createTable(
 			.text("latest_hyperverge_txn_id")
 			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
 		kycSkippedAt: t.timestamp("kyc_skipped_at"),
+		/** Set when HyperVerge dedupe enrolled this face; face auth replaces the time-based KYC window. */
+		hypervergeDedupeEnrolledAt: t.timestamp("hyperverge_dedupe_enrolled_at"),
+		/** Enrolled HyperVerge UID (onboarding transactionId) used as the face-auth reference. */
+		hypervergeDedupeUid: t.text("hyperverge_dedupe_uid"),
+		/** Why identity is held for admin review (e.g. face already enrolled on another account). */
+		identityReviewReason: t.text("identity_review_reason").$type<"dedupe_match">(),
+		/** HyperVerge UID of the conflicting enrolled record. */
+		identityReviewMatchedUid: t.text("identity_review_matched_uid"),
 		retakeCount: t.integer("retake_count").notNull().default(0),
 		/** Lifetime count of client-initiated appointment cancellations (fee after first). */
 		appointmentCancellationCount: t.integer("appointment_cancellation_count").notNull().default(0),
@@ -1615,6 +1623,14 @@ export const enpProfiles = createTable(
 		latestHypervergeTxnId: t
 			.text("latest_hyperverge_txn_id")
 			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
+		/** Set when HyperVerge dedupe enrolled this face; face auth replaces the time-based KYC window. */
+		hypervergeDedupeEnrolledAt: t.timestamp("hyperverge_dedupe_enrolled_at"),
+		/** Enrolled HyperVerge UID (onboarding transactionId) used as the face-auth reference. */
+		hypervergeDedupeUid: t.text("hyperverge_dedupe_uid"),
+		/** Why identity is held for admin review (e.g. face already enrolled on another account). */
+		identityReviewReason: t.text("identity_review_reason").$type<"dedupe_match">(),
+		/** HyperVerge UID of the conflicting enrolled record. */
+		identityReviewMatchedUid: t.text("identity_review_matched_uid"),
 		certificateStatus: t
 			.text("certificate_status")
 			.notNull()
@@ -2767,6 +2783,8 @@ export const appointments = createTable(
 		 * Null for remote / in-person sessions.
 		 */
 		clientAppearanceMode: t.text("client_appearance_mode").$type<"in_person" | "remote" | null>(),
+		/** Hybrid only: the ENP's own IEN/REN choice (video is still required if any signer is REN). */
+		enpAppearanceMode: t.text("enp_appearance_mode").$type<"in_person" | "remote" | null>(),
 		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
 		appointmentPurpose: t
 			.text("appointment_purpose")

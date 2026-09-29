@@ -34,7 +34,9 @@ import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/compon
 import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
+import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
+import { viewerIsHybridIenBookingClient } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
@@ -401,25 +403,44 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
 	const childAppointmentIds = request.childAppointmentIds ?? []
 	const hasSplitRenChildren = childAppointmentIds.length > 0
+	const clientUsesIenSigning = Boolean(
+		approvedMeeting && viewerIsHybridIenBookingClient(approvedMeeting, profile?.id)
+	)
 	const meetingEligibleForStart =
 		Boolean(approvedMeetingHref) &&
 		(isAssignedEnp || isClientForApprovedMeeting) &&
+		!clientUsesIenSigning &&
 		!approvedMeetingStarted &&
 		!hasSplitRenChildren
 	const startWindowOpen = approvedMeetingQ.data?.canStart === true
 	const showStartMeeting = meetingEligibleForStart && startWindowOpen
 	const showPrepareLobby = meetingEligibleForStart && isAssignedEnp && !startWindowOpen
 	const showJoinMeeting = Boolean(
-		approvedMeetingHref && approvedMeetingStarted && !hasSplitRenChildren
+		approvedMeetingHref && approvedMeetingStarted && !hasSplitRenChildren && !clientUsesIenSigning
 	)
 	const showWaitingForSchedule = Boolean(
 		approvedMeetingHref &&
 		approvedMeeting?.status === "confirmed" &&
 		isClientForApprovedMeeting &&
+		!clientUsesIenSigning &&
 		!isAssignedEnp &&
 		!approvedMeetingStarted &&
 		!startWindowOpen &&
 		!hasSplitRenChildren
+	)
+	const showIenSigningLink = Boolean(
+		clientUsesIenSigning &&
+		approvedMeetingHref &&
+		(approvedMeeting?.status === "confirmed" || approvedMeeting?.status === "in_session")
+	)
+	const showHybridSignerSetup = Boolean(
+		approvedMeeting &&
+		approvedMeeting.sessionMode === "hybrid" &&
+		(approvedMeeting.appointmentPurpose ?? "notarization") !== "consultation" &&
+		!hasSplitRenChildren &&
+		!approvedMeeting.parentAppointmentId &&
+		(isAssignedEnp || isClientForApprovedMeeting) &&
+		(approvedMeeting.status === "confirmed" || approvedMeeting.status === "in_session")
 	)
 	const progressSteps = reviewProgressSteps({ request, approvedMeeting })
 	const completedProgressSteps = progressSteps.filter(step => step.state === "complete").length
@@ -588,6 +609,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							}}
 						/>
 					) : null}
+					{showIenSigningLink && approvedMeetingHref ? (
+						<Link
+							href={`${approvedMeetingHref}/ien-sign?role=principal` as Route}
+							className={buttonVariants()}
+						>
+							Open signing link
+						</Link>
+					) : null}
 					{showStartMeeting && approvedMeetingHref ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
 							Start meeting
@@ -730,6 +759,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 										Only parties who opted in can access the session recording after the meeting.
 									</p>
 								</div>
+							) : null}
+							{showHybridSignerSetup && approvedMeeting ? (
+								<HybridSignerSetupCard
+									appointmentId={approvedMeeting.id}
+									fallbackClientAppearance={approvedMeeting.clientAppearanceMode ?? null}
+								/>
 							) : null}
 						</CardContent>
 					</Card>

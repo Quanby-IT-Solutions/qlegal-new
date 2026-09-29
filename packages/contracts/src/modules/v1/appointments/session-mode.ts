@@ -48,6 +48,21 @@ export function resolveClientAppearanceModeForSession(args: {
 }
 
 /**
+ * The ENP's effective hybrid appearance: their own choice, except video is required
+ * as soon as any principal or witness appears remotely.
+ */
+export function resolveEnpAppearance(args: {
+	enpChoice?: SignerAppearanceMode | null
+	signerAppearances: Array<SignerAppearanceMode | null | undefined>
+}): { appearanceMode: SignerAppearanceMode; forcedRemote: boolean } {
+	const anyRemoteSigner = args.signerAppearances.some(mode => mode === "remote")
+	if (anyRemoteSigner) {
+		return { appearanceMode: "remote", forcedRemote: args.enpChoice !== "remote" }
+	}
+	return { appearanceMode: args.enpChoice ?? "in_person", forcedRemote: false }
+}
+
+/**
  * Default appearance when the ENP has not set one yet.
  * Hybrid: notary in-office; booking client uses their upload preference (default in-office);
  * invited guests join on video.

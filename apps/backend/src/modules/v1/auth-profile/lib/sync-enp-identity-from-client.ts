@@ -3,9 +3,9 @@ import { eq } from "drizzle-orm"
 import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
 
 import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
+import { isInsideKycValidityWindow } from "./kyc-validity-window"
 
 type IdentitySource = {
 	identityStatus: "unverified" | "pending" | "verified" | "failed"
@@ -17,6 +17,8 @@ type IdentitySource = {
 	governmentIdExpiryNoticeDismissals: string[]
 	governmentIdExpiryNoticeSnoozeUntil: Date | null
 	latestHypervergeTxnId: string | null
+	hypervergeDedupeEnrolledAt?: Date | null
+	hypervergeDedupeUid?: string | null
 }
 
 /** True when client (or any) HyperVerge identity is verified and still inside the validity window. */
@@ -28,8 +30,7 @@ export function isIdentityVerificationStillEffective(
 		return false
 	}
 
-	const validityMs = env.KYC_VERIFICATION_VALIDITY_DAYS * 24 * 60 * 60 * 1000
-	if (now.getTime() - profile.identityVerifiedAt.getTime() >= validityMs) {
+	if (!isInsideKycValidityWindow(profile.identityVerifiedAt, profile, now)) {
 		return false
 	}
 
@@ -52,6 +53,8 @@ export type EnpIdentitySeedFromClient = {
 	governmentIdType: string | null
 	governmentIdExpiryKind: "dated" | "none" | "unknown"
 	latestHypervergeTxnId: string | null
+	hypervergeDedupeEnrolledAt: Date | null
+	hypervergeDedupeUid: string | null
 }
 
 /** Fields to seed a new ENP profile from a still-valid client KYC (or null if none). */
@@ -70,6 +73,8 @@ export function enpIdentitySeedFromClient(
 		governmentIdType: client.governmentIdType,
 		governmentIdExpiryKind: client.governmentIdExpiryKind,
 		latestHypervergeTxnId: client.latestHypervergeTxnId,
+		hypervergeDedupeEnrolledAt: client.hypervergeDedupeEnrolledAt ?? null,
+		hypervergeDedupeUid: client.hypervergeDedupeUid ?? null,
 	}
 }
 

@@ -345,7 +345,6 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminIdentityAuditSchema)),
-
 	scSyncStatus: oc
 		.route({
 			method: "GET",
