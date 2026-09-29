@@ -241,11 +241,33 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 								}
 							}
 							if (s === "auto_approved" || s === "approved" || s === "success") {
-								toast.success("Identity verification completed.")
 								setError(null)
-								if (workflow === "onboarding") {
-									// Refetch until verified and government ID OCR fields are synced (~22s max).
+								if (workflow !== "onboarding") {
+									toast.success("Identity verification completed.")
+								} else {
+									const finishing = toast.loading("Finishing your verification…", {
+										description:
+											"Confirming your identity with HyperVerge. This can take up to a minute.",
+									})
+									// Identity stays pending until the HyperVerge webhook confirms it and dedupe passes.
 									const next = await pollProfileAfterKycSuccess(() => profileQ.refetch())
+									toast.dismiss(finishing)
+									if (isIdentityBlockedAsDuplicate(next)) {
+										toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
+											description: IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
+										})
+										setError(IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION)
+										resolve("blocked")
+										return
+									}
+									if (next?.identityStatus === "verified") {
+										toast.success("Identity verification completed.")
+									} else {
+										toast.message("Verification is still being finalized.", {
+											description:
+												"Your profile will update as soon as HyperVerge confirms your result.",
+										})
+									}
 									const nextDisplayName = next
 										? [
 												next.firstName?.trim() ?? "",
@@ -279,8 +301,8 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 						})
 						.catch(async err => {
 							const next = await pollProfileAfterKycSuccess(() => profileQ.refetch(), {
-								maxAttempts: 8,
-								intervalMs: 500,
+								maxAttempts: 20,
+								intervalMs: 1500,
 							})
 							if (next?.identityStatus === "verified") {
 								toast.success("Identity verification completed.")
