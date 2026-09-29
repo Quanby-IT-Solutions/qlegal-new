@@ -58,6 +58,8 @@ export function resolveHypervergeIdentityProfileUpdate(
 		sdkCallbackAt: Date | null
 		now?: Date
 		txnBlockedAsDuplicate?: boolean
+		/** Success waits as `pending` until the webhook-driven dedupe check promotes it. */
+		successPendingDedupe?: boolean
 	}
 ): IdentityProfileUpdate {
 	if (opts.workflowKind === "liveness" || opts.workflowKind === "faceauth") {
@@ -76,6 +78,16 @@ export function resolveHypervergeIdentityProfileUpdate(
 	const dbStatus = mapHypervergeStatusToDbStatus(hyperStatus)
 	const bumpRetake =
 		dbStatus === "fail" && opts.webhookReceivedAt === null && opts.sdkCallbackAt === null
+
+	if (dbStatus === "success" && opts.successPendingDedupe) {
+		return {
+			apply: true,
+			identityStatus: "pending",
+			identityVerifiedAt: profile.identityVerifiedAt,
+			clearIdentityLastExpiredAt: false,
+			bumpRetake: false,
+		}
+	}
 
 	if (dbStatus === "success") {
 		const now = opts.now ?? new Date()
