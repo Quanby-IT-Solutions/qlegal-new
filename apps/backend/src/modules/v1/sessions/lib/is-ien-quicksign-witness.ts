@@ -1,7 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm"
 
 import { appointmentSupportsIenSigning } from "@repo/contracts"
-
 import {
 	appointments,
 	meetingSignatureRequests,

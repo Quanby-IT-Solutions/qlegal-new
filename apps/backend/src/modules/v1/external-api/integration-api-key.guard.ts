@@ -17,8 +17,8 @@ import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-windo
 import {
 	hashIntegrationApiKey,
 	INTEGRATION_ENPS_READ_SCOPE,
-	type IntegrationApiKeyScope,
 	readIntegrationApiKeyFromHeaders,
+	type IntegrationApiKeyScope,
 } from "./lib/integration-api-key"
 
 export type IntegrationApiKeyContext = {

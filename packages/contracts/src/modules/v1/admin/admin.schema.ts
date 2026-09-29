@@ -1260,8 +1260,7 @@ const PartnerRedirectUriSchema = z
 			if (url.hash) return false
 			if (url.protocol === "https:") return true
 			return (
-				url.protocol === "http:" &&
-				(url.hostname === "localhost" || url.hostname === "127.0.0.1")
+				url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")
 			)
 		} catch {
 			return false
@@ -1278,8 +1277,7 @@ const PartnerWebhookUrlSchema = z
 			const url = new URL(value)
 			return (
 				url.protocol === "https:" ||
-				(url.protocol === "http:" &&
-					(url.hostname === "localhost" || url.hostname === "127.0.0.1"))
+				(url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1"))
 			)
 		} catch {
 			return false

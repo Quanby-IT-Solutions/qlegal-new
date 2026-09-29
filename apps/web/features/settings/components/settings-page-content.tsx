@@ -43,6 +43,7 @@ import { PasswordInput } from "@/features/auth/components/password-input"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { NavigationLayoutSwitcher } from "@/features/navigation/components/navigation-layout-switcher"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import { ConnectedAppsCard } from "@/features/partner-connect/components/connected-apps-card"
 import {
 	accountRoleBadgeLongLabel,
 	resolveProfileAccountRoleBadge,
@@ -57,7 +58,6 @@ import {
 	useRevokeOtherSessionsMutation,
 	useSetEmailMfaPreferenceMutation,
 } from "@/features/settings/api/settings.hooks"
-import { ConnectedAppsCard } from "@/features/partner-connect/components/connected-apps-card"
 import { GoogleCalendarCard } from "@/features/settings/components/google-calendar-card"
 import {
 	getDesktopNotificationPermission,

@@ -68,7 +68,9 @@ describe("signerUsesIenSigningPath", () => {
 
 describe("appointmentSupportsIenSigning", () => {
 	it("covers pure IEN QuickSign and every hybrid notarization", () => {
-		expect(appointmentSupportsIenSigning({ kind: "quicksign", sessionMode: "in_person" })).toBe(true)
+		expect(appointmentSupportsIenSigning({ kind: "quicksign", sessionMode: "in_person" })).toBe(
+			true
+		)
 		expect(appointmentSupportsIenSigning({ kind: "quicksign", sessionMode: "hybrid" })).toBe(true)
 		expect(appointmentSupportsIenSigning({ kind: "standard", sessionMode: "hybrid" })).toBe(true)
 	})
@@ -76,7 +78,9 @@ describe("appointmentSupportsIenSigning", () => {
 	it("leaves REN, standard in-person bookings, and hearings alone", () => {
 		expect(appointmentSupportsIenSigning({ kind: "standard", sessionMode: "remote" })).toBe(false)
 		expect(appointmentSupportsIenSigning({ kind: "quicksign", sessionMode: "remote" })).toBe(false)
-		expect(appointmentSupportsIenSigning({ kind: "standard", sessionMode: "in_person" })).toBe(false)
+		expect(appointmentSupportsIenSigning({ kind: "standard", sessionMode: "in_person" })).toBe(
+			false
+		)
 		expect(
 			appointmentSupportsIenSigning({ kind: "commission_hearing", sessionMode: "hybrid" })
 		).toBe(false)
