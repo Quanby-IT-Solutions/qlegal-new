@@ -58,6 +58,7 @@ import {
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
 import { db } from "@/common/database/database.client"
+import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import {
@@ -3650,7 +3651,7 @@ export class DocumentReviewRequestsService {
 		void db
 			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
 			.from(secretarySubOrgMemberships)
-			.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+			.innerJoin(enpProfiles, enpInSecretaryOrg())
 			.where(eq(enpProfiles.userId, enpUserId))
 			.then(rows => {
 				for (const secretaryUserId of new Set(rows.map(row => row.secretaryUserId))) {
