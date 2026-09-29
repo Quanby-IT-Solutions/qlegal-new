@@ -8,7 +8,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 jest.mock("@/config/env.config", () => ({
-	env: { KYC_VERIFICATION_VALIDITY_DAYS: 365 },
+	env: {},
 }))
 
 describe("applyStaleIdentityFromHypervergeOutcome", () => {

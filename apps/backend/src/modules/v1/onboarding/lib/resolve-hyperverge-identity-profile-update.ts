@@ -1,6 +1,4 @@
 import { deriveGovernmentIdValidation } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
-import { isInsideKycValidityWindow } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
-
 import { mapHypervergeStatusToDbStatus } from "../hyperverge-status-mapping"
 
 export type IdentityProfileRow = {
@@ -31,10 +29,6 @@ export function isHypervergeAttemptCancelledStatus(status: string): boolean {
 
 function isVerifiedIdentityStillEffective(profile: IdentityProfileRow, now = new Date()): boolean {
 	if (profile.identityStatus !== "verified" || !profile.identityVerifiedAt) {
-		return false
-	}
-
-	if (!isInsideKycValidityWindow(profile.identityVerifiedAt, profile, now)) {
 		return false
 	}
 
