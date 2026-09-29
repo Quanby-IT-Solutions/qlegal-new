@@ -17,11 +17,11 @@ export class ExpireIdentityCron {
 				const result = await expireStaleVerifiedIdentities()
 				if (result.expired > 0) {
 					this.log.log(
-						`Expired ${result.expired} of ${result.scanned} stale verified KYC profile(s).`
+						`Expired ${result.expired} of ${result.scanned} verified KYC profile(s) with an expired government ID.`
 					)
 				}
 			} catch (error) {
-				this.log.error("Stale KYC identity sweep failed", error as Error)
+				this.log.error("Government ID expiry sweep failed", error as Error)
 			}
 		})
 	}
