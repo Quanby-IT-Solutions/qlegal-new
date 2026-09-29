@@ -69,7 +69,7 @@ function SecretarySigningDocumentCard({
 	currentUserId: string | undefined
 	currentUserEmail: string | undefined
 	documentPlotting: ReturnType<typeof useMeetingPlotting>
-	onCreateProject: (fileObjectId: string, feePhp?: number) => Promise<void>
+	onCreateProject: (fileObjectId: string) => Promise<void>
 	creatingProject: boolean
 }) {
 	const docName = meetingDocumentDisplayName(attachment, index)
@@ -77,10 +77,8 @@ function SecretarySigningDocumentCard({
 	const hasSigningProject = hasDcProject || Boolean(attachment.quicksignProjectId?.trim())
 	const isPreSigned = attachment.signingMode === "pre_signed"
 	const showCreateProject = needsSigningProject(attachment)
-	const feePhp =
-		attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp > 0
-			? Math.floor(attachment.feePhp)
-			: undefined
+	const feeSet =
+		attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp >= 0
 
 	return (
 		<Card>
@@ -110,21 +108,21 @@ function SecretarySigningDocumentCard({
 						<Button
 							type="button"
 							size="sm"
-							disabled={creatingProject || !feePhp}
-							onClick={() => void onCreateProject(attachment.fileObjectId, feePhp)}
+							disabled={creatingProject || !feeSet}
+							onClick={() => void onCreateProject(attachment.fileObjectId)}
 						>
 							{creatingProject ? (
 								<HugeiconsIcon icon={Loading03Icon} className="mr-1.5 size-3.5 animate-spin" />
 							) : (
 								<HugeiconsIcon icon={MapsIcon} className="mr-1.5 size-3.5" />
 							)}
-							{feePhp
+							{feeSet
 								? creatingProject
 									? "Creating…"
 									: "Create signing project"
 								: "Set fee on document first"}
 						</Button>
-						{!feePhp ? (
+						{!feeSet ? (
 							<p className="text-xs text-amber-600 dark:text-amber-500">
 								A notarization fee must already be set on this document (usually from the quote)
 								before a signing project can be created.
@@ -178,12 +176,9 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 	const participants = (participantsQ.data as SignerParticipant[] | undefined) ?? []
 	const plotDialogOpen = Boolean(documentPlotting.plotConfirmDocumentId)
 
-	async function handleCreateProject(fileObjectId: string, feePhp?: number) {
+	async function handleCreateProject(fileObjectId: string) {
 		try {
-			await createProject.mutateAsync({
-				fileObjectId,
-				...(feePhp !== undefined ? { feePhp } : {}),
-			})
+			await createProject.mutateAsync({ fileObjectId })
 			toast.success("Signing project created. You can add signers and plot fields.")
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not create signing project."))
@@ -263,8 +258,9 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 				<Card>
 					<CardContent className="pt-6">
 						<p className="text-muted-foreground text-sm">
-							No session documents are linked yet. Documents appear here after they are attached to
-							the appointment.
+							{apt.sessionMode === "in_person"
+								? "This is an in-person session. The ENP handles the documents with QuickSign at the office, so there are no online signers or fields to prepare here."
+								: "No session documents are linked yet. Documents appear here after they are attached to the appointment."}
 						</p>
 					</CardContent>
 				</Card>
