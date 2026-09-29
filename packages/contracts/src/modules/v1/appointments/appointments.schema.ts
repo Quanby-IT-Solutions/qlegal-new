@@ -316,8 +316,8 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByUserId: z.string().optional(),
 	/** True when the upload originated from the principal/client during a session. */
 	uploadedByPrincipal: z.boolean().optional(),
-	/** Notarial fee in PHP when set by the ENP. */
-	feePhp: z.number().int().positive().optional(),
+	/** Notarial fee in PHP when set by the ENP (0 = waived on the quote). */
+	feePhp: z.number().int().nonnegative().optional(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.optional(),
 	/** Signers for this instrument (includes notary), set when the ENP sent the quote. */

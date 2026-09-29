@@ -2505,7 +2505,7 @@ export class AppointmentsService {
 				if (typeof r.enpDocumentTypeId === "string" && r.enpDocumentTypeId.trim().length > 0) {
 					out.enpDocumentTypeId = r.enpDocumentTypeId.trim()
 				}
-				if (typeof r.feePhp === "number" && r.feePhp > 0) out.feePhp = r.feePhp
+				if (typeof r.feePhp === "number" && r.feePhp >= 0) out.feePhp = r.feePhp
 				const edstCount = normalizeEdstCount(r.edstCount)
 				if (edstCount > 0) out.edstCount = edstCount
 				out.expectedSessionSignerCount = Math.max(2, r.expectedSessionSignerCount ?? 2)
@@ -3255,7 +3255,7 @@ export class AppointmentsService {
 			link.notarizationType ?? row.notarizationType
 		)
 
-		let feePhp = typeof link.feePhp === "number" && link.feePhp > 0 ? link.feePhp : undefined
+		let feePhp = typeof link.feePhp === "number" && link.feePhp >= 0 ? link.feePhp : undefined
 		if (input.feePhp !== undefined) {
 			const nextFee = Math.floor(input.feePhp)
 			if (!Number.isFinite(nextFee) || nextFee <= 0) {
@@ -3274,7 +3274,7 @@ export class AppointmentsService {
 					)
 				)
 		}
-		if (!feePhp) {
+		if (feePhp === undefined) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Set a notarization fee (PHP) before creating the signing project.",
 			})
