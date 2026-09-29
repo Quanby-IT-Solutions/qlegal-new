@@ -4,7 +4,7 @@ import {
 } from "./resolve-hyperverge-identity-profile-update"
 
 jest.mock("@/config/env.config", () => ({
-	env: { KYC_VERIFICATION_VALIDITY_DAYS: 365 },
+	env: {},
 }))
 
 const verifiedProfile = {
