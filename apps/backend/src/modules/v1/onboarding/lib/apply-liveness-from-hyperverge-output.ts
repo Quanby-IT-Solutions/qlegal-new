@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common"
 import { and, eq } from "drizzle-orm"
 
 import { dailyLivenessValidations, livenessValidations } from "@repo/db/schema"
@@ -10,10 +11,13 @@ import {
 import { HypervergeResultsRateLimitedError } from "@/services/hyperverge/hyperverge-results-rate-limit"
 import { db } from "@/common/database/database.client"
 
+import { escalateRepeatedFaceAuthFailures } from "./escalate-face-auth-failures"
 import {
 	recordLivenessOutputFetchAttempt,
 	shouldAttemptLivenessOutputFetch,
 } from "./liveness-output-cooldown"
+
+const log = new Logger("ApplyLivenessFromHypervergeOutput")
 
 /** Statuses that mean HV is not finished deciding — do not call Logs/output yet. */
 export function isLivenessWebhookDeferredStatus(hyperStatus: string): boolean {
@@ -112,6 +116,16 @@ export async function applyLivenessDecisionFromHypervergeOutput(
 			.update(livenessValidations)
 			.set(patch)
 			.where(and(eq(livenessValidations.id, row.id), eq(livenessValidations.transactionId, tid)))
+	}
+
+	if (decision.faceAuthMatch === "no" && row.userId) {
+		try {
+			await escalateRepeatedFaceAuthFailures(row.userId, now)
+		} catch (e) {
+			log.warn(
+				`FACEAUTH_ESCALATION_FAILED userId=${row.userId} transactionId=${tid}: ${e instanceof Error ? e.message : String(e)}`
+			)
+		}
 	}
 
 	return { applied: true, scope }

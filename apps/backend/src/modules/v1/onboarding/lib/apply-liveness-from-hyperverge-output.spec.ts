@@ -2,7 +2,12 @@ import {
 	applyLivenessDecisionFromHypervergeOutput,
 	isLivenessWebhookDeferredStatus,
 } from "./apply-liveness-from-hyperverge-output"
+import { escalateRepeatedFaceAuthFailures } from "./escalate-face-auth-failures"
 import { resetLivenessOutputCooldownForTests } from "./liveness-output-cooldown"
+
+jest.mock("./escalate-face-auth-failures", () => ({
+	escalateRepeatedFaceAuthFailures: jest.fn(async () => ({ reset: false, failures: 1 })),
+}))
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
@@ -183,6 +188,34 @@ describe("applyLivenessDecisionFromHypervergeOutput", () => {
 		expect(result).toEqual({ applied: true, scope: "session" })
 		expect(getWorkflowOutput).toHaveBeenCalledWith("LIVENESS_2")
 		expect(mockDb.update).toHaveBeenCalled()
+		expect(escalateRepeatedFaceAuthFailures).not.toHaveBeenCalled()
+	})
+
+	it("escalates only after a face-auth mismatch is persisted", async () => {
+		mockDb.select.mockReturnValueOnce(
+			selectChain([
+				{
+					id: "daily-2",
+					userId: "user-1",
+					status: "pending",
+					decisionJson: null,
+					transactionId: "LIVENESS_FA",
+				},
+			])
+		)
+		getWorkflowOutput.mockResolvedValue({
+			decision: {
+				...richDecision,
+				isApproved: false,
+				faceAuthMatch: "no",
+				summaryAction: "fail",
+			},
+			raw: {},
+		})
+
+		await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_FA")
+
+		expect(escalateRepeatedFaceAuthFailures).toHaveBeenCalledWith("user-1", expect.any(Date))
 	})
 
 	it("returns applied false when no liveness row exists", async () => {

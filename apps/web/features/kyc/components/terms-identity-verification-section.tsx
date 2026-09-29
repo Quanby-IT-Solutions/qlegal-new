@@ -10,7 +10,9 @@ import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useIdentityLatestWorkflowFlagsQuery } from "@/features/kyc/api/identity-workflow-flags.hooks"
 import { HypervergeWorkflowFlagsPanel } from "@/features/kyc/components/hyperverge-workflow-flags-panel"
+import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
+import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
@@ -79,7 +81,8 @@ export function TermsIdentityVerificationSection({
 	const profile = profileQ.data as UserProfile | undefined
 	const identityStatus = profile?.identityStatus ?? initialIdentityStatus
 	const kycVerified = isProfileKycVerified(identityStatus)
-	const showWorkflowFlags = identityStatus === "rejected"
+	const duplicateBlocked = isIdentityBlockedAsDuplicate(profile)
+	const showWorkflowFlags = identityStatus === "rejected" && !duplicateBlocked
 	const workflowFlagsQ = useIdentityLatestWorkflowFlagsQuery(showWorkflowFlags)
 
 	React.useEffect(() => {
@@ -101,7 +104,8 @@ export function TermsIdentityVerificationSection({
 
 	const canStart =
 		!kycVerified &&
-		(identityStatus === "unverified" ||
+		(duplicateBlocked ||
+			identityStatus === "unverified" ||
 			identityStatus === "pending" ||
 			identityStatus === "rejected" ||
 			identityStatus === "expired")
@@ -115,18 +119,25 @@ export function TermsIdentityVerificationSection({
 						<span
 							className={cn(
 								"font-montserrat rounded-full border px-2 py-0.5 text-[10px] font-semibold sm:text-[11px]",
-								statusBadgeClass(identityStatus)
+								statusBadgeClass(duplicateBlocked ? "rejected" : identityStatus)
 							)}
 						>
-							{statusLabel(identityStatus)}
+							{duplicateBlocked ? "Blocked" : statusLabel(identityStatus)}
 						</span>
 					</div>
-					<p className="text-muted-foreground font-montserrat text-[11px] leading-relaxed sm:text-xs dark:text-[#d8cdef]">
-						{KYC_VERIFICATION_TEMPORARILY_DISABLED
-							? KYC_VERIFICATION_COMING_SOON_MESSAGE
-							: statusDescription(identityStatus, role)}
-					</p>
-					{hv.error && !kycVerified ? (
+					{duplicateBlocked ? (
+						<IdentityDuplicateBlockedNotice
+							reference={profile?.identityBlockedReference}
+							className="font-montserrat text-[11px] sm:text-xs"
+						/>
+					) : (
+						<p className="text-muted-foreground font-montserrat text-[11px] leading-relaxed sm:text-xs dark:text-[#d8cdef]">
+							{KYC_VERIFICATION_TEMPORARILY_DISABLED
+								? KYC_VERIFICATION_COMING_SOON_MESSAGE
+								: statusDescription(identityStatus, role)}
+						</p>
+					)}
+					{hv.error && !kycVerified && !duplicateBlocked ? (
 						<p className="font-montserrat text-[11px] leading-relaxed text-red-600 dark:text-red-300">
 							{hv.error}
 						</p>
@@ -157,7 +168,9 @@ export function TermsIdentityVerificationSection({
 							? "Coming soon"
 							: hv.isLoading
 								? "Opening verification…"
-								: "Start verification"}
+								: duplicateBlocked
+									? "Try again"
+									: "Start verification"}
 					</Button>
 				) : null}
 			</div>

@@ -67,6 +67,8 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 			{
 				getWorkflowOutput: jest.fn(),
 				livenessWorkflowId: () => "workflow_liveness",
+				faceAuthWorkflowId: () => "workflow_liveness_faceauth",
+				faceAuthInputs: (uid: string) => ({ uid }),
 				startHostedWorkflow,
 			} as never,
 			{ getKycLogs, fetchImageUrlAsDataUrl } as never
@@ -126,5 +128,64 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 			workflowKind: "liveness",
 			workflowId: "workflow_liveness",
 		})
+	})
+
+	it("uses face auth against the dedupe-enrolled UID without fetching a KYC reference image", async () => {
+		const enp = {
+			userId: "u1",
+			identityStatus: "verified",
+			latestHypervergeTxnId: "hv-row-1",
+			subOrgId: "so1",
+			hypervergeDedupeEnrolledAt: new Date("2026-09-01T00:00:00Z"),
+			hypervergeDedupeUid: "KYC_TXN_1",
+		}
+		const user = { platformRole: "client" }
+
+		mockDb.select
+			// hasDailyLivenessPass
+			.mockReturnValueOnce(selectLimit([]))
+			// startDaily: enp, client, user
+			.mockReturnValueOnce(selectLimit([enp]))
+			.mockReturnValueOnce(selectLimit([]))
+			.mockReturnValueOnce(selectLimit([user]))
+
+		const result = await service.startDailyLiveness("u1", "/profile?focus=liveness")
+
+		expect(result.workflowId).toBe("workflow_liveness_faceauth")
+		expect(result.redirectUrl).toBe("https://hv.example/start")
+		expect(getKycLogs).not.toHaveBeenCalled()
+		expect(startHostedWorkflow).toHaveBeenCalledTimes(1)
+		expect(startHostedWorkflow.mock.calls[0]?.[0]).toMatchObject({
+			workflowId: "workflow_liveness_faceauth",
+			inputs: { uid: "KYC_TXN_1" },
+		})
+
+		const hvInsert = inserted.find((row): row is Record<string, unknown> =>
+			Boolean(row && typeof row === "object" && "hvTransactionId" in row)
+		)
+		expect(hvInsert?.rawResponseJson).toEqual({
+			workflowKind: "faceauth",
+			workflowId: "workflow_liveness_faceauth",
+			faceAuthUid: "KYC_TXN_1",
+		})
+	})
+
+	it("does not retry face auth without the UID when HyperVerge rejects the inputs", async () => {
+		const enp = {
+			userId: "u1",
+			identityStatus: "verified",
+			subOrgId: "so1",
+			hypervergeDedupeEnrolledAt: new Date("2026-09-01T00:00:00Z"),
+			hypervergeDedupeUid: "KYC_TXN_1",
+		}
+		mockDb.select
+			.mockReturnValueOnce(selectLimit([]))
+			.mockReturnValueOnce(selectLimit([enp]))
+			.mockReturnValueOnce(selectLimit([]))
+			.mockReturnValueOnce(selectLimit([{ platformRole: "client" }]))
+		startHostedWorkflow.mockRejectedValueOnce(new Error("Invalid workflow inputs"))
+
+		await expect(service.startDailyLiveness("u1")).rejects.toThrow("Invalid workflow inputs")
+		expect(startHostedWorkflow).toHaveBeenCalledTimes(1)
 	})
 })

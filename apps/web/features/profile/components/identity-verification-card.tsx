@@ -17,9 +17,16 @@ import {
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
-import { isIdentityRenewalPending } from "@/features/kyc/lib/identity-renewal-pending"
-import { identityExpiryRenewalDescription } from "@/features/kyc/lib/identity-reverification-copy"
+import {
+	isIdentityBlockedAsDuplicate,
+	isIdentityRenewalPending,
+} from "@/features/kyc/lib/identity-renewal-pending"
+import {
+	IDENTITY_DUPLICATE_BLOCKED_TITLE,
+	identityExpiryRenewalDescription,
+} from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
@@ -104,9 +111,11 @@ export function IdentityVerificationCard({
 		void pollProfileAfterKycSuccess(() => profileQ.refetch())
 	}, [govIdDetailsPending, profileQ.refetch])
 	const renewalPending = isIdentityRenewalPending(profile)
+	const duplicateBlocked = isIdentityBlockedAsDuplicate(profile)
 
 	const govIdBlocked = profile.governmentIdValidation?.blocked === true
 	const canStart =
+		duplicateBlocked ||
 		profile.identityStatus === "unverified" ||
 		profile.identityStatus === "pending" ||
 		profile.identityStatus === "rejected" ||
@@ -115,23 +124,25 @@ export function IdentityVerificationCard({
 
 	const description = KYC_VERIFICATION_TEMPORARILY_DISABLED
 		? KYC_VERIFICATION_COMING_SOON_MESSAGE
-		: renewalPending
-			? identityExpiryRenewalDescription(profile.identityVerificationValidityDays)
-			: profile.identityStatus === "verified"
-				? profile.role === "client"
-					? "Your identity is verified. You can book appointments, send messages, and manage documents on the platform."
-					: profile.role === "admin" || profile.role === "super_admin"
-						? "Your identity is verified. You can host commission hearings and access compliance-sensitive admin actions."
-						: profile.role === "sub_org_admin"
-							? "Your identity is verified. You can review commission applications and host summary hearings."
-							: "Your identity is verified. You meet the platform requirements for electronic notarization."
-				: profile.role === "client"
-					? "Verify your identity with HyperVerge to protect your bookings, messages, and documents on the platform."
-					: profile.role === "admin" ||
-						  profile.role === "super_admin" ||
-						  profile.role === "sub_org_admin"
-						? "Complete HyperVerge identity verification before hosting commission hearings or other compliance-sensitive actions."
-						: "Complete HyperVerge identity verification to satisfy platform requirements for electronic notarization."
+		: duplicateBlocked
+			? `${IDENTITY_DUPLICATE_BLOCKED_TITLE}. Your last verification was blocked — you can try again.`
+			: renewalPending
+				? identityExpiryRenewalDescription(profile.identityVerificationValidityDays)
+				: profile.identityStatus === "verified"
+					? profile.role === "client"
+						? "Your identity is verified. You can book appointments, send messages, and manage documents on the platform."
+						: profile.role === "admin" || profile.role === "super_admin"
+							? "Your identity is verified. You can host commission hearings and access compliance-sensitive admin actions."
+							: profile.role === "sub_org_admin"
+								? "Your identity is verified. You can review commission applications and host summary hearings."
+								: "Your identity is verified. You meet the platform requirements for electronic notarization."
+					: profile.role === "client"
+						? "Verify your identity with HyperVerge to protect your bookings, messages, and documents on the platform."
+						: profile.role === "admin" ||
+							  profile.role === "super_admin" ||
+							  profile.role === "sub_org_admin"
+							? "Complete HyperVerge identity verification before hosting commission hearings or other compliance-sensitive actions."
+							: "Complete HyperVerge identity verification to satisfy platform requirements for electronic notarization."
 
 	const managesGovernmentIdExpiry = profile.role === "enp" || profile.role === "client"
 	const identityVerified = profile.identityStatus === "verified"
@@ -147,10 +158,20 @@ export function IdentityVerificationCard({
 		<>
 			<div className="space-y-1">
 				<p className="text-muted-foreground text-xs font-medium">Status</p>
-				<Badge variant="outline" className="w-fit">
-					{statusLabel(profile.identityStatus)}
-				</Badge>
+				<div className="flex flex-wrap items-center gap-2">
+					<Badge variant={duplicateBlocked ? "destructive" : "outline"} className="w-fit">
+						{duplicateBlocked ? "Blocked" : statusLabel(profile.identityStatus)}
+					</Badge>
+					{identityVerified && profile.identityDedupeEnrolled ? (
+						<Badge variant="secondary" className="w-fit">
+							Face authentication enabled
+						</Badge>
+					) : null}
+				</div>
 			</div>
+			{duplicateBlocked ? (
+				<IdentityDuplicateBlockedNotice reference={profile.identityBlockedReference} />
+			) : null}
 			{canStart ? (
 				<Button
 					type="button"
@@ -172,12 +193,14 @@ export function IdentityVerificationCard({
 						? "Coming soon"
 						: hv.isLoading
 							? "Opening verification…"
-							: govIdBlocked
-								? "Verify with renewed ID"
-								: "Start verification"}
+							: duplicateBlocked
+								? "Try again"
+								: govIdBlocked
+									? "Verify with renewed ID"
+									: "Start verification"}
 				</Button>
 			) : null}
-			{hv.error && !identityVerified ? (
+			{hv.error && !identityVerified && !duplicateBlocked ? (
 				<p className="text-destructive text-xs break-words">{hv.error}</p>
 			) : null}
 		</>

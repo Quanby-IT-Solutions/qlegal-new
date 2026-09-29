@@ -113,6 +113,24 @@ describe("shouldExpireVerifiedIdentity", () => {
 	it("does not expire unverified identity", () => {
 		expect(shouldExpireVerifiedIdentity("unverified", daysAgo(30), now)).toBe(false)
 	})
+
+	it("never time-expires a dedupe-enrolled identity", () => {
+		const enrolled = {
+			hypervergeDedupeEnrolledAt: daysAgo(200),
+			hypervergeDedupeUid: "KYC_TXN_1",
+		}
+		expect(shouldExpireVerifiedIdentity("verified", daysAgo(200), now, enrolled)).toBe(false)
+		expect(shouldExpireVerifiedIdentity("verified", null, now, enrolled)).toBe(false)
+	})
+
+	it("keeps the 14-day window when enrolment is incomplete", () => {
+		expect(
+			shouldExpireVerifiedIdentity("verified", daysAgo(15), now, {
+				hypervergeDedupeEnrolledAt: daysAgo(15),
+				hypervergeDedupeUid: null,
+			})
+		).toBe(true)
+	})
 })
 
 describe("expireEnpIdentityIfNeeded", () => {
@@ -146,6 +164,21 @@ describe("expireEnpIdentityIfNeeded", () => {
 				identityLastExpiredAt: now,
 			})
 		)
+	})
+
+	it("does not expire a dedupe-enrolled ENP past 14 days", async () => {
+		queueSelects([
+			[
+				{
+					...verifiedProfile(daysAgo(60)),
+					hypervergeDedupeEnrolledAt: daysAgo(60),
+					hypervergeDedupeUid: "KYC_TXN_1",
+				},
+			],
+		])
+
+		await expect(expireEnpIdentityIfNeeded("user-1")).resolves.toBe(false)
+		expect(mockDb.update).not.toHaveBeenCalled()
 	})
 
 	it("marks ENP unverified when identityVerifiedAt is null", async () => {

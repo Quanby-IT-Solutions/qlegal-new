@@ -11,7 +11,14 @@ import type {
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { isIdentityRenewalPending } from "@/features/kyc/lib/identity-renewal-pending"
+import {
+	isIdentityBlockedAsDuplicate,
+	isIdentityRenewalPending,
+} from "@/features/kyc/lib/identity-renewal-pending"
+import {
+	IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
+	IDENTITY_DUPLICATE_BLOCKED_TITLE,
+} from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
@@ -222,6 +229,17 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 					})
 						.then(async () => {
 							const s = raw.toLowerCase().replace(/\s+/g, "_")
+							if (workflow === "onboarding" && s !== "user_cancelled" && s !== "user_canceled") {
+								const refreshed = await profileQ.refetch()
+								if (isIdentityBlockedAsDuplicate(refreshed.data as UserProfile | undefined)) {
+									toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
+										description: IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
+									})
+									setError(IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION)
+									resolve("blocked")
+									return
+								}
+							}
 							if (s === "auto_approved" || s === "approved" || s === "success") {
 								toast.success("Identity verification completed.")
 								setError(null)
