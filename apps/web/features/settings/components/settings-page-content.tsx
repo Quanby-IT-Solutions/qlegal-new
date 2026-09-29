@@ -57,6 +57,7 @@ import {
 	useRevokeOtherSessionsMutation,
 	useSetEmailMfaPreferenceMutation,
 } from "@/features/settings/api/settings.hooks"
+import { ConnectedAppsCard } from "@/features/partner-connect/components/connected-apps-card"
 import { GoogleCalendarCard } from "@/features/settings/components/google-calendar-card"
 import {
 	getDesktopNotificationPermission,
@@ -620,6 +621,7 @@ export function SettingsPageContent() {
 
 				{activeSection === "security" && (
 					<div className="space-y-6">
+						<ConnectedAppsCard />
 						<Card>
 							<CardHeader>
 								<CardTitle>Email verification (MFA)</CardTitle>

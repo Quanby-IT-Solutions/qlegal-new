@@ -1,4 +1,11 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from "@nestjs/common"
+import {
+	CanActivate,
+	ExecutionContext,
+	Injectable,
+	SetMetadata,
+	UnauthorizedException,
+} from "@nestjs/common"
+import { Reflector } from "@nestjs/core"
 import { and, eq, gt, isNull, or } from "drizzle-orm"
 import type { Request } from "express"
 
@@ -10,6 +17,7 @@ import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-windo
 import {
 	hashIntegrationApiKey,
 	INTEGRATION_ENPS_READ_SCOPE,
+	type IntegrationApiKeyScope,
 	readIntegrationApiKeyFromHeaders,
 } from "./lib/integration-api-key"
 
@@ -19,9 +27,18 @@ export type IntegrationApiKeyContext = {
 	scopes: string[]
 }
 
+const REQUIRED_SCOPE_KEY = "integration-api-key:required-scope"
+
+/** Scope required by `IntegrationApiKeyGuard` on a controller or handler (default `enps:read`). */
+export const RequireIntegrationScope = (scope: IntegrationApiKeyScope) =>
+	SetMetadata(REQUIRED_SCOPE_KEY, scope)
+
 @Injectable()
 export class IntegrationApiKeyGuard implements CanActivate {
-	constructor(private readonly rateLimit: SlidingWindowRateLimitService) {}
+	constructor(
+		private readonly rateLimit: SlidingWindowRateLimitService,
+		private readonly reflector: Reflector
+	) {}
 
 	async canActivate(context: ExecutionContext): Promise<boolean> {
 		const req = context.switchToHttp().getRequest<Request>()
@@ -29,6 +46,12 @@ export class IntegrationApiKeyGuard implements CanActivate {
 		if (!plaintext) {
 			throw new UnauthorizedException("API key required (Authorization: Bearer or X-Api-Key)")
 		}
+
+		const requiredScope =
+			this.reflector.getAllAndOverride<IntegrationApiKeyScope | undefined>(REQUIRED_SCOPE_KEY, [
+				context.getHandler(),
+				context.getClass(),
+			]) ?? INTEGRATION_ENPS_READ_SCOPE
 
 		const keyHash = hashIntegrationApiKey(plaintext)
 		const now = new Date()
@@ -53,8 +76,8 @@ export class IntegrationApiKeyGuard implements CanActivate {
 		}
 
 		const scopes = row.scopes ?? []
-		if (!scopes.includes(INTEGRATION_ENPS_READ_SCOPE)) {
-			throw new UnauthorizedException("API key missing required scope: enps:read")
+		if (!scopes.includes(requiredScope)) {
+			throw new UnauthorizedException(`API key missing required scope: ${requiredScope}`)
 		}
 
 		await this.rateLimit.check(`integration-api-key:${row.id}`, {

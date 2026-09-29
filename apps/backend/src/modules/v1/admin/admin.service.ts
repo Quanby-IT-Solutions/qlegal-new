@@ -63,6 +63,8 @@ import {
 	type AdminPartnerOrder,
 	type AdminPreparedEnterpriseFormSummary,
 	type AdminRevealIntegrationApiKeyResult,
+	type AdminRotateIntegrationWebhookSecretResult,
+	type AdminUpdateIntegrationApiKeyInput,
 	type AdminSalesLead,
 	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
@@ -98,12 +100,14 @@ import {
 	fileObjects,
 	hypervergeTransactions,
 	integrationApiKeys,
+	integrationUserLinks,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
 	salesLeads,
 	salesPreparedEnterpriseForms,
 	secretarySubOrgMemberships,
+	sessions,
 	subOrgAdminInvites,
 	subOrgs,
 	tickets,
@@ -147,6 +151,7 @@ import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import {
 	generateIntegrationApiKeyPlaintext,
+	generatePartnerWebhookSecret,
 	hashIntegrationApiKey,
 	integrationApiKeyPrefix,
 } from "@/modules/v1/external-api/lib/integration-api-key"
@@ -5266,6 +5271,9 @@ export class AdminService {
 			throw new BadRequestException("expiresAt must be in the future")
 		}
 
+		const webhookUrl = input.webhookUrl?.trim() || null
+		const webhookSecret = webhookUrl ? generatePartnerWebhookSecret() : null
+
 		const [created] = await db
 			.insert(integrationApiKeys)
 			.values({
@@ -5274,6 +5282,11 @@ export class AdminService {
 				keyHash: hashIntegrationApiKey(plaintext),
 				keyEncrypted: encryptEnvelopeString(plaintext, env.DATA_ENCRYPTION_KEY),
 				scopes: input.scopes ?? ["enps:read"],
+				redirectUris: [...new Set(input.redirectUris ?? [])],
+				webhookUrl,
+				webhookSecretEncrypted: webhookSecret
+					? encryptEnvelopeString(webhookSecret, env.DATA_ENCRYPTION_KEY)
+					: null,
 				createdByUserId: actorUserId,
 				expiresAt,
 				createdAt: now,
@@ -5290,13 +5303,108 @@ export class AdminService {
 			"admin_integration_api_key_created",
 			"integration_api_keys",
 			created.id,
-			{ name: created.name, keyPrefix: created.keyPrefix, scopes: created.scopes }
+			{
+				name: created.name,
+				keyPrefix: created.keyPrefix,
+				scopes: created.scopes,
+				redirectUris: created.redirectUris,
+				webhookUrl: created.webhookUrl,
+			}
 		)
 
 		return {
 			...this.toIntegrationApiKey(created),
 			apiKey: plaintext,
+			webhookSecret,
 		}
+	}
+
+	async updateIntegrationApiKey(
+		input: AdminUpdateIntegrationApiKeyInput,
+		actorUserId: string
+	): Promise<AdminIntegrationApiKey> {
+		const [existing] = await db
+			.select()
+			.from(integrationApiKeys)
+			.where(eq(integrationApiKeys.id, input.id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Integration API key ${input.id} not found`)
+		}
+		if (existing.revokedAt) {
+			throw new BadRequestException("Cannot update a revoked API key")
+		}
+
+		const patch: Partial<typeof integrationApiKeys.$inferInsert> = { updatedAt: new Date() }
+		if (input.name !== undefined) patch.name = input.name.trim()
+		if (input.scopes !== undefined) patch.scopes = [...new Set(input.scopes)]
+		if (input.redirectUris !== undefined) patch.redirectUris = [...new Set(input.redirectUris)]
+		if (input.webhookUrl !== undefined) {
+			const webhookUrl = input.webhookUrl?.trim() || null
+			patch.webhookUrl = webhookUrl
+			if (!webhookUrl) patch.webhookSecretEncrypted = null
+		}
+
+		const [updated] = await db
+			.update(integrationApiKeys)
+			.set(patch)
+			.where(eq(integrationApiKeys.id, input.id))
+			.returning()
+		if (!updated) {
+			throw new NotFoundException(`Integration API key ${input.id} not found`)
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_api_key_updated",
+			"integration_api_keys",
+			updated.id,
+			{
+				name: updated.name,
+				scopes: updated.scopes,
+				redirectUris: updated.redirectUris,
+				webhookUrl: updated.webhookUrl,
+			}
+		)
+		return this.toIntegrationApiKey(updated)
+	}
+
+	async rotateIntegrationWebhookSecret(
+		id: string,
+		actorUserId: string
+	): Promise<AdminRotateIntegrationWebhookSecretResult> {
+		const [existing] = await db
+			.select()
+			.from(integrationApiKeys)
+			.where(eq(integrationApiKeys.id, id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Integration API key ${id} not found`)
+		}
+		if (existing.revokedAt) {
+			throw new BadRequestException("Cannot rotate the webhook secret of a revoked API key")
+		}
+		if (!existing.webhookUrl) {
+			throw new BadRequestException("Set a webhook URL before generating a signing secret")
+		}
+
+		const webhookSecret = generatePartnerWebhookSecret()
+		await db
+			.update(integrationApiKeys)
+			.set({
+				webhookSecretEncrypted: encryptEnvelopeString(webhookSecret, env.DATA_ENCRYPTION_KEY),
+				updatedAt: new Date(),
+			})
+			.where(eq(integrationApiKeys.id, id))
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_webhook_secret_rotated",
+			"integration_api_keys",
+			id,
+			{ name: existing.name }
+		)
+		return { id, webhookSecret }
 	}
 
 	async revealIntegrationApiKey(
@@ -5360,6 +5468,26 @@ export class AdminService {
 			throw new NotFoundException(`Integration API key ${id} not found`)
 		}
 
+		const activeLinks = and(
+			eq(integrationUserLinks.apiKeyId, id),
+			isNull(integrationUserLinks.revokedAt)
+		)
+		const linkedSessionIds = (
+			await db
+				.select({ sessionId: integrationUserLinks.sessionId })
+				.from(integrationUserLinks)
+				.where(activeLinks)
+		)
+			.map(link => link.sessionId)
+			.filter((sessionId): sessionId is string => Boolean(sessionId))
+		await db
+			.update(integrationUserLinks)
+			.set({ revokedAt: now, sessionId: null, updatedAt: now })
+			.where(activeLinks)
+		if (linkedSessionIds.length > 0) {
+			await db.delete(sessions).where(inArray(sessions.id, linkedSessionIds))
+		}
+
 		await this.insertAudit(
 			actorUserId,
 			"admin_integration_api_key_revoked",
@@ -5377,6 +5505,9 @@ export class AdminService {
 			name: row.name,
 			keyPrefix: row.keyPrefix,
 			scopes: row.scopes as AdminIntegrationApiKey["scopes"],
+			redirectUris: row.redirectUris ?? [],
+			webhookUrl: row.webhookUrl,
+			hasWebhookSecret: Boolean(row.webhookSecretEncrypted?.trim()),
 			hasRevealableKey: Boolean(row.keyEncrypted?.trim()),
 			createdByUserId: row.createdByUserId,
 			lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,

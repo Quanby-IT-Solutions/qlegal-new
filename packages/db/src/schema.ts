@@ -1715,6 +1715,16 @@ export const integrationApiKeys = createTable(
 			.array()
 			.notNull()
 			.default(sql`ARRAY['enps:read']::text[]`),
+		/** Exact-match redirect URIs allowed for partner account linking (`/connect`). */
+		redirectUris: t
+			.text("redirect_uris")
+			.array()
+			.notNull()
+			.default(sql`ARRAY[]::text[]`),
+		/** HTTPS endpoint that receives signed partner webhook events. */
+		webhookUrl: t.text("webhook_url"),
+		/** Envelope-encrypted webhook signing secret (`DATA_ENCRYPTION_KEY`). */
+		webhookSecretEncrypted: t.text("webhook_secret_encrypted"),
 		createdByUserId: t
 			.text("created_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
@@ -1727,6 +1737,102 @@ export const integrationApiKeys = createTable(
 	t => [
 		index("integration_api_keys_key_prefix_idx").on(t.keyPrefix),
 		index("integration_api_keys_revoked_at_idx").on(t.revokedAt),
+	]
+)
+
+/** A QLegal user who authorized a partner (integration API key) to act on their behalf. */
+export const integrationUserLinks = createTable(
+	"integration_user_links",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** SHA-256 hex of the plaintext user token (`qlu_…`). */
+		tokenHash: t.text("token_hash").notNull().unique(),
+		tokenPrefix: t.text("token_prefix").notNull(),
+		/** How the link was created: consent screen or partner-attributed registration. */
+		source: t.text("source").$type<"connect" | "registration">().notNull().default("connect"),
+		/** Last identity status pushed to the partner (`user.identity-updated`). */
+		lastNotifiedIdentityStatus: t.text("last_notified_identity_status"),
+		/** Server-side Better Auth session attached to delegated requests; never exposed to the partner. */
+		sessionId: t.text("session_id").references(() => sessions.id, { onDelete: "set null" }),
+		lastUsedAt: t.timestamp("last_used_at"),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("integration_user_links_key_user_uidx").on(t.apiKeyId, t.userId),
+		index("integration_user_links_user_idx").on(t.userId),
+	]
+)
+
+/** Single-use authorization codes issued by `/connect` and exchanged for a user token. */
+export const integrationAuthorizationCodes = createTable(
+	"integration_authorization_codes",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		codeHash: t.text("code_hash").notNull().unique(),
+		redirectUri: t.text("redirect_uri").notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		usedAt: t.timestamp("used_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [index("integration_authorization_codes_expires_idx").on(t.expiresAt)]
+)
+
+export const integrationWebhookDeliveries = createTable(
+	"integration_webhook_deliveries",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
+		event: t.text("event").notNull(),
+		payload: t.jsonb("payload").notNull().$type<Record<string, unknown>>(),
+		status: t
+			.text("status")
+			.$type<"pending" | "succeeded" | "failed">()
+			.notNull()
+			.default("pending"),
+		attempts: t.integer("attempts").notNull().default(0),
+		nextAttemptAt: t.timestamp("next_attempt_at").notNull().defaultNow(),
+		lastStatusCode: t.integer("last_status_code"),
+		lastError: t.text("last_error"),
+		/** Envelope-encrypted secret fields merged into `payload` only at send time (e.g. `userToken`). */
+		payloadSecretEncrypted: t.text("payload_secret_encrypted"),
+		deliveredAt: t.timestamp("delivered_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("integration_webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt),
+		index("integration_webhook_deliveries_key_created_idx").on(t.apiKeyId, t.createdAt),
 	]
 )
 
@@ -2785,6 +2891,8 @@ export const appointments = createTable(
 		clientAppearanceMode: t.text("client_appearance_mode").$type<"in_person" | "remote" | null>(),
 		/** Hybrid only: the ENP's own IEN/REN choice (video is still required if any signer is REN). */
 		enpAppearanceMode: t.text("enp_appearance_mode").$type<"in_person" | "remote" | null>(),
+		/** Hybrid: when the booking client's IEN signing link was emailed/messaged (cleared on REN). */
+		hybridClientLinkSentAt: t.timestamp("hybrid_client_link_sent_at"),
 		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
 		appointmentPurpose: t
 			.text("appointment_purpose")
@@ -4914,6 +5022,9 @@ export const relations = defineRelations(
 		clientProfiles,
 		enpProfiles,
 		integrationApiKeys,
+		integrationUserLinks,
+		integrationAuthorizationCodes,
+		integrationWebhookDeliveries,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,
@@ -6271,6 +6382,9 @@ export const schema: Record<string, unknown> = Object.assign(
 		clientProfiles,
 		enpProfiles,
 		integrationApiKeys,
+		integrationUserLinks,
+		integrationAuthorizationCodes,
+		integrationWebhookDeliveries,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,

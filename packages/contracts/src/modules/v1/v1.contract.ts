@@ -24,6 +24,7 @@ import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.
 import { enterprisePrefilledFormsContract } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { externalApiContract } from "./external-api/external-api.contract.js"
+import { partnerConnectContract, partnerContract } from "./partner/partner.contract.js"
 import { firmClientInviteContract } from "./firm-client-invite/firm-client-invite.contract.js"
 import { googleCalendarContract } from "./google-calendar/google-calendar.contract.js"
 import { healthContract } from "./health/health.contract.js"
@@ -110,6 +111,8 @@ export type V1Contract = {
 	enpDocumentType: typeof enpDocumentTypesContract
 	integration: typeof integrationContract
 	externalApi: typeof externalApiContract
+	partner: typeof partnerContract
+	partnerConnect: typeof partnerConnectContract
 	legalTemplates: typeof legalTemplatesContract
 	livekitUsage: typeof livekitUsageContract
 	wallet: typeof walletContract
@@ -168,6 +171,8 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		enpDocumentType: enpDocumentTypesContract,
 		integration: integrationContract,
 		externalApi: externalApiContract,
+		partner: partnerContract,
+		partnerConnect: partnerConnectContract,
 		legalTemplates: legalTemplatesContract,
 		livekitUsage: livekitUsageContract,
 		wallet: walletContract,

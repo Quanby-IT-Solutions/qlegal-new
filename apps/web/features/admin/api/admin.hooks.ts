@@ -48,6 +48,8 @@ import type {
 	AdminRegistryOversightEntry,
 	AdminResendSubOrgAdminInviteResult,
 	AdminRevealIntegrationApiKeyResult,
+	AdminRotateIntegrationWebhookSecretResult,
+	AdminUpdateIntegrationApiKeyInput,
 	AdminSalesLead,
 	AdminScSyncStatus,
 	AdminSecretary,
@@ -1351,5 +1353,43 @@ export function useRevealIntegrationApiKeyMutation() {
 					}
 				}
 			).admin.revealIntegrationApiKey({ id }),
+	})
+}
+
+export function useUpdateIntegrationApiKeyMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminUpdateIntegrationApiKeyInput) =>
+			(
+				orpcClient as {
+					admin: {
+						updateIntegrationApiKey: (
+							input: AdminUpdateIntegrationApiKeyInput
+						) => Promise<AdminIntegrationApiKey>
+					}
+				}
+			).admin.updateIntegrationApiKey(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listIntegrationApiKeys.key() })
+		},
+	})
+}
+
+export function useRotateIntegrationWebhookSecretMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(
+				orpcClient as {
+					admin: {
+						rotateIntegrationWebhookSecret: (input: {
+							id: string
+						}) => Promise<AdminRotateIntegrationWebhookSecretResult>
+					}
+				}
+			).admin.rotateIntegrationWebhookSecret({ id }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listIntegrationApiKeys.key() })
+		},
 	})
 }

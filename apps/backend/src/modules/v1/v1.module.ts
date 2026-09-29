@@ -25,6 +25,7 @@ import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.mo
 import { EnterprisePrefilledFormsModule } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.module"
 import { EventsModule } from "./events/events.module"
 import { ExternalApiModule } from "./external-api/external-api.module"
+import { PartnerModule } from "./partner/partner.module"
 import { FilesModule } from "./files/files.module"
 import { FirmClientInviteModule } from "./firm-client-invite/firm-client-invite.module"
 import { GoogleCalendarModule } from "./google-calendar/google-calendar.module"
@@ -63,6 +64,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		HomeModule,
 		IntegrationModule,
 		ExternalApiModule,
+		PartnerModule,
 		TicketsModule,
 		SalesLeadsModule,
 		SalesEventsModule,

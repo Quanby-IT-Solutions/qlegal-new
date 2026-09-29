@@ -1,5 +1,10 @@
-import { ForbiddenException, Injectable } from "@nestjs/common"
+import { ForbiddenException, Inject, Injectable, Optional } from "@nestjs/common"
 import type { Server } from "socket.io"
+
+import {
+	PARTNER_WEBHOOK_SINK,
+	type PartnerWebhookSink,
+} from "@/modules/v1/partner-webhooks/partner-webhook-sink"
 
 import { EventsWsMetricsService } from "./events-ws.metrics"
 import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
@@ -12,7 +17,12 @@ import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
 export class EventsService {
 	private server: Server | null = null
 
-	constructor(private readonly metrics: EventsWsMetricsService) {}
+	constructor(
+		private readonly metrics: EventsWsMetricsService,
+		@Optional()
+		@Inject(PARTNER_WEBHOOK_SINK)
+		private readonly partnerWebhooks?: PartnerWebhookSink
+	) {}
 
 	/**
 	 * Called once from {@link EventsGateway} after the Socket.IO server is ready.
@@ -34,6 +44,7 @@ export class EventsService {
 	 */
 	emitToUser(targetUserId: string, event: string, data: unknown): void {
 		this.server?.to(userRoom(targetUserId)).emit(event, data)
+		this.partnerWebhooks?.enqueueUserEvent(targetUserId, event, data)
 	}
 
 	/**
