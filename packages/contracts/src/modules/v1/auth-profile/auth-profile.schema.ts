@@ -98,6 +98,8 @@ export const UserProfileSchema = z.object({
 	identityDedupeEnrolled: z.boolean().optional(),
 	/** Identity blocked: the KYC face is already registered to another account (or blocklisted). KYC cannot be retried. */
 	identityReviewReason: z.enum(["dedupe_match"]).nullable().optional(),
+	/** Identity was reset because a new verification flow was introduced (not the validity window). */
+	identityReverifyReason: z.enum(["flow_upgrade"]).nullable().optional(),
 	/** HyperVerge transaction ID of the blocked KYC attempt, for support; only set while blocked. */
 	identityBlockedReference: z.string().nullable().optional(),
 	/** True when `enp_profiles` exists (ENP setup started or complete) */

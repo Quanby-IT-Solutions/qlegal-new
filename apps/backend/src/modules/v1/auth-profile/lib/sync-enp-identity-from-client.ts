@@ -49,6 +49,7 @@ export type EnpIdentitySeedFromClient = {
 	identityStatus: "verified"
 	identityVerifiedAt: Date
 	identityLastExpiredAt: null
+	identityReverifyReason: null
 	governmentIdValidUntil: Date | null
 	governmentIdType: string | null
 	governmentIdExpiryKind: "dated" | "none" | "unknown"
@@ -69,6 +70,7 @@ export function enpIdentitySeedFromClient(
 		identityStatus: "verified",
 		identityVerifiedAt: client.identityVerifiedAt,
 		identityLastExpiredAt: null,
+		identityReverifyReason: null,
 		governmentIdValidUntil: client.governmentIdValidUntil,
 		governmentIdType: client.governmentIdType,
 		governmentIdExpiryKind: client.governmentIdExpiryKind,

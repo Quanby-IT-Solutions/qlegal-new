@@ -1,3 +1,5 @@
+import type { UserProfile } from "@repo/contracts"
+
 /**
  * Copy for users whose identity verification lapsed after the configured validity window
  * (see `UserProfile.identityVerificationValidityDays`).
@@ -12,6 +14,39 @@ export function identityExpiryRenewalDescription(validityDays: number): string {
 
 export function identityExpiryRenewalBannerMessage(validityDays: number): string {
 	return `Your identity verification period (${validityDays} days) has ended. Complete HyperVerge identity verification again to continue using bookings and meetings.`
+}
+
+export const FLOW_UPGRADE_RENEWAL_TITLE = "Please verify your identity again"
+
+export const FLOW_UPGRADE_RENEWAL_DESCRIPTION =
+	"We've implemented a new flow for identity verification. Please complete identity verification one more time. After this, your face is used to confirm it's you during liveness checks, so you won't need to re-verify every few days."
+
+export const FLOW_UPGRADE_RENEWAL_BANNER_MESSAGE =
+	"We've implemented a new flow for identity verification. Verify your identity again to keep using bookings and meetings."
+
+export type IdentityRenewalCopy = {
+	title: string
+	description: string
+	bannerMessage: string
+}
+
+/** Renewal copy for why identity must be verified again: new verification flow or lapsed validity window. */
+export function identityRenewalCopy(
+	profile: Pick<UserProfile, "identityReverifyReason" | "identityVerificationValidityDays">
+): IdentityRenewalCopy {
+	if (profile.identityReverifyReason === "flow_upgrade") {
+		return {
+			title: FLOW_UPGRADE_RENEWAL_TITLE,
+			description: FLOW_UPGRADE_RENEWAL_DESCRIPTION,
+			bannerMessage: FLOW_UPGRADE_RENEWAL_BANNER_MESSAGE,
+		}
+	}
+	const days = profile.identityVerificationValidityDays
+	return {
+		title: identityExpiryRenewalTitle(days),
+		description: identityExpiryRenewalDescription(days),
+		bannerMessage: identityExpiryRenewalBannerMessage(days),
+	}
 }
 
 /** Badge shown next to a verified identity status. */
