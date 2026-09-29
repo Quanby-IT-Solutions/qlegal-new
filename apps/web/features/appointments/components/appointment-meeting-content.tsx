@@ -119,11 +119,11 @@ import {
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import {
 	canAccessMeetingLobby,
-	viewerIsHybridIenBookingClient,
 	isClientNoShowCancellation,
 	isEnpNoShowCancellation,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
 	shouldRedirectUnavailablePrincipalSessionRoute,
+	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"

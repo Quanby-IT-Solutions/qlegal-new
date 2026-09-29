@@ -72,12 +72,12 @@ import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointm
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import {
 	canAccessMeetingLobby,
-	viewerIsHybridIenBookingClient,
 	isClientNoShowCancellation,
 	isInPersonQuicksignAppointment,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
 	resolveIenSignPathFromLobby,
 	shouldRedirectEndedPrincipalLobby,
+	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
 import { AttestationTemplateReadinessCard } from "./attestation-templates/attestation-template-readiness-card"
 import { DailyLivenessSessionGate } from "./daily-liveness-session-gate"

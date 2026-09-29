@@ -35,8 +35,8 @@ import { AppointmentStatusSummary } from "@/features/appointments/components/app
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
-import { viewerIsHybridIenBookingClient } from "@/features/appointments/lib/meeting-access"
 import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
+import { viewerIsHybridIenBookingClient } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {

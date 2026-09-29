@@ -235,9 +235,7 @@ export function HybridSignerSetupCard({
 										value={row.appearanceMode}
 										onChange={appearanceMode => updateRow(index, { appearanceMode })}
 										disabled={disabled}
-										placeholder={
-											row.isBookingClient ? "Choose IEN or REN" : "Let them choose"
-										}
+										placeholder={row.isBookingClient ? "Choose IEN or REN" : "Let them choose"}
 									/>
 								) : null}
 							</div>
