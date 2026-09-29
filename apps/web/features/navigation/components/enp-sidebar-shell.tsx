@@ -16,6 +16,7 @@ import {
 	Message01FreeIcons,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
+	SignatureFreeIcons,
 	UnfoldMoreIcon,
 	Upload04Icon,
 	UserCircleFreeIcons,
@@ -87,6 +88,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/book-appointments": Upload04Icon,
+	"/signed": SignatureFreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/registry": BookOpen01Icon,
 	"/enb-access": AccessIcon,
@@ -103,6 +105,7 @@ const enpNavGroups = [
 		hrefs: [
 			"/appointments",
 			"/book-appointments",
+			"/signed",
 			"/recordings",
 			"/registry",
 			"/enb-access",
@@ -118,7 +121,7 @@ const lawyerNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Work",
-		hrefs: ["/appointments", "/book-appointments", "/recordings", "/legal-templates"],
+		hrefs: ["/appointments", "/book-appointments", "/signed", "/recordings", "/legal-templates"],
 	},
 	{ label: "Tools", hrefs: ["/messages"] },
 ] as const
