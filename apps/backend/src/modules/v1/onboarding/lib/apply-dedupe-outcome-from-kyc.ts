@@ -1,6 +1,6 @@
 import { Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
@@ -15,19 +15,38 @@ import {
 	sleepMs,
 } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import {
+	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
+	logsHaveModuleResults,
 	type HypervergeKycLogsService,
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import {
+	isLivenessWorkflowKind,
+	workflowKindFromTxnRaw,
+} from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 
 const log = new Logger("ApplyDedupeOutcomeFromKyc")
 
 export type DedupeReviewDecision = "pending" | "approved" | "rejected"
 
+/** Why no dedupe outcome was applied; only transient reasons are worth another Logs fetch. */
+export type DedupeNoneReason =
+	/** No dedupe module or summary yet; success promotion waits for reconcile to retry. */
+	| "no_outcome"
+	/** The workflow's module results have no dedupe module at all. */
+	| "no_dedupe_module"
+	| "logs_error"
+	| "not_found"
+	| "rate_limited"
+	| "no_record"
+
 export type DedupeApplyResult =
-	| { kind: "none" }
+	| { kind: "none"; reason?: DedupeNoneReason }
 	| { kind: "enrolled"; uid: string; autoVerified: boolean }
 	| { kind: "blocked"; matchedUid: string | null }
+	/** `blockOnly`: dedupe found no other account; enrolment waits for HyperVerge's decision. */
+	| { kind: "clear" }
 	| { kind: "skipped_resolved" }
 
 type DedupeProfilePatch = Partial<
@@ -52,6 +71,25 @@ export function dedupeReviewDecisionFromTxnRaw(raw: unknown): DedupeReviewDecisi
 	if (!isRecord(raw) || !isRecord(raw.dedupeReview)) return null
 	const status = raw.dedupeReview.status
 	return status === "pending" || status === "approved" || status === "rejected" ? status : null
+}
+
+export type EarlyDedupeStatus = "clear" | "undecided"
+
+/** Result of a `blockOnly` check recorded on the transaction, or null when none ran yet. */
+export function earlyDedupeStatusFromTxnRaw(raw: unknown): EarlyDedupeStatus | null {
+	if (!isRecord(raw) || !isRecord(raw.earlyDedupe)) return null
+	const status = raw.earlyDedupe.status
+	return status === "clear" || status === "undecided" ? status : null
+}
+
+async function markEarlyDedupe(txnId: string, status: EarlyDedupeStatus): Promise<void> {
+	const at = new Date().toISOString()
+	await db
+		.update(hypervergeTransactions)
+		.set({
+			rawResponseJson: sql`coalesce(${hypervergeTransactions.rawResponseJson}, '{}'::jsonb) || jsonb_build_object('earlyDedupe', jsonb_build_object('status', ${status}::text, 'at', ${at}::text))`,
+		})
+		.where(eq(hypervergeTransactions.id, txnId))
 }
 
 /** Webhook replays can re-mark a blocked transaction verified; put the block back. */
@@ -95,21 +133,36 @@ async function fetchDedupeOutcome(
 	hvTransactionId: string,
 	userId: string,
 	retryDelaysMs: readonly number[]
-): Promise<DedupeOutcome | null> {
+): Promise<{ outcome: DedupeOutcome } | { outcome: null; reason: DedupeNoneReason }> {
+	let reason: DedupeNoneReason = "no_outcome"
 	for (const [attempt, delay] of retryDelaysMs.entries()) {
 		if (delay > 0) await sleepMs(delay)
 		try {
-			const logs = await kycLogs.getKycLogs(hvTransactionId)
+			const logs = await kycLogs.getKycLogs(hvTransactionId, {
+				fresh: attempt > 0,
+				requireModules: true,
+			})
 			const outcome = extractDedupeOutcome(logs)
-			if (outcome) return outcome
+			if (outcome) return { outcome }
+			reason = "no_outcome"
+			// Module results without a dedupe entry will not gain one later; retrying only spends
+			// Results budget. Output-only payloads may still be missing their dedupe summary.
+			if (logsHaveModuleResults(logs)) return { outcome: null, reason: "no_dedupe_module" }
 		} catch (error) {
-			if (error instanceof HypervergeTransactionNotFoundError) return null
+			if (error instanceof HypervergeTransactionNotFoundError) {
+				return { outcome: null, reason: "not_found" }
+			}
+			if (error instanceof HypervergeRateLimitError) {
+				log.warn(`DEDUPE_LOGS_RATE_LIMITED userId=${userId} transactionId=${hvTransactionId}`)
+				return { outcome: null, reason: "rate_limited" }
+			}
+			reason = "logs_error"
 			log.warn(
 				`DEDUPE_LOGS_ATTEMPT_FAILED userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}: ${error instanceof Error ? error.message : String(error)}`
 			)
 		}
 	}
-	return null
+	return { outcome: null, reason }
 }
 
 /**
@@ -129,6 +182,11 @@ export async function applyDedupeOutcomeFromKyc(
 		outcome?: DedupeOutcome | null
 		/** Logs retry schedule; request-path callers pass a short one. */
 		logsRetryDelaysMs?: readonly number[]
+		/**
+		 * Only apply a duplicate block (before HyperVerge's review finishes); never enroll or verify.
+		 * Non-blocking results are recorded as `earlyDedupe` on the transaction.
+		 */
+		blockOnly?: boolean
 	}
 ): Promise<DedupeApplyResult> {
 	try {
@@ -140,7 +198,7 @@ export async function applyDedupeOutcomeFromKyc(
 			.from(hypervergeTransactions)
 			.where(eq(hypervergeTransactions.id, args.txnId))
 			.limit(1)
-		if (!txn) return { kind: "none" }
+		if (!txn) return { kind: "none", reason: "no_record" }
 		const decided = dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson)
 		if (decided === "approved") return { kind: "skipped_resolved" }
 		if (decided === "rejected") {
@@ -154,19 +212,28 @@ export async function applyDedupeOutcomeFromKyc(
 			return { kind: "blocked", matchedUid: null }
 		}
 
-		const outcome =
+		const fetched =
 			args.outcome !== undefined
 				? args.outcome
+					? { outcome: args.outcome }
+					: { outcome: null, reason: "no_outcome" as const }
 				: await fetchDedupeOutcome(
 						kycLogs,
 						args.hvTransactionId,
 						args.userId,
 						args.logsRetryDelaysMs ?? HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS
 					)
-		if (!outcome) return { kind: "none" }
+		if (!fetched.outcome) {
+			if (args.blockOnly) await markEarlyDedupe(args.txnId, "undecided")
+			return { kind: "none", reason: fetched.reason }
+		}
+		const outcome = fetched.outcome
 
 		const ownRows = await db
-			.select({ hvTransactionId: hypervergeTransactions.hvTransactionId })
+			.select({
+				hvTransactionId: hypervergeTransactions.hvTransactionId,
+				rawResponseJson: hypervergeTransactions.rawResponseJson,
+			})
 			.from(hypervergeTransactions)
 			.where(eq(hypervergeTransactions.userId, args.userId))
 		const ownUids = new Set(
@@ -174,6 +241,15 @@ export async function applyDedupeOutcomeFromKyc(
 		)
 
 		const foreign = foreignDedupeMatches(outcome, ownUids)
+		// Count-only matches: more matches than this user's own earlier KYC records means at least
+		// one belongs to someone else.
+		const ownPriorKycCount = ownRows.filter(
+			r =>
+				r.hvTransactionId &&
+				r.hvTransactionId !== args.hvTransactionId &&
+				!isLivenessWorkflowKind(workflowKindFromTxnRaw(r.rawResponseJson))
+		).length
+		const unidentifiedForeign = outcome.unidentifiedMatchCount > ownPriorKycCount
 		const now = new Date()
 
 		const [enp] = await db
@@ -189,7 +265,7 @@ export async function applyDedupeOutcomeFromKyc(
 					.where(eq(clientProfiles.userId, args.userId))
 					.limit(1)
 		const profile = enp ?? client
-		if (!profile) return { kind: "none" }
+		if (!profile) return { kind: "none", reason: "no_record" }
 		const subOrgId = profile.subOrgId ?? null
 
 		const updateProfile = async (patch: DedupeProfilePatch) => {
@@ -206,7 +282,7 @@ export async function applyDedupeOutcomeFromKyc(
 			}
 		}
 
-		if (foreign.length > 0 || outcome.blocklisted) {
+		if (foreign.length > 0 || outcome.blocklisted || unidentifiedForeign) {
 			const matchedUid = foreign[0] ?? outcome.matchedUids[0] ?? null
 			await updateProfile({
 				identityStatus: "failed",
@@ -230,6 +306,7 @@ export async function applyDedupeOutcomeFromKyc(
 							enrolled: outcome.enrolled,
 							matchedUids: outcome.matchedUids,
 							blocklisted: outcome.blocklisted,
+							unidentifiedMatchCount: outcome.unidentifiedMatchCount,
 							action: outcome.action,
 							at: now.toISOString(),
 						},
@@ -249,14 +326,24 @@ export async function applyDedupeOutcomeFromKyc(
 					matchedUids: outcome.matchedUids,
 					foreignMatchedUids: foreign,
 					blocklisted: outcome.blocklisted,
+					unidentifiedMatchCount: outcome.unidentifiedMatchCount,
+					ownPriorKycCount,
 					action: outcome.action,
 				},
 				occurredAt: now,
 			})
+			const matchedLabel =
+				foreign.join(",") ||
+				(outcome.blocklisted ? "blocklist" : `count:${outcome.unidentifiedMatchCount}`)
 			log.warn(
-				`DEDUPE_MATCH_BLOCKED userId=${args.userId} transactionId=${args.hvTransactionId} matched=${foreign.join(",") || "blocklist"}`
+				`DEDUPE_MATCH_BLOCKED userId=${args.userId} transactionId=${args.hvTransactionId} matched=${matchedLabel}`
 			)
 			return { kind: "blocked", matchedUid }
+		}
+
+		if (args.blockOnly) {
+			await markEarlyDedupe(args.txnId, "clear")
+			return { kind: "clear" }
 		}
 
 		const uid = resolveEnrolledUid({

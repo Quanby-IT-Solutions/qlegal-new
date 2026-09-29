@@ -64,6 +64,7 @@ describe("extractDedupeOutcome", () => {
 			matchedUids: [],
 			blocklisted: false,
 			reason: null,
+			unidentifiedMatchCount: 0,
 		})
 	})
 
@@ -74,7 +75,59 @@ describe("extractDedupeOutcome", () => {
 			matchedUids: ["other-account-txn"],
 			blocklisted: false,
 			reason: "Face match found",
+			unidentifiedMatchCount: 0,
 		})
+	})
+
+	it("prefers module data over the userDetails summary on Link KYC payloads", () => {
+		const payload = linkKycResults("module_dedupe", DEDUPE_MATCH)
+		;(payload.result as Record<string, unknown>).userDetails = {
+			dedupeMatchCount: 5,
+			dedupeBlockCount: 0,
+		}
+		expect(extractDedupeOutcome(payload)).toMatchObject({
+			matchedUids: ["other-account-txn"],
+			unidentifiedMatchCount: 0,
+		})
+	})
+
+	it("falls back to /v1/output dedupe counts", () => {
+		const output = (userDetails: Record<string, unknown>) => ({
+			status: "success",
+			result: { status: "manually_approved", userDetails },
+		})
+		expect(
+			extractDedupeOutcome(
+				output({
+					dedupeMatchCount: 10,
+					dedupeSuspiciousMatchCount: 1,
+					dedupeBlockCount: 0,
+					dedupeErrorCode: "",
+				})
+			)
+		).toEqual({
+			enrolled: false,
+			action: "manual_review",
+			matchedUids: [],
+			blocklisted: false,
+			reason: null,
+			unidentifiedMatchCount: 11,
+		})
+		expect(
+			extractDedupeOutcome(output({ dedupeMatchCount: "0", dedupeBlockCount: "2" }))
+		).toMatchObject({ blocklisted: true, action: "fail", unidentifiedMatchCount: 0 })
+		expect(
+			extractDedupeOutcome(output({ dedupeMatchCount: 0, dedupeBlockCount: 0 }))
+		).toMatchObject({ action: "pass", unidentifiedMatchCount: 0, blocklisted: false })
+	})
+
+	it("treats a dedupe error code or missing counts as unknown", () => {
+		expect(
+			extractDedupeOutcome({
+				result: { userDetails: { dedupeMatchCount: 0, dedupeErrorCode: "DEDUPE_TIMEOUT" } },
+			})
+		).toBeNull()
+		expect(extractDedupeOutcome({ result: { userDetails: { name: "Jane" } } })).toBeNull()
 	})
 
 	it("flags blocklist hits", () => {
@@ -117,6 +170,7 @@ describe("resolveEnrolledUid / foreignDedupeMatches", () => {
 			matchedUids: ["own-old-txn"],
 			blocklisted: false,
 			reason: null,
+			unidentifiedMatchCount: 0,
 		}
 		const ownUids = new Set(["own-old-txn"])
 		expect(resolveEnrolledUid({ outcome, hvTransactionId: "new-txn", ownUids })).toBe("own-old-txn")

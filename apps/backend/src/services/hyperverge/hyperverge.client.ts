@@ -26,6 +26,30 @@ interface AuthTokenApiResponse {
 	}
 }
 
+/** How long to go straight to the host that last minted a token before re-probing the primary. */
+export const HYPERVERGE_AUTH_HOST_STICKY_MS = 6 * 60 * 60_000
+
+let preferredAuthHost: { base: string; at: number } | null = null
+
+/** Try the host that last worked first, so a 404ing primary isn't hit on every attempt. */
+function orderAuthTokenBases(bases: string[], now: number): string[] {
+	if (!preferredAuthHost) return bases
+	if (
+		now - preferredAuthHost.at >= HYPERVERGE_AUTH_HOST_STICKY_MS ||
+		!bases.includes(preferredAuthHost.base)
+	) {
+		preferredAuthHost = null
+		return bases
+	}
+	const preferred = preferredAuthHost.base
+	return [preferred, ...bases.filter(base => base !== preferred)]
+}
+
+/** Test helper. */
+export function resetHypervergeAuthHostPreferenceForTests(): void {
+	preferredAuthHost = null
+}
+
 /**
  * HyperVerge Web SDK auth: POST {idv}/v2/auth/token (transaction-scoped).
  * @see https://documentation.hyperverge.co/other-resources/authentication
@@ -84,28 +108,23 @@ export class HypervergeClient {
 				body,
 			})
 
-		const bases = hypervergeAuthTokenBases()
-		let lastError = ""
+		const configured = hypervergeAuthTokenBases()
+		const bases = orderAuthTokenBases(configured, Date.now())
+		const failures: string[] = []
 
-		for (let i = 0; i < bases.length; i++) {
-			const url = `${bases[i]}/v2/auth/token`
+		for (const base of bases) {
+			const url = `${base}/v2/auth/token`
 			let response: Response
 			try {
 				response = await post(url)
 			} catch (networkErr) {
-				lastError = `network ${String(networkErr)}`
-				this.logger.warn(`Hyperverge auth token fetch failed (${url}): ${lastError}`)
+				failures.push(`${base}: network ${String(networkErr)}`)
 				continue
 			}
 
 			const text = await response.text()
 			if (!response.ok) {
-				lastError = `HTTP ${response.status} ${text.slice(0, 200)}`
-				this.logger.warn(
-					`Hyperverge auth token error on ${url}: ${lastError}${
-						i < bases.length - 1 ? "; trying next host" : ""
-					}`
-				)
+				failures.push(`${base}: HTTP ${response.status} ${text.slice(0, 120)}`)
 				continue
 			}
 
@@ -113,25 +132,32 @@ export class HypervergeClient {
 			try {
 				parsed = JSON.parse(text) as AuthTokenApiResponse
 			} catch {
-				lastError = "non-JSON body"
-				this.logger.warn(`Hyperverge auth token returned non-JSON from ${url}`)
+				failures.push(`${base}: non-JSON body`)
 				continue
 			}
 
 			const token = parsed.result?.authToken
 			if (parsed.status !== "success" || typeof token !== "string" || token.length === 0) {
-				lastError = text.slice(0, 200)
-				this.logger.warn(`Hyperverge auth token unexpected body from ${url}: ${lastError}`)
+				failures.push(`${base}: unexpected body ${text.slice(0, 120)}`)
 				continue
 			}
 
-			if (i > 0) {
-				this.logger.warn(`Hyperverge auth token minted via fallback host ${bases[i]}`)
+			// Keep the original timestamp while the preferred host keeps working so the primary is re-probed.
+			if (base === configured[0]) {
+				preferredAuthHost = null
+			} else if (preferredAuthHost?.base !== base) {
+				preferredAuthHost = { base, at: Date.now() }
+			}
+			if (failures.length > 0) {
+				this.logger.warn(
+					`Hyperverge auth token minted via ${base} after ${failures.length} failed host(s): ${failures.join(" | ")}`
+				)
 			}
 			return token
 		}
 
-		this.logger.warn(`Hyperverge auth token exhausted all hosts; last error: ${lastError}`)
+		preferredAuthHost = null
+		this.logger.warn(`Hyperverge auth token exhausted all hosts: ${failures.join(" | ")}`)
 		return null
 	}
 

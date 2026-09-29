@@ -4,8 +4,12 @@ import {
 	HypervergeTransactionNotFoundError,
 	isHypervergeTransactionNotFound,
 	logsHaveKycPayload,
+	resetHypervergeKycLogsCacheForTests,
 } from "./hyperverge-kyc-logs.service"
-import { resetHypervergeResultsRateLimitForTests } from "./hyperverge-results-rate-limit"
+import {
+	resetHypervergeResultsRateLimitForTests,
+	setHypervergeResultsSharedLimiter,
+} from "./hyperverge-results-rate-limit"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
@@ -15,10 +19,21 @@ jest.mock("@/config/env.config", () => ({
 	},
 }))
 
-const mockIsPermanentlySkippedByHvId = jest.fn(async () => false)
+type LookupState = {
+	skipped: boolean
+	source: "output" | "link_kyc" | null
+	linkKycModulesAbsent?: boolean
+	createdAt: Date | null
+}
+const mockLoadLookupState = jest.fn<Promise<LookupState>, [string]>()
+const mockMarkNotFound = jest.fn<Promise<void>, [string]>()
+const mockRememberSource = jest.fn<Promise<void>, [string, string]>()
+const mockRememberModulesAbsent = jest.fn<Promise<void>, [string]>()
 jest.mock("@/modules/v1/onboarding/lib/hyperverge-txn-not-found", () => ({
-	isHypervergeTxnPermanentlySkippedByHvId: (...args: unknown[]) =>
-		mockIsPermanentlySkippedByHvId(...args),
+	loadHypervergeLogsLookupState: (id: string) => mockLoadLookupState(id),
+	markHypervergeTxnNotFound: (id: string) => mockMarkNotFound(id),
+	rememberHypervergeLogsSource: (id: string, source: string) => mockRememberSource(id, source),
+	rememberHypervergeLinkKycModulesAbsent: (id: string) => mockRememberModulesAbsent(id),
 }))
 
 function jsonResponse(status: number, body: unknown) {
@@ -78,87 +93,162 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 	const service = new HypervergeKycLogsService()
 	const prevRpm = process.env.HYPERVERGE_RESULTS_MAX_RPM
 
+	const detailedOutput = {
+		status: "success",
+		result: { applicationStatus: "auto_approved", details: [{ moduleId: "module_id" }] },
+	}
+	const linkMissingBody = {
+		status: "failure",
+		statusCode: 422,
+		result: { error: "TransactionId not found" },
+	}
+	const calledUrls = () => (global.fetch as jest.Mock).mock.calls.map(call => String(call[0]))
+
 	beforeEach(() => {
-		mockIsPermanentlySkippedByHvId.mockResolvedValue(false)
+		mockLoadLookupState.mockResolvedValue({ skipped: false, source: null, createdAt: null })
+		mockMarkNotFound.mockResolvedValue(undefined)
+		mockRememberSource.mockResolvedValue(undefined)
+		mockRememberModulesAbsent.mockResolvedValue(undefined)
 		resetHypervergeResultsRateLimitForTests()
+		resetHypervergeKycLogsCacheForTests()
 		delete process.env.HYPERVERGE_RESULTS_MAX_RPM
 	})
 
 	afterEach(() => {
 		global.fetch = originalFetch
-		jest.restoreAllMocks()
+		jest.clearAllMocks()
 		resetHypervergeResultsRateLimitForTests()
+		resetHypervergeKycLogsCacheForTests()
 		if (prevRpm === undefined) delete process.env.HYPERVERGE_RESULTS_MAX_RPM
 		else process.env.HYPERVERGE_RESULTS_MAX_RPM = prevRpm
 	})
 
-	it("returns Link KYC results when the transaction exists there", async () => {
-		const payload = { status: "success", result: { results: [{ module: "id_validation" }] } }
-		global.fetch = jest
-			.fn()
-			.mockResolvedValue(jsonResponse(200, payload)) as unknown as typeof fetch
+	it("calls /v1/output first and never touches Link KYC when output has the payload", async () => {
+		global.fetch = jest.fn(async () => jsonResponse(200, detailedOutput)) as unknown as typeof fetch
 
-		await expect(service.getKycLogs("tid-link")).resolves.toEqual(payload)
-		expect(global.fetch).toHaveBeenCalledTimes(1)
-		const url = String((global.fetch as jest.Mock).mock.calls[0]?.[0])
-		expect(url).toContain("sgp.idv.hyperverge.co")
-		expect(url).toContain("/v1/link-kyc/results")
+		await expect(service.getKycLogs("tid-sdk")).resolves.toEqual(detailedOutput)
+		expect(calledUrls()).toHaveLength(1)
+		expect(calledUrls()[0]).toContain("sgp.idv.hyperverge.co")
+		expect(calledUrls()[0]).toContain("/v1/output")
+		expect(mockRememberSource).toHaveBeenCalledWith("tid-sdk", "output")
 	})
 
-	it("falls back to /v1/output for Web SDK transaction IDs missing from Link KYC", async () => {
-		const outputPayload = {
-			status: "success",
-			result: {
-				applicationStatus: "auto_approved",
-				details: [{ moduleId: "module_id" }],
-			},
-		}
+	it("falls back to Link KYC when output has no payload and remembers link_kyc", async () => {
+		const linkPayload = { status: "success", result: { results: [{ module: "id_validation" }] } }
 		global.fetch = jest.fn(async (url: string | URL) => {
 			const href = String(url)
-			if (href.includes("/v1/link-kyc/results")) {
-				return jsonResponse(422, {
-					status: "failure",
-					statusCode: 422,
-					result: { error: "TransactionId not found" },
-				})
-			}
-			if (href.includes("/v1/output")) {
-				return jsonResponse(200, outputPayload)
-			}
+			if (href.includes("/v1/output")) return jsonResponse(200, { status: "success", result: {} })
+			if (href.includes("/v1/link-kyc/results")) return jsonResponse(200, linkPayload)
 			throw new Error(`unexpected url ${href}`)
 		}) as unknown as typeof fetch
 
-		await expect(service.getKycLogs("tid-sdk")).resolves.toEqual(outputPayload)
-		const urls = (global.fetch as jest.Mock).mock.calls.map(call => String(call[0]))
-		expect(urls.some(url => url.includes("/v1/link-kyc/results"))).toBe(true)
-		expect(urls.some(url => url.includes("/v1/output"))).toBe(true)
+		await expect(service.getKycLogs("tid-link")).resolves.toEqual(linkPayload)
+		expect(calledUrls()).toHaveLength(2)
+		expect(mockRememberSource).toHaveBeenCalledWith("tid-link", "link_kyc")
 	})
 
-	it("falls back to /v1/output when Link KYC 200s with an empty result", async () => {
-		const outputPayload = {
+	it("skips Link KYC entirely when the stored source is output", async () => {
+		mockLoadLookupState.mockResolvedValue({ skipped: false, source: "output", createdAt: null })
+		const statusOnly = { status: "success", result: { applicationStatus: "needs_review" } }
+		global.fetch = jest.fn(async () => jsonResponse(200, statusOnly)) as unknown as typeof fetch
+
+		await expect(service.getKycLogs("tid-known")).resolves.toEqual(statusOnly)
+		expect(calledUrls()).toEqual([expect.stringContaining("/v1/output")])
+		expect(mockRememberSource).not.toHaveBeenCalled()
+	})
+
+	it("calls Link KYC first when it is the stored source", async () => {
+		mockLoadLookupState.mockResolvedValue({ skipped: false, source: "link_kyc", createdAt: null })
+		const linkPayload = { status: "success", result: { results: [{ module: "id" }] } }
+		global.fetch = jest.fn(async () => jsonResponse(200, linkPayload)) as unknown as typeof fetch
+
+		await service.getKycLogs("tid-link-known")
+		expect(calledUrls()).toEqual([expect.stringContaining("/v1/link-kyc/results")])
+	})
+
+	it("remembers output when Link KYC reports the transaction missing", async () => {
+		const statusOnly = { status: "success", result: { applicationStatus: "needs_review" } }
+		global.fetch = jest.fn(async (url: string | URL) =>
+			String(url).includes("/v1/output")
+				? jsonResponse(200, statusOnly)
+				: jsonResponse(422, linkMissingBody)
+		) as unknown as typeof fetch
+
+		await expect(service.getKycLogs("tid-status")).resolves.toEqual(statusOnly)
+		expect(mockRememberSource).toHaveBeenCalledWith("tid-status", "output")
+	})
+
+	describe("requireModules", () => {
+		const modulePayload = {
 			status: "success",
-			result: {
-				applicationStatus: "auto_approved",
-				details: [{ moduleId: "module_id" }],
-			},
+			result: { results: [{ moduleId: "module_dedupe", apiResponse: { result: {} } }] },
 		}
-		global.fetch = jest.fn(async (url: string | URL) => {
-			const href = String(url)
-			if (href.includes("/v1/link-kyc/results")) {
-				return jsonResponse(200, { status: "success", statusCode: 200, result: {} })
-			}
-			if (href.includes("/v1/output")) {
-				return jsonResponse(200, outputPayload)
-			}
-			throw new Error(`unexpected url ${href}`)
-		}) as unknown as typeof fetch
+		const outputSummary = {
+			status: "success",
+			result: { userDetails: { dedupeMatchCount: 1, dedupeBlockCount: 0 } },
+		}
 
-		await expect(service.getKycLogs("tid-empty-link")).resolves.toEqual(outputPayload)
-		const urls = (global.fetch as jest.Mock).mock.calls.map(call => String(call[0]))
-		expect(urls.some(url => url.includes("/v1/output"))).toBe(true)
+		it("reads Link KYC modules even when output is the remembered source", async () => {
+			mockLoadLookupState.mockResolvedValue({ skipped: false, source: "output", createdAt: null })
+			global.fetch = jest.fn(async () =>
+				jsonResponse(200, modulePayload)
+			) as unknown as typeof fetch
+
+			await expect(service.getKycLogs("tid-mod", { requireModules: true })).resolves.toEqual(
+				modulePayload
+			)
+			expect(calledUrls()).toEqual([expect.stringContaining("/v1/link-kyc/results")])
+			expect(mockRememberSource).not.toHaveBeenCalled()
+		})
+
+		it("falls back to output and marks Link KYC absent on 422", async () => {
+			global.fetch = jest.fn(async (url: string | URL) =>
+				String(url).includes("/v1/output")
+					? jsonResponse(200, outputSummary)
+					: jsonResponse(422, linkMissingBody)
+			) as unknown as typeof fetch
+
+			await expect(service.getKycLogs("tid-mod-422", { requireModules: true })).resolves.toEqual(
+				outputSummary
+			)
+			expect(calledUrls()).toEqual([
+				expect.stringContaining("/v1/link-kyc/results"),
+				expect.stringContaining("/v1/output"),
+			])
+			expect(mockRememberModulesAbsent).toHaveBeenCalledWith("tid-mod-422")
+		})
+
+		it("skips Link KYC once it is known to have no modules", async () => {
+			mockLoadLookupState.mockResolvedValue({
+				skipped: false,
+				source: "output",
+				linkKycModulesAbsent: true,
+				createdAt: null,
+			})
+			global.fetch = jest.fn(async () =>
+				jsonResponse(200, outputSummary)
+			) as unknown as typeof fetch
+
+			await service.getKycLogs("tid-mod-absent", { requireModules: true })
+			expect(calledUrls()).toEqual([expect.stringContaining("/v1/output")])
+		})
+
+		it("caches module lookups separately from normal lookups", async () => {
+			global.fetch = jest.fn(async (url: string | URL) =>
+				String(url).includes("/v1/output")
+					? jsonResponse(200, outputSummary)
+					: jsonResponse(200, modulePayload)
+			) as unknown as typeof fetch
+
+			await expect(service.getKycLogs("tid-mixed")).resolves.toEqual(outputSummary)
+			await expect(service.getKycLogs("tid-mixed", { requireModules: true })).resolves.toEqual(
+				modulePayload
+			)
+			expect(calledUrls()).toHaveLength(2)
+		})
 	})
 
-	it("does not fall back to /v1/output on unrelated Link KYC errors", async () => {
+	it("does not fall back on unrelated output errors", async () => {
 		global.fetch = jest
 			.fn()
 			.mockResolvedValue(
@@ -167,9 +257,10 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 
 		await expect(service.getKycLogs("tid-auth")).rejects.toThrow(/401/)
 		expect(global.fetch).toHaveBeenCalledTimes(1)
+		expect(mockMarkNotFound).not.toHaveBeenCalled()
 	})
 
-	it("throws HypervergeTransactionNotFoundError when both endpoints miss the transaction", async () => {
+	it("marks the transaction not-found when both endpoints miss it, so the next call is free", async () => {
 		const missing = {
 			status: "failure",
 			statusCode: 400,
@@ -180,34 +271,50 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 		await expect(service.getKycLogs("missing-tid")).rejects.toBeInstanceOf(
 			HypervergeTransactionNotFoundError
 		)
-		const urls = (global.fetch as jest.Mock).mock.calls.map(call => String(call[0]))
-		expect(urls.some(url => url.includes("/v1/link-kyc/results"))).toBe(true)
-		expect(urls.some(url => url.includes("/v1/output"))).toBe(true)
-	})
+		expect(calledUrls()).toHaveLength(2)
+		expect(mockMarkNotFound).toHaveBeenCalledWith("missing-tid")
 
-	it("throws HypervergeTransactionNotFoundError when link is missing and output has no KYC payload", async () => {
-		global.fetch = jest.fn(async (url: string | URL) => {
-			const href = String(url)
-			if (href.includes("/v1/link-kyc/results")) {
-				return jsonResponse(422, {
-					status: "failure",
-					statusCode: 422,
-					result: { error: "TransactionId not found" },
-				})
-			}
-			if (href.includes("/v1/output")) {
-				return jsonResponse(200, { status: "success", result: {} })
-			}
-			throw new Error(`unexpected url ${href}`)
-		}) as unknown as typeof fetch
-
-		await expect(service.getKycLogs("empty-output-tid")).rejects.toBeInstanceOf(
+		mockLoadLookupState.mockResolvedValue({ skipped: true, source: null, createdAt: null })
+		await expect(service.getKycLogs("missing-tid")).rejects.toBeInstanceOf(
 			HypervergeTransactionNotFoundError
 		)
+		expect(calledUrls()).toHaveLength(2)
+	})
+
+	it("does not permanently mark a fresh transaction whose output is still empty", async () => {
+		mockLoadLookupState.mockResolvedValue({ skipped: false, source: null, createdAt: new Date() })
+		global.fetch = jest.fn(async (url: string | URL) =>
+			String(url).includes("/v1/output")
+				? jsonResponse(200, { status: "success", result: {} })
+				: jsonResponse(422, linkMissingBody)
+		) as unknown as typeof fetch
+
+		await expect(service.getKycLogs("fresh-tid")).rejects.toBeInstanceOf(
+			HypervergeTransactionNotFoundError
+		)
+		expect(mockMarkNotFound).not.toHaveBeenCalled()
+	})
+
+	it("marks an old transaction whose output stays empty after Link KYC misses", async () => {
+		mockLoadLookupState.mockResolvedValue({
+			skipped: false,
+			source: null,
+			createdAt: new Date(Date.now() - 60 * 60_000),
+		})
+		global.fetch = jest.fn(async (url: string | URL) =>
+			String(url).includes("/v1/output")
+				? jsonResponse(200, { status: "success", result: {} })
+				: jsonResponse(422, linkMissingBody)
+		) as unknown as typeof fetch
+
+		await expect(service.getKycLogs("old-tid")).rejects.toBeInstanceOf(
+			HypervergeTransactionNotFoundError
+		)
+		expect(mockMarkNotFound).toHaveBeenCalledWith("old-tid")
 	})
 
 	it("does not call HyperVerge when the transaction is permanently skipped", async () => {
-		mockIsPermanentlySkippedByHvId.mockResolvedValue(true)
+		mockLoadLookupState.mockResolvedValue({ skipped: true, source: null, createdAt: null })
 		global.fetch = jest.fn() as unknown as typeof fetch
 
 		await expect(service.getKycLogs("skipped-tid")).rejects.toBeInstanceOf(
@@ -216,17 +323,43 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 		expect(global.fetch).not.toHaveBeenCalled()
 	})
 
+	it("shares one HTTP fetch between concurrent callers", async () => {
+		let release: () => void = () => {}
+		const gate = new Promise<void>(resolve => {
+			release = resolve
+		})
+		global.fetch = jest.fn(async () => {
+			await gate
+			return jsonResponse(200, detailedOutput)
+		}) as unknown as typeof fetch
+
+		const calls = Promise.all([
+			service.getKycLogs("tid-shared"),
+			service.getKycLogs("tid-shared"),
+			service.getKycLogs("tid-shared"),
+		])
+		await new Promise(resolve => setImmediate(resolve))
+		release()
+		const results = await calls
+		expect(results).toEqual([detailedOutput, detailedOutput, detailedOutput])
+		expect(global.fetch).toHaveBeenCalledTimes(1)
+	})
+
+	it("reuses cached logs unless fresh is requested", async () => {
+		global.fetch = jest.fn(async () => jsonResponse(200, detailedOutput)) as unknown as typeof fetch
+
+		await service.getKycLogs("tid-cache")
+		await service.getKycLogs("tid-cache")
+		expect(global.fetch).toHaveBeenCalledTimes(1)
+
+		await service.getKycLogs("tid-cache", { fresh: true })
+		expect(global.fetch).toHaveBeenCalledTimes(2)
+	})
+
 	it("throws HypervergeRateLimitError when the local Results RPM budget is exhausted", async () => {
 		process.env.HYPERVERGE_RESULTS_MAX_RPM = "1"
 		resetHypervergeResultsRateLimitForTests()
-		global.fetch = jest.fn() as unknown as typeof fetch
-
-		// Consume the single budget slot with a successful call first.
-		global.fetch = jest
-			.fn()
-			.mockResolvedValue(
-				jsonResponse(200, { status: "success", result: { results: [{ module: "id" }] } })
-			) as unknown as typeof fetch
+		global.fetch = jest.fn(async () => jsonResponse(200, detailedOutput)) as unknown as typeof fetch
 		await service.getKycLogs("tid-budget-1")
 
 		global.fetch = jest.fn() as unknown as typeof fetch
@@ -234,6 +367,27 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 			HypervergeRateLimitError
 		)
 		expect(global.fetch).not.toHaveBeenCalled()
+	})
+
+	it("uses the shared limiter when registered and throws when it denies", async () => {
+		const limiter = jest.fn(async () => false)
+		setHypervergeResultsSharedLimiter(limiter)
+		global.fetch = jest.fn() as unknown as typeof fetch
+
+		await expect(service.getKycLogs("tid-shared-deny")).rejects.toBeInstanceOf(
+			HypervergeRateLimitError
+		)
+		expect(limiter).toHaveBeenCalledWith(80)
+		expect(global.fetch).not.toHaveBeenCalled()
+	})
+
+	it("falls back to the in-process budget when the shared limiter errors", async () => {
+		setHypervergeResultsSharedLimiter(async () => {
+			throw new Error("redis down")
+		})
+		global.fetch = jest.fn(async () => jsonResponse(200, detailedOutput)) as unknown as typeof fetch
+
+		await expect(service.getKycLogs("tid-shared-err")).resolves.toEqual(detailedOutput)
 	})
 
 	it("throws HypervergeRateLimitError on 429 without falling back", async () => {
@@ -247,5 +401,6 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 
 		await expect(service.getKycLogs("tid-rl")).rejects.toBeInstanceOf(HypervergeRateLimitError)
 		expect(global.fetch).toHaveBeenCalledTimes(1)
+		expect(mockMarkNotFound).not.toHaveBeenCalled()
 	})
 })
