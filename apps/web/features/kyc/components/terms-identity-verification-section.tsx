@@ -12,7 +12,9 @@ import { useIdentityLatestWorkflowFlagsQuery } from "@/features/kyc/api/identity
 import { HypervergeWorkflowFlagsPanel } from "@/features/kyc/components/hyperverge-workflow-flags-panel"
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
+import { usePendingIdentityStatusRefresh } from "@/features/kyc/hooks/use-pending-identity-status-refresh"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
+import { PENDING_IDENTITY_DESCRIPTION } from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
@@ -41,7 +43,7 @@ function statusDescription(status: IdentityStatus, role: UserRole): string {
 		return "Your identity is verified. You can enter the platform once you accept the terms below."
 	}
 	if (status === "pending") {
-		return "Your verification is processing. If you just finished, wait a moment and try again."
+		return PENDING_IDENTITY_DESCRIPTION
 	}
 	if (status === "rejected") {
 		return "Verification was declined. Start again with a clear, valid government-issued ID."
@@ -84,6 +86,7 @@ export function TermsIdentityVerificationSection({
 	const duplicateBlocked = isIdentityBlockedAsDuplicate(profile)
 	const showWorkflowFlags = identityStatus === "rejected" && !duplicateBlocked
 	const workflowFlagsQ = useIdentityLatestWorkflowFlagsQuery(showWorkflowFlags)
+	usePendingIdentityStatusRefresh({ identityStatus }, profileQ.refetch)
 
 	React.useEffect(() => {
 		onIdentityStatusChange?.(identityStatus)
@@ -106,7 +109,6 @@ export function TermsIdentityVerificationSection({
 		!kycVerified &&
 		(duplicateBlocked ||
 			identityStatus === "unverified" ||
-			identityStatus === "pending" ||
 			identityStatus === "rejected" ||
 			identityStatus === "expired")
 
