@@ -13,10 +13,28 @@ export const MEETING_ENDED_BY_NOTARY_STORAGE_KEY = "qlegal-meeting-ended-by-nota
  * True when the participant may open the lobby and join the LiveKit room.
  * Confirmed bookings always get a lobby path (ENP starts session from there); `canStart` is only a time-window hint from the API.
  * Pure in-person IEN appointments never use a LiveKit lobby.
+ * Hybrid booking clients who chose IEN also skip the lobby (they use `/ien-sign`).
  */
-export function canAccessMeetingLobby(apt: Appointment): boolean {
+export function canAccessMeetingLobby(
+	apt: Appointment,
+	opts?: { viewerUserId?: string | null }
+): boolean {
 	if (!sessionUsesVideoMeeting(apt.sessionMode)) return false
+	if (viewerIsHybridIenBookingClient(apt, opts?.viewerUserId)) return false
 	return apt.status === "confirmed" || (apt.status === "in_session" && apt.canRejoin)
+}
+
+/** Booking principal on a hybrid session who chose in-person (IEN) appearance. */
+export function viewerIsHybridIenBookingClient(
+	apt: Pick<Appointment, "sessionMode" | "clientAppearanceMode" | "clientId">,
+	viewerUserId: string | null | undefined
+): boolean {
+	return (
+		apt.sessionMode === "hybrid" &&
+		apt.clientAppearanceMode === "in_person" &&
+		Boolean(viewerUserId) &&
+		viewerUserId === apt.clientId
+	)
 }
 
 /** In-person QuickSign (IEN) — signing uses `/ien-sign`, not a LiveKit lobby. */

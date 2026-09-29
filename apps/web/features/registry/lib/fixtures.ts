@@ -60,6 +60,8 @@ export interface RegistryAct {
 	voidRequestReason: string | null
 	voidRequestedAt: string | null
 	voidRequestedByUserId: string | null
+	/** Optional client supporting PDF (`file_objects.id`) for the void request. */
+	voidRequestAttachmentFileId: string | null
 	/** Reason recorded by ENP when marking void. */
 	voidReason: string | null
 	/** ISO timestamp of notarization (SC date & time column). */

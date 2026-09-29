@@ -3,28 +3,27 @@ import { and, eq, isNotNull, isNull, lt, lte, or } from "drizzle-orm"
 import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
 
 import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
+import { isInsideKycValidityWindow, kycValidityMs } from "./kyc-validity-window"
 
 const UNVERIFIED_IDENTITY_SET = {
 	identityStatus: "unverified" as const,
 	identityVerifiedAt: null,
 }
 
-function kycValidityMs(): number {
-	return env.KYC_VERIFICATION_VALIDITY_DAYS * 24 * 60 * 60 * 1000
-}
-
-/** True when a verified identity cannot be proven still inside the KYC window. */
+/**
+ * True when a verified identity cannot be proven still inside the KYC window.
+ * Dedupe-enrolled profiles never time out — face auth re-proves identity on each liveness check.
+ */
 export function shouldExpireVerifiedIdentity(
 	identityStatus: string,
 	identityVerifiedAt: Date | null,
-	now = new Date()
+	now = new Date(),
+	dedupe: { hypervergeDedupeEnrolledAt?: Date | null; hypervergeDedupeUid?: string | null } = {}
 ): boolean {
 	if (identityStatus !== "verified") return false
-	if (!identityVerifiedAt) return true
-	return now.getTime() - identityVerifiedAt.getTime() >= kycValidityMs()
+	return !isInsideKycValidityWindow(identityVerifiedAt, dedupe, now)
 }
 
 async function markEnpIdentityExpired(userId: string, now: Date): Promise<void> {
@@ -96,15 +95,18 @@ export async function expireIdentityIfGovernmentIdExpired(userId: string): Promi
 }
 
 /**
- * If ENP identity is verified and older than {@link env.KYC_VERIFICATION_VALIDITY_DAYS}, reset to require
- * re-verification (quanby `expireUserKycIfNeeded` parity).
+ * If ENP identity is verified, not dedupe-enrolled, and older than `KYC_VERIFICATION_VALIDITY_DAYS`,
+ * reset to require re-verification (quanby `expireUserKycIfNeeded` parity).
  *
  * @returns true if an expiry update was applied this call
  */
 export async function expireEnpIdentityIfNeeded(userId: string): Promise<boolean> {
 	try {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		if (!enp || !shouldExpireVerifiedIdentity(enp.identityStatus, enp.identityVerifiedAt)) {
+		if (
+			!enp ||
+			!shouldExpireVerifiedIdentity(enp.identityStatus, enp.identityVerifiedAt, new Date(), enp)
+		) {
 			return false
 		}
 
@@ -126,7 +128,12 @@ export async function expireClientIdentityIfNeeded(userId: string): Promise<bool
 			.limit(1)
 		if (
 			!client ||
-			!shouldExpireVerifiedIdentity(client.identityStatus, client.identityVerifiedAt)
+			!shouldExpireVerifiedIdentity(
+				client.identityStatus,
+				client.identityVerifiedAt,
+				new Date(),
+				client
+			)
 		) {
 			return false
 		}
@@ -139,7 +146,7 @@ export async function expireClientIdentityIfNeeded(userId: string): Promise<bool
 	}
 }
 
-/** Government-ID expiry plus the 14-day KYC window for ENP and client profiles. */
+/** Government-ID expiry plus the KYC window (non-enrolled profiles only) for ENP and client profiles. */
 export async function expireIdentityIfNeeded(userId: string): Promise<boolean> {
 	const gov = await expireIdentityIfGovernmentIdExpired(userId)
 	const enp = await expireEnpIdentityIfNeeded(userId)
@@ -162,13 +169,16 @@ export async function expireStaleVerifiedIdentities(
 	limit = STALE_IDENTITY_BATCH
 ): Promise<{ scanned: number; expired: number }> {
 	const cutoff = staleVerifiedCutoff(now)
-	const staleWindow = or(
-		isNull(enpProfiles.identityVerifiedAt),
-		lte(enpProfiles.identityVerifiedAt, cutoff)
+	const staleWindow = and(
+		or(isNull(enpProfiles.hypervergeDedupeEnrolledAt), isNull(enpProfiles.hypervergeDedupeUid)),
+		or(isNull(enpProfiles.identityVerifiedAt), lte(enpProfiles.identityVerifiedAt, cutoff))
 	)
-	const clientStaleWindow = or(
-		isNull(clientProfiles.identityVerifiedAt),
-		lte(clientProfiles.identityVerifiedAt, cutoff)
+	const clientStaleWindow = and(
+		or(
+			isNull(clientProfiles.hypervergeDedupeEnrolledAt),
+			isNull(clientProfiles.hypervergeDedupeUid)
+		),
+		or(isNull(clientProfiles.identityVerifiedAt), lte(clientProfiles.identityVerifiedAt, cutoff))
 	)
 
 	const [staleEnp, staleClient, govEnp, govClient] = await Promise.all([

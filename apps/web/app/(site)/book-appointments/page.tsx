@@ -27,6 +27,9 @@ export default async function BookAppointmentsPage() {
 	const availabilityUnknown = availability === "unknown"
 	// Same condition under dev's name — a null bootstrap is exactly `unknown`.
 	const bootstrapUnavailable = availabilityUnknown
+	// dev's addition: an ENP uploading here is doing so as a principal, and the description
+	// says which hat they are wearing.
+	const isEnp = initialProfile?.role === "enp"
 
 	return (
 		<div className="space-y-6">
@@ -34,7 +37,9 @@ export default async function BookAppointmentsPage() {
 				title="Upload"
 				description={
 					moduleEnabled
-						? "Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN), in-person (IEN), or hybrid review — your notary validates the document and either sends a quote for a video session or approves it for an IEN session."
+						? isEnp
+							? "Upload your own documents to be notarized by another notary or reviewed by a lawyer. Track your uploads, sessions, and appointments as a principal here — your notary work stays under Appointments."
+							: "Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN), in-person (IEN), or hybrid review — your notary validates the document and either sends a quote for a video session or approves it for an IEN session."
 						: bootstrapUnavailable
 							? "We could not confirm notarization availability. Please try again."
 							: "Notarization is temporarily paused on this platform."

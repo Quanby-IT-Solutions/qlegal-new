@@ -40,6 +40,7 @@ import { MessagesModule } from "./messages/messages.module"
 import { OnboardingPartnersModule } from "./onboarding-partners/onboarding-partners.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
 import { PartnerOrdersModule } from "./partner-orders/partner-orders.module"
+import { PartnerModule } from "./partner/partner.module"
 import { PaymentsModule } from "./payments/payments.module"
 import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
@@ -65,6 +66,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		HomeModule,
 		IntegrationModule,
 		ExternalApiModule,
+		PartnerModule,
 		TicketsModule,
 		SalesLeadsModule,
 		SalesEventsModule,

@@ -25,7 +25,7 @@ export function ClientOnboarding() {
 					</CardHeader>
 					<CardContent className="space-y-4">
 						<p className="text-muted-foreground text-sm">
-							Your profile is complete. You can now access the dashboard to start using qLegal
+							Your profile is complete. You can now access the dashboard to start using QLegal
 							services.
 						</p>
 						<Link href="/dashboard" className={buttonVariants()}>

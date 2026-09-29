@@ -75,6 +75,7 @@ import {
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EnpLocationAnchorCard } from "@/features/quicksign/components/enp-location-anchor-card"
 import { env } from "@/env"
 
 import {
@@ -109,6 +110,8 @@ import { UploadDocumentModal } from "./upload-document-modal"
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
+
+function noopAnchorReady(_ready: boolean) {}
 
 function formatBytes(bytes: number | undefined): string {
 	if (!bytes || bytes <= 0) return "Unknown size"
@@ -466,6 +469,7 @@ function DocumentInstrumentCard({
 	documentFeesEditable,
 	sessionMode,
 	clientUserId,
+	clientAppearanceMode,
 	expectedSessionSignerCount,
 }: {
 	attachment: AppointmentAttachment
@@ -495,6 +499,7 @@ function DocumentInstrumentCard({
 	documentFeesEditable: boolean
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	clientUserId?: string
+	clientAppearanceMode?: "in_person" | "remote" | null
 	expectedSessionSignerCount?: number
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(
@@ -1219,6 +1224,7 @@ function DocumentInstrumentCard({
 									presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
 									sessionMode={sessionMode}
 									clientUserId={clientUserId}
+									clientAppearanceMode={clientAppearanceMode}
 									expectedSessionSignerCount={expectedSessionSignerCount}
 									documentExpectedSessionSignerCount={attachment.expectedSessionSignerCount}
 								/>
@@ -1378,6 +1384,14 @@ export function SessionDocumentsPanel({
 		() => participants.find(p => p.role === "enp")?.userId ?? appointment?.enpId,
 		[appointment?.enpId, participants]
 	)
+	// In-person signers' presence check measures distance from this ENP anchor.
+	const showHybridEnpAnchor =
+		isEnp &&
+		!isConsultationViewOnly &&
+		appointment?.sessionMode === "hybrid" &&
+		appointment.status === "in_session" &&
+		(appointment.clientAppearanceMode === "in_person" ||
+			participants.some(p => p.appearanceMode === "in_person"))
 	const currentUserId = profile?.id
 	const currentUserEmail = profile?.email
 	const canUploadDocuments = canUploadMeetingDocuments({
@@ -1586,6 +1600,7 @@ export function SessionDocumentsPanel({
 				documentFeesEditable={documentFeesEditable}
 				sessionMode={appointment?.sessionMode}
 				clientUserId={appointment?.clientId}
+				clientAppearanceMode={appointment?.clientAppearanceMode}
 				expectedSessionSignerCount={appointment?.expectedSessionSignerCount}
 			/>
 		))
@@ -1615,6 +1630,14 @@ export function SessionDocumentsPanel({
 						<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-800 dark:text-emerald-200">
 							Payment received — uploads are locked for this session.
 						</p>
+					) : null}
+					{showHybridEnpAnchor ? (
+						<EnpLocationAnchorCard
+							appointmentId={appointmentId}
+							returnPath={`/appointments/${appointmentId}/meeting`}
+							enabled
+							onReady={noopAnchorReady}
+						/>
 					) : null}
 					{!isConsultationViewOnly ? (
 						<details className="bg-muted/40 rounded-md border px-3 py-2">

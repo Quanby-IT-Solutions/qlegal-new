@@ -1,5 +1,5 @@
-import { env } from "@/config/env.config"
 import { deriveGovernmentIdValidation } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { isInsideKycValidityWindow } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
 
 import { mapHypervergeStatusToDbStatus } from "../hyperverge-status-mapping"
 
@@ -10,6 +10,8 @@ export type IdentityProfileRow = {
 	governmentIdExpiryNoticeDismissals: string[]
 	governmentIdExpiryNoticeSnoozeUntil: Date | null
 	retakeCount: number
+	hypervergeDedupeEnrolledAt?: Date | null
+	hypervergeDedupeUid?: string | null
 }
 
 export type IdentityProfileUpdate =
@@ -32,8 +34,7 @@ function isVerifiedIdentityStillEffective(profile: IdentityProfileRow, now = new
 		return false
 	}
 
-	const validityMs = env.KYC_VERIFICATION_VALIDITY_DAYS * 24 * 60 * 60 * 1000
-	if (now.getTime() - profile.identityVerifiedAt.getTime() >= validityMs) {
+	if (!isInsideKycValidityWindow(profile.identityVerifiedAt, profile, now)) {
 		return false
 	}
 
@@ -56,9 +57,12 @@ export function resolveHypervergeIdentityProfileUpdate(
 		webhookReceivedAt: Date | null
 		sdkCallbackAt: Date | null
 		now?: Date
+		txnBlockedAsDuplicate?: boolean
+		/** Success waits as `pending` until the webhook-driven dedupe check promotes it. */
+		successPendingDedupe?: boolean
 	}
 ): IdentityProfileUpdate {
-	if (opts.workflowKind === "liveness") {
+	if (opts.workflowKind === "liveness" || opts.workflowKind === "faceauth") {
 		return { apply: false, bumpRetake: false }
 	}
 
@@ -66,9 +70,24 @@ export function resolveHypervergeIdentityProfileUpdate(
 		return { apply: false, bumpRetake: false }
 	}
 
+	// This attempt was blocked as a duplicate identity: late webhooks / SDK callbacks must not re-open it.
+	if (opts.txnBlockedAsDuplicate) {
+		return { apply: false, bumpRetake: false }
+	}
+
 	const dbStatus = mapHypervergeStatusToDbStatus(hyperStatus)
 	const bumpRetake =
 		dbStatus === "fail" && opts.webhookReceivedAt === null && opts.sdkCallbackAt === null
+
+	if (dbStatus === "success" && opts.successPendingDedupe) {
+		return {
+			apply: true,
+			identityStatus: "pending",
+			identityVerifiedAt: profile.identityVerifiedAt,
+			clearIdentityLastExpiredAt: false,
+			bumpRetake: false,
+		}
+	}
 
 	if (dbStatus === "success") {
 		const now = opts.now ?? new Date()
@@ -111,6 +130,9 @@ export function identityProfileSetFromUpdate(
 	return {
 		identityStatus: update.identityStatus,
 		identityVerifiedAt: update.identityVerifiedAt,
+		// A newer attempt supersedes an earlier duplicate block; dedupe re-blocks if it matches again.
+		identityReviewReason: null,
+		identityReviewMatchedUid: null,
 		...(update.clearIdentityLastExpiredAt ? { identityLastExpiredAt: null } : {}),
 		updatedAt: now,
 	}

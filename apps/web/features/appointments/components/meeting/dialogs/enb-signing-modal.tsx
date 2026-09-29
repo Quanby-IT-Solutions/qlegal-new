@@ -5,14 +5,12 @@ import { Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
-	IEN_ATTESTATION_CHECKBOX_LABEL,
 	type MeetingEnbSignatureRequest,
 	type NotarialAttestationActType,
 	type NotarialAttestationSessionMode,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Dialog,
 	DialogContent,
@@ -21,8 +19,6 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
-import { Label } from "@/core/components/ui/label"
-import { cn } from "@/core/lib/utils"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
 
 import { EnbSignaturePad, type EnbSignaturePadHandle } from "../enb-signature-pad"
@@ -32,21 +28,15 @@ const ENB_ACK_TEXT =
 	"I acknowledge that the foregoing entry in the Electronic Notarial Book is true and correct, and I electronically sign this entry through the Electronic Notarization Facility (ENF)."
 
 /**
- * Same visual language as the pre-sign gate (`IenAttestationPrompt` banner):
- * compact card, short scroll body, purple checkbox strip.
+ * Same visual language as the pre-sign gate (`IenAttestationPrompt` banner): compact card with a
+ * short scroll body. Signing the entry is the acknowledgment — there is no separate checkbox.
  */
 function EnbBookAckPrompt({
 	roleLabel,
 	documentTitle,
-	acknowledged,
-	onAcknowledgedChange,
-	disabled,
 }: {
 	roleLabel: string
 	documentTitle: string
-	acknowledged: boolean
-	onAcknowledgedChange: (checked: boolean) => void
-	disabled?: boolean
 }) {
 	return (
 		<div className="bg-card border-border space-y-2.5 rounded-xl border p-3 shadow-xs">
@@ -61,24 +51,6 @@ function EnbBookAckPrompt({
 				<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
 					{ENB_ACK_TEXT}
 				</p>
-			</div>
-
-			<div className="border-primary/40 bg-primary/5 flex items-start gap-2.5 rounded-lg border p-2.5">
-				<Checkbox
-					id="enb-book-ack"
-					checked={acknowledged}
-					disabled={disabled}
-					onCheckedChange={value => onAcknowledgedChange(value === true)}
-					className="border-primary/80 bg-background dark:border-primary dark:bg-card data-checked:border-primary data-checked:bg-primary mt-0.5 size-5 shrink-0 border-2 shadow-sm"
-				/>
-				<Label
-					htmlFor="enb-book-ack"
-					className={cn(
-						"cursor-pointer text-sm leading-snug font-medium peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-					)}
-				>
-					{IEN_ATTESTATION_CHECKBOX_LABEL}
-				</Label>
 			</div>
 		</div>
 	)
@@ -114,7 +86,6 @@ export function EnbSigningModal({
 	const active = pending[0]
 	const padRef = React.useRef<EnbSignaturePadHandle | null>(null)
 	const [signatureError, setSignatureError] = React.useState<string | null>(null)
-	const [acknowledged, setAcknowledged] = React.useState(false)
 
 	const recordFromDoconchain = useDoconchainPrincipalSignature
 	const acknowledgmentText = ENB_ACK_TEXT
@@ -123,27 +94,17 @@ export function EnbSigningModal({
 	React.useEffect(() => {
 		if (!open) return
 		setSignatureError(null)
-		setAcknowledged(false)
 		padRef.current?.clear()
 	}, [open, active?.id])
 
 	if (!active) return null
 
 	const roleLabel = active.signerRole === "witness" ? "Witness" : "Principal"
-	const canSign = acknowledged
 	const signing = signingRequestId === active.id
 	const remainingEntries = pending.length
 	const coversAllDocs = remainingEntries > 1
 
-	const enbPrompt = (
-		<EnbBookAckPrompt
-			roleLabel={roleLabel}
-			documentTitle={active.documentTitle}
-			acknowledged={acknowledged}
-			onAcknowledgedChange={setAcknowledged}
-			disabled={Boolean(signingRequestId)}
-		/>
-	)
+	const enbPrompt = <EnbBookAckPrompt roleLabel={roleLabel} documentTitle={active.documentTitle} />
 
 	return (
 		<Dialog
@@ -166,7 +127,7 @@ export function EnbSigningModal({
 								: `Confirm the notarial book entry below — we will record the signature you already used on the document.`
 							: coversAllDocs
 								? `Sign once — your signature applies to all ${remainingEntries} notarial book entries.`
-								: `Confirm the notarial book entry, then draw your signature.`}
+								: `Review the notarial book entry, then draw your signature.`}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -208,16 +169,11 @@ export function EnbSigningModal({
 								ref={padRef}
 								layoutKey={open ? active.id : null}
 								padHeight={180}
-								disabled={Boolean(signingRequestId) || !canSign}
+								disabled={Boolean(signingRequestId)}
 							/>
 							{signatureError ? (
 								<p className="text-destructive text-sm" role="alert">
 									{signatureError}
-								</p>
-							) : null}
-							{!canSign ? (
-								<p className="text-muted-foreground text-xs">
-									Confirm the notarial book entry to enable the signature pad.
 								</p>
 							) : null}
 						</div>
@@ -241,7 +197,7 @@ export function EnbSigningModal({
 					</Button>
 					<Button
 						type="button"
-						disabled={Boolean(signingRequestId) || !canSign}
+						disabled={Boolean(signingRequestId)}
 						onClick={() => {
 							setSignatureError(null)
 							if (recordFromDoconchain) {

@@ -32,6 +32,7 @@ import {
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Dialog,
 	DialogContent,
@@ -51,12 +52,15 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useAdminIntegrationApiKeysQuery,
 	useCreateIntegrationApiKeyMutation,
 	useRevealIntegrationApiKeyMutation,
 	useRevokeIntegrationApiKeyMutation,
+	useRotateIntegrationWebhookSecretMutation,
+	useUpdateIntegrationApiKeyMutation,
 } from "@/features/admin/api/admin.hooks"
 import { env } from "@/env"
 
@@ -80,6 +84,211 @@ function KeyStatusBadge({ apiKey }: { apiKey: AdminIntegrationApiKey }) {
 		return <Badge variant="secondary">Expired</Badge>
 	}
 	return <Badge variant="default">Active</Badge>
+}
+
+type IntegrationScope = AdminIntegrationApiKey["scopes"][number]
+
+const SCOPE_OPTIONS: { value: IntegrationScope; label: string; description: string }[] = [
+	{ value: "enps:read", label: "enps:read", description: "Read the public ENP directory" },
+	{
+		value: "notarization",
+		label: "notarization",
+		description: "Link QLegal users (/connect) and notarize on their behalf",
+	},
+]
+
+type PartnerSettingsDraft = {
+	scopes: IntegrationScope[]
+	redirectUrisText: string
+	webhookUrl: string
+	documentReturnUrl: string
+	documentReturnApiKey: string
+}
+
+const EMPTY_PARTNER_SETTINGS: PartnerSettingsDraft = {
+	scopes: ["enps:read"],
+	redirectUrisText: "",
+	webhookUrl: "",
+	documentReturnUrl: "",
+	documentReturnApiKey: "",
+}
+
+function parseRedirectUris(text: string): string[] {
+	return [
+		...new Set(
+			text
+				.split(/\r?\n/)
+				.map(line => line.trim())
+				.filter(Boolean)
+		),
+	]
+}
+
+function PartnerSettingsFields({
+	idPrefix,
+	value,
+	onChange,
+	documentReturn,
+}: {
+	idPrefix: string
+	value: PartnerSettingsDraft
+	onChange: (next: PartnerSettingsDraft) => void
+	/** Only on existing keys; the create input has no document-return fields. */
+	documentReturn?: { hasApiKey: boolean }
+}) {
+	const notarization = value.scopes.includes("notarization")
+	return (
+		<div className="space-y-4">
+			<div className="space-y-2">
+				<Label>Scopes</Label>
+				{SCOPE_OPTIONS.map(option => {
+					const checked = value.scopes.includes(option.value)
+					return (
+						<label
+							key={option.value}
+							htmlFor={`${idPrefix}-scope-${option.value}`}
+							className="flex items-start gap-2 text-sm"
+						>
+							<Checkbox
+								id={`${idPrefix}-scope-${option.value}`}
+								checked={checked}
+								onCheckedChange={next => {
+									const scopes = next
+										? [...value.scopes, option.value]
+										: value.scopes.filter(scope => scope !== option.value)
+									onChange({ ...value, scopes: [...new Set(scopes)] })
+								}}
+							/>
+							<span>
+								<code>{option.label}</code>
+								<span className="text-muted-foreground block text-xs">{option.description}</span>
+							</span>
+						</label>
+					)
+				})}
+			</div>
+			{notarization ? (
+				<>
+					<div className="space-y-2">
+						<Label htmlFor={`${idPrefix}-redirect-uris`}>Redirect URIs (one per line)</Label>
+						<Textarea
+							id={`${idPrefix}-redirect-uris`}
+							value={value.redirectUrisText}
+							onChange={e => onChange({ ...value, redirectUrisText: e.target.value })}
+							placeholder="https://dms.example.com/integrations/qlegal/callback"
+							rows={3}
+							className="font-mono text-xs"
+						/>
+						<p className="text-muted-foreground text-xs">
+							Exact-match allowlist for <code>/connect?redirect_uri=…</code>. HTTPS only (http
+							allowed for localhost).
+						</p>
+					</div>
+					<div className="space-y-2">
+						<Label htmlFor={`${idPrefix}-webhook-url`}>Webhook URL (optional)</Label>
+						<Input
+							id={`${idPrefix}-webhook-url`}
+							value={value.webhookUrl}
+							onChange={e => onChange({ ...value, webhookUrl: e.target.value })}
+							placeholder="https://dms.example.com/integrations/qlegal/webhooks"
+							className="font-mono text-xs"
+						/>
+					</div>
+					{documentReturn ? (
+						<>
+							<div className="space-y-2">
+								<Label htmlFor={`${idPrefix}-return-url`}>
+									Notarized document return URL (optional)
+								</Label>
+								<Input
+									id={`${idPrefix}-return-url`}
+									value={value.documentReturnUrl}
+									onChange={e => onChange({ ...value, documentReturnUrl: e.target.value })}
+									placeholder="https://dms.example.com/api/v1/documents/{dmsDocumentId}/versions"
+									className="font-mono text-xs"
+								/>
+								<p className="text-muted-foreground text-xs">
+									QLegal POSTs the notarized PDF here (multipart, field <code>file</code>) for
+									documents sent via <code>POST /partner/documents</code>.{" "}
+									<code>{"{dmsDocumentId}"}</code> is replaced with the partner&apos;s document ID.
+								</p>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor={`${idPrefix}-return-key`}>
+									Partner API key for the return call
+								</Label>
+								<Input
+									id={`${idPrefix}-return-key`}
+									type="password"
+									autoComplete="off"
+									value={value.documentReturnApiKey}
+									onChange={e => onChange({ ...value, documentReturnApiKey: e.target.value })}
+									placeholder={
+										documentReturn.hasApiKey ? "Configured — leave blank to keep" : "Not set"
+									}
+									className="font-mono text-xs"
+								/>
+								<p className="text-muted-foreground text-xs">
+									Sent as <code>Authorization: Bearer …</code> and <code>X-Api-Key</code>. Stored
+									encrypted and never shown again.
+								</p>
+							</div>
+						</>
+					) : null}
+				</>
+			) : null}
+		</div>
+	)
+}
+
+function SecretDialog({
+	secret,
+	onClose,
+}: {
+	secret: { title: string; value: string } | null
+	onClose: () => void
+}) {
+	return (
+		<Dialog
+			open={Boolean(secret)}
+			onOpenChange={open => {
+				if (!open) onClose()
+			}}
+		>
+			<DialogContent className="sm:max-w-lg">
+				<DialogHeader>
+					<DialogTitle>{secret?.title}</DialogTitle>
+					<DialogDescription>
+						Shown once. The partner uses it to verify the <code>X-Qlegal-Signature</code> header on
+						webhook deliveries.
+					</DialogDescription>
+				</DialogHeader>
+				<code className="bg-muted block overflow-auto rounded-md p-3 text-xs break-all">
+					{secret?.value}
+				</code>
+				<DialogFooter className="gap-2 sm:gap-0">
+					<Button type="button" variant="outline" onClick={onClose}>
+						Close
+					</Button>
+					<Button
+						type="button"
+						onClick={async () => {
+							if (!secret) return
+							try {
+								await navigator.clipboard.writeText(secret.value)
+								toast.success("Secret copied")
+							} catch {
+								toast.error("Could not copy secret")
+							}
+						}}
+					>
+						<HugeiconsIcon icon={Copy01Icon} className="size-4" />
+						Copy
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	)
 }
 
 function CreatedKeyPanel({
@@ -358,9 +567,19 @@ export function AdminIntegrationApiKeysContent() {
 	const createMutation = useCreateIntegrationApiKeyMutation()
 	const revokeMutation = useRevokeIntegrationApiKeyMutation()
 	const revealMutation = useRevealIntegrationApiKeyMutation()
+	const updateMutation = useUpdateIntegrationApiKeyMutation()
+	const rotateSecretMutation = useRotateIntegrationWebhookSecretMutation()
 
 	const [createOpen, setCreateOpen] = React.useState(false)
 	const [name, setName] = React.useState("")
+	const [createSettings, setCreateSettings] =
+		React.useState<PartnerSettingsDraft>(EMPTY_PARTNER_SETTINGS)
+	const [editTarget, setEditTarget] = React.useState<AdminIntegrationApiKey | null>(null)
+	const [editSettings, setEditSettings] =
+		React.useState<PartnerSettingsDraft>(EMPTY_PARTNER_SETTINGS)
+	const [shownSecret, setShownSecret] = React.useState<{ title: string; value: string } | null>(
+		null
+	)
 	const [created, setCreated] = React.useState<AdminCreateIntegrationApiKeyResult | null>(null)
 	const [revokeTarget, setRevokeTarget] = React.useState<AdminIntegrationApiKey | null>(null)
 	const [testerApiKey, setTesterApiKey] = React.useState("")
@@ -380,20 +599,94 @@ export function AdminIntegrationApiKeysContent() {
 			toast.error("Name is required")
 			return
 		}
+		if (createSettings.scopes.length === 0) {
+			toast.error("Select at least one scope")
+			return
+		}
+		const notarization = createSettings.scopes.includes("notarization")
 		try {
 			const result = await createMutation.mutateAsync({
 				name: trimmed,
-				scopes: ["enps:read"],
+				scopes: createSettings.scopes,
+				redirectUris: notarization ? parseRedirectUris(createSettings.redirectUrisText) : [],
+				webhookUrl:
+					notarization && createSettings.webhookUrl.trim()
+						? createSettings.webhookUrl.trim()
+						: undefined,
 			})
 			setCreated(result)
 			setTesterApiKey(result.apiKey)
 			setRevealedById(prev => ({ ...prev, [result.id]: result.apiKey }))
 			setViewKey({ id: result.id, name: result.name, apiKey: result.apiKey })
+			if (result.webhookSecret) {
+				setShownSecret({
+					title: `Webhook signing secret — ${result.name}`,
+					value: result.webhookSecret,
+				})
+			}
 			setName("")
+			setCreateSettings(EMPTY_PARTNER_SETTINGS)
 			setCreateOpen(false)
 			toast.success("Integration API key created")
 		} catch (err) {
 			toast.error(getOrpcMutationErrorMessage(err, "Could not create API key"))
+		}
+	}
+
+	function openEdit(key: AdminIntegrationApiKey) {
+		setEditTarget(key)
+		setEditSettings({
+			scopes: key.scopes,
+			redirectUrisText: key.redirectUris.join("\n"),
+			webhookUrl: key.webhookUrl ?? "",
+			documentReturnUrl: key.documentReturnUrl ?? "",
+			documentReturnApiKey: "",
+		})
+	}
+
+	async function handleSaveEdit(e: React.FormEvent) {
+		e.preventDefault()
+		if (!editTarget) return
+		if (editSettings.scopes.length === 0) {
+			toast.error("Select at least one scope")
+			return
+		}
+		const webhookUrl = editSettings.webhookUrl.trim()
+		const documentReturnUrl = editSettings.documentReturnUrl.trim()
+		const documentReturnApiKey = editSettings.documentReturnApiKey.trim()
+		try {
+			const updated = await updateMutation.mutateAsync({
+				id: editTarget.id,
+				scopes: editSettings.scopes,
+				redirectUris: parseRedirectUris(editSettings.redirectUrisText),
+				webhookUrl: webhookUrl || null,
+				documentReturnUrl: documentReturnUrl || null,
+				...(documentReturnApiKey ? { documentReturnApiKey } : {}),
+			})
+			if (updated.webhookUrl && !updated.hasWebhookSecret) {
+				const rotated = await rotateSecretMutation.mutateAsync(updated.id)
+				setShownSecret({
+					title: `Webhook signing secret — ${updated.name}`,
+					value: rotated.webhookSecret,
+				})
+			}
+			setEditTarget(null)
+			toast.success("Partner settings saved")
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Could not save partner settings"))
+		}
+	}
+
+	async function handleRotateSecret() {
+		if (!editTarget) return
+		try {
+			const rotated = await rotateSecretMutation.mutateAsync(editTarget.id)
+			setShownSecret({
+				title: `New webhook signing secret — ${editTarget.name}`,
+				value: rotated.webhookSecret,
+			})
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Could not rotate webhook secret"))
 		}
 	}
 
@@ -509,6 +802,13 @@ export function AdminIntegrationApiKeysContent() {
 									</TableCell>
 									<TableCell className="text-muted-foreground text-xs">
 										{key.scopes.join(", ")}
+										{key.scopes.includes("notarization") ? (
+											<p className="mt-1 text-[11px]">
+												{key.redirectUris.length} redirect URI
+												{key.redirectUris.length === 1 ? "" : "s"} ·{" "}
+												{key.webhookUrl ? "webhook on" : "no webhook"}
+											</p>
+										) : null}
 									</TableCell>
 									<TableCell>
 										<KeyStatusBadge apiKey={key} />
@@ -549,6 +849,14 @@ export function AdminIntegrationApiKeysContent() {
 														type="button"
 														variant="outline"
 														size="sm"
+														onClick={() => openEdit(key)}
+													>
+														Settings
+													</Button>
+													<Button
+														type="button"
+														variant="outline"
+														size="sm"
 														onClick={() => setRevokeTarget(key)}
 													>
 														Revoke
@@ -571,18 +879,25 @@ export function AdminIntegrationApiKeysContent() {
 							<DialogTitle>Create integration API key</DialogTitle>
 							<DialogDescription>
 								The key is filled into Fetch ENPs and can be revealed or copied from the table
-								later. Scope defaults to <code>enps:read</code>.
+								later. Choose <code>notarization</code> for DMS partners.
 							</DialogDescription>
 						</DialogHeader>
-						<div className="space-y-2 py-4">
-							<Label htmlFor="integration-api-key-name">Name</Label>
-							<Input
-								id="integration-api-key-name"
-								value={name}
-								onChange={e => setName(e.target.value)}
-								placeholder="Partner CRM sync"
-								maxLength={120}
-								autoFocus
+						<div className="space-y-4 py-4">
+							<div className="space-y-2">
+								<Label htmlFor="integration-api-key-name">Name</Label>
+								<Input
+									id="integration-api-key-name"
+									value={name}
+									onChange={e => setName(e.target.value)}
+									placeholder="Partner CRM sync"
+									maxLength={120}
+									autoFocus
+								/>
+							</div>
+							<PartnerSettingsFields
+								idPrefix="create-key"
+								value={createSettings}
+								onChange={setCreateSettings}
 							/>
 						</div>
 						<DialogFooter>
@@ -639,6 +954,62 @@ export function AdminIntegrationApiKeysContent() {
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
+
+			<Dialog
+				open={Boolean(editTarget)}
+				onOpenChange={open => {
+					if (!open) setEditTarget(null)
+				}}
+			>
+				<DialogContent className="sm:max-w-lg">
+					<form onSubmit={handleSaveEdit}>
+						<DialogHeader>
+							<DialogTitle>Partner settings — {editTarget?.name}</DialogTitle>
+							<DialogDescription>
+								Client ID for <code>/connect</code>:{" "}
+								<code className="break-all">{editTarget?.id}</code>
+							</DialogDescription>
+						</DialogHeader>
+						<div className="py-4">
+							<PartnerSettingsFields
+								idPrefix="edit-key"
+								value={editSettings}
+								onChange={setEditSettings}
+								documentReturn={{ hasApiKey: Boolean(editTarget?.hasDocumentReturnApiKey) }}
+							/>
+						</div>
+						<DialogFooter className="gap-2 sm:justify-between sm:gap-0">
+							{editTarget?.webhookUrl ? (
+								<Button
+									type="button"
+									variant="ghost"
+									disabled={rotateSecretMutation.isPending}
+									onClick={() => void handleRotateSecret()}
+								>
+									{editTarget.hasWebhookSecret
+										? "Rotate webhook secret"
+										: "Generate webhook secret"}
+								</Button>
+							) : (
+								<span />
+							)}
+							<div className="flex gap-2">
+								<Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
+									Cancel
+								</Button>
+								<Button type="submit" disabled={updateMutation.isPending}>
+									{updateMutation.isPending ? (
+										<HugeiconsIcon icon={Loading03Icon} className="size-4 animate-spin" />
+									) : null}
+									Save
+								</Button>
+							</div>
+						</DialogFooter>
+					</form>
+				</DialogContent>
+			</Dialog>
+
+			<SecretDialog secret={shownSecret} onClose={() => setShownSecret(null)} />
 
 			<AlertDialog
 				open={Boolean(revokeTarget)}

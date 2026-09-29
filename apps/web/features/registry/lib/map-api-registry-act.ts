@@ -84,6 +84,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		voidRequestReason: api.voidRequestReason ?? null,
 		voidRequestedAt: api.voidRequestedAt ?? null,
 		voidRequestedByUserId: api.voidRequestedByUserId ?? null,
+		voidRequestAttachmentFileId: api.voidRequestAttachmentFileId ?? null,
 		voidReason: api.voidReason ?? null,
 		executedAt: api.executedAt,
 		date: api.executedAt.slice(0, 10),

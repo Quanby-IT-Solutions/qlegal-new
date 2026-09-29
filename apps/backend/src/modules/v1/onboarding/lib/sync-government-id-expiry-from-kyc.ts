@@ -13,6 +13,7 @@ import {
 	sleepMs,
 } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import {
+	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
 	type HypervergeKycLogsService,
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
@@ -68,14 +69,15 @@ async function resolveGovernmentIdFromLogs(
 		if (delay > 0) await sleep(delay)
 
 		try {
-			const logs = await kycLogs.getKycLogs(hvTransactionId)
+			const logs = await kycLogs.getKycLogs(hvTransactionId, { fresh: attempt > 0 })
 			const ocr = pickOcrFieldsFromLogs(logs)
 			if (ocr) lastHadOcr = true
 
-			const typeLabel = formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs)) ?? lastTypeLabel
+			const typeLabel: string | null =
+				formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs)) ?? lastTypeLabel
 			if (typeLabel) lastTypeLabel = typeLabel
 
-			const expiryYmd = extractExpiryDateFromLogs(logs) ?? lastExpiryYmd
+			const expiryYmd: string | null = extractExpiryDateFromLogs(logs) ?? lastExpiryYmd
 			if (expiryYmd) lastExpiryYmd = expiryYmd
 
 			if (expiryYmd) {
@@ -109,6 +111,12 @@ async function resolveGovernmentIdFromLogs(
 					hadOcr: false,
 					transactionNotFound: true,
 				}
+			}
+			if (error instanceof HypervergeRateLimitError) {
+				log.warn(
+					`GOV_ID_EXPIRY_LOGS_RATE_LIMITED userId=${userId} transactionId=${hvTransactionId}`
+				)
+				break
 			}
 			log.warn(
 				`GOV_ID_EXPIRY_LOGS_ATTEMPT_FAILED userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}: ${error instanceof Error ? error.message : String(error)}`

@@ -40,7 +40,7 @@ export function AdminSidebar({ desktopOnly = false, role = null }: AdminSidebarP
 				)}
 			>
 				<div className="flex h-12 items-center border-b px-4">
-					<Logo href="/admin" size="sm" text="qLegal Admin" />
+					<Logo href="/admin" size="sm" text="QLegal Admin" />
 				</div>
 				<nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
 					{navItems.map(item => (

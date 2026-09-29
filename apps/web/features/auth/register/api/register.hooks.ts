@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
+import { completeProvisionedSubOrgAdminSignup } from "@/features/auth/lib/complete-provisioned-sub-org-admin-signup"
 import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
 
 import { composeRegisterDisplayName, type Register } from "./register.schema"
@@ -25,14 +26,23 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 			const lastName = data.lastName.trim()
 			const suffix = data.suffix?.trim() ?? ""
 			const name = composeRegisterDisplayName({ firstName, middleName, lastName, suffix })
+			const email = data.email.trim()
 
 			const result = await authClient.signUp.email({
 				name,
-				email: data.email,
+				email,
 				password: data.password,
 			})
 			if (result.error) {
-				throw new Error(result.error.message || "Failed to sign up")
+				const completed = await completeProvisionedSubOrgAdminSignup({
+					email,
+					password: data.password,
+					name,
+					signUpError: result.error,
+				})
+				if (!completed) {
+					throw new Error(result.error.message || "Failed to sign up")
+				}
 			}
 
 			try {
@@ -55,7 +65,9 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 				// Best-effort — name can be corrected on the profile page.
 			}
 
-			return result
+			return result.error
+				? { data: { user: { id: "provisioned-sub-org-admin" } }, error: null }
+				: result
 		},
 		onSuccess: async result => {
 			if ("skipped" in result && result.skipped) return

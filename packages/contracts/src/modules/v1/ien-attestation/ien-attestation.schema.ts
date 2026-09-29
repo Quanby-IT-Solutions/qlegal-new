@@ -49,6 +49,13 @@ export const IenAttestationEntrySchema = z.object({
 	acknowledgmentText: z.string(),
 })
 
+export const IenPartyAttestationStatusSchema = z.object({
+	userId: z.string(),
+	role: z.enum(["principal", "witness"]),
+	name: z.string(),
+	attested: z.boolean(),
+})
+
 export const ListIenAttestationsResponseSchema = z.object({
 	attestations: z.array(IenAttestationEntrySchema),
 	requiredRoles: z.array(IenAttestationRoleEnum),
@@ -74,6 +81,9 @@ export const ListIenAttestationsResponseSchema = z.object({
 	viewerAcknowledgmentText: z.string().nullable().optional(),
 	/** Whether the calling user has already acknowledged in [viewerRole]. */
 	viewerAcknowledged: z.boolean().optional(),
+	/** Pre-signed: principals and witnesses who must attest before the ENP can sign. */
+	partyAttestations: z.array(IenPartyAttestationStatusSchema).optional(),
+	partyAttestationsComplete: z.boolean().optional(),
 })
 
 export const ResolveIenSignUrlResponseSchema = z.object({
@@ -129,6 +139,7 @@ export const TemplateReadinessResponseSchema = z.object({
 
 export type IenAttestationRole = z.infer<typeof IenAttestationRoleEnum>
 export type IenAttestationEntry = z.infer<typeof IenAttestationEntrySchema>
+export type IenPartyAttestationStatus = z.infer<typeof IenPartyAttestationStatusSchema>
 export type ListIenAttestationsResponse = z.infer<typeof ListIenAttestationsResponseSchema>
 export type ResolveIenSignUrlResponse = z.infer<typeof ResolveIenSignUrlResponseSchema>
 export type SigningMode = z.infer<typeof SigningModeEnum>

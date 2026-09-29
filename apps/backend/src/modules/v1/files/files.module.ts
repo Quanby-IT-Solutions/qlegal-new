@@ -13,7 +13,7 @@ import { ResumableUploadsService } from "./resumable-uploads.service"
 
 @Module({
 	controllers: [FilesController],
-	exports: [FilesService, ResumableUploadsService],
+	exports: [FilesService, ResumableUploadsService, FILE_STORAGE_ADAPTER],
 	providers: [
 		FilesService,
 		ResumableUploadsService,

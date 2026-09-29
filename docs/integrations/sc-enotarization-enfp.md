@@ -2,7 +2,7 @@
 
 QLegal integrates with the **Supreme Court of the Philippines eNotarization API** as an Electronic Notarization Facility Provider (ENF(P)). When a notarial act is synced, the backend checks commission status, creates the registry record, and optionally uploads the notarized PDF.
 
-**External guide:** SC eNotarization ENF(P) API Integration Guide v1.0 (July 2026)
+**External guide:** SC eNotarization ENF(P) API Integration Guide v1.1 (September 2026)
 
 **Base URL (prod):** `https://enotary.judiciary.gov.ph/prod`
 
@@ -83,7 +83,14 @@ Password rules: minimum 12 characters; uppercase, lowercase, number, and symbol.
    POST /upload/confirm
 ```
 
-PDF upload failure is logged and does **not** roll back a successful consolidated create.
+Before any SC call, sync validates:
+
+- **Book and page numbers** are positive integers (no silent default to 1).
+- **Addresses are per party.** Each principal and witness is sent with their own `homeStreet`, `barangay`, `cityProvince` from their client profile (Profile → Personal information). Missing parts are sent as empty strings (logged as a warning) instead of blocking sync; the notary's address is never substituted.
+
+A PDF upload failure does **not** roll back the consolidated create. The result is stored on the act (`sc_upload_status`: `uploaded` / `failed` / `missing_pdf`, plus `sc_upload_error` and `sc_uploaded_file_keys`). Pressing **Sync** again on an act with a failed or missing upload re-runs only presign → PUT → confirm against the saved NRN (no duplicate SC record).
+
+HTTP 429 responses are retried with exponential backoff (honours `Retry-After`).
 
 ### Endpoints used
 
@@ -99,7 +106,7 @@ Guide also documents step-by-step `/public-use/metadata` and `/public-use/princi
 
 ---
 
-## Payload conventions (Guide v1.0)
+## Payload conventions (Guide v1.1)
 
 ### Dates
 

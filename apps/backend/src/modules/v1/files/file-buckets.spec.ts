@@ -6,6 +6,7 @@ import {
 	assertMimeAllowedForBucket,
 	assertMimeAllowedForPurpose,
 	assertPurposeForBucket,
+	VOID_REQUEST_ATTACHMENT_MAX_BYTES,
 } from "./file-buckets"
 
 describe("file-buckets", () => {
@@ -77,5 +78,26 @@ describe("file-buckets", () => {
 				"application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 			)
 		).not.toThrow()
+	})
+
+	it("allows void request attachments in the documents bucket, PDF only", () => {
+		expect(() =>
+			assertPurposeForBucket("qlegal-documents", "void_request_attachment")
+		).not.toThrow()
+		expect(() =>
+			assertMimeAllowedForPurpose("void_request_attachment", "application/pdf")
+		).not.toThrow()
+		expect(() => assertMimeAllowedForPurpose("void_request_attachment", "image/png")).toThrow(
+			BadRequestException
+		)
+	})
+
+	it("caps void request attachments at 10MB", () => {
+		expect(() =>
+			assertFileSizeForPurpose("void_request_attachment", VOID_REQUEST_ATTACHMENT_MAX_BYTES)
+		).not.toThrow()
+		expect(() =>
+			assertFileSizeForPurpose("void_request_attachment", VOID_REQUEST_ATTACHMENT_MAX_BYTES + 1)
+		).toThrow(PayloadTooLargeException)
 	})
 })

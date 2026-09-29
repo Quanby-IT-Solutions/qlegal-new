@@ -57,9 +57,9 @@ export class SignedService {
 	) {}
 
 	private async assertClientAccess(ctx: QlegalSessionContext): Promise<void> {
-		if (ctx.role === "client") return
+		// ENPs may also book as principals; every query below is scoped to clientUserId = ctx.userId.
+		if (ctx.role === "client" || ctx.role === "enp") return
 		if (
-			ctx.role === "enp" ||
 			ctx.role === "admin" ||
 			ctx.role === "super_admin" ||
 			ctx.role === "sub_org_admin"

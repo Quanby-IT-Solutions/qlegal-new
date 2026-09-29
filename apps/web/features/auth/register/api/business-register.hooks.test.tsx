@@ -45,6 +45,10 @@ vi.mock("@/features/auth/lib/navigate-after-auth", () => ({
 	navigateToMfa: mocks.navigateToMfa,
 }))
 
+vi.mock("@/features/auth/lib/complete-provisioned-sub-org-admin-signup", () => ({
+	completeProvisionedSubOrgAdminSignup: vi.fn().mockResolvedValue(false),
+}))
+
 function wrapper({ children }: { children: React.ReactNode }) {
 	const queryClient = new QueryClient({
 		defaultOptions: {

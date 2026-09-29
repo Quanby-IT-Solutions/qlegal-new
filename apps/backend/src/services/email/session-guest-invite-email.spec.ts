@@ -28,9 +28,9 @@ describe("buildSessionGuestInviteEmail", () => {
 			appearanceMode: "in_person",
 		})
 
-		expect(mail.subject).toContain("appear in person")
+		expect(mail.subject).toContain("sign in person")
 		expect(mail.text).toContain("appear in person at the notary's office")
-		expect(mail.html).toContain("Check in for in-person session")
+		expect(mail.html).toContain("Open signing link")
 		expect(mail.html).not.toContain("Open meeting link")
 		expect(mail.html).toContain(base.joinMeetingUrl)
 	})

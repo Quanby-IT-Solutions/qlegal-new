@@ -75,6 +75,7 @@ export function buildSampleEndedAppointments(
 			sessionMode: def.sessionMode,
 			appointmentPurpose: "notarization",
 			clientAppearanceMode: def.sessionMode === "hybrid" ? "in_person" : null,
+			enpAppearanceMode: null,
 			kind: "standard",
 			documentsCount: 1,
 			canStart: false,

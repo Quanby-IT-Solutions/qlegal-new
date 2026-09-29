@@ -166,25 +166,31 @@ function DocumentReviewStatusMobileFilter({
 export function DocumentReviewsContent({
 	showBookNotarizationActions = false,
 	showEnpIenDemo = false,
+	asPrincipal = false,
 }: {
 	showBookNotarizationActions?: boolean
 	showEnpIenDemo?: boolean
+	/** Show only the viewer's own uploads with principal actions, even when the viewer is an ENP. */
+	asPrincipal?: boolean
 }) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
-	const isEnp = profile?.role === "enp"
-	const consultationsOnly = isLawyerAccount(profile)
+	const viewerId = profile?.id
+	const isEnp = profile?.role === "enp" && !asPrincipal
+	const consultationsOnly = isEnp && isLawyerAccount(profile)
 	const isFirmEnp = isEnp && Boolean(profile?.firmBranding)
 	const isMobile = useIsMobile()
 
 	const listQuery = useDocumentReviewRequestsQuery()
 	const requests = React.useMemo(() => {
-		const all = listQuery.data ?? []
+		let all = listQuery.data ?? []
+		if (viewerId && asPrincipal) all = all.filter(r => r.clientId === viewerId)
+		else if (viewerId && isEnp) all = all.filter(r => r.clientId !== viewerId)
 		if (!consultationsOnly) return all
 		return all.filter(r => isConsultationOnlyPurpose(r.appointmentPurpose))
-	}, [listQuery.data, consultationsOnly])
+	}, [listQuery.data, viewerId, asPrincipal, isEnp, consultationsOnly])
 
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()

@@ -317,6 +317,17 @@ export class DocumentReviewRequestsService {
 				.set({ activeQuicksignProjectId, updatedAt: new Date() })
 				.where(eq(documentReviewRequests.id, row.id))
 		}
+		if (!args.shouldSplit) {
+			await this.quicksign
+				.sendHybridClientIenSigningLink(args.parentAppointmentId)
+				.catch(error =>
+					this.log.warn(
+						`Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${
+							error instanceof Error ? error.message : String(error)
+						}`
+					)
+				)
+		}
 	}
 
 	async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
@@ -537,7 +548,7 @@ export class DocumentReviewRequestsService {
 				.limit(1)
 			canSendAsClient = Boolean(existingClient)
 		}
-		if (!canSendAsClient && ctx.role === "none") {
+		if (!canSendAsClient && (ctx.role === "none" || ctx.role === "enp")) {
 			const [user] = await db
 				.select({ name: users.name })
 				.from(users)
@@ -558,7 +569,11 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const kyc = await assertProfileKycVerified(ctx.userId, "client", "booking")
+		// ENPs booking as a principal verified identity on their ENP profile, not the client one.
+		const kyc =
+			ctx.role === "enp"
+				? await assertProfileKycVerified(ctx.userId, "enp", "booking")
+				: await assertProfileKycVerified(ctx.userId, "client", "booking")
 		if (!kyc.ok) {
 			throw new ORPCError("FORBIDDEN", { message: kyc.detail })
 		}
@@ -568,6 +583,15 @@ export class DocumentReviewRequestsService {
 		}
 
 		const targetEnpId = input.enpId?.trim() || null
+		// dev's rule, kept: a notary cannot send themselves a document to review.
+		if (targetEnpId && targetEnpId === ctx.userId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "You cannot send a document to yourself. Choose another notary.",
+			})
+		}
+		// **dev's second guard is deliberately not taken.** It refuses an open-pool upload
+		// from a firm client outright; `WN-223` replaced that with the firm pairing below,
+		// which routes the upload to the client's own firm instead of rejecting it.
 
 		let selectedDocTypes: Awaited<
 			ReturnType<EnpDocumentTypesService["resolveAndValidateSelection"]>
@@ -908,6 +932,9 @@ export class DocumentReviewRequestsService {
 			.limit(1)
 		if (!openRow) {
 			throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
+		}
+		if (openRow.clientUserId === ctx.userId) {
+			throw new ORPCError("FORBIDDEN", { message: "You cannot claim your own upload" })
 		}
 
 		// Asserted here rather than above because a consultation does not need a commission,
@@ -2551,6 +2578,8 @@ export class DocumentReviewRequestsService {
 					sessionMode: createdAppt.sessionMode,
 					preferred: createdAppt.clientAppearanceMode,
 				}),
+				enpAppearanceMode:
+					createdAppt.sessionMode === "hybrid" ? (createdAppt.enpAppearanceMode ?? null) : null,
 				clientRecordingRequested: createdAppt.clientRecordingRequested ?? false,
 				enpRecordingRequested: createdAppt.enpRecordingRequested ?? false,
 				kind: createdAppt.kind,
@@ -3616,6 +3645,9 @@ export class DocumentReviewRequestsService {
 		for (const enp of enpRows) {
 			const enpFirmId = enp.kind === "firm" ? enp.subOrgId : null
 			if (evaluateFirmPairing(clientFirmId, enpFirmId) !== "ok") continue
+			// dev's exclusion, kept beside the pairing: an ENP who uploaded as a client is
+			// not told about their own upload.
+			if (enp.userId === clientId) continue
 			if (excluded.has(enp.userId)) continue
 			this.events.emitToUser(enp.userId, "document-review:open", {
 				reviewRequestId,
@@ -4324,6 +4356,7 @@ export class DocumentReviewRequestsService {
 					sessionMode: apt.sessionMode,
 					preferred: apt.clientAppearanceMode,
 				}),
+				enpAppearanceMode: apt.sessionMode === "hybrid" ? (apt.enpAppearanceMode ?? null) : null,
 				clientRecordingRequested: apt.clientRecordingRequested ?? false,
 				enpRecordingRequested: apt.enpRecordingRequested ?? false,
 				kind: apt.kind,

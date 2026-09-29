@@ -140,6 +140,7 @@ const PURPOSES = [
 	"dm_attachment",
 	"legal_template_upload",
 	"org_logo",
+	"void_request_attachment",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -884,6 +885,70 @@ export class FilesService {
 			applicationId: hearing.applicationId,
 			fileObjectId: uploaded.fileObjectId,
 		}
+	}
+
+	/**
+	 * Client supporting PDF for a void request. Stored under the notarizing ENP's
+	 * sub-org (client stays owner) so both parties can open it via `GET /files/:id`.
+	 */
+	async uploadVoidRequestAttachment(args: {
+		appointmentId: string
+		documentFileId: string
+		userId: string
+		file: Express.Multer.File
+	}): Promise<FileUploadResult> {
+		const [apt] = await db
+			.select({ enpUserId: appointments.enpUserId, status: appointments.status })
+			.from(appointments)
+			.where(
+				and(eq(appointments.id, args.appointmentId), eq(appointments.clientUserId, args.userId))
+			)
+			.limit(1)
+		if (!apt) {
+			throw new NotFoundException(
+				"Appointment not found or you are not the client for this session"
+			)
+		}
+		if (apt.status !== "ended") {
+			throw new BadRequestException(
+				"Void requests are available after the notarization session has ended"
+			)
+		}
+		if (!apt.enpUserId) {
+			throw new BadRequestException("This appointment has no notary assigned")
+		}
+
+		const [docLink] = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, args.appointmentId),
+					eq(appointmentDocuments.fileObjectId, args.documentFileId)
+				)
+			)
+			.limit(1)
+		if (!docLink) {
+			throw new NotFoundException("Document not found for this appointment")
+		}
+
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, apt.enpUserId))
+			.limit(1)
+		if (!enp?.subOrgId) {
+			throw new BadRequestException("The notary for this session is not available")
+		}
+
+		return this.uploadMultipart({
+			subOrgId: enp.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "void_request_attachment",
+			storagePersonUserId: apt.enpUserId,
+		})
 	}
 
 	async getActiveRecordForTenant(fileId: string, subOrgIds: string[]) {

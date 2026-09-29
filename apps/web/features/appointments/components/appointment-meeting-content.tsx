@@ -123,6 +123,7 @@ import {
 	isEnpNoShowCancellation,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
 	shouldRedirectUnavailablePrincipalSessionRoute,
+	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
@@ -1412,6 +1413,21 @@ export function AppointmentMeetingContent({
 		shouldRedirectUnavailablePrincipalSessionRoute(apt, currentUserId)
 	) {
 		return <p className="text-muted-foreground px-4 py-8 text-sm">Redirecting…</p>
+	}
+	if (!isGuestParticipant && apt && viewerIsHybridIenBookingClient(apt, currentUserId)) {
+		return (
+			<div className="space-y-4">
+				<p className="text-muted-foreground text-sm">
+					You chose to appear in person (IEN), so you do not join the video meeting.
+				</p>
+				<Link
+					href={`/appointments/${apt.id}/ien-sign?role=principal` as Route}
+					className={buttonVariants()}
+				>
+					Open signing link
+				</Link>
+			</div>
+		)
 	}
 	if (!isGuestParticipant && apt && !canAccessMeetingLobby(apt)) {
 		return (

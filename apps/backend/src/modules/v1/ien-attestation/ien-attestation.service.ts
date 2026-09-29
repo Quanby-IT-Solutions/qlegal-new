@@ -3,10 +3,12 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray } from "drizzle-orm"
 
 import {
+	appointmentSupportsIenSigning,
 	meetingAttestationRoleForUser,
 	notarialActAttestationHeading,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
+	signerUsesIenSigningPath,
 	witnessAttestationApplies,
 	type AttestationTemplate,
 	type AttestationTemplateKey,
@@ -16,6 +18,7 @@ import {
 	type NotarialAttestationActType,
 	type NotarialAttestationSessionMode,
 	type ResolveIenSignUrlResponse,
+	type SignerAppearanceMode,
 	type SigningMode,
 	type TemplateReadinessInput,
 	type TemplateReadinessResponse,
@@ -383,6 +386,19 @@ export class IenAttestationService {
 
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
 
+		if (
+			project.signingMode === "pre_signed" &&
+			role !== "enp" &&
+			apt.kind === "quicksign" &&
+			apt.sessionMode === "in_person" &&
+			!(await isPresenceGateOpenForUser(ctx.userId, appointmentId))
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Complete today's liveness and your location check near the ENP before confirming your attestation.",
+			})
+		}
+
 		const signerName = await this.resolveSignerDisplayName(ctx.userId, role)
 		const acknowledgmentText = await this.resolveAttestationText({
 			enpUserId: apt.enpUserId,
@@ -525,9 +541,19 @@ export class IenAttestationService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const apt = await this.loadAppointment(appointmentId)
-		if (!(apt.sessionMode === "in_person" && apt.kind === "quicksign")) {
+		const appearanceMode = await this.loadSignerAppearanceMode(
+			appointmentId,
+			documentFileId,
+			ctx.userId
+		)
+		if (
+			!(
+				appointmentSupportsIenSigning(apt) &&
+				signerUsesIenSigningPath(apt.sessionMode, appearanceMode)
+			)
+		) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "IEN sign URLs apply only to in-person QuickSign sessions",
+				message: "IEN sign URLs apply only to in-person signers",
 			})
 		}
 
@@ -551,20 +577,29 @@ export class IenAttestationService {
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
 		await this.assertTemplatesReadyForAppointmentDocument(ctx, appointmentId, documentFileId)
 
-		if (this.isAttestationRequired(apt)) {
-			const rows = await this.loadAttestationRows(project.id)
-			const hasAttestation = rows.some(r => r.role === role && r.userId === ctx.userId)
-			if (!hasAttestation) {
-				return {
-					signDocumentUrl: null,
-					attestationRequired: true,
-					attestationComplete: false,
-				}
+		const attestationRows = await this.loadAttestationRows(project.id)
+		const hasAttestation = attestationRows.some(r => r.role === role && r.userId === ctx.userId)
+		if (this.isAttestationRequired(apt, appearanceMode) && !hasAttestation) {
+			return {
+				signDocumentUrl: null,
+				attestationRequired: true,
+				attestationComplete: false,
+			}
+		}
+
+		// Pre-signed parties only attest here; they draw on the ENB pad after the ENP seals.
+		if (project.signingMode === "pre_signed" && role !== "enp") {
+			return {
+				signDocumentUrl: null,
+				attestationRequired: false,
+				attestationComplete: hasAttestation,
 			}
 		}
 
 		if (role === "enp") {
-			if (project.signingMode !== "pre_signed") {
+			if (project.signingMode === "pre_signed") {
+				await this.assertPreSignedPartyAttestationsComplete(apt, documentFileId, attestationRows)
+			} else {
 				await this.assertNonNotarySignersComplete(appointmentId, documentFileId, apt.enpUserId)
 			}
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
@@ -642,10 +677,81 @@ export class IenAttestationService {
 
 		const project = await this.loadProjectForAppointmentDocument(args.apt, args.documentFileId)
 		const rows = await this.loadAttestationRows(project.id)
+		if (role === "enp" && project.signingMode === "pre_signed") {
+			await this.assertPreSignedPartyAttestationsComplete(args.apt, args.documentFileId, rows)
+		}
 		if (rows.some(r => r.userId === args.signerUserId && r.role === role)) return
 
 		throw new ORPCError("BAD_REQUEST", {
 			message: "Acknowledge the notarial certification before signing this document",
+		})
+	}
+
+	/**
+	 * Pre-signed IEN: every principal and witness assigned to the document attests before the ENP
+	 * signs. Witnesses only count when witness attestation applies to the notarial act.
+	 */
+	async listPreSignedPartyAttestations(
+		apt: AppointmentRow,
+		documentFileId: string,
+		rows: (typeof ienNotarialAttestations.$inferSelect)[]
+	): Promise<{ userId: string; role: "principal" | "witness"; name: string; attested: boolean }[]> {
+		const assigned = await db
+			.select({
+				signerUserId: meetingSignatureRequests.signerUserId,
+				signerRole: meetingSignatureRequests.signerRole,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					inArray(meetingSignatureRequests.signerRole, ["principal", "witness"])
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+
+		const includeWitnesses = witnessAttestationApplies(apt.notarizationType)
+		const seen = new Set<string>()
+		const parties: { userId: string; role: "principal" | "witness" }[] = []
+		for (const row of assigned) {
+			const userId = row.signerUserId?.trim()
+			if (!userId || userId === apt.enpUserId) continue
+			const role = row.signerRole === "witness" ? "witness" : "principal"
+			if (role === "witness" && !includeWitnesses) continue
+			const key = `${role}:${userId}`
+			if (seen.has(key)) continue
+			seen.add(key)
+			parties.push({ userId, role })
+		}
+		const clientUserId = apt.clientUserId?.trim()
+		if (
+			clientUserId &&
+			clientUserId !== apt.enpUserId &&
+			!parties.some(p => p.role === "principal")
+		) {
+			parties.unshift({ userId: clientUserId, role: "principal" })
+		}
+
+		return Promise.all(
+			parties.map(async party => ({
+				...party,
+				name: await this.resolveSignerDisplayName(party.userId, party.role),
+				attested: rows.some(r => r.userId === party.userId && r.role === party.role),
+			}))
+		)
+	}
+
+	private async assertPreSignedPartyAttestationsComplete(
+		apt: AppointmentRow,
+		documentFileId: string,
+		rows: (typeof ienNotarialAttestations.$inferSelect)[]
+	): Promise<void> {
+		const parties = await this.listPreSignedPartyAttestations(apt, documentFileId, rows)
+		const pending = parties.filter(p => !p.attested)
+		if (!pending.length) return
+		throw new ORPCError("BAD_REQUEST", {
+			message: `Waiting for attestation from ${pending.map(p => `${p.name} (${p.role})`).join(", ")} before the notary can sign.`,
 		})
 	}
 
@@ -761,8 +867,36 @@ export class IenAttestationService {
 			.where(eq(ienNotarialAttestations.quicksignProjectId, projectId))
 	}
 
-	private isAttestationRequired(apt: AppointmentRow): boolean {
-		return requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
+	private isAttestationRequired(
+		apt: AppointmentRow,
+		appearanceMode?: SignerAppearanceMode | null
+	): boolean {
+		return requiresNotarialAttestation({
+			kind: apt.kind,
+			sessionMode: apt.sessionMode,
+			appearanceMode,
+		})
+	}
+
+	private async loadSignerAppearanceMode(
+		appointmentId: string,
+		documentFileId: string,
+		userId: string
+	): Promise<SignerAppearanceMode | null> {
+		const [row] = await db
+			.select({ appearanceMode: meetingSignatureRequests.appearanceMode })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+			.limit(1)
+		return row?.appearanceMode === "in_person" || row?.appearanceMode === "remote"
+			? row.appearanceMode
+			: null
 	}
 
 	private async resolveAttestationText(args: {
@@ -1075,6 +1209,10 @@ export class IenAttestationService {
 		}
 
 		const attestationRequired = apt ? this.isAttestationRequired(apt) : true
+		const partyAttestations =
+			apt && project.signingMode === "pre_signed"
+				? await this.listPreSignedPartyAttestations(apt, project.documentFileObjectId, rows)
+				: undefined
 
 		// Only the appointment routes pass a viewer; the QuickSign ones list a project for
 		// its owner and have no per-caller answer to give.
@@ -1084,6 +1222,10 @@ export class IenAttestationService {
 
 		return {
 			...viewerAttestation,
+			partyAttestations,
+			partyAttestationsComplete: partyAttestations
+				? partyAttestations.every(p => p.attested)
+				: undefined,
 			attestations: rows.map(r => ({
 				role: r.role,
 				userId: r.userId,

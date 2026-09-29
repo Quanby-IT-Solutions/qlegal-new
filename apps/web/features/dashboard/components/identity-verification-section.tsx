@@ -8,6 +8,9 @@ import type { UserProfile } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
+import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
+import { identityReverificationBadgeLabel } from "@/features/kyc/lib/identity-reverification-copy"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { BentoSectionTitle } from "./enp-dashboard-bento"
@@ -58,11 +61,11 @@ function identityDescription(profile: UserProfile): string {
 	const isVerified = profile.identityStatus === "verified"
 	if (profile.role === "enp") {
 		return isVerified
-			? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on qLegal."
+			? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on QLegal."
 			: "Complete liveness check and upload a valid government ID to unlock notarization and registry features."
 	}
 	return isVerified
-		? "Your identity is verified. You can book notaries and use secure messaging across qLegal."
+		? "Your identity is verified. You can book notaries and use secure messaging across QLegal."
 		: "Complete liveness check and upload a valid government ID to book sessions and message your notary."
 }
 
@@ -70,6 +73,7 @@ export function IdentityVerificationSection({ profile }: { profile: UserProfile 
 	const kycHref = profilePath(profile.role, { focus: "kyc" })
 	const steps = identitySteps(profile)
 	const isVerified = profile.identityStatus === "verified"
+	const duplicateBlocked = isIdentityBlockedAsDuplicate(profile)
 
 	return (
 		<section className="space-y-3">
@@ -85,19 +89,28 @@ export function IdentityVerificationSection({ profile }: { profile: UserProfile 
 
 					<div className="min-w-0 flex-1 space-y-4">
 						<div className="flex flex-wrap items-center gap-2">
-							<Badge variant={identityStatusTone(profile.identityStatus)}>
-								{identityStatusLabel(profile.identityStatus)}
+							<Badge
+								variant={
+									duplicateBlocked ? "destructive" : identityStatusTone(profile.identityStatus)
+								}
+							>
+								{duplicateBlocked ? "Blocked" : identityStatusLabel(profile.identityStatus)}
 							</Badge>
 							{isVerified ? (
-								<Badge variant="outline">
-									{profile.identityVerificationValidityDays}-day reverification window
-								</Badge>
+								<Badge variant="outline">{identityReverificationBadgeLabel(profile)}</Badge>
 							) : null}
 						</div>
 
-						<p className="text-muted-foreground text-sm leading-relaxed">
-							{identityDescription(profile)}
-						</p>
+						{duplicateBlocked ? (
+							<IdentityDuplicateBlockedNotice
+								reference={profile.identityBlockedReference}
+								showSupportLink={false}
+							/>
+						) : (
+							<p className="text-muted-foreground text-sm leading-relaxed">
+								{identityDescription(profile)}
+							</p>
+						)}
 
 						<ul className="divide-border divide-y rounded-lg border">
 							{steps.map(step => (

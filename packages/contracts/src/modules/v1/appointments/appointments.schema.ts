@@ -110,6 +110,8 @@ export const AppointmentSchema = z.object({
 	 * Null for remote / in-person sessions.
 	 */
 	clientAppearanceMode: z.enum(["in_person", "remote"]).nullable().optional().default(null),
+	/** Hybrid only: the ENP's own IEN/REN choice (video still required if any signer is REN). */
+	enpAppearanceMode: z.enum(["in_person", "remote"]).nullable().optional().default(null),
 	/** Client opted into room recording; requires their tab/screen share in REN. */
 	clientRecordingRequested: z.boolean().default(false),
 	/** ENP opted into room recording; requires their tab/screen share in REN. */
@@ -219,6 +221,8 @@ export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	 * IEN appointments are resumed from the dedicated In-Person Session tab.
 	 */
 	excludeInPersonQuicksign: BooleanQueryParamSchema.optional(),
+	/** List appointments where the caller is the principal, even when the caller is an ENP. */
+	asPrincipal: BooleanQueryParamSchema.optional(),
 })
 
 /** Per-status totals for inbox tabs (independent of the current page filter). */

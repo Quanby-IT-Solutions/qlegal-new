@@ -15,7 +15,10 @@ import {
 } from "@/services/hyperverge/government-id-type-label"
 import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { extractIdTypeFromLogs } from "@/services/hyperverge/hyperverge-kyc-ocr"
-import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
+import {
+	isLivenessWorkflowKind,
+	workflowKindFromTxnRaw,
+} from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 
@@ -92,7 +95,7 @@ async function loadGovernmentIdTypesForUsers(
 	const onboardingTxnByUser = new Map<string, KycTxnRow>()
 	for (const txn of successTxns) {
 		if (onboardingTxnByUser.has(txn.userId)) continue
-		if (workflowKindFromTxnRaw(txn.rawResponseJson) === "liveness") continue
+		if (isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))) continue
 		if (!txn.hvTransactionId?.trim()) continue
 		onboardingTxnByUser.set(txn.userId, {
 			...txn,
@@ -115,7 +118,7 @@ async function loadGovernmentIdTypesForUsers(
 			const profileTxn = profileTxnId ? txnById.get(profileTxnId) : undefined
 			const fallbackTxn = onboardingTxnByUser.get(userId)
 			const txn =
-				profileTxn && workflowKindFromTxnRaw(profileTxn.rawResponseJson) !== "liveness"
+				profileTxn && !isLivenessWorkflowKind(workflowKindFromTxnRaw(profileTxn.rawResponseJson))
 					? profileTxn
 					: fallbackTxn
 

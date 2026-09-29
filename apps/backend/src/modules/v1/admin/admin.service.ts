@@ -63,6 +63,7 @@ import {
 	type AdminPartnerOrder,
 	type AdminPreparedEnterpriseFormSummary,
 	type AdminRevealIntegrationApiKeyResult,
+	type AdminRotateIntegrationWebhookSecretResult,
 	type AdminSalesLead,
 	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
@@ -70,6 +71,7 @@ import {
 	type AdminTicketAnalyticsInput,
 	type AdminTicketAnalyticsResult,
 	type AdminUpdateChatbotKnowledgeItemInput,
+	type AdminUpdateIntegrationApiKeyInput,
 	type AdminUser,
 	type AdminUserSummary,
 	type ChatbotConversationDetail,
@@ -98,12 +100,14 @@ import {
 	fileObjects,
 	hypervergeTransactions,
 	integrationApiKeys,
+	integrationUserLinks,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
 	salesLeads,
 	salesPreparedEnterpriseForms,
 	secretarySubOrgMemberships,
+	sessions,
 	subOrgAdminInvites,
 	subOrgs,
 	tickets,
@@ -147,6 +151,7 @@ import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import {
 	generateIntegrationApiKeyPlaintext,
+	generatePartnerWebhookSecret,
 	hashIntegrationApiKey,
 	integrationApiKeyPrefix,
 } from "@/modules/v1/external-api/lib/integration-api-key"
@@ -485,12 +490,15 @@ export class AdminService {
 		orgName: string
 		token: string
 	}): Promise<void> {
+		const registerUrl = `${publicAppUrl()}/register?email=${encodeURIComponent(input.email)}`
 		const inviteUrl = `${publicAppUrl()}/join/sub-org-admin/${input.token}`
 		try {
 			await this.email.sendTransactional(input.email, "sub_org_admin_invite", {
 				name: input.name,
 				orgName: input.orgName,
 				inviteUrl,
+				registerUrl,
+				email: input.email,
 			})
 		} catch (err) {
 			this.log.warn(
@@ -614,7 +622,7 @@ export class AdminService {
 					err instanceof Error ? err.message : String(err)
 				}`
 			)
-			return await load()
+			return load()
 		}
 	}
 
@@ -839,14 +847,16 @@ export class AdminService {
 		const inviteRows = await db
 			.select({
 				subOrgId: subOrgAdminInvites.subOrgId,
-				userId: users.id,
+				userId: subOrgAdminInvites.userId,
+				inviteEmail: subOrgAdminInvites.email,
+				inviteAdminName: subOrgAdminInvites.adminName,
 				name: users.name,
 				email: users.email,
 				acceptedAt: subOrgAdminInvites.acceptedAt,
 				platformRole: users.platformRole,
 			})
 			.from(subOrgAdminInvites)
-			.innerJoin(users, eq(subOrgAdminInvites.userId, users.id))
+			.leftJoin(users, eq(subOrgAdminInvites.userId, users.id))
 			.where(inArray(subOrgAdminInvites.subOrgId, subOrgIds))
 
 		const ownerRows = await db
@@ -866,7 +876,7 @@ export class AdminService {
 		const adminUserIds = Array.from(
 			new Set(
 				[...inviteRows, ...ownerRows]
-					.map(row => row.userId)
+					.map(row => ("userId" in row ? row.userId : null))
 					.filter((id): id is string => Boolean(id))
 			)
 		)
@@ -907,20 +917,30 @@ export class AdminService {
 				(linkOrgId ? orgByKey.get(linkOrgId) : undefined)
 			const invite = inviteBySubOrg.get(subOrgId)
 			const owner = ownerBySubOrg.get(subOrgId)
-			const admin =
-				invite?.userId && invite.email
-					? invite
-					: owner?.platformRole === "sub_org_admin" && owner.userId && owner.email
-						? owner
-						: null
-			if (!admin) continue
+			const inviteEmail = invite?.inviteEmail?.trim() || invite?.email?.trim() || null
+			const inviteName =
+				invite?.inviteAdminName?.trim() || invite?.name?.trim() || inviteEmail || null
+			const adminFromInvite = inviteEmail
+				? {
+						userId: invite?.userId ?? null,
+						name: inviteName,
+						email: inviteEmail,
+						acceptedAt: invite?.acceptedAt ?? null,
+					}
+				: null
+			const adminFromOwner =
+				owner?.platformRole === "sub_org_admin" && owner.userId && owner.email ? owner : null
+			const admin = adminFromInvite ?? adminFromOwner
+			if (!admin?.email) continue
 
 			const entry = {
 				adminUserId: admin.userId,
 				adminName: admin.name?.trim() || null,
 				adminEmail: admin.email.trim().toLowerCase(),
 				adminInvitePending:
-					Boolean(invite) && invite.acceptedAt == null && !signedInUserIds.has(admin.userId),
+					invite !== undefined &&
+					!invite.acceptedAt &&
+					(!admin.userId || !signedInUserIds.has(admin.userId)),
 			}
 
 			const indexKeys = new Set<string>()
@@ -3394,12 +3414,9 @@ export class AdminService {
 			.from(users)
 			.where(sql`lower(${users.email}) = ${adminEmail}`)
 			.limit(1)
-		if (existingUser && existingUser.platformRole !== "sub_org_admin") {
-			throw new BadRequestException(
-				"A user with this email already exists. Choose a unique work email for the sub-org admin."
-			)
-		}
-		if (existingUser) {
+
+		let promoteExistingUserId: string | null = null
+		if (existingUser && !existingUser.deletedAt) {
 			const [activeOwnedFirm] = await db
 				.select({ id: subOrgs.id })
 				.from(subOrgs)
@@ -3415,6 +3432,29 @@ export class AdminService {
 				throw new BadRequestException(
 					"A user with this email already exists. Choose a unique work email for the sub-org admin."
 				)
+			}
+
+			const [existingAccount] = await db
+				.select({ userId: accounts.userId })
+				.from(accounts)
+				.where(eq(accounts.userId, existingUser.id))
+				.limit(1)
+
+			if (existingAccount) {
+				// Official account already exists — promote them when the firm is created.
+				promoteExistingUserId = existingUser.id
+			} else {
+				// Legacy orphan row (reserved email, no password). Free the email for real sign-up.
+				const freedAt = new Date()
+				await db
+					.update(users)
+					.set({
+						email: `freed.${existingUser.id}.${freedAt.getTime()}@invalid.local`,
+						platformRole: "none",
+						deletedAt: freedAt,
+						updatedAt: freedAt,
+					})
+					.where(eq(users.id, existingUser.id))
 			}
 		}
 		if (!env.DATA_ENCRYPTION_KEY?.trim()) {
@@ -3461,14 +3501,17 @@ export class AdminService {
 		const { token, tokenHash } = newSubOrgAdminInviteToken()
 		const now = new Date()
 		const expiresAt = new Date(now.getTime() + SUB_ORG_ADMIN_INVITE_TTL_MS)
-		const adminUserId = existingUser?.id ?? randomUUID()
 		const dcInviteToken = randomBytes(24).toString("base64url")
 		const subOrganizationUuid = created.uuid?.trim() || created.id?.trim()
 		const doconchainOrganizationId =
 			pickNumericDoconchainId(created.id, created.uuid) || created.id?.trim() || subOrganizationUuid
+		/** Holding owner until the placeholder email signs up; or the existing promoted account. */
+		const firmOwnerId = promoteExistingUserId ?? actorUserId
+		const adminUserId = promoteExistingUserId
+		const inviteAcceptedAt = promoteExistingUserId ? now : null
 
 		const provisioned = await db.transaction(async tx => {
-			if (existingUser) {
+			if (promoteExistingUserId) {
 				await tx
 					.update(users)
 					.set({
@@ -3478,23 +3521,13 @@ export class AdminService {
 						deletedAt: null,
 						updatedAt: now,
 					})
-					.where(eq(users.id, adminUserId))
-			} else {
-				await tx.insert(users).values({
-					id: adminUserId,
-					name: adminName,
-					email: adminEmail,
-					emailVerified: true,
-					platformRole: "sub_org_admin",
-					createdAt: now,
-					updatedAt: now,
-				})
+					.where(eq(users.id, promoteExistingUserId))
 			}
 
 			const [firm] = await tx
 				.insert(subOrgs)
 				.values({
-					ownerId: adminUserId,
+					ownerId: firmOwnerId,
 					name: created.name.trim() || input.name.trim(),
 					kind: "firm",
 					createdAt: now,
@@ -3544,18 +3577,24 @@ export class AdminService {
 			const [existingAdminInvite] = await tx
 				.select()
 				.from(subOrgAdminInvites)
-				.where(eq(subOrgAdminInvites.userId, adminUserId))
+				.where(
+					and(
+						eq(subOrgAdminInvites.subOrgId, firm.id),
+						sql`lower(${subOrgAdminInvites.email}) = ${adminEmail}`
+					)
+				)
 				.limit(1)
 
 			if (existingAdminInvite) {
 				await tx
 					.update(subOrgAdminInvites)
 					.set({
-						subOrgId: firm.id,
+						userId: adminUserId,
 						email: adminEmail,
+						adminName,
 						tokenHash,
 						expiresAt,
-						acceptedAt: null,
+						acceptedAt: inviteAcceptedAt,
 						updatedAt: now,
 					})
 					.where(eq(subOrgAdminInvites.id, existingAdminInvite.id))
@@ -3564,8 +3603,10 @@ export class AdminService {
 					userId: adminUserId,
 					subOrgId: firm.id,
 					email: adminEmail,
+					adminName,
 					tokenHash,
 					expiresAt,
+					acceptedAt: inviteAcceptedAt,
 					createdAt: now,
 					updatedAt: now,
 				})
@@ -3574,12 +3615,14 @@ export class AdminService {
 			return { qlegalSubOrgId: firm.id }
 		})
 
-		await this.sendSubOrgAdminInviteEmail({
-			email: adminEmail,
-			name: adminName,
-			orgName: created.name,
-			token,
-		})
+		if (!promoteExistingUserId) {
+			await this.sendSubOrgAdminInviteEmail({
+				email: adminEmail,
+				name: adminName,
+				orgName: created.name,
+				token,
+			})
+		}
 
 		await this.insertAudit(
 			actorUserId,
@@ -3594,6 +3637,7 @@ export class AdminService {
 				adminUserId,
 				qlegalSubOrgId: provisioned.qlegalSubOrgId,
 				inviteEmail: adminEmail,
+				placeholderAdmin: !promoteExistingUserId,
 			}
 		)
 		return {
@@ -3601,7 +3645,7 @@ export class AdminService {
 				adminUserId,
 				adminName,
 				adminEmail,
-				adminInvitePending: true,
+				adminInvitePending: !promoteExistingUserId,
 			}),
 			inviteEmail: adminEmail,
 			qlegalSubOrgId: provisioned.qlegalSubOrgId,
@@ -3818,16 +3862,15 @@ export class AdminService {
 			throw new BadRequestException("This invite has already been accepted")
 		}
 
-		const [adminUser] = await db.select().from(users).where(eq(users.id, invite.userId)).limit(1)
-		if (!adminUser) throw new NotFoundException("Sub-org admin user not found")
-
-		const [existingAccount] = await db
-			.select({ userId: accounts.userId })
-			.from(accounts)
-			.where(eq(accounts.userId, invite.userId))
-			.limit(1)
-		if (existingAccount) {
-			throw new BadRequestException("This invite has already been accepted")
+		if (invite.userId) {
+			const [existingAccount] = await db
+				.select({ userId: accounts.userId })
+				.from(accounts)
+				.where(eq(accounts.userId, invite.userId))
+				.limit(1)
+			if (existingAccount) {
+				throw new BadRequestException("This invite has already been accepted")
+			}
 		}
 
 		const { token, tokenHash } = newSubOrgAdminInviteToken()
@@ -3843,7 +3886,7 @@ export class AdminService {
 
 		await this.sendSubOrgAdminInviteEmail({
 			email: invite.email,
-			name: adminUser.name,
+			name: invite.adminName?.trim() || invite.email,
 			orgName: dcInvite.name,
 			token,
 		})
@@ -5228,6 +5271,9 @@ export class AdminService {
 			throw new BadRequestException("expiresAt must be in the future")
 		}
 
+		const webhookUrl = input.webhookUrl?.trim() || null
+		const webhookSecret = webhookUrl ? generatePartnerWebhookSecret() : null
+
 		const [created] = await db
 			.insert(integrationApiKeys)
 			.values({
@@ -5236,6 +5282,11 @@ export class AdminService {
 				keyHash: hashIntegrationApiKey(plaintext),
 				keyEncrypted: encryptEnvelopeString(plaintext, env.DATA_ENCRYPTION_KEY),
 				scopes: input.scopes ?? ["enps:read"],
+				redirectUris: [...new Set(input.redirectUris ?? [])],
+				webhookUrl,
+				webhookSecretEncrypted: webhookSecret
+					? encryptEnvelopeString(webhookSecret, env.DATA_ENCRYPTION_KEY)
+					: null,
 				createdByUserId: actorUserId,
 				expiresAt,
 				createdAt: now,
@@ -5252,13 +5303,119 @@ export class AdminService {
 			"admin_integration_api_key_created",
 			"integration_api_keys",
 			created.id,
-			{ name: created.name, keyPrefix: created.keyPrefix, scopes: created.scopes }
+			{
+				name: created.name,
+				keyPrefix: created.keyPrefix,
+				scopes: created.scopes,
+				redirectUris: created.redirectUris,
+				webhookUrl: created.webhookUrl,
+			}
 		)
 
 		return {
 			...this.toIntegrationApiKey(created),
 			apiKey: plaintext,
+			webhookSecret,
 		}
+	}
+
+	async updateIntegrationApiKey(
+		input: AdminUpdateIntegrationApiKeyInput,
+		actorUserId: string
+	): Promise<AdminIntegrationApiKey> {
+		const [existing] = await db
+			.select()
+			.from(integrationApiKeys)
+			.where(eq(integrationApiKeys.id, input.id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Integration API key ${input.id} not found`)
+		}
+		if (existing.revokedAt) {
+			throw new BadRequestException("Cannot update a revoked API key")
+		}
+
+		const patch: Partial<typeof integrationApiKeys.$inferInsert> = { updatedAt: new Date() }
+		if (input.name !== undefined) patch.name = input.name.trim()
+		if (input.scopes !== undefined) patch.scopes = [...new Set(input.scopes)]
+		if (input.redirectUris !== undefined) patch.redirectUris = [...new Set(input.redirectUris)]
+		if (input.webhookUrl !== undefined) {
+			const webhookUrl = input.webhookUrl?.trim() || null
+			patch.webhookUrl = webhookUrl
+			if (!webhookUrl) patch.webhookSecretEncrypted = null
+		}
+		if (input.documentReturnUrl !== undefined) {
+			patch.documentReturnUrl = input.documentReturnUrl?.trim() || null
+		}
+		if (input.documentReturnApiKey !== undefined) {
+			const returnKey = input.documentReturnApiKey?.trim() || null
+			patch.documentReturnApiKeyEncrypted = returnKey
+				? encryptEnvelopeString(returnKey, env.DATA_ENCRYPTION_KEY)
+				: null
+		}
+
+		const [updated] = await db
+			.update(integrationApiKeys)
+			.set(patch)
+			.where(eq(integrationApiKeys.id, input.id))
+			.returning()
+		if (!updated) {
+			throw new NotFoundException(`Integration API key ${input.id} not found`)
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_api_key_updated",
+			"integration_api_keys",
+			updated.id,
+			{
+				name: updated.name,
+				scopes: updated.scopes,
+				redirectUris: updated.redirectUris,
+				webhookUrl: updated.webhookUrl,
+				documentReturnUrl: updated.documentReturnUrl,
+				documentReturnApiKeyChanged: input.documentReturnApiKey !== undefined,
+			}
+		)
+		return this.toIntegrationApiKey(updated)
+	}
+
+	async rotateIntegrationWebhookSecret(
+		id: string,
+		actorUserId: string
+	): Promise<AdminRotateIntegrationWebhookSecretResult> {
+		const [existing] = await db
+			.select()
+			.from(integrationApiKeys)
+			.where(eq(integrationApiKeys.id, id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Integration API key ${id} not found`)
+		}
+		if (existing.revokedAt) {
+			throw new BadRequestException("Cannot rotate the webhook secret of a revoked API key")
+		}
+		if (!existing.webhookUrl) {
+			throw new BadRequestException("Set a webhook URL before generating a signing secret")
+		}
+
+		const webhookSecret = generatePartnerWebhookSecret()
+		await db
+			.update(integrationApiKeys)
+			.set({
+				webhookSecretEncrypted: encryptEnvelopeString(webhookSecret, env.DATA_ENCRYPTION_KEY),
+				updatedAt: new Date(),
+			})
+			.where(eq(integrationApiKeys.id, id))
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_integration_webhook_secret_rotated",
+			"integration_api_keys",
+			id,
+			{ name: existing.name }
+		)
+		return { id, webhookSecret }
 	}
 
 	async revealIntegrationApiKey(
@@ -5322,6 +5479,26 @@ export class AdminService {
 			throw new NotFoundException(`Integration API key ${id} not found`)
 		}
 
+		const activeLinks = and(
+			eq(integrationUserLinks.apiKeyId, id),
+			isNull(integrationUserLinks.revokedAt)
+		)
+		const linkedSessionIds = (
+			await db
+				.select({ sessionId: integrationUserLinks.sessionId })
+				.from(integrationUserLinks)
+				.where(activeLinks)
+		)
+			.map(link => link.sessionId)
+			.filter((sessionId): sessionId is string => Boolean(sessionId))
+		await db
+			.update(integrationUserLinks)
+			.set({ revokedAt: now, sessionId: null, updatedAt: now })
+			.where(activeLinks)
+		if (linkedSessionIds.length > 0) {
+			await db.delete(sessions).where(inArray(sessions.id, linkedSessionIds))
+		}
+
 		await this.insertAudit(
 			actorUserId,
 			"admin_integration_api_key_revoked",
@@ -5339,6 +5516,11 @@ export class AdminService {
 			name: row.name,
 			keyPrefix: row.keyPrefix,
 			scopes: row.scopes as AdminIntegrationApiKey["scopes"],
+			redirectUris: row.redirectUris ?? [],
+			webhookUrl: row.webhookUrl,
+			hasWebhookSecret: Boolean(row.webhookSecretEncrypted?.trim()),
+			documentReturnUrl: row.documentReturnUrl,
+			hasDocumentReturnApiKey: Boolean(row.documentReturnApiKeyEncrypted?.trim()),
 			hasRevealableKey: Boolean(row.keyEncrypted?.trim()),
 			createdByUserId: row.createdByUserId,
 			lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,

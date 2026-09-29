@@ -7,6 +7,7 @@ import type { Request } from "express"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
+import { HybridSignerSetupService } from "./hybrid-signer-setup.service"
 import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 import { MeetingSignersService } from "./meeting-signers.service"
 import { SessionLivenessService } from "./session-liveness.service"
@@ -58,7 +59,8 @@ export class SessionsController {
 		private readonly service: SessionsService,
 		private readonly sessionLiveness: SessionLivenessService,
 		private readonly meetingSigners: MeetingSignersService,
-		private readonly meetingEnbSigning: MeetingEnbSigningService
+		private readonly meetingEnbSigning: MeetingEnbSigningService,
+		private readonly hybridSignerSetup: HybridSignerSetupService
 	) {}
 
 	@Implement(v1.session.list)
@@ -207,6 +209,42 @@ export class SessionsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.inviteSessionGuest(qlegal, input)
+		})
+	}
+
+	@Implement(v1.session.getHybridSignerSetup)
+	async getHybridSignerSetup(@Session() session: UserSession) {
+		return implement(v1.session.getHybridSignerSetup).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.hybridSignerSetup.getSetup(qlegal, input.appointmentId)
+		})
+	}
+
+	@Implement(v1.session.saveHybridSignerSetup)
+	async saveHybridSignerSetup(@Session() session: UserSession) {
+		return implement(v1.session.saveHybridSignerSetup).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.hybridSignerSetup.saveSetup(qlegal, input)
+		})
+	}
+
+	@Implement(v1.session.getMyHybridSignerChoice)
+	async getMyHybridSignerChoice(@Session() session: UserSession) {
+		return implement(v1.session.getMyHybridSignerChoice).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.hybridSignerSetup.getMyChoice(qlegal, input.appointmentId)
+		})
+	}
+
+	@Implement(v1.session.chooseMyHybridAppearance)
+	async chooseMyHybridAppearance(@Session() session: UserSession) {
+		return implement(v1.session.chooseMyHybridAppearance).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.hybridSignerSetup.chooseMine(qlegal, input)
 		})
 	}
 

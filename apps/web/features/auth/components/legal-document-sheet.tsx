@@ -30,7 +30,7 @@ const RA_10173_SECTIONS = [
 	{
 		section: "Personal Information Controller",
 		content:
-			"qLegal / Quanby Solutions, Inc. acts as a Personal Information Controller (PIC) and is responsible for the personal data you provide or that is collected through your use of this platform. We are registered with the National Privacy Commission (NPC).",
+			"QLegal / Quanby Solutions, Inc. acts as a Personal Information Controller (PIC) and is responsible for the personal data you provide or that is collected through your use of this platform. We are registered with the National Privacy Commission (NPC).",
 	},
 	{
 		section: "Data Collected",
@@ -105,7 +105,7 @@ const ENB_SECTIONS = [
 	{
 		section: "Your Consent",
 		content:
-			"By using qLegal, you explicitly consent to the transmission of the data elements described above to the Supreme Court's NENR. This transmission is a mandatory requirement for the valid performance of electronic notarization and cannot be waived by the parties.",
+			"By using QLegal, you explicitly consent to the transmission of the data elements described above to the Supreme Court's NENR. This transmission is a mandatory requirement for the valid performance of electronic notarization and cannot be waived by the parties.",
 	},
 ]
 

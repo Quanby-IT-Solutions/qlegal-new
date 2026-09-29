@@ -40,6 +40,10 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/kyc/hooks/use-pending-identity-status-refresh", () => ({
+	usePendingIdentityStatusRefresh: vi.fn(),
+}))
+
 vi.mock("@/features/kyc/api/identity-workflow-flags.hooks", () => ({
 	useIdentityLatestWorkflowFlagsQuery: () => ({
 		data: { workflowFlags: [] },

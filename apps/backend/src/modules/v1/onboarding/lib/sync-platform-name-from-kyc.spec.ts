@@ -19,6 +19,7 @@ jest.mock("@/config/env.config", () => ({
 
 jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
 	HypervergeTransactionNotFoundError: class HypervergeTransactionNotFoundError extends Error {},
+	HypervergeRateLimitError: class HypervergeRateLimitError extends Error {},
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -94,7 +95,7 @@ describe("syncPlatformNameFromKyc", () => {
 
 		const result = await syncPlatformNameFromKyc(kycLogs as never, "u1", "hv-1")
 
-		expect(result).toEqual({ saved: true, displayName: "JANE A DOE" })
+		expect(result).toEqual({ saved: true, displayName: "DOE, JANE A" })
 		expect(mockDb.transaction).toHaveBeenCalled()
 		expect(mockDb.update).toHaveBeenCalled()
 		expect(mockDb.insert).toHaveBeenCalled()

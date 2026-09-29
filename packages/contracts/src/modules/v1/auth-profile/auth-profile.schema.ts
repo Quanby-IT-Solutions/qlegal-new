@@ -74,6 +74,10 @@ export const UserProfileSchema = z.object({
 	mcleDate: z.string().nullable(),
 	/** Home / residential address (client principals and ENP) */
 	residentialAddress: z.string().nullable(),
+	/** Client principal barangay (SC ENF(P) `principalAddress.barangay`) */
+	residentialBarangay: z.string().nullable().optional(),
+	/** Client principal city / province (SC ENF(P) `principalAddress.cityProvince`) */
+	residentialCityProvince: z.string().nullable().optional(),
 	/** Notarial commission jurisdiction (ENP); stored with region/city */
 	commissionArea: z.string().nullable(),
 	/** Issued ENP certificate public id (e.g. QL-ENP-…); null until certified */
@@ -87,6 +91,15 @@ export const UserProfileSchema = z.object({
 	identityLastExpiredAt: z.string().nullable(),
 	/** Configured validity window for identity checks (days); same semantics as quanby `kycVerificationValidityDays` */
 	identityVerificationValidityDays: z.number().int().positive(),
+	/**
+	 * Face is enrolled in HyperVerge dedupe: liveness runs face auth against it and the
+	 * `identityVerificationValidityDays` window does not apply (only government-ID expiry does).
+	 */
+	identityDedupeEnrolled: z.boolean().optional(),
+	/** Identity blocked: the KYC face is already registered to another account (or blocklisted). KYC cannot be retried. */
+	identityReviewReason: z.enum(["dedupe_match"]).nullable().optional(),
+	/** HyperVerge transaction ID of the blocked KYC attempt, for support; only set while blocked. */
+	identityBlockedReference: z.string().nullable().optional(),
 	/** True when `enp_profiles` exists (ENP setup started or complete) */
 	hasEnpProfile: z.boolean(),
 	/** Acts this ENP offers in the directory; empty means all SC acts. ENP-only. */
@@ -302,6 +315,8 @@ export const UpdateProfileSchema = z
 		mcleNumber: z.string().max(128).optional(),
 		mcleDate: CalendarYmdStringSchema.optional(),
 		residentialAddress: z.string().max(2000).optional(),
+		residentialBarangay: z.string().max(255).optional(),
+		residentialCityProvince: z.string().max(255).optional(),
 		commissionArea: z.string().max(500).optional(),
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
 	})

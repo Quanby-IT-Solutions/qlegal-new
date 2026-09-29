@@ -14,6 +14,7 @@ import { FilesModule } from "../files/files.module"
 import { LivekitUsageModule } from "../livekit-usage/livekit-usage.module"
 import { RegistryModule } from "../registry/registry.module"
 import { TokensModule } from "../tokens/tokens.module"
+import { HybridSignerSetupService } from "./hybrid-signer-setup.service"
 import { LocationVerificationController } from "./location-verification.controller"
 import { LocationVerificationService } from "./location-verification.service"
 import { MeetingDocumentNotarizedController } from "./meeting-document-notarized.controller"
@@ -48,6 +49,7 @@ import { SessionsService } from "./sessions.service"
 	],
 	providers: [
 		SessionsService,
+		HybridSignerSetupService,
 		SessionLivenessService,
 		SessionPresenceService,
 		HypervergeLivenessService,

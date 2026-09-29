@@ -178,10 +178,14 @@ export {
 	seedQuotedFeePhp,
 } from "./modules/v1/appointments/edst.schema.js"
 export {
+	appointmentSupportsIenSigning,
 	defaultSignerAppearance,
 	resolveClientAppearanceModeForSession,
+	resolveEnpAppearance,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
+	signerUsesIenSigningPath,
+	signerUsesVideoMeeting,
 } from "./modules/v1/appointments/session-mode.js"
 export type {
 	AppointmentSessionMode,
@@ -218,9 +222,14 @@ export type {
 } from "./modules/v1/content-filter/content-filter.schema.js"
 export type {
 	DocoChainSignLinkResult,
+	HybridSignerSetup,
+	HybridSignerSetupSlot,
 	InitiateMeetingSigningResult,
 	InviteSessionGuestInput,
 	JoinTokenPayload,
+	SaveHybridSignerSetupInput,
+	MyHybridSignerChoice,
+	ChooseMyHybridAppearanceInput,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,
@@ -505,6 +514,8 @@ export type {
 	AdminRevokeIntegrationApiKeyInput,
 	AdminRevealIntegrationApiKeyInput,
 	AdminRevealIntegrationApiKeyResult,
+	AdminUpdateIntegrationApiKeyInput,
+	AdminRotateIntegrationWebhookSecretResult,
 	ChatbotConversationDetail,
 	ChatbotConversationSummary,
 	ChatbotDocumentUpload,
@@ -528,6 +539,30 @@ export {
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
 } from "./modules/v1/external-api/external-api.schema.js"
+export type {
+	PartnerConnectApproveInput,
+	PartnerConnectApproveResult,
+	PartnerConnectAttributeResult,
+	PartnerConnectAuthorizeInput,
+	PartnerConnectAuthorizeResult,
+	PartnerConnectLink,
+	PartnerDocument,
+	PartnerDocumentSessionMode,
+	PartnerHandoff,
+	PartnerHandoffSubmitResult,
+	PartnerExchangeCodeInput,
+	PartnerExchangeCodeResult,
+	PartnerLinkedUser,
+	PartnerListUsersInput,
+	PartnerListUsersResult,
+	PartnerListWebhookDeliveriesInput,
+	PartnerWebhookDelivery,
+	PartnerWebhookEvent,
+} from "./modules/v1/partner/partner.schema.js"
+export {
+	PARTNER_USER_TOKEN_HEADER,
+	PartnerWebhookEventEnum,
+} from "./modules/v1/partner/partner.schema.js"
 export type {
 	CreateMyTicketInput,
 	CreateTicketInput,
@@ -608,6 +643,7 @@ export type {
 export type {
 	SubOrgAdminInviteAccept,
 	SubOrgAdminInviteAcceptResult,
+	SubOrgAdminInviteCompleteSignup,
 	SubOrgAdminInviteResolve,
 } from "./modules/v1/sub-org-admin-invite/sub-org-admin-invite.schema.js"
 export type {
@@ -736,6 +772,7 @@ export type {
 	AttestationTemplateKey,
 	IenAttestationEntry,
 	IenAttestationRole,
+	IenPartyAttestationStatus,
 	ListAttestationTemplatesResponse,
 	ListIenAttestationsResponse,
 	ResolveIenSignUrlResponse,

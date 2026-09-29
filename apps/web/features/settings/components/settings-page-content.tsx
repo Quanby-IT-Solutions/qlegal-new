@@ -43,6 +43,7 @@ import { PasswordInput } from "@/features/auth/components/password-input"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { NavigationLayoutSwitcher } from "@/features/navigation/components/navigation-layout-switcher"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import { ConnectedAppsCard } from "@/features/partner-connect/components/connected-apps-card"
 import {
 	accountRoleBadgeLongLabel,
 	resolveProfileAccountRoleBadge,
@@ -360,7 +361,11 @@ export function SettingsPageContent() {
 	}
 
 	async function handleSaveAccount() {
-		const nextErrors = validateAccountForm({ name, phone })
+		const nameLocked = profile?.identityStatus === "verified"
+		const nextErrors = validateAccountForm({
+			name: nameLocked ? (profile?.name ?? name) : name,
+			phone,
+		})
 		setAccountErrors(nextErrors)
 
 		if (Object.keys(nextErrors).length > 0) {
@@ -371,7 +376,7 @@ export function SettingsPageContent() {
 		}
 		try {
 			await updateProfile.mutateAsync({
-				name: name.trim(),
+				...(nameLocked ? {} : { name: name.trim() }),
 				phone: phone.trim(),
 				...(profile?.role === "client"
 					? {
@@ -463,10 +468,18 @@ export function SettingsPageContent() {
 							<div className="grid gap-4 sm:grid-cols-2">
 								<div className="space-y-2 sm:col-span-2">
 									<Label htmlFor="settings-name">Full name</Label>
+									{profile.identityStatus === "verified" ? (
+										<p className="text-muted-foreground text-xs">
+											Name is locked to your verified government ID and cannot be edited.
+										</p>
+									) : null}
 									<Input
 										id="settings-name"
 										value={name}
+										disabled={profile.identityStatus === "verified"}
+										readOnly={profile.identityStatus === "verified"}
 										onChange={e => {
+											if (profile.identityStatus === "verified") return
 											setName(e.target.value)
 											clearAccountError("name")
 										}}
@@ -608,6 +621,7 @@ export function SettingsPageContent() {
 
 				{activeSection === "security" && (
 					<div className="space-y-6">
+						<ConnectedAppsCard />
 						<Card>
 							<CardHeader>
 								<CardTitle>Email verification (MFA)</CardTitle>
