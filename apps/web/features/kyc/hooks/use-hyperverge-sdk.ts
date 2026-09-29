@@ -16,9 +16,9 @@ import {
 	isIdentityRenewalPending,
 } from "@/features/kyc/lib/identity-renewal-pending"
 import {
-	FLOW_UPGRADE_RENEWAL_BANNER_MESSAGE,
 	IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
 	IDENTITY_DUPLICATE_BLOCKED_TITLE,
+	identityRenewalCopy,
 } from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
@@ -124,9 +124,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 
 		if (renewalPending && !skipExpiryGate) {
 			toast.error(
-				profile.identityReverifyReason === "flow_upgrade"
-					? `${FLOW_UPGRADE_RENEWAL_BANNER_MESSAGE} Open Profile → Identity verification to continue.`
-					: `Your previous verification period has ended. Open Profile → Identity verification to continue (${profile.identityVerificationValidityDays}-day window).`
+				`${identityRenewalCopy(profile).bannerMessage} Open Profile → Identity verification to continue.`
 			)
 			busyRef.current = false
 			setStatus("done")
