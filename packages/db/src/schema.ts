@@ -2767,6 +2767,8 @@ export const appointments = createTable(
 		 * Null for remote / in-person sessions.
 		 */
 		clientAppearanceMode: t.text("client_appearance_mode").$type<"in_person" | "remote" | null>(),
+		/** Hybrid only: the ENP's own IEN/REN choice (video is still required if any signer is REN). */
+		enpAppearanceMode: t.text("enp_appearance_mode").$type<"in_person" | "remote" | null>(),
 		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
 		appointmentPurpose: t
 			.text("appointment_purpose")

@@ -71,6 +71,9 @@ jest.mock("@repo/contracts", () => ({
 	sessionUsesVideoMeeting: (mode: string) => mode === "remote" || mode === "hybrid",
 	signerUsesIenSigningPath: (sessionMode: string, appearanceMode?: string | null) =>
 		sessionMode === "in_person" || (sessionMode === "hybrid" && appearanceMode === "in_person"),
+	signerUsesVideoMeeting: (sessionMode: string, appearanceMode?: string | null) =>
+		(sessionMode === "remote" || sessionMode === "hybrid") &&
+		!(sessionMode === "hybrid" && appearanceMode === "in_person"),
 	shouldAutoStartRenRoomRecording: jest.fn(
 		(input: {
 			kind?: string | null

@@ -8109,6 +8109,7 @@ export class AppointmentsService {
 					sessionMode: row.sessionMode,
 					preferred: row.clientAppearanceMode,
 				}),
+				enpAppearanceMode: row.sessionMode === "hybrid" ? (row.enpAppearanceMode ?? null) : null,
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				declineReason: row.declineReason,

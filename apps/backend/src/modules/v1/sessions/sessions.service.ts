@@ -8,6 +8,7 @@ import {
 	sessionUsesVideoMeeting,
 	shouldAutoStartRenRoomRecording,
 	signerUsesIenSigningPath,
+	signerUsesVideoMeeting,
 	type InviteSessionGuestInput,
 	type JoinTokenPayload,
 	type LobbyCheckResult,
@@ -34,7 +35,10 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
+import {
+	buildHybridAppearanceChoiceEmail,
+	buildSessionGuestInviteEmail,
+} from "@/services/email/session-guest-invite-email"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
@@ -271,6 +275,10 @@ export class SessionsService {
 		const isEnp = ctx.userId === apt.enpUserId
 		const isClient = ctx.userId === apt.clientUserId
 		const isLegacyCommissionHearingAppointment = apt.kind === "commission_hearing"
+
+		if (isClient && !isEnp && !signerUsesVideoMeeting(apt.sessionMode, apt.clientAppearanceMode)) {
+			return { kind: "forbidden" }
+		}
 
 		const lobbyMeta = await this.loadLobbyAppointmentMeta(apt)
 
@@ -904,6 +912,53 @@ export class SessionsService {
 		return this.deliverGuestInvite(apt, room.id, ctx.userId, input)
 	}
 
+	/**
+	 * Hybrid: registers an invite without an appearance and emails the guest a page where
+	 * they choose IEN or REN themselves; the matching link is sent once they choose.
+	 */
+	async inviteGuestToChooseAppearance(
+		apt: typeof appointments.$inferSelect,
+		sessionRoomId: string,
+		invitedByUserId: string,
+		input: { recipientEmail: string; intendedRole: "principal" | "witness" }
+	): Promise<void> {
+		await this.registerInvitedGuestForSignerList(
+			sessionRoomId,
+			invitedByUserId,
+			input.recipientEmail,
+			input.intendedRole
+		)
+		const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
+		const base = publicAppUrl().replace(/\/$/, "")
+		const email = buildHybridAppearanceChoiceEmail({
+			enpName,
+			appointmentTitle: apt.title,
+			intendedRoleLabel: input.intendedRole === "principal" ? "a principal" : "a witness",
+			choiceUrl: `${base}/appointments/${encodeURIComponent(apt.id)}/signer-choice`,
+			scheduledAtLabel: apt.scheduledAt
+				? new Date(apt.scheduledAt).toLocaleString(undefined, {
+						dateStyle: "medium",
+						timeStyle: "short",
+					})
+				: null,
+		})
+		await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), email)
+	}
+
+	/** Current link for a hybrid signer's appearance (mints a fresh meeting token for REN). */
+	async buildHybridSignerLink(
+		apt: typeof appointments.$inferSelect,
+		sessionRoomId: string,
+		role: "principal" | "witness",
+		appearanceMode: SignerAppearanceMode
+	): Promise<string> {
+		if (signerUsesIenSigningPath(apt.sessionMode, appearanceMode)) {
+			return this.buildHybridInPersonSigningInviteUrl(apt.id, role)
+		}
+		const { token } = await this.mintGuestInviteToken(sessionRoomId, role, apt.scheduledAt)
+		return this.buildGuestMeetingUrl(apt.id, token)
+	}
+
 	/** Session room used for pre-session guest invites (created early when needed). */
 	async prepareGuestInviteRoom(appointmentId: string): Promise<typeof sessionRooms.$inferSelect> {
 		await this.ensureRoomForGuestInvite(appointmentId)
@@ -1485,6 +1540,7 @@ export class SessionsService {
 			)
 			.limit(1)
 		if (!invite) return false
+		if (apt.sessionMode === "hybrid") return invite.appearanceMode === "remote"
 		return !signerUsesIenSigningPath(apt.sessionMode, invite.appearanceMode ?? null)
 	}
 

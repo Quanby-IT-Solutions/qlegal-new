@@ -72,6 +72,7 @@ import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointm
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import {
 	canAccessMeetingLobby,
+	viewerIsHybridIenBookingClient,
 	isClientNoShowCancellation,
 	isInPersonQuicksignAppointment,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
@@ -502,6 +503,23 @@ export function AppointmentLobbyContent({
 				</p>
 				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
 					Back
+				</Link>
+			</div>
+		)
+	}
+
+	if (!isGuestInvite && apt && viewerIsHybridIenBookingClient(apt, currentUserId)) {
+		return (
+			<div className="space-y-4">
+				<p className="text-muted-foreground text-sm">
+					You chose to appear in person (IEN), so you do not join the video meeting. Sign with the
+					notary using your signing link.
+				</p>
+				<Link
+					href={`/appointments/${apt.id}/ien-sign?role=principal` as Route}
+					className={buttonVariants()}
+				>
+					Open signing link
 				</Link>
 			</div>
 		)
