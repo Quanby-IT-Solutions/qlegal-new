@@ -1,5 +1,9 @@
 import type { DedupeOutcome } from "@/services/hyperverge/hyperverge-dedupe-faceauth"
-import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import {
+	HypervergeRateLimitError,
+	HypervergeTransactionNotFoundError,
+	type HypervergeKycLogsService,
+} from "@/services/hyperverge/hyperverge-kyc-logs.service"
 
 import { applyDedupeOutcomeFromKyc } from "./apply-dedupe-outcome-from-kyc"
 
@@ -43,8 +47,16 @@ const outcome = (overrides: Partial<DedupeOutcome> = {}): DedupeOutcome => ({
 	matchedUids: [],
 	blocklisted: false,
 	reason: null,
+	unidentifiedMatchCount: 0,
 	...overrides,
 })
+
+const heldProfile = {
+	subOrgId: null,
+	hypervergeDedupeUid: null,
+	hypervergeDedupeEnrolledAt: null,
+	identityReviewReason: null,
+}
 
 describe("applyDedupeOutcomeFromKyc", () => {
 	let updateSets: unknown[]
@@ -151,5 +163,248 @@ describe("applyDedupeOutcomeFromKyc", () => {
 			identityReviewReason: "dedupe_match",
 		})
 		expect(kycLogs.getKycLogs).not.toHaveBeenCalled()
+	})
+
+	it("stops retrying Logs after a HyperVerge rate limit", async () => {
+		mockDb.select.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "success" }]))
+		;(kycLogs.getKycLogs as jest.Mock).mockRejectedValue(new HypervergeRateLimitError("slow down"))
+
+		const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+			...baseArgs,
+			logsRetryDelaysMs: [0, 0, 0],
+		})
+
+		expect(result).toEqual({ kind: "none", reason: "rate_limited" })
+		expect(kycLogs.getKycLogs).toHaveBeenCalledTimes(1)
+	})
+
+	it("reports not-found without retrying", async () => {
+		mockDb.select.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "success" }]))
+		;(kycLogs.getKycLogs as jest.Mock).mockRejectedValue(
+			new HypervergeTransactionNotFoundError("hv-own-1", 404, "not found")
+		)
+
+		const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+			...baseArgs,
+			logsRetryDelaysMs: [0, 0, 0],
+		})
+
+		expect(result).toEqual({ kind: "none", reason: "not_found" })
+		expect(kycLogs.getKycLogs).toHaveBeenCalledTimes(1)
+	})
+
+	it("asks for fresh Logs on retries when logs lack dedupe", async () => {
+		mockDb.select.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "success" }]))
+		;(kycLogs.getKycLogs as jest.Mock).mockResolvedValue({ status: "success", result: {} })
+
+		const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+			...baseArgs,
+			logsRetryDelaysMs: [0, 0],
+		})
+
+		expect(result).toEqual({ kind: "none", reason: "no_outcome" })
+		expect(kycLogs.getKycLogs).toHaveBeenNthCalledWith(1, "hv-own-1", {
+			fresh: false,
+			requireModules: true,
+		})
+		expect(kycLogs.getKycLogs).toHaveBeenNthCalledWith(2, "hv-own-1", {
+			fresh: true,
+			requireModules: true,
+		})
+	})
+
+	it("keeps retrying when Output userDetails lack dedupe counts", async () => {
+		mockDb.select.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "success" }]))
+		;(kycLogs.getKycLogs as jest.Mock).mockResolvedValue({
+			status: "success",
+			result: { userDetails: { name: "Jane" } },
+		})
+
+		const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+			...baseArgs,
+			logsRetryDelaysMs: [0, 0, 0],
+		})
+
+		expect(result).toEqual({ kind: "none", reason: "no_outcome" })
+		expect(kycLogs.getKycLogs).toHaveBeenCalledTimes(3)
+	})
+
+	it("blocks from Link KYC module matches fetched with requireModules", async () => {
+		mockDb.select
+			.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "success" }]))
+			.mockReturnValueOnce(selectReturning([{ hvTransactionId: "hv-own-1", rawResponseJson: {} }]))
+			.mockReturnValueOnce(selectReturning([heldProfile]))
+		;(kycLogs.getKycLogs as jest.Mock).mockResolvedValue({
+			status: "success",
+			result: {
+				results: [
+					{
+						moduleId: "module_dedupe",
+						apiResponse: {
+							result: {
+								data: {
+									isEnrolled: { value: "yes", reason: "NA" },
+									matches: { internal: [{ transactionId: "hv-other-9" }] },
+								},
+								summary: { action: "Pass" },
+							},
+						},
+					},
+				],
+			},
+		})
+
+		const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+			...baseArgs,
+			logsRetryDelaysMs: [0],
+		})
+
+		expect(result).toEqual({ kind: "blocked", matchedUid: "hv-other-9" })
+		expect(inserted[0]).toMatchObject({ eventType: "hyperverge_dedupe_blocked" })
+	})
+
+	it("blocks when Output counts show more matches than the user's own KYC records", async () => {
+		mockDb.select
+			.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "success" }]))
+			.mockReturnValueOnce(
+				selectReturning([
+					{ hvTransactionId: "hv-own-1", rawResponseJson: {} },
+					{ hvTransactionId: "hv-own-0", rawResponseJson: {} },
+					{ hvTransactionId: "hv-live-1", rawResponseJson: { workflowKind: "liveness" } },
+				])
+			)
+			.mockReturnValueOnce(selectReturning([heldProfile]))
+
+		const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+			...baseArgs,
+			outcome: outcome({ unidentifiedMatchCount: 2 }),
+		})
+
+		expect(result).toEqual({ kind: "blocked", matchedUid: null })
+		expect(updateSets[0]).toMatchObject({
+			identityStatus: "failed",
+			identityReviewReason: "dedupe_match",
+		})
+		expect(inserted[0]).toMatchObject({
+			eventType: "hyperverge_dedupe_blocked",
+			payload: { unidentifiedMatchCount: 2, ownPriorKycCount: 1 },
+		})
+	})
+
+	it("blocks on an Output blocklist count", async () => {
+		mockDb.select
+			.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "success" }]))
+			.mockReturnValueOnce(selectReturning([{ hvTransactionId: "hv-own-1", rawResponseJson: {} }]))
+			.mockReturnValueOnce(selectReturning([heldProfile]))
+
+		const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+			...baseArgs,
+			outcome: outcome({ blocklisted: true }),
+		})
+
+		expect(result).toEqual({ kind: "blocked", matchedUid: null })
+	})
+
+	it("does not block when Output match counts fit within the user's own KYC records", async () => {
+		mockDb.select
+			.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "success" }]))
+			.mockReturnValueOnce(
+				selectReturning([
+					{ hvTransactionId: "hv-own-1", rawResponseJson: {} },
+					{ hvTransactionId: "hv-own-0", rawResponseJson: {} },
+				])
+			)
+			.mockReturnValueOnce(selectReturning([heldProfile]))
+
+		const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+			...baseArgs,
+			outcome: outcome({ unidentifiedMatchCount: 1 }),
+		})
+
+		expect(result).toEqual({ kind: "none" })
+		expect(inserted).toHaveLength(0)
+	})
+
+	describe("blockOnly", () => {
+		it("blocks a foreign match before HyperVerge's review finishes", async () => {
+			mockDb.select
+				.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "needs_review" }]))
+				.mockReturnValueOnce(
+					selectReturning([{ hvTransactionId: "hv-own-1", rawResponseJson: {} }])
+				)
+				.mockReturnValueOnce(selectReturning([heldProfile]))
+
+			const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+				...baseArgs,
+				outcome: outcome({ matchedUids: ["hv-other-9"] }),
+				blockOnly: true,
+			})
+
+			expect(result).toEqual({ kind: "blocked", matchedUid: "hv-other-9" })
+			expect(updateSets[0]).toMatchObject({
+				identityStatus: "failed",
+				identityReviewReason: "dedupe_match",
+			})
+		})
+
+		it("records a clear result without enrolling or auto-verifying", async () => {
+			mockDb.select
+				.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "needs_review" }]))
+				.mockReturnValueOnce(
+					selectReturning([
+						{ hvTransactionId: "hv-own-1", rawResponseJson: {} },
+						{ hvTransactionId: "hv-own-0", rawResponseJson: {} },
+					])
+				)
+				.mockReturnValueOnce(selectReturning([heldProfile]))
+
+			const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+				...baseArgs,
+				outcome: outcome({ enrolled: true, matchedUids: ["hv-own-0"] }),
+				blockOnly: true,
+			})
+
+			expect(result).toEqual({ kind: "clear" })
+			expect(updateSets).toHaveLength(1)
+			expect(updateSets[0]).not.toHaveProperty("identityStatus")
+			expect(updateSets[0]).not.toHaveProperty("hypervergeDedupeUid")
+			expect(updateSets[0]).toHaveProperty("rawResponseJson")
+			expect(inserted).toHaveLength(0)
+		})
+
+		it("records undecided when Logs have no dedupe data yet", async () => {
+			mockDb.select.mockReturnValueOnce(
+				selectReturning([{ rawResponseJson: {}, status: "needs_review" }])
+			)
+
+			const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+				...baseArgs,
+				outcome: null,
+				blockOnly: true,
+			})
+
+			expect(result).toEqual({ kind: "none", reason: "no_outcome" })
+			expect(updateSets).toHaveLength(1)
+			expect(updateSets[0]).toHaveProperty("rawResponseJson")
+		})
+	})
+
+	it("stops retrying when complete Logs have no dedupe entry", async () => {
+		mockDb.select.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "success" }]))
+		;(kycLogs.getKycLogs as jest.Mock).mockResolvedValue({
+			status: "success",
+			result: {
+				applicationStatus: "manually_approved",
+				results: [{ module: "ID Card Verification", apiResponse: { result: {} } }],
+			},
+		})
+
+		const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+			...baseArgs,
+			logsRetryDelaysMs: [0, 0, 0],
+		})
+
+		expect(result).toEqual({ kind: "none", reason: "no_dedupe_module" })
+		expect(kycLogs.getKycLogs).toHaveBeenCalledTimes(1)
 	})
 })

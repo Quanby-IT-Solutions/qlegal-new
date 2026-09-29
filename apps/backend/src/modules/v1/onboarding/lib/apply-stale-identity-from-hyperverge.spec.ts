@@ -16,17 +16,20 @@ describe("applyStaleIdentityFromHypervergeOutcome", () => {
 		select: jest.Mock
 		update: jest.Mock
 	}
+	let updateSets: unknown[]
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		updateSets = []
 		mockDb.update.mockReturnValue({
-			set: () => ({
-				where: async () => undefined,
-			}),
+			set: (patch: unknown) => {
+				updateSets.push(patch)
+				return { where: async () => undefined }
+			},
 		})
 	})
 
-	it("verifies a pending profile after HyperVerge manually approves", async () => {
+	it("moves an unverified profile to pending on approval so dedupe can promote it", async () => {
 		mockDb.select
 			.mockReturnValueOnce({
 				from: () => ({
@@ -34,7 +37,7 @@ describe("applyStaleIdentityFromHypervergeOutcome", () => {
 						limit: async () => [
 							{
 								userId: "u1",
-								identityStatus: "pending",
+								identityStatus: "unverified",
 								identityVerifiedAt: null,
 								governmentIdValidUntil: null,
 								governmentIdExpiryNoticeDismissals: [],
@@ -64,10 +67,13 @@ describe("applyStaleIdentityFromHypervergeOutcome", () => {
 		})
 
 		expect(applied).toBe(true)
-		expect(mockDb.update).toHaveBeenCalled()
+		expect(updateSets[0]).toMatchObject({
+			identityStatus: "pending",
+			latestHypervergeTxnId: "txn-1",
+		})
 	})
 
-	it("does not rewrite an already verified profile", async () => {
+	it("does not send a profile verified by this attempt back to pending", async () => {
 		mockDb.select
 			.mockReturnValueOnce({
 				from: () => ({
@@ -77,6 +83,7 @@ describe("applyStaleIdentityFromHypervergeOutcome", () => {
 								userId: "u1",
 								identityStatus: "verified",
 								identityVerifiedAt: new Date("2026-01-01T00:00:00.000Z"),
+								latestHypervergeTxnId: "txn-1",
 								governmentIdValidUntil: new Date("2027-01-01T00:00:00.000Z"),
 								governmentIdExpiryNoticeDismissals: [],
 								governmentIdExpiryNoticeSnoozeUntil: null,
