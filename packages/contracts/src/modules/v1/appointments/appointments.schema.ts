@@ -807,6 +807,8 @@ export const DirectorySearchSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	maxBaseFee: z.coerce.number().int().nonnegative().optional(),
 	sessionMode: AppointmentSessionModeEnum.optional(),
+	/** `lawyers` = Find a Lawyer (not yet commissioned). Default lists every certified ENP. */
+	listing: z.enum(["notaries", "lawyers"]).optional(),
 })
 
 export const NotaryDirectoryEntrySchema = z.object({
