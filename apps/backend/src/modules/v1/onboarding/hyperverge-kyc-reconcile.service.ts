@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm"
 
 import { clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
@@ -402,14 +402,23 @@ export class HypervergeKycReconcileService {
 					// duplicate stays blocked.
 					sql`coalesce(${hypervergeTransactions.rawResponseJson}->'dedupeReview'->>'status', '') <> 'rejected'`,
 					pendingPollDue(now),
+					// A success from before the identity last lapsed is not a missed webhook.
 					or(
 						and(
 							eq(enpProfiles.latestHypervergeTxnId, hypervergeTransactions.id),
-							inArray(enpProfiles.identityStatus, [...UNVERIFIED_IDENTITY])
+							inArray(enpProfiles.identityStatus, [...UNVERIFIED_IDENTITY]),
+							or(
+								isNull(enpProfiles.identityLastExpiredAt),
+								gt(hypervergeTransactions.createdAt, enpProfiles.identityLastExpiredAt)
+							)
 						),
 						and(
 							eq(clientProfiles.latestHypervergeTxnId, hypervergeTransactions.id),
-							inArray(clientProfiles.identityStatus, [...UNVERIFIED_IDENTITY])
+							inArray(clientProfiles.identityStatus, [...UNVERIFIED_IDENTITY]),
+							or(
+								isNull(clientProfiles.identityLastExpiredAt),
+								gt(hypervergeTransactions.createdAt, clientProfiles.identityLastExpiredAt)
+							)
 						)
 					)
 				)

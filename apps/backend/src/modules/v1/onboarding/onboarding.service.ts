@@ -384,6 +384,7 @@ export class OnboardingService {
 							txnBlockedAsDuplicate:
 								dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson) === "rejected",
 							successPendingDedupe: true,
+							txnCreatedAt: txn.createdAt,
 						})
 
 			let auditSubOrgId: string | null = null
