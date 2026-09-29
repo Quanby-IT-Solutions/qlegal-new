@@ -3,11 +3,29 @@ import { describe, expect, it } from "vitest"
 import {
 	defaultSignerAppearance,
 	resolveClientAppearanceModeForSession,
+	resolveEnpAppearance,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
 	signerUsesIenSigningPath,
 	signerUsesVideoMeeting,
 } from "./session-mode.js"
+
+describe("resolveEnpAppearance", () => {
+	it("forces the ENP onto video when any signer is remote", () => {
+		expect(
+			resolveEnpAppearance({ enpChoice: "in_person", signerAppearances: ["in_person", "remote"] })
+		).toEqual({ appearanceMode: "remote", forcedRemote: true })
+	})
+
+	it("keeps the ENP's choice when every signer is in person", () => {
+		expect(
+			resolveEnpAppearance({ enpChoice: "in_person", signerAppearances: ["in_person", null] })
+		).toEqual({ appearanceMode: "in_person", forcedRemote: false })
+		expect(resolveEnpAppearance({ enpChoice: "remote", signerAppearances: ["in_person"] })).toEqual(
+			{ appearanceMode: "remote", forcedRemote: false }
+		)
+	})
+})
 
 describe("sessionUsesVideoMeeting", () => {
 	it("is true for remote and hybrid", () => {

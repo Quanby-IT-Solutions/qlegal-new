@@ -180,6 +180,7 @@ export {
 export {
 	defaultSignerAppearance,
 	resolveClientAppearanceModeForSession,
+	resolveEnpAppearance,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
 	signerUsesIenSigningPath,
@@ -226,6 +227,8 @@ export type {
 	InviteSessionGuestInput,
 	JoinTokenPayload,
 	SaveHybridSignerSetupInput,
+	MyHybridSignerChoice,
+	ChooseMyHybridAppearanceInput,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,

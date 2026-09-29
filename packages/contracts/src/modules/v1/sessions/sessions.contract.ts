@@ -4,6 +4,7 @@ import { z } from "zod"
 import { locationVerificationContract } from "./location-verification.contract.js"
 import { sessionPresenceContract } from "./session-presence.contract.js"
 import {
+	ChooseMyHybridAppearanceInputSchema,
 	CompleteDailyLivenessInputSchema,
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
@@ -38,6 +39,7 @@ import {
 	MeetingEnpKycIdSchema,
 	MeetingIdSchema,
 	MeetingSignerParticipantSchema,
+	MyHybridSignerChoiceSchema,
 	NotarialSessionSchema,
 	SaveHybridSignerSetupInputSchema,
 	SendSessionChatInputSchema,
@@ -219,6 +221,26 @@ export const sessionsContract = {
 		})
 		.input(SaveHybridSignerSetupInputSchema)
 		.output(HybridSignerSetupSchema),
+
+	getMyHybridSignerChoice: oc
+		.route({
+			method: "GET",
+			path: "/sessions/hybrid-signer-choice/{appointmentId}",
+			summary: "Invited hybrid signer: current IEN/REN choice and link",
+			tags: ["Sessions"],
+		})
+		.input(HybridSignerSetupInputSchema)
+		.output(MyHybridSignerChoiceSchema),
+
+	chooseMyHybridAppearance: oc
+		.route({
+			method: "POST",
+			path: "/sessions/hybrid-signer-choice",
+			summary: "Invited hybrid signer picks IEN or REN; emails the matching link",
+			tags: ["Sessions"],
+		})
+		.input(ChooseMyHybridAppearanceInputSchema)
+		.output(MyHybridSignerChoiceSchema),
 
 	listSessionChat: oc
 		.route({
