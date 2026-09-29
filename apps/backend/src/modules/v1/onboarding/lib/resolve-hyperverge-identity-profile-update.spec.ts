@@ -70,6 +70,37 @@ describe("resolveHypervergeIdentityProfileUpdate", () => {
 		})
 	})
 
+	it("clears the re-verification reason together with the expiry marker on success", () => {
+		const now = new Date("2026-06-30T12:00:00.000Z")
+		const result = resolveHypervergeIdentityProfileUpdate(
+			"auto_approved",
+			{ ...verifiedProfile, identityStatus: "unverified", identityVerifiedAt: null },
+			{ workflowKind: "onboarding", webhookReceivedAt: null, sdkCallbackAt: null, now }
+		)
+		if (!result.apply) throw new Error("expected apply")
+		expect(identityProfileSetFromUpdate(result, now)).toMatchObject({
+			identityLastExpiredAt: null,
+			identityReverifyReason: null,
+		})
+	})
+
+	it("keeps the re-verification reason while a successful attempt waits for dedupe", () => {
+		const now = new Date("2026-06-30T12:00:00.000Z")
+		const result = resolveHypervergeIdentityProfileUpdate(
+			"auto_approved",
+			{ ...verifiedProfile, identityStatus: "unverified", identityVerifiedAt: null },
+			{
+				workflowKind: "onboarding",
+				webhookReceivedAt: null,
+				sdkCallbackAt: null,
+				now,
+				successPendingDedupe: true,
+			}
+		)
+		if (!result.apply) throw new Error("expected apply")
+		expect(identityProfileSetFromUpdate(result, now)).not.toHaveProperty("identityReverifyReason")
+	})
+
 	it("marks first-time verification failures as declined", () => {
 		const result = resolveHypervergeIdentityProfileUpdate(
 			"auto_declined",

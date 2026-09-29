@@ -26,7 +26,7 @@ import {
 } from "@/features/kyc/lib/identity-renewal-pending"
 import {
 	IDENTITY_DUPLICATE_BLOCKED_TITLE,
-	identityExpiryRenewalDescription,
+	identityRenewalCopy,
 	PENDING_IDENTITY_DESCRIPTION,
 } from "@/features/kyc/lib/identity-reverification-copy"
 import {
@@ -132,7 +132,7 @@ export function IdentityVerificationCard({
 		: duplicateBlocked
 			? `${IDENTITY_DUPLICATE_BLOCKED_TITLE}. Your last verification was blocked — you can try again.`
 			: renewalPending
-				? identityExpiryRenewalDescription(profile.identityVerificationValidityDays)
+				? identityRenewalCopy(profile).description
 				: profile.identityStatus === "pending"
 					? PENDING_IDENTITY_DESCRIPTION
 					: profile.identityStatus === "verified"

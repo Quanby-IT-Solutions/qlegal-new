@@ -133,7 +133,9 @@ export function identityProfileSetFromUpdate(
 		// A newer attempt supersedes an earlier duplicate block; dedupe re-blocks if it matches again.
 		identityReviewReason: null,
 		identityReviewMatchedUid: null,
-		...(update.clearIdentityLastExpiredAt ? { identityLastExpiredAt: null } : {}),
+		...(update.clearIdentityLastExpiredAt
+			? { identityLastExpiredAt: null, identityReverifyReason: null }
+			: {}),
 		updatedAt: now,
 	}
 }

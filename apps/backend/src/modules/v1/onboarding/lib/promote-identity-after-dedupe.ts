@@ -17,6 +17,7 @@ export async function promoteIdentityAfterDedupe(
 		identityStatus: "verified" as const,
 		identityVerifiedAt: now,
 		identityLastExpiredAt: null,
+		identityReverifyReason: null,
 		identityReviewReason: null,
 		identityReviewMatchedUid: null,
 		updatedAt: now,

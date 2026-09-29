@@ -86,6 +86,20 @@ describe("collectExpiryHeaderBannerItems", () => {
 		expect(items.find(item => item.id === "identity-renewal")?.message).toContain("14 days")
 	})
 
+	it("uses new-flow copy instead of the validity window when identity was reset for the new flow", () => {
+		const items = collectExpiryHeaderBannerItems(
+			profile({
+				identityStatus: "unverified",
+				identityLastExpiredAt: "2026-08-08T00:00:00.000Z",
+				identityReverifyReason: "flow_upgrade",
+			})
+		)
+
+		const message = items.find(item => item.id === "identity-renewal")?.message
+		expect(message).toContain("new flow for identity verification")
+		expect(message).not.toContain("14 days")
+	})
+
 	it("omits identity renewal banner when identity is still verified", () => {
 		const items = collectExpiryHeaderBannerItems(profile())
 		expect(items.some(item => item.id === "identity-renewal")).toBe(false)

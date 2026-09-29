@@ -66,6 +66,7 @@ describe("sync ENP identity from client KYC", () => {
 			identityStatus: "verified",
 			identityVerifiedAt: verifiedAt,
 			identityLastExpiredAt: null,
+			identityReverifyReason: null,
 			governmentIdValidUntil: null,
 			governmentIdType: "Philippine National ID",
 			governmentIdExpiryKind: "none",
