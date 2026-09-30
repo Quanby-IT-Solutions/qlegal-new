@@ -7,8 +7,12 @@ const CACHE_TTL_MS = 15_000
 
 const cache = new Map<string, { enabled: boolean; at: number }>()
 
+/** Platform roles that never go through the email OTP step, regardless of their stored preference. */
+const MFA_EXEMPT_PLATFORM_ROLES = new Set<string>(["secretary"])
+
 /**
  * Whether this user has email OTP MFA enabled in Settings → Security.
+ * Secretaries are always exempt.
  * New users default to MFA on (column default + auth create hooks). Missing rows and DB read
  * failures still treat as off so an outage cannot lock everyone out of sign-in.
  * Cached briefly so session hooks / guards do not hit the DB every call.
@@ -21,11 +25,12 @@ export async function isEmailMfaRequiredForUser(userId: string): Promise<boolean
 	try {
 		const db = createDBClient()
 		const [row] = await db
-			.select({ enabled: users.emailMfaEnabled })
+			.select({ enabled: users.emailMfaEnabled, platformRole: users.platformRole })
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
-		const enabled = row?.enabled ?? false
+		const exempt = row?.platformRole ? MFA_EXEMPT_PLATFORM_ROLES.has(row.platformRole) : false
+		const enabled = !exempt && (row?.enabled ?? false)
 		cache.set(userId, { enabled, at: now })
 		return enabled
 	} catch {
