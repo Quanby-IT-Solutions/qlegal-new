@@ -64,6 +64,7 @@
 		"db:extend-gov-id": "tsx scripts/extend-government-id-expiry.ts",
 		"db:assert:disposable": "tsx scripts/assert-disposable-database.ts",
 		"db:assert:schema-target": "tsx scripts/assert-schema-target-database.ts",
+		"test:platform-schema": "node --import tsx --test src/schema-platform.test.ts",
 		"test:schema-target-guard": "node --import tsx --test scripts/assert-schema-target-database.test.ts",
 		"test:disposable-guard": "node --import tsx --test scripts/assert-disposable-database.test.ts"
 	},

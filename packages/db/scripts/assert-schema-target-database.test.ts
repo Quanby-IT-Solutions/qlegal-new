@@ -52,7 +52,7 @@ describe("assertSchemaTargetDatabaseUrl", () => {
 				assertSchemaTargetDatabaseUrl({
 					allowSchemaMutation: "true",
 					databaseUrl:
-						"postgresql://postgres.hrlnkwdiqaezafokvxvv:secret@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres",
+						"postgresql://postgres.sourceprojectref:secret@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres",
 					expectedDatabaseHost: "db.qcpfowrnesusclxbngay.supabase.co",
 				}),
 			/expected host "db\.qcpfowrnesusclxbngay\.supabase\.co" but received "aws-1-ap-southeast-1\.pooler\.supabase\.com"/
