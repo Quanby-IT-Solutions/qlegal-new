@@ -17,7 +17,7 @@ function nestApiBase(): string {
 	return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 }
 
-const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 1_500 : 3_000
+const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 8_000 : 3_000
 
 /**
  * Slim session read for authenticated layouts. Deduped per request via React.cache.

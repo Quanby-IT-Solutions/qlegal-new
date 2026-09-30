@@ -142,6 +142,9 @@ async function main(): Promise<void> {
 		identityVerifiedAt: null,
 		identityLastExpiredAt: now,
 		identityReverifyReason: REASON,
+		// The KYC reconcile job replays the latest successful transaction for unverified profiles;
+		// pointing at the old pre-dedupe KYC would silently restore `verified`.
+		latestHypervergeTxnId: null,
 		updatedAt: now,
 	}
 
