@@ -3,21 +3,21 @@ import { describe, expect, it } from "vitest"
 import { faqs } from "@/features/home/lib/faq-content"
 
 describe("FAQ content", () => {
-	it("directs business account prospects to the sales-led enterprise flow", () => {
+	it("describes the NotarioPH enterprise integration flow", () => {
 		const enrollmentFaq = faqs.find(
-			entry => entry.question === "Choose the QLegal Account That Fits Your Needs"
-		)
-		const businessBlock = enrollmentFaq?.blocks.find(
-			block => block.type === "p" && block.href === "/talk-to-sales"
+			entry =>
+				entry.question ===
+				"Can enterprises integrate NotarioPH by QLegal with their existing systems?"
 		)
 
-		expect(businessBlock).toMatchObject({
+		expect(enrollmentFaq?.blocks[0]).toMatchObject({
 			type: "p",
-			linkLabel: "Talk to Sales",
-			href: "/talk-to-sales",
 		})
-		expect(businessBlock?.type === "p" ? businessBlock.text : "").toMatch(
-			/sales.*prepares.*enterprise application.*sends/i
+		expect(enrollmentFaq?.blocks[0]?.type === "p" ? enrollmentFaq.blocks[0].text : "").toMatch(
+			/integrate.*enterprise systems.*secure APIs/i
+		)
+		expect(enrollmentFaq?.blocks[1]?.type === "p" ? enrollmentFaq.blocks[1].text : "").toMatch(
+			/initiate notarization requests.*existing workflows/i
 		)
 	})
 })
