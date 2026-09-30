@@ -131,6 +131,12 @@ export const env = createEnv({
 		HYPERVERGE_WORKFLOW_ID: z.string().optional(),
 		/** Selfie-only liveness workflow for session lobby (e.g. workflow_liveness). */
 		HYPERVERGE_LIVENESS_WORKFLOW_ID: z.string().optional(),
+		/** Liveness + Face Authentication against the dedupe-enrolled onboarding record (e.g. workflow_liveness_faceauth). */
+		HYPERVERGE_FACEAUTH_WORKFLOW_ID: z.string().optional(),
+		/** Workflow input key carrying the enrolled UID for face authentication. */
+		HYPERVERGE_FACEAUTH_UID_INPUT_KEY: z.string().optional(),
+		/** Face-auth mismatches in one Manila day before identity resets and full KYC is required. */
+		HYPERVERGE_FACEAUTH_MAX_DAILY_FAILURES: z.coerce.number().int().positive().default(3),
 		HYPERVERGE_WEB_SDK_VERSION: z.string().optional(),
 		/** HMAC secret matching HyperVerge Cloud Results webhook (`updateSecret` / `fetchsecret`). Required for POST /api/v1/onboarding/hyperverge/webhook. */
 		HYPERVERGE_WEBHOOK_SECRET: z.string().optional(),
@@ -143,9 +149,6 @@ export const env = createEnv({
 		HYPERVERGE_RESULTS_MAX_RPM: z.coerce.number().int().positive().default(80),
 		/** Min ms between Output/Logs enrich attempts for the same liveness transactionId. */
 		HYPERVERGE_LIVENESS_OUTPUT_COOLDOWN_MS: z.coerce.number().int().nonnegative().default(5_000),
-
-		/** ENP identity verification validity window (days), aligned with quanby-legal `KYC_VERIFICATION_VALIDITY_DAYS`. */
-		KYC_VERIFICATION_VALIDITY_DAYS: z.coerce.number().int().positive().default(14),
 
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),

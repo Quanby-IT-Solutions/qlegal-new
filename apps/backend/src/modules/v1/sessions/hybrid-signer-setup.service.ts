@@ -1,8 +1,14 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm"
 
-import type { HybridSignerSetup, SaveHybridSignerSetupInput } from "@repo/contracts"
+import {
+	resolveEnpAppearance,
+	type ChooseMyHybridAppearanceInput,
+	type HybridSignerSetup,
+	type MyHybridSignerChoice,
+	type SaveHybridSignerSetupInput,
+} from "@repo/contracts"
 import {
 	appointments,
 	meetingSignatureRequests,
@@ -14,6 +20,7 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
+import { QuicksignService } from "../quicksign/quicksign.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import {
 	buildHybridSetupSlots,
@@ -26,15 +33,19 @@ import { SessionsService } from "./sessions.service"
 type AppointmentRow = typeof appointments.$inferSelect
 
 /**
- * After a hybrid quote is paid, the booking client (or the ENP, as override) sets each
- * quoted signer as IEN or REN. REN signers get a meeting link; IEN signers get the
- * in-person signing link.
+ * After a hybrid quote is paid, every party picks IEN or REN for themselves: the booking
+ * client and ENP on the setup card, invited signers on their choice page (the ENP may
+ * override). REN signers get a meeting link; IEN signers get the in-person signing link.
  */
 @Injectable()
 export class HybridSignerSetupService {
 	private readonly log = new Logger(HybridSignerSetupService.name)
 
-	constructor(private readonly sessions: SessionsService) {}
+	constructor(
+		private readonly sessions: SessionsService,
+		@Inject(forwardRef(() => QuicksignService))
+		private readonly quicksign: QuicksignService
+	) {}
 
 	async getSetup(
 		ctx: QlegalSessionContext | null,
@@ -71,12 +82,18 @@ export class HybridSignerSetupService {
 			})
 		}
 
+		const isEnpViewer = viewerRole === "enp"
 		const now = new Date()
-		await db
-			.update(appointments)
-			.set({ clientAppearanceMode: input.clientAppearanceMode, updatedAt: now })
-			.where(eq(appointments.id, apt.id))
-		const updatedApt: AppointmentRow = { ...apt, clientAppearanceMode: input.clientAppearanceMode }
+		const patch: Partial<AppointmentRow> = {}
+		if (input.clientAppearanceMode) patch.clientAppearanceMode = input.clientAppearanceMode
+		if (isEnpViewer && input.enpAppearanceMode) patch.enpAppearanceMode = input.enpAppearanceMode
+		if (Object.keys(patch).length > 0) {
+			await db
+				.update(appointments)
+				.set({ ...patch, updatedAt: now })
+				.where(eq(appointments.id, apt.id))
+		}
+		const updatedApt: AppointmentRow = { ...apt, ...patch }
 
 		const room = await this.sessions.prepareGuestInviteRoom(apt.id)
 		const existing = await this.loadInvites(room.id)
@@ -91,18 +108,27 @@ export class HybridSignerSetupService {
 
 		for (const guest of guests) {
 			const prior = existingByEmail.get(guest.email)
+			const priorRole = prior ? (prior.intendedRole ?? "witness") : null
+			// Guests choose for themselves; only the ENP may override their choice.
+			const override = isEnpViewer ? (guest.appearanceMode ?? null) : null
+			const appearance = override ?? prior?.appearanceMode ?? null
 			const unchanged =
-				prior &&
-				(prior.intendedRole ?? "witness") === guest.role &&
-				prior.appearanceMode === guest.appearanceMode
+				prior && priorRole === guest.role && (!override || override === prior.appearanceMode)
 			if (unchanged) continue
 			try {
-				await this.sessions.deliverGuestInvite(updatedApt, room.id, ctx!.userId, {
-					recipientEmail: guest.email,
-					intendedRole: guest.role,
-					appearanceMode: guest.appearanceMode,
-					sendEmail: true,
-				})
+				if (appearance) {
+					await this.sessions.deliverGuestInvite(updatedApt, room.id, ctx!.userId, {
+						recipientEmail: guest.email,
+						intendedRole: guest.role,
+						appearanceMode: appearance,
+						sendEmail: true,
+					})
+				} else {
+					await this.sessions.inviteGuestToChooseAppearance(updatedApt, room.id, ctx!.userId, {
+						recipientEmail: guest.email,
+						intendedRole: guest.role,
+					})
+				}
 			} catch (error) {
 				// Without this, a retry would see the invite as unchanged and never email it.
 				if (!prior) await this.sessions.removeGuestInvite(room.id, guest.email)
@@ -115,7 +141,29 @@ export class HybridSignerSetupService {
 		}
 
 		await this.syncSignatureRequestAppearance(updatedApt, room.id)
+		await this.deliverClientIenLink(apt, updatedApt)
 		return this.shapeSetup(updatedApt, viewerRole)
+	}
+
+	/** The booking client isn't a guest invite, so their IEN signing link is sent separately. */
+	private async deliverClientIenLink(before: AppointmentRow, after: AppointmentRow): Promise<void> {
+		if (after.clientAppearanceMode !== "in_person") {
+			if (before.hybridClientLinkSentAt) {
+				await db
+					.update(appointments)
+					.set({ hybridClientLinkSentAt: null })
+					.where(eq(appointments.id, after.id))
+			}
+			return
+		}
+		try {
+			await this.quicksign.sendHybridClientIenSigningLink(after.id, {
+				force: before.clientAppearanceMode !== "in_person",
+			})
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error)
+			this.log.warn(`Hybrid client IEN link failed appointment=${after.id}: ${message}`)
+		}
 	}
 
 	private async loadForViewer(
@@ -171,15 +219,155 @@ export class HybridSignerSetupService {
 			.limit(1)
 		const invites = room ? await this.loadInvites(room.id) : []
 		const seats = hybridSignerSeats(apt)
+		const slots = buildHybridSetupSlots({
+			...seats,
+			clientAppearanceMode: apt.clientAppearanceMode ?? null,
+			invites,
+		})
+		const enp = resolveEnpAppearance({
+			enpChoice: apt.enpAppearanceMode ?? null,
+			signerAppearances: slots.map(slot => slot.appearanceMode),
+		})
 		return {
 			appointmentId: apt.id,
 			editable: apt.status === "confirmed",
 			viewerRole,
-			slots: buildHybridSetupSlots({
-				...seats,
-				clientAppearanceMode: apt.clientAppearanceMode ?? null,
-				invites,
-			}),
+			enpAppearanceMode: apt.enpAppearanceMode ?? null,
+			effectiveEnpAppearanceMode: enp.appearanceMode,
+			enpForcedRemote: enp.forcedRemote,
+			slots,
+		}
+	}
+
+	async getMyChoice(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<MyHybridSignerChoice> {
+		const { apt, room, invite } = await this.loadInviteForGuest(ctx, appointmentId)
+		const role = invite.intendedRole ?? "witness"
+		const link = invite.appearanceMode
+			? await this.sessions.buildHybridSignerLink(apt, room.id, role, invite.appearanceMode)
+			: null
+		return this.shapeMyChoice(apt, role, invite.appearanceMode, link)
+	}
+
+	async chooseMine(
+		ctx: QlegalSessionContext | null,
+		input: ChooseMyHybridAppearanceInput
+	): Promise<MyHybridSignerChoice> {
+		const { apt, room, invite } = await this.loadInviteForGuest(ctx, input.appointmentId)
+		if (!this.guestMayChoose(apt, invite.appearanceMode)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Your choice is locked because the session has started.",
+			})
+		}
+		const role = invite.intendedRole ?? "witness"
+		const result = await this.sessions.deliverGuestInvite(apt, room.id, ctx!.userId, {
+			recipientEmail: invite.inviteeEmail,
+			intendedRole: role,
+			appearanceMode: input.appearanceMode,
+			sendEmail: true,
+		})
+		await this.syncSignatureRequestAppearance(apt, room.id)
+		return this.shapeMyChoice(apt, role, input.appearanceMode, result.joinMeetingUrl)
+	}
+
+	/** Changing is allowed before the session; a guest who never chose may still pick once it starts. */
+	private guestMayChoose(apt: AppointmentRow, current: string | null): boolean {
+		return apt.status === "confirmed" || (apt.status === "in_session" && !current)
+	}
+
+	private async shapeMyChoice(
+		apt: AppointmentRow,
+		role: "principal" | "witness",
+		appearanceMode: "in_person" | "remote" | null,
+		link: string | null
+	): Promise<MyHybridSignerChoice> {
+		const [enp] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, apt.enpUserId))
+			.limit(1)
+		return {
+			appointmentId: apt.id,
+			appointmentTitle: apt.title,
+			enpName: enp?.name ?? "Your notary",
+			scheduledAt: apt.scheduledAt.toISOString(),
+			role,
+			appearanceMode,
+			editable: this.guestMayChoose(apt, appearanceMode),
+			link,
+		}
+	}
+
+	private async loadInviteForGuest(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<{
+		apt: AppointmentRow
+		room: { id: string }
+		invite: {
+			inviteeEmail: string
+			intendedRole: "principal" | "witness" | null
+			appearanceMode: "in_person" | "remote" | null
+		}
+	}> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt || apt.sessionMode !== "hybrid") {
+			throw new ORPCError("NOT_FOUND", { message: "Hybrid appointment not found" })
+		}
+		if (apt.status !== "confirmed" && apt.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", { message: "This invitation is no longer active." })
+		}
+		const [room] = await db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, apt.id))
+			.limit(1)
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, ctx.userId))
+			.limit(1)
+		const emailNorm = user?.email?.trim().toLowerCase()
+		if (!room || !emailNorm) {
+			throw new ORPCError("FORBIDDEN", { message: "You were not invited to this session." })
+		}
+		const [invite] = await db
+			.select({
+				inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+				intendedRole: sessionRoomGuestInvites.intendedRole,
+				appearanceMode: sessionRoomGuestInvites.appearanceMode,
+			})
+			.from(sessionRoomGuestInvites)
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, room.id),
+					or(
+						eq(sessionRoomGuestInvites.inviteeUserId, ctx.userId),
+						eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
+					)
+				)
+			)
+			.limit(1)
+		if (!invite) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "You were not invited to this session. Sign in with the email that was invited.",
+			})
+		}
+		return {
+			apt,
+			room,
+			invite: {
+				inviteeEmail: invite.inviteeEmail,
+				intendedRole: invite.intendedRole ?? null,
+				appearanceMode: invite.appearanceMode ?? null,
+			},
 		}
 	}
 

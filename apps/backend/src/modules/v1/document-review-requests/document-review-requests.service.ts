@@ -58,6 +58,7 @@ import {
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
 import { db } from "@/common/database/database.client"
+import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import {
@@ -317,6 +318,17 @@ export class DocumentReviewRequestsService {
 				.update(documentReviewRequests)
 				.set({ activeQuicksignProjectId, updatedAt: new Date() })
 				.where(eq(documentReviewRequests.id, row.id))
+		}
+		if (!args.shouldSplit) {
+			await this.quicksign
+				.sendHybridClientIenSigningLink(args.parentAppointmentId)
+				.catch(error =>
+					this.log.warn(
+						`Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${
+							error instanceof Error ? error.message : String(error)
+						}`
+					)
+				)
 		}
 	}
 
@@ -1467,7 +1479,10 @@ export class DocumentReviewRequestsService {
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
 				: false,
-			workspaceSubOrgId: ctx.activeSubOrgId,
+			workspaceSubOrgId: await this.tokens.resolveEnpWalletWorkspaceForActor(
+				ctx,
+				requireAssignedEnpUserId(row)
+			),
 		})
 
 		const inputQuoteTotalPhp =
@@ -2586,6 +2601,8 @@ export class DocumentReviewRequestsService {
 					sessionMode: createdAppt.sessionMode,
 					preferred: createdAppt.clientAppearanceMode,
 				}),
+				enpAppearanceMode:
+					createdAppt.sessionMode === "hybrid" ? (createdAppt.enpAppearanceMode ?? null) : null,
 				clientRecordingRequested: createdAppt.clientRecordingRequested ?? false,
 				enpRecordingRequested: createdAppt.enpRecordingRequested ?? false,
 				kind: createdAppt.kind,
@@ -3678,7 +3695,7 @@ export class DocumentReviewRequestsService {
 		void db
 			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
 			.from(secretarySubOrgMemberships)
-			.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+			.innerJoin(enpProfiles, enpInSecretaryOrg())
 			.where(eq(enpProfiles.userId, enpUserId))
 			.then(rows => {
 				for (const secretaryUserId of new Set(rows.map(row => row.secretaryUserId))) {
@@ -4373,6 +4390,7 @@ export class DocumentReviewRequestsService {
 					sessionMode: apt.sessionMode,
 					preferred: apt.clientAppearanceMode,
 				}),
+				enpAppearanceMode: apt.sessionMode === "hybrid" ? (apt.enpAppearanceMode ?? null) : null,
 				clientRecordingRequested: apt.clientRecordingRequested ?? false,
 				enpRecordingRequested: apt.enpRecordingRequested ?? false,
 				kind: apt.kind,

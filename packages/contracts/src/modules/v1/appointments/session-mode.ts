@@ -35,6 +35,18 @@ export function signerUsesIenSigningPath(
 }
 
 /**
+ * Whether in-person (IEN) signing — attestation, presence gate, `/ien-sign` — applies to this
+ * appointment: pure IEN QuickSign, or any hybrid notarization (booked uploads stay `standard`).
+ */
+export function appointmentSupportsIenSigning(apt: {
+	kind: "standard" | "quicksign" | "commission_hearing"
+	sessionMode: AppointmentSessionMode
+}): boolean {
+	if (apt.sessionMode === "in_person") return apt.kind === "quicksign"
+	return apt.sessionMode === "hybrid" && apt.kind !== "commission_hearing"
+}
+
+/**
  * Persist only for hybrid sessions. Non-hybrid bookings store null.
  * When hybrid and the uploader did not choose, default the booking principal to in-person.
  */
@@ -45,6 +57,21 @@ export function resolveClientAppearanceModeForSession(args: {
 	if (args.sessionMode !== "hybrid") return null
 	if (args.preferred === "remote" || args.preferred === "in_person") return args.preferred
 	return "in_person"
+}
+
+/**
+ * The ENP's effective hybrid appearance: their own choice, except video is required
+ * as soon as any principal or witness appears remotely.
+ */
+export function resolveEnpAppearance(args: {
+	enpChoice?: SignerAppearanceMode | null
+	signerAppearances: Array<SignerAppearanceMode | null | undefined>
+}): { appearanceMode: SignerAppearanceMode; forcedRemote: boolean } {
+	const anyRemoteSigner = args.signerAppearances.some(mode => mode === "remote")
+	if (anyRemoteSigner) {
+		return { appearanceMode: "remote", forcedRemote: args.enpChoice !== "remote" }
+	}
+	return { appearanceMode: args.enpChoice ?? "in_person", forcedRemote: false }
 }
 
 /**

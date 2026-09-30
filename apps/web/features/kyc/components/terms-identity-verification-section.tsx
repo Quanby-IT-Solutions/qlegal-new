@@ -10,7 +10,11 @@ import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useIdentityLatestWorkflowFlagsQuery } from "@/features/kyc/api/identity-workflow-flags.hooks"
 import { HypervergeWorkflowFlagsPanel } from "@/features/kyc/components/hyperverge-workflow-flags-panel"
+import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
+import { usePendingIdentityStatusRefresh } from "@/features/kyc/hooks/use-pending-identity-status-refresh"
+import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
+import { PENDING_IDENTITY_DESCRIPTION } from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
@@ -39,7 +43,7 @@ function statusDescription(status: IdentityStatus, role: UserRole): string {
 		return "Your identity is verified. You can enter the platform once you accept the terms below."
 	}
 	if (status === "pending") {
-		return "Your verification is processing. If you just finished, wait a moment and try again."
+		return PENDING_IDENTITY_DESCRIPTION
 	}
 	if (status === "rejected") {
 		return "Verification was declined. Start again with a clear, valid government-issued ID."
@@ -79,8 +83,10 @@ export function TermsIdentityVerificationSection({
 	const profile = profileQ.data as UserProfile | undefined
 	const identityStatus = profile?.identityStatus ?? initialIdentityStatus
 	const kycVerified = isProfileKycVerified(identityStatus)
-	const showWorkflowFlags = identityStatus === "rejected"
+	const duplicateBlocked = isIdentityBlockedAsDuplicate(profile)
+	const showWorkflowFlags = identityStatus === "rejected" && !duplicateBlocked
 	const workflowFlagsQ = useIdentityLatestWorkflowFlagsQuery(showWorkflowFlags)
+	usePendingIdentityStatusRefresh({ identityStatus }, profileQ.refetch)
 
 	React.useEffect(() => {
 		onIdentityStatusChange?.(identityStatus)
@@ -101,8 +107,8 @@ export function TermsIdentityVerificationSection({
 
 	const canStart =
 		!kycVerified &&
-		(identityStatus === "unverified" ||
-			identityStatus === "pending" ||
+		(duplicateBlocked ||
+			identityStatus === "unverified" ||
 			identityStatus === "rejected" ||
 			identityStatus === "expired")
 
@@ -115,18 +121,25 @@ export function TermsIdentityVerificationSection({
 						<span
 							className={cn(
 								"font-montserrat rounded-full border px-2 py-0.5 text-[10px] font-semibold sm:text-[11px]",
-								statusBadgeClass(identityStatus)
+								statusBadgeClass(duplicateBlocked ? "rejected" : identityStatus)
 							)}
 						>
-							{statusLabel(identityStatus)}
+							{duplicateBlocked ? "Blocked" : statusLabel(identityStatus)}
 						</span>
 					</div>
-					<p className="text-muted-foreground font-montserrat text-[11px] leading-relaxed sm:text-xs dark:text-[#d8cdef]">
-						{KYC_VERIFICATION_TEMPORARILY_DISABLED
-							? KYC_VERIFICATION_COMING_SOON_MESSAGE
-							: statusDescription(identityStatus, role)}
-					</p>
-					{hv.error && !kycVerified ? (
+					{duplicateBlocked ? (
+						<IdentityDuplicateBlockedNotice
+							reference={profile?.identityBlockedReference}
+							className="font-montserrat text-[11px] sm:text-xs"
+						/>
+					) : (
+						<p className="text-muted-foreground font-montserrat text-[11px] leading-relaxed sm:text-xs dark:text-[#d8cdef]">
+							{KYC_VERIFICATION_TEMPORARILY_DISABLED
+								? KYC_VERIFICATION_COMING_SOON_MESSAGE
+								: statusDescription(identityStatus, role)}
+						</p>
+					)}
+					{hv.error && !kycVerified && !duplicateBlocked ? (
 						<p className="font-montserrat text-[11px] leading-relaxed text-red-600 dark:text-red-300">
 							{hv.error}
 						</p>
@@ -157,7 +170,9 @@ export function TermsIdentityVerificationSection({
 							? "Coming soon"
 							: hv.isLoading
 								? "Opening verification…"
-								: "Start verification"}
+								: duplicateBlocked
+									? "Try again"
+									: "Start verification"}
 					</Button>
 				) : null}
 			</div>

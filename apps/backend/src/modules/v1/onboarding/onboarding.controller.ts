@@ -6,11 +6,15 @@ import type { Request } from "express"
 
 import { v1 } from "@/config/api-versions.config"
 
+import { HypervergeStatusRefreshService } from "./hyperverge-status-refresh.service"
 import { OnboardingService } from "./onboarding.service"
 
 @Controller()
 export class OnboardingController {
-	constructor(private readonly service: OnboardingService) {}
+	constructor(
+		private readonly service: OnboardingService,
+		private readonly statusRefresh: HypervergeStatusRefreshService
+	) {}
 
 	@Implement(v1.onboarding.progress)
 	async getProgress(@Session() session: UserSession) {
@@ -53,6 +57,17 @@ export class OnboardingController {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			}
 			return this.service.syncHypervergeSdkCallback(userId, input)
+		})
+	}
+
+	@Implement(v1.onboarding.refreshHypervergeStatus)
+	async refreshHypervergeStatus(@Session() session: UserSession) {
+		return implement(v1.onboarding.refreshHypervergeStatus).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.statusRefresh.refreshPendingHypervergeStatus(userId)
 		})
 	}
 

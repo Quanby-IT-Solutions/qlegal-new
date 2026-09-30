@@ -180,7 +180,7 @@ function QLearnCertificationCourseStep() {
 					<div className="border-primary/30 bg-primary/5 space-y-3 rounded-lg border p-4">
 						<p className="text-sm font-medium">
 							{syncCompletion.isPending
-								? "Course & Final Quiz complete — syncing to qLegal…"
+								? "Course & Final Quiz complete — syncing to QLegal…"
 								: "Course & Final Quiz complete — what's next?"}
 						</p>
 						<ol className="text-muted-foreground list-decimal space-y-1.5 pl-5 text-sm leading-relaxed">
@@ -198,15 +198,15 @@ function QLearnCertificationCourseStep() {
 							</li>
 							<li>
 								{syncCompletion.isPending
-									? "qLegal is syncing your result — onboarding continues when that finishes."
-									: "Continue ENP onboarding on qLegal (sync runs automatically when status is passed)."}
+									? "QLegal is syncing your result — onboarding continues when that finishes."
+									: "Continue ENP onboarding on QLegal (sync runs automatically when status is passed)."}
 							</li>
 						</ol>
 					</div>
 				) : (
 					<p className="text-muted-foreground text-sm leading-relaxed">
 						Reminder: scroll to the bottom of the course on QLearn and complete the{" "}
-						<strong>Final Quiz</strong> — when QLearn marks you passed, qLegal syncs automatically.
+						<strong>Final Quiz</strong> — when QLearn marks you passed, QLegal syncs automatically.
 					</p>
 				)}
 
@@ -257,7 +257,7 @@ function QLearnCertificationCourseStep() {
 						</li>
 						<li>
 							<span className="text-foreground font-medium">Return here</span> — when QLearn shows
-							passed, qLegal syncs automatically and continues onboarding.
+							passed, QLegal syncs automatically and continues onboarding.
 						</li>
 					</ol>
 				</details>
@@ -290,7 +290,7 @@ function QLearnCertificationCourseStep() {
 								Look/Search for &quot;Quanby Legal Enp Certification&quot;
 							</span>{" "}
 							— open the course, finish all modules, then complete the <strong>Final Quiz</strong>{" "}
-							at the bottom. When you return here with a passed status, qLegal syncs automatically.
+							at the bottom. When you return here with a passed status, QLegal syncs automatically.
 						</li>
 					</ol>
 				</details>

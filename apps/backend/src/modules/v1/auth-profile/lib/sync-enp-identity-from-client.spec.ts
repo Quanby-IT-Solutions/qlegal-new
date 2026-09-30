@@ -20,7 +20,7 @@ jest.mock("drizzle-orm", () => ({
 }))
 
 jest.mock("@/config/env.config", () => ({
-	env: { KYC_VERIFICATION_VALIDITY_DAYS: 14 },
+	env: {},
 }))
 
 describe("sync ENP identity from client KYC", () => {
@@ -66,10 +66,40 @@ describe("sync ENP identity from client KYC", () => {
 			identityStatus: "verified",
 			identityVerifiedAt: verifiedAt,
 			identityLastExpiredAt: null,
+			identityReverifyReason: null,
 			governmentIdValidUntil: null,
 			governmentIdType: "Philippine National ID",
 			governmentIdExpiryKind: "none",
 			latestHypervergeTxnId: "txn-1",
+			hypervergeDedupeEnrolledAt: null,
+			hypervergeDedupeUid: null,
+		})
+	})
+
+	it("seeds a dedupe-enrolled client KYC regardless of age and carries the enrolment", () => {
+		const verifiedAt = new Date("2026-01-01T00:00:00.000Z")
+		const enrolledAt = new Date("2026-01-01T00:00:00.000Z")
+		expect(
+			enpIdentitySeedFromClient(
+				{
+					identityStatus: "verified",
+					identityVerifiedAt: verifiedAt,
+					identityLastExpiredAt: null,
+					governmentIdValidUntil: null,
+					governmentIdType: "Philippine National ID",
+					governmentIdExpiryKind: "none",
+					governmentIdExpiryNoticeDismissals: [],
+					governmentIdExpiryNoticeSnoozeUntil: null,
+					latestHypervergeTxnId: "txn-1",
+					hypervergeDedupeEnrolledAt: enrolledAt,
+					hypervergeDedupeUid: "KYC_TXN_1",
+				},
+				now
+			)
+		).toMatchObject({
+			identityStatus: "verified",
+			hypervergeDedupeEnrolledAt: enrolledAt,
+			hypervergeDedupeUid: "KYC_TXN_1",
 		})
 	})
 

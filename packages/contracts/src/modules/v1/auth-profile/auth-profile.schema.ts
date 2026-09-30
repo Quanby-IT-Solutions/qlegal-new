@@ -89,8 +89,14 @@ export const UserProfileSchema = z.object({
 	enpOnboardingSubOrgLocked: z.boolean().optional(),
 	/** ISO timestamp when identity last lapsed (post-expiry notice); cleared on dismiss or new verification */
 	identityLastExpiredAt: z.string().nullable(),
-	/** Configured validity window for identity checks (days); same semantics as quanby `kycVerificationValidityDays` */
-	identityVerificationValidityDays: z.number().int().positive(),
+	/** Face is enrolled in HyperVerge dedupe: liveness runs face auth against it. */
+	identityDedupeEnrolled: z.boolean().optional(),
+	/** Identity blocked: the KYC face is already registered to another account (or blocklisted). KYC cannot be retried. */
+	identityReviewReason: z.enum(["dedupe_match"]).nullable().optional(),
+	/** Identity was reset because a new verification flow was introduced. */
+	identityReverifyReason: z.enum(["flow_upgrade"]).nullable().optional(),
+	/** HyperVerge transaction ID of the blocked KYC attempt, for support; only set while blocked. */
+	identityBlockedReference: z.string().nullable().optional(),
 	/** True when `enp_profiles` exists (ENP setup started or complete) */
 	hasEnpProfile: z.boolean(),
 	/** Acts this ENP offers in the directory; empty means all SC acts. ENP-only. */

@@ -1,8 +1,9 @@
+import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 import { OnboardingService } from "./onboarding.service"
 
 jest.mock("@/config/env.config", () => ({
-	env: { KYC_VERIFICATION_VALIDITY_DAYS: 365 },
+	env: {},
 }))
 
 jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
@@ -79,12 +80,20 @@ jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => (
 	expireIdentityIfNeeded: jest.fn(async () => false),
 }))
 
+jest.mock("./hyperverge-webhook.service", () => ({
+	__esModule: true,
+	HypervergeWebhookService: class HypervergeWebhookService {},
+}))
+
 describe("OnboardingService", () => {
 	const hypervergeClient = {
 		startAttempt: jest.fn(),
 	}
 	const integration = {
 		startTraining: jest.fn(),
+	}
+	const webhook = {
+		checkDuplicateEarly: jest.fn(),
 	}
 
 	let service: OnboardingService
@@ -102,15 +111,11 @@ describe("OnboardingService", () => {
 		mockDb.insert.mockReset()
 		mockDb.update.mockReset()
 		mockDb.transaction.mockReset()
-		const lmsSync = {
-			syncEnpProfileToQlearn: jest.fn(async () => undefined),
-		}
+		webhook.checkDuplicateEarly.mockResolvedValue({ kind: "clear" })
 		service = new OnboardingService(
 			hypervergeClient as never,
 			integration as never,
-			{} as never,
-			lmsSync as never,
-			{} as never
+			webhook as never
 		)
 	})
 
@@ -295,7 +300,85 @@ describe("OnboardingService", () => {
 			})
 		}
 
-		it("does not charge Qredits when ENP identity verification succeeds", async () => {
+		it("holds SDK success as pending for the webhook and makes no Logs calls", async () => {
+			const profileSets: unknown[] = []
+			mockProfileSelects()
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [
+							{
+								id: "hv-row-1",
+								userId: "u1",
+								hvTransactionId: "tid-1",
+								status: "started",
+								sdkCallbackAt: null,
+								webhookReceivedAt: null,
+								rawResponseJson: { workflowKind: "onboarding" },
+							},
+						],
+					}),
+				}),
+			})
+			mockDb.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<void>) => {
+				const tx = {
+					update: () => ({
+						set: (patch: unknown) => {
+							profileSets.push(patch)
+							return { where: async () => undefined }
+						},
+					}),
+					select: jest
+						.fn()
+						.mockReturnValueOnce({
+							from: () => ({
+								where: () => ({
+									limit: async () => [
+										{
+											userId: "u1",
+											subOrgId: "org-1",
+											identityStatus: "unverified",
+											identityVerifiedAt: null,
+											retakeCount: 0,
+										},
+									],
+								}),
+							}),
+						})
+						.mockReturnValueOnce({
+							from: () => ({
+								where: () => ({
+									limit: async () => [undefined],
+								}),
+							}),
+						}),
+					insert: () => ({ values: async () => undefined }),
+				}
+				await fn(tx)
+			})
+
+			const out = await service.syncHypervergeSdkCallback("u1", {
+				transactionId: "tid-1",
+				status: "success",
+			})
+			await flushMicrotasks()
+
+			expect(out).toEqual({ ok: true })
+			expect(profileSets[1]).toMatchObject({ identityStatus: "pending" })
+			expect(syncGovernmentIdExpiryFromKyc).not.toHaveBeenCalled()
+			expect(syncPlatformNameFromKyc).not.toHaveBeenCalled()
+			expect(webhook.checkDuplicateEarly).toHaveBeenCalledTimes(1)
+			expect(webhook.checkDuplicateEarly).toHaveBeenCalledWith(
+				expect.objectContaining({ id: "hv-row-1", userId: "u1" }),
+				"tid-1",
+				[0, 1_500, 3_000]
+			)
+		})
+
+		it("keeps checking for duplicates in the background when Logs are not ready", async () => {
+			webhook.checkDuplicateEarly
+				.mockResolvedValueOnce({ kind: "none", reason: "no_outcome" })
+				.mockResolvedValueOnce({ kind: "blocked", matchedUid: "other" })
 			mockProfileSelects()
 			mockDb.select.mockReturnValueOnce({
 				from: () => ({
@@ -335,25 +418,21 @@ describe("OnboardingService", () => {
 							}),
 						})
 						.mockReturnValueOnce({
-							from: () => ({
-								where: () => ({
-									limit: async () => [undefined],
-								}),
-							}),
+							from: () => ({ where: () => ({ limit: async () => [undefined] }) }),
 						}),
 					insert: () => ({ values: async () => undefined }),
 				}
 				await fn(tx)
 			})
 
-			const out = await service.syncHypervergeSdkCallback("u1", {
+			await service.syncHypervergeSdkCallback("u1", {
 				transactionId: "tid-1",
-				status: "success",
+				status: "needs_review",
 			})
 			await flushMicrotasks()
 
-			expect(out).toEqual({ ok: true })
-			expect(syncPlatformNameFromKyc).toHaveBeenCalledWith(expect.anything(), "u1", "tid-1")
+			expect(webhook.checkDuplicateEarly).toHaveBeenCalledTimes(2)
+			expect(webhook.checkDuplicateEarly.mock.calls[1]?.[2]).not.toEqual([0, 1_500, 3_000])
 		})
 
 		it("does not run KYC success side effects when identity verification fails", async () => {
@@ -414,6 +493,7 @@ describe("OnboardingService", () => {
 
 			expect(out).toEqual({ ok: true })
 			expect(syncPlatformNameFromKyc).not.toHaveBeenCalled()
+			expect(webhook.checkDuplicateEarly).not.toHaveBeenCalled()
 		})
 	})
 })

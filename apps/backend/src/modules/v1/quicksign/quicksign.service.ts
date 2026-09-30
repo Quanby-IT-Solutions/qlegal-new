@@ -65,6 +65,7 @@ import { buildIenPresignedAttestationInviteEmail } from "@/services/email/ien-pr
 import { buildIenSigningTurnInviteEmail } from "@/services/email/ien-signing-turn-invite-email"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
+import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -568,6 +569,107 @@ export class QuicksignService {
 				)
 			}
 		}
+	}
+
+	/**
+	 * Hybrid: emails + messages the booking client their IEN signing link when they chose to
+	 * appear in person. Claims `hybridClientLinkSentAt` so repeat payment finalizes don't
+	 * re-send; `force` re-sends after the client (or ENP) switches them to IEN.
+	 */
+	async sendHybridClientIenSigningLink(
+		appointmentId: string,
+		options: { force?: boolean } = {}
+	): Promise<boolean> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (
+			!apt ||
+			apt.sessionMode !== "hybrid" ||
+			apt.clientAppearanceMode !== "in_person" ||
+			apt.parentAppointmentId ||
+			(apt.status !== "confirmed" && apt.status !== "in_session")
+		) {
+			return false
+		}
+
+		const now = new Date()
+		const claimed = await db
+			.update(appointments)
+			.set({ hybridClientLinkSentAt: now })
+			.where(
+				options.force
+					? eq(appointments.id, apt.id)
+					: and(eq(appointments.id, apt.id), isNull(appointments.hybridClientLinkSentAt))
+			)
+			.returning({ id: appointments.id })
+		if (!claimed.length) return false
+
+		const [doc] = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, apt.id))
+			.limit(1)
+		const params = new URLSearchParams({ role: "principal" })
+		if (doc?.fileObjectId) params.set("documentFileId", doc.fileObjectId)
+		const signUrl = `${publicAppUrl().replace(/\/$/, "")}/appointments/${encodeURIComponent(apt.id)}/ien-sign?${params.toString()}`
+
+		const enpRow = await this.loadEnpRow(apt.enpUserId)
+		const enpName = enpRow ? formatEnpName(enpRow) : "Your notary"
+		const scheduledAtLabel = apt.scheduledAt ? formatIenScheduleLabel(apt.scheduledAt) : null
+
+		const [client] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, apt.clientUserId))
+			.limit(1)
+		const clientEmail = client?.email?.trim()
+		if (clientEmail) {
+			try {
+				const invite = buildSessionGuestInviteEmail({
+					enpName,
+					appointmentTitle: apt.title,
+					intendedRoleLabel: "the principal",
+					joinMeetingUrl: signUrl,
+					sessionMode: "hybrid",
+					appearanceMode: "in_person",
+					scheduledAtLabel,
+					inviteKind: "signing",
+				})
+				await this.email.sendQuicksignSessionInvite(clientEmail, invite)
+			} catch (error) {
+				this.log.warn(
+					`Hybrid client IEN link email failed appointment=${apt.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
+		}
+
+		if (apt.clientUserId !== apt.enpUserId) {
+			try {
+				await this.messages.sendDirectTextMessage({
+					senderUserId: apt.enpUserId,
+					recipientUserId: apt.clientUserId,
+					content: [
+						`You chose to sign "${apt.title}" in person (IEN).`,
+						...(scheduledAtLabel ? [`Scheduled: ${scheduledAtLabel}`] : []),
+						"",
+						"Come to my office and open this signing link to verify your presence and sign:",
+						signUrl,
+					].join("\n"),
+				})
+			} catch (error) {
+				this.log.warn(
+					`Hybrid client IEN link DM failed appointment=${apt.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
+		}
+		return true
 	}
 
 	private async sendIenWitnessSigningInvites(args: {

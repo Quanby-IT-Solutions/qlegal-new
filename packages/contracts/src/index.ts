@@ -179,8 +179,10 @@ export {
 	seedQuotedFeePhp,
 } from "./modules/v1/appointments/edst.schema.js"
 export {
+	appointmentSupportsIenSigning,
 	defaultSignerAppearance,
 	resolveClientAppearanceModeForSession,
+	resolveEnpAppearance,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
 	signerUsesIenSigningPath,
@@ -227,6 +229,8 @@ export type {
 	InviteSessionGuestInput,
 	JoinTokenPayload,
 	SaveHybridSignerSetupInput,
+	MyHybridSignerChoice,
+	ChooseMyHybridAppearanceInput,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,
@@ -511,6 +515,8 @@ export type {
 	AdminRevokeIntegrationApiKeyInput,
 	AdminRevealIntegrationApiKeyInput,
 	AdminRevealIntegrationApiKeyResult,
+	AdminUpdateIntegrationApiKeyInput,
+	AdminRotateIntegrationWebhookSecretResult,
 	ChatbotConversationDetail,
 	ChatbotConversationSummary,
 	ChatbotDocumentUpload,
@@ -534,6 +540,30 @@ export {
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
 } from "./modules/v1/external-api/external-api.schema.js"
+export type {
+	PartnerConnectApproveInput,
+	PartnerConnectApproveResult,
+	PartnerConnectAttributeResult,
+	PartnerConnectAuthorizeInput,
+	PartnerConnectAuthorizeResult,
+	PartnerConnectLink,
+	PartnerDocument,
+	PartnerDocumentSessionMode,
+	PartnerHandoff,
+	PartnerHandoffSubmitResult,
+	PartnerExchangeCodeInput,
+	PartnerExchangeCodeResult,
+	PartnerLinkedUser,
+	PartnerListUsersInput,
+	PartnerListUsersResult,
+	PartnerListWebhookDeliveriesInput,
+	PartnerWebhookDelivery,
+	PartnerWebhookEvent,
+} from "./modules/v1/partner/partner.schema.js"
+export {
+	PARTNER_USER_TOKEN_HEADER,
+	PartnerWebhookEventEnum,
+} from "./modules/v1/partner/partner.schema.js"
 export type {
 	CreateMyTicketInput,
 	CreateTicketInput,

@@ -1,4 +1,5 @@
 import { UnauthorizedException, type ExecutionContext } from "@nestjs/common"
+import { Reflector } from "@nestjs/core"
 
 const mockLimit = jest.fn()
 const mockWhere = jest.fn(() => ({ limit: mockLimit }))
@@ -37,17 +38,31 @@ jest.mock("drizzle-orm", () => ({
 	or: jest.fn((...args: unknown[]) => args),
 }))
 
-const { IntegrationApiKeyGuard } =
+const { IntegrationApiKeyGuard, RequireIntegrationScope } =
 	require("./integration-api-key.guard") as typeof import("./integration-api-key.guard")
 const { hashIntegrationApiKey } =
 	require("./lib/integration-api-key") as typeof import("./lib/integration-api-key")
 
 describe("IntegrationApiKeyGuard", () => {
-	function makeContext(req: Record<string, unknown>) {
+	class DefaultScopeController {
+		handler() {}
+	}
+
+	@RequireIntegrationScope("notarization")
+	class NotarizationController {
+		handler() {}
+	}
+
+	function makeContext(
+		req: Record<string, unknown>,
+		controller: new () => { handler: () => void } = DefaultScopeController
+	) {
 		return {
 			switchToHttp: () => ({
 				getRequest: () => req,
 			}),
+			getHandler: () => controller.prototype.handler,
+			getClass: () => controller,
 		} as unknown as ExecutionContext
 	}
 
@@ -58,7 +73,7 @@ describe("IntegrationApiKeyGuard", () => {
 
 	it("rejects missing API key", async () => {
 		const rateLimit = { check: jest.fn() }
-		const guard = new IntegrationApiKeyGuard(rateLimit as never)
+		const guard = new IntegrationApiKeyGuard(rateLimit as never, new Reflector())
 		await expect(guard.canActivate(makeContext({ headers: {} }))).rejects.toBeInstanceOf(
 			UnauthorizedException
 		)
@@ -68,7 +83,7 @@ describe("IntegrationApiKeyGuard", () => {
 	it("rejects unknown key", async () => {
 		mockLimit.mockResolvedValueOnce([])
 		const rateLimit = { check: jest.fn() }
-		const guard = new IntegrationApiKeyGuard(rateLimit as never)
+		const guard = new IntegrationApiKeyGuard(rateLimit as never, new Reflector())
 		await expect(
 			guard.canActivate(makeContext({ headers: { authorization: "Bearer qleg_live_missing" } }))
 		).rejects.toThrow(/Invalid or revoked/)
@@ -76,7 +91,7 @@ describe("IntegrationApiKeyGuard", () => {
 
 	it("rejects revoked and expired keys", async () => {
 		const rateLimit = { check: jest.fn() }
-		const guard = new IntegrationApiKeyGuard(rateLimit as never)
+		const guard = new IntegrationApiKeyGuard(rateLimit as never, new Reflector())
 
 		mockLimit.mockResolvedValueOnce([
 			{
@@ -117,7 +132,7 @@ describe("IntegrationApiKeyGuard", () => {
 			},
 		])
 		const rateLimit = { check: jest.fn().mockResolvedValue(undefined) }
-		const guard = new IntegrationApiKeyGuard(rateLimit as never)
+		const guard = new IntegrationApiKeyGuard(rateLimit as never, new Reflector())
 		const req: Record<string, unknown> = {
 			headers: { authorization: `Bearer ${plaintext}` },
 		}
@@ -133,5 +148,25 @@ describe("IntegrationApiKeyGuard", () => {
 			scopes: ["enps:read"],
 		})
 		expect(hashIntegrationApiKey(plaintext)).toHaveLength(64)
+	})
+
+	it("enforces the scope declared with RequireIntegrationScope", async () => {
+		const rateLimit = { check: jest.fn().mockResolvedValue(undefined) }
+		const guard = new IntegrationApiKeyGuard(rateLimit as never, new Reflector())
+		const key = { id: "k-n", name: "DMS", revokedAt: null, expiresAt: null }
+
+		mockLimit.mockResolvedValueOnce([{ ...key, scopes: ["enps:read"] }])
+		await expect(
+			guard.canActivate(
+				makeContext({ headers: { "x-api-key": "qleg_live_x" } }, NotarizationController)
+			)
+		).rejects.toThrow(/notarization/)
+
+		mockLimit.mockResolvedValueOnce([{ ...key, scopes: ["notarization"] }])
+		await expect(
+			guard.canActivate(
+				makeContext({ headers: { "x-api-key": "qleg_live_x" } }, NotarizationController)
+			)
+		).resolves.toBe(true)
 	})
 })

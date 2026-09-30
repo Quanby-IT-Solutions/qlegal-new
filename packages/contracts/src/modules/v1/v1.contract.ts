@@ -37,6 +37,7 @@ import { messagesContract } from "./messages/messages.contract.js"
 import { onboardingPartnersContract } from "./onboarding-partners/onboarding-partners.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
 import { partnerOrderContract } from "./partner-orders/partner-orders.contract.js"
+import { partnerConnectContract, partnerContract } from "./partner/partner.contract.js"
 import { paymentsContract } from "./payments/payments.contract.js"
 import { platformModulesContract } from "./platform-modules/platform-modules.contract.js"
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
@@ -111,6 +112,8 @@ export type V1Contract = {
 	enpDocumentType: typeof enpDocumentTypesContract
 	integration: typeof integrationContract
 	externalApi: typeof externalApiContract
+	partner: typeof partnerContract
+	partnerConnect: typeof partnerConnectContract
 	legalTemplates: typeof legalTemplatesContract
 	livekitUsage: typeof livekitUsageContract
 	wallet: typeof walletContract
@@ -170,6 +173,8 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		enpDocumentType: enpDocumentTypesContract,
 		integration: integrationContract,
 		externalApi: externalApiContract,
+		partner: partnerContract,
+		partnerConnect: partnerConnectContract,
 		legalTemplates: legalTemplatesContract,
 		livekitUsage: livekitUsageContract,
 		wallet: walletContract,

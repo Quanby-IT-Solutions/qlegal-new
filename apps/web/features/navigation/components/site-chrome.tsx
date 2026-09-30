@@ -16,7 +16,7 @@ import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layou
  * Client shell for authenticated site routes. Keeps query-dependent notices
  * inside a stable client boundary below QueryClientProvider.
  *
- * Government ID and commission expiry use the header strip; the 14-day KYC renewal
+ * Government ID and commission expiry use the header strip; the KYC renewal
  * also shows a modal on first sight (dismissible for 24h). Gated actions prompt
  * verification when attempted.
  */
