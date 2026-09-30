@@ -23,6 +23,7 @@ import { MeetingSignersService } from "./meeting-signers.service"
 import { SessionLivenessService } from "./session-liveness.service"
 import { SessionPresenceController } from "./session-presence.controller"
 import { SessionPresenceService } from "./session-presence.service"
+import { SessionSignerQueueService } from "./session-signer-queue.service"
 import { SessionsController } from "./sessions.controller"
 import { SessionsService } from "./sessions.service"
 
@@ -52,6 +53,7 @@ import { SessionsService } from "./sessions.service"
 		HybridSignerSetupService,
 		SessionLivenessService,
 		SessionPresenceService,
+		SessionSignerQueueService,
 		HypervergeLivenessService,
 		HypervergeKycLogsService,
 		MeetingSignersService,
@@ -61,6 +63,6 @@ import { SessionsService } from "./sessions.service"
 		LocationVerificationService,
 		emailAdapterProvider,
 	],
-	exports: [SessionsService, MeetingSignersService, MeetingEnbSigningService],
+	exports: [SessionsService, MeetingSignersService, MeetingEnbSigningService, SessionSignerQueueService],
 })
 export class SessionsModule {}

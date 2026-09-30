@@ -60,6 +60,12 @@ import {
 	SyncMeetingTimeBlockResultSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
+import {
+	SessionSignerQueueAppointmentInputSchema,
+	SessionSignerQueueCallNextInputSchema,
+	SessionSignerQueueMarkInputSchema,
+	SessionSignerQueueSnapshotSchema,
+} from "./session-signer-queue.schema.js"
 
 /** Session room, chat, and in-meeting document signer configuration. */
 export const sessionsContract = {
@@ -465,6 +471,66 @@ export const sessionsContract = {
 		})
 		.input(SignMeetingEnbEntryInputSchema)
 		.output(SignMeetingEnbEntryResultSchema),
+
+	getSignerQueue: oc
+		.route({
+			method: "GET",
+			path: "/sessions/signer-queue/{appointmentId}",
+			summary: "Get enterprise queued 1:1 signer admission snapshot",
+			tags: ["Sessions"],
+		})
+		.input(SessionSignerQueueAppointmentInputSchema)
+		.output(SessionSignerQueueSnapshotSchema),
+
+	joinSignerWaiting: oc
+		.route({
+			method: "POST",
+			path: "/sessions/signer-queue/join-waiting",
+			summary: "Mark the current signer present on the enterprise waiting page",
+			tags: ["Sessions"],
+		})
+		.input(SessionSignerQueueAppointmentInputSchema)
+		.output(SessionSignerQueueSnapshotSchema),
+
+	callNextSigner: oc
+		.route({
+			method: "POST",
+			path: "/sessions/signer-queue/call-next",
+			summary: "Complete current signer (if any) and admit the next queued signer",
+			tags: ["Sessions"],
+		})
+		.input(SessionSignerQueueCallNextInputSchema)
+		.output(SessionSignerQueueSnapshotSchema),
+
+	markSignerNoShow: oc
+		.route({
+			method: "POST",
+			path: "/sessions/signer-queue/no-show",
+			summary: "Mark a queued signer as no-show and promote the following signer",
+			tags: ["Sessions"],
+		})
+		.input(SessionSignerQueueMarkInputSchema)
+		.output(SessionSignerQueueSnapshotSchema),
+
+	skipSigner: oc
+		.route({
+			method: "POST",
+			path: "/sessions/signer-queue/skip",
+			summary: "Skip a queued signer and promote the following signer",
+			tags: ["Sessions"],
+		})
+		.input(SessionSignerQueueMarkInputSchema)
+		.output(SessionSignerQueueSnapshotSchema),
+
+	confirmSignerConnected: oc
+		.route({
+			method: "POST",
+			path: "/sessions/signer-queue/confirm-connected",
+			summary: "Mark the called signer as in notarization after LiveKit connect",
+			tags: ["Sessions"],
+		})
+		.input(SessionSignerQueueAppointmentInputSchema)
+		.output(SessionSignerQueueSnapshotSchema),
 
 	locationVerification: locationVerificationContract,
 	presence: sessionPresenceContract,
