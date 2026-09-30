@@ -55,17 +55,20 @@ export class AuthProfileController {
 
 	@Implement(v1.authProfile.ensureClientProfile)
 	async ensureClientProfile(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.authProfile.ensureClientProfile).handler(async () => {
-			const userId = session.user?.id
-			if (!userId) {
-				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		return implement(v1.authProfile.ensureClientProfile).handler(
+			async ({ context }: { context: unknown }) => {
+				const userId = session.user?.id
+				if (!userId) {
+					throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+				}
+				const scenario = getMockScenario(req)
+				applyCommonScenario(scenario, "Profile")
+				await applyDelay(scenario)
+				const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+				await this.service.ensureClientProfile(userId, qlegal?.platformId)
+				return { ok: true as const }
 			}
-			const scenario = getMockScenario(req)
-			applyCommonScenario(scenario, "Profile")
-			await applyDelay(scenario)
-			await this.service.ensureClientProfile(userId)
-			return { ok: true as const }
-		})
+		)
 	}
 
 	@Implement(v1.authProfile.bootstrapRole)
@@ -84,7 +87,13 @@ export class AuthProfileController {
 					message: "Session context does not match authenticated user",
 				})
 			}
-			return runOrpcHandler(() => this.service.bootstrapRole(userId, input))
+			return runOrpcHandler(() =>
+				this.service.bootstrapRole(
+					userId,
+					input as Parameters<AuthProfileService["bootstrapRole"]>[1],
+					qlegal?.platformId
+				)
+			)
 		})
 	}
 

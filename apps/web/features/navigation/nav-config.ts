@@ -41,6 +41,8 @@ export const clientNavItems: NavItem[] = [
 export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
+	{ label: "Upload", href: "/book-appointments" as Route },
+	{ label: "Notarized", href: "/signed" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Notarial Book (ENB)", shortLabel: "Notarial Book (ENB)", href: "/registry" as Route },
 	// ENB Access lives under admin (ENA) — ENP reviews pending requests from Registry.

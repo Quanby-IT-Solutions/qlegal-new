@@ -83,7 +83,10 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 		sessionSignerRoles: review.sessionSignerRoles,
 		fallbackScheduledAt: scheduledAt.toISOString(),
 	})
-	const shouldSplit = !areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
+	const shouldSplit =
+		(review.signerAdmissionMode ?? "shared_room") !== "queued_1to1" &&
+		!areSignerSchedulesShared(slots) &&
+		nonEnpSessionSignerSlots(slots).length > 0
 
 	const canStart = shouldSplit
 		? false

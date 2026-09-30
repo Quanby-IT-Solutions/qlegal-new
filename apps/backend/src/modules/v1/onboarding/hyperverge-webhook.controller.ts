@@ -26,7 +26,7 @@ export class HypervergeWebhookController {
 
 		this.webhook.assertValidSignature(req.headers as Record<string, unknown>, raw, json)
 
-		await this.webhook.handleVerifiedJsonPayload(json)
+		await this.webhook.handleVerifiedJsonPayload(json, { deferSideEffects: true })
 		res.status(204).send()
 	}
 }

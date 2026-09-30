@@ -245,13 +245,12 @@ function mockSelectChain(rows: unknown[]) {
 		then: (resolve: (value: unknown) => void, reject: (reason?: unknown) => void) =>
 			Promise.resolve(rows).then(resolve, reject),
 	}))
-	const chain: { where: jest.Mock; innerJoin: jest.Mock; leftJoin: jest.Mock; limit: jest.Mock } =
-		{
-			where,
-			innerJoin: jest.fn(),
-			leftJoin: jest.fn(),
-			limit,
-		}
+	const chain: { where: jest.Mock; innerJoin: jest.Mock; leftJoin: jest.Mock; limit: jest.Mock } = {
+		where,
+		innerJoin: jest.fn(),
+		leftJoin: jest.fn(),
+		limit,
+	}
 	chain.innerJoin.mockReturnValue(chain)
 	chain.leftJoin.mockReturnValue(chain)
 	const from = jest.fn().mockReturnValue(chain)
@@ -1211,7 +1210,7 @@ describe("AdminService DocOnChain tenant listing", () => {
 
 		expect(fetchSubOrganizationMembers).toHaveBeenCalledWith("dc-sub-uuid-1")
 		expect(result).toEqual([
-			{ id: "m1", email: "enp@firm.ph", role: "Member", qlegalMember: false },
+			{ id: "m1", email: "enp@firm.ph", name: "enp@firm.ph", role: "Member", qlegalMember: false },
 		])
 	})
 

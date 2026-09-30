@@ -1,5 +1,5 @@
 import { createEnv } from "@t3-oss/env-core"
-import { betterAuth } from "better-auth"
+import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createAuthMiddleware } from "better-auth/api"
 import { openAPI } from "better-auth/plugins"
@@ -12,6 +12,12 @@ import { accounts, sessions, users, verifications } from "@repo/db/schema"
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
 import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+import {
+	getCurrentAuthPlatformId,
+	resolvePlatformIdFromHeaders,
+	setCurrentAuthPlatformContext,
+} from "./platform-context.js"
+import { withTenantScopedAuthAdapter } from "./tenant-auth-adapter.js"
 
 /**
  * Type-safe environment variable validation for Auth package
@@ -88,6 +94,10 @@ function resolveGoogleOAuthCredentials(): { clientId: string; clientSecret: stri
 	return { clientId, clientSecret }
 }
 
+async function resolveCurrentAuthPlatformId(): Promise<string> {
+	return getCurrentAuthPlatformId()
+}
+
 export type AuthUserCreatedPayload = {
 	id: string
 	email: string
@@ -116,6 +126,21 @@ export type AuthLifecycleHandlers = {
 	 * email (Google SSO included) and creates a credential account on reset.
 	 */
 	onPasswordResetEmail?: (payload: AuthPasswordResetEmailPayload) => void | Promise<void>
+	/**
+	 * Fired after a successful email/password sign-up with the password the user typed
+	 * (in memory only — never persist or log it). Not fired for Google sign-ups.
+	 */
+	onEmailSignUp?: (payload: AuthEmailSignUpPayload) => void | Promise<void>
+}
+
+/** Request header the web client sets when a sign-up started from a partner link. */
+export const SIGNUP_SOURCE_HEADER = "x-qlegal-signup-source"
+
+export type AuthEmailSignUpPayload = {
+	user: AuthUserCreatedPayload
+	password: string
+	/** Unverified `SIGNUP_SOURCE_HEADER` value; the handler must validate it. */
+	signupSource: string | null
 }
 
 let authLifecycleHandlers: AuthLifecycleHandlers = {}
@@ -191,6 +216,12 @@ const AUTH_COOKIE_KEYS = [
 	"account_data",
 	"dont_remember",
 ] as const
+const platformIdAuthField = {
+	type: "string",
+	required: false,
+	input: false,
+	fieldName: "platformId",
+} as const
 const AUTH_COOKIE_PATHS = ["/", "/api", "/api/v1", "/api/v1/auth"] as const
 /** Better Auth splits large cookies into `.0`, `.1`, … (seen as `session-token.0`). */
 const AUTH_COOKIE_CHUNK_INDEXES = [0, 1, 2, 3, 4] as const
@@ -553,6 +584,84 @@ function authCookieCleanupPlugin() {
 	}
 }
 
+function emailSignUpHandoffPlugin() {
+	return {
+		id: "email-sign-up-handoff",
+		hooks: {
+			after: [
+				{
+					matcher(context: { path?: string }) {
+						return context.path === "/sign-up/email"
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const handler = authLifecycleHandlers.onEmailSignUp
+						const created = ctx.context.newSession?.user
+						const password = (ctx.body as { password?: unknown } | undefined)?.password
+						if (!handler || !created || typeof password !== "string") return
+						const signupSource =
+							ctx.headers?.get(SIGNUP_SOURCE_HEADER)?.trim().slice(0, 256) || null
+						// Background: sign-up must not wait on (or fail because of) the handler.
+						void Promise.resolve()
+							.then(() =>
+								handler({
+									user: {
+										id: created.id,
+										email: created.email,
+										name: created.name?.trim() || "",
+									},
+									password,
+									signupSource,
+								})
+							)
+							.catch(() => undefined)
+					}),
+				},
+			],
+		},
+	}
+}
+
+function platformContextPlugin() {
+	return {
+		id: "platform-context",
+		hooks: {
+			before: [
+				{
+					matcher() {
+						return true
+					},
+					handler: createAuthMiddleware(async ctx => {
+						setCurrentAuthPlatformContext(ctx.headers)
+					}),
+				},
+			],
+		},
+	}
+}
+
+function tenantAuthSchemaPlugin() {
+	return {
+		id: "tenant-auth-schema",
+		schema: {
+			user: {
+				fields: {
+					platformId: platformIdAuthField,
+				},
+			},
+			session: {
+				fields: {
+					platformId: platformIdAuthField,
+				},
+			},
+			account: {
+				fields: {
+					platformId: platformIdAuthField,
+				},
+			},
+		},
+	}
+}
+
 function resolveBetterAuthBaseURL(): string | undefined {
 	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
 	// Nest often runs without NODE_ENV in .env; treat unset as non-production so OAuth
@@ -575,6 +684,16 @@ function resolveBetterAuthBaseURL(): string | undefined {
  */
 export function createAuth(): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
+	const authAdapter = drizzleAdapter(db, {
+		provider: "pg",
+		schema: {
+			users,
+			sessions,
+			accounts,
+			verifications,
+		},
+		usePlural: true,
+	})
 
 	const googleOAuthCredentials = resolveGoogleOAuthCredentials()
 	assertProductionOAuthConfig({
@@ -589,35 +708,31 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 	})
 
 	return betterAuth({
-		database: drizzleAdapter(db, {
-			provider: "pg",
-			schema: {
-				users,
-				sessions,
-				accounts,
-				verifications,
-			},
-			usePlural: true,
-		}),
+		database: (options: BetterAuthOptions) =>
+			withTenantScopedAuthAdapter(authAdapter(options), resolveCurrentAuthPlatformId),
 		...(baseURL ? { baseURL } : {}),
 		basePath: AUTH_BASE_PATH,
 		secret: authEnv.BETTER_AUTH_SECRET,
 		databaseHooks: {
 			user: {
 				create: {
-					before: async user => ({
+					before: async (user, context) => ({
 						data: {
 							...user,
+							platformId: resolvePlatformIdFromHeaders(context?.request?.headers),
 							emailVerified: true,
 							// MFA on by default; users can turn it off in Settings → Security.
 							emailMfaEnabled: true,
 						},
 					}),
 					after: async user => {
+						const createdPlatformId =
+							(user as { platformId?: string | null }).platformId ?? resolvePlatformIdFromHeaders()
 						// Enforce MFA on at create time even if a database's column default is still false.
 						await db
 							.update(users)
 							.set({
+								platformId: createdPlatformId,
 								emailVerified: true,
 								emailMfaEnabled: true,
 								updatedAt: new Date(),
@@ -650,8 +765,24 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 					},
 				},
 			},
+			account: {
+				create: {
+					before: async (account, context) => ({
+						data: {
+							...account,
+							platformId: resolvePlatformIdFromHeaders(context?.request?.headers),
+						},
+					}),
+				},
+			},
 			session: {
 				create: {
+					before: async (session, context) => ({
+						data: {
+							...session,
+							platformId: resolvePlatformIdFromHeaders(context?.request?.headers),
+						},
+					}),
 					after: async (session, context) => {
 						// Only sign-in / sign-up / OAuth callback sessions.
 						if (!isMfaRequiredAuthPath(context?.path)) return
@@ -731,10 +862,23 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			},
 		},
 		session: {
+			additionalFields: {
+				platformId: platformIdAuthField,
+			},
 			/** Total session lifetime; extended on use after `updateAge`. */
 			expiresIn: 60 * 60 * 24 * 7,
 			/** Sliding refresh cadence (Better Auth session refresh — not a JWT refresh token). */
 			updateAge: 60 * 60 * 24,
+		},
+		user: {
+			additionalFields: {
+				platformId: platformIdAuthField,
+			},
+		},
+		account: {
+			additionalFields: {
+				platformId: platformIdAuthField,
+			},
 		},
 		advanced: {
 			useSecureCookies,
@@ -761,7 +905,10 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			}),
 		},
 		plugins: [
+			tenantAuthSchemaPlugin(),
+			platformContextPlugin(),
 			authCookieCleanupPlugin(),
+			emailSignUpHandoffPlugin(),
 			openAPI({
 				path: "/reference",
 			}),

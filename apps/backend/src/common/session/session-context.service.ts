@@ -3,7 +3,7 @@ import { fromNodeHeaders } from "better-auth/node"
 import { and, eq, isNull } from "drizzle-orm"
 import type { Request } from "express"
 
-import { getAuth } from "@repo/auth"
+import { getAuth, resolvePlatformIdFromHeaders } from "@repo/auth"
 import {
 	clientProfiles,
 	enpProfiles,
@@ -42,6 +42,7 @@ export class SessionContextService {
 	}
 
 	private async build(req: Request): Promise<QlegalSessionContext | null> {
+		const requestPlatformId = resolvePlatformIdFromHeaders(req.headers)
 		let session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null = null
 		try {
 			session = await getAuth().api.getSession({
@@ -67,6 +68,7 @@ export class SessionContextService {
 		let userRow:
 			| {
 					deletedAt: (typeof users.deletedAt)["_"]["data"] | null
+					platformId: string | null
 					platformRole: (typeof users.platformRole)["_"]["data"]
 					complianceAuditAccess: (typeof users.complianceAuditAccess)["_"]["data"]
 			  }
@@ -74,6 +76,7 @@ export class SessionContextService {
 		try {
 			;[userRow] = await db
 				.select({
+					platformId: users.platformId,
 					deletedAt: users.deletedAt,
 					platformRole: users.platformRole,
 					complianceAuditAccess: users.complianceAuditAccess,
@@ -90,6 +93,9 @@ export class SessionContextService {
 		}
 
 		if (!userRow || (userRow.deletedAt !== null && userRow.deletedAt !== undefined)) {
+			return null
+		}
+		if (userRow.platformId !== requestPlatformId) {
 			return null
 		}
 
@@ -119,6 +125,7 @@ export class SessionContextService {
 			})
 			// Keep auth-bound session id available for MFA and other per-login flows.
 			return {
+				platformId: requestPlatformId,
 				userId,
 				sessionId,
 				role: "none",
@@ -149,6 +156,7 @@ export class SessionContextService {
 		if (enpRow?.subOrgId) scopedSubOrgIds.add(enpRow.subOrgId)
 
 		return {
+			platformId: requestPlatformId,
 			userId,
 			sessionId,
 			role,

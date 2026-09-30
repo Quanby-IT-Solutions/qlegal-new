@@ -102,6 +102,28 @@ describe("AppointmentsController source contract", () => {
 		)
 	})
 
+	it("scopes appointment reads by active platform", () => {
+		const helpers = serviceSource.slice(
+			serviceSource.indexOf("private appointmentPlatformScope("),
+			serviceSource.indexOf("private excludeDocumentReviewStagingAppointments(")
+		)
+		expect(helpers).toContain("eq(users.platformId, platformId)")
+		expect(helpers).toContain("eq(subOrgs.platformId, platformId)")
+
+		const scopeFn = serviceSource.slice(
+			serviceSource.indexOf("private appointmentsScopeWhere("),
+			serviceSource.indexOf("private appointmentWorkspaceScope(")
+		)
+		expect(scopeFn).toContain("const platformScope = this.appointmentPlatformScope(ctx)")
+		expect(scopeFn).toContain("and(roleScope, platformScope")
+
+		const accessFn = serviceSource.slice(
+			serviceSource.indexOf("private async assertAppointmentParticipantAccess("),
+			serviceSource.indexOf("private async assertAppointmentPlatformAccess(")
+		)
+		expect(accessFn).toContain("await this.assertAppointmentPlatformAccess(ctx, row)")
+	})
+
 	it("scopes pending principal IEN quicksign by appointment workspace", () => {
 		const method = serviceSource.slice(
 			serviceSource.indexOf("async listPendingPrincipalIenQuicksign("),

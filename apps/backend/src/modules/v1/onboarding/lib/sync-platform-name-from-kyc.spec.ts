@@ -19,6 +19,7 @@ jest.mock("@/config/env.config", () => ({
 
 jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
 	HypervergeTransactionNotFoundError: class HypervergeTransactionNotFoundError extends Error {},
+	HypervergeRateLimitError: class HypervergeRateLimitError extends Error {},
 }))
 
 jest.mock("@/common/database/database.client", () => ({

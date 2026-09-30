@@ -104,6 +104,17 @@ describe("isIenQuicksignWitnessOnAppointment", () => {
 		expect(db.select).not.toHaveBeenCalled()
 	})
 
+	it("checks witness rows on hybrid appointments created from uploads", async () => {
+		mockSelectChain([{ id: "msr-1" }])
+
+		await expect(
+			isIenQuicksignWitnessOnAppointment(
+				{ id: "apt-1", kind: "standard", sessionMode: "hybrid" },
+				"witness-1"
+			)
+		).resolves.toBe(true)
+	})
+
 	it("returns true when the loaded appointment has an assigned witness row", async () => {
 		mockSelectChain([{ id: "msr-1" }])
 

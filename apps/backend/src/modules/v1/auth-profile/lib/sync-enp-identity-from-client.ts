@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm"
 import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
 
 import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
 
@@ -17,19 +16,16 @@ type IdentitySource = {
 	governmentIdExpiryNoticeDismissals: string[]
 	governmentIdExpiryNoticeSnoozeUntil: Date | null
 	latestHypervergeTxnId: string | null
+	hypervergeDedupeEnrolledAt?: Date | null
+	hypervergeDedupeUid?: string | null
 }
 
-/** True when client (or any) HyperVerge identity is verified and still inside the validity window. */
+/** True when client (or any) HyperVerge identity is verified and not blocked by an expired government ID. */
 export function isIdentityVerificationStillEffective(
 	profile: IdentitySource,
 	now = new Date()
 ): boolean {
 	if (profile.identityStatus !== "verified" || !profile.identityVerifiedAt) {
-		return false
-	}
-
-	const validityMs = env.KYC_VERIFICATION_VALIDITY_DAYS * 24 * 60 * 60 * 1000
-	if (now.getTime() - profile.identityVerifiedAt.getTime() >= validityMs) {
 		return false
 	}
 
@@ -48,10 +44,13 @@ export type EnpIdentitySeedFromClient = {
 	identityStatus: "verified"
 	identityVerifiedAt: Date
 	identityLastExpiredAt: null
+	identityReverifyReason: null
 	governmentIdValidUntil: Date | null
 	governmentIdType: string | null
 	governmentIdExpiryKind: "dated" | "none" | "unknown"
 	latestHypervergeTxnId: string | null
+	hypervergeDedupeEnrolledAt: Date | null
+	hypervergeDedupeUid: string | null
 }
 
 /** Fields to seed a new ENP profile from a still-valid client KYC (or null if none). */
@@ -66,10 +65,13 @@ export function enpIdentitySeedFromClient(
 		identityStatus: "verified",
 		identityVerifiedAt: client.identityVerifiedAt,
 		identityLastExpiredAt: null,
+		identityReverifyReason: null,
 		governmentIdValidUntil: client.governmentIdValidUntil,
 		governmentIdType: client.governmentIdType,
 		governmentIdExpiryKind: client.governmentIdExpiryKind,
 		latestHypervergeTxnId: client.latestHypervergeTxnId,
+		hypervergeDedupeEnrolledAt: client.hypervergeDedupeEnrolledAt ?? null,
+		hypervergeDedupeUid: client.hypervergeDedupeUid ?? null,
 	}
 }
 

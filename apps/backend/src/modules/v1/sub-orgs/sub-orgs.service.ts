@@ -12,6 +12,8 @@ type SubOrgDto = V1Outputs["subOrg"]["list"][number]
 type SubOrgMemberDto = V1Outputs["subOrg"]["members"][number]
 type CreateSubOrgInput = V1Inputs["subOrg"]["create"]
 
+const DEFAULT_PLATFORM_ID = "qlegal"
+
 function slugify(name: string, id: string): string {
 	const base = name
 		.toLowerCase()
@@ -24,37 +26,55 @@ function slugify(name: string, id: string): string {
 
 @Injectable()
 export class SubOrgsService {
-	async findAllForUser(allowedSubOrgIds: string[]): Promise<SubOrgDto[]> {
+	async findAllForUser(
+		allowedSubOrgIds: string[],
+		platformId = DEFAULT_PLATFORM_ID
+	): Promise<SubOrgDto[]> {
 		if (allowedSubOrgIds.length === 0) return []
 
 		const rows = await db
 			.select()
 			.from(subOrgs)
-			.where(and(inArray(subOrgs.id, allowedSubOrgIds), isNull(subOrgs.deletedAt)))
+			.where(
+				and(
+					inArray(subOrgs.id, allowedSubOrgIds),
+					eq(subOrgs.platformId, platformId),
+					isNull(subOrgs.deletedAt)
+				)
+			)
 			.orderBy(asc(subOrgs.name))
 
 		const withCounts = await Promise.all(rows.map(row => this.toSubOrgDto(row)))
 		return withCounts
 	}
 
-	async findOneForUser(id: string, allowedSubOrgIds: string[]): Promise<SubOrgDto> {
+	async findOneForUser(
+		id: string,
+		allowedSubOrgIds: string[],
+		platformId = DEFAULT_PLATFORM_ID
+	): Promise<SubOrgDto> {
 		if (!allowedSubOrgIds.includes(id)) {
 			throw new ForbiddenException("You do not have access to this sub-organization")
 		}
 		const [row] = await db
 			.select()
 			.from(subOrgs)
-			.where(and(eq(subOrgs.id, id), isNull(subOrgs.deletedAt)))
+			.where(and(eq(subOrgs.id, id), eq(subOrgs.platformId, platformId), isNull(subOrgs.deletedAt)))
 			.limit(1)
 		if (!row) throw new NotFoundException(`Sub-org ${id} not found`)
 		return this.toSubOrgDto(row)
 	}
 
-	async create(ownerUserId: string, input: CreateSubOrgInput): Promise<SubOrgDto> {
+	async create(
+		ownerUserId: string,
+		input: CreateSubOrgInput,
+		platformId = DEFAULT_PLATFORM_ID
+	): Promise<SubOrgDto> {
 		const now = new Date()
 		const [inserted] = await db
 			.insert(subOrgs)
 			.values({
+				platformId,
 				ownerId: ownerUserId,
 				name: input.name,
 				kind: "personal",
@@ -68,7 +88,8 @@ export class SubOrgsService {
 
 	async getMembersForUser(
 		subOrgId: string,
-		allowedSubOrgIds: string[]
+		allowedSubOrgIds: string[],
+		platformId = DEFAULT_PLATFORM_ID
 	): Promise<SubOrgMemberDto[]> {
 		if (!allowedSubOrgIds.includes(subOrgId)) {
 			throw new ForbiddenException("You do not have access to this sub-organization")
@@ -76,7 +97,9 @@ export class SubOrgsService {
 		const [org] = await db
 			.select()
 			.from(subOrgs)
-			.where(and(eq(subOrgs.id, subOrgId), isNull(subOrgs.deletedAt)))
+			.where(
+				and(eq(subOrgs.id, subOrgId), eq(subOrgs.platformId, platformId), isNull(subOrgs.deletedAt))
+			)
 			.limit(1)
 		if (!org) throw new NotFoundException(`Sub-org ${subOrgId} not found`)
 
@@ -89,7 +112,14 @@ export class SubOrgsService {
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(enpProfiles.userId, users.id))
-			.where(and(eq(enpProfiles.subOrgId, subOrgId), isNull(users.deletedAt)))
+			.where(
+				and(
+					eq(enpProfiles.subOrgId, subOrgId),
+					eq(enpProfiles.platformId, platformId),
+					eq(users.platformId, platformId),
+					isNull(users.deletedAt)
+				)
+			)
 
 		const clientRows = await db
 			.select({
@@ -100,7 +130,14 @@ export class SubOrgsService {
 			})
 			.from(clientProfiles)
 			.innerJoin(users, eq(clientProfiles.userId, users.id))
-			.where(and(eq(clientProfiles.firmSubOrgId, subOrgId), isNull(users.deletedAt)))
+			.where(
+				and(
+					eq(clientProfiles.firmSubOrgId, subOrgId),
+					eq(clientProfiles.platformId, platformId),
+					eq(users.platformId, platformId),
+					isNull(users.deletedAt)
+				)
+			)
 
 		const byUser = new Map<
 			string,
@@ -124,7 +161,7 @@ export class SubOrgsService {
 			const [owner] = await db
 				.select({ userName: users.name, userEmail: users.email, createdAt: users.createdAt })
 				.from(users)
-				.where(eq(users.id, org.ownerId))
+				.where(and(eq(users.id, org.ownerId), eq(users.platformId, platformId)))
 				.limit(1)
 			if (owner) {
 				byUser.set(org.ownerId, {
@@ -149,31 +186,40 @@ export class SubOrgsService {
 	}
 
 	private async memberCount(row: typeof subOrgs.$inferSelect): Promise<number> {
+		const platformId = row.platformId ?? DEFAULT_PLATFORM_ID
 		const enpIds = await db
 			.select({ userId: enpProfiles.userId })
 			.from(enpProfiles)
-			.where(eq(enpProfiles.subOrgId, row.id))
+			.where(and(eq(enpProfiles.subOrgId, row.id), eq(enpProfiles.platformId, platformId)))
 		const clientIds = await db
 			.select({ userId: clientProfiles.userId })
 			.from(clientProfiles)
-			.where(eq(clientProfiles.firmSubOrgId, row.id))
+			.where(
+				and(eq(clientProfiles.firmSubOrgId, row.id), eq(clientProfiles.platformId, platformId))
+			)
 		const ids = new Set([...enpIds.map(r => r.userId), ...clientIds.map(r => r.userId)])
 		ids.add(row.ownerId)
 		return ids.size
 	}
 
-	private async ownerDisplayName(ownerId: string): Promise<string> {
+	private async ownerDisplayName(
+		ownerId: string,
+		platformId = DEFAULT_PLATFORM_ID
+	): Promise<string> {
 		const [owner] = await db
 			.select({ name: users.name })
 			.from(users)
-			.where(eq(users.id, ownerId))
+			.where(and(eq(users.id, ownerId), eq(users.platformId, platformId)))
 			.limit(1)
 		return owner?.name ?? "Unknown"
 	}
 
 	private async toSubOrgDto(row: typeof subOrgs.$inferSelect): Promise<SubOrgDto> {
 		const count = await this.memberCount(row)
-		const ownerName = await this.ownerDisplayName(row.ownerId)
+		const ownerName = await this.ownerDisplayName(
+			row.ownerId,
+			row.platformId ?? DEFAULT_PLATFORM_ID
+		)
 		return {
 			id: row.id,
 			name: row.name,

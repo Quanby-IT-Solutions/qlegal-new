@@ -1,6 +1,6 @@
 import type { Request } from "express"
 
-import { getAuth } from "@repo/auth"
+import { getAuth, resolvePlatformIdFromHeaders } from "@repo/auth"
 
 import { db } from "../database/database.client"
 import { resolveUserWorkspace } from "./resolve-user-workspace"
@@ -8,7 +8,8 @@ import { SessionContextService } from "./session-context.service"
 
 jest.mock("@repo/auth", () => ({
 	getAuth: jest.fn(),
-}))
+	resolvePlatformIdFromHeaders: jest.fn(() => "qlegal"),
+}), { virtual: true })
 
 jest.mock("better-auth/node", () => ({
 	fromNodeHeaders: jest.fn(),
@@ -17,6 +18,7 @@ jest.mock("better-auth/node", () => ({
 jest.mock("@repo/db/schema", () => ({
 	users: {
 		id: "id",
+		platformId: "platformId",
 		deletedAt: "deletedAt",
 		platformRole: "platformRole",
 		complianceAuditAccess: "complianceAuditAccess",
@@ -37,6 +39,7 @@ jest.mock("./resolve-user-workspace", () => ({
 
 const mockDb = db as unknown as { select: jest.Mock }
 const mockGetAuth = getAuth as jest.Mock
+const mockResolvePlatformIdFromHeaders = resolvePlatformIdFromHeaders as jest.Mock
 const mockResolveUserWorkspace = resolveUserWorkspace as jest.Mock
 
 function selectWithLimit(rows: unknown[]) {
@@ -56,6 +59,7 @@ function selectWithWhere(rows: unknown[]) {
 describe("SessionContextService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockResolvePlatformIdFromHeaders.mockReturnValue("qlegal")
 		mockResolveUserWorkspace.mockResolvedValue({
 			activeContext: "personal",
 			activeSubOrgId: "client-personal-1",
@@ -67,6 +71,7 @@ describe("SessionContextService", () => {
 
 	it("includes secretary sub-org memberships in the resolved session context", async () => {
 		const userRow = {
+			platformId: "qlegal",
 			deletedAt: null,
 			platformRole: "secretary",
 			complianceAuditAccess: false,
@@ -89,6 +94,7 @@ describe("SessionContextService", () => {
 		const context = await new SessionContextService().resolveForRequest({ headers: {} } as Request)
 
 		expect(context).toMatchObject({
+			platformId: "qlegal",
 			userId: "secretary-user-1",
 			role: "secretary",
 			subOrgIds: expect.arrayContaining(["firm-sub-org-1", "firm-sub-org-2", "client-personal-1"]),
@@ -97,6 +103,7 @@ describe("SessionContextService", () => {
 
 	it("does not include secretary memberships in a non-secretary session context", async () => {
 		const userRow = {
+			platformId: "qlegal",
 			deletedAt: null,
 			platformRole: "none",
 			complianceAuditAccess: false,
@@ -125,6 +132,7 @@ describe("SessionContextService", () => {
 
 	it("always includes ENP practice subOrgId for QuickSign file tenancy", async () => {
 		const userRow = {
+			platformId: "qlegal",
 			deletedAt: null,
 			platformRole: "none",
 			complianceAuditAccess: false,
@@ -156,5 +164,33 @@ describe("SessionContextService", () => {
 		expect(context?.subOrgIds).toEqual(
 			expect.arrayContaining(["client-personal-1", "enp-practice-1"])
 		)
+	})
+
+	it("rejects a session whose user belongs to a different request platform", async () => {
+		mockResolvePlatformIdFromHeaders.mockReturnValue("notarioph")
+		mockGetAuth.mockReturnValue({
+			api: {
+				getSession: jest
+					.fn()
+					.mockResolvedValue({ user: { id: "qlegal-user-1" }, session: { id: "session-1" } }),
+			},
+		})
+		mockDb.select.mockReturnValueOnce(
+			selectWithLimit([
+				{
+					platformId: "qlegal",
+					deletedAt: null,
+					platformRole: "none",
+					complianceAuditAccess: false,
+				},
+			])
+		)
+
+		const context = await new SessionContextService().resolveForRequest({
+			headers: { host: "app.notario.ph" },
+		} as Request)
+
+		expect(context).toBeNull()
+		expect(mockResolveUserWorkspace).not.toHaveBeenCalled()
 	})
 })

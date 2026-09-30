@@ -72,6 +72,9 @@ import {
 	normalizeQlearnCertificateNumber,
 	resolveQlearnStudentCertificateViewUrl,
 } from "@/features/integration/lib/lms-certificate-download"
+import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
+import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
+import { identityReverificationBadgeLabel } from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	invalidateAuthProfileQuery,
 	useLmsTrainingCertificateQuery,
@@ -725,20 +728,30 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 					>
 						<div className="flex h-full min-h-0 flex-col gap-4">
 							<div className="flex flex-wrap items-center gap-2">
-								<Badge variant={identityStatusTone(profile.identityStatus)}>
-									{identityStatusLabel(profile.identityStatus)}
-								</Badge>
-								{profile.identityStatus === "verified" ? (
-									<Badge variant="outline">
-										{profile.identityVerificationValidityDays}-day reverification window
+								{isIdentityBlockedAsDuplicate(profile) ? (
+									<Badge variant="destructive">Blocked</Badge>
+								) : (
+									<Badge variant={identityStatusTone(profile.identityStatus)}>
+										{identityStatusLabel(profile.identityStatus)}
 									</Badge>
+								)}
+								{profile.identityStatus === "verified" &&
+								identityReverificationBadgeLabel(profile) ? (
+									<Badge variant="outline">{identityReverificationBadgeLabel(profile)}</Badge>
 								) : null}
 							</div>
-							<p className="text-muted-foreground text-sm leading-relaxed">
-								{profile.identityStatus === "verified"
-									? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on qLegal."
-									: "Complete liveness check and upload a valid government ID to unlock notarization and registry features."}
-							</p>
+							{isIdentityBlockedAsDuplicate(profile) ? (
+								<IdentityDuplicateBlockedNotice
+									reference={profile.identityBlockedReference}
+									showSupportLink={false}
+								/>
+							) : (
+								<p className="text-muted-foreground text-sm leading-relaxed">
+									{profile.identityStatus === "verified"
+										? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on QLegal."
+										: "Complete liveness check and upload a valid government ID to unlock notarization and registry features."}
+								</p>
+							)}
 							<ul className="divide-border/70 mt-auto divide-y rounded-lg border">
 								{identitySteps(profile).map(step => (
 									<li

@@ -8,6 +8,7 @@ import {
 	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
+import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
@@ -216,6 +217,8 @@ export const DocumentReviewRequestSchema = z.object({
 	 * Finishing or releasing one frees a slot to approve another open upload.
 	 */
 	viewerBusyWithExclusiveUpload: z.boolean().optional().default(false),
+	/** Enterprise/firm may set `queued_1to1`; default is shared LiveKit room. */
+	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -271,6 +274,8 @@ export const CreateDocumentReviewRequestSchema = z
 		 * Stored as `quoteDurationMinutes` (+ computed `quoteFeePhp`) on create.
 		 */
 		durationMinutes: z.number().int().positive().optional(),
+		/** Enterprise intake may set queued 1:1; ignored/rejected for non-firm ENPs. */
+		signerAdmissionMode: SignerAdmissionModeEnum.optional(),
 	})
 	.superRefine((value, ctx) => {
 		const purpose = value.appointmentPurpose ?? "notarization"
@@ -350,6 +355,11 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	notes: z.string().max(2000).optional(),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
+	/**
+	 * Firm REN: shared room vs queued 1:1. Secretary / ENP may set this when sending the quote.
+	 * Omitted keeps the review's existing mode.
+	 */
+	signerAdmissionMode: SignerAdmissionModeEnum.optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
 	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.

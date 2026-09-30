@@ -104,7 +104,15 @@ describe("directory search filters", () => {
 		expect(query.inlined).toContain("enp_profiles.directory_base_fee_php <= 750")
 		expect(query.inlined).toContain(legacySpecializationFilter(input.notarizationType!))
 		expect(query.inlined).toContain(legacySessionModeFilter(input.sessionMode!))
-		expect(query.inlined).toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
+		expect(query.inlined).not.toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
+	})
+
+	it("adds the lawyer-only filter only for the Find a Lawyer listing", () => {
+		const lawyers = render(buildDirectorySearchWhereClause({ listing: "lawyers" }))
+		expect(lawyers.inlined).toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
+
+		const notaries = render(buildDirectorySearchWhereClause({ listing: "notaries" }))
+		expect(notaries.inlined).not.toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
 	})
 })
 

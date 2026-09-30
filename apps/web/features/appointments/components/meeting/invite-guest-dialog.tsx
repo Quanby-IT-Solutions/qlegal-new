@@ -42,6 +42,7 @@ export function InviteGuestForm({
 	const inviteMut = useInviteSessionGuestMutation()
 	const [recipientEmail, setRecipientEmail] = React.useState("")
 	const [lastJoinUrl, setLastJoinUrl] = React.useState<string | null>(null)
+	const [lastInviteKind, setLastInviteKind] = React.useState<"meeting" | "signing">("meeting")
 	const [intendedRole, setIntendedRole] = React.useState<GuestInviteRole>(defaultRole)
 	const [appearanceMode, setAppearanceMode] = React.useState<GuestAppearanceMode>("remote")
 	const isHybrid = sessionMode === "hybrid"
@@ -63,8 +64,11 @@ export function InviteGuestForm({
 				intendedRole,
 				...(isHybrid ? { appearanceMode } : {}),
 				sendEmail,
-			})) as { joinMeetingUrl: string }
+			})) as { joinMeetingUrl: string; inviteKind?: "meeting" | "signing" }
 			setLastJoinUrl(result.joinMeetingUrl)
+			setLastInviteKind(
+				result.inviteKind ?? (appearanceMode === "in_person" ? "signing" : "meeting")
+			)
 			onInvited?.(intendedRole)
 			if (sendEmail) {
 				toast.success(
@@ -72,7 +76,11 @@ export function InviteGuestForm({
 				)
 			} else {
 				await navigator.clipboard.writeText(result.joinMeetingUrl)
-				toast.success("Invite link copied to clipboard")
+				toast.success(
+					result.inviteKind === "signing"
+						? "Signing link copied to clipboard"
+						: "Invite link copied to clipboard"
+				)
 			}
 		} catch (e) {
 			toast.error(
@@ -153,18 +161,20 @@ export function InviteGuestForm({
 						}
 						disabled={busy}
 					>
-						<option value="remote">Remote video</option>
-						<option value="in_person">In person</option>
+						<option value="remote">REN — remote video (meeting link)</option>
+						<option value="in_person">IEN — in person (signing link)</option>
 					</select>
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Hybrid session: this person either sits with the notary or joins on video.
+						IEN: document signing link only (no video). REN: join the LiveKit meeting.
 					</p>
 				</div>
 			) : null}
 
 			{lastJoinUrl ? (
 				<div className="space-y-2">
-					<Label>Latest invite link</Label>
+					<Label>
+						{lastInviteKind === "signing" ? "Latest signing link" : "Latest invite link"}
+					</Label>
 					<div className="flex gap-2">
 						<Input readOnly value={lastJoinUrl} className="text-xs" />
 						<Button type="button" size="icon" variant="outline" onClick={() => void copyLastLink()}>
@@ -193,7 +203,11 @@ export function InviteGuestForm({
 					onClick={() => void runInvite(false)}
 				>
 					<HugeiconsIcon icon={Copy01Icon} className="size-4" />
-					{busy ? "Creating link…" : "Copy invite link only"}
+					{busy
+						? "Creating link…"
+						: isHybrid && appearanceMode === "in_person"
+							? "Copy signing link only"
+							: "Copy invite link only"}
 				</Button>
 			</div>
 		</div>
@@ -221,7 +235,7 @@ export function InviteGuestDialog({
 }) {
 	const hybridHint =
 		sessionMode === "hybrid"
-			? " For hybrid, also choose whether they appear in person or on video."
+			? " For hybrid, assign IEN (signing link) or REN (meeting link) for this invitee."
 			: ""
 	const resolvedDescription = description ?? (
 		<>

@@ -64,6 +64,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
 import { EventsService } from "@/modules/v1/events/events.service"
+import { enpInSecretaryOrg, enpInSubOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import { parseSecretaryStatusFilter } from "@/modules/v1/secretary/lib/secretary-status-filter"
 
 type SecretaryDb = typeof db
@@ -149,7 +150,7 @@ export class SecretaryService {
 				assignedAt: secretarySubOrgMemberships.createdAt,
 			})
 			.from(secretarySubOrgMemberships)
-			.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+			.innerJoin(enpProfiles, enpInSecretaryOrg())
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.where(
 				and(
@@ -728,11 +729,12 @@ export class SecretaryService {
 	): Promise<SecretaryReassignmentCandidate[]> {
 		const appointment = await this.loadSecretaryCancelledAppointment(secretaryUserId, appointmentId)
 		const [originalProfile] = await this.database
-			.select({ subOrgId: enpProfiles.subOrgId })
+			.select({ subOrgId: enpProfiles.subOrgId, firmSubOrgId: enpProfiles.firmSubOrgId })
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, appointment.enpUserId))
 			.limit(1)
-		if (!originalProfile?.subOrgId) return []
+		const poolSubOrgId = originalProfile?.firmSubOrgId ?? originalProfile?.subOrgId
+		if (!poolSubOrgId) return []
 
 		const rows = await this.database
 			.select({
@@ -745,7 +747,7 @@ export class SecretaryService {
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.where(
 				and(
-					eq(enpProfiles.subOrgId, originalProfile.subOrgId),
+					enpInSubOrg(poolSubOrgId),
 					ne(enpProfiles.userId, appointment.enpUserId),
 					isNull(users.deletedAt)
 				)

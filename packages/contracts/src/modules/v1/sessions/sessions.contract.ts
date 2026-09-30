@@ -4,12 +4,21 @@ import { z } from "zod"
 import { locationVerificationContract } from "./location-verification.contract.js"
 import { sessionPresenceContract } from "./session-presence.contract.js"
 import {
+	SessionSignerQueueAppointmentInputSchema,
+	SessionSignerQueueCallNextInputSchema,
+	SessionSignerQueueMarkInputSchema,
+	SessionSignerQueueSnapshotSchema,
+} from "./session-signer-queue.schema.js"
+import {
+	ChooseMyHybridAppearanceInputSchema,
 	CompleteDailyLivenessInputSchema,
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
 	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
 	GenerateDocoChainSignLinkInputSchema,
+	HybridSignerSetupInputSchema,
+	HybridSignerSetupSchema,
 	InitiateMeetingSigningInputSchema,
 	InitiateMeetingSigningResultSchema,
 	InviteSessionGuestInputSchema,
@@ -36,7 +45,9 @@ import {
 	MeetingEnpKycIdSchema,
 	MeetingIdSchema,
 	MeetingSignerParticipantSchema,
+	MyHybridSignerChoiceSchema,
 	NotarialSessionSchema,
+	SaveHybridSignerSetupInputSchema,
 	SendSessionChatInputSchema,
 	SessionChatMessageSchema,
 	SessionIdSchema,
@@ -196,6 +207,46 @@ export const sessionsContract = {
 		})
 		.input(InviteSessionGuestInputSchema)
 		.output(InviteSessionGuestOutputSchema),
+
+	getHybridSignerSetup: oc
+		.route({
+			method: "GET",
+			path: "/sessions/hybrid-signer-setup/{appointmentId}",
+			summary: "Quoted signer seats with IEN/REN choices for a paid hybrid appointment",
+			tags: ["Sessions"],
+		})
+		.input(HybridSignerSetupInputSchema)
+		.output(HybridSignerSetupSchema),
+
+	saveHybridSignerSetup: oc
+		.route({
+			method: "POST",
+			path: "/sessions/hybrid-signer-setup",
+			summary: "Client (or ENP override) sets IEN/REN per signer; emails signing or meeting links",
+			tags: ["Sessions"],
+		})
+		.input(SaveHybridSignerSetupInputSchema)
+		.output(HybridSignerSetupSchema),
+
+	getMyHybridSignerChoice: oc
+		.route({
+			method: "GET",
+			path: "/sessions/hybrid-signer-choice/{appointmentId}",
+			summary: "Invited hybrid signer: current IEN/REN choice and link",
+			tags: ["Sessions"],
+		})
+		.input(HybridSignerSetupInputSchema)
+		.output(MyHybridSignerChoiceSchema),
+
+	chooseMyHybridAppearance: oc
+		.route({
+			method: "POST",
+			path: "/sessions/hybrid-signer-choice",
+			summary: "Invited hybrid signer picks IEN or REN; emails the matching link",
+			tags: ["Sessions"],
+		})
+		.input(ChooseMyHybridAppearanceInputSchema)
+		.output(MyHybridSignerChoiceSchema),
 
 	listSessionChat: oc
 		.route({
@@ -420,6 +471,66 @@ export const sessionsContract = {
 		})
 		.input(SignMeetingEnbEntryInputSchema)
 		.output(SignMeetingEnbEntryResultSchema),
+
+	getSignerQueue: oc
+		.route({
+			method: "GET",
+			path: "/sessions/signer-queue/{appointmentId}",
+			summary: "Get enterprise queued 1:1 signer admission snapshot",
+			tags: ["Sessions"],
+		})
+		.input(SessionSignerQueueAppointmentInputSchema)
+		.output(SessionSignerQueueSnapshotSchema),
+
+	joinSignerWaiting: oc
+		.route({
+			method: "POST",
+			path: "/sessions/signer-queue/join-waiting",
+			summary: "Mark the current signer present on the enterprise waiting page",
+			tags: ["Sessions"],
+		})
+		.input(SessionSignerQueueAppointmentInputSchema)
+		.output(SessionSignerQueueSnapshotSchema),
+
+	callNextSigner: oc
+		.route({
+			method: "POST",
+			path: "/sessions/signer-queue/call-next",
+			summary: "Complete current signer (if any) and admit the next queued signer",
+			tags: ["Sessions"],
+		})
+		.input(SessionSignerQueueCallNextInputSchema)
+		.output(SessionSignerQueueSnapshotSchema),
+
+	markSignerNoShow: oc
+		.route({
+			method: "POST",
+			path: "/sessions/signer-queue/no-show",
+			summary: "Mark a queued signer as no-show and promote the following signer",
+			tags: ["Sessions"],
+		})
+		.input(SessionSignerQueueMarkInputSchema)
+		.output(SessionSignerQueueSnapshotSchema),
+
+	skipSigner: oc
+		.route({
+			method: "POST",
+			path: "/sessions/signer-queue/skip",
+			summary: "Skip a queued signer and promote the following signer",
+			tags: ["Sessions"],
+		})
+		.input(SessionSignerQueueMarkInputSchema)
+		.output(SessionSignerQueueSnapshotSchema),
+
+	confirmSignerConnected: oc
+		.route({
+			method: "POST",
+			path: "/sessions/signer-queue/confirm-connected",
+			summary: "Mark the called signer as in notarization after LiveKit connect",
+			tags: ["Sessions"],
+		})
+		.input(SessionSignerQueueAppointmentInputSchema)
+		.output(SessionSignerQueueSnapshotSchema),
 
 	locationVerification: locationVerificationContract,
 	presence: sessionPresenceContract,
